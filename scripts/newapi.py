@@ -5,6 +5,7 @@
 """独立 NewAPI 签到（Python 3.9+，仅标准库）。
 
 来源：Jasonliu-0/Newapi-checkin，checkin.py；MIT License。
+来源：Night-Days/Newapi-checkin，checkin.py；MIT License。
 来源：L0NE-6/NewAPI-Daily，newapi_daily.py；MIT License。
 参考同仓库 cf_bypass.py 的挑战检测、config_helper.py 的认证字段说明。
 上游文件未附加版权声明；保留来源与许可，完整 MIT 许可见下文。
@@ -27,7 +28,10 @@ NEWAPI_WAIT_SECONDS 设置回读等待秒数（默认 0.5，最多 30 秒）。
 兼容 NEWAPI_ACCOUNT_FILE / --accounts-file 显式指定的本地文本文件，以及
 NEWAPI_BASE_URL、NEWAPI_ACCESS_TOKEN、NEWAPI_USER_ID 单账号配置。
 账号文件可沿用 备注|站点地址|令牌 或 备注|站点地址|令牌|数字 UID；
-令牌中含分隔符时请使用单行 JSON。脚本不自动寻找或改写凭据文件。
+令牌中含分隔符时请使用单行 JSON。
+NEWAPI_DOTENV_FILE 可显式指定上游 .env 文件，仅在其他账号来源未提供配置时
+读取首个非空 NEWAPI_ACCOUNTS 赋值。请在同一物理行填写 JSON 数组或单账号；
+读取时不执行文件内容。脚本不自动寻找或改写凭据文件。
 NEWAPI_DRY_RUN=1：只核对配置、打印执行计划，不发出任何网络请求，包括通知。
 QINGLONG_NOTIFY=auto：默认仅显式列入 QINGLONG_NOTIFY_SCRIPTS 的脚本推送；
 全局 1 强制开启，0 关闭。预演只生成脱敏通知，不调用通知模块。
@@ -293,6 +297,20 @@ def remember_secrets(account):
                     SECRETS.add(value[7:].strip())
 
 
+def read_account_file(path):
+    try:
+        path = Path(path)
+        if not path.is_file():
+            raise TaskError('账号文件必须是可读的普通文件')
+        with path.open('rb') as stream:
+            data = stream.read(MAX_CONFIG_BYTES + 1)
+        if len(data) > MAX_CONFIG_BYTES:
+            raise TaskError('账号文件超过 1 MiB 安全上限')
+        return data.decode('utf-8-sig')
+    except (OSError, ValueError):
+        raise TaskError('账号文件读取失败；请核对文件和 UTF-8 编码') from None
+
+
 def load_accounts(dry, accounts_file):
     local = os.environ.get('NEWAPI_ACCOUNTS', '')
     config_url = os.environ.get('CONFIG_URL', '').strip()
@@ -326,21 +344,18 @@ def load_accounts(dry, accounts_file):
         return parse_accounts(local)
     path = accounts_file or os.environ.get('NEWAPI_ACCOUNT_FILE', '').strip()
     if path:
-        try:
-            path = Path(path)
-            if not path.is_file():
-                raise TaskError('账号文件必须是可读的普通文件')
-            with path.open('rb') as stream:
-                data = stream.read(MAX_CONFIG_BYTES + 1)
-            if len(data) > MAX_CONFIG_BYTES:
-                raise TaskError('账号文件超过 1 MiB 安全上限')
-            return parse_accounts(data.decode('utf-8-sig'))
-        except (OSError, ValueError):
-            raise TaskError('账号文件读取失败；请核对文件和 UTF-8 编码') from None
+        return parse_accounts(read_account_file(path))
     base = os.environ.get('NEWAPI_BASE_URL', '')
     token = os.environ.get('NEWAPI_ACCESS_TOKEN', '')
     if base or token or os.environ.get('NEWAPI_USER_ID'):
         return [{'baseURL': base.strip(), 'accessToken': token, 'userId': os.environ.get('NEWAPI_USER_ID', '').strip()}]
+    dotenv_file = os.environ.get('NEWAPI_DOTENV_FILE', '').strip()
+    if dotenv_file:
+        for line in read_account_file(dotenv_file).splitlines():
+            key, _, value = line.partition('=')
+            if key.strip() == 'NEWAPI_ACCOUNTS' and value.strip():
+                return parse_accounts(value)
+        raise TaskError('指定的 .env 文件缺少非空 NEWAPI_ACCOUNTS 赋值')
     return parse_accounts('')
 
 
@@ -434,6 +449,8 @@ class NewAPICheckin:
         if status == 401:
             self.login()
             status, data = self.send(path, method)
+        if status == 429:
+            raise TaskError('接口请求受限（HTTP 429）；本轮不重试该请求', status)
         if status != 200 or not isinstance(data, dict):
             code = 'AUTH_EXPIRED' if status in (401, 403) else 'UNCONFIRMED' if status == 200 else 'API_ERROR'
             raise TaskError(f'接口 HTTP {status} 或响应结构错误', status, code)
@@ -459,6 +476,8 @@ class NewAPICheckin:
 
     @staticmethod
     def solve_pow(prefix, difficulty, expires_at=None):
+        if isinstance(difficulty, str) and re.fullmatch(r'[0-9]{1,2}', difficulty):
+            difficulty = int(difficulty)
         if (not isinstance(prefix, str) or len(prefix) > 4096
                 or type(difficulty) is not int or not 0 <= difficulty <= 24):
             raise TaskError('PoW 挑战参数无效或超过安全计算上限 24 位')

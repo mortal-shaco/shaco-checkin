@@ -43824,14 +43824,15 @@
           "NEWAPI_ACCOUNT_FILE",
           "NEWAPI_BASE_URL",
           "NEWAPI_ACCESS_TOKEN",
-          "NEWAPI_USER_ID"
+          "NEWAPI_USER_ID",
+          "NEWAPI_DOTENV_FILE"
         ],
         "dryRunEnv": {
           "NEWAPI_DRY_RUN": "1"
         },
         "liveEnv": {},
         "successPatterns": [
-          "\"status\":\"success\""
+          "TASK_SUMMARY=.*\"status\":\"success\".*\"exitCode\":0"
         ],
         "features": [
           "多站点多账号每日签到，兼容会话 Cookie、系统访问令牌及配套密码续期；认证失败可在本次进程内重新登录，不回写配置。",
@@ -43843,7 +43844,9 @@
           "只有 HTTP 200 且 success 为布尔真才确认接口业务成功；已签到消息还须通过月度记录 checked_in_today 为真确认。",
           "可开启严格签到核验。签到前确认站点启用状态及今日记录，领取奖励后核对额度并回读今日状态。",
           "兼容本地账号文件和旧单账号环境变量，可按账号序号筛选，也可通过 --query 或 --status 单独查询签到状态。",
-          "保留单行 TASK_SUMMARY 汇总，兼容 NewAPI Daily 的逐账号及整轮 JSON 记录。"
+          "保留单行 TASK_SUMMARY 汇总，兼容 NewAPI Daily 的逐账号及整轮 JSON 记录。",
+          "可显式只读导入旧版 .env 中的账号配置；青龙环境变量和既有账号来源优先。",
+          "兼容接口以整数或十进制整数字符串返回的 PoW 难度，沿用有限时计算及难度上限。"
         ],
         "sideEffects": [
           "checkin 任务向目标站点提交每日签到并领取该站点签到额度。",
@@ -43857,7 +43860,7 @@
       },
       "displayName": "NewAPI 自动签到",
       "path": "scripts/newapi.py",
-      "sha256": "72f7d7726994255c30155f2a676972d6a1e847d32c3d98d138c07e5513f24893",
+      "sha256": "0942d95b8ff7a5f5453a88dc120e88f11d6314ba3dae59efd26eea15ce2b25c4",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -43895,6 +43898,16 @@
             "originalPath": "newapi_daily.py",
             "catalogId": "b0fad419df3df34e",
             "sha256": "45323db24adc5c532ff6ed69e95ba91f83de43466979e04058028b2496b70429",
+            "license": "MIT"
+          },
+          {
+            "repository": "Night-Days/Newapi-checkin",
+            "url": "https://github.com/Night-Days/Newapi-checkin",
+            "branch": "main",
+            "commit": "49089a5bbe4c063fdb814e77d27168e55bed1700",
+            "originalPath": "checkin.py",
+            "catalogId": "333915ca47b98edb",
+            "sha256": "f424b2ca79378f6dfc40b2bf4298b04f01e6368343c69b494e5a1ff8c2ec016b",
             "license": "MIT"
           }
         ]
@@ -44006,6 +44019,13 @@
           "sensitive": false,
           "howToGet": "可选旧单账号输入。从本人 /api/user/self 的 data.id 或请求头 new-api-user 获取。",
           "format": "本人公开数字 UID；用于旧单账号输入。"
+        },
+        {
+          "name": "NEWAPI_DOTENV_FILE",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "保留原脚本的 .env 账号文件，在青龙填写其可读路径；已有账号来源优先。只读取 NEWAPI_ACCOUNTS，不执行文件内容，也不回写凭据。",
+          "format": "UTF-8 文件路径。文件中首个非空 NEWAPI_ACCOUNTS 赋值必须写在同一物理行，值为账号 JSON 数组、单个 JSON 对象或受支持的单账号旧格式。"
         }
       ],
       "multiAccount": {
@@ -44024,7 +44044,9 @@
         "只有 HTTP 200 且 success 为布尔真才确认接口业务成功；已签到消息还须通过月度记录 checked_in_today 为真确认。",
         "可开启严格签到核验。签到前确认站点启用状态及今日记录，领取奖励后核对额度并回读今日状态。",
         "兼容本地账号文件和旧单账号环境变量，可按账号序号筛选，也可通过 --query 或 --status 单独查询签到状态。",
-        "保留单行 TASK_SUMMARY 汇总，兼容 NewAPI Daily 的逐账号及整轮 JSON 记录。"
+        "保留单行 TASK_SUMMARY 汇总，兼容 NewAPI Daily 的逐账号及整轮 JSON 记录。",
+        "可显式只读导入旧版 .env 中的账号配置；青龙环境变量和既有账号来源优先。",
+        "兼容接口以整数或十进制整数字符串返回的 PoW 难度，沿用有限时计算及难度上限。"
       ],
       "sideEffects": [
         "checkin 任务向目标站点提交每日签到并领取该站点签到额度。",
@@ -44042,20 +44064,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/241e7ff85e417257",
-        "candidateSha256": "c4d4e6f1fa9e4638c7ec5a9bbd5ab7ce7319ac68380a484088c3dc5b4d8b9bee"
+        "candidateSha256": "d358e7d7bef8a846ee7d04a58e9a9dbc9b393be6baa7534b205348729f4dc10c"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "c4d4e6f1fa9e4638c7ec5a9bbd5ab7ce7319ac68380a484088c3dc5b4d8b9bee",
-        "releaseSha256": "72f7d7726994255c30155f2a676972d6a1e847d32c3d98d138c07e5513f24893",
+        "validatedSha256": "d358e7d7bef8a846ee7d04a58e9a9dbc9b393be6baa7534b205348729f4dc10c",
+        "releaseSha256": "0942d95b8ff7a5f5453a88dc120e88f11d6314ba3dae59efd26eea15ce2b25c4",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-29T11:21:57.063820+00:00",
+          "approvedAt": "2026-11-29T11:27:52.133961+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "c4d4e6f1fa9e4638c7ec5a9bbd5ab7ce7319ac68380a484088c3dc5b4d8b9bee",
-          "toCandidateSha256": "72f7d7726994255c30155f2a676972d6a1e847d32c3d98d138c07e5513f24893",
+          "fromCandidateSha256": "d358e7d7bef8a846ee7d04a58e9a9dbc9b393be6baa7534b205348729f4dc10c",
+          "toCandidateSha256": "0942d95b8ff7a5f5453a88dc120e88f11d6314ba3dae59efd26eea15ce2b25c4",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
