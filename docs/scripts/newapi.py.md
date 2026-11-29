@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/newapi.py`
 - 青龙命令：`python3 scripts/newapi.py`
 - 建议 Cron：`18 8 * * *`
-- 发布哈希：`d227229a82bf4e189ee25fbdfbca4705953aa1c7a49bb5f13ce6607078d73bb3`
+- 发布哈希：`72f7d7726994255c30155f2a676972d6a1e847d32c3d98d138c07e5513f24893`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -16,6 +16,9 @@
 - 兼容可选 HTTPS 云端配置读取与本地账号回退，隔离云端认证、禁止认证重定向及云端通知覆盖。
 - 断网预演、超时及响应体上限、逐账号失败隔离、脱敏时间轴日志、单行结构化汇总及青龙通知策略。
 - 只有 HTTP 200 且 success 为布尔真才确认接口业务成功；已签到消息还须通过月度记录 checked_in_today 为真确认。
+- 可开启严格签到核验。签到前确认站点启用状态及今日记录，领取奖励后核对额度并回读今日状态。
+- 兼容本地账号文件和旧单账号环境变量，可按账号序号筛选，也可通过 --query 或 --status 单独查询签到状态。
+- 保留单行 TASK_SUMMARY 汇总，兼容 NewAPI Daily 的逐账号及整轮 JSON 记录。
 
 ## 环境变量与参数
 
@@ -28,7 +31,7 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：登录各自 NewAPI 站点；开发者工具 Application → Cookies 复制 session 值，或在个人设置生成系统访问令牌。user_id 从本人 /api/user/self 的 data.id 或请求头 new-api-user 获取，不能根据用户名猜测。密码续期可填写本人登录用户名及密码；cf_clearance 从本站 Cookie 获取，可能绑定出口与 User-Agent。无需提交凭据或依赖其他仓库文件。
-- 填写格式：每个非空行一个 JSON 对象：url 为 HTTPS 站点根地址；session、access_token 至少一个，或同时填写 login_username 与 login_password。可选 user_id、cf_clearance、name。兼容旧 JSON 数组及每行 URL#SESSION、URL#SESSION#ACCESS_TOKEN；含 # 的凭据请使用 JSON，禁止逗号、&、@ 分隔账号。session 填 Cookie 值而非整个 Cookie 头，access_token 保留个人设置要求的原始格式。
+- 填写格式：每个非空行一个 JSON 对象。url 为 HTTPS 站点根地址；填 session 或 access_token，或同时填 login_username 与 login_password。可选 user_id、cf_clearance、name。兼容旧 JSON 数组、含 accounts 数组的对象及每行 URL#SESSION 或 URL#SESSION#ACCESS_TOKEN。session 填单个 Cookie 值，access_token 保留站点要求的原始格式；含字段分隔符时使用 JSON。兼容 baseURL、base 或 site 与 accessToken、token 或 key 的旧格式，并按旧规则使用 Bearer 认证。
 
 ### 可选参数
 
@@ -57,7 +60,7 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：可选兼容输入：由本人管理的 HTTPS WebDAV 或直接下载配置地址。不得把用户名密码放进 URL。优先读取云端，失败回退 NEWAPI_ACCOUNTS；预演只读取本地占位账号。
+- 获取或设置：填本人管理的 HTTPS WebDAV 或直接下载配置地址。不要把用户名密码放进 URL。正式执行优先读取云端，失败回退本地配置；预演仅核对本地账号。
 - 填写格式：HTTPS 地址；内容为账号 JSON 数组或含 accounts 数组的对象。忽略云端通知配置。
 
 ### `CONFIG_AUTH`
@@ -78,7 +81,7 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知脚本选择列表；未设置时本待验证候选默认不推送。设为 * 可选择所有脚本。
+- 获取或设置：青龙通知脚本选择列表。默认仅选择名单内脚本，设为 * 可选择所有脚本。
 - 填写格式：以逗号、分号、空白或换行分隔；支持 catalogId 241e7ff85e417257、脚本文件名、scripts/相对路径及文件名通配符；空值关闭全部。全局开关优先。
 
 ### `QINGLONG_NOTIFY_DIR`
@@ -87,6 +90,48 @@
 - 敏感：否
 - 获取或设置：可选：填写青龙已配置的通知模块目录；也会尝试导入 notify.send 或查找 /ql/data/scripts/notify.py、/ql/scripts/notify.py。业务任务无需此文件即可运行。
 - 填写格式：含 notify.py 的本地目录路径；不下载或安装模块。
+
+### `NEWAPI_VERIFY_CHECKIN`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：在青龙环境变量中设置。站点提供启用状态及今日签到字段时，可开启严格核验。
+- 填写格式：1 启用签到前查询和领奖后回读；默认沿用现有签到流程。
+
+### `NEWAPI_WAIT_SECONDS`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：在启用严格核验的任务中设置。也可用 --wait-seconds 启用核验并覆盖等待时间。
+- 填写格式：0 到 30 的秒数，可为小数；默认 0.5。
+
+### `NEWAPI_ACCOUNT_FILE`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：可选兼容输入。将本人凭据按 NEWAPI_ACCOUNTS 格式保存在可读的私有文本文件中，并填写路径。
+- 填写格式：UTF-8 文件路径。兼容每行 备注|站点地址|令牌 或 备注|站点地址|令牌|数字 UID；令牌含分隔符时使用 JSON。本地账号环境变量优先；--accounts-file 覆盖该路径。
+
+### `NEWAPI_BASE_URL`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：可选旧单账号输入。填写本人登录的 NewAPI 站点地址，并配套设置 NEWAPI_ACCESS_TOKEN。
+- 填写格式：HTTPS 站点根地址。只在云配置及其他本地账号来源均未提供账号时使用。
+
+### `NEWAPI_ACCESS_TOKEN`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：可选旧单账号输入。从本人 NewAPI 站点个人设置生成系统访问令牌。
+- 填写格式：单个访问令牌，可保留 Bearer 前缀；与 NEWAPI_BASE_URL 配套。
+
+### `NEWAPI_USER_ID`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：可选旧单账号输入。从本人 /api/user/self 的 data.id 或请求头 new-api-user 获取。
+- 填写格式：本人公开数字 UID；用于旧单账号输入。
 
 ## 参数获取方法
 
@@ -98,7 +143,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `d227229a82bf4e189ee25fbdfbca4705953aa1c7a49bb5f13ce6607078d73bb3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/241e7ff85e417257`。
+SHA-256 `72f7d7726994255c30155f2a676972d6a1e847d32c3d98d138c07e5513f24893`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/241e7ff85e417257`。
 
 ## 副作用与风险
 
