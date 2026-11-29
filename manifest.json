@@ -7874,6 +7874,208 @@
       }
     },
     {
+      "catalogId": "5913cf8b9b4b763e",
+      "applicationKey": "iggusti/hadirin::attendance",
+      "checkProfile": {
+        "requiredEnv": [
+          "HADIRIN_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "BOT_TOKEN",
+          "CHAT_ID",
+          "ILHAM_ID",
+          "NIA_ID",
+          "NIA_ID_2",
+          "HADIRIN_STATE_DIR",
+          "HADIRIN_DRY_RUN",
+          "DRY_RUN",
+          "FORCE",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "HADIRIN_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "实跑成功：已核验 Telegram 业务结果"
+        ],
+        "features": [
+          "在雅加达工作日处理 Telegram 群考勤，按当天 16:30 之后的群消息及编辑消息确认 Ilham 和 Nia 的回复，Nia 主账号或备用账号的回复均有效。",
+          "首轮向未回复成员发送提醒，后续每半小时追提醒。两位成员均回复后发送一次群内致谢。",
+          "保持每个机器人的本地回复进度、更新游标及发送去重状态，保留旧版单账号变量和手动强制运行开关。",
+          "支持多账号、离线预演、可读的分阶段日志、结构化任务汇总及青龙通知。"
+        ],
+        "sideEffects": [
+          "在配置的 Telegram 目标群发送考勤提醒或致谢消息。",
+          "轮询时使用已保存的偏移量向 Telegram 确认已处理的更新。",
+          "在本地持久化目录写入考勤进度、更新游标和发送结果。",
+          "启用且符合通知名单时，通过青龙通知渠道发送脱敏实跑汇总。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "hadirIn 群考勤提醒",
+      "path": "scripts/attendance_bot.py",
+      "sha256": "aa85899b483f64d40777f0eb7a59244ff92055a778a9096a0a208bb9591ddac9",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "iggusti/hadirIn",
+        "branch": "main",
+        "commit": "33d35f1bfeebe58d1a7365f82186a54842337f2c",
+        "originalPath": "attendance_bot.py"
+      },
+      "cron": "0,30 * * * *",
+      "command": "python3 scripts/attendance_bot.py",
+      "environment": [
+        {
+          "name": "HADIRIN_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "在 Telegram 通过 BotFather 创建专用于考勤群的机器人，并将机器人加入群。为保留以任意群回复确认考勤的行为，通过 BotFather 关闭该专用机器人的群隐私模式后重新入群，或由群管理员授予它读取群消息的权限。由群管理员向机器人发送测试消息，使用 Telegram Bot API 的 getUpdates 查看目标群的 chat.id 以及两位成员各自的 from.id。Nia 有备用账号时也可收集该账号的 from.id。请在私下操作，避免在群聊、浏览器历史或日志中暴露机器人令牌。",
+          "format": "每行填写 群编号,Ilham成员编号,Nia成员编号[,Nia备用成员编号]|机器人令牌。仅在第一个竖线处分隔编号和令牌。群编号可为负数，成员编号为正整数。机器人令牌由数字、冒号和令牌主体组成。"
+        },
+        {
+          "name": "BOT_TOKEN",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "兼容旧版单账号配置。通过 Telegram 的 BotFather 获取专用机器人的令牌，并与 CHAT_ID、ILHAM_ID、NIA_ID 配套填写。",
+          "format": "一个 Telegram 机器人令牌。设置 HADIRIN_ACCOUNTS 后优先使用新版配置。"
+        },
+        {
+          "name": "CHAT_ID",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "兼容旧版单账号配置。通过专用机器人的 Telegram 更新读取目标群消息的 chat.id。",
+          "format": "一个非零整数。"
+        },
+        {
+          "name": "ILHAM_ID",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "兼容旧版单账号配置。通过专用机器人的 Telegram 更新读取 Ilham 在目标群中消息的 from.id。",
+          "format": "一个正整数。"
+        },
+        {
+          "name": "NIA_ID",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "兼容旧版单账号配置。通过专用机器人的 Telegram 更新读取 Nia 在目标群中消息的 from.id。",
+          "format": "一个正整数。"
+        },
+        {
+          "name": "NIA_ID_2",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "兼容旧版单账号配置。Nia 有备用 Telegram 账号时，读取该账号在目标群中消息的 from.id。",
+          "format": "一个正整数。留空或填写 0 表示没有备用账号。"
+        },
+        {
+          "name": "HADIRIN_STATE_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要自定义保存位置时填写青龙执行账号可写的持久化目录。默认使用 XDG_STATE_HOME 下的 hadirin，或执行账号主目录下的 .local/state/hadirin。",
+          "format": "一个目录路径。容器部署时可指向持久化卷。"
+        },
+        {
+          "name": "HADIRIN_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "填写 1 可离线验证账号配置、回复识别、首轮和后续提醒、致谢及去重。",
+          "format": "填写 1、true、yes 或 on 启用。"
+        },
+        {
+          "name": "DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "兼容旧版预演开关。也可使用 HADIRIN_DRY_RUN。",
+          "format": "填写 1、true、yes 或 on 启用。"
+        },
+        {
+          "name": "FORCE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要手动实跑时填写 1。强制运行可在时段外轮询，并可在同一时段再次发送提醒。",
+          "format": "填写 1、true、yes 或 on 启用，默认关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。",
+          "format": "留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "按需填写需要接收通知的目录编号、相对 scripts 的路径、文件名或文件名通配式。可用本任务的目录编号 5913cf8b9b4b763e。",
+          "format": "可用逗号、分号、空白或换行分隔。星号匹配全部，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知组件位于自定义目录时，填写 notify.py 或 sendNotify.js 所在目录。",
+          "format": "一个目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "HADIRIN_ACCOUNTS 每个非空行对应一个专用机器人及其考勤群，空行忽略。机器人有独立更新游标，同一令牌只能出现一次。各账号独立处理，任一账号失败则整轮返回非零。"
+      },
+      "dependencies": [],
+      "features": [
+        "在雅加达工作日处理 Telegram 群考勤，按当天 16:30 之后的群消息及编辑消息确认 Ilham 和 Nia 的回复，Nia 主账号或备用账号的回复均有效。",
+        "首轮向未回复成员发送提醒，后续每半小时追提醒。两位成员均回复后发送一次群内致谢。",
+        "保持每个机器人的本地回复进度、更新游标及发送去重状态，保留旧版单账号变量和手动强制运行开关。",
+        "支持多账号、离线预演、可读的分阶段日志、结构化任务汇总及青龙通知。"
+      ],
+      "sideEffects": [
+        "在配置的 Telegram 目标群发送考勤提醒或致谢消息。",
+        "轮询时使用已保存的偏移量向 Telegram 确认已处理的更新。",
+        "在本地持久化目录写入考勤进度、更新游标和发送结果。",
+        "启用且符合通知名单时，通过青龙通知渠道发送脱敏实跑汇总。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/5913cf8b9b4b763e",
+        "candidateSha256": "c1f8780edc04c92ad6a0e11b9757388cf8c57f5de82e57c40cf3cb1161599e39"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "c1f8780edc04c92ad6a0e11b9757388cf8c57f5de82e57c40cf3cb1161599e39",
+        "releaseSha256": "aa85899b483f64d40777f0eb7a59244ff92055a778a9096a0a208bb9591ddac9",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-29T10:43:40.214098+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "c1f8780edc04c92ad6a0e11b9757388cf8c57f5de82e57c40cf3cb1161599e39",
+          "toCandidateSha256": "aa85899b483f64d40777f0eb7a59244ff92055a778a9096a0a208bb9591ddac9",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "6b6ae91490051bce",
       "applicationKey": "atxyq",
       "checkProfile": {
