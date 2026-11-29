@@ -51195,6 +51195,157 @@
       }
     },
     {
+      "catalogId": "14ad185aa4ba68dc",
+      "applicationKey": "echoqili/multi-checkin-dashboard::server",
+      "checkProfile": {
+        "requiredEnv": [
+          "TRAE_WORK_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "TRAE_WORK_REFRESH_ON_401",
+          "TRAE_WORK_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "TRAE_WORK_DRY_RUN": "1"
+        },
+        "liveEnv": {
+          "TRAE_WORK_DRY_RUN": "0",
+          "TRAE_WORK_REFRESH_ON_401": "0"
+        },
+        "successPatterns": [
+          "最终状态｜成功"
+        ],
+        "features": [
+          "查询 Trae Work 当日签到状态，已签到时标记为已完成。",
+          "尚未签到时领取当日签到积分，检查 HTTP 和业务结果，并显示响应中可识别的积分数量。",
+          "可启用令牌续期，在状态查询返回 HTTP 401 时为该账号尝试续期一次并复查。",
+          "支持多账号独立执行和断网参数预演。",
+          "显示接口返回的合规公开身份字段，按账号和阶段输出脱敏结果与单行任务汇总。",
+          "正式运行按青龙通知开关和脚本名单提交脱敏结果。"
+        ],
+        "sideEffects": [
+          "当日尚未签到时提交签到，更新该账号的签到状态和积分。",
+          "显式启用令牌续期后，服务端可能轮换该账号的访问令牌和续期令牌。",
+          "正式运行且通知启用时，通过青龙通知渠道发送脱敏任务总结。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "Trae Work 每日签到",
+      "path": "scripts/server_checkin.js",
+      "sha256": "4bb91590b9daca39acf00f6be583b9680b80c3dc60f389a1e5f3b09adee401e9",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "Echoqili/multi-checkin-dashboard",
+        "branch": "main",
+        "commit": "b7d8c8b04fc1c57ff31d3e14ed701a2f0dacdc8e",
+        "originalPath": "scripts/server-checkin.js"
+      },
+      "cron": "21 11 * * *",
+      "command": "node scripts/server_checkin.js",
+      "environment": [
+        {
+          "name": "TRAE_WORK_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "从自己账号已有的、经授权的 Trae Work 凭据导出记录中取得访问令牌、用户编号以及实际授权运行设备的编号。旧版用户可从已有的 creds.json 手动复制对应字段，在青龙环境变量中保存为单行 JSON。若不能取得获授权的凭据及真实设备资料，请向服务方确认接入方式。",
+          "format": "每个非空行是一个 JSON 对象，必填字段为 token、userId、deviceId 和 machineId。可选字段为 refreshToken，以及需要成对填写的 ideVersion 和 ideVersionCode。字段值为不含空白的字符串，userId 亦接受可安全表示的非负整数，长编号请使用字符串。仅填写真实设备及版本信息。"
+        },
+        {
+          "name": "TRAE_WORK_REFRESH_ON_401",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "已有授权的续期令牌，且允许服务端轮换令牌时，在青龙环境变量中显式启用，并在对应账号填写 refreshToken。取得服务方新签发的凭据后，在青龙手动更新账号配置。",
+          "format": "填 1、true、yes 或 on 启用。默认关闭。仅在查询返回 HTTP 401 时尝试续期一次，新令牌只在本次运行的内存中使用。"
+        },
+        {
+          "name": "TRAE_WORK_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙环境变量中启用断网预演，或使用契约提供的冒烟测试环境。",
+          "format": "填 1、true、yes 或 on 启用。默认关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。",
+          "format": "留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙环境变量中填写拟接收通知的脚本目录编号、实际脚本文件名或脚本目录内相对路径。",
+          "format": "用逗号、分号、空格或换行分隔。文件名支持星号和问号通配符。单独一个星号匹配全部脚本，空值禁用全部通知。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "若青龙将 sendNotify.js 放在自定义位置，填写该文件所在的目录。",
+          "format": "目录路径，留空时依次查找青龙标准脚本目录。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行填写一个账号的完整 JSON 对象。同一账号的访问令牌、用户编号和设备编号填写在同一行。账号独立执行，任一失败则整体退出码非零。"
+      },
+      "dependencies": [],
+      "features": [
+        "查询 Trae Work 当日签到状态，已签到时标记为已完成。",
+        "尚未签到时领取当日签到积分，检查 HTTP 和业务结果，并显示响应中可识别的积分数量。",
+        "可启用令牌续期，在状态查询返回 HTTP 401 时为该账号尝试续期一次并复查。",
+        "支持多账号独立执行和断网参数预演。",
+        "显示接口返回的合规公开身份字段，按账号和阶段输出脱敏结果与单行任务汇总。",
+        "正式运行按青龙通知开关和脚本名单提交脱敏结果。"
+      ],
+      "sideEffects": [
+        "当日尚未签到时提交签到，更新该账号的签到状态和积分。",
+        "显式启用令牌续期后，服务端可能轮换该账号的访问令牌和续期令牌。",
+        "正式运行且通知启用时，通过青龙通知渠道发送脱敏任务总结。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/14ad185aa4ba68dc",
+        "candidateSha256": "5c10235d38cbb63870f2eabf5e56ea9da20392ec4a5e057cc5a81e905c296532"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "5c10235d38cbb63870f2eabf5e56ea9da20392ec4a5e057cc5a81e905c296532",
+        "releaseSha256": "4bb91590b9daca39acf00f6be583b9680b80c3dc60f389a1e5f3b09adee401e9",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-29T12:07:33.608652+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "5c10235d38cbb63870f2eabf5e56ea9da20392ec4a5e057cc5a81e905c296532",
+          "toCandidateSha256": "4bb91590b9daca39acf00f6be583b9680b80c3dc60f389a1e5f3b09adee401e9",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "9798376670c63280",
       "applicationKey": "hanhan9449/auto-sign-in::services",
       "checkProfile": {
