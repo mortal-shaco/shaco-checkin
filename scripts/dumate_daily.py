@@ -1,0 +1,914 @@
+#!/usr/bin/env python3
+# name: 百度 DuMate 每日奖励
+# cron: 6 11 * * *
+# SPDX-License-Identifier: MIT
+# 上游来源: L0NE-6/DuMate-Daily, 7ab85522abd223e465265c404af373a8773a69d9
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+"""从登录后的百度 DuMate 控制台请求获取 Cookie，每个账号写一行 DUMATE_COOKIES。"""
+
+from __future__ import annotations
+# qinglong-notification-policy: begin
+import fnmatch as _ql_notify_fnmatch
+import os as _ql_notify_os
+import re as _ql_notify_re
+_ql_notify_raw = _ql_notify_os.environ.get("QINGLONG_NOTIFY")
+if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}:
+    _ql_notify_selection = _ql_notify_os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
+    if _ql_notify_selection is None:
+        _ql_notify_enabled = False
+    else:
+        _ql_notify_selectors = [item.lower() for item in _ql_notify_re.split(r"[,;\s]+", _ql_notify_selection.strip()) if item]
+        _ql_notify_identities = ('3fee9b684944d22e', 'scripts/dumate_daily.py', 'dumate_daily.py', 'dumate_daily')
+        _ql_notify_enabled = any(
+            _ql_notify_fnmatch.fnmatch(identity, selector)
+            for selector in _ql_notify_selectors
+            for identity in _ql_notify_identities
+        )
+    _ql_notify_os.environ["QINGLONG_NOTIFY"] = "1" if _ql_notify_enabled else "0"
+# qinglong-notification-policy: end
+
+import argparse
+from contextlib import contextmanager
+from datetime import datetime
+from fnmatch import fnmatchcase
+import json
+import math
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+from urllib import error, request
+import uuid
+
+
+NAME = "百度 DuMate 每日奖励"
+PROVIDER = "dumate"
+CATALOG_ID = "3fee9b684944d22e"
+ORIGIN = "https://console.bce.baidu.com"
+API = "/api/dumate"
+BONUS_INFO = API + "/points/loginBonusInfo"
+BONUS_CLAIM = API + "/points/loginBonus"
+QUOTA = API + "/points/quota_overview?timezone=Asia%2FShanghai&clientType=desktop&ignoreLoginBonus=true"
+PROFILE = API + "/user/info"
+ACTIVITY = API + "/activity/growth-plan"
+VERSION = "1.0.82"
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) DuMate/1.0.82 Chrome/130.0.0.0 Electron/33.0.0 Safari/537.36"
+)
+ON = {"1", "true", "yes", "on"}
+OFF = {"0", "false", "no", "off"}
+REQUEST_TIMEOUT = 20
+MAX_RESPONSE_BYTES = 1024 * 1024
+EVIDENCE_TYPES = {
+    "CODE_MODE", "QUERY_INPUT", "USE_SKILL", "CREATE_SCHEDULED_TASK",
+    "FIRST_CREATE_SCHEDULED_TASK", "SUITE", "MEDIA_SUITE_CREATION",
+    "INVITATION", "INVITED", "FIRST_PRO_AUTO_RENEW", "PRO_AUTO_RENEW",
+}
+STOP_MUTATIONS = {
+    "AUTH_EXPIRED", "RISK_BLOCKED", "RATE_LIMITED", "NETWORK_ERROR",
+    "HTTP_ERROR", "REDIRECT", "INVALID_JSON", "INVALID_RESPONSE",
+    "ACTIVITY_UNCONFIRMED", "TASKS_UNCONFIRMED", "DRAW_STATUS_UNCONFIRMED",
+    "TASK_UNCONFIRMED", "DRAW_UNCONFIRMED", "CLAIM_UNCONFIRMED",
+}
+ICONS = {"success": "✅", "already": "☑️", "skipped": "⏭️", "failed": "❌"}
+
+
+class ConfigError(ValueError):
+    pass
+
+
+class APIError(RuntimeError):
+    def __init__(self, code, message, http_status=None):
+        super().__init__(message)
+        self.code = code
+        self.http_status = http_status
+
+
+class NoRedirect(request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def emit(value):
+    print(json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False),
+          flush=True)
+
+
+def timeline(message):
+    print(f"[{datetime.now():%H:%M:%S}] {message}", flush=True)
+
+
+class AccountLog:
+    def __init__(self, index):
+        self.index = index
+        self.started = time.monotonic()
+        self.stats = dict.fromkeys(ICONS, 0)
+
+    def line(self, message):
+        timeline(f"账号 {self.index} | {message}")
+
+    @contextmanager
+    def stage(self, number, name):
+        started = time.monotonic()
+        self.line(f"{number:02d} {name}")
+        try:
+            yield
+        finally:
+            self.line(f"{number:02d} {name}结束，用时 {time.monotonic() - started:.2f} 秒")
+
+    def record(self, status, message):
+        self.stats[status] += 1
+        self.line(f"{ICONS[status]} {message}")
+
+    def finish(self):
+        self.line(f"统计 {stats_text(self.stats)}，用时 {time.monotonic() - self.started:.2f} 秒")
+
+
+def stats_text(stats):
+    return (f"子任务 {sum(stats.values())}，成功 {stats['success']}，已完成 {stats['already']}，"
+            f"跳过 {stats['skipped']}，失败 {stats['failed']}")
+
+
+def safe_text(value, secrets):
+    if not isinstance(value, str) or not value.strip() or len(value) > 160:
+        return None
+    if re.search(r"[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]|(?<!\d)(?:\+?86[ -]?)?1[3-9]\d{9}(?!\d)", value):
+        return None
+    if re.search(r"(?i)\b(?:cookie|token|csrf|session|password|device[_-]?id|sign(?:ature)?)\s*[:=]", value):
+        return None
+    if any(secret and secret in value for secret in secrets):
+        return None
+    return value
+
+
+def parse_account(line):
+    label = ""
+    head, delimiter, rest = line.partition("|")
+    if delimiter and "=" not in head and not head.strip().lower().startswith("cookie:"):
+        label, line = head.strip(), rest.strip()
+    if line.lower().startswith("cookie:"):
+        line = line.split(":", 1)[1].strip()
+    if re.search(r"[\x00-\x1f\x7f]", line):
+        raise ConfigError("Cookie 含有非法控制字符")
+    try:
+        line.encode("latin-1")
+    except UnicodeEncodeError:
+        raise ConfigError("Cookie 包含无法放入请求头的字符") from None
+
+    # 只在引号外拆分 Cookie；保留值中的竖线、等号、分号和转义。
+    cookies = {}
+    part_start = 0
+    quoted = escaped = False
+    for index, char in enumerate(line + ";"):
+        if escaped:
+            escaped = False
+        elif quoted and char == "\\":
+            escaped = True
+        elif char == '"':
+            quoted = not quoted
+        elif char == ";" and not quoted:
+            part = line[part_start:index].strip()
+            part_start = index + 1
+            if not part:
+                continue
+            name, separator, value = part.partition("=")
+            name, value = name.strip(), value.strip()
+            if not separator or not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name):
+                raise ConfigError("Cookie 字段格式无效")
+            if name in cookies and name in {"bce-sessionid", "bce-user-info"}:
+                raise ConfigError("同一行含重复会话字段，请每行仅填写一个账号")
+            if value.startswith('"') and value.endswith('"'):
+                value = re.sub(r'\\(["\\])', r'\1', value[1:-1])
+            cookies[name] = value
+    if quoted:
+        raise ConfigError("Cookie 含有未闭合引号")
+    if not cookies.get("bce-sessionid"):
+        raise ConfigError("Cookie 缺少有效的 bce-sessionid")
+
+    rendered = []
+    for name, value in cookies.items():
+        if re.search(r'[:|;=\s"\\]', value):
+            escaped_value = value.replace("\\", "\\\\").replace('"', '\\"')
+            value = f'"{escaped_value}"'
+        rendered.append(f"{name}={value}")
+    return label, "; ".join(rendered), cookies
+
+
+def account_lines(env):
+    raw = str(env.get("DUMATE_COOKIES") or "").strip()
+    if not raw:
+        raw = str(env.get("DUMATE_COOKIE") or "").strip()
+    if not raw and env.get("DUMATE_COOKIE_FILE"):
+        try:
+            with open(env["DUMATE_COOKIE_FILE"], encoding="utf-8") as handle:
+                raw = handle.read(1024 * 1024 + 1).strip()
+        except (OSError, ValueError):
+            raise ConfigError("无法读取 DUMATE_COOKIE_FILE") from None
+        if len(raw) > 1024 * 1024:
+            raise ConfigError("DUMATE_COOKIE_FILE 超过大小限制")
+    if raw.upper().startswith("DUMATE_COOKIES="):
+        raw = raw.split("=", 1)[1]
+    lines = [line.strip() for line in re.split(r"[\r\n]+", raw) if line.strip()]
+    if not lines:
+        raise ConfigError("请设置 DUMATE_COOKIES，每个非空行填写一个账号")
+    return lines
+
+
+def pick(body, *keys):
+    for key in keys:
+        if body.get(key) is not None:
+            return body[key]
+    return None
+
+
+def number(value):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        parsed = float(str(value).replace(",", ""))
+    except (ValueError, OverflowError):
+        return None
+    if not math.isfinite(parsed):
+        return None
+    return int(parsed) if parsed.is_integer() else parsed
+
+
+def flag(value):
+    if isinstance(value, bool):
+        return value
+    normalized = str(value).strip().lower()
+    if normalized in ON | {"y"}:
+        return True
+    if normalized in OFF | {"n"}:
+        return False
+    return None
+
+
+def business_error(body, status, accepted_codes):
+    code = body.get("code")
+    if (code is None or type(code) in (int, str) and code in accepted_codes) and (
+        "success" not in body or flag(body["success"]) is True
+    ):
+        return
+    message = str(pick(body, "message", "msg", "detail") or "")
+    if re.search(r"登录|login|expired", message, re.I):
+        raise APIError("AUTH_EXPIRED", "会话失效，请更新 Cookie", status)
+    if re.search(r"风控|风险|频繁|验证|risk|captcha|forbidden", message, re.I):
+        raise APIError("RISK_BLOCKED", "服务端触发限制，停止本账号后续写操作", status)
+    raise APIError("BUSINESS_ERROR", "服务端拒绝请求", status)
+
+
+class DuMate:
+    def __init__(self, cookie, csrf, log, opener_factory=None):
+        self.cookie = cookie
+        self.csrf = csrf
+        self.log = log
+        self.opener = (opener_factory() if opener_factory else
+                       request.build_opener(request.ProxyHandler({}), NoRedirect()))
+
+    def call(self, name, path, body=None):
+        started = time.monotonic()
+        try:
+            result, status = self._call(path, body)
+        except APIError as exc:
+            http = f"，HTTP {exc.http_status}" if exc.http_status else ""
+            self.log.line(f"⚠️ {name}：{exc}（{exc.code}{http}，{time.monotonic() - started:.2f} 秒）")
+            raise
+        self.log.line(f"✅ {name}：接口已确认（HTTP {status}，{time.monotonic() - started:.2f} 秒）")
+        return result, status
+
+    def _call(self, path, body):
+        headers = {
+            "Accept": "application/json", "User-Agent": USER_AGENT,
+            "Cookie": self.cookie, "Referer": ORIGIN + "/",
+        }
+        data = None
+        if body is not None:
+            if not self.csrf:
+                raise APIError("CREDENTIAL_INCOMPLETE", "Cookie 缺少 bce-user-info")
+            headers.update({
+                "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest",
+                "Origin": ORIGIN, "csrftoken": self.csrf,
+            })
+            if path == ACTIVITY + "/draw":
+                headers["X-Bce-Request-Id"] = str(uuid.uuid4())
+            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        req = request.Request(ORIGIN + path, headers=headers, data=data)
+        try:
+            with self.opener.open(req, timeout=REQUEST_TIMEOUT) as response:
+                status = response.status
+                content_type = response.headers.get("Content-Type", "").lower()
+                raw = response.read(MAX_RESPONSE_BYTES + 1)
+        except error.HTTPError as exc:
+            try:
+                status = exc.code
+                location = exc.headers.get("Location", "") if exc.headers else ""
+            finally:
+                exc.close()
+            if status in (401, 403) or 300 <= status < 400 and "login" in location.lower():
+                raise APIError("AUTH_EXPIRED", "会话失效，请更新 Cookie", status) from None
+            if status == 429:
+                raise APIError("RATE_LIMITED", "请求触发限流", status) from None
+            if 300 <= status < 400:
+                raise APIError("REDIRECT", "已阻止接口重定向", status) from None
+            raise APIError("HTTP_ERROR", "接口返回 HTTP 错误", status) from None
+        except (OSError, ValueError):
+            raise APIError("NETWORK_ERROR", "请求失败或超时") from None
+
+        if not 200 <= status < 300 or len(raw) > MAX_RESPONSE_BYTES:
+            raise APIError("INVALID_RESPONSE", "响应状态或大小超出预期", status)
+        if "text/html" in content_type or raw.lstrip().startswith(b"<"):
+            raise APIError("AUTH_EXPIRED", "接口返回网页，会话可能失效", status)
+        try:
+            payload = json.loads(raw)
+        except (ValueError, RecursionError):
+            raise APIError("INVALID_JSON", "接口未返回有效 JSON", status) from None
+        if not isinstance(payload, dict):
+            raise APIError("INVALID_RESPONSE", "响应缺少业务对象", status)
+        business_error(payload, status, (0, "0"))
+        code = payload.get("code")
+        if not (type(code) in (int, str) and code in (0, "0") or
+                flag(payload.get("success")) is True):
+            raise APIError("INVALID_RESPONSE", "响应缺少明确的业务成功标记", status)
+        result = payload.get("result")
+        if isinstance(result, dict):
+            business_error(result, status, (0, "0", 200, "200"))
+        if result is False:
+            raise APIError("BUSINESS_ERROR", "服务端返回操作失败", status)
+        return result, status
+
+
+def identity(client, secrets):
+    try:
+        body, _ = client.call("读取账号身份", PROFILE)
+    except APIError:
+        return None
+    if not isinstance(body, dict):
+        return None
+    for fields in (body, body.get("userInfo"), body.get("user"), body.get("profile")):
+        if isinstance(fields, dict):
+            for key in ("nickname", "nickName", "username", "userName", "displayName",
+                        "display_name", "publicUid", "public_uid"):
+                value = fields.get(key)
+                if key in {"publicUid", "public_uid"} and type(value) is int:
+                    value = str(value)
+                if safe_text(value, secrets):
+                    return value
+    return None
+
+
+def bonus_state(client, name):
+    body, status = client.call(name, BONUS_INFO)
+    if isinstance(body, dict):
+        issued = flag(body.get("hasIssued"))
+        points = number(body.get("totalPoints"))
+        times = number(body.get("totalTimes"))
+        if issued is not None and points is not None and points >= 0:
+            return {"has_issued": issued, "bonus_points": points, "total_times": times}, status
+    raise APIError("STATUS_UNRECOGNIZED", "奖励状态缺少有效的领取标记或积分", status)
+
+
+def read_quota(client, result):
+    try:
+        body, status = client.call("读取积分额度", QUOTA)
+        total = number(body.get("totalPoints")) if isinstance(body, dict) else None
+        used = number(body.get("usedPoints")) if isinstance(body, dict) else None
+        if total is None or used is None or not math.isfinite(total - used):
+            raise APIError("QUOTA_UNCONFIRMED", "额度响应缺少有效积分", status)
+        result.pop("quota_error", None)
+        result.update(quota_total=total, quota_used=used, quota_remaining=total - used)
+        client.log.line(f"积分额度总计 {total}，已用 {used}，剩余 {total - used}")
+    except APIError as exc:
+        # 额度属于附加信息；已确认的领取结果仍以奖励接口回读为准。
+        result["quota_error"] = str(exc)
+        client.log.line(f"⚠️ 积分额度未确认（{exc.code}）")
+
+
+def result_record(index, code="CONFIG_ERROR", ok=False, message="配置无效"):
+    return {
+        "provider": PROVIDER, "account": f"account_{index}", "result": code, "ok": ok,
+        "message": message, "http_status": None, "claimed": False, "before_has_issued": None,
+        "after_has_issued": None, "bonus_points_before": None, "bonus_points_after": None,
+        "credit": None, "total_times": None,
+    }
+
+
+def sign_in(client, result, claim):
+    before, status = bonus_state(client, "读取每日奖励")
+    result.update(http_status=status, before_has_issued=before["has_issued"],
+                  bonus_points_before=before["bonus_points"], total_times=before["total_times"])
+    read_quota(client, result)
+    after = before
+    if before["has_issued"]:
+        code, state, message = "ALREADY_CLAIMED", "already", "今日奖励已领取"
+    elif not claim:
+        code, state, message = "AVAILABLE", "success", "今日奖励可领取，已完成状态查询"
+    else:
+        client.call("提交每日奖励领取", BONUS_CLAIM, {})
+        after, status = bonus_state(client, "回读每日奖励")
+        result.update(http_status=status, after_has_issued=after["has_issued"],
+                      bonus_points_after=after["bonus_points"], total_times=after["total_times"])
+        if not after["has_issued"]:
+            raise APIError("CLAIM_NOT_APPLIED", "回读显示奖励仍未发放", status)
+        credit = after["bonus_points"] - before["bonus_points"]
+        if not math.isfinite(credit) or credit <= 0:
+            raise APIError("CREDIT_UNCONFIRMED", "回读未确认积分增加", status)
+        result["credit"] = credit
+        read_quota(client, result)
+        code, state, message = "CLAIMED", "success", f"已确认领取，积分增加 {credit}"
+    result.update(result=code, ok=True, message=message, after_has_issued=after["has_issued"],
+                  bonus_points_after=after["bonus_points"], claimed=after["has_issued"])
+    client.log.record(state, message)
+
+
+def activity_body(value):
+    if not isinstance(value, dict):
+        raise APIError("INVALID_RESPONSE", "活动接口缺少结果对象")
+    for key in ("result", "data"):
+        inner = value.get(key)
+        if isinstance(inner, dict) and len(value) <= 3:
+            business_error(inner, None, (0, "0", 200, "200"))
+            return inner
+    return value
+
+
+def activity_status(client):
+    raw, _ = client.call("读取活动开关", ACTIVITY + "/page/status")
+    body = activity_body(raw)
+    config = body.get("config") if isinstance(body.get("config"), dict) else {}
+    enabled = flag(body.get("enabled"))
+    growth = flag(pick(body, "growth_plan_enable", "growthPlanEnable"))
+    if growth is None:
+        growth = flag(pick(config, "growth_plan_enable", "growthPlanEnable"))
+    if False in (enabled, growth):
+        return False
+    if True not in (enabled, growth):
+        raise APIError("ACTIVITY_UNCONFIRMED", "无法确认活动已开放")
+    return True
+
+
+def booster_tasks(client):
+    raw, _ = client.call("读取活动任务", ACTIVITY + "/tasks", {"device": "pc", "version": VERSION})
+    body = activity_body(raw)
+    groups = pick(body, "tasks", "task_list", "list", "groups", "modules")
+    if isinstance(groups, dict):
+        groups = list(groups.values())
+    if not isinstance(groups, list):
+        raise APIError("TASKS_UNCONFIRMED", "活动任务列表格式无法识别")
+    tasks = []
+    for item in groups:
+        if not isinstance(item, dict):
+            continue
+        entries = item["tasks"] if isinstance(item.get("tasks"), list) else [item]
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            task_id = pick(entry, "task_id", "taskId")
+            if type(task_id) not in (str, int) or not str(task_id).strip():
+                continue
+            completed = number(pick(entry, "completed_count", "completedCount", "finished_count"))
+            repeat = number(pick(entry, "repeat_count", "repeatCount", "max_count"))
+            finished = flag(pick(entry, "finished", "completed", "done")) is True
+            completed = max(0, completed if completed is not None else int(finished))
+            repeat = repeat if repeat is not None and repeat > 0 else max(1, completed)
+            kind = pick(entry, "task_type", "taskType")
+            tasks.append({
+                "task_id": str(task_id), "task_name": pick(entry, "task_name", "taskName", "name"),
+                "completed_count": completed, "repeat_count": repeat,
+                "finished": finished or completed >= repeat,
+                "needs_evidence": not isinstance(kind, str) or kind.upper() in EVIDENCE_TYPES
+                or bool(pick(entry, "query", "suite_name", "suiteName")),
+            })
+    if groups and not tasks:
+        raise APIError("TASKS_UNCONFIRMED", "任务列表存在但未能识别任何任务")
+    return tasks
+
+
+def draw_status(client, name):
+    raw, _ = client.call(name, ACTIVITY + "/draw/status")
+    body = activity_body(raw)
+    count = number(pick(body, "remaining_draws", "remainingDraws", "remaining"))
+    if type(count) is not int or count < 0:
+        raise APIError("DRAW_STATUS_UNCONFIRMED", "抽奖状态缺少有效剩余次数")
+    return count
+
+
+def run_draws(client, args, contact, draw, secrets):
+    remaining = draw_status(client, "读取抽奖次数")
+    draw["available"] = remaining
+    if not args.draw or not remaining:
+        client.log.record("skipped", f"抽奖剩余 {remaining} 次，未提交抽奖")
+        return
+    for _ in range(min(remaining, args.max_draw or 1)):
+        raw, _ = client.call("提交一次抽奖", ACTIVITY + "/draw", {})
+        data = activity_body(raw)
+        record = pick(data, "draw_record_id", "drawRecordId", "record_id", "recordId")
+        if type(record) not in (str, int) or not str(record).strip():
+            raise APIError("DRAW_UNCONFIRMED", "未返回有效抽奖记录，无法确认抽奖")
+        new_remaining = draw_status(client, "回读抽奖次数")
+        if new_remaining >= remaining:
+            raise APIError("DRAW_UNCONFIRMED", "回读未确认抽奖次数减少")
+        remaining = new_remaining
+        draw["after"] = {"remaining_draws": remaining}
+        draw["done"] += 1
+        prize = safe_text(pick(data, "prize_name", "prizeName", "name"), secrets)
+        needs_contact = flag(pick(data, "need_contact", "needContact")) is True
+        draw["prizes"].append({"prize_name": prize, "need_contact": needs_contact})
+        client.log.record("success", f"抽奖已核验，剩余 {remaining} 次" + (f"，奖品 {prize}" if prize else ""))
+        if needs_contact and contact:
+            reply, _ = client.call("提交实物领奖", ACTIVITY + "/prize/claim",
+                                   {"draw_record_id": record, "contact": contact})
+            if reply is not True:
+                claim = activity_body(reply) if isinstance(reply, dict) else {}
+                if flag(pick(claim, "success", "claimed")) is not True:
+                    raise APIError("CLAIM_UNCONFIRMED", "实物领奖响应缺少明确确认")
+            draw["claimed"].append({"confirmed": True})
+            client.log.record("success", "实物领奖已确认")
+        elif needs_contact:
+            client.log.record("skipped", "实物奖品需要联系方式，未提交领奖")
+        if not remaining:
+            break
+
+
+def run_booster(client, args, contact, secrets):
+    outcome = {
+        "ok": False, "error": None, "page": None, "tasks_before": [],
+        "completed": [], "tasks_failed": [],
+        "draw": {"available": 0, "done": 0, "prizes": [], "claimed": []},
+    }
+    try:
+        enabled = activity_status(client)
+        outcome["page"] = {"enabled": enabled, "growth_plan_enable": enabled}
+        if not enabled:
+            outcome.update(ok=True, note="活动未开放")
+            client.log.record("skipped", outcome["note"])
+            return outcome
+        tasks = booster_tasks(client)
+        selected_ids = set()
+        for selector in args.task:
+            matches = [task for task in tasks
+                       if selector in (task["task_id"], task["task_name"])]
+            if not matches:
+                raise APIError("TASK_NOT_FOUND", "部分选定的活动任务在服务端列表中不存在")
+            if len(matches) != 1:
+                raise APIError("TASK_AMBIGUOUS", "部分任务名称对应多个项目，请使用活动任务编号")
+            task = matches[0]
+            if args.report_completed and task["needs_evidence"] and not task["finished"]:
+                raise APIError("EVIDENCE_REQUIRED", "选定任务需要实际行为凭证，请在官方客户端完成")
+            selected_ids.add(task["task_id"])
+        for index, task in enumerate(tasks, 1):
+            task_id = task["task_id"]
+            name = safe_text(task["task_name"], secrets)
+            status = f"活动任务 {index}" + (f"（{name}）" if name else "")
+            # 公布普通活动任务编号以供 --task 选择；隐藏看似敏感的字段。
+            visible_id = safe_text(task_id, secrets) if re.fullmatch(r"[\w-]{1,80}", task_id) else None
+            outcome["tasks_before"].append({
+                "task_id": visible_id, "task_name": name,
+                "completed_count": task["completed_count"], "repeat_count": task["repeat_count"],
+                "finished": task["finished"], "needs_evidence": task["needs_evidence"],
+            })
+            if args.task and task_id not in selected_ids:
+                client.log.record("skipped", f"{status}未选中")
+                continue
+            if task["finished"]:
+                client.log.record("already", f"{status}已完成")
+                continue
+            if not args.report_completed or task["needs_evidence"]:
+                reason = "服务端要求实际行为凭证，交由客户端处理" if task["needs_evidence"] else "仅查看进度"
+                client.log.record("skipped", f"{status} {task['completed_count']}/{task['repeat_count']}，{reason}")
+                continue
+            try:
+                receipt, _ = client.call("上报手动完成的活动任务", ACTIVITY + "/task/complete", {"task_id": task_id})
+                reward = (number(pick(activity_body(receipt), "reward_count", "rewardCount", "reward"))
+                          if isinstance(receipt, dict) else None)
+                updated = next((item for item in booster_tasks(client) if item["task_id"] == task_id), None)
+                if not updated or not (updated["finished"] or updated["completed_count"] > task["completed_count"]):
+                    raise APIError("TASK_UNCONFIRMED", "回读未确认活动任务进度增加")
+                outcome["completed"].append({"task_id": visible_id, "name": name, "reward_count": reward})
+                client.log.record("success", f"{status}进度已核验")
+            except APIError as exc:
+                outcome["tasks_failed"].append({"task_id": visible_id, "name": name, "code": exc.code,
+                                                "message": str(exc)})
+                client.log.record("failed", f"{status}：{exc}（{exc.code}）")
+                if exc.code in STOP_MUTATIONS:
+                    return outcome
+        if args.no_draw or args.booster_dry_run or outcome["tasks_failed"]:
+            client.log.record("skipped", "已跳过抽奖阶段")
+        else:
+            run_draws(client, args, contact, outcome["draw"], secrets)
+        outcome["ok"] = not outcome["tasks_failed"]
+    except APIError as exc:
+        outcome["error"] = {"code": exc.code, "message": str(exc), "http_status": exc.http_status}
+        client.log.record("failed", f"活动未完成：{exc}（{exc.code}）")
+    return outcome
+
+
+def run_account(index, line, args, mode, dry_run, contact, opener_factory):
+    log = AccountLog(index)
+    result = result_record(index)
+    try:
+        with log.stage(1, "检查账号与身份"):
+            label, cookie, cookies = parse_account(line)
+            secrets = [cookie, contact, *cookies.values()]
+            if safe_text(label, secrets):
+                result["account"] = label
+            csrf = cookies.get("bce-user-info")
+            if (mode == "claim" or args.booster) and not csrf:
+                raise ConfigError("领取奖励或读取活动任务需要 Cookie 包含 bce-user-info")
+            log.line("✅ Cookie 结构已核验")
+            if not dry_run:
+                client = DuMate(cookie, csrf, log, opener_factory)
+                display = identity(client, secrets)
+                if display:
+                    result["identity"] = display
+                    log.line(f"官方账号身份 {display}")
+        with log.stage(2, "每日奖励"):
+            if dry_run:
+                result.update(result="DRY_RUN", ok=True, message="账号配置已通过断网预演")
+                log.record("skipped", "断网预演，跳过每日奖励查询和领取")
+            else:
+                sign_in(client, result, claim=mode == "claim")
+        with log.stage(3, "充能活动"):
+            if dry_run or not args.booster:
+                log.record("skipped", "断网预演，跳过全部活动请求" if dry_run else "充能活动未开启")
+            else:
+                booster = run_booster(client, args, contact, secrets)
+                result["booster"] = booster
+                if not booster["ok"]:
+                    result["ok"] = False
+    except ConfigError as exc:
+        result.update(result="CONFIG_ERROR", ok=False, message=str(exc))
+        log.record("failed", result["message"])
+    except APIError as exc:
+        result.update(result=exc.code, ok=False, message=str(exc), http_status=exc.http_status)
+        log.record("failed", f"{exc}（{exc.code}）")
+    except Exception:
+        result.update(result="UNEXPECTED_ERROR", ok=False, message="执行时发生未预期错误")
+        log.record("failed", result["message"])
+    finally:
+        log.finish()
+    return result, log.stats
+
+
+def build_summary(results):
+    boosters = [result["booster"] for result in results if "booster" in result]
+    success = sum(result["ok"] for result in results)
+    return {
+        "provider": PROVIDER, "accounts": len(results), "success": success,
+        "failed": len(results) - success,
+        "claimed_now": sum(result["result"] == "CLAIMED" for result in results),
+        "already_claimed": sum(result["result"] == "ALREADY_CLAIMED" for result in results),
+        "booster": {
+            "accounts": len(boosters),
+            "tasks_completed": sum(len(booster["completed"]) for booster in boosters),
+            "tasks_failed": sum(len(booster["tasks_failed"]) for booster in boosters),
+            "draws_done": sum(booster["draw"]["done"] for booster in boosters),
+        },
+        "results": results,
+    }
+
+
+def selected_for_notify(env):
+    switch = str(env.get("QINGLONG_NOTIFY", "auto")).strip().lower()
+    if switch in OFF or str(env.get("DUMATE_NOTIFY", "")).strip().lower() in OFF:
+        return False
+    if "QINGLONG_NOTIFY_SCRIPTS" not in env:
+        # 本任务未配置默认通知名单。显式全局开启仍然有效。
+        return switch in ON
+    selectors = re.split(r"[,;\s]+", env["QINGLONG_NOTIFY_SCRIPTS"].strip())
+    script = Path(__file__).resolve()
+    relative_paths = {
+        Path(*script.parts[index + 1:]).as_posix()
+        for index, part in enumerate(script.parts[:-1]) if part == "scripts"
+    }
+    return any(selector == CATALOG_ID or selector in relative_paths
+               or fnmatchcase(script.name, selector) for selector in selectors if selector)
+
+
+PY_NOTIFY = """
+import importlib.util
+from pathlib import Path
+import sys
+
+path, title, message = sys.argv[1:]
+try:
+    if path:
+        sys.path.insert(0, str(Path(path).resolve().parent))
+        spec = importlib.util.spec_from_file_location("qinglong_local_notify", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        send = module.send
+    else:
+        from notify import send
+    if not callable(send):
+        raise TypeError("notify.send")
+except Exception:
+    raise SystemExit(3) from None
+try:
+    sent = send(title, message)
+except Exception:
+    raise SystemExit(1) from None
+raise SystemExit(1 if sent is False else 0)
+"""
+JS_NOTIFY = """
+const [file, title, message] = process.argv.slice(1);
+Promise.resolve().then(() => require(file).sendNotify(title, message))
+  .then((sent) => { if (sent === false) process.exitCode = 1; })
+  .catch(() => { process.exitCode = 1; });
+"""
+
+
+def notify(env, disabled, dry_run, status, accounts, success, failed):
+    if disabled or not selected_for_notify(env):
+        return "disabled"
+    body = f"运行状态 {STATUS_TEXT[status]}\n账号总数 {accounts}，成功 {success}，失败 {failed}"
+    if dry_run:
+        timeline("通知预览 | " + body.replace("\n", " | "))
+        return "preview"
+    # 独立进程隔离通知输出及超时，且通知模块不接收业务环境变量。
+    notify_env = {key: value for key, value in env.items()
+                  if not key.startswith("DUMATE_") and key not in {"PYTHONINSPECT", "NODE_OPTIONS"}}
+    roots = [Path("/ql/data/scripts"), Path("/ql/scripts")]
+    if env.get("QINGLONG_NOTIFY_DIR"):
+        roots.insert(0, Path(env["QINGLONG_NOTIFY_DIR"]))
+    python = [("notify.py", [sys.executable, "-c", PY_NOTIFY, str(root / "notify.py")])
+              for root in roots if (root / "notify.py").is_file()]
+    javascript = [("sendNotify.js", ["node", "-e", JS_NOTIFY, str((root / "sendNotify.js").resolve())])
+                  for root in roots if (root / "sendNotify.js").is_file()]
+    commands = [("notify.send", [sys.executable, "-c", PY_NOTIFY, ""]), *python, *javascript]
+    for label, command in commands:
+        try:
+            completion = subprocess.run(
+                [*command, NAME, body], env=notify_env, cwd=Path(__file__).resolve().parent,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                check=False, timeout=20,
+            )
+        except subprocess.TimeoutExpired:
+            timeline(f"⚠️ {label} 调用超时，通知结果未知")
+            return "failed"
+        except OSError:
+            continue
+        if completion.returncode == 0:
+            return "sent"
+        if completion.returncode != 3:
+            timeline(f"⚠️ {label} 发送失败")
+            return "failed"
+    timeline("⚠️ 青龙通知模块不可用或发送失败")
+    return "unavailable"
+
+
+STATUS_TEXT = {
+    "success": "成功", "partial-failure": "部分失败", "failure": "失败",
+    "configuration-error": "配置错误", "dry-run": "断网预演通过",
+}
+NOTIFY_TEXT = {
+    "sent": "已发送", "disabled": "未启用", "preview": "已生成断网预览",
+    "unavailable": "不可用或发送失败", "failed": "失败",
+}
+
+
+class TaskParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise ConfigError("任务参数无效，请使用 --help 查看可用开关")
+
+
+def parse_args(argv):
+    parser = TaskParser(description=NAME)
+    parser.add_argument("--query", "--status", action="store_true", help="只查询每日奖励和积分额度")
+    parser.add_argument("--only", type=int, default=0, help="仅处理指定序号的账号，从 1 开始")
+    parser.add_argument("--no-notify", action="store_true", help="关闭本轮通知")
+    campaign = parser.add_mutually_exclusive_group()
+    campaign.add_argument("--no-booster", action="store_true", help="不执行充能活动，默认行为")
+    campaign.add_argument("--booster", action="store_true", help="额外查询充能活动")
+    campaign.add_argument("--booster-only", action="store_true", help="查询每日奖励并执行选定的充能操作")
+    campaign.add_argument("--booster-dry-run", action="store_true", help="联网查询活动和奖励状态，不提交业务写操作")
+    parser.add_argument("--report-completed", action="store_true", help="上报由本人实际完成且显式选中的活动任务")
+    parser.add_argument("--task", action="append", default=[], metavar="任务名称或编号", help="筛选活动任务，可重复使用")
+    draws = parser.add_mutually_exclusive_group()
+    draws.add_argument("--no-draw", action="store_true", help="跳过抽奖阶段")
+    draws.add_argument("--draw", action="store_true", help="使用一次服务端确认的抽奖机会")
+    parser.add_argument("--max-draw", type=int, default=0, help="配合 --draw 指定次数上限")
+    parser.add_argument("--contact", default="", help="仅为单个账号提交实物领奖联系方式")
+    parser.add_argument("action", nargs="?", choices=("status",), help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+    if args.booster_only or args.booster_dry_run:
+        args.booster = True
+    if args.report_completed and (not args.booster or not args.task):
+        raise ConfigError("上报需要开启活动并通过 --task 指定实际完成的任务")
+    if (args.report_completed or args.draw) and (args.query or args.action or args.booster_dry_run):
+        raise ConfigError("只读模式不允许活动写操作")
+    if args.draw and not args.booster:
+        raise ConfigError("抽奖需要开启活动")
+    if args.max_draw < 0 or args.max_draw and not args.draw:
+        raise ConfigError("--max-draw 需要配合 --draw 并使用正整数")
+    return args
+
+
+def main(argv=None, *, env=None, opener_factory=None):
+    env = os.environ if env is None else env
+    started = time.monotonic()
+    start_time = datetime.now().astimezone().isoformat(timespec="seconds")
+    dry_run_setting = str(env.get("DUMATE_DRY_RUN", "")).strip().lower()
+    # 无法识别的开关按配置错误处理，同时保持断网。
+    dry_run = bool(dry_run_setting) and dry_run_setting not in OFF
+    print(f"========== {NAME} ==========", flush=True)
+    timeline(f"开始时间 {start_time}")
+
+    args = None
+    mode = "claim"
+    results = []
+    stats = dict.fromkeys(ICONS, 0)
+    config_error = None
+    account_count = 0
+    try:
+        if dry_run and dry_run_setting not in ON:
+            raise ConfigError("DUMATE_DRY_RUN 仅接受 1、0 或等价开关值")
+        args = parse_args(argv)
+        mode = "query" if args.query or args.action or args.booster_only or args.booster_dry_run else "claim"
+        configured_origin = str(env.get("DUMATE_BASE_URL") or ORIGIN).strip().rstrip("/")
+        if configured_origin != ORIGIN:
+            raise ConfigError("DUMATE_BASE_URL 仅支持百度 DuMate 官方 HTTPS 地址")
+        accounts = list(enumerate(account_lines(env), 1))
+        if args.only:
+            if args.only < 1 or args.only > len(accounts):
+                raise ConfigError("--only 超出已配置账号范围")
+            accounts = [accounts[args.only - 1]]
+        account_count = len(accounts)
+        contact = args.contact or str(env.get("DUMATE_PRIZE_CONTACT") or "").strip()
+        if contact and args.draw and account_count != 1:
+            raise ConfigError("实物领奖仅支持一次处理一个账号，请使用 --only 选择")
+        contact = contact if args.draw else ""
+        timeline(f"模式 {'断网预演' if dry_run else '正式运行'} / {'查询' if mode == 'query' else '领取'}，账号总数 {account_count}")
+        for index, line in accounts:
+            result, counts = run_account(index, line, args, mode, dry_run, contact, opener_factory)
+            results.append(result)
+            emit(result)
+            for key, count in counts.items():
+                stats[key] += count
+    except ConfigError as exc:
+        config_error = str(exc)
+        timeline(f"模式 {'断网预演' if dry_run else '正式运行'}，账号总数 {account_count}")
+        timeline(f"❌ 01 配置检查：{config_error}")
+        failure = result_record(0, message=config_error)
+        failure["account"] = "config"
+        emit(failure)
+        results.append(failure)
+
+    legacy = build_summary(results)
+    emit(legacy)
+    success = legacy["success"]
+    failed = legacy["failed"] if not config_error else account_count
+    if config_error or results and all(result["result"] == "CONFIG_ERROR" for result in results):
+        status, exit_code = "configuration-error", 2
+    elif failed:
+        status, exit_code = ("partial-failure" if success else "failure"), 1
+    else:
+        status, exit_code = ("dry-run" if dry_run else "success"), 0
+
+    try:
+        notification = notify(env, bool(args and args.no_notify), dry_run, status, account_count, success, failed)
+    except Exception:
+        notification = "failed"
+        timeline("⚠️ 青龙通知出现异常")
+    finish_time = datetime.now().astimezone().isoformat(timespec="seconds")
+    elapsed = round(time.monotonic() - started, 2)
+    print("----------------------------------------", flush=True)
+    timeline(f"任务统计 | 账号总数 {account_count}，成功 {success}，失败 {failed} | {stats_text(stats)}")
+    timeline(f"完成时间 {finish_time}，总用时 {elapsed:.2f} 秒，通知 {NOTIFY_TEXT[notification]}")
+    timeline(f"最终状态 {STATUS_TEXT[status]}")
+    report = {
+        "provider": PROVIDER, "mode": "dry-run" if dry_run else mode, "status": status,
+        "accounts": account_count, "success": success, "failed": failed,
+        "tasks": {"total": sum(stats.values()), **stats}, "notification": notification,
+        "started_at": start_time, "finished_at": finish_time, "elapsed_seconds": elapsed,
+        "exit_code": exit_code,
+    }
+    print("TASK_SUMMARY=" + json.dumps(report, ensure_ascii=False, separators=(",", ":")), flush=True)
+    return exit_code
+
+
+if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    sys.exit(main())

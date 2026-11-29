@@ -1,6 +1,6 @@
 # 字母索引 · T
 
-共 **73** 个脚本。返回 [`目录首页`](../README.md)。
+共 **75** 个脚本。返回 [`目录首页`](../README.md)。
 
 | 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
 | --- | --- | --- | --- | --- | --- |
@@ -15,6 +15,7 @@
 | 洛谷签到 | `scripts/task_198bae30.py` | `python3 scripts/task_198bae30.py` | `0 10 * * *` | 待检查 | [task_198bae30.py.md](../../scripts/task_198bae30.py.md)（`docs/scripts/task_198bae30.py.md`） |
 | OpenLayer每日签到 | `scripts/task_1d90366e.js` | `node scripts/task_1d90366e.js` | `23 8,20 * * *` | 待检查 | [task_1d90366e.js.md](../../scripts/task_1d90366e.js.md)（`docs/scripts/task_1d90366e.js.md`） |
 | 联想商城每日签到 | `scripts/task_293255e8.py` | `python3 scripts/task_293255e8.py` | `22 10 * * *` | 待检查 | [task_293255e8.py.md](../../scripts/task_293255e8.py.md)（`docs/scripts/task_293255e8.py.md`） |
+| 蔚来每日签到 | `scripts/task_2a402fce.py` | `python3 scripts/task_2a402fce.py` | `38 10 * * *` | 待检查 | [task_2a402fce.py.md](../../scripts/task_2a402fce.py.md)（`docs/scripts/task_2a402fce.py.md`） |
 | NewAPI 自动签到 | `scripts/task_2b8f0895.py` | `python3 scripts/task_2b8f0895.py` | `55 10 * * *` | 待检查 | [task_2b8f0895.py.md](../../scripts/task_2b8f0895.py.md)（`docs/scripts/task_2b8f0895.py.md`） |
 | HayFrp每日签到 | `scripts/task_2c89474a.js` | `node scripts/task_2c89474a.js` | `35 1 * * *` | 待检查 | [task_2c89474a.js.md](../../scripts/task_2c89474a.js.md)（`docs/scripts/task_2c89474a.js.md`） |
 | 夸克网盘签到 | `scripts/task_352588bd.py` | `python3 scripts/task_352588bd.py` | `58 10 * * *` | 待检查 | [task_352588bd.py.md](../../scripts/task_352588bd.py.md)（`docs/scripts/task_352588bd.py.md`） |
@@ -65,6 +66,7 @@
 | 塔斯汀每日签到 | `scripts/tastin_checkin.py` | `python3 scripts/tastin_checkin.py` | `4 11 * * *` | 待检查 | [tastin_checkin.py.md](../../scripts/tastin_checkin.py.md)（`docs/scripts/tastin_checkin.py.md`） |
 | 塔斯汀每日签到 | `scripts/tastin_sign.py` | `python3 scripts/tastin_sign.py` | `40 9 * * *` | 待检查 | [tastin_sign.py.md](../../scripts/tastin_sign.py.md)（`docs/scripts/tastin_sign.py.md`） |
 | 星辰超级智能体签到 | `scripts/teleagent_checkin.py` | `python3 scripts/teleagent_checkin.py` | `12 10 * * *` | 待检查 | [teleagent_checkin.py.md](../../scripts/teleagent_checkin.py.md)（`docs/scripts/teleagent_checkin.py.md`） |
+| TeleAgent 每日登录奖励 | `scripts/teleagent_daily.py` | `python3 scripts/teleagent_daily.py` | `53 10 * * *` | 待检查 | [teleagent_daily.py.md](../../scripts/teleagent_daily.py.md)（`docs/scripts/teleagent_daily.py.md`） |
 | Telegram每日Bot签到 | `scripts/telegram_daily_checkin.py` | `python3 scripts/telegram_daily_checkin.py` | `33 8 * * *` | 待检查 | [telegram_daily_checkin.py.md](../../scripts/telegram_daily_checkin.py.md)（`docs/scripts/telegram_daily_checkin.py.md`） |
 | 腾讯视频签到 | `scripts/tencent_video_checkin.py` | `python3 scripts/tencent_video_checkin.py` | `11 1 * * *` | 待检查 | [tencent_video_checkin.py.md](../../scripts/tencent_video_checkin.py.md)（`docs/scripts/tencent_video_checkin.py.md`） |
 | 百度贴吧签到 | `scripts/tieba_checkin.py` | `python3 scripts/tieba_checkin.py` | `52 9 * * *` | 待检查 | [tieba_checkin.py.md](../../scripts/tieba_checkin.py.md)（`docs/scripts/tieba_checkin.py.md`） |

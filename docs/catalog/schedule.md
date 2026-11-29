@@ -130,7 +130,9 @@
 | DDNSTO七天免费续费 | `scripts/ddnsto.py` | `python3 scripts/ddnsto.py` | `32 2 * * *` | 待检查 | [ddnsto.py.md](../scripts/ddnsto.py.md)（`docs/scripts/ddnsto.py.md`） |
 | DeepFlood 签到 | `scripts/deepflood_checkin.py` | `python3 scripts/deepflood_checkin.py` | `0 0 * * *` | 待检查 | [deepflood_checkin.py.md](../scripts/deepflood_checkin.py.md)（`docs/scripts/deepflood_checkin.py.md`） |
 | 豆包天天领额度签到 | `scripts/doubao_daily.py` | `python3 scripts/doubao_daily.py` | `23 9 * * *` | 待检查 | [doubao_daily.py.md](../scripts/doubao_daily.py.md)（`docs/scripts/doubao_daily.py.md`） |
+| 豆包工作每日奖励 | `scripts/doubaowork_daily.py` | `python3 scripts/doubaowork_daily.py` | `7 11 * * *` | 待检查 | [doubaowork_daily.py.md](../scripts/doubaowork_daily.py.md)（`docs/scripts/doubaowork_daily.py.md`） |
 | Doyoudo每日签到发言 | `scripts/doyoudo_auto_sign.py` | `python3 scripts/doyoudo_auto_sign.py` | `59 8 * * *` | 待检查 | [doyoudo_auto_sign.py.md](../scripts/doyoudo_auto_sign.py.md)（`docs/scripts/doyoudo_auto_sign.py.md`） |
+| 百度 DuMate 每日奖励 | `scripts/dumate_daily.py` | `python3 scripts/dumate_daily.py` | `6 11 * * *` | 待检查 | [dumate_daily.py.md](../scripts/dumate_daily.py.md)（`docs/scripts/dumate_daily.py.md`） |
 | 百度搭子每日签到 | `scripts/dumate_signin.py` | `python3 scripts/dumate_signin.py` | `24 9 * * *` | 待检查 | [dumate_signin.py.md](../scripts/dumate_signin.py.md)（`docs/scripts/dumate_signin.py.md`） |
 | 杜蕾斯会员中心 | `scripts/durex.py` | `python3 scripts/durex.py` | `52 0 * * *` | 待检查 | [durex.py.md](../scripts/durex.py.md)（`docs/scripts/durex.py.md`） |
 | 神经研究所每日任务 | `scripts/easonfans_daily.py` | `python3 scripts/easonfans_daily.py` | `0 20 * * *` | 待检查 | [easonfans_daily.py.md](../scripts/easonfans_daily.py.md)（`docs/scripts/easonfans_daily.py.md`） |
@@ -178,6 +180,7 @@
 | i茅台申购与耐力 | `scripts/imaotai.py` | `python3 scripts/imaotai.py` | `38 2 * * *` | 待检查 | [imaotai.py.md](../scripts/imaotai.py.md)（`docs/scripts/imaotai.py.md`） |
 | Pixiv 收藏图片下载 | `scripts/index.js` | `node scripts/index.js` | `48 1 * * *` | 待检查 | [index.js.md](../scripts/index.js.md)（`docs/scripts/index.js.md`） |
 | 微博超话自动签到 | `scripts/index_user.js` | `node scripts/index_user.js` | `5 11 * * *` | 待检查 | [index_user.js.md](../scripts/index_user.js.md)（`docs/scripts/index_user.js.md`） |
+| Inkstone 每月免费墨点 | `scripts/inkstone_daily.py` | `python3 scripts/inkstone_daily.py` | `8 11 * * *` | 待检查 | [inkstone_daily.py.md](../scripts/inkstone_daily.py.md)（`docs/scripts/inkstone_daily.py.md`） |
 | 智慧树共享课每日习惯分 | `scripts/internal.py` | `python3 scripts/internal.py` | `20 7 * * *` | 待检查 | [internal.py.md](../scripts/internal.py.md)（`docs/scripts/internal.py.md`） |
 | 爱奇艺签到 | `scripts/iqiyi_checkin.py` | `python3 scripts/iqiyi_checkin.py` | `8 1 * * *` | 待检查 | [iqiyi_checkin.py.md](../scripts/iqiyi_checkin.py.md)（`docs/scripts/iqiyi_checkin.py.md`） |
 | ISVORO 每日签到 | `scripts/isvoro_checkin.py` | `python3 scripts/isvoro_checkin.py` | `6 10 * * *` | 待检查 | [isvoro_checkin.py.md](../scripts/isvoro_checkin.py.md)（`docs/scripts/isvoro_checkin.py.md`） |
@@ -213,12 +216,15 @@
 | 领克App每日签到分享 | `scripts/lynkco_qinglong_single.py` | `python3 scripts/lynkco_qinglong_single.py` | `51 9 * * *` | 待检查 | [lynkco_qinglong_single.py.md](../scripts/lynkco_qinglong_single.py.md)（`docs/scripts/lynkco_qinglong_single.py.md`） |
 | Wallhaven最新壁纸下载 | `scripts/main.py` | `python3 scripts/main.py` | `0 2 * * *` | 待检查 | [main.py.md](../scripts/main.py.md)（`docs/scripts/main.py.md`） |
 | 影视飓风会员签到 | `scripts/mediastorm_club.py` | `python3 scripts/mediastorm_club.py` | `3 9 * * *` | 待检查 | [mediastorm_club.py.md](../scripts/mediastorm_club.py.md)（`docs/scripts/mediastorm_club.py.md`） |
+| Meoo（秒悟）每日登录积分 | `scripts/meoo_daily.py` | `python3 scripts/meoo_daily.py` | `9 11 * * *` | 待检查 | [meoo_daily.py.md](../scripts/meoo_daily.py.md)（`docs/scripts/meoo_daily.py.md`） |
 | 喵御宅每日签到 | `scripts/mfuns_sign.py` | `python3 scripts/mfuns_sign.py` | `9 9 * * *` | 待检查 | [mfuns_sign.py.md](../scripts/mfuns_sign.py.md)（`docs/scripts/mfuns_sign.py.md`） |
 | HDSky签到 | `scripts/mian.py` | `python3 scripts/mian.py` | `20 9 * * *` | 待检查 | [mian.py.md](../scripts/mian.py.md)（`docs/scripts/mian.py.md`） |
 | 米饭APP日常维护 | `scripts/mifan_optimized.py` | `python3 scripts/mifan_optimized.py` | `59 0 * * *` | 待检查 | [mifan_optimized.py.md](../scripts/mifan_optimized.py.md)（`docs/scripts/mifan_optimized.py.md`） |
 | 小米运动账号验证与步数上传 | `scripts/mimotion.py` | `python3 scripts/mimotion.py` | `46 0 * * *` | 待检查 | [mimotion.py.md](../scripts/mimotion.py.md)（`docs/scripts/mimotion.py.md`） |
+| MiniMax Code 每日签到 | `scripts/minimax_daily.py` | `python3 scripts/minimax_daily.py` | `45 10 * * *` | 待检查 | [minimax_daily.py.md](../scripts/minimax_daily.py.md)（`docs/scripts/minimax_daily.py.md`） |
 | Discuz k_misign 每日签到 | `scripts/misign.js` | `node scripts/misign.js` | `19 8 * * *` | 待检查 | [misign.js.md](../scripts/misign.js.md)（`docs/scripts/misign.js.md`） |
 | 米游社游戏签到 | `scripts/miyoushe_sign.py` | `python3 scripts/miyoushe_sign.py` | `11 8 * * *` | 待检查 | [miyoushe_sign.py.md](../scripts/miyoushe_sign.py.md)（`docs/scripts/miyoushe_sign.py.md`） |
+| MobileClaw 每日额度福利 | `scripts/mobileclaw_daily.py` | `python3 scripts/mobileclaw_daily.py` | `43 10 * * *` | 待检查 | [mobileclaw_daily.py.md](../scripts/mobileclaw_daily.py.md)（`docs/scripts/mobileclaw_daily.py.md`） |
 | ModelScope 魔搭每日签到 | `scripts/modelscope_daily.py` | `python3 scripts/modelscope_daily.py` | `0 9 * * *` | 待检查 | [modelscope_daily.py.md](../scripts/modelscope_daily.py.md)（`docs/scripts/modelscope_daily.py.md`） |
 | mybt 每日签到与访问积分 | `scripts/mybt.py` | `python3 scripts/mybt.py` | `2 8 * * *` | 待检查 | [mybt.py.md](../scripts/mybt.py.md)（`docs/scripts/mybt.py.md`） |
 | 奶昔论坛签到 | `scripts/naixi_qinglong.py` | `python3 scripts/naixi_qinglong.py` | `37 10 * * *` | 待检查 | [naixi_qinglong.py.md](../scripts/naixi_qinglong.py.md)（`docs/scripts/naixi_qinglong.py.md`） |
@@ -339,6 +345,7 @@
 | 洛谷签到 | `scripts/task_198bae30.py` | `python3 scripts/task_198bae30.py` | `0 10 * * *` | 待检查 | [task_198bae30.py.md](../scripts/task_198bae30.py.md)（`docs/scripts/task_198bae30.py.md`） |
 | OpenLayer每日签到 | `scripts/task_1d90366e.js` | `node scripts/task_1d90366e.js` | `23 8,20 * * *` | 待检查 | [task_1d90366e.js.md](../scripts/task_1d90366e.js.md)（`docs/scripts/task_1d90366e.js.md`） |
 | 联想商城每日签到 | `scripts/task_293255e8.py` | `python3 scripts/task_293255e8.py` | `22 10 * * *` | 待检查 | [task_293255e8.py.md](../scripts/task_293255e8.py.md)（`docs/scripts/task_293255e8.py.md`） |
+| 蔚来每日签到 | `scripts/task_2a402fce.py` | `python3 scripts/task_2a402fce.py` | `38 10 * * *` | 待检查 | [task_2a402fce.py.md](../scripts/task_2a402fce.py.md)（`docs/scripts/task_2a402fce.py.md`） |
 | NewAPI 自动签到 | `scripts/task_2b8f0895.py` | `python3 scripts/task_2b8f0895.py` | `55 10 * * *` | 待检查 | [task_2b8f0895.py.md](../scripts/task_2b8f0895.py.md)（`docs/scripts/task_2b8f0895.py.md`） |
 | HayFrp每日签到 | `scripts/task_2c89474a.js` | `node scripts/task_2c89474a.js` | `35 1 * * *` | 待检查 | [task_2c89474a.js.md](../scripts/task_2c89474a.js.md)（`docs/scripts/task_2c89474a.js.md`） |
 | 夸克网盘签到 | `scripts/task_352588bd.py` | `python3 scripts/task_352588bd.py` | `58 10 * * *` | 待检查 | [task_352588bd.py.md](../scripts/task_352588bd.py.md)（`docs/scripts/task_352588bd.py.md`） |
@@ -389,6 +396,7 @@
 | 塔斯汀每日签到 | `scripts/tastin_checkin.py` | `python3 scripts/tastin_checkin.py` | `4 11 * * *` | 待检查 | [tastin_checkin.py.md](../scripts/tastin_checkin.py.md)（`docs/scripts/tastin_checkin.py.md`） |
 | 塔斯汀每日签到 | `scripts/tastin_sign.py` | `python3 scripts/tastin_sign.py` | `40 9 * * *` | 待检查 | [tastin_sign.py.md](../scripts/tastin_sign.py.md)（`docs/scripts/tastin_sign.py.md`） |
 | 星辰超级智能体签到 | `scripts/teleagent_checkin.py` | `python3 scripts/teleagent_checkin.py` | `12 10 * * *` | 待检查 | [teleagent_checkin.py.md](../scripts/teleagent_checkin.py.md)（`docs/scripts/teleagent_checkin.py.md`） |
+| TeleAgent 每日登录奖励 | `scripts/teleagent_daily.py` | `python3 scripts/teleagent_daily.py` | `53 10 * * *` | 待检查 | [teleagent_daily.py.md](../scripts/teleagent_daily.py.md)（`docs/scripts/teleagent_daily.py.md`） |
 | Telegram每日Bot签到 | `scripts/telegram_daily_checkin.py` | `python3 scripts/telegram_daily_checkin.py` | `33 8 * * *` | 待检查 | [telegram_daily_checkin.py.md](../scripts/telegram_daily_checkin.py.md)（`docs/scripts/telegram_daily_checkin.py.md`） |
 | 腾讯视频签到 | `scripts/tencent_video_checkin.py` | `python3 scripts/tencent_video_checkin.py` | `11 1 * * *` | 待检查 | [tencent_video_checkin.py.md](../scripts/tencent_video_checkin.py.md)（`docs/scripts/tencent_video_checkin.py.md`） |
 | 百度贴吧签到 | `scripts/tieba_checkin.py` | `python3 scripts/tieba_checkin.py` | `52 9 * * *` | 待检查 | [tieba_checkin.py.md](../scripts/tieba_checkin.py.md)（`docs/scripts/tieba_checkin.py.md`） |

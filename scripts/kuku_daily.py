@@ -8,7 +8,8 @@
 # https://github.com/L0NE-6/KukuAI-Daily/blob/6912419c6b29365bb7b3172cc3c18bf7b763812d/kuku_daily.py
 # 历史合并上游：e39004351be71ad4a3b3a6cd04720f481313cfd8/kuku_daily.py
 # 历史合并上游：1f9bb5682a083879c1698ae3e35b535af96a15bf/kuku_daily.py
-# 当前合并上游：L0NE-6/KukuAI-Daily c9212f6b2eeca6e2e57949fa25cf83af6bc76a33/kuku_daily.py
+# 历史合并上游：L0NE-6/KukuAI-Daily c9212f6b2eeca6e2e57949fa25cf83af6bc76a33/kuku_daily.py
+# 当前合并上游：L0NE-6/KukuAI-Daily c12d298eb37cfe870b9c8150845a709497314238/kuku_daily.py
 """KukuAI（百度文库 · 库库 AI / GenFlowPro）每日积分，Python 3.8+ 标准库。
 
 每日依次查询积分面板、领取 LOGIN 和 CHAT 奖励；不会实际发送对话、发布文本或消费积分。
@@ -44,9 +45,10 @@ KUKU_ACCOUNTS 第一段及 KUKU_STOKEN 始终只表示积分业务 STOKEN，不�
 产品 STOKEN 第一段不替代活动会话。流程为 userreport 获取公开 UID、POST JSON
 预读面板、按需签到、POST JSON 复读面板；仅布尔 signed_today=true 确认完成，
 10152 及其他动作响应均不能独立判成功。保留 Cookie 内 PTOKEN 及其他会话字段。
-KUKU_TOKENS 另兼容单行 JSON 账号数组（cookie、business_stoken 字段）或
-每行 备注|完整Cookie（业务令牌请改用规范变量或 JSON）；新配置统一使用 KUKU_ACCOUNTS 换行格式。
-python candidate.py --only 1：仅处理第一个账号；--token 已安全停用，不输出令牌。
+KUKU_TOKENS 另兼容 JSON 账号数组、单账号对象及每行单独的完整 Cookie 请求头或
+备注|完整Cookie。需要同时提供业务令牌时，请用规范变量或 JSON 的 business_stoken 字段。
+python kuku_daily.py --only 1：仅处理第一个账号；--version：查看合并的上游版本。
+--token 已安全停用，不输出令牌。
 """
 # qinglong-notification-policy: begin
 import fnmatch as _ql_notify_fnmatch
@@ -76,9 +78,11 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
+VERSION = '1.4.1'
 BASE_URL = 'https://kuku.baidu.com'
 PASSPORT_AUTH_URL = 'https://passport.baidu.com/v3/login/api/auth'
 # 上游公开的客户端协议常量，不是用户凭据。
@@ -204,7 +208,9 @@ def load_accounts():
                 if isinstance(item, str):
                     account = make_account(item, '')
                 elif isinstance(item, dict):
-                    cookie = item.get('cookie', item.get('cookieHeader'))
+                    cookie = item.get('cookie')
+                    if cookie is None:
+                        cookie = item.get('cookieHeader')
                     if cookie is None:
                         metadata = {'name', 'remark', 'note', 'business_stoken', 'businessStoken', 'stoken'}
                         cookie = {key: value for key, value in item.items() if key not in metadata}
@@ -232,17 +238,18 @@ def load_accounts():
                     account = make_account(cookie, stoken.strip())
                 else:
                     parts = line.strip().split('|', 3)
-                    if len(parts) >= 2 and ('=' in parts[1] or ';' in parts[1]):
-                        remark, cookie_line = line.strip().split('|', 1)
+                    if len(parts) == 1 and '=' in parts[0]:
+                        account = make_account(parts[0], '')
+                    elif len(parts) >= 2 and ('=' in parts[1] or ';' in parts[1]):
+                        _, cookie_line = line.split('|', 1)
                         account = make_account(cookie_line, '')
-                        accounts.append(account)
-                        continue
-                    if len(parts) not in (3, 4):
-                        raise TaskError('旧 KUKU_TOKENS 应为 备注|BDUSS|PTOKEN[|STOKEN]，每行一个账号')
-                    # 备注不作为官方身份输出，避免用户把敏感信息写入备注。
-                    SECRETS.extend(parts[1:])
-                    account = make_account('BDUSS=' + parts[1].strip() + '; PTOKEN=' + parts[2].strip(),
-                                           parts[3].strip() if len(parts) == 4 else '')
+                    elif len(parts) in (3, 4):
+                        # 备注不作为官方身份输出，避免用户把敏感信息写入备注。
+                        SECRETS.extend(parts[1:])
+                        account = make_account('BDUSS=' + parts[1].strip() + '; PTOKEN=' + parts[2].strip(),
+                                               parts[3].strip() if len(parts) == 4 else '')
+                    else:
+                        raise TaskError('旧 KUKU_TOKENS 应为完整 Cookie 或 备注|BDUSS|PTOKEN[|STOKEN]，每行一个账号')
                 accounts.append(account)
             except TaskError as exc:
                 accounts.append({'error': str(exc)})
@@ -290,6 +297,9 @@ class Client:
             value = json.loads(raw.decode('utf-8'))
         except TaskError:
             raise
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            raise TaskError('业务接口 HTTP 状态不成功（HTTP %d）' % exc.code) from None
         except Exception:
             # 不打印异常文本、响应正文或请求 URL，避免带出凭据。
             raise TaskError('网络、HTTP 或 JSON 响应异常')
@@ -345,20 +355,34 @@ class Client:
         return value
 
 
-def show_identity(value):
-    # 只读取明确的非敏感身份字段，不输出任意响应对象。
+def identity_records(value):
     if not isinstance(value, dict):
         return
-    for key in ('nickname', 'username', 'display_name', 'displayName', 'uid', 'public_uid'):
-        identity = value.get(key)
-        if isinstance(identity, (str, int)) and not isinstance(identity, bool) and str(identity):
-            if key not in {'uid', 'public_uid'} and re.search(r'(?:\+?86[- ]?)?1[3-9]\d{9}', str(identity)):
-                log('官方身份字段为手机号，已隐藏')
-            else:
-                log('官方账号身份（%s）：%s' % (key, identity))
+    yield value
     for key in ('data', 'user', 'user_info', 'userinfo', 'account'):
-        if isinstance(value.get(key), dict):
-            show_identity(value[key])
+        yield from identity_records(value.get(key))
+
+
+def show_identity(value):
+    # 先登记同一响应内的敏感字段，再输出明确的公开身份字段。
+    records = list(identity_records(value))
+    for record in records:
+        for key, field in record.items():
+            name = key.replace('_', '').lower()
+            if (name in {'cookie', 'bduss', 'bdstoken', 'ptoken', 'stoken', 'token', 'uinfo',
+                         'accesstoken', 'refreshtoken', 'session', 'sessionid', 'signature',
+                         'sig', 'phone', 'phonenumber', 'mobile', 'mobilenumber',
+                         'baiduid', 'deviceid', 'jstoken'}
+                    and type(field) in (str, int)):
+                SECRETS.append(str(field))
+    for record in records:
+        for key in ('nickname', 'username', 'display_name', 'displayName', 'uid', 'public_uid'):
+            identity = record.get(key)
+            if type(identity) in (str, int) and str(identity):
+                if key not in {'uid', 'public_uid'} and re.search(r'(?:\+?86[- ]?)?1[3-9]\d{9}', str(identity)):
+                    log('官方身份字段为手机号，已隐藏')
+                else:
+                    log('官方账号身份（%s）：%s' % (key, identity))
 
 
 def run_freepoint_account(index, account, dry):
@@ -628,6 +652,7 @@ def run_current_activity_account(index, account, dry):
     counts = dict(total=len(labels), success=0, alreadyComplete=0, skipped=0, failed=0)
     ready, already = True, False
     client, uk = None, ''
+    action_code = None
     for stage, label in enumerate(labels, 1):
         tick = time.monotonic()
         result = 'skipped'
@@ -663,9 +688,6 @@ def run_current_activity_account(index, account, dry):
                 data = value.get('data')
                 if not isinstance(data, dict):
                     raise TaskError('会话身份响应缺少 data')
-                for key in ('bdstoken', 'uinfo'):
-                    if isinstance(data.get(key), str):
-                        SECRETS.append(data[key])
                 if not isinstance(data.get('bdstoken'), str) or not data['bdstoken'].strip():
                     raise TaskError('会话身份响应缺少 bdstoken')
                 raw_uk = data.get('uk')
@@ -687,7 +709,8 @@ def run_current_activity_account(index, account, dry):
                 try:
                     value = current_activity_request(client, ACTIVITY_SIGN_URL + '?' + query + '&' + CLIENT_QUERY,
                                                      True, check_code=False)
-                    log('签到动作业务码 errno=%s，等待面板复读确认' % integer(value.get('errno')))
+                    action_code = integer(value.get('errno'))
+                    log('签到动作业务码 errno=%s，等待面板复读确认' % action_code)
                 except TaskError:
                     log('⚠️ 签到动作响应不可确认，继续读取官方面板')
                 counts['skipped'] += 1
@@ -696,6 +719,9 @@ def run_current_activity_account(index, account, dry):
                 time.sleep(0.9)
                 data = current_activity_panel(client, uk)
                 if data.get('signed_today') is not True:
+                    if action_code in (8001, 8002):
+                        raise TaskError('签到未生效（errno=%d）：活动侧风控拒绝自动签到，'
+                                        '请在官方客户端完成当天签到' % action_code)
                     raise TaskError('签到未生效，复读面板 signed_today 不是布尔 true')
                 counts['success'] += 1
                 result = 'success'
@@ -839,6 +865,10 @@ def notify_summary(body, dry):
 
 
 def main():
+    args = sys.argv[1:]
+    if args == ['--version']:
+        print('KukuAI Daily v' + VERSION, flush=True)
+        return 0
     start = time.monotonic()
     dry = enabled('KUKU_DRY_RUN')
     log('========== KukuAI 每日积分 ==========')
@@ -847,7 +877,6 @@ def main():
     accounts = load_accounts()
     selected = list(enumerate(accounts, 1))
     error = ''
-    args = sys.argv[1:]
     mode = 'freepoint'
     switches = [arg for arg in args if arg in {'--legacy-freepoint', '--thirty-days', '--all-tasks', '--current-thirty-days'}]
     if switches:
@@ -858,8 +887,9 @@ def main():
         args = [arg for arg in args if arg not in switches]
     log('任务选择：' + {'freepoint': '每日积分', 'activity': '30 天签到', 'all': '每日积分及 30 天签到', 'current-activity': '现行 30 天签到（复读确认）'}[mode])
     if args:
-        if len(args) == 2 and args[0] == '--only' and args[1].isdigit() and 1 <= int(args[1]) <= len(accounts):
-            selected = [(int(args[1]), accounts[int(args[1]) - 1])]
+        index = integer(args[1]) if len(args) == 2 and args[0] == '--only' and args[1].isdigit() else None
+        if index is not None and 1 <= index <= len(accounts):
+            selected = [(index, accounts[index - 1])]
         else:
             error = ('--token 令牌输出已停用；可配置 STOKEN 或留空以在任务内安全换发' if '--token' in args
                      else '参数错误：支持任务开关及 --only 有效账号序号')

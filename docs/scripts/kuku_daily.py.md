@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kuku_daily.py`
 - 青龙命令：`python3 scripts/kuku_daily.py`
 - 建议 Cron：`0 8 * * *`
-- 发布哈希：`4d2fc1a12c13d923e2125f78f3845708bae865eda778edbaf29a0fe534722158`
+- 发布哈希：`1242f0f64a7870a084e3c1c051ce8aeed56ccae5089a4b514c477746e1ab828d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -21,7 +21,9 @@
 - 完整保留活动 Cookie 内网页 STOKEN、PTOKEN 及其他字段，与产品 STOKEN 和换发链路隔离。
 - 显式 --current-thirty-days 执行现行活动协议，使用 Cookie 内 PTOKEN 优先换发会话，或使用网页 STOKEN；官方 userreport 读取公开 UID，使用客户端请求头和 uid、固定 tid、客户端查询参数，以 POST 空 JSON 预读、按需签到、复读面板。
 - 现行活动仅面板 signed_today 为布尔 true 判成功；签到动作业务码 10152、其他业务码或网络异常均继续复读确认，复读失败返回非零，不重复提交签到。
-- 兼容上游新增的 KUKU_TOKENS JSON 账号输入及完整 Cookie 行格式；规范变量继续按第一个分隔符解析，账号逐行独立处理。
+- 兼容 KUKU_TOKENS 的完整 Cookie 独立行、带备注的完整 Cookie 行、旧位置字段行及 JSON 账号输入；规范变量按第一个分隔符解析，账号逐行独立处理。
+- 现行活动面板仍未签到且签到动作返回 8001 或 8002 时，显示脱敏风控原因和官方客户端签到指引。
+- 可用 --version 查看合并的上游版本。
 
 ## 环境变量与参数
 
@@ -33,8 +35,8 @@
 
 - 必填：是
 - 敏感：是
-- 获取或设置：登录官方库库 AI，在官方业务请求中复制同账号的 BDUSS Cookie 和 genflowpro 产品作用域 STOKEN。也可从已登录百度的浏览器开发者工具「应用/存储→Cookie」或官方请求 Cookie 中取得同账号 BDUSS、PTOKEN，用于脚本通过官方 HTTPS 接口换发。网页通行证 STOKEN 不等于产品 STOKEN；失效时需重新获取。勿使用第三方凭据服务或在日志分享凭据。 运行 30 天活动时，从官方活动页开发者工具的网络请求中复制含 BDUSS、网页 STOKEN 及原有 PTOKEN、BAIDUID、PANPSC 等字段的完整 Cookie；第一段产品令牌可留空，网页令牌始终保留在 Cookie 内。 现行活动同样从官方活动页取得完整 Cookie，有 PTOKEN 时优先官方换发，失败直接报告；无 PTOKEN 时使用 Cookie 内网页 STOKEN。
-- 填写格式：每个非空行一个账号：产品STOKEN|完整Cookie。只在第一个 | 处分割，后续 Cookie 内容保留；Cookie 支持请求头、单行编辑器 JSON、含 cookies/cookie 的对象、键值对象。无产品 STOKEN 时保留开头 |，Cookie 必须含同账号 BDUSS 和 PTOKEN；有 STOKEN 时 Cookie 至少含完整 BDUSS。不用 &、@ 分隔账号。 --thirty-days 只要求 Cookie 含 BDUSS 与网页 STOKEN；--all-tasks 同时满足积分与活动凭据要求。 --current-thirty-days 要求完整 Cookie 含 BDUSS 及 PTOKEN 或网页 STOKEN，第一段产品令牌可留空。
+- 获取或设置：登录官方库库 AI，在官方业务请求中复制同账号的 BDUSS Cookie 和 genflowpro 产品作用域 STOKEN。也可从已登录百度的浏览器开发者工具「应用／存储 → Cookie」或官方请求的 Cookie 中取得同账号 BDUSS、PTOKEN，通过官方 HTTPS 接口换发。网页通行证 STOKEN 与产品 STOKEN 的作用域不同。运行 30 天活动时，登录官方活动页 https://kuku.baidu.com/operation/activitys/kukuPcSignAct/main，从开发者工具「网络」中复制官方请求的完整 Cookie，保留网页 STOKEN、PTOKEN、BAIDUID、PANPSC 等原有字段。凭据失效时从官方页面重新获取，勿向第三方提供凭据。
+- 填写格式：每个非空行一个账号，格式为 产品STOKEN|完整Cookie。只在第一个 | 处分割，后续 Cookie 内容保留。Cookie 支持请求头、单行编辑器 JSON、含 cookies 或 cookie 的对象及键值对象。默认积分任务有产品 STOKEN 时仍需完整 BDUSS，留空产品令牌时须提供 BDUSS 和 PTOKEN。--thirty-days 需要完整 Cookie 内的 BDUSS 与网页 STOKEN，产品令牌段可留空。--all-tasks 同时满足积分与原活动凭据要求。--current-thirty-days 需要 Cookie 内的 BDUSS 及 PTOKEN 或网页 STOKEN。有 PTOKEN 时优先换发活动会话，换发失败即报告；无 PTOKEN 时使用 Cookie 内的网页 STOKEN。不用 & 或 @ 分隔账号。
 
 ### 可选参数
 
@@ -43,14 +45,14 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：兼容原脚本的多账号输入，所需凭据从同一账号官方 Cookie 和业务请求取得，建议迁移到 KUKU_ACCOUNTS。
-- 填写格式：仅当 KUKU_ACCOUNTS 为空时使用；每行 备注|BDUSS|PTOKEN[|STOKEN]，第四段可省略或留空以换发。备注不作为官方身份显示。禁止使用 & 或 @ 分隔账号。 另兼容 JSON 账号数组或含 accounts 数组的对象，每项为 Cookie 字符串或含 cookie/cookieHeader、business_stoken/businessStoken/stoken 的对象；兼容每行 备注|完整Cookie（仅在首个分隔符处分割；配套产品令牌请用规范变量或 JSON 字段）。新配置优先使用规范变量。
+- 填写格式：仅当 KUKU_ACCOUNTS 为空时使用。支持每行一个完整 Cookie 请求头、备注|完整Cookie，或 备注|BDUSS|PTOKEN[|STOKEN]。兼容 JSON 账号数组、含 accounts 数组的对象及单账号对象，账号项为 Cookie 字符串或含 cookie/cookieHeader、business_stoken/businessStoken/stoken 的对象。完整 Cookie 配套产品令牌时，请使用规范变量或 JSON 独立字段，避免将 Cookie 内的竖线误作令牌分隔符。新配置优先使用规范变量。
 
 ### `KUKU_COOKIES`
 
 - 必填：否
 - 敏感：是
 - 获取或设置：兼容单账号输入，在官方库库 AI 登录后从开发者工具复制完整 Cookie 或 Cookie 编辑器导出内容。BDUSS、PTOKEN 与 KUKU_STOKEN 必须属于同一账号。 30 天活动需保留 Cookie 内的网页 STOKEN 以及其余完整登录态字段，KUKU_STOKEN 不替代网页 STOKEN。
-- 填写格式：仅当 KUKU_ACCOUNTS、KUKU_TOKENS 均为空时使用；一个账号的 Cookie 请求头、编辑器 JSON 或键值对象。至少含 BDUSS；未配置 KUKU_STOKEN 时另需 PTOKEN。
+- 填写格式：仅当 KUKU_ACCOUNTS、KUKU_TOKENS 均为空时使用。填写一个账号的 Cookie 请求头、编辑器 JSON 或键值对象。至少含 BDUSS，默认积分任务未配置 KUKU_STOKEN 时另需 PTOKEN；活动模式按 KUKU_ACCOUNTS 对应活动的 Cookie 要求填写。
 
 ### `KUKU_STOKEN`
 
@@ -111,11 +113,11 @@
 
 ## 验证与兼容性
 
-SHA-256 `4d2fc1a12c13d923e2125f78f3845708bae865eda778edbaf29a0fe534722158`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/224698e8fa0ac8f6`。
+SHA-256 `1242f0f64a7870a084e3c1c051ce8aeed56ccae5089a4b514c477746e1ab828d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/224698e8fa0ac8f6`。
 
 ## 副作用与风险
 
-- 正式运行领取每日登录 LOGIN 和对话任务 CHAT 奖励，可能增加账号积分；不会实际发送聊天或发布内容。
+- 正式运行领取每日登录 LOGIN 和对话任务 CHAT 奖励，可能增加账号积分。
 - 未提供产品 STOKEN 时向百度官方认证接口换发当前账号的 genflowpro 会话令牌；不保存本地令牌缓存。
 - 通知被选中且非预演时，向青龙配置的通知渠道发送脱敏统计摘要。
 - 仅显式选择 --thirty-days 或 --all-tasks 时提交 30 天活动签到，可能增加活动积分和签到天数。
@@ -123,4 +125,4 @@ SHA-256 `4d2fc1a12c13d923e2125f78f3845708bae865eda778edbaf29a0fe534722158`；基
 
 ## 许可证与来源
 
-上游 `L0NE-6/KukuAI-Daily` / `kuku_daily.py` / `c9212f6b2eeca6e2e57949fa25cf83af6bc76a33`。
+上游 `L0NE-6/KukuAI-Daily` / `kuku_daily.py` / `c12d298eb37cfe870b9c8150845a709497314238`。
