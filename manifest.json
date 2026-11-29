@@ -64896,6 +64896,154 @@
       }
     },
     {
+      "catalogId": "0120c7e102d3266a",
+      "applicationKey": "pangshiqi00/-::checkin",
+      "checkProfile": {
+        "requiredEnv": [
+          "CHECKIN_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "CHECKIN_DRY_RUN",
+          "CHECKIN_REFRESH_DIR",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "CHECKIN_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "最终状态：任务成功"
+        ],
+        "features": [
+          "按配置分别查询 WorkBuddy 国内版签到状态并进行每日签到，已签到时跳过写入。",
+          "按配置分别查询 Trae 每日积分领取状态并领取，已领取时跳过写入，遇到业务限流时复查状态后有限重试。",
+          "查询 WorkBuddy 当前积分和 Trae 权益包积分，并显示接口返回的非敏感账号身份。",
+          "按需刷新账号会话并保存本地刷新结果，支持换发的刷新凭据。",
+          "支持逐行配置多个账号、断网预演、脱敏阶段日志、结构化汇总和青龙通知。"
+        ],
+        "sideEffects": [
+          "提交尚未签到的 WorkBuddy 账号的每日签到。",
+          "提交尚未领取的 Trae 账号的每日积分领取。",
+          "启用刷新缓存后，刷新会话并写入本地受限缓存。",
+          "通过青龙通知配置发送脱敏任务总结。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "WorkBuddy 与 Trae 每日签到",
+      "path": "scripts/task_0120c7e1.py",
+      "sha256": "30e97465fb19fe70bab0e2bd5b13843005f1e79991e9ee26d2dbab1869a955c6",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "pangshiqi00/-",
+        "branch": "main",
+        "commit": "18a1f67971fb9b3ffc1392b603691d301dc464aa",
+        "originalPath": "checkin.py"
+      },
+      "cron": "22 11 * * *",
+      "command": "python3 scripts/task_0120c7e1.py",
+      "environment": [
+        {
+          "name": "CHECKIN_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "先在对应产品的官方客户端登录自己的账号。WorkBuddy 使用国内版 OAuth 会话返回的 accessToken。也可在本人客户端的请求记录中查看 www.workbuddy.cn 积分接口的 Authorization 请求头，取 Bearer 后面的令牌，或从自己的既有 workbuddy 凭据 JSON 迁移。Trae 使用国内版签到接口 Authorization 请求头中 Cloud-IDE-JWT 后面的令牌，以及同一客户端签到请求中的 x-device-id。也可从自己的既有 trae 凭据 JSON 迁移，并在本人客户端的 User/globalStorage/storage.json 中核对 iCubeAuthInfo://icube-dc: 后的 16 位设备号。按产品逐行填入青龙变量。需要自动刷新时从同一登录会话取得 refreshToken 和可用的 expiresAt，Trae 的 userId 可从原凭据迁移。",
+          "format": "每行以 workbuddy| 或 trae| 开头，竖线后填写单行 JSON 对象。两者都需要 accessToken，不含 Authorization 的前缀。Trae 还需要 16 位数字字符串 deviceId。refreshToken、expiresAt 和账号标识可省略。expiresAt 支持 Unix 秒或毫秒时间戳。WorkBuddy 可用 uid、Trae 可用 userId 合并重复配置。"
+        },
+        {
+          "name": "CHECKIN_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "验证配置时在青龙环境变量中设为 1，正式运行时移除或设为 0。",
+          "format": "布尔开关，默认关闭。启用后仅校验配置和生成脱敏总结。"
+        },
+        {
+          "name": "CHECKIN_REFRESH_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要刷新时，在青龙运行用户可写的位置创建仅其本人访问的目录，权限设为 0700，再将目录路径填入此变量。账号行须提供同一会话的 refreshToken。迁移或更换账号凭据时使用新配置，妥善保管旧缓存或在任务停止时清理。",
+          "format": "本地目录路径。仅对同时提供 refreshToken 的账号启用，会在目录内保存仅当前用户可读写的刷新缓存。留空时可直接用当前 accessToken 签到。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。",
+          "format": "留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙环境变量中列出需要通知的脚本，可填本任务目录编号 0120c7e102d3266a。",
+          "format": "使用目录编号、相对于青龙脚本目录的路径、文件名或文件名通配符。支持逗号、分号、空白或换行分隔。星号选择全部，设为空值则全部关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "使用自定义青龙通知模块时，填写 notify.py 所在目录。",
+          "format": "本地目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行填写一个账号。同一行仅按第一个竖线区分产品和凭据 JSON。两种产品可独立配置。同一产品的重复账号保留有效期较晚的一行，任一账号失败时整体非零退出。"
+      },
+      "dependencies": [],
+      "features": [
+        "按配置分别查询 WorkBuddy 国内版签到状态并进行每日签到，已签到时跳过写入。",
+        "按配置分别查询 Trae 每日积分领取状态并领取，已领取时跳过写入，遇到业务限流时复查状态后有限重试。",
+        "查询 WorkBuddy 当前积分和 Trae 权益包积分，并显示接口返回的非敏感账号身份。",
+        "按需刷新账号会话并保存本地刷新结果，支持换发的刷新凭据。",
+        "支持逐行配置多个账号、断网预演、脱敏阶段日志、结构化汇总和青龙通知。"
+      ],
+      "sideEffects": [
+        "提交尚未签到的 WorkBuddy 账号的每日签到。",
+        "提交尚未领取的 Trae 账号的每日积分领取。",
+        "启用刷新缓存后，刷新会话并写入本地受限缓存。",
+        "通过青龙通知配置发送脱敏任务总结。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/0120c7e102d3266a",
+        "candidateSha256": "7944a0cb5f643942062b17ad8983c59ae75ce893d21286aeff05d18098bdf3be"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "7944a0cb5f643942062b17ad8983c59ae75ce893d21286aeff05d18098bdf3be",
+        "releaseSha256": "30e97465fb19fe70bab0e2bd5b13843005f1e79991e9ee26d2dbab1869a955c6",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-29T12:35:40.905808+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "7944a0cb5f643942062b17ad8983c59ae75ce893d21286aeff05d18098bdf3be",
+          "toCandidateSha256": "30e97465fb19fe70bab0e2bd5b13843005f1e79991e9ee26d2dbab1869a955c6",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "0b0caa60f0060df6",
       "applicationKey": "tangli159/heytaptask::main",
       "checkProfile": {
