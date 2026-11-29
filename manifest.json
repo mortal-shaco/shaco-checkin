@@ -51208,7 +51208,10 @@
           "QINGLONG_NOTIFY_SCRIPTS",
           "QINGLONG_NOTIFY_DIR",
           "TRAE_WORK_STATUS_ONLY",
-          "TRAE_WORK_BALANCE"
+          "TRAE_WORK_BALANCE",
+          "TRAE_SESSION",
+          "TRAE_DEVICE_ID",
+          "FEISHU_WEBHOOK"
         ],
         "dryRunEnv": {
           "TRAE_WORK_DRY_RUN": "1"
@@ -51224,12 +51227,17 @@
           "可显式执行只读状态查询，活动未开放时仍可核对状态。",
           "可选查阅当前积分余额。新签到可对照领取前后余额并有界复查，若差额低于已确认的奖励则标注余额暂未反映完整奖励。",
           "按行配置多账号并独立执行，支持完全断网预演。显示合规公开身份，记录分阶段脱敏日志、账号结果及单行任务汇总。",
-          "按青龙通知开关和脚本名单处理各类结果的脱敏摘要。断网预演记录通知摘要的处理状态。"
+          "按青龙通知开关和脚本名单处理各类结果的脱敏摘要。断网预演记录通知摘要的处理状态。",
+          "网页账号通过本人会话换取本次请求使用的访问令牌，保留旧版会话和设备变量。网页账号之间错峰 3 至 6 秒。",
+          "网页账号领取后，使用同一设备复核签到状态，并在官方响应确认到账积分为正数后报告新签到成功。服务限流时终止该账号的请求。",
+          "允许配置飞书或 Lark 自定义机器人，按青龙全局开关与名单发送账户计数及任务结果。投递失败不改变业务退出码。"
         ],
         "sideEffects": [
           "正式签到时，服务端未报告活动关闭且确认账号尚未签到才提交领取，更新当日签到状态和积分。",
           "显式启用续期且正式签到状态查询收到 HTTP 401 时，服务端可能轮换该账号的访问令牌和续期令牌。新令牌仅保留在本进程内存中。",
-          "正式运行且通知策略选中时，通过青龙发送脱敏任务总结。"
+          "正式运行且通知策略选中时，通过青龙发送脱敏任务总结。",
+          "配置网页会话的账号正式运行时，会向服务端换取本次使用的新访问令牌。",
+          "显式配置飞书机器人且通知策略允许时，正式运行会向机器人投递脱敏汇总。"
         ]
       },
       "postReview": {
@@ -51238,10 +51246,10 @@
       },
       "displayName": "Trae Work 每日签到",
       "path": "scripts/server_checkin.js",
-      "sha256": "287fd08c3add9497d6e5c532a085a18c55046b1fc0ee1cf6fad7d8e2e8fb6287",
+      "sha256": "58da592677e8c81b934de5b9537d0027e0d770121120523723a3e90a175eac91",
       "stage": "released",
-      "license": "MIT",
-      "licenseGate": "allowed-permissive",
+      "license": "GPL-3.0",
+      "licenseGate": "allowed-copyleft",
       "source": {
         "repository": "Echoqili/multi-checkin-dashboard",
         "branch": "main",
@@ -51257,6 +51265,16 @@
             "catalogId": "a416e2d0830e0a8f",
             "sha256": "7d4104d9d7ac4eb57616aa8a3f820c40e88a851e147215bf80a1a408e57b7ed8",
             "license": "MIT"
+          },
+          {
+            "repository": "YYY2579/TraeTools",
+            "url": "https://github.com/YYY2579/TraeTools",
+            "branch": "main",
+            "commit": "4e3b1b9b966f2b7ef9b470a06f35c98d7016100e",
+            "originalPath": "checkin.py",
+            "catalogId": "ad23660a7d9b62b5",
+            "sha256": "a6da6cf6707061d6a1f9e05d29843f6646b817ba5b62e54543c3bd5b00446c20",
+            "license": "GPL-3.0"
           }
         ]
       },
@@ -51267,8 +51285,8 @@
           "name": "TRAE_WORK_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "从自己账号已有的、经授权的 Trae Work 凭据导出记录中取得访问令牌、用户编号以及实际授权运行设备的编号。旧版用户可从已有的 creds.json 手动复制对应字段，在青龙环境变量中保存为单行 JSON。若不能取得获授权的凭据及真实设备资料，请向服务方确认接入方式。",
-          "format": "每个非空行是一个 JSON 对象，必填字段为 token、userId、deviceId 和 machineId。可选字段为 refreshToken，以及需要成对填写的 ideVersion 和 ideVersionCode。字段值为不含空白的字符串，userId 亦接受可安全表示的非负整数，长编号请使用字符串。仅填写真实设备及版本信息。"
+          "howToGet": "从自己账号已有的、经授权的 Trae Work 凭据导出记录中取得访问令牌、用户编号以及实际授权运行设备的编号。旧版用户可从已有的 creds.json 手动复制对应字段，在青龙环境变量中保存为单行 JSON。若不能取得获授权的凭据及真实设备资料，请向服务方确认接入方式。 网页账号可登录本人 Trae 网页，在浏览器开发者工具的应用或存储面板找到 X-Cloudide-Session，只复制值。从同一账号在开发者工具网络面板中的官方签到请求读取本人真实 x-device-id。",
+          "format": "每个非空行填写一个 JSON 对象。桌面账号必填 token、userId、deviceId 和 machineId，可填 refreshToken，ideVersion 和 ideVersionCode 必须成对填写。字段值为不含空白的字符串，桌面 userId 也可填可安全表示的非负整数，长编号请用字符串。网页账号填写 session 和 16 位数字字符串 deviceId，保留 Cookie 值原有编码。两种凭据可以分行使用，同一行仅填写一种授权方式。"
         },
         {
           "name": "TRAE_WORK_REFRESH_ON_401",
@@ -51310,7 +51328,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "需要单独核对当天签到状态时，在青龙环境变量中设置，或在命令行添加 --status-only。",
-          "format": "填 1、true、yes 或 on 启用。默认关闭。只读模式跳过积分领取和令牌续期，活动未开放仍可查询。"
+          "format": "填 1、true、yes 或 on 启用。默认关闭。只读模式跳过积分领取和令牌续期，活动未开放仍可查询。 网页账号仍须换取本次查询使用的访问令牌。"
         },
         {
           "name": "TRAE_WORK_BALANCE",
@@ -51318,12 +51336,33 @@
           "sensitive": false,
           "howToGet": "需要同时核对积分余额时，在青龙环境变量中设置，沿用同一账号授权与设备信息。",
           "format": "填 1、true、yes 或 on 启用。默认关闭。新签到先确认签到前余额，再领取并核对余额变化，必要时最多补查四次。已签到或只读模式仅查询当前余额。余额查询失败计为该账号失败。"
+        },
+        {
+          "name": "TRAE_SESSION",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "旧版网页账号可在本人登录后的 Trae 网页开发者工具中复制 X-Cloudide-Session 的值，并同时设置真实设备号。建议迁移到 TRAE_WORK_ACCOUNTS。",
+          "format": "仅在 TRAE_WORK_ACCOUNTS 没有非空行时读取。每个变量只填一个 Cookie 值，保留原始编码。第二个及后续账号沿用 TRAE_SESSION_2、TRAE_SESSION_3 等连续编号，缺少某个编号的会话即结束读取。"
+        },
+        {
+          "name": "TRAE_DEVICE_ID",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "在浏览器开发者工具的网络面板，从本人同一 Trae 网页账号的官方签到请求头复制 x-device-id。",
+          "format": "使用对应旧版会话变量时必填。填写本人真实的 16 位数字设备号。TRAE_SESSION_2 对应 TRAE_DEVICE_ID_2，后续编号依此类推。"
+        },
+        {
+          "name": "FEISHU_WEBHOOK",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "在有权管理的飞书或 Lark 群中添加接收文本的自定义机器人，复制其官方 HTTPS 地址，并按青龙通知开关或名单启用脚本通知。",
+          "format": "填写 open.feishu.cn 或 open.larksuite.com 上以 /open-apis/bot/v2/hook/ 或 /open-apis/bot/hook/ 开头的完整机器人地址。默认留空。断网预演不投递。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行填写一个账号的完整 JSON 对象。同一账号的访问令牌、用户编号和设备编号填写在同一行。账号独立执行，任一失败则整体退出码非零。"
+        "rule": "每个非空行填写一个账号的完整 JSON 对象。同账号的配套凭据放在同一行。桌面和网页账号可分行混用。账号独立执行，任一失败则整体退出码非零。"
       },
       "dependencies": [],
       "features": [
@@ -51333,12 +51372,17 @@
         "可显式执行只读状态查询，活动未开放时仍可核对状态。",
         "可选查阅当前积分余额。新签到可对照领取前后余额并有界复查，若差额低于已确认的奖励则标注余额暂未反映完整奖励。",
         "按行配置多账号并独立执行，支持完全断网预演。显示合规公开身份，记录分阶段脱敏日志、账号结果及单行任务汇总。",
-        "按青龙通知开关和脚本名单处理各类结果的脱敏摘要。断网预演记录通知摘要的处理状态。"
+        "按青龙通知开关和脚本名单处理各类结果的脱敏摘要。断网预演记录通知摘要的处理状态。",
+        "网页账号通过本人会话换取本次请求使用的访问令牌，保留旧版会话和设备变量。网页账号之间错峰 3 至 6 秒。",
+        "网页账号领取后，使用同一设备复核签到状态，并在官方响应确认到账积分为正数后报告新签到成功。服务限流时终止该账号的请求。",
+        "允许配置飞书或 Lark 自定义机器人，按青龙全局开关与名单发送账户计数及任务结果。投递失败不改变业务退出码。"
       ],
       "sideEffects": [
         "正式签到时，服务端未报告活动关闭且确认账号尚未签到才提交领取，更新当日签到状态和积分。",
         "显式启用续期且正式签到状态查询收到 HTTP 401 时，服务端可能轮换该账号的访问令牌和续期令牌。新令牌仅保留在本进程内存中。",
-        "正式运行且通知策略选中时，通过青龙发送脱敏任务总结。"
+        "正式运行且通知策略选中时，通过青龙发送脱敏任务总结。",
+        "配置网页会话的账号正式运行时，会向服务端换取本次使用的新访问令牌。",
+        "显式配置飞书机器人且通知策略允许时，正式运行会向机器人投递脱敏汇总。"
       ],
       "review": {
         "staticPassed": true,
@@ -51351,20 +51395,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/14ad185aa4ba68dc",
-        "candidateSha256": "0266dd9eb9531f1a5f9961517cfacc90bb59bf979aa11b2baa1f18a5941aceed"
+        "candidateSha256": "f8d2ac6a0d6f5629567870fc73105eab84c3db110cb3ddd903c5a02b0a797c10"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "0266dd9eb9531f1a5f9961517cfacc90bb59bf979aa11b2baa1f18a5941aceed",
-        "releaseSha256": "287fd08c3add9497d6e5c532a085a18c55046b1fc0ee1cf6fad7d8e2e8fb6287",
+        "validatedSha256": "f8d2ac6a0d6f5629567870fc73105eab84c3db110cb3ddd903c5a02b0a797c10",
+        "releaseSha256": "58da592677e8c81b934de5b9537d0027e0d770121120523723a3e90a175eac91",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-29T16:07:30.944225+00:00",
+          "approvedAt": "2026-11-29T21:07:43.969381+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "0266dd9eb9531f1a5f9961517cfacc90bb59bf979aa11b2baa1f18a5941aceed",
-          "toCandidateSha256": "287fd08c3add9497d6e5c532a085a18c55046b1fc0ee1cf6fad7d8e2e8fb6287",
+          "fromCandidateSha256": "f8d2ac6a0d6f5629567870fc73105eab84c3db110cb3ddd903c5a02b0a797c10",
+          "toCandidateSha256": "58da592677e8c81b934de5b9537d0027e0d770121120523723a3e90a175eac91",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

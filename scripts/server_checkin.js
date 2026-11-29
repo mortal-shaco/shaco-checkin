@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 // name: Trae Work 每日签到
 // cron: 21 11 * * *
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-only
+// 本合并版采用 GPL-3.0，许可证正文见 https://www.gnu.org/licenses/gpl-3.0.html
+// 原有桌面签到代码及以下合并参考采用 MIT。
 // 上游：Echoqili/multi-checkin-dashboard，scripts/server-checkin.js
 // 上游提交：b7d8c8b04fc1c57ff31d3e14ed701a2f0dacdc8e
 // 合并参考（MIT）：edrin/checkin，trae/checkin_trae.py，60109aa312dcf1a3688591e6e1452554dec13410
 // 响应格式参考（MIT）：应用签到引擎、milphia/trae-auto-checkin、Trae AutoCheckin 两版
+// 网页会话及积分复核参考（GPL-3.0）：YYY2579/TraeTools，checkin.py
+// 网页上游提交：4e3b1b9b966f2b7ef9b470a06f35c98d7016100e
 "use strict";
 
 // qinglong-notification-policy: begin
@@ -26,7 +30,7 @@
 })();
 // qinglong-notification-policy: end
 const { execFile } = require("node:child_process");
-const { randomUUID } = require("node:crypto");
+const { randomInt, randomUUID } = require("node:crypto");
 const { existsSync } = require("node:fs");
 const { release } = require("node:os");
 const path = require("node:path");
@@ -41,6 +45,7 @@ const ORIGIN = "https://api.trae.cn";
 const STATUS = "/trae/api/v2/ug/checkin_credits/status";
 const CLAIM = "/trae/api/v2/ug/checkin_credits/claim";
 const EXCHANGE = "/cloudide/api/v3/trae/oauth/ExchangeToken";
+const WEB_TOKEN = "/cloudide/api/v3/common/GetUserToken";
 const USAGE = "/trae/api/v2/pay/ide_user_ent_usage";
 const ENTITLEMENT = "/trae/api/v2/pay/user_current_entitlement_list";
 const CHECKIN_BODY = { req_source: 1 };
@@ -117,6 +122,22 @@ function parseAccount(line) {
     throw new TaskError("账号行必须是有效的单行 JSON");
   }
   if (!object(raw)) throw new TaskError("账号行必须是 JSON 对象");
+  // 两种凭据对应不同请求头，禁止把不同来源的凭据拼成一次请求。
+  if (Object.hasOwn(raw, "session")) {
+    if (["token", "userId", "machineId", "refreshToken", "ideVersion", "ideVersionCode"]
+      .some(name => Object.hasOwn(raw, name))) {
+      throw new TaskError("同一行只能填写一种授权方式");
+    }
+    const session = field(raw, "session");
+    if (!/^[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]+$/.test(session)) {
+      throw new TaskError("session 必须只填写 X-Cloudide-Session 的值");
+    }
+    const deviceId = field(raw, "deviceId");
+    if (!/^\d{16}$/.test(deviceId)) {
+      throw new TaskError("网页账号的 deviceId 必须是本人真实的 16 位设备号");
+    }
+    return { session, deviceId };
+  }
   // 兼容原凭据导出的整数编号，拒绝已经被 JSON 解析舍入的编号。
   const userId = Number.isSafeInteger(raw.userId) && raw.userId >= 0
     ? String(raw.userId)
@@ -137,7 +158,29 @@ function parseAccount(line) {
   };
 }
 
+function configuredAccounts() {
+  const lines = (process.env[ACCOUNTS_ENV] || "").split(/\r?\n/).filter(line => line.trim());
+  if (lines.length) return lines;
+  for (let index = 1; ; index += 1) {
+    const suffix = index === 1 ? "" : `_${index}`;
+    const session = process.env[`TRAE_SESSION${suffix}`]?.trim();
+    if (!session && index > 1) break;
+    if (session) {
+      lines.push(JSON.stringify({ session, deviceId: process.env[`TRAE_DEVICE_ID${suffix}`]?.trim() }));
+    }
+  }
+  return lines;
+}
+
 function headers(account) {
+  if (account.session) {
+    return {
+      Authorization: `Cloud-IDE-JWT ${account.token}`,
+      "x-device-id": account.deviceId,
+      "User-Agent": "TraeCheckin/1.0",
+      "Content-Type": "application/json",
+    };
+  }
   const result = {
     Authorization: `Cloud-IDE-JWT ${account.token}`,
     "X-Cloudide-Token": account.token,
@@ -158,16 +201,14 @@ function headers(account) {
   return result;
 }
 
-async function post(endpoint, body, account) {
+async function requestJson(url, body, requestHeaders) {
   if (DRY_RUN) throw new TaskError("断网预演禁止请求");
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   try {
-    const requestHeaders = headers(account);
-    if (endpoint !== EXCHANGE) requestHeaders["X-User-Region"] = "cn";
-    const response = await fetch(ORIGIN + endpoint, {
+    const response = await fetch(url, {
       method: "POST",
       headers: requestHeaders,
-      body: JSON.stringify(body),
+      body,
       redirect: "manual",
       signal,
     });
@@ -195,6 +236,36 @@ async function post(endpoint, body, account) {
     if (error instanceof TaskError) throw error;
     throw new TaskError(signal.aborted ? "请求超时" : "请求未完成");
   }
+}
+
+async function post(endpoint, body, account) {
+  const requestHeaders = headers(account);
+  if (endpoint !== EXCHANGE) requestHeaders["X-User-Region"] = "cn";
+  const response = await requestJson(ORIGIN + endpoint, JSON.stringify(body), requestHeaders);
+  if (account.session && (endpoint === STATUS || endpoint === CLAIM) && response.status !== 200) {
+    return { status: response.status };
+  }
+  return response;
+}
+
+async function exchangeWebSession(account) {
+  const response = await requestJson(ORIGIN + WEB_TOKEN, "", {
+    Cookie: `X-Cloudide-Session=${account.session}`,
+    Referer: "https://www.trae.cn/",
+    Origin: "https://www.trae.cn",
+    "User-Agent": "TraeCheckin/1.0",
+    Accept: "application/json, text/plain, */*",
+  });
+  if (response.status === 401) {
+    throw new TaskError("网页会话已失效（HTTP 401），请重新登录 Trae 并更新会话配置");
+  }
+  if (response.status !== 200) throw new TaskError(`网页会话换取令牌失败（HTTP ${response.status}）`);
+  const data = response.data;
+  const token = data.Result?.Token;
+  if ((data.code !== undefined && !codeIs(data, 0)) || data.ResponseMetadata?.Error || !credential(token)) {
+    throw new TaskError("服务未确认网页会话换取令牌");
+  }
+  return { account: { ...account, token }, data };
 }
 
 function successful(response) {
@@ -229,7 +300,8 @@ async function refresh(account) {
 }
 
 function identity(data, account, secrets) {
-  for (const source of [data, data.data, data.user, data.data?.user, data.profile, data.data?.profile]) {
+  for (const source of [data, data.data, data.user, data.data?.user, data.profile, data.data?.profile,
+    data.Result, data.Result?.user, data.Result?.profile]) {
     if (!object(source)) continue;
     for (const key of ["nickname", "nick_name", "nickName", "username", "user_name",
       "userName", "display_name", "displayName", "public_uid", "publicUid"]) {
@@ -296,6 +368,15 @@ function reward(data) {
   return undefined;
 }
 
+function confirmedWebReward(data) {
+  const credits = creditAmount(data.credits ?? data.data?.credits ?? 0);
+  const extra = creditAmount(data.extra_credits ?? data.data?.extra_credits ?? 0);
+  if (credits === undefined || extra === undefined || credits + extra <= 0) {
+    throw new TaskError("签到状态未确认本次获得正数积分");
+  }
+  return credits + extra;
+}
+
 function parseBalance(data) {
   if ((data.code !== undefined && !codeIs(data, 0)) || data.ResponseMetadata?.Error) return undefined;
   for (const scope of [data, data.data]) {
@@ -358,6 +439,8 @@ async function recordBalance(label, number, account, secrets, before, awarded) {
   });
 }
 
+let startedWebAccount = false;
+
 async function runAccount(line, index) {
   const label = `账号 ${index}`;
   let account;
@@ -372,16 +455,36 @@ async function runAccount(line, index) {
     await stage(label, 2, "断网预演", () => ({
       kind: "skipped",
       message: "已验证参数；跳过状态查询、令牌续期和签到"
+        + (account.session ? "；已验证网页会话和设备格式，跳过令牌换取" : "")
         + (SHOW_BALANCE ? "；已验证余额核对选项，跳过积分查询" : ""),
     }));
     return { outcome: "skipped" };
   }
 
-  const secrets = [account.token, account.deviceId, account.machineId, account.refreshToken];
+  const web = Boolean(account.session);
+  const body = web ? {} : CHECKIN_BODY;
+  const secrets = [account.token, account.deviceId, account.machineId, account.refreshToken, account.session];
   let number = 2;
   try {
+    if (web) {
+      if (startedWebAccount) {
+        await stage(label, number++, "网页账号错峰", async () => {
+          await delay(randomInt(3000, 6001));
+          return { kind: "success", message: "错峰等待完成" };
+        });
+      }
+      startedWebAccount = true;
+      account = await stage(label, number++, "网页会话换取令牌", async () => {
+        const exchange = await exchangeWebSession(account);
+        secrets.push(exchange.account.token);
+        return {
+          kind: "success", message: "已换取令牌" + identity(exchange.data, exchange.account, secrets),
+          value: exchange.account,
+        };
+      });
+    }
     let state = await stage(label, number++, "查询今日签到状态", async () => {
-      const response = await post(STATUS, CHECKIN_BODY, account);
+      const response = await post(STATUS, body, account);
       if (response.status === 401 && !STATUS_ONLY && ALLOW_REFRESH && account.refreshToken) {
         return { kind: "warning", message: "认证失败（HTTP 401），将尝试续期" };
       }
@@ -409,11 +512,17 @@ async function runAccount(line, index) {
       return { kind: "success", message: balanceMessage(balance), value: balance.value };
     }) : undefined;
     const claim = await stage(label, number++, "领取签到积分", async () => {
-      const response = await post(CLAIM, CHECKIN_BODY, account);
+      const response = await post(CLAIM, body, account);
       if (codeIs(response.data, 9004) || codeIs(response.data, 9095)) {
         return { kind: "warning", message: "服务报告已签到，将复查账号状态" };
       }
       const data = successful(response);
+      if (web) {
+        return {
+          kind: "success", message: "领取请求已受理，等待签到和积分复核" + identity(data, account, secrets),
+          value: {},
+        };
+      }
       const awarded = reward(data);
       return {
         kind: "success",
@@ -421,14 +530,23 @@ async function runAccount(line, index) {
         value: { awarded },
       };
     });
-    if (!claim) {
-      await stage(label, number++, "确认账号已签到", async () => {
-        const result = checkinStatus(await post(STATUS, CHECKIN_BODY, account), account, secrets);
+    let awarded = claim?.awarded;
+    if (!claim || web) {
+      awarded = await stage(label, number++, "确认账号已签到", async () => {
+        const response = await post(STATUS, body, account);
+        const result = checkinStatus(response, account, secrets);
         if (!result.value.checked) throw new TaskError("账号状态未确认签到");
-        return result;
+        if (web && claim) {
+          const points = confirmedWebReward(response.data);
+          return {
+            kind: "success", message: `签到成功 领取=${points}` + identity(response.data, account, secrets),
+            value: points,
+          };
+        }
+        return { ...result, value: undefined };
       });
     }
-    if (SHOW_BALANCE) await recordBalance(label, number, account, secrets, before, claim?.awarded);
+    if (SHOW_BALANCE) await recordBalance(label, number, account, secrets, before, awarded);
     return { outcome: claim ? "success" : "already" };
   } catch {
     return { outcome: "failed" };
@@ -458,9 +576,7 @@ function notificationEnabled() {
   return scripts.split(/[,;\s]+/).filter(Boolean).some(selectsThisScript);
 }
 
-async function notify(title, body) {
-  if (!notificationEnabled()) return { kind: "skipped", message: "通知已关闭或当前脚本未入选" };
-  if (DRY_RUN) return { kind: "skipped", message: "断网预演，已生成脱敏通知摘要，跳过通知投递" };
+async function notifyQinglong(title, body) {
   const dirs = [process.env.QINGLONG_NOTIFY_DIR, "/ql/data/scripts", "/ql/scripts"];
   const notifier = dirs.filter(Boolean)
     .map(dir => path.resolve(dir, "sendNotify.js"))
@@ -469,7 +585,8 @@ async function notify(title, body) {
 
   const env = { ...process.env };
   for (const name of Object.keys(env)) {
-    if (name.startsWith("TRAE_WORK_") || name === "NODE_OPTIONS") delete env[name];
+    if (/^TRAE_(?:WORK_|SESSION(?:_|$)|DEVICE_ID(?:_|$))/.test(name)
+        || name === "FEISHU_WEBHOOK" || name === "NODE_OPTIONS") delete env[name];
   }
   const call = `
     const [file, title, body] = process.argv.slice(1);
@@ -490,6 +607,40 @@ async function notify(title, body) {
   }
 }
 
+async function notifyFeishu(webhook, text) {
+  try {
+    const url = new URL(webhook);
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash
+        || !["open.feishu.cn", "open.larksuite.com"].includes(url.hostname)
+        || !/^\/open-apis\/bot\/(?:v2\/)?hook\/[\w-]+$/.test(url.pathname)) {
+      return { kind: "warning", message: "飞书机器人地址格式无效" };
+    }
+    const body = JSON.stringify({ msg_type: "text", content: { text } });
+    const response = await requestJson(url, body, { "Content-Type": "application/json" });
+    const data = response.data;
+    const codes = [data?.code, data?.StatusCode].filter(code => code !== undefined);
+    if (codes.length && codes.every(code => code === 0 || code === "0")) {
+      return { kind: "success", message: "飞书通知投递成功" };
+    }
+  } catch {
+    // 投递失败只影响通知状态。异常可能包含机器人地址，不写入日志。
+  }
+  return { kind: "warning", message: "飞书通知不可用或投递失败" };
+}
+
+async function notify(title, body) {
+  if (!notificationEnabled()) return { kind: "skipped", message: "通知已关闭或当前脚本未入选" };
+  if (DRY_RUN) return { kind: "skipped", message: "断网预演，已生成脱敏通知摘要，跳过通知投递" };
+  const qinglong = await notifyQinglong(title, body);
+  const webhook = process.env.FEISHU_WEBHOOK?.trim();
+  if (!webhook) return qinglong;
+  const feishu = await notifyFeishu(webhook, `${title}\n${body}`);
+  return {
+    kind: qinglong.kind === "success" ? feishu.kind : qinglong.kind,
+    message: `${qinglong.message}；${feishu.message}`,
+  };
+}
+
 function counters() {
   return { total: 0, success: 0, already: 0, skipped: 0, failed: 0 };
 }
@@ -504,7 +655,7 @@ async function main() {
   const startedAt = now();
   const mode = DRY_RUN ? "dry-run" : "live";
   const action = STATUS_ONLY ? "status" : "checkin";
-  const lines = (process.env[ACCOUNTS_ENV] || "").split(/\r?\n/).filter(line => line.trim());
+  const lines = configuredAccounts();
   const totals = counters();
   let configurationErrors = 0;
   console.log(`================ ${NAME} ================`);
