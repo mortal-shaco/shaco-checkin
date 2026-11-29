@@ -1,9 +1,10 @@
 # 字母索引 · K
 
-共 **12** 个脚本。返回 [`目录首页`](../README.md)。
+共 **13** 个脚本。返回 [`目录首页`](../README.md)。
 
 | 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
 | --- | --- | --- | --- | --- | --- |
+| Kakou AI 每日签到 | `scripts/kakou_daily.py` | `python3 scripts/kakou_daily.py` | `16 11 * * *` | 待检查 | [kakou_daily.py.md](../../scripts/kakou_daily.py.md)（`docs/scripts/kakou_daily.py.md`） |
 | 看雪论坛签到 | `scripts/kanxue.js` | `node scripts/kanxue.js` | `0 35 11 * * *` | 待检查 | [kanxue.js.md](../../scripts/kanxue.js.md)（`docs/scripts/kanxue.js.md`） |
 | 夸父资源社签到 | `scripts/kfzy.js` | `node scripts/kfzy.js` | `0 40 11 * * *` | 待检查 | [kfzy.js.md](../../scripts/kfzy.js.md)（`docs/scripts/kfzy.js.md`） |
 | 酷狗概念版 VIP 签到 | `scripts/kgcheckin_user.js` | `node scripts/kgcheckin_user.js` | `1 1 * * *` | 待检查 | [kgcheckin_user.js.md](../../scripts/kgcheckin_user.js.md)（`docs/scripts/kgcheckin_user.js.md`） |

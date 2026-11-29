@@ -1,6 +1,6 @@
 # 字母索引 · S
 
-共 **73** 个脚本。返回 [`目录首页`](../README.md)。
+共 **74** 个脚本。返回 [`目录首页`](../README.md)。
 
 | 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
 | --- | --- | --- | --- | --- | --- |
@@ -20,6 +20,7 @@
 | SSL证书检查 | `scripts/ssl_cert_check.py` | `python3 scripts/ssl_cert_check.py` | `10 2 * * *` | 待检查 | [ssl_cert_check.py.md](../../scripts/ssl_cert_check.py.md)（`docs/scripts/ssl_cert_check.py.md`） |
 | SSPanel 多站点签到 | `scripts/sspanel_multi.py` | `python3 scripts/sspanel_multi.py` | `41 10 * * *` | 待检查 | [sspanel_multi.py.md](../../scripts/sspanel_multi.py.md)（`docs/scripts/sspanel_multi.py.md`） |
 | 长江雨课堂课堂签到 | `scripts/startup.py` | `python3 scripts/startup.py` | `*/5 8-18 * * 1-5` | 待检查 | [startup.py.md](../../scripts/startup.py.md)（`docs/scripts/startup.py.md`） |
+| Sub2API 每日签到 | `scripts/sub2api_daily.py` | `python3 scripts/sub2api_daily.py` | `14 11 * * *` | 待检查 | [sub2api_daily.py.md](../../scripts/sub2api_daily.py.md)（`docs/scripts/sub2api_daily.py.md`） |
 | 33台词每日签到 | `scripts/sudojia_33agilestudio.js` | `node scripts/sudojia_33agilestudio.js` | `24 0 * * *` | 待检查 | [sudojia_33agilestudio.js.md](../../scripts/sudojia_33agilestudio.js.md)（`docs/scripts/sudojia_33agilestudio.js.md`） |
 | 所有女生会员签到 | `scripts/sudojia_allgirls.js` | `node scripts/sudojia_allgirls.js` | `33 2 * * *` | 待检查 | [sudojia_allgirls.js.md](../../scripts/sudojia_allgirls.js.md)（`docs/scripts/sudojia_allgirls.js.md`） |
 | 安慕希每日签到 | `scripts/sudojia_amx.js` | `node scripts/sudojia_amx.js` | `25 0 * * *` | 待检查 | [sudojia_amx.js.md](../../scripts/sudojia_amx.js.md)（`docs/scripts/sudojia_amx.js.md`） |

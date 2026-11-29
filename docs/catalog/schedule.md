@@ -115,6 +115,7 @@
 | 魅魔AI每日签到 | `scripts/config.py` | `python3 scripts/config.py` | `26 9 * * *` | 待检查 | [config.py.md](../scripts/config.py.md)（`docs/scripts/config.py.md`） |
 | 智谱清言每日领分与余额 | `scripts/content.js` | `node scripts/content.js` | `37 9 * * *` | 待检查 | [content.js.md](../scripts/content.js.md)（`docs/scripts/content.js.md`） |
 | 创想云国内站签到 | `scripts/crealitycloud_checkin.py` | `python3 scripts/crealitycloud_checkin.py` | `44 2 * * *` | 待检查 | [crealitycloud_checkin.py.md](../scripts/crealitycloud_checkin.py.md)（`docs/scripts/crealitycloud_checkin.py.md`） |
+| Croli 每日签到 | `scripts/croli_daily.py` | `python3 scripts/croli_daily.py` | `15 11 * * *` | 待检查 | [croli_daily.py.md](../scripts/croli_daily.py.md)（`docs/scripts/croli_daily.py.md`） |
 | 加密货币 INR 报价监控 | `scripts/cryptocurrency.py` | `python3 scripts/cryptocurrency.py` | `*/5 * * * *` | 待检查 | [cryptocurrency.py.md](../scripts/cryptocurrency.py.md)（`docs/scripts/cryptocurrency.py.md`） |
 | 携程旅行签到 | `scripts/ctrip.js` | `node scripts/ctrip.js` | `11 10 * * *` | 待检查 | [ctrip.js.md](../scripts/ctrip.js.md)（`docs/scripts/ctrip.js.md`） |
 | 大潮App签到阅读 | `scripts/dachao.py` | `python3 scripts/dachao.py` | `22 10,14,18 * * *` | 待检查 | [dachao.py.md](../scripts/dachao.py.md)（`docs/scripts/dachao.py.md`） |
@@ -195,6 +196,7 @@
 | 技实习自动签到 | `scripts/jishixi.js` | `node scripts/jishixi.js` | `42 8 * * *` | 待检查 | [jishixi.js.md](../scripts/jishixi.js.md)（`docs/scripts/jishixi.js.md`） |
 | 杰士邦安心福利社 | `scripts/jissbon.py` | `python3 scripts/jissbon.py` | `21 2 * * *` | 待检查 | [jissbon.py.md](../scripts/jissbon.py.md)（`docs/scripts/jissbon.py.md`） |
 | 劲友家日常任务 | `scripts/jyj.py` | `python3 scripts/jyj.py` | `12 2 * * *` | 待检查 | [jyj.py.md](../scripts/jyj.py.md)（`docs/scripts/jyj.py.md`） |
+| Kakou AI 每日签到 | `scripts/kakou_daily.py` | `python3 scripts/kakou_daily.py` | `16 11 * * *` | 待检查 | [kakou_daily.py.md](../scripts/kakou_daily.py.md)（`docs/scripts/kakou_daily.py.md`） |
 | 看雪论坛签到 | `scripts/kanxue.js` | `node scripts/kanxue.js` | `0 35 11 * * *` | 待检查 | [kanxue.js.md](../scripts/kanxue.js.md)（`docs/scripts/kanxue.js.md`） |
 | 夸父资源社签到 | `scripts/kfzy.js` | `node scripts/kfzy.js` | `0 40 11 * * *` | 待检查 | [kfzy.js.md](../scripts/kfzy.js.md)（`docs/scripts/kfzy.js.md`） |
 | 酷狗概念版 VIP 签到 | `scripts/kgcheckin_user.js` | `node scripts/kgcheckin_user.js` | `1 1 * * *` | 待检查 | [kgcheckin_user.js.md](../scripts/kgcheckin_user.js.md)（`docs/scripts/kgcheckin_user.js.md`） |
@@ -282,6 +284,7 @@
 | SSL证书检查 | `scripts/ssl_cert_check.py` | `python3 scripts/ssl_cert_check.py` | `10 2 * * *` | 待检查 | [ssl_cert_check.py.md](../scripts/ssl_cert_check.py.md)（`docs/scripts/ssl_cert_check.py.md`） |
 | SSPanel 多站点签到 | `scripts/sspanel_multi.py` | `python3 scripts/sspanel_multi.py` | `41 10 * * *` | 待检查 | [sspanel_multi.py.md](../scripts/sspanel_multi.py.md)（`docs/scripts/sspanel_multi.py.md`） |
 | 长江雨课堂课堂签到 | `scripts/startup.py` | `python3 scripts/startup.py` | `*/5 8-18 * * 1-5` | 待检查 | [startup.py.md](../scripts/startup.py.md)（`docs/scripts/startup.py.md`） |
+| Sub2API 每日签到 | `scripts/sub2api_daily.py` | `python3 scripts/sub2api_daily.py` | `14 11 * * *` | 待检查 | [sub2api_daily.py.md](../scripts/sub2api_daily.py.md)（`docs/scripts/sub2api_daily.py.md`） |
 | 33台词每日签到 | `scripts/sudojia_33agilestudio.js` | `node scripts/sudojia_33agilestudio.js` | `24 0 * * *` | 待检查 | [sudojia_33agilestudio.js.md](../scripts/sudojia_33agilestudio.js.md)（`docs/scripts/sudojia_33agilestudio.js.md`） |
 | 所有女生会员签到 | `scripts/sudojia_allgirls.js` | `node scripts/sudojia_allgirls.js` | `33 2 * * *` | 待检查 | [sudojia_allgirls.js.md](../scripts/sudojia_allgirls.js.md)（`docs/scripts/sudojia_allgirls.js.md`） |
 | 安慕希每日签到 | `scripts/sudojia_amx.js` | `node scripts/sudojia_amx.js` | `25 0 * * *` | 待检查 | [sudojia_amx.js.md](../scripts/sudojia_amx.js.md)（`docs/scripts/sudojia_amx.js.md`） |

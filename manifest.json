@@ -19965,6 +19965,182 @@
       }
     },
     {
+      "catalogId": "3be181567d46d66c",
+      "applicationKey": "croli",
+      "checkProfile": {
+        "requiredEnv": [
+          "CROLI_TOKENS"
+        ],
+        "optionalEnv": [
+          "CROLI_TOKEN",
+          "CROLI_DRY_RUN",
+          "CROLI_JSONL",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR",
+          "CROLI_NOTIFY"
+        ],
+        "dryRunEnv": {
+          "CROLI_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "最终状态 签到成功"
+        ],
+        "features": [
+          "查询 Croli 今日签到任务，已完成时跳过重复签到。",
+          "自动提交签到并回读服务端任务状态，确认完成后计为成功。",
+          "查询签到前后积分余额，报告余额增量或服务端返回的签到奖励。",
+          "支持多账号独立执行、兼容旧凭证变量及按序号筛选账号。",
+          "显示官方接口返回的非敏感账号身份，逐阶段输出脱敏日志和结构化总结。",
+          "支持离线预演、按需追加脱敏 JSONL 实跑记录和按青龙规则通知。"
+        ],
+        "sideEffects": [
+          "实跑时为尚未完成今日任务的账号提交签到，服务端可能发放签到积分。",
+          "显式配置 JSONL 路径时，在实跑中创建或追加本地脱敏账号结果文件。",
+          "启用青龙通知并实跑时，向已配置的通知渠道发送脱敏任务总结。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "Croli 每日签到",
+      "path": "scripts/croli_daily.py",
+      "sha256": "fd5d5b07bd4f99995a765800c788bfa8a3049b7715908c9552cbe3b0ac3cded0",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "L0NE-6/Croli-Daily",
+        "branch": "main",
+        "commit": "0bc01a5b7eb48571e2d99b2b0f44501f16d95000",
+        "originalPath": "croli_daily.py",
+        "related": [
+          {
+            "catalogId": "f7db309a894879bf",
+            "sha256": "bc79b068e1e082a8d48be2d173c065e1a544ad29cb1cfafeb2bc42201d34b23f",
+            "repository": "L0NE-6/Croli-Daily",
+            "url": "https://github.com/L0NE-6/Croli-Daily",
+            "branch": "main",
+            "commit": "0bc01a5b7eb48571e2d99b2b0f44501f16d95000",
+            "originalPath": "tests/test_croli_daily.py",
+            "license": "MIT"
+          }
+        ]
+      },
+      "cron": "15 11 * * *",
+      "command": "python3 scripts/croli_daily.py",
+      "environment": [
+        {
+          "name": "CROLI_TOKENS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "登录自己的官方 Croli 客户端。在能查看该客户端请求的开发者工具中，找到发往 ds.croli.net 的积分任务主页请求 GET /credits/v1/ops/home，从请求头 Authorization 复制 Bearer 凭证。凭证失效时重新登录并更新该行。",
+          "format": "每个非空行一个账号，可填令牌或备注|令牌。令牌可保留 Bearer 前缀；第一个竖线后保留凭证原文。令牌含竖线时请填写备注。"
+        },
+        {
+          "name": "CROLI_TOKEN",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "旧版兼容变量。获取方法与 CROLI_TOKENS 相同，主变量为空时读取。",
+          "format": "与 CROLI_TOKENS 使用相同的逐行格式。"
+        },
+        {
+          "name": "CROLI_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙环境变量中手动启用离线预演。",
+          "format": "填 1、true、yes 或 on 启用。"
+        },
+        {
+          "name": "CROLI_JSONL",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "填写青龙执行账号有权写入的本地日志文件路径，同样可通过 --jsonl 参数设置。",
+          "format": "文件路径，留空时关闭追加；离线预演跳过写入。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。",
+          "format": "留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在全局通知为 auto 时，把本任务的目录编号、脚本相对路径、文件名或文件名通配符加入青龙通知名单。",
+          "format": "以逗号、分号或空白分隔，可用 * 匹配所有脚本；空值关闭名单通知。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "若青龙的 notify.py 放在自定义目录，可填该目录路径。",
+          "format": "包含 notify.py 的本地目录路径。"
+        },
+        {
+          "name": "CROLI_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙环境变量中为本任务单独限制通知，也可用 --no-notify 关闭本次通知。",
+          "format": "留空时使用全局规则；填 fail、failure 或 failed 仅在失败或配置错误时通知；填 0、false、no、off 或 none 时关闭。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "按非空行独立处理账号，以井号开头的行视为备注。每行保存一个账号的凭证，可在第一个竖线前加备注。可用 --only 选择账号序号，序号从 1 开始。任一已选账号失败时返回非零退出码。"
+      },
+      "dependencies": [],
+      "features": [
+        "查询 Croli 今日签到任务，已完成时跳过重复签到。",
+        "自动提交签到并回读服务端任务状态，确认完成后计为成功。",
+        "查询签到前后积分余额，报告余额增量或服务端返回的签到奖励。",
+        "支持多账号独立执行、兼容旧凭证变量及按序号筛选账号。",
+        "显示官方接口返回的非敏感账号身份，逐阶段输出脱敏日志和结构化总结。",
+        "支持离线预演、按需追加脱敏 JSONL 实跑记录和按青龙规则通知。"
+      ],
+      "sideEffects": [
+        "实跑时为尚未完成今日任务的账号提交签到，服务端可能发放签到积分。",
+        "显式配置 JSONL 路径时，在实跑中创建或追加本地脱敏账号结果文件。",
+        "启用青龙通知并实跑时，向已配置的通知渠道发送脱敏任务总结。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/3be181567d46d66c",
+        "candidateSha256": "1a166317caa6ac3331b6af26e1013f2e41054393c299bd4158f2a30cf8eff41f"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "1a166317caa6ac3331b6af26e1013f2e41054393c299bd4158f2a30cf8eff41f",
+        "releaseSha256": "fd5d5b07bd4f99995a765800c788bfa8a3049b7715908c9552cbe3b0ac3cded0",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-29T10:30:27.703897+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "1a166317caa6ac3331b6af26e1013f2e41054393c299bd4158f2a30cf8eff41f",
+          "toCandidateSha256": "fd5d5b07bd4f99995a765800c788bfa8a3049b7715908c9552cbe3b0ac3cded0",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "321f71ffb2ef28ff",
       "applicationKey": "gitlab.com/imdineshsingh/cryptocurrency::cryptocurrency",
       "checkProfile": {
@@ -35214,6 +35390,194 @@
           "reason": "按所有者要求统一通知选择策略；仅改变是否调用通知渠道，不改变业务接口、参数解析、成功条件、业务副作用或退出码。",
           "fromCandidateSha256": "28d1ce160e4bd75321dc615c98494c1703728f17bfb1bc4b692b5bc6f1278042",
           "toCandidateSha256": "6e18c3ba1bc1dd977e6b8797450f3f7117eba313b133d4f930e155bc3cb32878",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
+      "catalogId": "6bc6c3dd8e22609e",
+      "applicationKey": "kakou",
+      "checkProfile": {
+        "requiredEnv": [
+          "KAKOU_TOKENS"
+        ],
+        "optionalEnv": [
+          "KAKOU_TOKEN",
+          "KAKOU_ACCOUNT_FILE",
+          "KAKOU_API_BASE",
+          "KAKOU_PROXY",
+          "KAKOU_WAIT_SECONDS",
+          "KAKOU_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "KAKOU_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "\"status\": \"success\""
+        ],
+        "features": [
+          "每日签到并领取 Kakou 奖励，只有收到成功回执且服务端余额增长才确认到账。",
+          "查询余额和官方公开账号身份，识别已签到、登录失效、限流和奖励待核验状态。",
+          "支持 --query 或 --status 只读查询，支持 --only 按序号选择账号。",
+          "支持多账号、旧凭据变量、旧 JSON 账号配置和本地账号文件。",
+          "支持断网预演、逐阶段日志、机器可读结果和按开关发送的青龙脱敏通知。"
+        ],
+        "sideEffects": [
+          "签到请求可能更新当日签到状态，并发放奖励至账户余额。",
+          "启用青龙通知并正常联网运行时，向已配置的通知渠道发送脱敏任务统计。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "Kakou AI 每日签到",
+      "path": "scripts/kakou_daily.py",
+      "sha256": "0deb84a4cc14d32798df077494e5231be16ada202b755f3f195dfc8ac2fefe16",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "L0NE-6/Kakou-Daily",
+        "branch": "main",
+        "commit": "a52ff3299496d601e469a8638494dc3a667a8d95",
+        "originalPath": "kakou_daily.py",
+        "related": [
+          {
+            "catalogId": "182a24efd2a6a268",
+            "sha256": "ca423f207ff19fd528d978d511188856377a37b7c120d1c54a942c3d5f2546c8",
+            "repository": "L0NE-6/Kakou-Daily",
+            "url": "https://github.com/L0NE-6/Kakou-Daily",
+            "branch": "main",
+            "commit": "a52ff3299496d601e469a8638494dc3a667a8d95",
+            "originalPath": "tests/test_kakou_daily.py",
+            "license": "MIT"
+          }
+        ]
+      },
+      "cron": "16 11 * * *",
+      "command": "python3 scripts/kakou_daily.py",
+      "environment": [
+        {
+          "name": "KAKOU_TOKENS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "登录自己的 Kakou 网页，在浏览器开发者工具的网络面板刷新资料页，找到发往 Kakou 官方接口的资料请求，从请求头 Authorization 中复制 Bearer 后的网页登录 JWT。登录失效时重新获取。",
+          "format": "每个非空行填写一个账号，可只填 JWT，也可填写「备注|JWT」。只按首个竖线分隔，允许保留 Bearer 前缀。同一 JWT 只执行一次。"
+        },
+        {
+          "name": "KAKOU_TOKEN",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "沿用已有脚本的凭据变量，取值与 KAKOU_TOKENS 相同。在未设置 KAKOU_TOKENS 时读取。",
+          "format": "与 KAKOU_TOKENS 相同。"
+        },
+        {
+          "name": "KAKOU_ACCOUNT_FILE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "沿用已有的本地 UTF-8 账号文件。在两个凭据变量均为空时，可由 --accounts-file 或此变量指定文件，未指定时可读取当前目录的 kakou_accounts.txt。",
+          "format": "填写文件路径。文件可使用每行一个账号的格式，也兼容 JSON 账号数组或带 accounts 数组的对象。账号项可用 token、access 或 key 字段，备注可用 name、label 或 note 字段。"
+        },
+        {
+          "name": "KAKOU_API_BASE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "日常运行留空，使用脚本内置的 Kakou 官方接口。确需覆盖时，从可信部署方取得 HTTPS 接口根地址。",
+          "format": "不含账号、密码、查询参数或片段的 HTTPS 接口根地址，也可使用 --api-base。"
+        },
+        {
+          "name": "KAKOU_PROXY",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "需要专用代理时，从可信代理管理员获取地址。留空时直接连接 Kakou。",
+          "format": "支持连接 HTTPS 目标的 HTTP 代理地址，允许包含代理认证信息。"
+        },
+        {
+          "name": "KAKOU_WAIT_SECONDS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "有需要时设置领取回执与余额回读之间的等待时间。默认 1.5 秒，也可使用 --wait-seconds。",
+          "format": "以秒为单位的有限数字，范围为 0 到 3600，可填小数。"
+        },
+        {
+          "name": "KAKOU_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "设置为 1 可断网检查账号和执行计划，青龙定时签到时留空。",
+          "format": "1、true、yes 或 on 开启，0、false、no 或 off 关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。",
+          "format": "留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "如需为本任务启用通知，将目录编号 6bc6c3dd8e22609e、脚本相对路径、文件名或文件名通配式加入青龙通知清单。",
+          "format": "用逗号、分号或空白分隔。星号匹配全部脚本，显式空值关闭全部脚本的通知。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙平台将 notify.py 放在自定义目录时，填写该目录。默认尝试已安装的通知模块及青龙标准脚本目录。",
+          "format": "填写目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行填写一个账号，可填 JWT 或「备注|JWT」。重复凭据只处理一次。账号分别执行，任一已选账号失败时整体以非零状态退出。可用 --only 指定序号或序号范围。"
+      },
+      "dependencies": [],
+      "features": [
+        "每日签到并领取 Kakou 奖励，只有收到成功回执且服务端余额增长才确认到账。",
+        "查询余额和官方公开账号身份，识别已签到、登录失效、限流和奖励待核验状态。",
+        "支持 --query 或 --status 只读查询，支持 --only 按序号选择账号。",
+        "支持多账号、旧凭据变量、旧 JSON 账号配置和本地账号文件。",
+        "支持断网预演、逐阶段日志、机器可读结果和按开关发送的青龙脱敏通知。"
+      ],
+      "sideEffects": [
+        "签到请求可能更新当日签到状态，并发放奖励至账户余额。",
+        "启用青龙通知并正常联网运行时，向已配置的通知渠道发送脱敏任务统计。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/6bc6c3dd8e22609e",
+        "candidateSha256": "454f03d9241e51a5688527c7b26ebec30207c6305c1b40ce1283aa2520672563"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "454f03d9241e51a5688527c7b26ebec30207c6305c1b40ce1283aa2520672563",
+        "releaseSha256": "0deb84a4cc14d32798df077494e5231be16ada202b755f3f195dfc8ac2fefe16",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-29T10:30:30.484006+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "454f03d9241e51a5688527c7b26ebec30207c6305c1b40ce1283aa2520672563",
+          "toCandidateSha256": "0deb84a4cc14d32798df077494e5231be16ada202b755f3f195dfc8ac2fefe16",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -53576,6 +53940,237 @@
           "reason": "按所有者要求统一通知选择策略；仅改变是否调用通知渠道，不改变业务接口、参数解析、成功条件、业务副作用或退出码。",
           "fromCandidateSha256": "df069487279c3537c681f9b656a940cab1e4e32ff2321491cde93ef7bfafd722",
           "toCandidateSha256": "704ffa453f8bb34407beeae381c0881bee2de879e27e2653dd6674f1a0401aa2",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
+      "catalogId": "c7d3bb13dbe4efb2",
+      "applicationKey": "sub2api",
+      "checkProfile": {
+        "requiredEnv": [
+          "SUB2API_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "SUB2API_SESSIONS",
+          "SUB2API_ACCOUNT_FILE",
+          "SUB2API_SITE",
+          "SUB2API_EMAIL",
+          "SUB2API_PASSWORD",
+          "SUB2API_ACCESS_TOKEN",
+          "SUB2API_USER_ID",
+          "SUB2API_PROXY",
+          "SUB2API_WAIT_SECONDS",
+          "SUB2API_QUERY_ONLY",
+          "SUB2API_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "SUB2API_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "\"status\": \"(?:CLAIMED|ALREADY|QUERY|INACTIVE)\"",
+          "TASK_SUMMARY="
+        ],
+        "features": [
+          "使用邮箱密码或已有会话；会话过期时按配置续期或重新登录，遇到验证码或双重验证提示手动处理。",
+          "查询今日签到状态与奖励信息，兼容旧版状态接口，支持单独运行只查状态模式。",
+          "活动已开启且今日未签到时领取奖励，核验领取结果并回读今日状态；今日已签到时跳过领取。",
+          "支持多账号和指定账号序号，记录服务端返回的公开账号身份、签到结果、奖励和余额。",
+          "提供断网预演、分阶段日志、结构化汇总和按名单配置的青龙通知。"
+        ],
+        "sideEffects": [
+          "按需登录或续期，在站点创建或更新账号会话。",
+          "在符合条件时签到并领取奖励，写入站点签到记录并可能增加余额。",
+          "启用通知后通过青龙模块发送脱敏任务汇总。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "Sub2API 每日签到",
+      "path": "scripts/sub2api_daily.py",
+      "sha256": "3a1bc2b7dd92f882c418d51251380ea19996e26c89ab43db89c879eac44a7692",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "L0NE-6/Sub2API-Daily",
+        "branch": "main",
+        "commit": "b05ccaaab0ee172d3bc479db8522bd2b97c02a39",
+        "originalPath": "sub2api_daily.py",
+        "related": [
+          {
+            "catalogId": "eaef67d9b6a14428",
+            "sha256": "62b61ee30a1421f69697ac31f946d87403a7746575047b5b4741559569cf1dfc",
+            "repository": "L0NE-6/Sub2API-Daily",
+            "url": "https://github.com/L0NE-6/Sub2API-Daily",
+            "branch": "main",
+            "commit": "b05ccaaab0ee172d3bc479db8522bd2b97c02a39",
+            "originalPath": "tests/test_sub2api_daily.py",
+            "license": "MIT"
+          }
+        ]
+      },
+      "cron": "14 11 * * *",
+      "command": "python3 scripts/sub2api_daily.py",
+      "environment": [
+        {
+          "name": "SUB2API_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "使用本人注册的站点首页地址与登录邮箱和密码。若站点要求验证码或双重验证，请先在浏览器中手动登录，再从开发者工具的网络面板查看本人成功登录响应中的访问令牌和可选的刷新令牌。访问令牌也可取自本人已登录请求的授权头。请仅在本地配置这些值。",
+          "format": "每个非空行一个 JSON 对象。填写 site 和 email、password，或填写 site 和 accessToken。可附加 refreshToken、name、userId。兼容 JSON 数组、含 accounts 数组的对象及旧版 名称|站点地址|邮箱|密码 行格式。旧版密码可以包含竖线。站点地址为 HTTPS 首页或部署前缀，勿附加 API 路径，本地回环测试地址可使用 HTTP。"
+        },
+        {
+          "name": "SUB2API_SESSIONS",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "登录本人站点后，在浏览器开发者工具的网络面板查看本人请求授权头或登录响应中的访问令牌。需要自动续期时，使用同一会话的刷新令牌，并将整组凭据写成 JSON 对象。",
+          "format": "兼容输入，每行一个 JSON 对象或 名称|站点地址|访问令牌|用户编号，末尾用户编号可留空。兼容 JSON 数组及含 accounts 数组的对象，可与主账号变量合用。"
+        },
+        {
+          "name": "SUB2API_ACCOUNT_FILE",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "自行创建并妥善保护 UTF-8 账号配置文件，填写脚本可读的文件路径。也可用 --accounts-file 指定。",
+          "format": "UTF-8 文件路径。内容格式与 SUB2API_ACCOUNTS 一致，仅在两个账号变量均无记录时读取。"
+        },
+        {
+          "name": "SUB2API_SITE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "从浏览器地址栏取得本人站点的首页地址或部署前缀。",
+          "format": "旧版单账号站点地址，与邮箱及密码或访问令牌一同设置。"
+        },
+        {
+          "name": "SUB2API_EMAIL",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "填写注册或登录本人站点时使用的邮箱。",
+          "format": "旧版单账号邮箱，与站点和密码一同设置。"
+        },
+        {
+          "name": "SUB2API_PASSWORD",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "填写本人站点账号的登录密码。",
+          "format": "旧版单账号密码，与站点和邮箱一同设置。"
+        },
+        {
+          "name": "SUB2API_ACCESS_TOKEN",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "登录本人站点，在浏览器开发者工具的网络面板查看本人请求授权头或登录响应中的访问令牌。",
+          "format": "旧版单账号访问令牌，可带 Bearer 前缀，与站点地址一同设置。"
+        },
+        {
+          "name": "SUB2API_USER_ID",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "从本人站点账号资料或自己的登录响应获取用户编号，可留空。",
+          "format": "旧版单账号用户编号，用于本地去重。"
+        },
+        {
+          "name": "SUB2API_PROXY",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "仅在需要代理时填写由自己或管理员提供的可信代理地址。",
+          "format": "HTTP 或 HTTPS 代理地址，留空时直连。"
+        },
+        {
+          "name": "SUB2API_WAIT_SECONDS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "根据站点签到状态更新时间设置，通常保持默认值。",
+          "format": "回读前等待秒数，默认为 0.5，可用 --wait-seconds 覆盖。"
+        },
+        {
+          "name": "SUB2API_QUERY_ONLY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "只需要检查今日签到状态时设置，也可用 --query 或 --status。",
+          "format": "设为 1 时只查询签到状态，默认按需签到。登录和会话续期仍按需执行。"
+        },
+        {
+          "name": "SUB2API_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要离线验证配置和计划动作时设置。",
+          "format": "设为 1 时断网预演，只校验本地配置与展示计划。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。",
+          "format": "留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙环境变量中填写要启用通知的脚本名单。",
+          "format": "使用目录编号、脚本相对路径、文件名或文件通配符，以逗号、分号或空白分隔。星号选择全部，显式空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知模块不在标准位置时，指定其所在目录。",
+          "format": "含有 notify.py 的目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行配置一个完整账号，优先使用单行 JSON 保留凭据中的分隔符。旧版账号文件与多行环境变量继续可用。支持用 --only 选定账号序号或范围，账号独立执行，任一所选账号失败时整体返回非零。"
+      },
+      "dependencies": [],
+      "features": [
+        "使用邮箱密码或已有会话；会话过期时按配置续期或重新登录，遇到验证码或双重验证提示手动处理。",
+        "查询今日签到状态与奖励信息，兼容旧版状态接口，支持单独运行只查状态模式。",
+        "活动已开启且今日未签到时领取奖励，核验领取结果并回读今日状态；今日已签到时跳过领取。",
+        "支持多账号和指定账号序号，记录服务端返回的公开账号身份、签到结果、奖励和余额。",
+        "提供断网预演、分阶段日志、结构化汇总和按名单配置的青龙通知。"
+      ],
+      "sideEffects": [
+        "按需登录或续期，在站点创建或更新账号会话。",
+        "在符合条件时签到并领取奖励，写入站点签到记录并可能增加余额。",
+        "启用通知后通过青龙模块发送脱敏任务汇总。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/c7d3bb13dbe4efb2",
+        "candidateSha256": "c784a7f84e9af6dc8b692258564928ab0cf650d9a291c641a035a6438f464342"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "c784a7f84e9af6dc8b692258564928ab0cf650d9a291c641a035a6438f464342",
+        "releaseSha256": "3a1bc2b7dd92f882c418d51251380ea19996e26c89ab43db89c879eac44a7692",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-29T10:30:25.192437+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "c784a7f84e9af6dc8b692258564928ab0cf650d9a291c641a035a6438f464342",
+          "toCandidateSha256": "3a1bc2b7dd92f882c418d51251380ea19996e26c89ab43db89c879eac44a7692",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

@@ -1,0 +1,816 @@
+#!/usr/bin/env python3
+# name: Kakou AI 每日签到
+# cron: 16 11 * * *
+# SPDX-License-Identifier: MIT
+# 原作：L0NE-6/Kakou-Daily，https://github.com/L0NE-6/Kakou-Daily
+"""使用 Kakou 网页登录 JWT 签到，并通过服务端余额回读核验奖励。"""
+
+from __future__ import annotations
+# qinglong-notification-policy: begin
+import fnmatch as _ql_notify_fnmatch
+import os as _ql_notify_os
+import re as _ql_notify_re
+_ql_notify_raw = _ql_notify_os.environ.get("QINGLONG_NOTIFY")
+if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}:
+    _ql_notify_selection = _ql_notify_os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
+    if _ql_notify_selection is None:
+        _ql_notify_enabled = False
+    else:
+        _ql_notify_selectors = [item.lower() for item in _ql_notify_re.split(r"[,;\s]+", _ql_notify_selection.strip()) if item]
+        _ql_notify_identities = ('6bc6c3dd8e22609e', 'scripts/kakou_daily.py', 'kakou_daily.py', 'kakou_daily')
+        _ql_notify_enabled = any(
+            _ql_notify_fnmatch.fnmatch(identity, selector)
+            for selector in _ql_notify_selectors
+            for identity in _ql_notify_identities
+        )
+    _ql_notify_os.environ["QINGLONG_NOTIFY"] = "1" if _ql_notify_enabled else "0"
+# qinglong-notification-policy: end
+
+import argparse
+import fnmatch
+import http.client
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import time
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime
+from decimal import Decimal, InvalidOperation, localcontext
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+
+TITLE = "Kakou AI 每日签到"
+PROVIDER = "kakou"
+CATALOG_ID = "6bc6c3dd8e22609e"
+API_BASE = "https://api.kakouai.com/api/v1"
+PROFILE_PATH = "/user/profile"
+CHECKIN_PATH = "/client/checkin"
+DEFAULT_WAIT_SECONDS = 1.5
+TIMEOUT = 20
+MAX_RESPONSE_BYTES = 131072
+ENABLED = {"1", "true", "yes", "on"}
+DISABLED = {"0", "false", "no", "off"}
+OK_STATUSES = {"CLAIMED", "ALREADY", "QUERY", "INACTIVE", "DRY_RUN"}
+ALREADY_CODES = {"CHECKIN_USER_ALREADY_CLAIMED", "CHECKIN_CLIENT_ALREADY_CLAIMED"}
+SUCCESS_CODES = {"", "0", "SUCCESS"}
+PHONE_PATTERN = re.compile(r"(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)")
+JWT_PATTERN = re.compile(r"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
+SENSITIVE_LABEL = re.compile(
+    r"\b(?:bearer\s+|(?:cookie|token|session(?:_?id)?|sign(?:ature)?|device_?id)\s*[:=])",
+    re.IGNORECASE,
+)
+NOTIFY_DIRECTORIES = ("/ql/data/scripts", "/ql/scripts")
+
+
+class ConfigError(Exception):
+    pass
+
+
+class APIError(Exception):
+    def __init__(self, message: str, status: int = 0, code: str = "API_ERROR"):
+        super().__init__(message)
+        self.status = status
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Account:
+    name: str
+    token: str
+    error: str = ""
+
+
+@dataclass(frozen=True)
+class Profile:
+    balance: Decimal
+    username: str
+
+
+@dataclass
+class RunResult:
+    index: int
+    label: str
+    status: str
+    message: str
+    http_status: int = 0
+    balance_before: Decimal | None = None
+    balance_after: Decimal | None = None
+    balance_delta: Decimal | None = None
+    amount: Decimal | None = None
+    next_checkin_at: str = ""
+    username: str = ""
+    detail_lines: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return self.status in OK_STATUSES
+
+    def as_dict(self) -> dict:
+        return {
+            "type": "account",
+            "provider": PROVIDER,
+            "index": self.index,
+            "label": self.label,
+            "status": self.status,
+            "ok": self.ok,
+            "message": self.message,
+            "http_status": self.http_status,
+            "balance_before": format_decimal(self.balance_before),
+            "balance_after": format_decimal(self.balance_after),
+            "balance_delta": format_decimal(self.balance_delta),
+            "amount": format_decimal(self.amount),
+            "next_checkin_at": self.next_checkin_at,
+            "username": self.username,
+            "details": self.detail_lines,
+        }
+
+
+def env(name: str) -> str:
+    return os.environ.get(name, "").strip()
+
+
+def timestamp() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def log(message: str) -> None:
+    print(f"[{datetime.now():%H:%M:%S}] {message}", flush=True)
+
+
+def emit(payload: dict, prefix: str = "") -> None:
+    print(prefix + json.dumps(payload, ensure_ascii=False, sort_keys=True), flush=True)
+
+
+def safe_identity(value: object, secrets: tuple[str, ...]) -> str:
+    if isinstance(value, int) and not isinstance(value, bool):
+        value = str(value)
+    if not isinstance(value, str) or not value.strip() or len(value) > 256:
+        return ""
+    if any(not char.isprintable() for char in value):
+        return ""
+    if PHONE_PATTERN.search(value) or JWT_PATTERN.search(value) or SENSITIVE_LABEL.search(value):
+        return ""
+    if any(secret == value or (len(secret) >= 6 and secret in value) for secret in secrets):
+        return ""
+    return value
+
+
+def parse_decimal(value: object) -> Decimal | None:
+    if not isinstance(value, (str, int, Decimal)) or isinstance(value, bool):
+        return None
+    text = str(value).strip()
+    if len(text) > 80:
+        return None
+    try:
+        number = Decimal(text)
+    except InvalidOperation:
+        return None
+    if not number.is_finite() or abs(number.adjusted()) > 32:
+        return None
+    return number
+
+
+def format_decimal(value: Decimal | None) -> str | None:
+    if value is None:
+        return None
+    if value.is_zero():
+        return "0"
+    text = format(value, "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def parse_account(name: object, value: object, index: int) -> Account:
+    token = value.strip() if isinstance(value, str) else ""
+    if token.lower().startswith("bearer "):
+        token = token[7:].strip()
+    if not token or not all(33 <= ord(char) <= 126 for char in token):
+        return Account("", "", f"第 {index} 项缺少有效的网页登录 JWT")
+    return Account(name.strip() if isinstance(name, str) else "", token)
+
+
+def parse_accounts(raw: str) -> list[Account]:
+    text = raw.strip()
+    if not text:
+        return []
+    accounts = []
+    if text[0] in "[{":
+        try:
+            data = json.loads(text)
+        except (ValueError, RecursionError):
+            raise ConfigError("账号 JSON 格式无效") from None
+        items = data.get("accounts") if isinstance(data, dict) else data
+        if not isinstance(items, list):
+            raise ConfigError("账号 JSON 必须为数组或含 accounts 数组的对象")
+        for index, item in enumerate(items, 1):
+            if not isinstance(item, dict):
+                accounts.append(parse_account("", "", index))
+                continue
+            name = item.get("name") or item.get("label") or item.get("note")
+            token = item.get("token") or item.get("access") or item.get("key")
+            accounts.append(parse_account(name, token, index))
+    else:
+        for index, line in enumerate(text.splitlines(), 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            name, separator, token = line.partition("|")
+            accounts.append(parse_account(name if separator else "", token if separator else name, index))
+
+    # 重复凭据只处理一次，避免重复发送签到请求。
+    seen = set()
+    unique = []
+    for account in accounts:
+        if account.token and account.token in seen:
+            continue
+        unique.append(account)
+        if account.token:
+            seen.add(account.token)
+    return unique
+
+
+def load_accounts(account_file: str = "") -> list[Account]:
+    raw = env("KAKOU_TOKENS") or env("KAKOU_TOKEN")
+    if not raw:
+        path = account_file or env("KAKOU_ACCOUNT_FILE")
+        if not path and Path("kakou_accounts.txt").is_file():
+            path = "kakou_accounts.txt"
+        if path:
+            try:
+                raw = Path(path).read_text(encoding="utf-8")
+            except (OSError, ValueError):
+                raise ConfigError("无法读取账号文件，请核对路径、权限和 UTF-8 编码") from None
+    accounts = parse_accounts(raw)
+    if not accounts:
+        raise ConfigError("请设置 KAKOU_TOKENS 或兼容账号输入")
+    return accounts
+
+
+def parse_only(value: str, total: int) -> set[int]:
+    if not value.strip():
+        return set(range(1, total + 1))
+    selection = set()
+    for part in value.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        first, separator, last = part.partition("-")
+        try:
+            start = int(first)
+            end = int(last) if separator else start
+        except ValueError:
+            raise ConfigError("账号筛选使用序号或序号范围，例如 1,3-4") from None
+        start, end = sorted((start, end))
+        if start < 1 or end > total:
+            raise ConfigError(f"账号筛选超出 1 到 {total} 的范围")
+        selection.update(range(start, end + 1))
+    if not selection:
+        raise ConfigError("账号筛选结果为空")
+    return selection
+
+
+def get_api_base(value: str) -> str:
+    base = (value or API_BASE).rstrip("/")
+    try:
+        url = urlsplit(base)
+        port = url.port
+    except ValueError:
+        raise ConfigError("Kakou 接口地址格式无效") from None
+    if (
+        url.scheme != "https" or not url.hostname or url.username is not None
+        or url.password is not None or url.query or url.fragment
+        or (port is not None and not 1 <= port <= 65535)
+        or any(char.isspace() or not char.isprintable() for char in base)
+    ):
+        raise ConfigError("Kakou 接口地址须为可信 HTTPS 地址，且不含凭据、查询参数或片段")
+    return base
+
+
+def get_proxy(value: str) -> dict[str, str]:
+    if not value:
+        return {}
+    try:
+        url = urlsplit(value)
+        port = url.port
+    except ValueError:
+        raise ConfigError("KAKOU_PROXY 格式无效") from None
+    # urllib 的 CONNECT 代理使用普通 HTTP，目标 Kakou 连接仍校验 TLS。
+    if (
+        url.scheme != "http" or not url.hostname
+        or url.path not in ("", "/") or url.query or url.fragment
+        or (port is not None and not 1 <= port <= 65535)
+        or any(not 33 <= ord(char) <= 126 for char in value)
+    ):
+        raise ConfigError("KAKOU_PROXY 须为可连接 HTTPS 目标的 HTTP 代理地址")
+    return {"https": value}
+
+
+def get_wait(value: float | None) -> float:
+    if value is None:
+        raw = env("KAKOU_WAIT_SECONDS")
+        if not raw:
+            return DEFAULT_WAIT_SECONDS
+        try:
+            value = float(raw)
+        except ValueError:
+            raise ConfigError("KAKOU_WAIT_SECONDS 须为有限数字") from None
+    if not math.isfinite(value) or value > 3600:
+        raise ConfigError("余额回读等待时间须为有限数字且不超过 3600 秒")
+    return max(0.0, value)
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, new_url):
+        return None
+
+
+def sources(payload: dict) -> tuple[dict, ...]:
+    data = payload.get("data")
+    return (payload, data) if isinstance(data, dict) else (payload,)
+
+
+def codes(payload: dict) -> list[str]:
+    values = []
+    for source in sources(payload):
+        for key in ("code", "reason", "error"):
+            value = source.get(key)
+            if isinstance(value, dict):
+                value = value.get("code") or value.get("type") or "INVALID_RESPONSE"
+            if value is not None and value is not False and str(value).strip():
+                values.append(str(value).strip())
+                break
+    return values
+
+
+def rejected(payload: dict) -> bool:
+    return any(
+        part.get("flag") is False or part.get("success") is False for part in sources(payload)
+    )
+
+
+def field_value(payload: dict, key: str) -> object:
+    for part in reversed(sources(payload)):
+        if part.get(key) is not None:
+            return part[key]
+    return None
+
+
+def next_checkin(payload: dict) -> str:
+    value = field_value(payload, "next_checkin_at")
+    if not isinstance(value, str) or len(value) > 35:
+        return ""
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    return value
+
+
+class KakouClient:
+    def __init__(
+        self,
+        api_base: str = API_BASE,
+        wait_seconds: float = DEFAULT_WAIT_SECONDS,
+        proxy: str = "",
+        secrets: tuple[str, ...] = (),
+    ):
+        self.api_base = get_api_base(api_base)
+        self.wait_seconds = wait_seconds
+        self.opener = build_opener(ProxyHandler(get_proxy(proxy)), NoRedirect())
+        self.secrets = secrets
+
+    def request(self, account: Account, method: str, path: str) -> tuple[int, dict]:
+        headers = {
+            "Authorization": f"Bearer {account.token}",
+            "Accept": "application/json",
+            "User-Agent": "Kakou-Daily/1.0",
+        }
+        if method == "POST":
+            headers["Content-Type"] = "application/json"
+        request = Request(self.api_base + path, method=method, headers=headers)
+        status = 0
+        try:
+            try:
+                response = self.opener.open(request, timeout=TIMEOUT)
+            except HTTPError as error:
+                response = error
+            with response:
+                status = response.getcode()
+                if status in (401, 403):
+                    raise APIError("Kakou 登录态无效，请重新获取网页 JWT", status, "AUTH_EXPIRED")
+                if 300 <= status < 400:
+                    raise APIError("Kakou 返回重定向，已停止当前请求", status)
+                raw = response.read(MAX_RESPONSE_BYTES + 1)
+        except (URLError, OSError, ValueError, http.client.HTTPException):
+            raise APIError("Kakou 网络请求或响应读取失败", status) from None
+        if len(raw) > MAX_RESPONSE_BYTES:
+            raise APIError("Kakou 响应超出大小限制", status, "INVALID_RESPONSE")
+        try:
+            payload = json.loads(raw, parse_float=Decimal)
+        except (ValueError, InvalidOperation, RecursionError):
+            raise APIError("Kakou 响应不是有效 JSON", status, "INVALID_JSON") from None
+        if not isinstance(payload, dict):
+            raise APIError("Kakou 响应格式无效", status, "INVALID_RESPONSE")
+        if any(code.upper() in {"INVALID_TOKEN", "UNAUTHORIZED", "TOKEN_EXPIRED", "AUTH_EXPIRED"} for code in codes(payload)):
+            raise APIError("Kakou 登录态无效，请重新获取网页 JWT", status, "AUTH_EXPIRED")
+        return status, payload
+
+    def profile(self, account: Account) -> Profile:
+        status, payload = self.request(account, "GET", PROFILE_PATH)
+        if not 200 <= status < 300 or rejected(payload) or any(code.upper() not in SUCCESS_CODES for code in codes(payload)):
+            raise APIError("Kakou 资料查询未通过服务端业务校验", status)
+        data = sources(payload)[-1]
+        balance = parse_decimal(data.get("balance"))
+        if balance is None:
+            raise APIError("Kakou 资料缺少可读取的余额", status, "INVALID_RESPONSE")
+        identity = ""
+        for key in ("username", "nickname", "display_name", "displayName", "name", "public_uid", "publicUid", "uid"):
+            identity = safe_identity(data.get(key), self.secrets + (account.token,))
+            if identity:
+                break
+        return Profile(balance, identity)
+
+    def checkin(self, account: Account) -> tuple[int, dict]:
+        return self.request(account, "POST", CHECKIN_PATH)
+
+
+class Timeline:
+    def __init__(self, index: int):
+        self.index = index
+        self.number = 0
+
+    def stage(self, name: str, function, describe):
+        self.number += 1
+        label = f"账号 {self.index} · 阶段 {self.number} {name}"
+        started = time.monotonic()
+        log(label)
+        try:
+            result = function()
+        except APIError as error:
+            status = f"（HTTP {error.status}）" if error.status else ""
+            log(f"❌ {label} · {error}{status} · {time.monotonic() - started:.2f} 秒")
+            raise
+        log(f"{label} · {describe(result)} · {time.monotonic() - started:.2f} 秒")
+        return result
+
+
+def describe_profile(profile: Profile) -> str:
+    identity = f"，身份 {profile.username}" if profile.username else ""
+    return f"✅ 余额 {format_decimal(profile.balance)}{identity}"
+
+
+def checkin_outcome(status: int, payload: dict) -> str:
+    business_codes = set(codes(payload)) - SUCCESS_CODES
+    if "CHECKIN_RATE_LIMITED" in business_codes or status == 429:
+        return "RATE_LIMITED"
+    if business_codes and business_codes <= ALREADY_CODES and 200 <= status < 500:
+        return "ALREADY"
+    if business_codes == {"claimed_success"} and 200 <= status < 300 and not rejected(payload):
+        return "RECEIPT"
+    return "INVALID_RESPONSE"
+
+
+def describe_checkin(reply: tuple[int, dict]) -> str:
+    status, payload = reply
+    description = {
+        "ALREADY": "☑️ 服务端确认今日已签到",
+        "RATE_LIMITED": "⚠️ 服务端限制签到请求",
+        "RECEIPT": "✅ 已收到领取回执，等待余额回读",
+        "INVALID_RESPONSE": "❌ 服务端未确认签到",
+    }
+    return f"HTTP {status}，{description[checkin_outcome(status, payload)]}"
+
+
+def run_account(
+    index: int, account: Account, client: KakouClient, query_only: bool = False,
+    timeline: Timeline | None = None,
+) -> RunResult:
+    label = safe_identity(account.name, client.secrets + (account.token,)) or f"账号 {index}"
+    result = RunResult(index, label, "API_ERROR", "Kakou 操作失败")
+    trace = timeline or Timeline(index)
+    receipt = False
+    try:
+        before = trace.stage("查询签到前余额", lambda: client.profile(account), describe_profile)
+        result.balance_before = before.balance
+        result.username = before.username
+        if query_only:
+            result.status = "QUERY"
+            result.message = "余额查询成功"
+            result.detail_lines = [f"余额：{format_decimal(before.balance)}"]
+            return result
+
+        status, payload = trace.stage("提交每日签到", lambda: client.checkin(account), describe_checkin)
+        result.http_status = status
+        outcome = checkin_outcome(status, payload)
+        result.amount = parse_decimal(field_value(payload, "amount"))
+        if result.amount is None:
+            result.amount = parse_decimal(field_value(payload, "credit"))
+        result.next_checkin_at = next_checkin(payload)
+        if outcome == "ALREADY":
+            result.status = "ALREADY"
+            result.message = "今日已签到（服务端确认已领取）"
+            try:
+                after = trace.stage("回读当前余额", lambda: client.profile(account), describe_profile)
+            except APIError:
+                result.detail_lines.append("服务端已确认签到，当前余额暂未回读")
+            else:
+                result.balance_after = after.balance
+                result.username = after.username or result.username
+            return result
+        if outcome == "RATE_LIMITED":
+            result.status = "RATE_LIMITED"
+            result.message = "签到请求被限流"
+            retry = parse_decimal(field_value(payload, "retry_after_seconds"))
+            if retry is not None and retry >= 0:
+                result.message += f"，服务端建议 {format_decimal(retry)} 秒后重试"
+            return result
+        if outcome != "RECEIPT":
+            result.status = "INVALID_RESPONSE"
+            result.message = "Kakou 未返回可确认的签到结果"
+            return result
+
+        receipt = True
+
+        def read_balance() -> Profile:
+            if client.wait_seconds:
+                time.sleep(client.wait_seconds)
+            return client.profile(account)
+
+        after = trace.stage("回读余额核验奖励", read_balance, describe_profile)
+        result.balance_after = after.balance
+        result.username = after.username or result.username
+        with localcontext() as context:
+            context.prec = 150
+            delta = after.balance - before.balance
+        result.balance_delta = delta
+        if delta > 0:
+            result.status = "CLAIMED"
+            result.message = f"签到成功，服务端余额已增加 {format_decimal(delta)}"
+        else:
+            result.status = "UNCONFIRMED"
+            result.message = "服务端余额未增加，奖励到账尚未确认"
+        return result
+    except APIError as error:
+        result.status = error.code
+        result.http_status = error.status or result.http_status
+        result.message = str(error)
+        if receipt:
+            result.status = "AUTH_EXPIRED" if error.code == "AUTH_EXPIRED" else "UNCONFIRMED"
+            result.message = f"已收到领取回执，余额回读未通过核验。{error}"
+        elif error.code in {"INVALID_JSON", "INVALID_RESPONSE"}:
+            result.status = "UNCONFIRMED"
+        return result
+
+
+def build_summary(results: list[RunResult]) -> dict:
+    counts = Counter(result.status for result in results)
+    return {
+        "type": "SUMMARY",
+        "provider": PROVIDER,
+        "ok": bool(results) and all(result.ok for result in results),
+        "accounts": len(results),
+        "claimed": counts["CLAIMED"],
+        "already": counts["ALREADY"],
+        "query": counts["QUERY"],
+        "inactive": counts["INACTIVE"],
+        "failed": sum(not result.ok for result in results),
+        "status_counts": dict(counts),
+    }
+
+
+def statistics(results: list[RunResult]) -> dict:
+    counts = Counter(result.status for result in results)
+    return {
+        "total": len(results),
+        "success": counts["CLAIMED"] + counts["QUERY"],
+        "already": counts["ALREADY"],
+        "skipped": counts["DRY_RUN"] + counts["INACTIVE"],
+        "failed": sum(not result.ok for result in results),
+    }
+
+
+def statistics_text(stats: dict) -> str:
+    return (
+        f"总任务 {stats['total']}，成功 {stats['success']}，已完成 {stats['already']}，"
+        f"跳过 {stats['skipped']}，失败 {stats['failed']}"
+    )
+
+
+def notification_selected() -> bool:
+    switch = env("QINGLONG_NOTIFY").lower()
+    if switch in DISABLED:
+        return False
+    configured = os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
+    if configured is None:
+        # 当前任务未列入平台默认清单。显式全局启用仍可发送。
+        return switch in ENABLED
+
+    path = Path(__file__).resolve()
+    script_names = {CATALOG_ID, path.name}
+    for root in NOTIFY_DIRECTORIES:
+        try:
+            script_names.add(path.relative_to(root).as_posix())
+        except ValueError:
+            continue
+    return any(
+        fnmatch.fnmatchcase(name, selector)
+        for selector in re.split(r"[,;\s]+", configured.strip()) if selector
+        for name in script_names
+    )
+
+
+# 独立进程限制通知耗时，并屏蔽通知插件可能打印的凭据或原始响应。
+NOTIFY_HELPER = """
+import importlib
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+directory, title, body = json.load(sys.stdin)
+try:
+    spec = importlib.util.find_spec("notify")
+except Exception:
+    spec = None
+if spec is not None:
+    try:
+        send = getattr(importlib.import_module("notify"), "send", None)
+    except Exception:
+        send = None
+    if callable(send):
+        sys.exit(4 if send(title, body) is False else 0)
+
+paths = [Path(directory) / "notify.py"] if directory else []
+paths.extend(Path(root) / "notify.py" for root in ("/ql/data/scripts", "/ql/scripts"))
+for path in paths:
+    if not path.is_file():
+        continue
+    try:
+        spec = importlib.util.spec_from_file_location("notify", path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["notify"] = module
+        sys.path.insert(0, str(path.parent))
+        spec.loader.exec_module(module)
+        send = getattr(module, "send", None)
+    except Exception:
+        continue
+    if callable(send):
+        sys.exit(4 if send(title, body) is False else 0)
+sys.exit(3)
+"""
+
+
+def notify_summary(body: str, dry_run: bool, disabled: bool) -> str:
+    if disabled or not notification_selected():
+        return "已关闭或当前脚本未入选"
+    if dry_run:
+        return "预演已生成通知摘要，未调用通知组件"
+    try:
+        process = subprocess.run(
+            [sys.executable, "-c", NOTIFY_HELPER],
+            input=json.dumps([env("QINGLONG_NOTIFY_DIR"), TITLE, body], ensure_ascii=True),
+            text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            cwd=Path(__file__).resolve().parent, timeout=15, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "⚠️ 通知发送失败"
+    return {0: "✅ 已交给青龙通知组件", 3: "⚠️ 青龙 notify.py 不可用"}.get(
+        process.returncode, "⚠️ 通知发送失败"
+    )
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise ConfigError("命令行参数无效，请使用 --help 查看用法")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = ArgumentParser(description=TITLE)
+    parser.add_argument("--query", "--status", action="store_true", dest="query", help="只查询账号资料和余额")
+    parser.add_argument("--only", default="", help="选择账号序号，例如 1,3-4")
+    parser.add_argument("--accounts-file", default="", help="兼容 UTF-8 账号文件")
+    parser.add_argument("--api-base", default="", help="覆盖 Kakou HTTPS 接口地址")
+    parser.add_argument("--wait-seconds", type=float, help="领取后等待余额回读的秒数")
+    parser.add_argument("--no-notify", action="store_true", help="关闭本次青龙通知")
+    parser.add_argument("--version", action="version", version="1.1.0")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv in (["--help"], ["-h"], ["--version"]):
+        build_parser().parse_args(argv)
+    started = time.monotonic()
+    start_time = timestamp()
+    dry_run_value = env("KAKOU_DRY_RUN").lower()
+    invalid_dry_run = bool(dry_run_value and dry_run_value not in ENABLED | DISABLED)
+    dry_run = invalid_dry_run or dry_run_value in ENABLED
+    args = None
+    accounts = []
+    results = []
+    config_error = "KAKOU_DRY_RUN 须设为 1 或 0" if invalid_dry_run else ""
+    print(f"========== {TITLE} ==========", flush=True)
+    log(f"开始时间 {start_time}")
+    try:
+        args = build_parser().parse_args(argv)
+    except ConfigError as error:
+        config_error = str(error)
+
+    mode = "dry-run" if dry_run else ("query" if args and args.query else "check-in")
+    mode_label = {"dry-run": "断网预演", "query": "只读查询", "check-in": "每日签到"}[mode]
+    if dry_run and args and args.query:
+        mode_label += "（只读查询）"
+    log(f"运行模式 {mode_label}")
+
+    if args is not None and not config_error:
+        try:
+            accounts = load_accounts(args.accounts_file)
+            selected = parse_only(args.only, len(accounts))
+            base = get_api_base(args.api_base or env("KAKOU_API_BASE"))
+            proxy = env("KAKOU_PROXY")
+            get_proxy(proxy)
+            wait = get_wait(args.wait_seconds)
+        except ConfigError as error:
+            config_error = str(error)
+
+    if config_error:
+        log(f"账号数 {len(accounts)}，待处理 0")
+        log(f"❌ 阶段 1 配置校验 · {config_error} · {time.monotonic() - started:.2f} 秒")
+    else:
+        log(f"账号数 {len(accounts)}，待处理 {len(selected)}，未选 {len(accounts) - len(selected)}")
+        secrets = tuple(account.token for account in accounts if account.token)
+        if proxy:
+            secrets += (proxy,)
+        client = None if dry_run else KakouClient(base, wait, proxy, secrets)
+        for index in sorted(selected):
+            account = accounts[index - 1]
+            account_started = time.monotonic()
+            trace = Timeline(index)
+            log(f"---------- 账号 {index} ----------")
+            label = safe_identity(account.name, secrets) or f"账号 {index}"
+            if account.error:
+                trace.stage("校验账号参数", lambda: None, lambda _: f"❌ {account.error}")
+                result = RunResult(index, label, "CONFIG_ERROR", account.error)
+            elif dry_run:
+                def describe_plan(_) -> str:
+                    if args.query:
+                        return "⏭️ 已校验本地参数，将查询余额"
+                    return "⏭️ 已校验本地参数，将查询余额、提交签到并回读核验"
+
+                trace.stage("检查断网预演计划", lambda: None, describe_plan)
+                result = RunResult(index, label, "DRY_RUN", "断网预演通过")
+            else:
+                result = run_account(index, account, client, query_only=args.query, timeline=trace)
+            results.append(result)
+            icon = {"ALREADY": "☑️", "DRY_RUN": "⏭️"}.get(result.status, "✅" if result.ok else "❌")
+            log(f"{icon} 账号 {index} · {result.username or result.label} · {result.message}")
+            log(f"账号 {index} 统计 · {statistics_text(statistics([result]))} · {time.monotonic() - account_started:.2f} 秒")
+            emit(result.as_dict())
+
+    summary = build_summary(results)
+    if config_error:
+        summary["error"] = config_error
+    emit(summary)
+
+    account_count = summary["accounts"]
+    failed = summary["failed"]
+    dry_count = summary["status_counts"].get("DRY_RUN", 0)
+    successful = account_count - failed - dry_count
+    exit_code = 2 if config_error else (0 if summary["ok"] else 1)
+    if config_error or (results and all(result.status == "CONFIG_ERROR" for result in results)):
+        status, state = "configuration-error", "配置错误"
+    elif failed:
+        status, state = ("partial-failure", "部分失败") if failed < account_count else ("failure", "失败")
+    elif dry_run:
+        status, state = "dry-run", "断网预演通过"
+    else:
+        status, state = "success", "成功"
+    stats = statistics(results)
+    body = f"{mode_label} · {state}\n账号总数 {account_count}，成功 {successful}，失败 {failed}，预演 {dry_count}"
+    notification = notify_summary(body, dry_run, "--no-notify" in argv)
+    finished = timestamp()
+    elapsed = round(time.monotonic() - started, 3)
+    print("---------- 任务统计 ----------", flush=True)
+    log(f"账号总数 {account_count}，成功 {successful}，失败 {failed}，预演 {dry_count}")
+    log(statistics_text(stats))
+    log(f"总耗时 {elapsed:.2f} 秒，完成时间 {finished}")
+    log(f"通知状态 · {notification}")
+    log(f"最终状态 · {state}")
+    emit({
+        **summary, "type": "TASK_SUMMARY", "status": status, "mode": mode,
+        "dry_run": dry_run, "exit_code": exit_code, "configured_accounts": len(accounts),
+        "successful": successful, "dry_run_accounts": dry_count, "tasks": stats,
+        "started_at": start_time, "finished_at": finished, "elapsed_seconds": elapsed,
+        "notification": notification,
+    }, prefix="TASK_SUMMARY=")
+    return exit_code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
