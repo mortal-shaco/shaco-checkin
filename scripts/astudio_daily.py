@@ -5,27 +5,24 @@
 """AStudio（科大讯飞 Astron Studio）每日登录积分观测独立维护版。
 
 来源：L0NE-6/AStudio-Daily（MIT），原路径 astudio_daily.py。
-上游事实（Agent2Providers v3.4.1，只读协议证据）：
-  - 每日登录积分没有独立 claim 接口，服务端在当天账号网页会话首次活跃时发放。
-  - 账号面根地址：https://agent.xfyun.cn/xingchen-studio/
-  - 配置：GET membership/plan-config
-  - 余额：GET points/balance
-  - 活跃触发：GET membership/me、GET points/summary
-  - 前后 totalBalance 增加时只报告“观察到余额增长”，不推断增长来源。
+领取协议参照同源 tests/test_astudio_daily.py。
+默认模式沿用会员与积分汇总接口触发活跃，并在前后回读余额。
+ASTUDIO_TASK=claim 显式启用 AStudio 3.6.0 登录及每日奖励领取协议；只处理
+DAILY_REWARD_DIALOG。领取确认和余额增长分别记录。
+ASTUDIO_TASK=query 或 --query 只读活动配置和余额；--query 优先于领取模式。
+原排程为每天 09:17，青龙按配置的时区解释 cron。
 
-本维护版：青龙可调度、ASTUDIO_COOKIES 多账号（每行一个）、ASTUDIO_DRY_RUN 断网预演、
-超时与业务成功判定、脱敏青龙通知与时间轴日志；不依赖私有仓库或桌面端文件。
-不打印 Cookie、token、完整 account_id、ssoSessionId、手机号或原始响应。
-官方返回的套餐名 planName 等非凭据身份直接显示，便于核对账号。
-
-ASTUDIO_COOKIES：每个非空行一个账号。支持完整 Cookie、备注|token|account_id[|sso]、
-或整段 JSON 数组。不使用 &、@ 分隔账号。
-兼容 ASTUDIO_ACCOUNT_FILE 显式账号文件；未设置时不自动读取本地默认文件。
-ASTUDIO_DRY_RUN=1：完全断网预演，只校验配置，不声明业务成功。
-ASTUDIO_TASK=query 或 --query：仅查询活动配置与余额，不触发活跃接口。
-ASTUDIO_WAIT_SECONDS / ASTUDIO_TIMEOUT / ASTUDIO_PROXY：等待、超时与可选代理。
-通知遵守 QINGLONG_NOTIFY / QINGLONG_NOTIFY_SCRIPTS；失败不改变业务退出码。
-本脚本不发布帖子、评论或分享文本。
+在本人浏览器登录 https://agent.xfyun.cn/xingchen-studio/，从开发者工具的
+应用或存储面板复制同一账号的 token、account_id 和可选的 ssoSessionId。
+ASTUDIO_COOKIES 每个非空行一个账号，支持完整 Cookie、管道格式
+备注|token|account_id[|ssoSessionId]、每行一个 JSON 对象，或整段 JSON 数组。
+Cookie 按第一个等号拆分键值；管道格式仅拆前三个竖线。复杂值可使用 JSON。
+ASTUDIO_ACCOUNT_FILE 可显式指定同格式的账号文件，不自动查找文件。
+ASTUDIO_WAIT_SECONDS、ASTUDIO_TIMEOUT、ASTUDIO_PROXY 分别控制等待、超时与代理。
+ASTUDIO_CLIENT_TYPE 可覆盖 3.6.0 领取模式的客户端类型。
+ASTUDIO_DRY_RUN=1 仅离线校验配置和列出动作，通知也仅模拟。
+青龙通知通过 QINGLONG_NOTIFY 和 QINGLONG_NOTIFY_SCRIPTS 选择；
+--no-notify 关闭本轮通知。--only 支持按序号或范围选择账号。
 
 MIT License
 
@@ -50,7 +47,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 from __future__ import annotations
-
 # qinglong-notification-policy: begin
 import fnmatch as _ql_notify_fnmatch
 import os as _ql_notify_os
@@ -81,8 +77,9 @@ import re
 import subprocess
 import sys
 import time
-from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field
+from decimal import Decimal, DecimalException
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
@@ -93,18 +90,21 @@ except ImportError:  # pragma: no cover
 
 TITLE = "AStudio 每日登录积分观测"
 CATALOG_ID = "56e1597cff520f65"
-VERSION = "1.1.0-maintained"
+VERSION = "1.2.0-maintained"
 ACCOUNT_API_BASE = "https://agent.xfyun.cn/xingchen-studio/"
 PLAN_CONFIG_PATH = "membership/plan-config"
 POINTS_BALANCE_PATH = "points/balance"
 MEMBERSHIP_ME_PATH = "membership/me"
 POINTS_SUMMARY_PATH = "points/summary"
+INIT_APP_PATH = "tenant-app/v2/init-app"
+PENDING_PATH = "client-popups/pending"
+COMPLETE_PATH = "client-popups/complete"
+STUDIO_VERSION = "3.6.0"
 DEFAULT_TIMEOUT = 20
 DEFAULT_WAIT_SECONDS = 2.5
 USER_AGENT = "undici"
 PHONE_PATTERN = re.compile(r"(?<!\d)(?:\+?86[- ]?)?(1[3-9]\d{9})(?!\d)")
 FALSE_FLAGS = {"0", "false", "no", "off", "关闭", "否"}
-TRUE_FLAGS = {"1", "true", "yes", "on", "开启", "是"}
 TRUE_VALUES = {"1", "true", "yes", "on"}
 FALSE_VALUES = {"0", "false", "no", "off"}
 ICONS = {
@@ -141,12 +141,6 @@ class Account:
     sso_session_id: str = ""
 
     @property
-    def label(self) -> str:
-        if self.name:
-            return redact_phone(self.name)
-        return "AStudio-%s" % mask_secret(self.account_id, keep=3)
-
-    @property
     def cookie_header(self) -> str:
         parts: List[str] = []
         if self.sso_session_id:
@@ -162,13 +156,16 @@ class Account:
     def fingerprint(self) -> Tuple[str, str]:
         return (self.token, self.account_id)
 
-    def secrets(self) -> List[str]:
-        return [item for item in (self.token, self.sso_session_id, self.account_id) if item]
+
+@dataclass(frozen=True)
+class AccountEntry:
+    account: Optional[Account] = None
+    error: str = ""
 
 
 @dataclass
 class Balance:
-    total: Decimal
+    total: Optional[Decimal]
     activity: Optional[Decimal] = None
     activity_next_expire: Optional[str] = None
     spark_total: Optional[Decimal] = None
@@ -186,25 +183,15 @@ class StageStat:
 @dataclass
 class AccountResult:
     index: int
-    label: str
     identity: str
     status: str
     message: str
-    before: Optional[Decimal] = None
-    after: Optional[Decimal] = None
     delta: Optional[Decimal] = None
     plan_name: str = ""
-    detail_lines: List[str] = field(default_factory=list)
+    spark_delta: Optional[Decimal] = None
+    claimed_rewards: int = 0
     stats: StageStat = field(default_factory=StageStat)
     elapsed_seconds: float = 0.0
-
-    @property
-    def failed(self) -> bool:
-        return self.status == "failure"
-
-    @property
-    def ok(self) -> bool:
-        return self.status in {"success", "alreadyComplete", "skipped", "dry-run"}
 
 
 def now_bj() -> datetime.datetime:
@@ -227,104 +214,55 @@ def print_safe(text: str) -> None:
 
 
 def log(message: str) -> None:
-    print_safe("[%s] %s" % (time.strftime("%H:%M:%S"), message))
+    print_safe("[%s] %s" % (now_bj().strftime("%H:%M:%S"), message))
 
 
 def env_text(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
 
-def env_flag(name: str, default: str = "0") -> bool:
-    raw = os.environ.get(name, default).strip().lower()
-    if raw in TRUE_VALUES:
-        return True
-    if raw in FALSE_VALUES:
-        return False
-    raise AccountConfigError("%s 必须为布尔开关值" % name)
-
-
-def redact_phone(text: str) -> str:
-    def replace(match: re.Match[str]) -> str:
-        phone = match.group(1)
-        return "%s****%s" % (phone[:3], phone[-4:])
-
-    return PHONE_PATTERN.sub(replace, str(text or ""))
-
-
-def mask_secret(value: Any, keep: int = 4) -> str:
-    text = str(value or "").strip()
-    if not text:
-        return "-"
-    if len(text) <= keep + 4:
-        return "****"
-    return "%s****%s" % (text[:keep], text[-4:])
-
-
-def sanitize_message(message: Any, account: Optional[Account] = None) -> str:
-    text = str(message or "").replace("\r", " ").replace("\n", " ").strip()
-    if account is not None:
-        for secret, replacement in (
-            (account.token, "[redacted-token]"),
-            (account.sso_session_id, "[redacted-sso]"),
-            (account.account_id, mask_secret(account.account_id, keep=3)),
-        ):
-            if secret:
-                text = text.replace(secret, replacement)
-    for env_name in (
-        "PUSHPLUS_TOKEN",
-        "BARK_URL",
-        "WECOM_WEBHOOK",
-        "ASTUDIO_PROXY",
-        "ASTUDIO_COOKIES",
+def public_text(value: Any, account: Account) -> str:
+    """Allow public scalar fields while suppressing credential echoes and phones."""
+    if not isinstance(value, (str, int)) or isinstance(value, bool):
+        return ""
+    text = str(value)
+    if (
+        not text.strip()
+        or PHONE_PATTERN.search(text)
+        or re.search(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", text)
     ):
-        value = env_text(env_name)
-        if value:
-            text = text.replace(value, "[redacted-%s]" % env_name.lower())
-    return redact_phone(text)[:800]
+        return ""
+    for secret in (account.token, account.account_id, account.sso_session_id):
+        if secret and (secret == text or (len(secret) >= 6 and secret in text)):
+            return ""
+    if re.search(r"(?i)\b(?:cookie|token|account_id|session|ssosessionid|signature|deviceid)\s*[:=]", text):
+        return ""
+    return text
 
 
-def decimal_value(value: Any, field_name: str) -> Decimal:
-    if isinstance(value, bool) or value is None:
-        raise APIError("%s 不是有效数字" % field_name)
+def balance_value(value: Any, allow_negative: bool = False) -> Optional[Decimal]:
+    if isinstance(value, bool) or not isinstance(value, (str, int, Decimal)):
+        return None
     try:
         number = Decimal(str(value))
-    except (InvalidOperation, ValueError):
-        raise APIError("%s 不是有效数字" % field_name)
-    if not number.is_finite():
-        raise APIError("%s 不是有限数字" % field_name)
-    return number
-
-
-def optional_decimal(value: Any, field_name: str) -> Optional[Decimal]:
-    if value is None:
+    except DecimalException:
         return None
-    return decimal_value(value, field_name)
+    if not number.is_finite() or (number < 0 and not allow_negative):
+        return None
+    return number if abs(number.adjusted()) <= 100 else None
 
 
 def activity_enabled(value: Any) -> bool:
-    """Match the upstream contract: only an explicit false value disables it."""
-    if value is False:
+    if value is False or (isinstance(value, (int, float)) and value == 0):
         return False
-    if isinstance(value, (int, float)) and value == 0:
-        return False
-    if isinstance(value, str) and value.strip().lower() in FALSE_FLAGS:
-        return False
-    if value is True:
-        return True
-    if isinstance(value, (int, float)) and value == 1:
-        return True
-    if isinstance(value, str) and value.strip().lower() in TRUE_FLAGS:
-        return True
-    return True
+    return not (isinstance(value, str) and value.strip().lower() in FALSE_FLAGS)
 
 
 def format_decimal(value: Optional[Decimal]) -> str:
     if value is None:
         return "-"
-    normalized = value.normalize()
-    if normalized == normalized.to_integral():
-        return str(normalized.quantize(Decimal("1")))
-    return format(normalized, "f").rstrip("0").rstrip(".")
+    text = format(value, "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
 
 
 def split_account_entries(raw: str) -> List[str]:
@@ -334,8 +272,8 @@ def split_account_entries(raw: str) -> List[str]:
     if text.startswith("["):
         try:
             payload = json.loads(text)
-        except json.JSONDecodeError as error:
-            raise AccountConfigError("账号 JSON 格式错误：%s" % error.msg)
+        except (ValueError, RecursionError):
+            raise AccountConfigError("账号 JSON 格式错误") from None
         if not isinstance(payload, list):
             raise AccountConfigError("账号 JSON 顶层必须是数组")
         return [json.dumps(item, ensure_ascii=False) for item in payload]
@@ -419,11 +357,17 @@ def parse_account_entry(entry: str, index: int) -> Account:
     if text.startswith("{"):
         try:
             payload = json.loads(text)
-        except json.JSONDecodeError as error:
-            raise AccountConfigError("第 %d 个账号 JSON 错误：%s" % (index, error.msg))
+        except (ValueError, RecursionError):
+            raise AccountConfigError("第 %d 个账号 JSON 错误" % index) from None
         if not isinstance(payload, dict):
             raise AccountConfigError("第 %d 个账号 JSON 必须是对象" % index)
         return account_from_json_object(payload)
+    if re.match(r"^[^=;|]+=", text):
+        try:
+            return parse_cookie_header(text)
+        except AccountConfigError:
+            if "|" not in text:
+                raise
     if "|" in text:
         # 仅按前 3 个竖线拆分，保留 sso 字段后续原文
         parts = text.split("|", 3)
@@ -446,57 +390,53 @@ def parse_account_entry(entry: str, index: int) -> Account:
     return parse_cookie_header(text)
 
 
-def parse_accounts(raw: str) -> List[Account]:
-    accounts: List[Account] = []
-    seen: Set[Tuple[str, str]] = set()
+def parse_accounts(raw: str) -> List[AccountEntry]:
+    entries = []
     for index, entry in enumerate(split_account_entries(raw), 1):
-        account = parse_account_entry(entry, index)
-        if account.fingerprint in seen:
-            continue
-        seen.add(account.fingerprint)
-        accounts.append(account)
-    return accounts
+        try:
+            account = parse_account_entry(entry, index)
+            for value in (account.token, account.account_id, account.sso_session_id):
+                if re.search(r"[;\x00-\x1f\x7f-\x9f]", value):
+                    raise AccountConfigError("凭据包含无效的 Cookie 字符")
+                value.encode("latin-1")
+        except (AccountConfigError, UnicodeEncodeError):
+            entries.append(AccountEntry(error="第 %d 项凭据格式无效，请核对 token 和 account_id" % index))
+        else:
+            entries.append(AccountEntry(account))
+    return entries
 
 
-def load_accounts() -> List[Account]:
-    sources: List[Tuple[str, str]] = []
-    env_cookies = env_text("ASTUDIO_COOKIES")
-    if env_cookies:
-        sources.append(("ASTUDIO_COOKIES", env_cookies))
-
+def load_accounts() -> List[AccountEntry]:
+    entries: List[AccountEntry] = []
+    sources = [("ASTUDIO_COOKIES", env_text("ASTUDIO_COOKIES"))]
     configured_path = env_text("ASTUDIO_ACCOUNT_FILE")
     if configured_path:
-        account_path = Path(configured_path)
         try:
-            file_text = account_path.read_text(encoding="utf-8")
-        except OSError as error:
-            raise AccountConfigError(
-                "读取账号文件失败：%s" % (error.strerror or "I/O error")
-            )
-        if file_text.strip():
-            sources.append((account_path.name, file_text))
+            file_text = Path(configured_path).read_text(encoding="utf-8")
+        except (OSError, UnicodeError, ValueError):
+            entries.append(AccountEntry(error="无法读取 ASTUDIO_ACCOUNT_FILE，请核对文件及编码"))
+        else:
+            sources.append(("ASTUDIO_ACCOUNT_FILE", file_text))
 
-    if not sources:
-        raise AccountConfigError(
-            "未配置账号。请设置必填环境变量 ASTUDIO_COOKIES（每行一个账号），"
-            "或显式设置 ASTUDIO_ACCOUNT_FILE"
-        )
-
-    accounts: List[Account] = []
     seen: Set[Tuple[str, str]] = set()
-    for source_name, raw in sources:
+    for source, raw in sources:
         try:
             parsed = parse_accounts(raw)
-        except AccountConfigError as error:
-            raise AccountConfigError("%s：%s" % (source_name, error))
-        for account in parsed:
-            if account.fingerprint in seen:
-                continue
-            seen.add(account.fingerprint)
-            accounts.append(account)
-    if not accounts:
-        raise AccountConfigError("账号配置中没有有效账号")
-    return accounts
+        except AccountConfigError:
+            entries.append(AccountEntry(error="%s 的账号数组格式无效" % source))
+            continue
+        for entry in parsed:
+            if entry.account is not None:
+                fingerprint = entry.account.fingerprint
+                if fingerprint in seen:
+                    continue
+                seen.add(fingerprint)
+            entries.append(entry)
+    if not entries:
+        raise AccountConfigError(
+            "未配置账号，请设置 ASTUDIO_COOKIES 或显式设置 ASTUDIO_ACCOUNT_FILE"
+        )
+    return entries
 
 
 def parse_only(value: str, account_count: int) -> Set[int]:
@@ -505,30 +445,18 @@ def parse_only(value: str, account_count: int) -> Set[int]:
         chunk = chunk.strip()
         if not chunk:
             continue
-        if "-" in chunk:
-            start_text, end_text = chunk.split("-", 1)
-            try:
-                start, end = int(start_text), int(end_text)
-            except ValueError:
-                raise AccountConfigError("--only 格式错误：%s" % chunk)
-            if start > end:
-                start, end = end, start
-            selected.update(range(start, end + 1))
-        else:
-            try:
-                selected.add(int(chunk))
-            except ValueError:
-                raise AccountConfigError("--only 格式错误：%s" % chunk)
+        try:
+            if "-" in chunk:
+                start, end = sorted(int(part) for part in chunk.split("-", 1))
+            else:
+                start = end = int(chunk)
+        except ValueError:
+            raise AccountConfigError("--only 必须使用账号序号或范围") from None
+        if start < 1 or end > account_count:
+            raise AccountConfigError("--only 超出账号范围 1..%d" % account_count)
+        selected.update(range(start, end + 1))
     if not selected:
         raise AccountConfigError("--only 不能为空")
-    invalid = sorted(
-        number for number in selected if number < 1 or number > account_count
-    )
-    if invalid:
-        raise AccountConfigError(
-            "--only 超出账号范围 1..%d：%s"
-            % (account_count, ",".join(str(number) for number in invalid))
-        )
     return selected
 
 
@@ -538,107 +466,132 @@ class AStudioClient:
         proxy: str = "",
         timeout: int = DEFAULT_TIMEOUT,
         wait_seconds: float = DEFAULT_WAIT_SECONDS,
+        claim: bool = False,
+        client_type: str = "",
     ) -> None:
         if requests is None:
             raise APIError("缺少公开依赖 requests，请在青龙依赖管理中安装")
+        self.proxy = proxy
         self.timeout = timeout
         self.wait_seconds = wait_seconds
-        self.session = requests.Session()
-        self.session.headers.update(
-            {
-                "Accept": "application/json",
-                "User-Agent": USER_AGENT,
-            }
-        )
-        if proxy:
-            self.session.proxies.update({"http": proxy, "https": proxy})
+        self.headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
+        if claim:
+            self.headers.update({
+                "User-Agent": "AStudio/%s" % STUDIO_VERSION,
+                "studioVersion": STUDIO_VERSION,
+                "clientType": client_type or ("22" if sys.platform == "darwin" else "21"),
+            })
 
-    def _url(self, path: str) -> str:
-        return ACCOUNT_API_BASE + path.lstrip("/")
-
-    def get(self, account: Account, path: str) -> Any:
-        url = self._url(path)
+    def request(
+        self, account: Account, method: str, path: str,
+        body: Optional[Dict[str, Any]] = None, allow_null: bool = False,
+    ) -> Any:
+        headers = {**self.headers, "Cookie": account.cookie_header}
+        options: Dict[str, Any] = {}
+        if body is not None:
+            options["json"] = body
+        # Each request starts with only the explicitly configured account cookies.
         try:
-            response = self.session.get(
-                url,
-                headers={"Cookie": account.cookie_header},
-                timeout=self.timeout,
-                allow_redirects=False,
-            )
-        except requests.RequestException as error:
-            raise APIError(
-                sanitize_message("%s 网络请求失败：%s" % (path, error), account)
-            )
+            with requests.Session() as session:
+                if self.proxy:
+                    session.proxies.update({"http": self.proxy, "https": self.proxy})
+                response = session.request(
+                    method, ACCOUNT_API_BASE + path, headers=headers,
+                    timeout=self.timeout, allow_redirects=False, **options,
+                )
+        except requests.exceptions.Timeout:
+            raise APIError("%s 请求超时" % path) from None
+        except (requests.RequestException, ValueError, OverflowError):
+            raise APIError("%s 网络请求失败" % path) from None
 
         status = response.status_code
         if status in (401, 403):
-            raise SessionExpired(
-                "AStudio 会话已失效（HTTP %d），请重新获取 Cookie" % status
-            )
-
+            raise SessionExpired("AStudio 会话已失效，请重新获取 Cookie")
         try:
-            payload = json.loads(
-                response.text,
-                parse_float=Decimal,
-                parse_int=int,
-            )
-        except (json.JSONDecodeError, TypeError):
-            raise APIError("%s 返回的不是 JSON（HTTP %d）" % (path, status))
+            payload = json.loads(response.text, parse_float=Decimal)
+        except (ValueError, TypeError, RecursionError):
+            raise APIError("%s 未返回有效 JSON（HTTP %d）" % (path, status)) from None
         if not isinstance(payload, dict):
             raise APIError("%s 返回的 JSON 顶层不是对象（HTTP %d）" % (path, status))
 
         code = payload.get("code")
-        desc = payload.get("desc") or payload.get("message") or payload.get("msg") or ""
-        desc_text = sanitize_message(desc, account)
-        code_text = str(code) if code is not None else ""
-        expired = code_text == "80000" or "重新登录" in desc_text
-        if expired:
-            raise SessionExpired(
-                "AStudio 会话已失效：%s" % (desc_text or "需要重新登录")
+        if not (200 <= status < 300 and payload.get("flag") is True and str(code) == "0"):
+            relogin = any(
+                isinstance(payload.get(key), str) and "重新登录" in payload[key]
+                for key in ("desc", "message", "msg")
             )
+            if str(code) == "80000" or relogin:
+                raise SessionExpired("AStudio 会话已失效，请重新获取 Cookie")
+            raise APIError("%s 未通过业务成功校验（HTTP %d）" % (path, status))
+        if "data" not in payload or (payload["data"] is None and not allow_null):
+            raise APIError("%s 返回的数据不完整" % path)
+        return payload["data"]
 
-        failed = (
-            not 200 <= status < 300
-            or payload.get("flag") is False
-            or (code is not None and code_text != "0")
-        )
-        if failed:
-            detail = "：%s" % desc_text if desc_text else ""
-            raise APIError("%s 失败（HTTP %d）%s" % (path, status, detail))
-
-        data = payload.get("data")
-        return {} if data is None else data
-
-    def plan_config(self, account: Account) -> Dict[str, Any]:
-        data = self.get(account, PLAN_CONFIG_PATH)
+    def account_object(self, account: Account, path: str, method: str = "GET") -> Dict[str, Any]:
+        data = self.request(account, method, path)
         if not isinstance(data, dict):
-            raise APIError("membership/plan-config 的 data 不是对象")
+            raise APIError("%s 返回的数据不是对象" % path)
         return data
 
-    def balance(self, account: Account) -> Balance:
-        data = self.get(account, POINTS_BALANCE_PATH)
-        if not isinstance(data, dict):
-            raise APIError("points/balance 的 data 不是对象")
-        if "totalBalance" not in data:
-            raise APIError("points/balance 缺少 totalBalance")
-        return Balance(
-            total=decimal_value(data.get("totalBalance"), "totalBalance"),
-            activity=optional_decimal(data.get("activityBalance"), "activityBalance"),
-            activity_next_expire=(
-                str(data.get("activityNextExpireTime"))
-                if data.get("activityNextExpireTime") is not None
-                else None
-            ),
-            spark_total=optional_decimal(
-                data.get("sparkTotalBalance"), "sparkTotalBalance"
-            ),
-        )
+    def balance(self, account: Account, require_total: bool) -> Balance:
+        data = self.account_object(account, POINTS_BALANCE_PATH)
+        total = balance_value(data.get("totalBalance"), allow_negative=require_total)
+        spark = balance_value(data.get("sparkTotalBalance"), allow_negative=require_total)
+        activity = balance_value(data.get("activityBalance"), allow_negative=require_total)
+        if require_total:
+            for field_name, number in (
+                ("sparkTotalBalance", spark), ("activityBalance", activity)
+            ):
+                if data.get(field_name) is not None and number is None:
+                    raise APIError("%s 不是有效积分余额" % field_name)
+        if total is None and (require_total or spark is None):
+            raise APIError("points/balance 缺少可读的积分余额")
+        expiry = data.get("activityNextExpireTime")
+        if isinstance(expiry, str) and re.fullmatch(
+            r"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?", expiry
+        ):
+            expiry_text = public_text(expiry, account)
+        elif isinstance(expiry, int) and 946684800 <= expiry <= 4102444800000:
+            expiry_text = public_text(expiry, account)
+        else:
+            expiry_text = ""
+        return Balance(total, activity, expiry_text, spark)
 
-    def membership(self, account: Account) -> Any:
-        return self.get(account, MEMBERSHIP_ME_PATH)
+    def init_app(self, account: Account) -> Dict[str, Any]:
+        data = self.account_object(account, INIT_APP_PATH, "POST")
+        if data.get("banned") is True:
+            raise APIError("AStudio 账号已被封禁，停止领取")
+        if data.get("banned") is not False:
+            raise APIError("初始化登录缺少明确的账号状态")
+        return data
 
-    def points_summary(self, account: Account) -> Any:
-        return self.get(account, POINTS_SUMMARY_PATH)
+    def pending_rewards(self, account: Account) -> List[Tuple[int, str]]:
+        data = self.request(account, "GET", PENDING_PATH)
+        items = data.get("popups") if isinstance(data, dict) else data
+        if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+            raise APIError("待领取弹窗数据不是有效列表")
+        rewards: Dict[Tuple[int, str], None] = {}
+        for item in items:
+            if item.get("componentType") != "DAILY_REWARD_DIALOG":
+                continue
+            popup_id = item.get("popupId")
+            instance = item.get("instanceKey")
+            if isinstance(popup_id, str) and re.fullmatch(r"[0-9]{1,18}", popup_id):
+                popup_id = int(popup_id)
+            if (
+                type(popup_id) is not int
+                or popup_id <= 0
+                or not isinstance(instance, str)
+                or not instance.strip()
+            ):
+                raise APIError("每日登录奖励缺少有效的领取标识")
+            rewards[(popup_id, instance)] = None
+        return list(rewards)
+
+    def complete_reward(self, account: Account, popup_id: int, instance: str) -> None:
+        self.request(account, "POST", COMPLETE_PATH, {
+            "popupId": popup_id, "instanceKey": instance, "completed": True,
+        }, allow_null=True)
 
 
 def balance_detail(balance: Balance) -> str:
@@ -652,411 +605,175 @@ def balance_detail(balance: Balance) -> str:
     return "；".join(parts)
 
 
-def identity_from_config(config: Dict[str, Any], account: Account) -> str:
-    plan_name = str(config.get("planName") or "").strip()
-    if plan_name:
-        return redact_phone(plan_name)
-    return account.label
+def account_result(index: int) -> AccountResult:
+    label = "账号%d" % index
+    return AccountResult(index=index, identity=label, status="failure", message="")
 
 
-def mark_stage(stats: StageStat, status: str) -> None:
-    stats.total += 1
-    if status == "success":
-        stats.success += 1
-    elif status == "alreadyComplete":
-        stats.alreadyComplete += 1
-    elif status == "skipped":
-        stats.skipped += 1
-    else:
-        stats.failure += 1
+def record_identity(result: AccountResult, data: Any, account: Account) -> None:
+    if not isinstance(data, dict):
+        return
+    plan_name = public_text(data.get("planName"), account)
+    if plan_name and not result.plan_name:
+        result.plan_name = plan_name
+        log("  公开套餐名：%s" % plan_name)
+    for key in (
+        "nickname", "userName", "username", "displayName", "name", "publicUid", "publicUID"
+    ):
+        identity = public_text(data.get(key), account)
+        if identity:
+            if result.identity != identity:
+                result.identity = identity
+                log("  公开身份：%s" % identity)
+            break
 
 
-def run_account_dry(
-    index: int, account: Account, query_only: bool
-) -> AccountResult:
+@contextmanager
+def stage(stats: StageStat, label: str):
+    log("阶段 %s：开始" % label)
     started = time.monotonic()
-    stats = StageStat()
-    identity = account.label
-    log("---------- 账号%d %s ----------" % (index, identity))
-    log("阶段 1/2 校验凭据字段：开始")
-    stage_begin = time.monotonic()
-    if not account.token or not account.account_id:
-        mark_stage(stats, "failure")
-        log(
-            "阶段 1/2 校验凭据字段：%s 缺少 token 或 account_id（%.2f秒）"
-            % (ICONS["failure"], time.monotonic() - stage_begin)
-        )
-        return AccountResult(
-            index=index,
-            label=account.label,
-            identity=identity,
-            status="failure",
-            message="账号凭据不完整",
-            stats=stats,
-            elapsed_seconds=round(time.monotonic() - started, 2),
-        )
-    mark_stage(stats, "success")
-    log(
-        "阶段 1/2 校验凭据字段：%s 通过（%.2f秒）"
-        % (ICONS["success"], time.monotonic() - stage_begin)
-    )
-    log("阶段 2/2 断网预演动作清单：开始")
-    stage_begin = time.monotonic()
-    actions = ["GET membership/plan-config"]
-    if query_only:
-        actions.append("GET points/balance（仅查询）")
-        actions.append("跳过 membership/me 与 points/summary")
-    else:
-        actions.extend(
-            [
-                "GET points/balance（签到前）",
-                "GET membership/me（活跃触发）",
-                "GET points/summary（活跃触发）",
-                "等待 ASTUDIO_WAIT_SECONDS",
-                "GET points/balance（签到后比较）",
-            ]
-        )
-    for action in actions:
-        log("  · %s" % action)
-    mark_stage(stats, "skipped")
-    log(
-        "阶段 2/2 断网预演动作清单：%s 已列出，未发起网络请求（%.2f秒）"
-        % (ICONS["skipped"], time.monotonic() - stage_begin)
-    )
-    elapsed = round(time.monotonic() - started, 2)
-    log(
-        "账号%d统计：任务%d 成功%d 已完成%d 跳过%d 失败%d 耗时%.2f秒"
-        % (
-            index,
-            stats.total,
-            stats.success,
-            stats.alreadyComplete,
-            stats.skipped,
-            stats.failure,
-            elapsed,
-        )
-    )
-    return AccountResult(
-        index=index,
-        label=account.label,
-        identity=identity,
-        status="dry-run",
-        message="断网预演通过；未声明业务成功",
-        detail_lines=actions,
-        stats=stats,
-        elapsed_seconds=elapsed,
-    )
+    status, detail = "success", "完成"
 
+    def finish(outcome: str, message: str) -> None:
+        nonlocal status, detail
+        status, detail = outcome, message
 
-def run_account(
-    index: int,
-    account: Account,
-    client: AStudioClient,
-    query_only: bool = False,
-    sleeper: Any = time.sleep,
-) -> AccountResult:
-    started = time.monotonic()
-    stats = StageStat()
-    label = account.label
-    identity = label
-    log("---------- 账号%d %s ----------" % (index, label))
     try:
-        log("阶段 1/4 读取活动配置：开始")
-        stage_begin = time.monotonic()
-        config = client.plan_config(account)
-        enabled = activity_enabled(config.get("dailyLoginEnabled"))
-        identity = identity_from_config(config, account)
-        plan_name = str(config.get("planName") or "")
-        if plan_name:
-            log("  公开套餐名：%s" % redact_phone(plan_name))
-        mark_stage(stats, "success")
-        log(
-            "阶段 1/4 读取活动配置：%s 每日登录活动=%s（%.2f秒）"
-            % (
-                ICONS["success"],
-                "启用" if enabled else "未启用",
-                time.monotonic() - stage_begin,
-            )
-        )
+        yield finish
+    except (AStudioError, DecimalException) as error:
+        finish("failure", str(error) if isinstance(error, AStudioError) else "无法比较积分余额")
+        raise
+    finally:
+        stats.total += 1
+        setattr(stats, status, getattr(stats, status) + 1)
+        log("阶段 %s：%s %s（%.2f秒）" % (
+            label, ICONS[status], detail, time.monotonic() - started,
+        ))
 
-        if query_only:
-            log("阶段 2/4 查询余额：开始")
-            stage_begin = time.monotonic()
-            balance = client.balance(account)
-            mark_stage(stats, "success")
-            detail = balance_detail(balance)
-            log(
-                "阶段 2/4 查询余额：%s %s（%.2f秒）"
-                % (ICONS["success"], detail, time.monotonic() - stage_begin)
-            )
-            log("阶段 3/4 活跃触发：%s 查询模式跳过" % ICONS["skipped"])
-            mark_stage(stats, "skipped")
-            log("阶段 4/4 余额复查：%s 查询模式跳过" % ICONS["skipped"])
-            mark_stage(stats, "skipped")
-            elapsed = round(time.monotonic() - started, 2)
-            log(
-                "账号%d统计：任务%d 成功%d 已完成%d 跳过%d 失败%d 耗时%.2f秒"
-                % (
-                    index,
-                    stats.total,
-                    stats.success,
-                    stats.alreadyComplete,
-                    stats.skipped,
-                    stats.failure,
-                    elapsed,
-                )
-            )
-            return AccountResult(
-                index=index,
-                label=label,
-                identity=identity,
-                status="success",
-                message="查询完成；未调用 membership/me 或 points/summary",
-                before=balance.total,
-                plan_name=plan_name,
-                detail_lines=[
-                    "每日登录活动=%s" % ("启用" if enabled else "未启用"),
-                    detail,
-                ],
-                stats=stats,
-                elapsed_seconds=elapsed,
-            )
 
-        if not enabled:
-            log("阶段 2/4 余额与活跃：%s 活动未启用，跳过触发" % ICONS["skipped"])
-            mark_stage(stats, "skipped")
-            elapsed = round(time.monotonic() - started, 2)
-            log(
-                "账号%d统计：任务%d 成功%d 已完成%d 跳过%d 失败%d 耗时%.2f秒"
-                % (
-                    index,
-                    stats.total,
-                    stats.success,
-                    stats.alreadyComplete,
-                    stats.skipped,
-                    stats.failure,
-                    elapsed,
-                )
-            )
-            return AccountResult(
-                index=index,
-                label=label,
-                identity=identity,
-                status="skipped",
-                message="当前没有启用每日登录积分活动",
-                plan_name=plan_name,
-                stats=stats,
-                elapsed_seconds=elapsed,
-            )
-
-        log("阶段 2/4 读取签到前余额：开始")
-        stage_begin = time.monotonic()
-        before = client.balance(account)
-        mark_stage(stats, "success")
-        log(
-            "阶段 2/4 读取签到前余额：%s %s（%.2f秒）"
-            % (ICONS["success"], balance_detail(before), time.monotonic() - stage_begin)
-        )
-
-        log("阶段 3/4 活跃触发：开始")
-        stage_begin = time.monotonic()
-        touch_errors: List[str] = []
-        membership_data: Any = None
-        try:
-            membership_data = client.membership(account)
-            log("  membership/me：%s" % ICONS["success"])
-        except SessionExpired:
-            raise
-        except APIError as error:
-            touch_errors.append("membership/me：%s" % sanitize_message(error, account))
-            log("  membership/me：%s %s" % (ICONS["warning"], touch_errors[-1]))
-
-        if isinstance(membership_data, dict):
-            for key in ("nickname", "userName", "username", "displayName", "name"):
-                value = membership_data.get(key)
-                if value is not None and str(value).strip():
-                    identity = redact_phone(str(value).strip())
-                    log("  公开身份：%s" % identity)
-                    break
-            plan_from_me = str(membership_data.get("planName") or "").strip()
-            if plan_from_me and not plan_name:
-                plan_name = plan_from_me
-                log("  公开套餐名：%s" % redact_phone(plan_name))
-
-        try:
-            client.points_summary(account)
-            log("  points/summary：%s" % ICONS["success"])
-        except SessionExpired:
-            raise
-        except APIError as error:
-            touch_errors.append("points/summary：%s" % sanitize_message(error, account))
-            log("  points/summary：%s %s" % (ICONS["warning"], touch_errors[-1]))
-
-        if touch_errors and len(touch_errors) == 2:
-            mark_stage(stats, "failure")
-        elif touch_errors:
-            mark_stage(stats, "skipped")
+def run_account_dry(result: AccountResult, mode: str) -> None:
+    with stage(result.stats, "1/2 校验凭据字段") as finish:
+        finish("success", "通过")
+    with stage(result.stats, "2/2 断网预演动作清单") as finish:
+        actions = ["GET " + PLAN_CONFIG_PATH]
+        if mode == "query":
+            actions.append("GET " + POINTS_BALANCE_PATH + "（仅查询）")
         else:
-            mark_stage(stats, "success")
-        log(
-            "阶段 3/4 活跃触发：%s（%.2f秒）"
-            % (
-                ICONS["failure"]
-                if len(touch_errors) == 2
-                else (ICONS["warning"] if touch_errors else ICONS["success"]),
-                time.monotonic() - stage_begin,
-            )
-        )
+            actions.append("GET " + POINTS_BALANCE_PATH + "（签到前）")
+            if mode == "claim":
+                actions.extend([
+                    "POST " + INIT_APP_PATH + "（初始化登录）",
+                    "GET " + PENDING_PATH + "（读取待领取项）",
+                    "POST " + COMPLETE_PATH + "（仅提交每日登录奖励）",
+                ])
+            else:
+                actions.extend(["GET " + MEMBERSHIP_ME_PATH, "GET " + POINTS_SUMMARY_PATH])
+            actions.extend(["等待 ASTUDIO_WAIT_SECONDS", "GET " + POINTS_BALANCE_PATH + "（签到后）"])
+        for action in actions:
+            log("  · %s" % action)
+        finish("skipped", "已列出，未发起网络请求")
+    result.status = "dry-run"
+    result.message = "断网预演通过；未声明业务成功"
 
-        wait_seconds = max(0.0, float(client.wait_seconds))
-        sleeper(wait_seconds)
 
-        log("阶段 4/4 读取签到后余额：开始")
-        stage_begin = time.monotonic()
-        after = client.balance(account)
-        delta = after.total - before.total
-        detail_lines = [
-            "签到前：%s" % balance_detail(before),
-            "签到后：%s" % balance_detail(after),
-        ]
-        detail_lines.extend(touch_errors)
+def run_account(result: AccountResult, account: Account, client: AStudioClient, mode: str) -> None:
+    claim = mode == "claim"
+    with stage(result.stats, "1/4 读取活动配置") as finish:
+        config = client.account_object(account, PLAN_CONFIG_PATH)
+        login_flag = config.get("dailyLoginEnabled")
+        enabled = login_flag is not False if claim else activity_enabled(login_flag)
+        record_identity(result, config, account)
+        finish("success", "每日登录活动=%s" % ("启用" if enabled else "未启用"))
 
-        if delta > 0:
-            mark_stage(stats, "success")
-            log(
-                "阶段 4/4 读取签到后余额：%s 增长 +%s（%.2f秒）"
-                % (ICONS["success"], format_decimal(delta), time.monotonic() - stage_begin)
-            )
-            elapsed = round(time.monotonic() - started, 2)
-            log(
-                "账号%d统计：任务%d 成功%d 已完成%d 跳过%d 失败%d 耗时%.2f秒"
-                % (
-                    index,
-                    stats.total,
-                    stats.success,
-                    stats.alreadyComplete,
-                    stats.skipped,
-                    stats.failure,
-                    elapsed,
-                )
-            )
-            return AccountResult(
-                index=index,
-                label=label,
-                identity=identity,
-                status="success",
-                message=(
-                    "本轮余额增加 +%s；仅证明观察到余额变化，未区分发放来源"
-                    % format_decimal(delta)
-                ),
-                before=before.total,
-                after=after.total,
-                delta=delta,
-                plan_name=plan_name,
-                detail_lines=detail_lines,
-                stats=stats,
-                elapsed_seconds=elapsed,
-            )
-
-        if touch_errors:
-            mark_stage(stats, "failure")
-            log(
-                "阶段 4/4 读取签到后余额：%s 余额未增加且活跃触发不完整（%.2f秒）"
-                % (ICONS["failure"], time.monotonic() - stage_begin)
-            )
-            elapsed = round(time.monotonic() - started, 2)
-            log(
-                "账号%d统计：任务%d 成功%d 已完成%d 跳过%d 失败%d 耗时%.2f秒"
-                % (
-                    index,
-                    stats.total,
-                    stats.success,
-                    stats.alreadyComplete,
-                    stats.skipped,
-                    stats.failure,
-                    elapsed,
-                )
-            )
-            return AccountResult(
-                index=index,
-                label=label,
-                identity=identity,
-                status="failure",
-                message="余额未增加，且会员/积分汇总活跃触发不完整",
-                before=before.total,
-                after=after.total,
-                delta=delta,
-                plan_name=plan_name,
-                detail_lines=detail_lines,
-                stats=stats,
-                elapsed_seconds=elapsed,
-            )
-
-        # 余额无增长：保持上游诚实语义，不伪造成功；计为跳过（中性）
-        mark_stage(stats, "skipped")
-        if delta == 0:
-            message = "余额无变化；可能今日已签到或积分尚未发放，本次不确认成功"
-            icon = ICONS["skipped"]
+    query = mode == "query"
+    with stage(result.stats, "2/4 查询余额" if query else "2/4 读取签到前余额") as finish:
+        if query or enabled:
+            before = client.balance(account, require_total=mode == "daily")
+            finish("success", balance_detail(before))
         else:
-            message = "余额减少 %s；本次未观测到签到发放" % format_decimal(-delta)
-            icon = ICONS["warning"]
-        log(
-            "阶段 4/4 读取签到后余额：%s %s（%.2f秒）"
-            % (icon, message, time.monotonic() - stage_begin)
-        )
-        elapsed = round(time.monotonic() - started, 2)
-        log(
-            "账号%d统计：任务%d 成功%d 已完成%d 跳过%d 失败%d 耗时%.2f秒"
-            % (
-                index,
-                stats.total,
-                stats.success,
-                stats.alreadyComplete,
-                stats.skipped,
-                stats.failure,
-                elapsed,
-            )
-        )
-        return AccountResult(
-            index=index,
-            label=label,
-            identity=identity,
-            status="skipped",
-            message=message,
-            before=before.total,
-            after=after.total,
-            delta=delta,
-            plan_name=plan_name,
-            detail_lines=detail_lines,
-            stats=stats,
-            elapsed_seconds=elapsed,
-        )
-    except SessionExpired as error:
-        mark_stage(stats, "failure")
-        message = sanitize_message(error, account)
-        log("%s %s" % (ICONS["failure"], message))
-        return AccountResult(
-            index=index,
-            label=label,
-            identity=identity,
-            status="failure",
-            message=message,
-            stats=stats,
-            elapsed_seconds=round(time.monotonic() - started, 2),
-        )
-    except APIError as error:
-        mark_stage(stats, "failure")
-        message = sanitize_message(error, account)
-        log("%s %s" % (ICONS["failure"], message))
-        return AccountResult(
-            index=index,
-            label=label,
-            identity=identity,
-            status="failure",
-            message=message,
-            stats=stats,
-            elapsed_seconds=round(time.monotonic() - started, 2),
-        )
+            finish("skipped", "活动未启用")
+
+    if query or not enabled:
+        reason = "仅查询模式" if query else "活动未启用"
+        with stage(result.stats, "3/4 会话活跃或奖励领取") as finish:
+            finish("skipped", reason)
+        with stage(result.stats, "4/4 余额复查") as finish:
+            finish("skipped", reason)
+        result.status = "success" if query else "skipped"
+        result.message = "查询完成" if query else "当前没有启用每日登录积分活动"
+        return
+
+    touch_failures = 0
+    claim_failed = False
+    with stage(result.stats, "3/4 每日登录与奖励领取" if claim else "3/4 活跃触发") as finish:
+        if claim:
+            record_identity(result, client.init_app(account), account)
+            log("  %s %s 登录初始化成功" % (ICONS["success"], INIT_APP_PATH))
+            try:
+                rewards = client.pending_rewards(account)
+                log("  %s %s 每日奖励待领取 %d 项" % (ICONS["success"], PENDING_PATH, len(rewards)))
+                for popup_id, instance in rewards:
+                    client.complete_reward(account, popup_id, instance)
+                    result.claimed_rewards += 1
+                    log("  %s %s 服务端确认领取第 %d 项" % (
+                        ICONS["success"], COMPLETE_PATH, result.claimed_rewards,
+                    ))
+            except APIError as error:
+                claim_failed = True
+                finish("failure", str(error))
+            else:
+                if not rewards:
+                    finish("alreadyComplete", "未发现待领取的每日登录奖励")
+        else:
+            for path in (MEMBERSHIP_ME_PATH, POINTS_SUMMARY_PATH):
+                try:
+                    data = client.request(account, "GET", path)
+                except APIError as error:
+                    touch_failures += 1
+                    log("  %s %s" % (ICONS["warning"], error))
+                else:
+                    log("  %s %s" % (ICONS["success"], path))
+                    if path == MEMBERSHIP_ME_PATH or result.identity == "账号%d" % result.index:
+                        record_identity(result, data, account)
+            if touch_failures:
+                finish("failure" if touch_failures == 2 else "skipped", "部分或全部活跃请求失败")
+
+    time.sleep(client.wait_seconds)
+    with stage(result.stats, "4/4 读取签到后余额") as finish:
+        after = client.balance(account, require_total=not claim)
+        log("  签到后：%s" % balance_detail(after))
+        if after.total is not None and before.total is not None:
+            result.delta = after.total - before.total
+        if after.spark_total is not None and before.spark_total is not None:
+            result.spark_delta = after.spark_total - before.spark_total
+        if claim and result.delta is None and result.spark_delta is None:
+            raise APIError("签到前后没有可成对比较的积分余额")
+        growth = []
+        if result.delta is not None and result.delta > 0:
+            growth.append("通用积分 +" + format_decimal(result.delta))
+        if claim and result.spark_delta is not None and result.spark_delta > 0:
+            growth.append("星火积分 +" + format_decimal(result.spark_delta))
+
+        if claim_failed:
+            raise APIError("每日奖励领取失败，已确认 %d 项" % result.claimed_rewards)
+        if growth:
+            result.status = "success"
+            result.message = "观察到余额变化 " + "，".join(growth) + "；发放来源未核实"
+        elif claim and result.claimed_rewards:
+            result.status = "success"
+            result.message = "服务端确认领取 %d 项；暂未观察到余额增长" % result.claimed_rewards
+        elif claim:
+            result.status = "alreadyComplete"
+            result.message = "登录初始化成功，未发现待领取的每日登录奖励"
+        elif touch_failures:
+            raise APIError("余额未增加，且会员或积分汇总活跃触发不完整")
+        else:
+            result.status = "skipped"
+            if result.delta == 0:
+                result.message = "余额无变化；可能今日已签到或积分尚未发放，本次不确认成功"
+            else:
+                result.message = "余额减少 %s；本次未观测到签到发放" % format_decimal(-result.delta)
+        finish(result.status, result.message)
 
 
 def notification_enabled(disabled: bool = False) -> Tuple[bool, str]:
@@ -1090,7 +807,7 @@ def notification_enabled(disabled: bool = False) -> Tuple[bool, str]:
             pass
     enabled = any(
         selector
-        and any(fnmatch.fnmatchcase(identity, selector) for identity in identities)
+        and any(fnmatch.fnmatchcase(identity.lower(), selector.lower()) for identity in identities)
         for selector in selectors
     )
     return enabled, "已匹配通知选择列表" if enabled else "默认仅通知名单内脚本，本任务未被选择"
@@ -1102,7 +819,7 @@ def _notify_via_qinglong(title: str, body: str, dry_run: bool) -> bool:
     paths: List[Path] = []
     directory = os.environ.get("QINGLONG_NOTIFY_DIR", "").strip()
     if directory:
-        paths.append(Path(directory).expanduser())
+        paths.append(Path(directory).expanduser().resolve())
     paths.extend((Path("/ql/data/scripts"), Path("/ql/scripts")))
 
     py_code = """import sys,json,importlib.util
@@ -1144,12 +861,16 @@ Promise.resolve(require(process.argv[1]).sendNotify(p.title,p.body))
             if send_js.is_file():
                 attempts.append(([node, "-e", js_code, str(send_js)], send_js))
 
+    child_env = os.environ.copy()
+    for name in ("ASTUDIO_COOKIES", "ASTUDIO_ACCOUNT_FILE", "ASTUDIO_PROXY"):
+        child_env.pop(name, None)
     for command, _path in attempts:
         try:
             result = subprocess.run(
                 command,
                 input=payload,
-                text=True,
+                env=child_env,
+                encoding="utf-8",
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=30,
@@ -1180,8 +901,13 @@ def notify_summary(body: str, disabled: bool, dry_run: bool) -> str:
     return "unavailable-or-failed"
 
 
+class TaskArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        raise AccountConfigError("命令行参数无效，请使用 --help 核对参数")
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=TITLE)
+    parser = TaskArgumentParser(description=TITLE)
     parser.add_argument(
         "--query",
         action="store_true",
@@ -1200,192 +926,152 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     started = time.monotonic()
     started_at = clock()
-    args = build_parser().parse_args(argv)
-    dry_setting = os.environ.get("ASTUDIO_DRY_RUN", "0").strip().lower()
+    dry_setting = env_text("ASTUDIO_DRY_RUN", "0").lower()
     dry_run = dry_setting in TRUE_VALUES
-    query_env = env_text("ASTUDIO_TASK").lower()
-    query_only = bool(args.query or query_env in {"query", "credits", "balance"})
-    config_error: Optional[str] = None
-    accounts: List[Account] = []
+    setting = env_text("ASTUDIO_TASK").lower()
+    mode = "daily"
+    if setting in {"query", "credits", "balance"}:
+        mode = "query"
+    elif setting == "claim":
+        mode = "claim"
+
+    config_error = False
+    no_notify = False
+    entries: List[AccountEntry] = []
     selected: Set[int] = set()
     results: List[AccountResult] = []
 
     log("========== %s ==========" % TITLE)
     log("版本：%s；目录编号：%s" % (VERSION, CATALOG_ID))
-
+    log("开始时间：%s" % started_at)
     try:
+        args = build_parser().parse_args(argv)
+        no_notify = args.no_notify
+        if args.query:
+            mode = "query"
         if dry_setting and dry_setting not in TRUE_VALUES | FALSE_VALUES:
             raise AccountConfigError("ASTUDIO_DRY_RUN 配置无效，停止执行")
-        wait_seconds = float(
-            env_text("ASTUDIO_WAIT_SECONDS", str(DEFAULT_WAIT_SECONDS)) or str(DEFAULT_WAIT_SECONDS)
-        )
+        try:
+            wait_seconds = float(env_text("ASTUDIO_WAIT_SECONDS") or DEFAULT_WAIT_SECONDS)
+        except ValueError:
+            raise AccountConfigError("ASTUDIO_WAIT_SECONDS 不是有效数字") from None
         if not math.isfinite(wait_seconds) or wait_seconds < 0:
             raise AccountConfigError("ASTUDIO_WAIT_SECONDS 必须是非负有限数字")
-        timeout_text = env_text("ASTUDIO_TIMEOUT", str(DEFAULT_TIMEOUT)) or str(
-            DEFAULT_TIMEOUT
-        )
         try:
-            timeout = int(timeout_text)
+            timeout = int(env_text("ASTUDIO_TIMEOUT") or DEFAULT_TIMEOUT)
         except ValueError:
-            raise AccountConfigError("ASTUDIO_TIMEOUT 不是有效整数")
+            raise AccountConfigError("ASTUDIO_TIMEOUT 不是有效整数") from None
         if timeout <= 0:
             raise AccountConfigError("ASTUDIO_TIMEOUT 必须大于 0")
-        accounts = load_accounts()
+        client_type = env_text("ASTUDIO_CLIENT_TYPE") if mode == "claim" else ""
+        if client_type and not re.fullmatch(r"[1-9][0-9]{0,8}", client_type):
+            raise AccountConfigError("ASTUDIO_CLIENT_TYPE 必须是正整数")
+        entries = load_accounts()
         selected = (
-            parse_only(args.only, len(accounts))
-            if args.only
-            else set(range(1, len(accounts) + 1))
+            parse_only(args.only, len(entries))
+            if args.only is not None
+            else set(range(1, len(entries) + 1))
         )
     except AccountConfigError as error:
-        config_error = str(error)
-        log("%s 配置错误：%s" % (ICONS["failure"], config_error))
+        config_error = True
+        log("%s 配置错误：%s" % (ICONS["failure"], error))
 
-    mode_text = "断网预演" if dry_run else ("仅查询" if query_only else "每日登录积分观测")
-    log("开始时间：%s" % started_at)
-    log("运行模式：%s" % mode_text)
-    log(
-        "账号数：配置%d，本次%d"
-        % (len(accounts), len(selected) if accounts else 0)
-    )
+    mode_text = {"daily": "每日登录积分观测", "query": "仅查询", "claim": "每日登录奖励领取"}[mode]
+    log("运行模式：%s%s" % ("断网预演 / " if dry_run else "", mode_text))
+    log("账号数：配置%d，本次%d" % (len(entries), len(selected)))
+
+    client: Optional[AStudioClient] = None
+    if not config_error and not dry_run and any(entries[i - 1].account for i in selected):
+        try:
+            client = AStudioClient(
+                proxy=env_text("ASTUDIO_PROXY"), timeout=timeout, wait_seconds=wait_seconds,
+                claim=mode == "claim", client_type=client_type,
+            )
+        except APIError as error:
+            config_error = True
+            log("%s 配置错误：%s" % (ICONS["failure"], error))
 
     if not config_error:
-        client: Optional[AStudioClient] = None
-        if not dry_run:
+        for index in sorted(selected):
+            entry = entries[index - 1]
+            result = account_result(index)
+            remark = public_text(entry.account.name, entry.account) if entry.account else ""
+            log("---------- 账号%d%s ----------" % (index, " · " + remark if remark else ""))
+            account_started = time.monotonic()
             try:
-                client = AStudioClient(
-                    proxy=env_text("ASTUDIO_PROXY"),
-                    timeout=timeout,
-                    wait_seconds=wait_seconds,
-                )
-            except APIError as error:
-                config_error = str(error)
-                log("%s %s" % (ICONS["failure"], config_error))
-
-        if not config_error:
-            for index, account in enumerate(accounts, 1):
-                if index not in selected:
-                    continue
-                if dry_run:
-                    result = run_account_dry(index, account, query_only)
+                if entry.error:
+                    with stage(result.stats, "1/1 校验账号配置"):
+                        raise AccountConfigError(entry.error)
+                elif dry_run:
+                    run_account_dry(result, mode)
                 else:
-                    assert client is not None
-                    result = run_account(
-                        index, account, client, query_only=query_only
-                    )
-                results.append(result)
-                icon = {
-                    "success": ICONS["success"],
-                    "alreadyComplete": ICONS["alreadyComplete"],
-                    "skipped": ICONS["skipped"],
-                    "dry-run": ICONS["skipped"],
-                    "failure": ICONS["failure"],
-                }.get(result.status, "•")
-                log(
-                    "%s 账号%d %s：%s"
-                    % (icon, result.index, result.identity, result.message)
-                )
-                for detail in result.detail_lines:
-                    log("   %s" % detail)
+                    assert entry.account is not None and client is not None
+                    run_account(result, entry.account, client, mode)
+            except AStudioError as error:
+                result.status = "failure"
+                result.message = str(error)
+            except DecimalException:
+                result.status = "failure"
+                result.message = "无法比较积分余额"
+            result.elapsed_seconds = round(time.monotonic() - account_started, 2)
+            results.append(result)
+            icon = ICONS["skipped" if result.status == "dry-run" else result.status]
+            log("%s 账号%d %s：%s" % (icon, index, result.identity, result.message))
+            log("账号%d统计：任务%d 成功%d 已完成%d 跳过%d 失败%d 耗时%.2f秒" % (
+                index, result.stats.total, result.stats.success, result.stats.alreadyComplete,
+                result.stats.skipped, result.stats.failure, result.elapsed_seconds,
+            ))
+        config_error = bool(selected) and all(entries[i - 1].error for i in selected)
 
-    success_count = sum(1 for item in results if item.status == "success")
-    already_count = sum(1 for item in results if item.status == "alreadyComplete")
-    skipped_count = sum(1 for item in results if item.status == "skipped")
-    dry_count = sum(1 for item in results if item.status == "dry-run")
-    failed_count = sum(1 for item in results if item.status == "failure")
+    counts = {status: sum(item.status == status for item in results) for status in (
+        "success", "alreadyComplete", "skipped", "dry-run", "failure",
+    )}
+    failed_count = counts["failure"] or int(config_error)
     if config_error:
-        failed_count = max(failed_count, 1)
-    account_total = len(results)
-    verified_ok = success_count + already_count
-    # 上游诚实语义：余额无变化（skipped）不视为失败；任一 failure / 配置错误非零退出
-    # 断网预演通过配置校验即退出 0；真实执行要求无失败，且至少有一个经核查的成功/已完成，
-    # 或全部为活动未启用/中性跳过（与上游 exit 0 对齐，但不把中性写成成功）。
-    if config_error:
-        exit_code = 2 if not results else 1
+        status, exit_code = "configuration-error", 2
     elif failed_count:
+        status = "partial-failure" if failed_count < len(results) else "failure"
         exit_code = 1
     elif dry_run:
-        exit_code = 0
-    elif query_only:
-        exit_code = 0 if results and failed_count == 0 else 1
-    elif verified_ok > 0:
-        exit_code = 0
-    elif results and failed_count == 0:
-        # 全部 skipped（未启用或余额中性）：保留上游非失败退出，但不标业务成功
-        exit_code = 0
+        status, exit_code = "dry-run", 0
     else:
-        exit_code = 1
+        # Verified inactive plans and completed observations retain their neutral account status.
+        status, exit_code = "success", 0
 
-    if config_error:
-        status = "configuration-error"
-    elif failed_count and (verified_ok or dry_count or skipped_count):
-        status = "partial-failure"
-    elif failed_count:
-        status = "failure"
-    elif dry_run:
-        status = "dry-run"
-    elif verified_ok > 0:
-        status = "success"
-    else:
-        status = "success" if results else "failure"
-
-    task_totals = StageStat()
-    for item in results:
-        task_totals.total += item.stats.total
-        task_totals.success += item.stats.success
-        task_totals.alreadyComplete += item.stats.alreadyComplete
-        task_totals.skipped += item.stats.skipped
-        task_totals.failure += item.stats.failure
-
-    body = (
-        "状态：%s；账号总数%d，成功%d，已完成%d，跳过%d，失败%d，预演%d%s"
-        % (
-            status,
-            account_total if not config_error else 0,
-            success_count,
-            already_count,
-            skipped_count,
-            failed_count if not config_error else failed_count,
-            dry_count,
-            "；配置错误" if config_error else "",
-        )
+    totals = {key: sum(getattr(item.stats, key) for item in results) for key in asdict(StageStat())}
+    body = "状态 %s；账号总数%d，成功%d，已完成%d，跳过%d，失败%d，预演%d" % (
+        status, len(results), counts["success"], counts["alreadyComplete"],
+        counts["skipped"], failed_count, counts["dry-run"],
     )
-    log("--------------------------------------------------------")
+    print_safe("--------------------------------------------------------")
     log(body)
-    log(
-        "子任务统计：总数%d，成功%d，已完成%d，跳过%d，失败%d"
-        % (
-            task_totals.total,
-            task_totals.success,
-            task_totals.alreadyComplete,
-            task_totals.skipped,
-            task_totals.failure,
-        )
-    )
+    log("子任务统计：总数%d，成功%d，已完成%d，跳过%d，失败%d" % (
+        totals["total"], totals["success"], totals["alreadyComplete"],
+        totals["skipped"], totals["failure"],
+    ))
     try:
-        notification = notify_summary(body, args.no_notify, dry_run)
+        notification = notify_summary(body, no_notify, dry_run)
     except Exception:
         notification = "unavailable-or-failed"
-        log("通知：%s 适配器异常；保留业务退出码" % ICONS["warning"])
+        log("通知：%s 适配器异常，保留业务退出码" % ICONS["warning"])
 
     finished_at = clock()
     elapsed = round(time.monotonic() - started, 2)
     log("通知状态：%s" % notification)
-    log(
-        "完成时间：%s；总耗时 %.2f秒；最终状态：%s"
-        % (finished_at, elapsed, status)
-    )
+    log("完成时间：%s；总耗时 %.2f秒；最终状态：%s" % (finished_at, elapsed, status))
     summary = {
         "task": TITLE,
         "catalogId": CATALOG_ID,
-        "mode": "dry-run" if dry_run else ("query" if query_only else "live"),
+        "mode": "dry-run" if dry_run else ("query" if mode == "query" else "live"),
+        "taskMode": mode,
         "status": status,
-        "accountCount": account_total if not config_error else 0,
-        "successCount": success_count,
-        "alreadyCompleteCount": already_count,
-        "skippedCount": skipped_count,
-        "failureCount": failed_count if not config_error else failed_count,
-        "dryRunCount": dry_count,
-        "configurationError": bool(config_error),
+        "accountCount": len(results),
+        "successCount": counts["success"],
+        "alreadyCompleteCount": counts["alreadyComplete"],
+        "skippedCount": counts["skipped"],
+        "failureCount": failed_count,
+        "dryRunCount": counts["dry-run"],
+        "configurationError": config_error,
         "accounts": [
             {
                 "index": item.index,
@@ -1394,34 +1080,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 "message": item.message,
                 "planName": item.plan_name,
                 "delta": format_decimal(item.delta) if item.delta is not None else None,
-                "stats": {
-                    "total": item.stats.total,
-                    "success": item.stats.success,
-                    "alreadyComplete": item.stats.alreadyComplete,
-                    "skipped": item.stats.skipped,
-                    "failure": item.stats.failure,
-                },
+                "sparkDelta": format_decimal(item.spark_delta) if item.spark_delta is not None else None,
+                "claimedRewards": item.claimed_rewards,
+                "stats": asdict(item.stats),
                 "elapsedSeconds": item.elapsed_seconds,
             }
             for item in results
         ],
-        "tasks": {
-            "total": task_totals.total,
-            "success": task_totals.success,
-            "alreadyComplete": task_totals.alreadyComplete,
-            "skipped": task_totals.skipped,
-            "failure": task_totals.failure,
-        },
+        "tasks": totals,
         "notification": notification,
         "startTime": started_at,
         "finishTime": finished_at,
         "durationSeconds": elapsed,
         "exitCode": exit_code,
     }
-    print_safe(
-        "TASK_SUMMARY="
-        + json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
-    )
+    print_safe("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
     return exit_code
 
 

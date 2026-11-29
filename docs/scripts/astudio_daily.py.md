@@ -4,16 +4,16 @@
 - 脚本路径：`scripts/astudio_daily.py`
 - 青龙命令：`python3 scripts/astudio_daily.py`
 - 建议 Cron：`17 9 * * *`
-- 发布哈希：`5310b0fe14b44187cf98f439b5d0e2e126cc5cdc002e8f4767232aed880080be`
+- 发布哈希：`8e61255e3bda6861ff293942843f21676b3c823c7c5762af55e29589b9bd8251`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 使用网页会话 Cookie 触发 AStudio 当天会话活跃并观测每日登录积分是否到账
-- 读取 membership/plan-config 判断每日登录活动是否启用
-- 签到前后回读 points/balance 的 totalBalance，仅在余额真实增加时报告观察到增长
-- 支持仅查询模式（不调用 membership/me 与 points/summary）
-- 支持多账号分行配置、断网预演、脱敏时间轴日志、TASK_SUMMARY 与青龙通知
+- 默认按原定时读取每日登录活动配置、通过会员与积分汇总接口触发网页会话活跃，并前后比较通用积分。
+- 使用 ASTUDIO_TASK=claim 可显式启用登录初始化与每日奖励领取，同时核对通用和星火积分。分别报告余额增长、服务端确认领取及无待领取奖励。
+- 支持只读查询，显示每日登录活动、可用积分和活动积分到期时间。查询模式跳过全部活跃和领取接口。
+- 支持多账号、显式账号文件、按序号或范围筛选、可选代理与请求超时。
+- 显示接口提供的公开昵称、用户名、显示名称或公开 UID，提供断网预演、分阶段统计、单行 TASK_SUMMARY 和青龙通知。
 
 ## 环境变量与参数
 
@@ -26,7 +26,7 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：在本人浏览器登录 https://agent.xfyun.cn/xingchen-studio/ ，打开开发者工具 → 应用/存储 → Cookie，复制同一账号下的 token、account_id，以及可选的 ssoSessionId。不要把 Cookie 发给他人或提交到公开仓库。
-- 填写格式：每个非空行一个账号。支持完整 Cookie（token=...; account_id=...; ssoSessionId=...）、管道格式「备注|token|account_id|sso_session_id」（无 sso 时可省略末段；仅按前三个竖线拆分）、或整段 JSON 数组。不使用 & 或 @ 分隔账号。
+- 填写格式：每个非空行一个账号。支持完整 Cookie（token=…；account_id=…；可选 ssoSessionId=…，实际 Cookie 使用半角分号）、管道格式「备注|token|account_id|ssoSessionId」（可省略可选末段，只拆前三个竖线）、每行一个 JSON 对象或整段 JSON 数组。凭据内有分隔符时使用 Cookie 或 JSON 格式。
 
 ### 可选参数
 
@@ -48,8 +48,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：设为 query 时仅查询活动配置与余额，不调用活跃触发接口；也可用命令行 --query。
-- 填写格式：query 或留空（默认每日登录积分观测）。
+- 获取或设置：留空时沿用每日登录积分观测。设为 claim 时启用 AStudio 3.6.0 初始化登录和每日登录奖励领取。设为 query 时只查询活动和积分。也可用命令行 --query 优先执行只读查询。
+- 填写格式：留空（默认观测）、claim（主动领取）、query（只读查询）。兼容查询别名 credits 和 balance。
+
+### `ASTUDIO_CLIENT_TYPE`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：仅在主动领取模式下读取，一般无需配置。需要覆盖时，使用适用的 AStudio 客户端类型编号。
+- 填写格式：正整数。macOS 默认 22，Windows 和 Linux 默认 21。
 
 ### `ASTUDIO_WAIT_SECONDS`
 
@@ -99,16 +106,18 @@
 
 ## 多账号
 
-每个非空行一个账号；同一账号的 token、account_id、可选 ssoSessionId 写在同一行。Cookie、管道或 JSON 均可；管道格式仅按前三个竖线拆分。不使用 & 或 @ 分隔账号。
+每个非空行一个账号，同一账号的配套 Cookie 字段写在同一行。支持完整 Cookie、管道格式、每行一个 JSON 对象及整段 JSON 数组。按 token 与 account_id 去重。单个账号失败时继续处理其余账号，并以非零状态退出。
 
 ## 验证与兼容性
 
-SHA-256 `5310b0fe14b44187cf98f439b5d0e2e126cc5cdc002e8f4767232aed880080be`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/56e1597cff520f65`。
+SHA-256 `8e61255e3bda6861ff293942843f21676b3c823c7c5762af55e29589b9bd8251`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/56e1597cff520f65`。
 
 ## 副作用与风险
 
-- 请求 membership/me 与 points/summary 触发网页会话活跃，可能促使服务端发放当日登录积分
+- 默认调用 membership/me 和 points/summary 触发网页会话活跃，可能促使服务端发放当日登录积分。
+- 显式开启领取后，初始化登录会记录当日登录，完成每日奖励弹窗可能发放积分并将该奖励标记为完成。
+- 启用青龙通知时通过其配置的渠道发送脱敏汇总。
 
 ## 许可证与来源
 
-上游 `L0NE-6/AStudio-Daily` / `astudio_daily.py` / `5b64498f363d224e4b836f95434ef8345e5615a9`。
+上游 `L0NE-6/AStudio-Daily` / `astudio_daily.py` / `a4191f0871a0ff6038860b49b6562537f721941d`。

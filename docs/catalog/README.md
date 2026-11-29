@@ -15,9 +15,9 @@
 ## 分类索引
 
 - [云盘](categories/cloud.md)（14）
-- [签到](categories/checkin.md)（395）
+- [签到](categories/checkin.md)（394）
 - [社区](categories/community.md)（2）
-- [AI服务](categories/ai.md)（18）
+- [AI服务](categories/ai.md)（19）
 - [影音](categories/video.md)（3）
 - [其他](categories/other.md)（31）
 

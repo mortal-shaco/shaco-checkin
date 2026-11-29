@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **395** 个脚本。返回 [`目录首页`](../README.md)。
+共 **394** 个脚本。返回 [`目录首页`](../README.md)。
 
 | 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
 | --- | --- | --- | --- | --- | --- |
@@ -36,7 +36,6 @@
 | 库街区每日签到 | `scripts/astrbot_plugin_kuro.py` | `python3 scripts/astrbot_plugin_kuro.py` | `31 7 * * *` | 待检查 | [astrbot_plugin_kuro.py.md](../../scripts/astrbot_plugin_kuro.py.md)（`docs/scripts/astrbot_plugin_kuro.py.md`） |
 | 魔搭社区每日签到 | `scripts/astrbot_plugin_modelscope.py` | `python3 scripts/astrbot_plugin_modelscope.py` | `0 6 * * *` | 待检查 | [astrbot_plugin_modelscope.py.md](../../scripts/astrbot_plugin_modelscope.py.md)（`docs/scripts/astrbot_plugin_modelscope.py.md`） |
 | 中转站每日签到 | `scripts/astrbot_plugin_relay.py` | `python3 scripts/astrbot_plugin_relay.py` | `39 9 * * *` | 待检查 | [astrbot_plugin_relay.py.md](../../scripts/astrbot_plugin_relay.py.md)（`docs/scripts/astrbot_plugin_relay.py.md`） |
-| AStudio 每日登录积分观测 | `scripts/astudio_daily.py` | `python3 scripts/astudio_daily.py` | `17 9 * * *` | 待检查 | [astudio_daily.py.md](../../scripts/astudio_daily.py.md)（`docs/scripts/astudio_daily.py.md`） |
 | 微助教课堂签到 | `scripts/asynccheckin.py` | `python3 scripts/asynccheckin.py` | `*/3 7-22 * * 1-5` | 待检查 | [asynccheckin.py.md](../../scripts/asynccheckin.py.md)（`docs/scripts/asynccheckin.py.md`） |
 | 艾特校园圈 | `scripts/atxyq.py` | `python3 scripts/atxyq.py` | `21 10,23 * * *` | 待检查 | [atxyq.py.md](../../scripts/atxyq.py.md)（`docs/scripts/atxyq.py.md`） |
 | 上海杨浦商城定时抢购 | `scripts/auto_buy.py` | `python3 scripts/auto_buy.py` | `0 0 10 * * *` | 待检查 | [auto_buy.py.md](../../scripts/auto_buy.py.md)（`docs/scripts/auto_buy.py.md`） |
