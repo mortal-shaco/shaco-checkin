@@ -129,6 +129,7 @@
 | 大物是也签到 | `scripts/dawushiye.py` | `python3 scripts/dawushiye.py` | `7 8 * * *` | 待检查 | [dawushiye.py.md](../scripts/dawushiye.py.md)（`docs/scripts/dawushiye.py.md`） |
 | PHPWind论坛每日任务 | `scripts/day.py` | `python3 scripts/day.py` | `58 8 * * *` | 待检查 | [day.py.md](../scripts/day.py.md)（`docs/scripts/day.py.md`） |
 | DDNSTO七天免费续费 | `scripts/ddnsto.py` | `python3 scripts/ddnsto.py` | `32 2 * * *` | 待检查 | [ddnsto.py.md](../scripts/ddnsto.py.md)（`docs/scripts/ddnsto.py.md`） |
+| DeepAI Code 每日 Theos 额度 | `scripts/deepaicode_daily.py` | `python3 scripts/deepaicode_daily.py` | `15 13 * * *` | 待检查 | [deepaicode_daily.py.md](../scripts/deepaicode_daily.py.md)（`docs/scripts/deepaicode_daily.py.md`） |
 | DeepFlood 签到 | `scripts/deepflood_checkin.py` | `python3 scripts/deepflood_checkin.py` | `0 0 * * *` | 待检查 | [deepflood_checkin.py.md](../scripts/deepflood_checkin.py.md)（`docs/scripts/deepflood_checkin.py.md`） |
 | 豆包天天领额度签到 | `scripts/doubao_daily.py` | `python3 scripts/doubao_daily.py` | `23 9 * * *` | 待检查 | [doubao_daily.py.md](../scripts/doubao_daily.py.md)（`docs/scripts/doubao_daily.py.md`） |
 | 豆包工作每日奖励 | `scripts/doubaowork_daily.py` | `python3 scripts/doubaowork_daily.py` | `7 11 * * *` | 待检查 | [doubaowork_daily.py.md](../scripts/doubaowork_daily.py.md)（`docs/scripts/doubaowork_daily.py.md`） |
@@ -227,6 +228,7 @@
 | 米游社游戏签到 | `scripts/miyoushe_sign.py` | `python3 scripts/miyoushe_sign.py` | `11 8 * * *` | 待检查 | [miyoushe_sign.py.md](../scripts/miyoushe_sign.py.md)（`docs/scripts/miyoushe_sign.py.md`） |
 | MobileClaw 每日额度福利 | `scripts/mobileclaw_daily.py` | `python3 scripts/mobileclaw_daily.py` | `43 10 * * *` | 待检查 | [mobileclaw_daily.py.md](../scripts/mobileclaw_daily.py.md)（`docs/scripts/mobileclaw_daily.py.md`） |
 | ModelScope 魔搭每日签到 | `scripts/modelscope_daily.py` | `python3 scripts/modelscope_daily.py` | `0 9 * * *` | 待检查 | [modelscope_daily.py.md](../scripts/modelscope_daily.py.md)（`docs/scripts/modelscope_daily.py.md`） |
+| MonkeyCode 每日签到 | `scripts/monkeycode_daily.py` | `python3 scripts/monkeycode_daily.py` | `12 11 * * *` | 待检查 | [monkeycode_daily.py.md](../scripts/monkeycode_daily.py.md)（`docs/scripts/monkeycode_daily.py.md`） |
 | mybt 每日签到与访问积分 | `scripts/mybt.py` | `python3 scripts/mybt.py` | `2 8 * * *` | 待检查 | [mybt.py.md](../scripts/mybt.py.md)（`docs/scripts/mybt.py.md`） |
 | 奶昔论坛签到 | `scripts/naixi_qinglong.py` | `python3 scripts/naixi_qinglong.py` | `37 10 * * *` | 待检查 | [naixi_qinglong.py.md](../scripts/naixi_qinglong.py.md)（`docs/scripts/naixi_qinglong.py.md`） |
 | NDNU第二课堂签到签退 | `scripts/ndnu.py` | `python3 scripts/ndnu.py` | `*/5 7-22 * * *` | 待检查 | [ndnu.py.md](../scripts/ndnu.py.md)（`docs/scripts/ndnu.py.md`） |
@@ -257,6 +259,7 @@
 | Qoder每日签到 | `scripts/qoder_airscript.js` | `node scripts/qoder_airscript.js` | `17 8 * * *` | 待检查 | [qoder_airscript.js.md](../scripts/qoder_airscript.js.md)（`docs/scripts/qoder_airscript.js.md`） |
 | QQ音乐超级会员福利站签到 | `scripts/qqmusic_checkin.py` | `python3 scripts/qqmusic_checkin.py` | `22 9 * * *` | 待检查 | [qqmusic_checkin.py.md](../scripts/qqmusic_checkin.py.md)（`docs/scripts/qqmusic_checkin.py.md`） |
 | 夸克网盘每日签到 | `scripts/quark_signin.py` | `python3 scripts/quark_signin.py` | `13 18 * * *` | 待检查 | [quark_signin.py.md](../scripts/quark_signin.py.md)（`docs/scripts/quark_signin.py.md`） |
+| QuWork 每日奖励 | `scripts/quwork_daily.py` | `python3 scripts/quwork_daily.py` | `13 11 * * *` | 待检查 | [quwork_daily.py.md](../scripts/quwork_daily.py.md)（`docs/scripts/quwork_daily.py.md`） |
 | 小浣熊每日积分 | `scripts/raccoon_daily.py` | `python3 scripts/raccoon_daily.py` | `2 9 * * *` | 待检查 | [raccoon_daily.py.md](../scripts/raccoon_daily.py.md)（`docs/scripts/raccoon_daily.py.md`） |
 | 一亩三分地每日签到答题 | `scripts/raw_requests.py` | `python3 scripts/raw_requests.py` | `51 8 * * *` | 待检查 | [raw_requests.py.md](../scripts/raw_requests.py.md)（`docs/scripts/raw_requests.py.md`） |
 | Readfree 每日签到 | `scripts/readfree.py` | `python3 scripts/readfree.py` | `26 10 * * *` | 待检查 | [readfree.py.md](../scripts/readfree.py.md)（`docs/scripts/readfree.py.md`） |

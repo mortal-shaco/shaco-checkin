@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **387** 个脚本。返回 [`目录首页`](../README.md)。
+共 **389** 个脚本。返回 [`目录首页`](../README.md)。
 
 | 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
 | --- | --- | --- | --- | --- | --- |
@@ -102,6 +102,7 @@
 | 电子科大返校疫情健康打卡 | `scripts/dailycheck.py` | `python3 scripts/dailycheck.py` | `33 9 * * *` | 待检查 | [dailycheck.py.md](../../scripts/dailycheck.py.md)（`docs/scripts/dailycheck.py.md`） |
 | 大物是也签到 | `scripts/dawushiye.py` | `python3 scripts/dawushiye.py` | `7 8 * * *` | 待检查 | [dawushiye.py.md](../../scripts/dawushiye.py.md)（`docs/scripts/dawushiye.py.md`） |
 | PHPWind论坛每日任务 | `scripts/day.py` | `python3 scripts/day.py` | `58 8 * * *` | 待检查 | [day.py.md](../../scripts/day.py.md)（`docs/scripts/day.py.md`） |
+| DeepAI Code 每日 Theos 额度 | `scripts/deepaicode_daily.py` | `python3 scripts/deepaicode_daily.py` | `15 13 * * *` | 待检查 | [deepaicode_daily.py.md](../../scripts/deepaicode_daily.py.md)（`docs/scripts/deepaicode_daily.py.md`） |
 | DeepFlood 签到 | `scripts/deepflood_checkin.py` | `python3 scripts/deepflood_checkin.py` | `0 0 * * *` | 待检查 | [deepflood_checkin.py.md](../../scripts/deepflood_checkin.py.md)（`docs/scripts/deepflood_checkin.py.md`） |
 | 豆包天天领额度签到 | `scripts/doubao_daily.py` | `python3 scripts/doubao_daily.py` | `23 9 * * *` | 待检查 | [doubao_daily.py.md](../../scripts/doubao_daily.py.md)（`docs/scripts/doubao_daily.py.md`） |
 | 豆包工作每日奖励 | `scripts/doubaowork_daily.py` | `python3 scripts/doubaowork_daily.py` | `7 11 * * *` | 待检查 | [doubaowork_daily.py.md](../../scripts/doubaowork_daily.py.md)（`docs/scripts/doubaowork_daily.py.md`） |
@@ -185,6 +186,7 @@
 | Discuz k_misign 每日签到 | `scripts/misign.js` | `node scripts/misign.js` | `19 8 * * *` | 待检查 | [misign.js.md](../../scripts/misign.js.md)（`docs/scripts/misign.js.md`） |
 | 米游社游戏签到 | `scripts/miyoushe_sign.py` | `python3 scripts/miyoushe_sign.py` | `11 8 * * *` | 待检查 | [miyoushe_sign.py.md](../../scripts/miyoushe_sign.py.md)（`docs/scripts/miyoushe_sign.py.md`） |
 | ModelScope 魔搭每日签到 | `scripts/modelscope_daily.py` | `python3 scripts/modelscope_daily.py` | `0 9 * * *` | 待检查 | [modelscope_daily.py.md](../../scripts/modelscope_daily.py.md)（`docs/scripts/modelscope_daily.py.md`） |
+| MonkeyCode 每日签到 | `scripts/monkeycode_daily.py` | `python3 scripts/monkeycode_daily.py` | `12 11 * * *` | 待检查 | [monkeycode_daily.py.md](../../scripts/monkeycode_daily.py.md)（`docs/scripts/monkeycode_daily.py.md`） |
 | mybt 每日签到与访问积分 | `scripts/mybt.py` | `python3 scripts/mybt.py` | `2 8 * * *` | 待检查 | [mybt.py.md](../../scripts/mybt.py.md)（`docs/scripts/mybt.py.md`） |
 | 奶昔论坛签到 | `scripts/naixi_qinglong.py` | `python3 scripts/naixi_qinglong.py` | `37 10 * * *` | 待检查 | [naixi_qinglong.py.md](../../scripts/naixi_qinglong.py.md)（`docs/scripts/naixi_qinglong.py.md`） |
 | NDNU第二课堂签到签退 | `scripts/ndnu.py` | `python3 scripts/ndnu.py` | `*/5 7-22 * * *` | 待检查 | [ndnu.py.md](../../scripts/ndnu.py.md)（`docs/scripts/ndnu.py.md`） |

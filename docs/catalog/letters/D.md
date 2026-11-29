@@ -1,6 +1,6 @@
 # 字母索引 · D
 
-共 **19** 个脚本。返回 [`目录首页`](../README.md)。
+共 **20** 个脚本。返回 [`目录首页`](../README.md)。
 
 | 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
 | --- | --- | --- | --- | --- | --- |
@@ -16,6 +16,7 @@
 | 大物是也签到 | `scripts/dawushiye.py` | `python3 scripts/dawushiye.py` | `7 8 * * *` | 待检查 | [dawushiye.py.md](../../scripts/dawushiye.py.md)（`docs/scripts/dawushiye.py.md`） |
 | PHPWind论坛每日任务 | `scripts/day.py` | `python3 scripts/day.py` | `58 8 * * *` | 待检查 | [day.py.md](../../scripts/day.py.md)（`docs/scripts/day.py.md`） |
 | DDNSTO七天免费续费 | `scripts/ddnsto.py` | `python3 scripts/ddnsto.py` | `32 2 * * *` | 待检查 | [ddnsto.py.md](../../scripts/ddnsto.py.md)（`docs/scripts/ddnsto.py.md`） |
+| DeepAI Code 每日 Theos 额度 | `scripts/deepaicode_daily.py` | `python3 scripts/deepaicode_daily.py` | `15 13 * * *` | 待检查 | [deepaicode_daily.py.md](../../scripts/deepaicode_daily.py.md)（`docs/scripts/deepaicode_daily.py.md`） |
 | DeepFlood 签到 | `scripts/deepflood_checkin.py` | `python3 scripts/deepflood_checkin.py` | `0 0 * * *` | 待检查 | [deepflood_checkin.py.md](../../scripts/deepflood_checkin.py.md)（`docs/scripts/deepflood_checkin.py.md`） |
 | 豆包天天领额度签到 | `scripts/doubao_daily.py` | `python3 scripts/doubao_daily.py` | `23 9 * * *` | 待检查 | [doubao_daily.py.md](../../scripts/doubao_daily.py.md)（`docs/scripts/doubao_daily.py.md`） |
 | 豆包工作每日奖励 | `scripts/doubaowork_daily.py` | `python3 scripts/doubaowork_daily.py` | `7 11 * * *` | 待检查 | [doubaowork_daily.py.md](../../scripts/doubaowork_daily.py.md)（`docs/scripts/doubaowork_daily.py.md`） |

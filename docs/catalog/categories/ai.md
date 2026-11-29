@@ -1,6 +1,6 @@
 # 分类索引 · AI服务
 
-共 **17** 个脚本。返回 [`目录首页`](../README.md)。
+共 **18** 个脚本。返回 [`目录首页`](../README.md)。
 
 | 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
 | --- | --- | --- | --- | --- | --- |
@@ -16,6 +16,7 @@
 | Wallhaven最新壁纸下载 | `scripts/main.py` | `python3 scripts/main.py` | `0 2 * * *` | 待检查 | [main.py.md](../../scripts/main.py.md)（`docs/scripts/main.py.md`） |
 | Meoo（秒悟）每日登录积分 | `scripts/meoo_daily.py` | `python3 scripts/meoo_daily.py` | `9 11 * * *` | 待检查 | [meoo_daily.py.md](../../scripts/meoo_daily.py.md)（`docs/scripts/meoo_daily.py.md`） |
 | MobileClaw 每日额度福利 | `scripts/mobileclaw_daily.py` | `python3 scripts/mobileclaw_daily.py` | `43 10 * * *` | 待检查 | [mobileclaw_daily.py.md](../../scripts/mobileclaw_daily.py.md)（`docs/scripts/mobileclaw_daily.py.md`） |
+| QuWork 每日奖励 | `scripts/quwork_daily.py` | `python3 scripts/quwork_daily.py` | `13 11 * * *` | 待检查 | [quwork_daily.py.md](../../scripts/quwork_daily.py.md)（`docs/scripts/quwork_daily.py.md`） |
 | 小浣熊每日积分 | `scripts/raccoon_daily.py` | `python3 scripts/raccoon_daily.py` | `2 9 * * *` | 待检查 | [raccoon_daily.py.md](../../scripts/raccoon_daily.py.md)（`docs/scripts/raccoon_daily.py.md`） |
 | 今日校园问卷 | `scripts/task_9de2360b.py` | `python3 scripts/task_9de2360b.py` | `36 9 * * *` | 待检查 | [task_9de2360b.py.md](../../scripts/task_9de2360b.py.md)（`docs/scripts/task_9de2360b.py.md`） |
 | TeleAgent 每日登录奖励 | `scripts/teleagent_daily.py` | `python3 scripts/teleagent_daily.py` | `53 10 * * *` | 待检查 | [teleagent_daily.py.md](../../scripts/teleagent_daily.py.md)（`docs/scripts/teleagent_daily.py.md`） |

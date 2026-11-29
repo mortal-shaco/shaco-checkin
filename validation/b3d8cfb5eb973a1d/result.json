@@ -1,0 +1,15 @@
+{
+  "catalogId": "b3d8cfb5eb973a1d",
+  "candidateSha256": "1ebb25e91197683fa75549bcc6ef53fb0236430e9ef670b8ead64dd0f02b74de",
+  "mode": "basic",
+  "exitCode": 0,
+  "businessResult": "not-verified",
+  "testedAt": "2026-11-29T10:26:42.684652+00:00",
+  "checks": [
+    "exact-hash",
+    "syntax",
+    "provenance",
+    "license",
+    "usage-documentation"
+  ]
+}
