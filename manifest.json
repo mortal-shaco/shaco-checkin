@@ -51206,30 +51206,30 @@
           "TRAE_WORK_DRY_RUN",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_SCRIPTS",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "TRAE_WORK_STATUS_ONLY",
+          "TRAE_WORK_BALANCE"
         ],
         "dryRunEnv": {
           "TRAE_WORK_DRY_RUN": "1"
         },
-        "liveEnv": {
-          "TRAE_WORK_DRY_RUN": "0",
-          "TRAE_WORK_REFRESH_ON_401": "0"
-        },
+        "liveEnv": {},
         "successPatterns": [
-          "最终状态｜成功"
+          "TRAE_WORK_TASK_OK"
         ],
         "features": [
-          "查询 Trae Work 当日签到状态，已签到时标记为已完成。",
-          "尚未签到时领取当日签到积分，检查 HTTP 和业务结果，并显示响应中可识别的积分数量。",
-          "可启用令牌续期，在状态查询返回 HTTP 401 时为该账号尝试续期一次并复查。",
-          "支持多账号独立执行和断网参数预演。",
-          "显示接口返回的合规公开身份字段，按账号和阶段输出脱敏结果与单行任务汇总。",
-          "正式运行按青龙通知开关和脚本名单提交脱敏结果。"
+          "查询 Trae Work 今日账号签到状态，显示可核验的签到积分及设备签到标记，已签到则跳过领取。",
+          "服务端未报告活动关闭且确认账号尚未签到时领取每日积分，检查 HTTP 和业务结果，显示可识别的奖励积分。若接口返回已签业务码，使用同一设备复查账号状态。",
+          "可显式启用令牌续期，在正式签到状态查询收到 HTTP 401 时按原端点尝试续期一次并复查。",
+          "可显式执行只读状态查询，活动未开放时仍可核对状态。",
+          "可选查阅当前积分余额。新签到可对照领取前后余额并有界复查，若差额低于已确认的奖励则标注余额暂未反映完整奖励。",
+          "按行配置多账号并独立执行，支持完全断网预演。显示合规公开身份，记录分阶段脱敏日志、账号结果及单行任务汇总。",
+          "按青龙通知开关和脚本名单处理各类结果的脱敏摘要。断网预演记录通知摘要的处理状态。"
         ],
         "sideEffects": [
-          "当日尚未签到时提交签到，更新该账号的签到状态和积分。",
-          "显式启用令牌续期后，服务端可能轮换该账号的访问令牌和续期令牌。",
-          "正式运行且通知启用时，通过青龙通知渠道发送脱敏任务总结。"
+          "正式签到时，服务端未报告活动关闭且确认账号尚未签到才提交领取，更新当日签到状态和积分。",
+          "显式启用续期且正式签到状态查询收到 HTTP 401 时，服务端可能轮换该账号的访问令牌和续期令牌。新令牌仅保留在本进程内存中。",
+          "正式运行且通知策略选中时，通过青龙发送脱敏任务总结。"
         ]
       },
       "postReview": {
@@ -51238,7 +51238,7 @@
       },
       "displayName": "Trae Work 每日签到",
       "path": "scripts/server_checkin.js",
-      "sha256": "4bb91590b9daca39acf00f6be583b9680b80c3dc60f389a1e5f3b09adee401e9",
+      "sha256": "287fd08c3add9497d6e5c532a085a18c55046b1fc0ee1cf6fad7d8e2e8fb6287",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -51246,7 +51246,19 @@
         "repository": "Echoqili/multi-checkin-dashboard",
         "branch": "main",
         "commit": "b7d8c8b04fc1c57ff31d3e14ed701a2f0dacdc8e",
-        "originalPath": "scripts/server-checkin.js"
+        "originalPath": "scripts/server-checkin.js",
+        "related": [
+          {
+            "repository": "gitee.com/edrin/checkin",
+            "url": "https://gitee.com/edrin/checkin",
+            "branch": "main",
+            "commit": "60109aa312dcf1a3688591e6e1452554dec13410",
+            "originalPath": "trae/checkin_trae.py",
+            "catalogId": "a416e2d0830e0a8f",
+            "sha256": "7d4104d9d7ac4eb57616aa8a3f820c40e88a851e147215bf80a1a408e57b7ed8",
+            "license": "MIT"
+          }
+        ]
       },
       "cron": "21 11 * * *",
       "command": "node scripts/server_checkin.js",
@@ -51270,7 +51282,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "在青龙环境变量中启用断网预演，或使用契约提供的冒烟测试环境。",
-          "format": "填 1、true、yes 或 on 启用。默认关闭。"
+          "format": "填 1、true、yes 或 on 启用。默认关闭。 命令行也可使用 --dry-run。"
         },
         {
           "name": "QINGLONG_NOTIFY",
@@ -51292,6 +51304,20 @@
           "sensitive": false,
           "howToGet": "若青龙将 sendNotify.js 放在自定义位置，填写该文件所在的目录。",
           "format": "目录路径，留空时依次查找青龙标准脚本目录。"
+        },
+        {
+          "name": "TRAE_WORK_STATUS_ONLY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要单独核对当天签到状态时，在青龙环境变量中设置，或在命令行添加 --status-only。",
+          "format": "填 1、true、yes 或 on 启用。默认关闭。只读模式跳过积分领取和令牌续期，活动未开放仍可查询。"
+        },
+        {
+          "name": "TRAE_WORK_BALANCE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要同时核对积分余额时，在青龙环境变量中设置，沿用同一账号授权与设备信息。",
+          "format": "填 1、true、yes 或 on 启用。默认关闭。新签到先确认签到前余额，再领取并核对余额变化，必要时最多补查四次。已签到或只读模式仅查询当前余额。余额查询失败计为该账号失败。"
         }
       ],
       "multiAccount": {
@@ -51301,17 +51327,18 @@
       },
       "dependencies": [],
       "features": [
-        "查询 Trae Work 当日签到状态，已签到时标记为已完成。",
-        "尚未签到时领取当日签到积分，检查 HTTP 和业务结果，并显示响应中可识别的积分数量。",
-        "可启用令牌续期，在状态查询返回 HTTP 401 时为该账号尝试续期一次并复查。",
-        "支持多账号独立执行和断网参数预演。",
-        "显示接口返回的合规公开身份字段，按账号和阶段输出脱敏结果与单行任务汇总。",
-        "正式运行按青龙通知开关和脚本名单提交脱敏结果。"
+        "查询 Trae Work 今日账号签到状态，显示可核验的签到积分及设备签到标记，已签到则跳过领取。",
+        "服务端未报告活动关闭且确认账号尚未签到时领取每日积分，检查 HTTP 和业务结果，显示可识别的奖励积分。若接口返回已签业务码，使用同一设备复查账号状态。",
+        "可显式启用令牌续期，在正式签到状态查询收到 HTTP 401 时按原端点尝试续期一次并复查。",
+        "可显式执行只读状态查询，活动未开放时仍可核对状态。",
+        "可选查阅当前积分余额。新签到可对照领取前后余额并有界复查，若差额低于已确认的奖励则标注余额暂未反映完整奖励。",
+        "按行配置多账号并独立执行，支持完全断网预演。显示合规公开身份，记录分阶段脱敏日志、账号结果及单行任务汇总。",
+        "按青龙通知开关和脚本名单处理各类结果的脱敏摘要。断网预演记录通知摘要的处理状态。"
       ],
       "sideEffects": [
-        "当日尚未签到时提交签到，更新该账号的签到状态和积分。",
-        "显式启用令牌续期后，服务端可能轮换该账号的访问令牌和续期令牌。",
-        "正式运行且通知启用时，通过青龙通知渠道发送脱敏任务总结。"
+        "正式签到时，服务端未报告活动关闭且确认账号尚未签到才提交领取，更新当日签到状态和积分。",
+        "显式启用续期且正式签到状态查询收到 HTTP 401 时，服务端可能轮换该账号的访问令牌和续期令牌。新令牌仅保留在本进程内存中。",
+        "正式运行且通知策略选中时，通过青龙发送脱敏任务总结。"
       ],
       "review": {
         "staticPassed": true,
@@ -51324,20 +51351,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/14ad185aa4ba68dc",
-        "candidateSha256": "5c10235d38cbb63870f2eabf5e56ea9da20392ec4a5e057cc5a81e905c296532"
+        "candidateSha256": "0266dd9eb9531f1a5f9961517cfacc90bb59bf979aa11b2baa1f18a5941aceed"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "5c10235d38cbb63870f2eabf5e56ea9da20392ec4a5e057cc5a81e905c296532",
-        "releaseSha256": "4bb91590b9daca39acf00f6be583b9680b80c3dc60f389a1e5f3b09adee401e9",
+        "validatedSha256": "0266dd9eb9531f1a5f9961517cfacc90bb59bf979aa11b2baa1f18a5941aceed",
+        "releaseSha256": "287fd08c3add9497d6e5c532a085a18c55046b1fc0ee1cf6fad7d8e2e8fb6287",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-29T12:07:33.608652+00:00",
+          "approvedAt": "2026-11-29T16:07:30.944225+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "5c10235d38cbb63870f2eabf5e56ea9da20392ec4a5e057cc5a81e905c296532",
-          "toCandidateSha256": "4bb91590b9daca39acf00f6be583b9680b80c3dc60f389a1e5f3b09adee401e9",
+          "fromCandidateSha256": "0266dd9eb9531f1a5f9961517cfacc90bb59bf979aa11b2baa1f18a5941aceed",
+          "toCandidateSha256": "287fd08c3add9497d6e5c532a085a18c55046b1fc0ee1cf6fad7d8e2e8fb6287",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
