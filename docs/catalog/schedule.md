@@ -360,6 +360,7 @@
 | 夸克网盘签到 | `scripts/task_352588bd.py` | `python3 scripts/task_352588bd.py` | `58 10 * * *` | 待检查 | [task_352588bd.py.md](../scripts/task_352588bd.py.md)（`docs/scripts/task_352588bd.py.md`） |
 | 蘑菇钉工学云打卡 | `scripts/task_3827d2e0.js` | `node scripts/task_3827d2e0.js` | `3 8,18 * * *` | 待检查 | [task_3827d2e0.js.md](../scripts/task_3827d2e0.js.md)（`docs/scripts/task_3827d2e0.js.md`） |
 | 雨云签到与安全续费 | `scripts/task_3aae8a25.py` | `python3 scripts/task_3aae8a25.py` | `47 0 * * *` | 待检查 | [task_3aae8a25.py.md](../scripts/task_3aae8a25.py.md)（`docs/scripts/task_3aae8a25.py.md`） |
+| 赛博鸡蛋中转站签到 | `scripts/task_432db849.js` | `node scripts/task_432db849.js` | `20 11 * * *` | 待检查 | [task_432db849.js.md](../scripts/task_432db849.js.md)（`docs/scripts/task_432db849.js.md`） |
 | 三国杀社区签到 | `scripts/task_4c362933.js` | `node scripts/task_4c362933.js` | `4 * * * *` | 待检查 | [task_4c362933.js.md](../scripts/task_4c362933.js.md)（`docs/scripts/task_4c362933.js.md`） |
 | 昆明医科大疫情健康填报 | `scripts/task_4f815667.py` | `python3 scripts/task_4f815667.py` | `43 8 * * *` | 待检查 | [task_4f815667.py.md](../scripts/task_4f815667.py.md)（`docs/scripts/task_4f815667.py.md`） |
 | 百度知道签到 | `scripts/task_51f65d9b.py` | `python3 scripts/task_51f65d9b.py` | `30 10 * * *` | 待检查 | [task_51f65d9b.py.md](../scripts/task_51f65d9b.py.md)（`docs/scripts/task_51f65d9b.py.md`） |

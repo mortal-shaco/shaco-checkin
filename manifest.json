@@ -67207,6 +67207,158 @@
       }
     },
     {
+      "catalogId": "432db84938ad0b58",
+      "applicationKey": "wochovy233/dsh-cyber-egg::index",
+      "checkProfile": {
+        "requiredEnv": [
+          "CYBER_EGG_CHECKIN_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "CYBER_EGG_CHECKIN_MODE",
+          "CYBER_EGG_CHECKIN_ACCOUNT",
+          "CYBER_EGG_CHECKIN_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "CYBER_EGG_CHECKIN_DRY_RUN": "1",
+          "QINGLONG_NOTIFY": "0"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "签到成功|今日已签到",
+          "TASK_SUMMARY=.*\"status\":\"success\""
+        ],
+        "features": [
+          "每天 09:00 为已配置且启用的 New API 中转站账号签到，区分本次签到和当日已签。",
+          "可按站点文档配置同源自定义签到请求，并用明确的业务标志确认结果。",
+          "可手动运行单个账号，或切换为仅验证账号，在服务返回身份或额度时供用户核对。",
+          "支持多账号独立执行、断网预演、阶段统计和青龙通知。"
+        ],
+        "sideEffects": [
+          "提交成功后更新中转站的当日签到状态，站点可能发放签到额度。",
+          "启用青龙通知时，正式运行可发送脱敏任务汇总。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "赛博鸡蛋中转站签到",
+      "path": "scripts/task_432db849.js",
+      "sha256": "b867cfbf800cdaababc919cc8aa0d4cf850b2d8a018dc7f3858372117410d9f2",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "WOchovy233/dsh-cyber-egg",
+        "branch": "main",
+        "commit": "a375896f1a11f4d15583eaf963cf845afb776d22",
+        "originalPath": "index.js"
+      },
+      "cron": "20 11 * * *",
+      "command": "node scripts/task_432db849.js",
+      "environment": [
+        {
+          "name": "CYBER_EGG_CHECKIN_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "登录中转站，在账号设置中创建或复制用于用户接口的访问口令。已在赛博鸡蛋面板添加中转站时，可复用该站点地址和当时填写的口令。站点要求发送用户编号请求头时，填写同一账号的用户编号。自定义签到只使用站点文档确认的接口与成功标志。",
+          "format": "每个非空行填写 HTTPS 站点地址、一个竖线和一个 JSON 对象。对象必填 token，可填 userId 和 enabled。protocol 默认 newapi。使用 custom 时须填 requestPath，可填 method、headers、body 和 successKeyword。headers 可填由请求头名称及文本值组成的 JSON 对象，或用转义换行分隔的冒号键值文本。body 填原始请求体文本。successKeyword 填站点文档确认的成功关键词。自定义地址须与站点同源。"
+        },
+        {
+          "name": "CYBER_EGG_CHECKIN_MODE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要只核对账号身份或额度时手动设置为 verify。日常签到可省略。",
+          "format": "claim 执行签到，verify 只查询账号。默认 claim。"
+        },
+        {
+          "name": "CYBER_EGG_CHECKIN_ACCOUNT",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "手动运行单个账号时，从账号变量的第一个非空行起计算行号。",
+          "format": "从 1 开始的十进制整数。省略时处理所有账号。"
+        },
+        {
+          "name": "CYBER_EGG_CHECKIN_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙为本脚本设置为 1，以离线检查账号配置和计划执行的阶段。",
+          "format": "1、true、yes 或 on 启用断网预演。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。",
+          "format": "留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙通知名单中添加本任务的目录编号 432db84938ad0b58、脚本相对路径或文件名。",
+          "format": "可填目录编号、脚本目录相对路径、文件名或文件名通配符。以逗号、分号或空白分隔。星号匹配所有脚本，空值清空名单。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "仅在青龙通知模块存放于自定义目录时，填写模块所在目录。",
+          "format": "包含 sendNotify.js 的目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行对应一个账号，只在首个竖线处拆分地址和配置，后面的凭据文本原样交给 JSON 解析。各账号独立运行，任一账号失败则整体退出码非零。"
+      },
+      "dependencies": [],
+      "features": [
+        "每天 09:00 为已配置且启用的 New API 中转站账号签到，区分本次签到和当日已签。",
+        "可按站点文档配置同源自定义签到请求，并用明确的业务标志确认结果。",
+        "可手动运行单个账号，或切换为仅验证账号，在服务返回身份或额度时供用户核对。",
+        "支持多账号独立执行、断网预演、阶段统计和青龙通知。"
+      ],
+      "sideEffects": [
+        "提交成功后更新中转站的当日签到状态，站点可能发放签到额度。",
+        "启用青龙通知时，正式运行可发送脱敏任务汇总。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/432db84938ad0b58",
+        "candidateSha256": "c859ef52d04400e7b576466fdbad3cc4da0ad3de73176de0125cf32b35bc3e51"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "c859ef52d04400e7b576466fdbad3cc4da0ad3de73176de0125cf32b35bc3e51",
+        "releaseSha256": "b867cfbf800cdaababc919cc8aa0d4cf850b2d8a018dc7f3858372117410d9f2",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-29T12:01:30.369622+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "c859ef52d04400e7b576466fdbad3cc4da0ad3de73176de0125cf32b35bc3e51",
+          "toCandidateSha256": "b867cfbf800cdaababc919cc8aa0d4cf850b2d8a018dc7f3858372117410d9f2",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "4c3629330ab7d6a1",
       "applicationKey": "naroiscool/naro-scripts::三国杀社区",
       "checkProfile": {
