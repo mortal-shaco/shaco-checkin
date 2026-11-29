@@ -1,6 +1,6 @@
 # 字母索引 · T
 
-共 **75** 个脚本。返回 [`目录首页`](../README.md)。
+共 **76** 个脚本。返回 [`目录首页`](../README.md)。
 
 | 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
 | --- | --- | --- | --- | --- | --- |
@@ -74,6 +74,7 @@
 | 同程旅行签到 | `scripts/tongcheng_trip.js` | `node scripts/tongcheng_trip.js` | `5 12 * * *` | 待检查 | [tongcheng_trip.js.md](../../scripts/tongcheng_trip.js.md)（`docs/scripts/tongcheng_trip.js.md`） |
 | 东方 Portal 每日签到 | `scripts/touhouhelper.py` | `python3 scripts/touhouhelper.py` | `50 8 * * *` | 待检查 | [touhouhelper.py.md](../../scripts/touhouhelper.py.md)（`docs/scripts/touhouhelper.py.md`） |
 | Trae 每日签到与积分查询 | `scripts/trae_checkin.py` | `python3 scripts/trae_checkin.py` | `7,23,37 * * * *` | 待检查 | [trae_checkin.py.md](../../scripts/trae_checkin.py.md)（`docs/scripts/trae_checkin.py.md`） |
+| Trustoken 每日签到与奖励 | `scripts/trustoken_daily.py` | `python3 scripts/trustoken_daily.py` | `10 11 * * *` | 待检查 | [trustoken_daily.py.md](../../scripts/trustoken_daily.py.md)（`docs/scripts/trustoken_daily.py.md`） |
 | 塔斯汀汉堡签到 | `scripts/tsthb_checkin.py` | `python3 scripts/tsthb_checkin.py` | `19 1 * * *` | 待检查 | [tsthb_checkin.py.md](../../scripts/tsthb_checkin.py.md)（`docs/scripts/tsthb_checkin.py.md`） |
 | ViewTurbo 每日签到 | `scripts/turbo.py` | `python3 scripts/turbo.py` | `10 8 * * *` | 待检查 | [turbo.py.md](../../scripts/turbo.py.md)（`docs/scripts/turbo.py.md`） |
 | 天翼云盘签到 | `scripts/ty_netdisk_checkin.py` | `python3 scripts/ty_netdisk_checkin.py` | `6 1 * * *` | 待检查 | [ty_netdisk_checkin.py.md](../../scripts/ty_netdisk_checkin.py.md)（`docs/scripts/ty_netdisk_checkin.py.md`） |

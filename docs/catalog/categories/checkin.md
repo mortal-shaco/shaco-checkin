@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **385** 个脚本。返回 [`目录首页`](../README.md)。
+共 **387** 个脚本。返回 [`目录首页`](../README.md)。
 
 | 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
 | --- | --- | --- | --- | --- | --- |
@@ -51,6 +51,7 @@
 | 薄荷公益站每日签到 | `scripts/background.js` | `node scripts/background.js` | `4 8 * * *` | 待检查 | [background.js.md](../../scripts/background.js.md)（`docs/scripts/background.js.md`） |
 | 巴哈姆特每日签到 | `scripts/bahamutdailybonus.js` | `node scripts/bahamutdailybonus.js` | `15 10 * * *` | 待检查 | [bahamutdailybonus.js.md](../../scripts/bahamutdailybonus.js.md)（`docs/scripts/bahamutdailybonus.js.md`） |
 | Bailanjo 自动签到 | `scripts/bailanjo_checkin.py` | `python3 scripts/bailanjo_checkin.py` | `31 2 * * *` | 待检查 | [bailanjo_checkin.py.md](../../scripts/bailanjo_checkin.py.md)（`docs/scripts/bailanjo_checkin.py.md`） |
+| Baipiao 每日签到 | `scripts/baipiao_daily.py` | `python3 scripts/baipiao_daily.py` | `11 11 * * *` | 待检查 | [baipiao_daily.py.md](../../scripts/baipiao_daily.py.md)（`docs/scripts/baipiao_daily.py.md`） |
 | BreezeBlue 每日积分签到 | `scripts/bb_checkin.py` | `python3 scripts/bb_checkin.py` | `2 11 * * *` | 待检查 | [bb_checkin.py.md](../../scripts/bb_checkin.py.md)（`docs/scripts/bb_checkin.py.md`） |
 | AcFun Cookie每日任务 | `scripts/beacherz_dailycheckin_plus_acfun.py` | `python3 scripts/beacherz_dailycheckin_plus_acfun.py` | `21 0 * * *` | 待检查 | [beacherz_dailycheckin_plus_acfun.py.md](../../scripts/beacherz_dailycheckin_plus_acfun.py.md)（`docs/scripts/beacherz_dailycheckin_plus_acfun.py.md`） |
 | B站每日任务 | `scripts/bilibili.py` | `python3 scripts/bilibili.py` | `6 2 * * *` | 待检查 | [bilibili.py.md](../../scripts/bilibili.py.md)（`docs/scripts/bilibili.py.md`） |
@@ -345,6 +346,7 @@
 | 同程旅行签到 | `scripts/tongcheng_trip.js` | `node scripts/tongcheng_trip.js` | `5 12 * * *` | 待检查 | [tongcheng_trip.js.md](../../scripts/tongcheng_trip.js.md)（`docs/scripts/tongcheng_trip.js.md`） |
 | 东方 Portal 每日签到 | `scripts/touhouhelper.py` | `python3 scripts/touhouhelper.py` | `50 8 * * *` | 待检查 | [touhouhelper.py.md](../../scripts/touhouhelper.py.md)（`docs/scripts/touhouhelper.py.md`） |
 | Trae 每日签到与积分查询 | `scripts/trae_checkin.py` | `python3 scripts/trae_checkin.py` | `7,23,37 * * * *` | 待检查 | [trae_checkin.py.md](../../scripts/trae_checkin.py.md)（`docs/scripts/trae_checkin.py.md`） |
+| Trustoken 每日签到与奖励 | `scripts/trustoken_daily.py` | `python3 scripts/trustoken_daily.py` | `10 11 * * *` | 待检查 | [trustoken_daily.py.md](../../scripts/trustoken_daily.py.md)（`docs/scripts/trustoken_daily.py.md`） |
 | 塔斯汀汉堡签到 | `scripts/tsthb_checkin.py` | `python3 scripts/tsthb_checkin.py` | `19 1 * * *` | 待检查 | [tsthb_checkin.py.md](../../scripts/tsthb_checkin.py.md)（`docs/scripts/tsthb_checkin.py.md`） |
 | ViewTurbo 每日签到 | `scripts/turbo.py` | `python3 scripts/turbo.py` | `10 8 * * *` | 待检查 | [turbo.py.md](../../scripts/turbo.py.md)（`docs/scripts/turbo.py.md`） |
 | V次元论坛签到 | `scripts/tybbs.py` | `python3 scripts/tybbs.py` | `30 6 * * *` | 待检查 | [tybbs.py.md](../../scripts/tybbs.py.md)（`docs/scripts/tybbs.py.md`） |

@@ -11204,6 +11204,170 @@
       }
     },
     {
+      "catalogId": "f932a7be695f7e67",
+      "applicationKey": "baipiao",
+      "checkProfile": {
+        "requiredEnv": [
+          "BAIPIAO_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "BAIPIAO_SESSION",
+          "BAIPIAO_BASE_URL",
+          "BAIPIAO_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "BAIPIAO_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "TASK_SUMMARY=.*\"status\":\"success\".*\"exit_code\":0"
+        ],
+        "features": [
+          "多账号每日签到，签到前查询总览，今日已签到时跳过提交。",
+          "新签到需返回正数奖励，且再次查询总览确认成功。两次响应均有日期时校验日期一致。",
+          "使用 --query 或 --status 只读查询签到状态，使用 --only 仅处理指定账号。",
+          "输出奖励、可用的余额变化、服务端返回的公开账号身份、逐账号时间轴和结构化任务统计。",
+          "支持断网预演和青龙脱敏通知。断网预演生成任务汇总并跳过外部通知。"
+        ],
+        "sideEffects": [
+          "签到模式下，仅在总览明确显示今日未签到时提交签到。服务端可能登记当日签到并发放奖励。",
+          "开启通知后，非预演运行可能通过青龙发送脱敏汇总。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "Baipiao 每日签到",
+      "path": "scripts/baipiao_daily.py",
+      "sha256": "0d3ba2e91674772dd41cb64fe7abcbd83243af9a122802bef84e761161efe03a",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "L0NE-6/Baipiao-Daily",
+        "branch": "main",
+        "commit": "7fa3a9fb5f0bee832a46d7353807a65d2c1d4fd5",
+        "originalPath": "baipiao_daily.py",
+        "related": [
+          {
+            "catalogId": "26a1d8d7acf4484b",
+            "sha256": "0ae184ed748cb487ff49c0a0085f256a57fcf9acb6b02915192d814f05fe151f",
+            "repository": "L0NE-6/Baipiao-Daily",
+            "url": "https://github.com/L0NE-6/Baipiao-Daily",
+            "branch": "main",
+            "commit": "7fa3a9fb5f0bee832a46d7353807a65d2c1d4fd5",
+            "originalPath": "tests/test_baipiao_daily.py",
+            "license": "MIT"
+          }
+        ]
+      },
+      "cron": "11 11 * * *",
+      "command": "python3 scripts/baipiao_daily.py",
+      "environment": [
+        {
+          "name": "BAIPIAO_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "在浏览器登录自己的 Baipiao 账号。打开开发者工具，在应用或存储面板的 Cookie 中复制当前站点的 bitapi_session 值。也可在网络面板查看该站点已登录请求的 Cookie 或 Authorization 请求头。为每个账号填写一行，备注可留空。",
+          "format": "每行填写 备注|bitapi_session。竖线右侧可填写原始会话值、带 Bearer 前缀的会话值或包含 bitapi_session 的 Cookie 请求头。"
+        },
+        {
+          "name": "BAIPIAO_SESSION",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "旧版单账号输入。按 BAIPIAO_ACCOUNTS 的说明获取当前账号的 bitapi_session，留空 BAIPIAO_ACCOUNTS 后填写此变量。",
+          "format": "填写单个会话值。兼容 Bearer 前缀或包含 bitapi_session 的 Cookie 请求头。"
+        },
+        {
+          "name": "BAIPIAO_BASE_URL",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "默认使用 Baipiao 官方站点。仅在账号与接口属于自己信任的兼容站点时，填写该站点地址。",
+          "format": "HTTPS 基础地址，不能带账号信息、查询串或片段。"
+        },
+        {
+          "name": "BAIPIAO_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙中设为 1 可断网检查配置和账号解析。",
+          "format": "填写 1、true、yes 或 on 启用，默认关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。",
+          "format": "留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙环境变量中填写需要发送通知的脚本。",
+          "format": "支持目录条目标识、相对脚本目录的路径、文件名和文件名通配符，使用逗号、分号或空白分隔。星号选择全部，显式空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "使用自定义青龙通知组件时填写其所在目录。",
+          "format": "包含 notify.py 或 sendNotify.js 的目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行填写一个账号，首个竖线分隔备注和会话值。按非空行从 1 开始编号，逐账号处理，任一选中账号失败时返回非零退出码。可用 --only 指定单个账号。"
+      },
+      "dependencies": [],
+      "features": [
+        "多账号每日签到，签到前查询总览，今日已签到时跳过提交。",
+        "新签到需返回正数奖励，且再次查询总览确认成功。两次响应均有日期时校验日期一致。",
+        "使用 --query 或 --status 只读查询签到状态，使用 --only 仅处理指定账号。",
+        "输出奖励、可用的余额变化、服务端返回的公开账号身份、逐账号时间轴和结构化任务统计。",
+        "支持断网预演和青龙脱敏通知。断网预演生成任务汇总并跳过外部通知。"
+      ],
+      "sideEffects": [
+        "签到模式下，仅在总览明确显示今日未签到时提交签到。服务端可能登记当日签到并发放奖励。",
+        "开启通知后，非预演运行可能通过青龙发送脱敏汇总。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/f932a7be695f7e67",
+        "candidateSha256": "7d4c617f1cbc39899489fcff4a0008a2165e2d9f14e9f6690b65261144698e59"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "7d4c617f1cbc39899489fcff4a0008a2165e2d9f14e9f6690b65261144698e59",
+        "releaseSha256": "0d3ba2e91674772dd41cb64fe7abcbd83243af9a122802bef84e761161efe03a",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-29T10:22:54.932870+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "7d4c617f1cbc39899489fcff4a0008a2165e2d9f14e9f6690b65261144698e59",
+          "toCandidateSha256": "0d3ba2e91674772dd41cb64fe7abcbd83243af9a122802bef84e761161efe03a",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "42f0a79c5da31311",
       "applicationKey": "meowandy/auto-breezeblue::bb",
       "checkProfile": {
@@ -75773,6 +75937,190 @@
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
           "fromCandidateSha256": "d195e277d1d173b87d46ff81d5964e2c9160a13e47e91b22edad7ae7a9a1540a",
           "toCandidateSha256": "48fcb1d1293f0294117939c644bdc2d29e6834e55f602867cf411c6a2082a19b",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
+      "catalogId": "fb56d919f60646af",
+      "applicationKey": "trustoken",
+      "checkProfile": {
+        "requiredEnv": [
+          "TRUSTOKEN_TOKENS"
+        ],
+        "optionalEnv": [
+          "TRUSTOKEN_TOKEN",
+          "TRUSTOKEN_UID",
+          "TRUSTOKEN_DRY_RUN",
+          "TRUSTOKEN_JSONL",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR",
+          "TRUSTOKEN_NOTIFY"
+        ],
+        "dryRunEnv": {
+          "TRUSTOKEN_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "业务核验成功"
+        ],
+        "features": [
+          "校验多账号配置，按需查询用户编号并显示官方响应中的公开账号身份",
+          "查询今日签到状态，未签时提交签到并回读核验",
+          "查询每日任务，领取服务端标记为可领的奖励并回读核验，汇总已确认奖励",
+          "支持指定账号运行和断网预演，输出时间轴日志与单行任务汇总",
+          "可选追加脱敏账号结果到本地 JSONL，并按青龙配置提交脱敏通知摘要"
+        ],
+        "sideEffects": [
+          "正式运行时对未签到的账号提交今日签到",
+          "正式运行时领取服务端标记为可领的每日任务奖励",
+          "正式运行且配置 JSONL 路径时向本地结果文件追加记录",
+          "青龙通知配置启用且通知模块可用时，提交脱敏摘要供青龙推送"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "Trustoken 每日签到与奖励",
+      "path": "scripts/trustoken_daily.py",
+      "sha256": "1b90452e25aaecbe0fada3a063ec78b0155d230637d7df10f8522bc604df4e2b",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "L0NE-6/Trustoken-Daily",
+        "branch": "main",
+        "commit": "24cb94b02b0765afac8fc7ffcf585a16cee112fd",
+        "originalPath": "trustoken_daily.py",
+        "related": [
+          {
+            "catalogId": "d432c81b8118ed1d",
+            "sha256": "3179802415929fde31e2e2621fce2f3b14b3edc8649beb4a94fca1a089b86d75",
+            "repository": "L0NE-6/Trustoken-Daily",
+            "url": "https://github.com/L0NE-6/Trustoken-Daily",
+            "branch": "main",
+            "commit": "24cb94b02b0765afac8fc7ffcf585a16cee112fd",
+            "originalPath": "tests/test_trustoken_daily.py",
+            "license": "MIT"
+          }
+        ]
+      },
+      "cron": "10 11 * * *",
+      "command": "python3 scripts/trustoken_daily.py",
+      "environment": [
+        {
+          "name": "TRUSTOKEN_TOKENS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "使用自己的账号登录 Trustoken 官网，到个人设置中的系统访问令牌入口获取访问令牌。若接口要求用户编号，可在个人资料或自己已登录会话的账号资料接口 /api/user/self 中查看 id 或 user_id，也可查看同一账号正常请求的 New-Api-User 请求头。将同一账号的编号和令牌填在同一行。仅配置令牌时，脚本会尝试读取账号资料以确定编号。",
+          "format": "每个非空行填写 用户编号:访问令牌 或单独的访问令牌。仅在第一个冒号处分隔编号，保留后续令牌字符；可用前导冒号明确表示后续内容全部是令牌。兼容旧格式 标签|访问令牌 和 标签|访问令牌|数字用户编号。标签仅用于兼容解析，日志按账号序号显示。"
+        },
+        {
+          "name": "TRUSTOKEN_TOKEN",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "与 TRUSTOKEN_TOKENS 使用相同的访问令牌和用户编号，仅在未设置 TRUSTOKEN_TOKENS 时读取此旧变量。",
+          "format": "与 TRUSTOKEN_TOKENS 相同。"
+        },
+        {
+          "name": "TRUSTOKEN_UID",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "在 Trustoken 个人资料、自己已登录会话的账号资料接口，或该账号的 New-Api-User 请求头中查看用户编号。用于旧单账号配置中的默认编号，多账号各自在行内填写账号对应的编号。",
+          "format": "数字用户编号，优先使用账号行内明确填写的编号。"
+        },
+        {
+          "name": "TRUSTOKEN_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙环境变量中设置为 1，即可在断网条件下校验配置并预览执行阶段。",
+          "format": "1、true、yes 或 on 启用预演。"
+        },
+        {
+          "name": "TRUSTOKEN_JSONL",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要保存账号结果时，选择调度用户可写的本地文件路径。也可通过 --jsonl 参数指定。",
+          "format": "本地文件路径，每个账号追加一行脱敏 JSON。默认关闭，预演期间跳过写入。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。",
+          "format": "留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙配置要接收通知的脚本，可填当前来源编号 fb56d919f60646af、脚本文件名或其在 scripts 目录下的相对路径。",
+          "format": "使用逗号、分号或空白分隔选择项。支持文件名通配符，填写 * 选择全部脚本，显式留空关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知模块安装在自定义目录时，填写 notify.py 或 sendNotify.js 所在的目录。",
+          "format": "本地目录路径。"
+        },
+        {
+          "name": "TRUSTOKEN_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "保留旧通知过滤设置。通知渠道统一由青龙管理，可用 --no-notify 临时关闭本次通知。",
+          "format": "0、false、off、no 或 none 关闭；fail、failure 或 failed 仅在账号失败或配置错误时通知。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行填一个账号，空行和井号开头的注释行跳过。使用行内编号绑定同一账号的令牌；账号分别执行，任一账号失败时整体返回非零。可用 --only 指定从 1 开始的账号序号。"
+      },
+      "dependencies": [],
+      "features": [
+        "校验多账号配置，按需查询用户编号并显示官方响应中的公开账号身份",
+        "查询今日签到状态，未签时提交签到并回读核验",
+        "查询每日任务，领取服务端标记为可领的奖励并回读核验，汇总已确认奖励",
+        "支持指定账号运行和断网预演，输出时间轴日志与单行任务汇总",
+        "可选追加脱敏账号结果到本地 JSONL，并按青龙配置提交脱敏通知摘要"
+      ],
+      "sideEffects": [
+        "正式运行时对未签到的账号提交今日签到",
+        "正式运行时领取服务端标记为可领的每日任务奖励",
+        "正式运行且配置 JSONL 路径时向本地结果文件追加记录",
+        "青龙通知配置启用且通知模块可用时，提交脱敏摘要供青龙推送"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/fb56d919f60646af",
+        "candidateSha256": "011cfb57bf102c35a71a96b3dfa566c557a7c89817d404ce68f788f6c6c0fe42"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "011cfb57bf102c35a71a96b3dfa566c557a7c89817d404ce68f788f6c6c0fe42",
+        "releaseSha256": "1b90452e25aaecbe0fada3a063ec78b0155d230637d7df10f8522bc604df4e2b",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-29T10:22:11.829084+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "011cfb57bf102c35a71a96b3dfa566c557a7c89817d404ce68f788f6c6c0fe42",
+          "toCandidateSha256": "1b90452e25aaecbe0fada3a063ec78b0155d230637d7df10f8522bc604df4e2b",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
