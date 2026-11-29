@@ -4,17 +4,18 @@
 - 脚本路径：`scripts/tabbit_cn_daily.py`
 - 青龙命令：`python3 scripts/tabbit_cn_daily.py`
 - 建议 Cron：`18 9 * * *`
-- 发布哈希：`30aaca5a6a350d3af0b2e1569eba7fa426e0caf0fb1b061e75f2f20343ad665a`
+- 发布哈希：`5193cac5c0d11c66c54e4afc8fe66597478b4ff845e3766d674e1cc75507a132`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 国内站 web.tabbit.com 每日签到状态查询与领取，覆盖 daily_sign_in 场景，保留已签到与活动未开启的中性成功判定。
-- 签到前查询额度用量百分比；额度失败时按上游契约回退 0.00% 继续领取。
-- 支持 --query 仅查询状态与额度、--only N 单账号、--no-notify 关闭推送。
-- 多账号换行配置，兼容 Cookie、备注|凭据、token|uid 与 JSON；展示公开 UID 便于核对。
-- 完全断网预演、请求超时与响应大小限制、阶段时间轴日志与单行 TASK_SUMMARY。
-- 青龙 notify.py / sendNotify.js 通知及 PushPlus、Bark、企业微信兼容渠道，遵守全局开关与脚本清单。
+- 国内站每日签到状态查询与领取，已签到和活动未开启时跳过领取。
+- 领取前查询额度用量百分比，额度查询失败时按上游约定使用 0.00% 继续。
+- 领取获受理后回读今日签到状态，回读未确认时报告待确认并返回非零退出码。
+- 使用 --query 仅查询签到状态及适用的额度，使用 --only N 处理单个账号。
+- 按行配置多账号，兼容 Cookie、JWT、旧版凭据格式和 JSON。显示官方返回的公开身份或经过状态查询核验的公开 UID。
+- 提供完全断网预演、请求超时、响应大小限制、分账号时间轴和单行 TASK_SUMMARY。
+- 支持青龙 notify.py 或 sendNotify.js，以及 PushPlus、Bark 和企业微信兼容通知。支持全局开关、脚本选择和 --no-notify。
 
 ## 环境变量与参数
 
@@ -27,7 +28,7 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：仅使用国内站 https://web.tabbit.com 本人账号。登录后打开浏览器开发者工具，从 Cookie 复制 token（JWT，约 7 天有效）与 user_id；国际站 web.tabbit.ai 凭据不可互换。不要把令牌粘贴到日志或通知。
-- 填写格式：每个非空行一个账号。推荐整行 Cookie（须含 token=，建议含 user_id=），或 备注|Cookie/JWT整段（只在第一个 | 分割）。兼容 备注|token|uid、备注|token|uid|client_version，以及单行 JSON 对象 / JSON 数组。不以 &、@ 或 && 分隔账号。
+- 填写格式：每个非空行一个账号。可填整行 Cookie（须含 token=，建议含 user_id=）、带备注的 Cookie 或 JWT（备注与其后凭据以第一个 | 分隔），也兼容 备注|token|uid、备注|token|uid|client_version、单行 JSON 对象、JSON 数组和含 accounts 数组的 JSON 对象。
 
 ### 可选参数
 
@@ -35,7 +36,7 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：仅当需要按上游方式生成“默认浏览器/Pro”类 unique-uuid 指纹时显式开启；默认关闭，避免不安全的默认伪装。
+- 获取或设置：默认关闭。仅在确实需要兼容上游的默认浏览器指纹配置时启用。
 - 填写格式：1/true/yes/on 开启；0/false/no/off 或不设置表示关闭。也可在账号 JSON 中设置 unlock_pro。
 
 ### `TABBIT_CLIENT_VERSION`
@@ -49,8 +50,8 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：用于首次配置检查与完全断网预演；不代表真实签到成功。
-- 填写格式：1、true、yes 或 on 启用；不访问业务接口与通知服务。
+- 获取或设置：用于离线检查账号配置、执行计划和脱敏通知摘要。
+- 填写格式：设置 1、true、yes 或 on 启用。选中的通知只作本地预览。
 
 ### `TABBIT_CN_NO_NOTIFY`
 
@@ -107,17 +108,17 @@
 
 ## 多账号
 
-每个非空行一个国内版账号，账号之间只用换行分隔。同一账号的 token/Cookie 与 user_id 写在同一行或同一 JSON 对象；备注与凭据只在第一个 | 处分割。各账号独立执行，任一账号失败时进程非零退出；--only N 按配置顺序选择账号。
+每个非空行一个国内版账号，账号间用换行分隔。把同一账号的 Cookie 或 JWT 与 user_id 写在同一行或同一个 JSON 对象。账号独立执行，配置错误或业务失败的账号会使整体非零退出。使用 --only N 可按配置顺序只处理第 N 个账号。
 
 ## 验证与兼容性
 
-SHA-256 `30aaca5a6a350d3af0b2e1569eba7fa426e0caf0fb1b061e75f2f20343ad665a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/138727873cd50b7e`。
+SHA-256 `5193cac5c0d11c66c54e4afc8fe66597478b4ff845e3766d674e1cc75507a132`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/138727873cd50b7e`。
 
 ## 副作用与风险
 
-- 正式执行时对未签到账号发起每日签到领取，可能发放用量奖励。
-- 启用通知时通过青龙及已配置兼容渠道发送脱敏任务汇总；无网络预演不发送、不访问业务接口。
+- 正式执行时为活动已开启且今日未签到的账号提交每日签到领取请求，可能发放用量奖励。
+- 正式执行且启用通知时，通过青龙及已配置的兼容渠道发送脱敏任务汇总。
 
 ## 许可证与来源
 
-上游 `L0NE-6/Tabbit-Daily` / `tabbit_cn_daily.py` / `acbd1dff786ced03f470ae513d427b539d3477db`。
+上游 `L0NE-6/Tabbit-Daily` / `tabbit_cn_daily.py` / `a548c795611b277c16a6a3d156ca3e366e786426`。

@@ -27,6 +27,7 @@
 区域固定为 https://web.tabbit.com 。只读取 TABBIT_CN_ACCOUNTS，不会回退到国际版
 账号变量。登录态是约 7 天有效的 JWT，上游没有 refresh 接口。
 
+登录国内站后，在浏览器开发者工具的 Cookie 中获取 token 和 user_id。
 账号：每个非空行一个账号；不以 &、@ 或 && 分隔账号。
 推荐格式：
   1) 整行 Cookie（须含 token=...，建议含 user_id=...）
@@ -36,10 +37,8 @@
 
 可选：TABBIT_UNLOCK_PRO（默认关闭，避免默认伪装 Pro/默认浏览器指纹）、
 TABBIT_CLIENT_VERSION、TABBIT_CN_DRY_RUN=1 完全断网预演。
-命令：python candidate.py [--query] [--only N] [--no-notify]
+命令：python3 tabbit_cn_daily.py [--query] [--only N] [--no-notify]
 """
-
-from __future__ import annotations
 # qinglong-notification-policy: begin
 import fnmatch as _ql_notify_fnmatch
 import os as _ql_notify_os
@@ -65,6 +64,7 @@ import base64
 import fnmatch
 import hashlib
 import hmac
+import http.client
 import json
 import os
 import re
@@ -76,7 +76,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 from urllib import error as urlerror
 from urllib import request as urlrequest
 from urllib.parse import urlencode
@@ -88,7 +88,7 @@ except Exception:
     pass
 
 
-SCRIPT_VERSION = "1.1.0"
+SCRIPT_VERSION = "1.2.0"
 CATALOG_ID = "138727873cd50b7e"
 TITLE = "Tabbit 国内版每日签到"
 REALM = "cn"
@@ -165,6 +165,12 @@ class Account:
     client_version: str
 
 
+@dataclass
+class InvalidAccount:
+    index: int
+    message: str
+
+
 def dry_run_enabled() -> bool:
     return parse_bool(env_value(DRY_RUN_ENV), False)
 
@@ -186,7 +192,7 @@ def env_value(name: str, default: str = "") -> str:
     return default if value is None else value.strip()
 
 
-def parse_bool(value: Any, default: bool = False) -> bool:
+def parse_bool(value: Any, default: Optional[bool] = False) -> Optional[bool]:
     if isinstance(value, bool):
         return value
     if isinstance(value, (int, float)):
@@ -212,32 +218,62 @@ def strip_bearer(value: str) -> str:
     return text[7:].strip() if text.lower().startswith("bearer ") else text
 
 
-def mask_secret(value: str) -> str:
-    text = str(value or "").strip()
-    if not text:
-        return ""
-    if len(text) <= 8:
-        return text[:2] + "***"
-    return text[:4] + "***" + text[-2:]
-
-
-def display_name(account: Account) -> str:
-    name = compact_text(account.name or "", 40)
-    if name:
-        return name
+def display_name(account: Union[Account, InvalidAccount]) -> str:
     return "账号%d" % account.index
 
 
-def sanitize_message(text: str, account: Optional[Account] = None) -> str:
-    value = compact_text(str(text or ""), 300)
-    secrets: List[str] = []
-    if account:
-        secrets.extend([account.token, account.cookie])
-    for secret in sorted({s for s in secrets if s}, key=len, reverse=True):
-        value = value.replace(secret, "<redacted>")
-    value = re.sub(r"(?i)bearer\s+[A-Za-z0-9._\-]+", "Bearer <redacted>", value)
-    value = re.sub(r"(?i)(token|authorization)=([^;\s]+)", r"\1=<redacted>", value)
-    return value
+def public_identity(
+    payload: Mapping[str, Any], account: Account, *, fallback: bool = True
+) -> str:
+    sources = [payload, find_daily_entry(payload)]
+    for record in sources[:]:
+        for key in ("data", "user", "profile", "account"):
+            value = record.get(key)
+            if isinstance(value, dict):
+                sources.append(value)
+                for nested in ("user", "profile", "account"):
+                    if isinstance(value.get(nested), dict):
+                        sources.append(value[nested])
+    secrets = set(cookie_map(account.cookie).values()) - {account.uid}
+    secrets.update((account.token, device_id(account.uid), DEFAULT_CLIENT_ID))
+    for record in sources:
+        for key, value in record.items():
+            field = key.replace("_", "").replace("-", "").lower()
+            if type(value) in (str, int) and (
+                field.endswith(("token", "cookie", "session", "sessionid", "signature", "phone", "phonenumber"))
+                or field in ("authorization", "mobile", "deviceid", "nonce")
+            ):
+                secrets.add(str(value))
+    for key in (
+        "nickname", "nick_name", "nickName", "username", "user_name", "userName",
+        "display_name", "displayName", "public_uid", "publicUid", "uid", "user_id", "userId",
+    ):
+        for record in sources:
+            identity = safe_identity(record.get(key), secrets)
+            if identity:
+                return identity
+    return safe_identity(account.uid, secrets) if fallback else ""
+
+
+def safe_identity(value: Any, secrets: set) -> str:
+    if type(value) not in (str, int):
+        return ""
+    identity = str(value)
+    if not identity.strip() or any(not char.isprintable() for char in identity):
+        return ""
+    if any(
+        secret and (identity == secret or (len(secret) >= 8 and secret in identity))
+        for secret in secrets
+    ):
+        return ""
+    if re.search(
+        r"(?i)(?<!\d)1[3-9]\d{9}(?!\d)|\+\d[\d ()-]{6,18}\d|"
+        r"\b(?:bearer\s|(?:token|cookie|session|authorization|signature|device[_-]?id)\s*[:=])|"
+        r"[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}",
+        identity,
+    ):
+        return ""
+    return identity
 
 
 def decode_jwt_claims(token: str) -> Dict[str, Any]:
@@ -381,7 +417,7 @@ def account_from_payload(
     if len(client_version) > 80 or "\r" in client_version or "\n" in client_version:
         raise ConfigError("client_version 格式无效")
     cookie = build_cookie(token, uid, cookie)
-    if len(cookie) > 32768 or "\r" in cookie or "\n" in cookie:
+    if len(cookie) > 32768 or any(ord(char) < 32 or ord(char) > 126 for char in cookie):
         raise CredentialError("Cookie 格式无效")
     name = compact_text(str(payload.get("name") or payload.get("note") or ""), 100)
     return Account(
@@ -401,14 +437,19 @@ def account_from_text(
     if text.startswith("{"):
         try:
             value = json.loads(text)
-        except json.JSONDecodeError as error:
-            raise ConfigError("JSON 账号格式错误: %s" % error) from error
+        except (ValueError, RecursionError) as error:
+            raise ConfigError("JSON 账号格式错误") from error
         if not isinstance(value, dict):
             raise ConfigError("JSON 账号必须是对象")
         return account_from_payload(
             value, index, default_unlock_pro, default_client_version
         )
-    # 只在第一个 | 处分割备注与凭据；凭据内可再按契约解析 token|uid。
+    cookie = extract_cookie(text)
+    if "|" not in cookie.split("=", 1)[0] and cookie_map(cookie).get("token"):
+        return account_from_payload(
+            {"cookie": cookie}, index, default_unlock_pro, default_client_version
+        )
+    # 只在第一个 | 处分割备注与凭据；仅旧版 token|uid 格式需要解析剩余字段。
     if "|" in text:
         name, rest = text.split("|", 1)
         name = name.strip()
@@ -418,8 +459,8 @@ def account_from_text(
         if rest.startswith("{"):
             try:
                 value = json.loads(rest)
-            except json.JSONDecodeError as error:
-                raise ConfigError("JSON 账号格式错误: %s" % error) from error
+            except (ValueError, RecursionError) as error:
+                raise ConfigError("JSON 账号格式错误") from error
             if not isinstance(value, dict):
                 raise ConfigError("JSON 账号必须是对象")
             if name and not value.get("name") and not value.get("note"):
@@ -477,7 +518,7 @@ def load_accounts(
     raw: Optional[str] = None,
     default_unlock_pro: Optional[bool] = None,
     default_client_version: Optional[str] = None,
-) -> List[Account]:
+) -> List[Union[Account, InvalidAccount]]:
     source = env_value(ACCOUNT_ENV) if raw is None else str(raw)
     if not source.strip():
         raise ConfigError("未配置 %s" % ACCOUNT_ENV)
@@ -501,7 +542,7 @@ def load_accounts(
                 items = [value]
             else:
                 raise ConfigError("账号 JSON 必须是对象或数组")
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             items = [
                 line.strip()
                 for line in text.splitlines()
@@ -513,8 +554,7 @@ def load_accounts(
             for line in text.splitlines()
             if line.strip() and not line.lstrip().startswith("#")
         ]
-    accounts: List[Account] = []
-    errors: List[str] = []
+    accounts: List[Union[Account, InvalidAccount]] = []
     for index, item in enumerate(items, 1):
         try:
             if isinstance(item, dict):
@@ -527,9 +567,7 @@ def load_accounts(
                 )
             accounts.append(account)
         except TabbitError as error:
-            errors.append("第 %d 条: %s" % (index, error))
-    if errors:
-        raise ConfigError("账号配置有误: %s" % "; ".join(errors[:3]))
+            accounts.append(InvalidAccount(index, str(error)))
     if not accounts:
         raise ConfigError("没有可用账号")
     return accounts
@@ -667,8 +705,17 @@ def find_daily_entry(payload: Any) -> Mapping[str, Any]:
 
 def interpret_status(payload: Any) -> Dict[str, Any]:
     entry = find_daily_entry(payload)
-    activity_open = parse_bool(entry.get("activity_open"), True)
-    signed_today = parse_bool(entry.get("signed_today"), False)
+
+    def status_flag(key: str) -> Optional[bool]:
+        value = entry.get(key)
+        if isinstance(value, (int, float)) and value not in (0, 1):
+            return None
+        return parse_bool(value, None)
+
+    activity_open = status_flag("activity_open")
+    signed_today = status_flag("signed_today")
+    if activity_open is None or (activity_open and signed_today is None):
+        raise ContractError("签到状态缺少可识别的 activity_open 或 signed_today")
     if not activity_open:
         state = "activity_closed"
         message = "今日签到活动未开启"
@@ -690,9 +737,11 @@ def interpret_status(payload: Any) -> Dict[str, Any]:
 def interpret_sign_in(payload: Any) -> Dict[str, Any]:
     entry = find_daily_entry(payload)
     result = str(entry.get("sign_in_result") or "").strip()
-    reward = compact_text(str(entry.get("usage_reward_result") or ""), 120)
-    if reward.lower() == "skipped":
+    reward = entry.get("usage_reward_result")
+    if not isinstance(reward, str) or reward.strip().lower() in ("", "skipped"):
         reward = ""
+    elif reward != "reset_coupon":
+        reward = "其他奖励结果（已隐藏上游原文）"
     if result == "success":
         return {
             "outcome": "success",
@@ -726,7 +775,7 @@ def interpret_sign_in(payload: Any) -> Dict[str, Any]:
         "neutral": False,
         "succeeded": False,
         "reward": "",
-        "message": "签到未成功: %s" % compact_text(result, 120),
+        "message": "签到未成功（未识别的业务结果，原文已隐藏 <redacted>）",
     }
 
 
@@ -782,40 +831,25 @@ def http_request(
     )
     opener = urlrequest.build_opener(NoRedirect(), urlrequest.ProxyHandler())
     try:
-        with opener.open(req, timeout=timeout) as response:
+        try:
+            response = opener.open(req, timeout=timeout)
+        except urlerror.HTTPError as error:
+            response = error
+        with response:
+            status = int(response.status)
             raw = response.read(MAX_RESPONSE_BYTES + 1)
-            status = int(getattr(response, "status", 200) or 200)
-    except urlerror.HTTPError as error:
-        raw = error.read(MAX_RESPONSE_BYTES + 1) if hasattr(error, "read") else b""
-        status = int(error.code)
-    except ApiError:
-        raise
-    except (urlerror.URLError, TimeoutError, OSError) as error:
-        raise ApiError(0, "网络请求失败：%s" % error.__class__.__name__) from error
+    except (OSError, http.client.HTTPException, ValueError) as error:
+        raise ApiError(0, "网络请求失败：%s" % type(error).__name__) from error
     if len(raw) > MAX_RESPONSE_BYTES:
         raise ContractError("响应超过 4 MiB 上限")
     return HttpResponse(status, raw)
 
 
-def error_text(payload: Mapping[str, Any]) -> str:
-    for key in ("message", "msg", "detail", "error_message", "displayTips", "error"):
-        value = payload.get(key)
-        if isinstance(value, str) and value.strip():
-            return compact_text(value)
-        if isinstance(value, dict):
-            nested = value.get("message")
-            if isinstance(nested, str) and nested.strip():
-                return compact_text(nested)
-    return ""
-
-
-def raise_for_status(status: int, payload: Mapping[str, Any], account: Account) -> None:
+def raise_for_status(status: int) -> None:
     if 200 <= status < 300:
         return
-    upstream = error_text(payload)
     if status in (401, 403):
-        detail = upstream or "登录状态失效，可能使用了另一地区的令牌"
-        raise AuthError(sanitize_message(detail, account))
+        raise AuthError("登录状态失效，可能使用了另一地区的令牌")
     if status == 409:
         raise ApiError(status, "上游会话冲突，请稍后重试")
     if status == 429:
@@ -824,7 +858,7 @@ def raise_for_status(status: int, payload: Mapping[str, Any], account: Account) 
         raise ApiError(status, "账号额度或会员权限不足")
     if status >= 500:
         raise ApiError(status, "上游服务异常（HTTP %d）" % status)
-    raise ApiError(status, upstream or "请求失败（HTTP %d）" % status)
+    raise ApiError(status, "请求失败（HTTP %d）" % status)
 
 
 class TabbitClient:
@@ -902,9 +936,8 @@ class TabbitClient:
             request_headers,
             body_bytes if body is not None else None,
         )
-        payload = response.json()
-        raise_for_status(int(response.status_code), payload, self.account)
-        return int(response.status_code), payload
+        raise_for_status(response.status_code)
+        return response.status_code, response.json()
 
     def sign_key(self, refresh: bool = False) -> str:
         if self._sign_key and not refresh:
@@ -962,13 +995,13 @@ def empty_stats() -> Dict[str, int]:
 
 
 def process_account(
-    account: Account,
+    account: Union[Account, InvalidAccount],
     query_only: bool = False,
     stage_logger: Optional[Any] = None,
 ) -> Dict[str, Any]:
     stats = empty_stats()
     label = display_name(account)
-    base_result: Dict[str, Any] = {
+    result: Dict[str, Any] = {
         "index": account.index,
         "name": label,
         "identity": label,
@@ -981,185 +1014,127 @@ def process_account(
         "stats": stats,
     }
 
-    def stage(number: int, name: str, result: str, detail: str = "") -> None:
+    def complete(number: int, name: str, state: str, message: str, since: float) -> None:
+        counter = {"failure": "failed", "warning": "failed"}.get(state, state)
+        stats["total"] += 1
+        stats[counter] += 1
         if stage_logger:
-            stage_logger(number, name, result, detail)
+            stage_logger(number, name, state, "%s；耗时%s" % (message, elapsed(since)))
+
+    started = time.monotonic()
+    if isinstance(account, InvalidAccount):
+        complete(1, "配置检查", "failure", account.message, started)
+        result.update(outcome="configuration_error", message=account.message)
+        return result
 
     if dry_run_enabled():
-        stats["total"] = 3
-        stats["skipped"] = 3
-        stage(1, "凭据格式检查", "skipped", "已提供 Cookie/JWT 与 user_id")
-        stage(2, "查询签到状态", "skipped", "无网络预演，未请求")
-        stage(3, "执行每日签到" if not query_only else "额度查询", "skipped", "无网络预演，未请求")
-        base_result.update(
-            {
-                "ok": True,
-                "outcome": "dry_run",
-                "neutral": True,
-                "message": "无网络预演通过",
-            }
-        )
-        return base_result
+        complete(1, "凭据格式检查", "success", "已提供 Cookie/JWT 与 user_id", started)
+        plan = ["查询签到状态", "查询额度用量"]
+        if not query_only:
+            plan.extend(("执行每日签到", "回读签到状态"))
+        for number, name in enumerate(plan, 2):
+            complete(number, name, "skipped", "无网络预演，未请求", time.monotonic())
+        result.update(ok=True, outcome="dry_run", neutral=True, message="账号配置预演通过")
+        return result
 
     client = TabbitClient(account)
+    number, name = 1, "查询签到状态"
     try:
-        stats["total"] += 1
-        stage(1, "查询签到状态", "开始")
-        started = time.monotonic()
-        try:
-            status_payload = client.query_status()
-            status = interpret_status(status_payload)
-            stats["success"] += 1
-            stage(
-                1,
-                "查询签到状态",
-                "success",
-                "%s；耗时%s" % (status["message"], elapsed(started)),
-            )
-        except Exception as error:
-            stats["failed"] += 1
-            raise
+        payload = client.query_status()
+        status = interpret_status(payload)
+        identity = public_identity(payload, account)
+        if identity:
+            result["identity"] = identity
+        result.update(status=status["state"], message=status["message"])
+        detail = status["message"]
+        if identity:
+            detail += "；账号 " + identity
+        complete(number, name, "success", detail, started)
 
-        # 公开 UID 来自账号契约（JWT/Cookie），官方状态接口不返回昵称；直接展示便于核对。
-        base_result["identity"] = account.uid
-        stage(1, "账号公开 UID", "success", account.uid)
-
-        base_result["status"] = status["state"]
-        base_result["message"] = status["message"]
-        if query_only:
-            if status["state"] == "ready":
-                stats["total"] += 1
-                started = time.monotonic()
-                try:
-                    usage = client.query_usage_percentage()
-                    base_result["usage_percentage"] = usage
-                    stats["success"] += 1
-                    stage(
-                        2,
-                        "查询额度用量",
-                        "success",
-                        "%s；耗时%s" % (usage, elapsed(started)),
-                    )
-                except TabbitError as error:
-                    stats["skipped"] += 1
-                    stage(
-                        2,
-                        "查询额度用量",
-                        "skipped",
-                        "%s；耗时%s"
-                        % (sanitize_message(str(error), account), elapsed(started)),
-                    )
+        if status["state"] != "ready":
+            if query_only:
+                complete(2, "查询额度用量", "skipped", "当前状态无需查询额度", time.monotonic())
+                result.update(ok=True, outcome="query")
             else:
-                stats["total"] += 1
-                stats["skipped"] += 1
-                stage(2, "查询额度用量", "skipped", "当前状态无需查询额度")
-            base_result.update({"ok": True, "outcome": "query"})
-            return base_result
+                complete(2, "执行每日签到", "alreadyComplete", status["message"], time.monotonic())
+                result.update(ok=True, outcome=status["state"], neutral=True)
+            return result
 
-        if status["state"] == "activity_closed":
-            stats["total"] += 1
-            stats["alreadyComplete"] += 1
-            stage(2, "执行每日签到", "alreadyComplete", "活动未开启，跳过领取")
-            base_result.update(
-                {"ok": True, "outcome": "activity_closed", "neutral": True}
-            )
-            return base_result
-        if status["state"] == "already_signed":
-            stats["total"] += 1
-            stats["alreadyComplete"] += 1
-            stage(2, "执行每日签到", "alreadyComplete", "今日已签到")
-            base_result.update(
-                {"ok": True, "outcome": "already_signed", "neutral": True}
-            )
-            return base_result
-
-        stats["total"] += 1
+        number, name = 2, "查询额度用量"
         started = time.monotonic()
         try:
-            usage_percentage = client.query_usage_percentage()
-            stats["success"] += 1
-            stage(
-                2,
-                "查询额度用量",
-                "success",
-                "%s；耗时%s" % (usage_percentage, elapsed(started)),
-            )
+            usage = client.query_usage_percentage()
         except TabbitError as error:
-            usage_percentage = "0.00%"
-            stats["skipped"] += 1
-            stage(
-                2,
-                "查询额度用量",
-                "skipped",
-                "按契约回退 0.00%%：%s；耗时%s"
-                % (sanitize_message(str(error), account), elapsed(started)),
-            )
-        base_result["usage_percentage"] = usage_percentage
-
-        stats["total"] += 1
-        started = time.monotonic()
-        claim_payload = client.claim(usage_percentage)
-        outcome = interpret_sign_in(claim_payload)
-        outcome["message"] = sanitize_message(outcome["message"], account)
-        outcome["reward"] = sanitize_message(outcome["reward"], account)
-        if outcome["ok"]:
-            if outcome.get("neutral"):
-                stats["alreadyComplete"] += 1
-                stage(
-                    3,
-                    "执行每日签到",
-                    "alreadyComplete",
-                    "%s；耗时%s" % (outcome["message"], elapsed(started)),
-                )
+            if query_only:
+                complete(number, name, "skipped", str(error), started)
             else:
-                stats["success"] += 1
-                reward = ("；奖励 %s" % outcome["reward"]) if outcome.get("reward") else ""
-                stage(
-                    3,
-                    "执行每日签到",
-                    "success",
-                    "%s%s；耗时%s" % (outcome["message"], reward, elapsed(started)),
-                )
+                usage = "0.00%"
+                result["usage_percentage"] = usage
+                complete(number, name, "skipped", "按契约回退 0.00%%：%s" % error, started)
         else:
-            stats["failed"] += 1
-            stage(
-                3,
-                "执行每日签到",
-                "failure",
-                "%s；耗时%s" % (outcome["message"], elapsed(started)),
-            )
-        base_result.update(outcome)
-        base_result["status"] = outcome["outcome"]
-        return base_result
-    except AuthError as error:
-        stats["failed"] = max(stats["failed"], 1)
-        if stats["total"] == 0:
-            stats["total"] = 1
-        base_result.update(
-            {
-                "ok": False,
-                "outcome": "auth_failed",
-                "message": sanitize_message(str(error), account),
-            }
-        )
-        stage(1, "查询签到状态", "failure", base_result["message"])
-        return base_result
+            result["usage_percentage"] = usage
+            complete(number, name, "success", usage, started)
+        if query_only:
+            result.update(ok=True, outcome="query")
+            return result
+
+        number, name = 3, "执行每日签到"
+        started = time.monotonic()
+        payload = client.claim(usage)
+        outcome = interpret_sign_in(payload)
+        identity = public_identity(payload, account, fallback=False)
+        if identity:
+            result["identity"] = identity
+        state = "failure"
+        detail = outcome["message"]
+        if outcome["neutral"]:
+            state = "alreadyComplete"
+        elif outcome["succeeded"]:
+            state = "success"
+            detail = "签到请求已受理"
+        if outcome["reward"]:
+            detail += "；奖励 " + outcome["reward"]
+        complete(number, name, state, detail, started)
+
+        if outcome["succeeded"]:
+            number, name = 4, "回读签到状态"
+            started = time.monotonic()
+            try:
+                payload = client.query_status()
+                readback = interpret_status(payload)
+                identity = public_identity(payload, account, fallback=False)
+                if identity:
+                    result["identity"] = identity
+                confirmed = readback["signed_today"] is True
+            except TabbitError as error:
+                confirmed = False
+                detail = "状态回读失败：" + str(error)
+            else:
+                detail = "状态回读 signed_today=true" if confirmed else "回读未确认今日已签到"
+            if confirmed:
+                outcome["message"] = "签到成功，" + detail
+                complete(number, name, "success", detail, started)
+            else:
+                outcome.update(
+                    ok=False, succeeded=False, outcome="pending_confirmation",
+                    message="签到待确认：" + detail,
+                )
+                complete(number, name, "warning", outcome["message"], started)
+
+        result.update(outcome)
+        result["status"] = outcome["outcome"]
+        return result
     except TabbitError as error:
-        if stats["failed"] == 0:
-            stats["failed"] = 1
-        if stats["total"] == 0:
-            stats["total"] = 1
-        base_result.update(
-            {
-                "ok": False,
-                "outcome": "failed",
-                "message": sanitize_message(str(error), account),
-            }
-        )
-        return base_result
+        outcome = "auth_failed" if isinstance(error, AuthError) else "failed"
+        result.update(outcome=outcome, message=str(error))
+        complete(number, name, "failure", result["message"], started)
+        return result
+    except Exception:
+        result.update(message="账号处理发生异常")
+        complete(number, name, "failure", result["message"], started)
+        return result
     finally:
         client.close()
-        base_result["stats"] = stats
 
 
 def notification_selected(no_notify: bool = False) -> bool:
@@ -1202,6 +1177,7 @@ import importlib, importlib.util, json, sys
 from pathlib import Path
 payload = json.load(sys.stdin)
 paths = payload["paths"]
+sys.path.insert(0, payload["scriptDir"])
 try:
     module = importlib.import_module("notify")
     send = getattr(module, "send", None)
@@ -1233,8 +1209,11 @@ sys.exit(1)
     payload = {
         "title": title,
         "body": body,
+        "scriptDir": str(Path(__file__).resolve().parent),
         "paths": [str(directory / "notify.py") for directory in dirs],
     }
+    notify_env = os.environ.copy()
+    notify_env.pop(ACCOUNT_ENV, None)
     try:
         result = subprocess.run(
             [sys.executable, "-c", worker],
@@ -1242,6 +1221,7 @@ sys.exit(1)
             text=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            env=notify_env,
             timeout=30,
             check=False,
         )
@@ -1267,6 +1247,7 @@ sys.exit(1)
                     text=True,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
+                    env=notify_env,
                     timeout=30,
                     check=False,
                 )
@@ -1323,6 +1304,8 @@ def legacy_notify(title: str, content: str) -> int:
                 body=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
                 timeout=15,
             )
+            if not 200 <= response.status_code < 300:
+                continue
             data = response.json()
             code = data.get("code")
             if data.get("errcode") == 0 or str(code) in ("0", "200"):
@@ -1343,12 +1326,15 @@ def build_notify_body(
     total = len(results)
     success = sum(1 for item in results if item.get("ok"))
     failed = total - success
+    pending = sum(1 for item in results if item.get("outcome") == "pending_confirmation")
     lines = [
         "账号总数%d，成功%d，失败%d；状态：%s"
         % (total, success, failed, status)
     ]
     if config_error:
         lines.append("配置错误：" + compact_text(config_error, 200))
+    if pending:
+        lines.append("其中待确认%d" % pending)
     for item in results:
         suffix = ""
         if item.get("reward"):
@@ -1367,8 +1353,13 @@ def build_notify_body(
     return "\n".join(lines)
 
 
+class AccountArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        raise ConfigError("命令参数无效，请用 --help 查看支持的选项")
+
+
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=TITLE)
+    parser = AccountArgumentParser(description=TITLE)
     parser.add_argument("--query", action="store_true", help="只查询状态，不发送签到请求")
     parser.add_argument(
         "--only", type=int, metavar="N", help="只处理第 N 个账号（从 1 开始）"
@@ -1378,12 +1369,18 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    args = parse_args(argv)
+    config_exit = 1
+    config_error = ""
+    try:
+        args = parse_args(argv)
+    except ConfigError as error:
+        args = argparse.Namespace(query=False, only=None, no_notify=False)
+        config_error = str(error)
+        config_exit = 2
     started = time.monotonic()
     start_at = datetime.now().astimezone().isoformat(timespec="seconds")
     dry = dry_run_enabled()
-    config_error = ""
-    accounts: List[Account] = []
+    accounts: List[Union[Account, InvalidAccount]] = []
 
     log("===== %s =====" % TITLE)
     log("开始时间：%s" % start_at)
@@ -1391,13 +1388,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     log("脚本版本：v%s · 区域：%s" % (SCRIPT_VERSION, BASE_URL))
 
     try:
-        accounts = load_accounts()
-        if args.only is not None:
-            if args.only < 1 or args.only > len(accounts):
-                raise ConfigError("--only 超出范围: 1..%d" % len(accounts))
-            accounts = [accounts[args.only - 1]]
+        if not config_error:
+            configured = load_accounts()
+            if args.only is None:
+                accounts = configured
+            elif 1 <= args.only <= len(configured):
+                accounts = [configured[args.only - 1]]
+            else:
+                raise ConfigError("--only 超出范围: 1..%d" % len(configured))
     except ConfigError as error:
-        config_error = sanitize_message(str(error))
+        config_error = str(error)
 
     log("账号数量：%d" % len(accounts))
     results: List[Dict[str, Any]] = []
@@ -1406,14 +1406,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if config_error:
         log("%s [阶段1] 配置检查：%s；耗时%s" % (ICONS["failure"], config_error, elapsed(started)))
     else:
-        for account in accounts:
+        for position, account in enumerate(accounts, 1):
             account_start = time.monotonic()
             label = display_name(account)
-            log("----- 账号 %d/%d：%s -----" % (account.index, len(accounts), label))
+            log("----- 账号 %d/%d（配置第 %d 条）-----" % (position, len(accounts), account.index))
 
             def stage_logger(number: int, name: str, result: str, detail: str = "") -> None:
                 icon = {
-                    "开始": "·",
                     "success": ICONS["success"],
                     "alreadyComplete": ICONS["alreadyComplete"],
                     "skipped": ICONS["skipped"],
@@ -1421,7 +1420,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     "warning": ICONS["warning"],
                 }.get(result, "·")
                 status_text = {
-                    "开始": "开始",
                     "success": "成功",
                     "alreadyComplete": "已完成",
                     "skipped": "跳过",
@@ -1461,12 +1459,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             )
 
     success_count = sum(1 for item in results if item.get("ok"))
-    failed_count = (0 if config_error else len(results) - success_count) + (
-        1 if config_error else 0
-    )
-    if config_error:
+    failed_count = len(results) - success_count
+    invalid_count = sum(1 for item in results if item.get("outcome") == "configuration_error")
+    pending_count = sum(1 for item in results if item.get("outcome") == "pending_confirmation")
+    if config_error or (results and invalid_count == len(results)):
         status = "配置错误"
-        business_exit = 1
+        business_exit = config_exit
     elif dry:
         status = (
             "预演完成"
@@ -1493,15 +1491,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if notification_selected(args.no_notify):
         if dry:
             notify_status = "预演通知摘要已生成（无网络，不调用通知模块）"
+            log("预演通知：%s" % notify_body.splitlines()[0])
         else:
-            ql_ok = qinglong_notify(TITLE, notify_body[:1800])
-            legacy_count = legacy_notify(TITLE, notify_body[:1800])
+            try:
+                ql_ok = qinglong_notify(TITLE, notify_body[:1800])
+            except Exception:
+                ql_ok = False
+            try:
+                legacy_count = legacy_notify(TITLE, notify_body[:1800])
+            except Exception:
+                legacy_count = 0
             notify_status = "青龙已发送" if ql_ok else "青龙不可用或发送失败"
             if legacy_count:
                 notify_status += "；兼容渠道发送%d个" % legacy_count
 
     log("===== 任务汇总 =====")
-    log("账号结果：总数%d，成功%d，失败%d" % (len(results), success_count, failed_count if not config_error else failed_count))
+    log("账号结果：总数%d，成功%d，失败%d（其中待确认%d）" %
+        (len(results), success_count, failed_count, pending_count))
     if config_error:
         log("配置错误：%s" % config_error)
     log(
@@ -1517,6 +1523,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     finish_at = datetime.now().astimezone().isoformat(timespec="seconds")
     log("总耗时：%s；通知状态：%s" % (elapsed(started), notify_status))
     log("完成时间：%s；最终状态：%s" % (finish_at, status))
+    if business_exit == 0:
+        log("无网络预演通过" if dry else "业务核验通过")
 
     summary = {
         "task": "tabbit_cn_daily",
@@ -1525,14 +1533,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "mode": "dry-run" if dry else ("query" if args.query else "live"),
         "status": status,
         "accounts": {
-            "total": len(accounts) if not config_error else 0,
+            "total": len(accounts),
             "success": success_count,
-            "failed": failed_count if not config_error else 1,
+            "failed": failed_count,
         },
         "subtasks": substats,
         "notification": notify_status,
         "exitCode": business_exit,
-        "configurationError": bool(config_error),
+        "configurationError": bool(config_error or invalid_count),
         "startedAt": start_at,
         "finishedAt": finish_at,
     }
