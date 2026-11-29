@@ -18233,6 +18233,204 @@
       }
     },
     {
+      "catalogId": "19236dfbb2b7bda1",
+      "applicationKey": "codar",
+      "checkProfile": {
+        "requiredEnv": [
+          "CODAR_TOKENS"
+        ],
+        "optionalEnv": [
+          "CODAR_TOKEN",
+          "CODAR_COOKIES",
+          "CODAR_COOKIE",
+          "CODAR_USERNAME",
+          "CODAR_READBACK_ATTEMPTS",
+          "CODAR_READBACK_DELAY",
+          "CODAR_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "CODAR_DRY_RUN": "1"
+        },
+        "liveEnv": {
+          "CODAR_DRY_RUN": "0"
+        },
+        "successPatterns": [
+          "\"server_confirmed\":true"
+        ],
+        "features": [
+          "查询科搭每日签到状态，已签到时跳过重复提交。",
+          "确认尚未签到后提交一次签到，并回读服务端状态核验结果。",
+          "使用 --status 或 status 仅查询签到状态。",
+          "识别凭据过期、账号受限、请求限流和服务端建议的等待时间。",
+          "支持多账号、离线预演、已知结果码、阶段日志和青龙脱敏通知。"
+        ],
+        "sideEffects": [
+          "服务端确认当前未签到时提交一次科搭签到，可能发放科搭签到奖励。",
+          "正常运行时按青龙通知配置发送脱敏任务摘要。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "科搭每日签到",
+      "path": "scripts/codar_daily.py",
+      "sha256": "0f013ea59aaa2348cdb3bf21f85d207f251603a52038411fd223afd28d7b2fbd",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "L0NE-6/Codar-Daily",
+        "branch": "main",
+        "commit": "d7da64d644ee5824b60f0fbe517140364107d1d1",
+        "originalPath": "codar_daily.py",
+        "related": [
+          {
+            "catalogId": "2e5f965ea8fc1f1e",
+            "sha256": "587c270acf7ea61b8d88749ba5733b6319912fe4bf3b0747d698721f0098b9ba",
+            "repository": "L0NE-6/Codar-Daily",
+            "url": "https://github.com/L0NE-6/Codar-Daily",
+            "branch": "main",
+            "commit": "d7da64d644ee5824b60f0fbe517140364107d1d1",
+            "originalPath": "tests/test_codar_daily.py",
+            "license": "MIT"
+          }
+        ]
+      },
+      "cron": "17 11 * * *",
+      "command": "python3 scripts/codar_daily.py",
+      "environment": [
+        {
+          "name": "CODAR_TOKENS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "正常登录科搭并打开签到页面。用浏览器开发者工具的网络面板查看发往 api.kuaipaper.com 的签到状态请求，从 Authorization 请求头复制 Bearer 后的完整访问令牌。令牌中缺少用户名时，从同一请求的 username 字段复制用户名，也可使用同一请求中含访问令牌的 Cookie。凭据失效后请重新登录获取。",
+          "format": "每行一个完整访问令牌，可保留 Bearer 前缀。需显式提供用户名时用 username=用户名|完整访问令牌。也可填写 Cookie: 完整请求头，需显式提供用户名时用 username=用户名|Cookie: 完整请求头。"
+        },
+        {
+          "name": "CODAR_TOKEN",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "沿用旧版单账号配置时，从已登录科搭的签到状态请求中复制 Authorization 请求头中的访问令牌。",
+          "format": "单行完整访问令牌，可保留 Bearer 前缀。未设置多账号变量时生效。"
+        },
+        {
+          "name": "CODAR_COOKIES",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "沿用旧版多账号配置时，从已登录科搭的签到状态请求中复制完整 Cookie 请求头。该请求头应包含访问令牌。",
+          "format": "每行一个完整 Cookie。可在行首用 username=用户名| 补充请求中的用户名。兼容旧版备注|凭据及可识别的备注|用户名|凭据格式。"
+        },
+        {
+          "name": "CODAR_COOKIE",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "沿用旧版单账号配置时，从已登录科搭的签到状态请求中复制含访问令牌的完整 Cookie 请求头。",
+          "format": "单行 Cookie，可保留 Cookie: 前缀。未设置多账号变量时生效。"
+        },
+        {
+          "name": "CODAR_USERNAME",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "单账号访问令牌和 Cookie 中都没有用户名时，从同一签到状态请求的 username 字段复制。",
+          "format": "单行用户名，供旧版单账号变量使用。"
+        },
+        {
+          "name": "CODAR_READBACK_ATTEMPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要调整提交签到后的状态查询次数时手动填写。",
+          "format": "1 至 10 的整数，默认 3。"
+        },
+        {
+          "name": "CODAR_READBACK_DELAY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要调整提交签到后两次状态查询之间的等待时间时手动填写。",
+          "format": "0 至 30 的秒数，默认 1。"
+        },
+        {
+          "name": "CODAR_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "本地检查账号配置和计划步骤时设为 1。预演生成通知摘要，跳过外部通知。",
+          "format": "设为 1、true、yes 或 on 时预演，留空或设为 0、false、no 或 off 时正常运行。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。",
+          "format": "留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要覆盖默认通知名单时，在青龙环境变量中设置。",
+          "format": "可用编目编号 19236dfbb2b7bda1、脚本相对路径、文件名或文件名通配符。用逗号、分号、空格或换行分隔。* 表示全部，空值表示全部禁用。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "自定义青龙通知存放位置时填写包含 notify.py 或 sendNotify.js 的目录。",
+          "format": "单个本地目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行填写一个账号，将该账号的用户名和凭据放在同一行。用行首的 username=用户名| 格式绑定用户名时，首个竖线后的内容完整保留为凭据。各账号独立处理，任一账号失败时整体非零退出。"
+      },
+      "dependencies": [],
+      "features": [
+        "查询科搭每日签到状态，已签到时跳过重复提交。",
+        "确认尚未签到后提交一次签到，并回读服务端状态核验结果。",
+        "使用 --status 或 status 仅查询签到状态。",
+        "识别凭据过期、账号受限、请求限流和服务端建议的等待时间。",
+        "支持多账号、离线预演、已知结果码、阶段日志和青龙脱敏通知。"
+      ],
+      "sideEffects": [
+        "服务端确认当前未签到时提交一次科搭签到，可能发放科搭签到奖励。",
+        "正常运行时按青龙通知配置发送脱敏任务摘要。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/19236dfbb2b7bda1",
+        "candidateSha256": "d750181c558f06dbfe492131d7e85e107b005952b981c44912e5ef935405999d"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "d750181c558f06dbfe492131d7e85e107b005952b981c44912e5ef935405999d",
+        "releaseSha256": "0f013ea59aaa2348cdb3bf21f85d207f251603a52038411fd223afd28d7b2fbd",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-29T10:34:24.810572+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "d750181c558f06dbfe492131d7e85e107b005952b981c44912e5ef935405999d",
+          "toCandidateSha256": "0f013ea59aaa2348cdb3bf21f85d207f251603a52038411fd223afd28d7b2fbd",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "b896028c3fdcd52d",
       "applicationKey": "codearts",
       "checkProfile": {
@@ -82567,6 +82765,218 @@
       }
     },
     {
+      "catalogId": "1b9cd877bdf7b93d",
+      "applicationKey": "wpslingxi",
+      "checkProfile": {
+        "requiredEnv": [
+          "WPSLINGXI_COOKIES"
+        ],
+        "optionalEnv": [
+          "WPSLINGXI_COOKIE",
+          "WPSLINGXI_COOKIECLOUD_PROFILES",
+          "WPSLINGXI_COOKIECLOUD_URL",
+          "WPSLINGXI_COOKIECLOUD_UUID",
+          "WPSLINGXI_COOKIECLOUD_PASSWORD",
+          "WPSLINGXI_JSONL",
+          "WPSLINGXI_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR",
+          "WPSLINGXI_NOTIFY"
+        ],
+        "dryRunEnv": {
+          "WPSLINGXI_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "TASK_SUMMARY=.*\"status\":\"success\""
+        ],
+        "features": [
+          "查询 WPS 灵犀每日签到任务，识别已完成状态并避免重复提交",
+          "提交北京时间当日签到，回读任务状态并核验签到前后积分余额",
+          "主站在提交前返回认证失败或找不到接口时回退至金山文档域名",
+          "支持静态 Cookie、CookieCloud、本地解密、多账号去重和指定账号序号",
+          "在官方响应带有公开身份时显示账号身份，以便核对",
+          "提供完全离线的配置预演、按阶段日志和单行机器可读汇总",
+          "按配置保存脱敏 JSONL 结果或发送青龙通知"
+        ],
+        "sideEffects": [
+          "正式执行时为可领取账号提交当日签到，服务端可发放签到积分",
+          "显式指定结果文件时追加脱敏 JSONL 记录",
+          "启用通知且青龙通知模块可用时发送脱敏任务汇总"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "WPS 灵犀每日签到",
+      "path": "scripts/wpslingxi_daily.py",
+      "sha256": "126dc1eb73b667591862e10e0880fcb6f5f00f01e46a8cf477d6f0b5a690886f",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "L0NE-6/WPSLingxi-Daily",
+        "branch": "main",
+        "commit": "6696a73859057df504ae5b41d768a3f36087e64a",
+        "originalPath": "wpslingxi_daily.py",
+        "related": [
+          {
+            "catalogId": "f9afc11e4bbe83ae",
+            "sha256": "10956c272fc093be6fedc89789a72d917e8cdc51db5dcdd20fae9d24912bf8fd",
+            "repository": "L0NE-6/WPSLingxi-Daily",
+            "url": "https://github.com/L0NE-6/WPSLingxi-Daily",
+            "branch": "main",
+            "commit": "6696a73859057df504ae5b41d768a3f36087e64a",
+            "originalPath": "tests/test_wpslingxi_daily.py",
+            "license": "MIT"
+          }
+        ]
+      },
+      "cron": "19 11 * * *",
+      "command": "python3 scripts/wpslingxi_daily.py",
+      "environment": [
+        {
+          "name": "WPSLINGXI_COOKIES",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "在浏览器登录 WPS 灵犀，打开开发者工具的网络面板，刷新任务中心，查看灵犀任务接口请求的 Cookie 请求头。复制含有效 wps_sid 的 Cookie，并保留同一请求中已有的 uid。使用 CookieCloud 独立提供凭据时可留空。",
+          "format": "每行一个账号，支持完整 Cookie、备注|完整 Cookie 或单独的 wps_sid 值。兼容备注|会话值|数字 UID。会话值含竖线或类似等号时请显式写成 wps_sid=会话值。"
+        },
+        {
+          "name": "WPSLINGXI_COOKIE",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "旧版静态凭据变量，获取方法同 WPSLINGXI_COOKIES，主变量为空时生效。",
+          "format": "与 WPSLINGXI_COOKIES 相同，每行一个账号。"
+        },
+        {
+          "name": "WPSLINGXI_COOKIECLOUD_PROFILES",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "从自己已配置的 CookieCloud 浏览器扩展读取服务器地址、用户密钥 UUID 和加密密码，确认 WPS 灵犀登录状态已同步。使用此方式时在青龙安装 pycryptodome。",
+          "format": "每行一个配置，填写备注|服务地址|UUID|加密密码。密码可含竖线。远程地址使用 HTTPS，本机回环地址可用 HTTP。"
+        },
+        {
+          "name": "WPSLINGXI_COOKIECLOUD_URL",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "旧版单配置兼容变量，从自己的 CookieCloud 扩展复制服务地址，与 UUID 和加密密码变量同时提供。",
+          "format": "服务基准地址，允许路径前缀。远程使用 HTTPS，本机回环地址可用 HTTP。"
+        },
+        {
+          "name": "WPSLINGXI_COOKIECLOUD_UUID",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "旧版单配置兼容变量，从自己的 CookieCloud 扩展复制用户密钥。",
+          "format": "由英文字母、数字、下划线或连字符组成。"
+        },
+        {
+          "name": "WPSLINGXI_COOKIECLOUD_PASSWORD",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "旧版单配置兼容变量，使用自己的 CookieCloud 扩展中配置的加密密码。",
+          "format": "单个配置的原始加密密码。"
+        },
+        {
+          "name": "WPSLINGXI_JSONL",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要保留账号级机器可读结果时，填写青龙任务可写入的结果文件路径，也可通过 --jsonl 指定。",
+          "format": "文件路径。留空时关闭，离线预演不写文件。"
+        },
+        {
+          "name": "WPSLINGXI_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "先设置为 1 预演并校验配置，校验通过后可移除以进行正式签到。",
+          "format": "1、true、yes 或 on 启用。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。",
+          "format": "留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "填写需要发送通知的脚本，可使用本任务目录编号 1b9cd877bdf7b93d。",
+          "format": "支持目录编号、青龙脚本目录内相对路径、文件名或文件名通配符，以逗号、分号或空白分隔。星号匹配全部，空值全部关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "通知模块未放在青龙默认脚本目录时，填写其所在目录。",
+          "format": "含 notify.py 或 sendNotify.js 的目录路径。"
+        },
+        {
+          "name": "WPSLINGXI_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "已有脚本专属通知设置可继续使用，也可在命令行用 --no-notify 关闭本轮通知。",
+          "format": "1 表示启用，0 表示关闭，fail 表示仅失败时发送。仍受青龙全局关闭开关和脚本列表控制。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "静态凭据和 CookieCloud 配置各用一行代表一个账号。两种来源可混用，正式执行按 wps_sid 去重。任何执行账号失败时返回非零，其他账号继续执行。"
+      },
+      "dependencies": [
+        "pycryptodome"
+      ],
+      "features": [
+        "查询 WPS 灵犀每日签到任务，识别已完成状态并避免重复提交",
+        "提交北京时间当日签到，回读任务状态并核验签到前后积分余额",
+        "主站在提交前返回认证失败或找不到接口时回退至金山文档域名",
+        "支持静态 Cookie、CookieCloud、本地解密、多账号去重和指定账号序号",
+        "在官方响应带有公开身份时显示账号身份，以便核对",
+        "提供完全离线的配置预演、按阶段日志和单行机器可读汇总",
+        "按配置保存脱敏 JSONL 结果或发送青龙通知"
+      ],
+      "sideEffects": [
+        "正式执行时为可领取账号提交当日签到，服务端可发放签到积分",
+        "显式指定结果文件时追加脱敏 JSONL 记录",
+        "启用通知且青龙通知模块可用时发送脱敏任务汇总"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/1b9cd877bdf7b93d",
+        "candidateSha256": "12773486f5460b4495a07fa79130c94d8cec7c895ba7e2e1696f8cf17ba243cd"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "12773486f5460b4495a07fa79130c94d8cec7c895ba7e2e1696f8cf17ba243cd",
+        "releaseSha256": "126dc1eb73b667591862e10e0880fcb6f5f00f01e46a8cf477d6f0b5a690886f",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-29T10:34:37.662846+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "12773486f5460b4495a07fa79130c94d8cec7c895ba7e2e1696f8cf17ba243cd",
+          "toCandidateSha256": "126dc1eb73b667591862e10e0880fcb6f5f00f01e46a8cf477d6f0b5a690886f",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "a414f4add19cb6a5",
       "applicationKey": "wyycg",
       "checkProfile": {
@@ -83285,6 +83695,194 @@
           "reason": "按所有者要求统一通知选择策略；仅改变是否调用通知渠道，不改变业务接口、参数解析、成功条件、业务副作用或退出码。",
           "fromCandidateSha256": "2b7f0f1043124fd862d7d38b85749db4fb02d1de7fee3d8663530eba32e54dd3",
           "toCandidateSha256": "627603f38f2eeb9a13d6dff92cee6b703a30d56376bd16debd2791df12eb02c7",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
+      "catalogId": "337a9ccffcb09923",
+      "applicationKey": "xingchi",
+      "checkProfile": {
+        "requiredEnv": [
+          "XINGCHI_TOKENS"
+        ],
+        "optionalEnv": [
+          "XINGCHI_TOKEN",
+          "XINGCHI_ACCOUNT_FILE",
+          "XINGCHI_API_BASE",
+          "XINGCHI_PROXY",
+          "XINGCHI_WAIT_SECONDS",
+          "XINGCHI_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "XINGCHI_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "TASK_SUMMARY=.*\"ok\": true.*\"status\": \"success\""
+        ],
+        "features": [
+          "查询星驰签到活动状态、今日签到状态、奖励及可用的累计信息和下次签到时间。",
+          "活动开启且今日未签到时领取每日签到奖励，随后回读状态确认。服务端已确认签到时跳过领取。",
+          "支持只读查询与按序号或区间选择账号，兼容旧版令牌变量、账号文件及 JSON 配置。",
+          "校验账号配置并断网预演，分账号记录阶段和结果，输出结构化汇总。",
+          "在开启青龙通知时提供脱敏任务统计，通知异常保留业务退出码。"
+        ],
+        "sideEffects": [
+          "正式签到模式下，对服务端显示活动开启且今日未签到的账号发送每日签到领取请求，服务端可能更新当日签到记录并发放相应奖励。",
+          "启用青龙通知且正式运行时，通过已配置的青龙渠道发送脱敏任务统计。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "星驰每日签到",
+      "path": "scripts/xingchi_daily.py",
+      "sha256": "80ecaa73c3ea0196593b9f9a0a480ac2bbb5753b1f2b7a5d5571ddf3271dc2f2",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "L0NE-6/Xingchi-Daily",
+        "branch": "main",
+        "commit": "0136179f768d2c1560e73d295ef1b5b92d730746",
+        "originalPath": "xingchi_daily.py",
+        "related": [
+          {
+            "catalogId": "07c77344dc77e159",
+            "sha256": "27aeb93a979405e577288fc2ed36dbba33d11c4c3b06531cab0ed21adc17d4f7",
+            "repository": "L0NE-6/Xingchi-Daily",
+            "url": "https://github.com/L0NE-6/Xingchi-Daily",
+            "branch": "main",
+            "commit": "0136179f768d2c1560e73d295ef1b5b92d730746",
+            "originalPath": "tests/test_xingchi_daily.py",
+            "license": "MIT"
+          }
+        ]
+      },
+      "cron": "18 11 * * *",
+      "command": "python3 scripts/xingchi_daily.py",
+      "environment": [
+        {
+          "name": "XINGCHI_TOKENS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "登录星驰官方控制面板，打开浏览器开发者工具的网络面板，刷新签到区域。选中发往官方接口 /api/v1/user/checkin 的请求，从请求头 Authorization 复制 Bearer 后的令牌。只保存到青龙环境变量，勿分享请求头或令牌。",
+          "format": "每行一个账号，填入令牌，或填写备注、竖线和令牌。允许保留 Bearer 前缀。备注仅供配置时辨识。"
+        },
+        {
+          "name": "XINGCHI_TOKEN",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "沿用旧版星驰令牌变量。令牌获取方式与 XINGCHI_TOKENS 相同，主变量为空时才读取此项。",
+          "format": "与 XINGCHI_TOKENS 相同。兼容输入也支持账号对象数组或含 accounts 数组的 JSON。"
+        },
+        {
+          "name": "XINGCHI_ACCOUNT_FILE",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "已有旧版账号文件时，填写青龙运行用户有权读取的本地文件路径。也可用 --accounts-file 指定，未指定时兼容当前目录的 xingchi_accounts.txt。",
+          "format": "UTF-8 文件路径。内容为每行一个账号，或旧版 JSON。旧版账号对象的令牌键支持 token、panelToken、access、key。令牌变量优先。"
+        },
+        {
+          "name": "XINGCHI_API_BASE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "默认使用官方接口基址。仅在已核实备用接口可信且有权接收账号令牌时设置，也可用 --api-base 临时指定。",
+          "format": "HTTPS 基址，不含用户信息、查询参数或片段。"
+        },
+        {
+          "name": "XINGCHI_PROXY",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "网络确需代理时，向管理员获取支持 HTTP CONNECT 的代理地址。默认直接连接。",
+          "format": "HTTP 代理 URL，可包含代理认证信息。"
+        },
+        {
+          "name": "XINGCHI_WAIT_SECONDS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要调整领取请求与状态回读之间的间隔时填写，也可通过 --wait-seconds 临时指定。",
+          "format": "十进制秒数，默认 0.5，负数按 0 处理。"
+        },
+        {
+          "name": "XINGCHI_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "检查账号配置时主动设置。预演跳过所有网络请求，并在启用通知时生成本地通知摘要。",
+          "format": "设为 1 开启。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。",
+          "format": "留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "只想给指定任务发送通知时，填入目录编号 337a9ccffcb09923、脚本文件名、青龙脚本相对路径或文件名通配符。",
+          "format": "用逗号、分号、空白或换行分隔，* 表示全部，设置为空表示全部关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知组件放在自定义目录时，填写包含 notify.py 或 sendNotify.js 的本地目录。",
+          "format": "目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行配置一个账号。可填写令牌，或用首个竖线分隔备注和令牌，竖线后的内容保持完整。忽略空行和注释，重复令牌只运行一次。按读取顺序编号，可用 --only 指定序号或区间。账号独立处理，任一选中账号失败时整体非零退出。"
+      },
+      "dependencies": [],
+      "features": [
+        "查询星驰签到活动状态、今日签到状态、奖励及可用的累计信息和下次签到时间。",
+        "活动开启且今日未签到时领取每日签到奖励，随后回读状态确认。服务端已确认签到时跳过领取。",
+        "支持只读查询与按序号或区间选择账号，兼容旧版令牌变量、账号文件及 JSON 配置。",
+        "校验账号配置并断网预演，分账号记录阶段和结果，输出结构化汇总。",
+        "在开启青龙通知时提供脱敏任务统计，通知异常保留业务退出码。"
+      ],
+      "sideEffects": [
+        "正式签到模式下，对服务端显示活动开启且今日未签到的账号发送每日签到领取请求，服务端可能更新当日签到记录并发放相应奖励。",
+        "启用青龙通知且正式运行时，通过已配置的青龙渠道发送脱敏任务统计。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/337a9ccffcb09923",
+        "candidateSha256": "469735ffbc49348583ddfe26302a98e7338288f589fb04c1a24e906a3e234afc"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "469735ffbc49348583ddfe26302a98e7338288f589fb04c1a24e906a3e234afc",
+        "releaseSha256": "80ecaa73c3ea0196593b9f9a0a480ac2bbb5753b1f2b7a5d5571ddf3271dc2f2",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-29T10:34:35.201613+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "469735ffbc49348583ddfe26302a98e7338288f589fb04c1a24e906a3e234afc",
+          "toCandidateSha256": "80ecaa73c3ea0196593b9f9a0a480ac2bbb5753b1f2b7a5d5571ddf3271dc2f2",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

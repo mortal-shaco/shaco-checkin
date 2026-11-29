@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **392** 个脚本。返回 [`目录首页`](../README.md)。
+共 **395** 个脚本。返回 [`目录首页`](../README.md)。
 
 | 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
 | --- | --- | --- | --- | --- | --- |
@@ -84,6 +84,7 @@
 | 中山大学人脸签到 | `scripts/cli.py` | `python3 scripts/cli.py` | `*/5 7-22 * * *` | 待检查 | [cli.py.md](../../scripts/cli.py.md)（`docs/scripts/cli.py.md`） |
 | 云原神每日签到 | `scripts/cloud_genshin.py` | `python3 scripts/cloud_genshin.py` | `30 9 * * *` | 待检查 | [cloud_genshin.py.md](../../scripts/cloud_genshin.py.md)（`docs/scripts/cloud_genshin.py.md`） |
 | 中国移动签到有礼 | `scripts/cmcc_auto.py` | `python3 scripts/cmcc_auto.py` | `29 10 * * *` | 待检查 | [cmcc_auto.py.md](../../scripts/cmcc_auto.py.md)（`docs/scripts/cmcc_auto.py.md`） |
+| 科搭每日签到 | `scripts/codar_daily.py` | `python3 scripts/codar_daily.py` | `17 11 * * *` | 待检查 | [codar_daily.py.md](../../scripts/codar_daily.py.md)（`docs/scripts/codar_daily.py.md`） |
 | 鸿星尔克签到与积分查询 | `scripts/comeonbabyy1_qiandao_jiaob_erke.py` | `python3 scripts/comeonbabyy1_qiandao_jiaob_erke.py` | `48 9 * * *` | 待检查 | [comeonbabyy1_qiandao_jiaob_erke.py.md](../../scripts/comeonbabyy1_qiandao_jiaob_erke.py.md)（`docs/scripts/comeonbabyy1_qiandao_jiaob_erke.py.md`） |
 | 华润通微信签到 | `scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py` | `python3 scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py` | `54 9 * * *` | 待检查 | [comeonbabyy1_qiandao_jiaob_huaruntong_wx.py.md](../../scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py.md)（`docs/scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py.md`） |
 | Ole精品超市签到 | `scripts/comeonbabyy1_qiandao_jiaob_ole.py` | `python3 scripts/comeonbabyy1_qiandao_jiaob_ole.py` | `53 9 * * *` | 待检查 | [comeonbabyy1_qiandao_jiaob_ole.py.md](../../scripts/comeonbabyy1_qiandao_jiaob_ole.py.md)（`docs/scripts/comeonbabyy1_qiandao_jiaob_ole.py.md`） |
@@ -372,9 +373,11 @@
 | 科研通 AbleSci 每日签到 | `scripts/worker.js` | `node scripts/worker.js` | `9 8 * * *` | 待检查 | [worker.js.md](../../scripts/worker.js.md)（`docs/scripts/worker.js.md`） |
 | AI打卡机四平台签到 | `scripts/wps_airscript.js` | `node scripts/wps_airscript.js` | `31 10 * * *` | 待检查 | [wps_airscript.js.md](../../scripts/wps_airscript.js.md)（`docs/scripts/wps_airscript.js.md`） |
 | WPS打卡活动信息 | `scripts/wps_clock_in.py` | `python3 scripts/wps_clock_in.py` | `43 1 * * *` | 待检查 | [wps_clock_in.py.md](../../scripts/wps_clock_in.py.md)（`docs/scripts/wps_clock_in.py.md`） |
+| WPS 灵犀每日签到 | `scripts/wpslingxi_daily.py` | `python3 scripts/wpslingxi_daily.py` | `19 11 * * *` | 待检查 | [wpslingxi_daily.py.md](../../scripts/wpslingxi_daily.py.md)（`docs/scripts/wpslingxi_daily.py.md`） |
 | 网易云游戏自动签到 | `scripts/wyycg.py` | `python3 scripts/wyycg.py` | `42 1 * * *` | 待检查 | [wyycg.py.md](../../scripts/wyycg.py.md)（`docs/scripts/wyycg.py.md`） |
 | 芯幻签到 | `scripts/xhcyv_checkin.py` | `python3 scripts/xhcyv_checkin.py` | `5 10 * * *` | 待检查 | [xhcyv_checkin.py.md](../../scripts/xhcyv_checkin.py.md)（`docs/scripts/xhcyv_checkin.py.md`） |
 | 小米VIP会员签到 | `scripts/xiaomi_sign.py` | `python3 scripts/xiaomi_sign.py` | `29 8 * * *` | 待检查 | [xiaomi_sign.py.md](../../scripts/xiaomi_sign.py.md)（`docs/scripts/xiaomi_sign.py.md`） |
+| 星驰每日签到 | `scripts/xingchi_daily.py` | `python3 scripts/xingchi_daily.py` | `18 11 * * *` | 待检查 | [xingchi_daily.py.md](../../scripts/xingchi_daily.py.md)（`docs/scripts/xingchi_daily.py.md`） |
 | 喜马拉雅每日签到 | `scripts/xmly.js` | `node scripts/xmly.js` | `10 0 12 * * *` | 待检查 | [xmly.js.md](../../scripts/xmly.js.md)（`docs/scripts/xmly.js.md`） |
 | 新南方职培学院签到 | `scripts/xnfedu_checkin.py` | `python3 scripts/xnfedu_checkin.py` | `13 8 * * *` | 待检查 | [xnfedu_checkin.py.md](../../scripts/xnfedu_checkin.py.md)（`docs/scripts/xnfedu_checkin.py.md`） |
 | 司机社签到 | `scripts/xsijishe_checkin.py` | `python3 scripts/xsijishe_checkin.py` | `49 9,20 * * *` | 待检查 | [xsijishe_checkin.py.md](../../scripts/xsijishe_checkin.py.md)（`docs/scripts/xsijishe_checkin.py.md`） |
