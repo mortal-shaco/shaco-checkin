@@ -2079,6 +2079,14 @@
 <td><a href="../scripts/pt_sign_v5.js.md">pt_sign_v5.js.md</a>（<code>docs/scripts/pt_sign_v5.js.md</code>）</td>
 </tr>
 <tr>
+<td nowrap>PTTime 每日签到</td>
+<td><code>scripts/pttime.js</code></td>
+<td><code>node scripts/pttime.js</code></td>
+<td nowrap>27 9 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/pttime.js.md">pttime.js.md</a>（<code>docs/scripts/pttime.js.md</code>）</td>
+</tr>
+<tr>
 <td nowrap>足下成长打卡</td>
 <td><code>scripts/punch.py</code></td>
 <td><code>python3 scripts/punch.py</code></td>

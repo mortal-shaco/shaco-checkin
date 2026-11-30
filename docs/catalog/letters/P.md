@@ -1,6 +1,6 @@
 # 字母索引 · P
 
-共 **11** 个脚本。返回 [`目录首页`](../README.md)。
+共 **12** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -85,6 +85,14 @@
 <td nowrap>46 2 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/pt_sign_v5.js.md">pt_sign_v5.js.md</a>（<code>docs/scripts/pt_sign_v5.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>PTTime 每日签到</td>
+<td><code>scripts/pttime.js</code></td>
+<td><code>node scripts/pttime.js</code></td>
+<td nowrap>27 9 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/pttime.js.md">pttime.js.md</a>（<code>docs/scripts/pttime.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>足下成长打卡</td>
