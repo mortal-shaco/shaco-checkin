@@ -12,7 +12,33 @@
 // 网页上游提交：4e3b1b9b966f2b7ef9b470a06f35c98d7016100e
 // 设备状态保护及领取复查参考（MIT）：ponm3ay/traework-auto-checkin，scripts/checkin.js
 // 上游提交：14cd7d8ef096c3c93dbea81f1b2833f9af5a3773
+// 到期前续期、服务结果和 Bark 参考（MIT）：powerwowowowo/Trae-Cloud-Checkin，checkin.py
+// 上游提交：6b546261b5e06a55928e927e5095ef089c215e95
+// 续期时机与奖励解析参考（MIT）：容器签到主程序、Trae 多账号签到引擎。
 // qinglong-notification-tasks: 账号授权,签到状态查询,签到积分领取,积分余额查询
+/*
+ * MIT License
+ *
+ * Copyright (c) 2026 powerwowowowo
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
 "use strict";
 
 // qinglong-notification-policy: begin
@@ -40,6 +66,7 @@ const USAGE = "/trae/api/v2/pay/ide_user_ent_usage";
 const ENTITLEMENT = "/trae/api/v2/pay/user_current_entitlement_list";
 const CHECKIN_BODY = { req_source: 1 };
 const CREDIT_RETRY_SECONDS = [5, 10, 20, 30];
+const REFRESH_LEAD_SECONDS = 24 * 60 * 60;
 const TIMEOUT_MS = 15_000;
 const MAX_RESPONSE_BYTES = 65_536;
 const ENABLED = new Set(["1", "true", "yes", "on"]);
@@ -48,6 +75,7 @@ const DRY_RUN = isEnabled(process.env.TRAE_WORK_DRY_RUN) || process.argv.include
 const STATUS_ONLY = isEnabled(process.env.TRAE_WORK_STATUS_ONLY) || process.argv.includes("--status-only");
 const SHOW_BALANCE = isEnabled(process.env.TRAE_WORK_BALANCE);
 const ALLOW_REFRESH = isEnabled(process.env.TRAE_WORK_REFRESH_ON_401);
+const REFRESH_BEFORE_EXPIRY = isEnabled(process.env.TRAE_WORK_REFRESH_BEFORE_EXPIRY);
 const ICON = { success: "✅", already: "☑️", skipped: "⏭️", warning: "⚠️", failed: "❌" };
 const CLOCK = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit", second: "2-digit",
@@ -117,7 +145,7 @@ function parseAccount(line) {
   if (!object(raw)) throw new TaskError("账号行必须是 JSON 对象");
   // 两种凭据对应不同请求头，禁止把不同来源的凭据拼成一次请求。
   if (Object.hasOwn(raw, "session")) {
-    if (["token", "userId", "machineId", "refreshToken", "ideVersion", "ideVersionCode"]
+    if (["token", "accessToken", "userId", "machineId", "refreshToken", "ideVersion", "ideVersionCode"]
       .some(name => Object.hasOwn(raw, name))) {
       throw new TaskError("同一行只能填写一种授权方式");
     }
@@ -140,9 +168,10 @@ function parseAccount(line) {
   if (Boolean(ideVersion) !== Boolean(ideVersionCode)) {
     throw new TaskError("ideVersion 和 ideVersionCode 必须同时填写");
   }
+  const tokenField = raw.token === undefined && Object.hasOwn(raw, "accessToken") ? "accessToken" : "token";
   return {
     userId,
-    token: field(raw, "token"),
+    token: field(raw, tokenField),
     deviceId: field(raw, "deviceId"),
     machineId: field(raw, "machineId"),
     refreshToken: field(raw, "refreshToken", false),
@@ -194,12 +223,12 @@ function headers(account) {
   return result;
 }
 
-async function requestJson(url, body, requestHeaders) {
+async function requestJson(url, body, requestHeaders, method = "POST") {
   if (DRY_RUN) throw new TaskError("断网预演禁止请求");
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   try {
     const response = await fetch(url, {
-      method: "POST",
+      method,
       headers: requestHeaders,
       body,
       redirect: "manual",
@@ -262,8 +291,11 @@ async function exchangeWebSession(account) {
 }
 
 function successful(response) {
+  if (response.status === 429 || codeIs(response.data, 9074)) {
+    const code = response.status === 429 ? "HTTP 429" : "9074";
+    throw new TaskError(`服务限制本次请求（${code}），本轮停止该账号请求`);
+  }
   if (!response.data) throw new TaskError(`请求失败（HTTP ${response.status}）`);
-  if (codeIs(response.data, 9074)) throw new TaskError("服务限流（9074），本轮停止该账号请求");
   if (!codeIs(response.data, 0)) throw new TaskError("服务未确认业务成功");
   return response.data;
 }
@@ -274,6 +306,19 @@ function codeIs(data, code) {
 
 function credential(value) {
   return typeof value === "string" && /^[\x21-\x7E]{1,8192}$/.test(value);
+}
+
+function accessTokenIsExpiring(token) {
+  const parts = token.split(".");
+  if (parts.length !== 3 || !parts.every(part => /^[\w-]+$/.test(part))) return false;
+  try {
+    // exp 仅用于决定何时请求续期，签到状态与鉴权仍由官方响应确认。
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    return object(payload) && Number.isSafeInteger(payload.exp) && payload.exp > 0
+      && payload.exp <= Date.now() / 1000 + REFRESH_LEAD_SECONDS;
+  } catch {
+    return false;
+  }
 }
 
 async function refresh(account) {
@@ -353,13 +398,16 @@ function creditAmount(value) {
 function reward(data) {
   const keys = ["gained_credits", "credits_gained", "reward", "extra_credits",
     "points", "reward_credits", "claim_credits", "checkin_credits"];
+  let zero;
   for (const source of [data, data.data]) {
     for (const key of keys) {
       const value = source?.[key];
-      if (creditAmount(value) !== undefined) return value;
+      const amount = creditAmount(value);
+      if (amount > 0) return value;
+      if (amount === 0 && zero === undefined) zero = value;
     }
   }
-  return undefined;
+  return zero;
 }
 
 function confirmedWebReward(data) {
@@ -451,6 +499,7 @@ async function runAccount(line, index) {
       kind: "skipped",
       message: "已验证参数；跳过状态查询、令牌续期和签到"
         + (account.session ? "；已验证网页会话和设备格式，跳过令牌换取" : "")
+        + (REFRESH_BEFORE_EXPIRY && !STATUS_ONLY && account.refreshToken ? "；已跳过到期前续期" : "")
         + (SHOW_BALANCE ? "；已验证余额核对选项，跳过积分查询" : ""),
     }));
     return { outcome: "skipped", tasks };
@@ -461,6 +510,13 @@ async function runAccount(line, index) {
   const secrets = [account.token, account.deviceId, account.machineId, account.refreshToken, account.session];
   let number = 2;
   let active = "auth";
+  async function renew(name, detail) {
+    account = await stage(label, number++, name, async () => ({
+      kind: "success", message: detail, value: await refresh(account),
+    }));
+    tasks.auth = { kind: "success", detail };
+    secrets.push(account.token, account.refreshToken);
+  }
   try {
     if (web) {
       if (startedWebAccount) {
@@ -479,22 +535,22 @@ async function runAccount(line, index) {
         };
       });
       tasks.auth = { kind: "success", detail: "已换取本次运行的网页访问令牌" };
+    } else if (!STATUS_ONLY && REFRESH_BEFORE_EXPIRY && account.refreshToken
+      && accessTokenIsExpiring(account.token)) {
+      await renew("到期前令牌续期", "已按到期时间续期本次运行的访问令牌");
     }
     active = "status";
     let state = await stage(label, number++, "查询今日签到状态", async () => {
       const response = await post(STATUS, body, account);
-      if (response.status === 401 && !STATUS_ONLY && ALLOW_REFRESH && account.refreshToken) {
+      if (response.status === 401 && !STATUS_ONLY && ALLOW_REFRESH && account.refreshToken
+        && tasks.auth.kind === "skipped") {
         return { kind: "warning", message: "认证失败（HTTP 401），将尝试续期" };
       }
       return checkinStatus(response, account, secrets);
     });
     if (!state) {
       active = "auth";
-      account = await stage(label, number++, "令牌续期", async () => ({
-        kind: "success", message: "已取得本次运行使用的令牌", value: await refresh(account),
-      }));
-      tasks.auth = { kind: "success", detail: "已续期本次运行的访问令牌" };
-      secrets.push(account.token, account.refreshToken);
+      await renew("令牌续期", "已续期本次运行的访问令牌");
       active = "status";
       state = await stage(label, number++, "复查今日签到状态", async () =>
         checkinStatus(await post(STATUS, CHECKIN_BODY, account), account, secrets));
@@ -537,8 +593,11 @@ async function runAccount(line, index) {
     active = "claim";
     const claim = await stage(label, number++, "提交签到领取", async () => {
       const response = await post(CLAIM, body, account);
-      if (codeIs(response.data, 9004) || codeIs(response.data, 9095)) {
-        return { kind: "warning", message: "服务返回可能已签到的业务码，将复查账号状态" };
+      if (codeIs(response.data, 9095)) {
+        return { kind: "warning", message: "服务返回设备已签到（9095），将复查账号状态" };
+      }
+      if (codeIs(response.data, 9004)) {
+        return { kind: "warning", message: "服务返回可能与参数有关的业务码（9004），将复查账号状态" };
       }
       const data = successful(response);
       return {
@@ -626,7 +685,7 @@ async function notifyQinglong(title, body) {
   const env = { ...process.env };
   for (const name of Object.keys(env)) {
     if (/^TRAE_(?:WORK_|SESSION(?:_|$)|DEVICE_ID(?:_|$))/.test(name)
-        || name === "FEISHU_WEBHOOK" || name === "NODE_OPTIONS") delete env[name];
+        || ["FEISHU_WEBHOOK", "BARK_URL", "NODE_OPTIONS"].includes(name)) delete env[name];
   }
   const call = `
     const [file, title, body] = process.argv.slice(1);
@@ -668,16 +727,33 @@ async function notifyFeishu(webhook, text) {
   return { kind: "warning", message: "飞书通知不可用或投递失败" };
 }
 
+async function notifyBark(address, title, body) {
+  try {
+    const url = new URL(address);
+    const base = url.pathname.replace(/\/+$/, "");
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || !base) {
+      return { kind: "warning", message: "Bark 推送地址格式无效" };
+    }
+    url.pathname = `${base}/${encodeURIComponent(title)}/${encodeURIComponent(body)}`;
+    const response = await requestJson(url, undefined, { Accept: "application/json" }, "GET");
+    if (codeIs(response.data, 200)) return { kind: "success", message: "Bark 通知投递成功" };
+  } catch {
+    // 地址路径包含接收密钥，异常和响应均不输出。
+  }
+  return { kind: "warning", message: "Bark 通知不可用或投递失败" };
+}
+
 async function notify(title, body) {
   if (!notificationEnabled()) return { kind: "skipped", message: "通知已关闭或当前脚本未入选" };
   if (DRY_RUN) return { kind: "skipped", message: "断网预演，已生成脱敏通知摘要，跳过通知投递" };
-  const qinglong = await notifyQinglong(title, body);
+  const deliveries = [await notifyQinglong(title, body)];
   const webhook = process.env.FEISHU_WEBHOOK?.trim();
-  if (!webhook) return qinglong;
-  const feishu = await notifyFeishu(webhook, `${title}\n${body}`);
+  if (webhook) deliveries.push(await notifyFeishu(webhook, `${title}\n${body}`));
+  const bark = process.env.BARK_URL?.trim();
+  if (bark) deliveries.push(await notifyBark(bark, title, body));
   return {
-    kind: qinglong.kind === "success" ? feishu.kind : qinglong.kind,
-    message: `${qinglong.message}；${feishu.message}`,
+    kind: deliveries.find(result => result.kind !== "success")?.kind ?? "success",
+    message: deliveries.map(result => result.message).join("；"),
   };
 }
 
