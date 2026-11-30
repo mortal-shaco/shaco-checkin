@@ -1,6 +1,6 @@
 # 字母索引 · X
 
-共 **8** 个脚本。返回 [`目录首页`](../README.md)。
+共 **7** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -69,14 +69,6 @@
 <td><code>0 50 11 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/xuejieba.js.md">xuejieba.js.md</a>（<code>docs/scripts/xuejieba.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>吉利汽车签到</td>
-<td><code>scripts/xuyan0213_script_geely.js</code></td>
-<td><code>node scripts/xuyan0213_script_geely.js</code></td>
-<td><code>28 1 * * *</code></td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/xuyan0213_script_geely.js.md">xuyan0213_script_geely.js.md</a>（<code>docs/scripts/xuyan0213_script_geely.js.md</code>）</td>
 </tr>
 </tbody>
 </table>

@@ -3,29 +3,43 @@
 # name: HoYoLAB 多游戏每日签到
 # cron: 25 8 * * *
 # SPDX-License-Identifier: MIT
-"""HoYoLAB 国际服多游戏每日签到（仅标准库）。
+# Source: Jesewe/HoYoLAB-Auto-Check-In, main.py
+# https://github.com/Jesewe/HoYoLAB-Auto-Check-In
+# Upstream revision: f28e2860265afa9b7457b836590b2fa68f7b6687
+# MIT License (upstream attribution retained above; input contains no copyright notice).
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+# qinglong-notification-tasks: 校验账号配置,查询公开角色身份,原神,崩坏：星穹铁道,崩坏3,绝区零,未定事件簿
+"""HoYoLAB 国际服多游戏每日签到，使用 Python 标准库。
 
-来源：oratis/gameclaw，gameclaw_skill/scripts/hoyolab_checkin.py；MIT License。
-相关参考：同仓 account_status.py（查询已绑定游戏角色公开身份）。
+来源：oratis/gameclaw，gameclaw_skill/scripts/hoyolab_checkin.py。
+角色查询参考同仓 account_status.py。奖励、完整 Cookie 和旧配置参考
+Jesewe/HoYoLAB-Auto-Check-In。
 
-上游能力：原神 / 崩坏：星穹铁道 / 崩坏3 / 绝区零 / 未定事件簿 每日签到；
-可按游戏选择或全部签到；可只查询签到信息；凭据为 ltoken_v2 + ltuid_v2。
-本维护版合并角色公开身份查询，转为青龙可调度独立任务：多账号、完全断网
-预演、超时、业务成功判定、时间轴日志、TASK_SUMMARY 与青龙通知。
-
-HOYOLAB_ACCOUNTS：每个非空行一个账号。推荐 Cookie 片段：
-ltoken_v2=...; ltuid_v2=...
-也支持「ltuid|ltoken」，仅在第一个竖线处拆分以保留 token 中的竖线。
-浏览器登录 https://www.hoyolab.com ，开发者工具 → Application → Cookies
-复制 ltoken_v2 与 ltuid_v2。不要把 Cookie 发给他人或写入公开仓库。
-兼容单账号别名：当 HOYOLAB_ACCOUNTS 为空时，可读 LTOKEN_V2 + LTUID_V2。
-HOYOLAB_GAMES：逗号分隔游戏代号或 all；默认 all。
-可选：genshin,starrail,honkai3rd,zzz,tears
-HOYOLAB_INFO_ONLY=1：仅查询签到信息，不提交签到。
-HOYOLAB_TIMEOUT：单次请求超时秒数，默认 30，范围 5..120。
-HOYOLAB_DRY_RUN=1：完全断网预演，只校验配置，不声明业务成功。
-QINGLONG_NOTIFY=auto/1/0；QINGLONG_NOTIFY_SCRIPTS 与 QINGLONG_NOTIFY_DIR 见契约。
-上游未声明 cron；本版建议每天 08:25。不打印 Cookie、Token 或原始响应。
+登录 https://www.hoyolab.com ，在开发者工具的 Cookie 面板复制 ltoken_v2
+和 ltuid_v2，或从本人签到请求复制完整 Cookie。HOYOLAB_ACCOUNTS 每个非空行
+一个账号，支持 Cookie 片段、完整 Cookie 或「ltuid|ltoken」。
+兼容 LTOKEN_V2 和 LTUID_V2，也可回退读取当前目录的 config.json。
+HOYOLAB_GAMES 接受 all 或以空格、逗号或分号分隔的游戏：
+genshin、starrail、honkai3rd、zzz、tears，兼容 gi、hsr、hi3、tot。
+原有账号默认全部游戏。通过 config.json 或仅使用完整 Cookie（无凭据对）
+配置时，请明确选择游戏。--games 优先，--accounts 使用从零开始的索引。
+HOYOLAB_INFO_ONLY=1 或 --info-only 只查询。HOYOLAB_DRY_RUN=1 完全断网。
+通知默认使用青龙。显式设置 HOYOLAB_NOTIFY_CHANNEL=discord 后，可使用
+旧配置中的 Discord webhook，同样受 QINGLONG_NOTIFY 和脚本名单控制。
 
 MIT License
 
@@ -54,26 +68,29 @@ import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
+import argparse
+import asyncio
+import builtins
 import datetime
 import fnmatch
+import inspect
 import json
 import os
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 TITLE = "HoYoLAB 多游戏每日签到"
 CATALOG_ID = "a79010908be3c115"
 TRUE_VALUES = {"1", "true", "yes", "on"}
 FALSE_VALUES = {"0", "false", "no", "off"}
-STATES = ("success", "alreadyComplete", "skipped", "failure")
 ICONS = {
     "success": "✅",
     "alreadyComplete": "☑️",
@@ -132,8 +149,73 @@ BASE_HEADERS = {
 }
 
 
+GAME_ALIASES = dict(zip(GAMES, ("gi", "hsr", "hi3", "zzz", "tot")))
+GAME_SLUGS = {alias: slug for slug, alias in GAME_ALIASES.items()}
+CONFIG_TASK = "校验账号配置"
+ROLES_TASK = "查询公开角色身份"
+TASK_NAMES = (CONFIG_TASK, ROLES_TASK, *(game["name"] for game in GAMES.values()))
+LEGACY_STATES = {
+    "success": "success", "already_complete": "alreadyComplete",
+    "skipped": "skipped", "failed": "failure",
+}
+COOKIE_KEYS = set(("ltoken_v2", "ltoken", "ltuid_v2", "ltuid", "account_id_v2", "account_id"))
+CONFIG_PATH = Path("config.json")
+
+
 class SafeError(Exception):
-    """只允许固定的脱敏说明进入日志。"""
+    """仅用于固定的脱敏错误说明。"""
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise SafeError("命令行参数错误，请使用 --help 查看说明")
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class HttpClient:
+    def __init__(self, timeout, dry_run):
+        self.timeout = timeout
+        self.dry_run = dry_run
+        self.opener = None
+
+    def request(self, method, url, headers=None, body=None, expect_json=True):
+        if self.dry_run:
+            raise SafeError("断网预演禁止发起网络请求")
+        request_headers = dict(headers or {})
+        data = None
+        if body is not None:
+            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            request_headers.setdefault("Content-Type", "application/json;charset=UTF-8")
+        try:
+            request = urllib.request.Request(url, data=data, headers=request_headers, method=method)
+            if self.opener is None:
+                self.opener = urllib.request.build_opener(NoRedirect())
+            with self.opener.open(request, timeout=self.timeout) as response:
+                status = response.getcode()
+                if not 200 <= status < 300:
+                    raise SafeError(f"HTTP 请求失败，状态 {status}")
+                if not expect_json:
+                    return status, None
+                raw = response.read(MAX_RESPONSE_BYTES + 1)
+                charset = response.headers.get_content_charset() or "utf-8"
+        except urllib.error.HTTPError as error:
+            error.close()
+            raise SafeError(f"HTTP 请求失败，状态 {error.code}") from None
+        except (OSError, ValueError):
+            raise SafeError("网络请求失败或超时") from None
+        if len(raw) > MAX_RESPONSE_BYTES:
+            raise SafeError("响应体过大，已中止解析")
+        try:
+            payload = json.loads(raw.decode(charset))
+        except (ValueError, LookupError, RecursionError):
+            raise SafeError("响应不是有效 JSON") from None
+        if not isinstance(payload, dict):
+            raise SafeError("响应 JSON 结构异常")
+        return status, payload
 
 
 def clock():
@@ -141,270 +223,296 @@ def clock():
 
 
 def log(text):
-    print("[{}] {}".format(time.strftime("%H:%M:%S"), text), flush=True)
+    print(f"[{time.strftime('%H:%M:%S')}] {text}", flush=True)
 
 
 def truthy(name):
     return os.environ.get(name, "").strip().lower() in TRUE_VALUES
 
 
-def redact_text(value, secrets):
+def printable(value):
+    return "".join(c if c.isprintable() else " " for c in value)
+
+
+def clean_identity(value, secrets, public_uid=False):
+    if type(value) not in (str, int):
+        return ""
     text = str(value)
+    if not text.strip() or re.match(r"(?i)\s*bearer\s+", text):
+        return ""
+    # 已知凭据仍需隐藏，即使服务端把它写进了公开身份字段。
+    if any(secret in text for secret in secrets if len(secret) >= 5) or text in secrets:
+        return ""
+    if not public_uid and re.search(r"(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)", text):
+        return ""
+    return printable(text)
+
+
+def clean_reward(value, secrets):
+    if not isinstance(value, str):
+        return ""
+    text = value
     for secret in secrets:
-        if secret and secret in text:
+        if secret and (len(secret) >= 5 or text == secret):
             text = text.replace(secret, "[已隐藏]")
     text = re.sub(r"(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)", "[手机号已隐藏]", text)
-    return "".join(c if c.isprintable() else " " for c in text)
-
-
-def clean_identity(value, secrets):
-    if not isinstance(value, (str, int)) or isinstance(value, bool):
-        return ""
-    text = str(value).strip()
-    if not text or any(secret and secret in text for secret in secrets):
-        return ""
-    if re.fullmatch(r"(?i)bearer\s+\S+", text):
-        return ""
-    return redact_text(text, secrets)
+    return printable(text).strip()[:100]
 
 
 def parse_timeout():
     raw = os.environ.get("HOYOLAB_TIMEOUT", "30").strip() or "30"
     try:
         value = int(raw)
-    except ValueError as exc:
-        raise SafeError("HOYOLAB_TIMEOUT 必须是整数秒") from exc
-    if value < 5 or value > 120:
+    except ValueError:
+        raise SafeError("HOYOLAB_TIMEOUT 必须是整数秒") from None
+    if not 5 <= value <= 120:
         raise SafeError("HOYOLAB_TIMEOUT 允许范围 5..120")
     return value
 
 
-def parse_games():
-    raw = os.environ.get("HOYOLAB_GAMES", "all").strip() or "all"
-    if raw.lower() == "all":
-        return list(GAMES.keys())
+def parse_games(value):
+    if isinstance(value, str):
+        value = [part for part in re.split(r"[,;\s]+", value.strip()) if part]
+    if not isinstance(value, list) or not value:
+        raise SafeError("缺少游戏选择，请填写 HOYOLAB_GAMES、--games 或配置中的 games")
+    if len(value) == 1 and isinstance(value[0], str) and value[0].lower() == "all":
+        return list(GAMES)
     selected = []
-    for part in re.split(r"[,;\s]+", raw):
-        slug = part.strip().lower()
-        if not slug:
-            continue
+    for item in value:
+        slug = item.lower() if isinstance(item, str) else ""
+        slug = GAME_SLUGS.get(slug, slug)
         if slug not in GAMES:
-            raise SafeError(
-                "未知游戏代号「{}」；可选：{} 或 all".format(
-                    slug, ",".join(GAMES.keys())
-                )
-            )
+            raise SafeError("游戏代号无效，可使用 genshin、starrail、honkai3rd、zzz、tears 或 all")
         if slug not in selected:
             selected.append(slug)
-    if not selected:
-        raise SafeError("HOYOLAB_GAMES 未指定有效游戏")
     return selected
 
 
-def parse_cookie_pair(text):
+def read_config():
+    try:
+        with CONFIG_PATH.open(encoding="utf-8") as file:
+            config = json.load(file)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, RecursionError):
+        raise SafeError("config.json 无法读取或不是有效 JSON") from None
+    if not isinstance(config, dict):
+        raise SafeError("config.json 顶层必须是对象")
+    return config
+
+
+def credential_parts(value):
+    if not isinstance(value, str):
+        return set()
+    text = value.strip()
+    parts = {text}
+    if "|" in text and "=" not in text.split("|", 1)[0]:
+        parts.update(part.strip() for part in text.split("|", 1))
+    else:
+        parts.update(item.split("=", 1)[1].strip() for item in text.split(";") if "=" in item)
+    parts.discard("")
+    return parts
+
+
+def account_credentials(value):
+    if not isinstance(value, str):
+        raise SafeError("账号 Cookie 缺失或格式无效")
+    text = value.strip()
+    if not text or not text.isascii() or any(not c.isprintable() for c in text):
+        raise SafeError("账号 Cookie 缺失或包含非法字符")
+    if "|" in text and "=" not in text.split("|", 1)[0]:
+        uid, token = (part.strip() for part in text.split("|", 1))
+        if not re.fullmatch(r"[0-9]{5,20}", uid) or len(token) < 8 or ";" in token:
+            raise SafeError("账号凭据格式无效，请检查 ltuid 与 ltoken")
+        pair = f"ltoken_v2={token}; ltuid_v2={uid}"
+        return pair, pair
     jar = {}
     for item in text.split(";"):
-        item = item.strip()
-        if not item or "=" not in item:
+        if not item.strip():
             continue
-        key, value = item.split("=", 1)
-        jar[key.strip().lower()] = value.strip()
-    ltoken = jar.get("ltoken_v2") or jar.get("ltoken")
-    ltuid = jar.get("ltuid_v2") or jar.get("ltuid") or jar.get("account_id_v2") or jar.get("account_id")
-    return ltoken, ltuid
+        key, sep, val = item.strip().partition("=")
+        if not sep or not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", key.strip()):
+            raise SafeError("账号 Cookie 格式无效，请复制完整的 Cookie 值")
+        jar[key.strip().lower()] = val.strip()
+    if not any(jar.values()):
+        raise SafeError("账号 Cookie 缺少有效字段")
+    token = jar.get("ltoken_v2") or jar.get("ltoken", "")
+    uid = next((jar[key] for key in ("ltuid_v2", "ltuid", "account_id_v2", "account_id")
+                if jar.get(key)), "")
+    pair = None
+    if len(token) >= 8 and re.fullmatch(r"[0-9]{5,20}", uid):
+        pair = f"ltoken_v2={token}; ltuid_v2={uid}"
+    if jar.keys() <= COOKIE_KEYS:
+        if not pair:
+            raise SafeError("账号缺少有效 ltoken_v2 或 ltuid_v2")
+        return pair, pair
+    return text, pair
 
 
-def parse_account_line(line, index):
-    text = line.strip()
-    if not text:
-        raise SafeError("账号 {} 为空行".format(index))
-    secrets = []
-    ltoken = None
-    ltuid = None
-    if "ltoken" in text.lower() and "=" in text:
-        ltoken, ltuid = parse_cookie_pair(text)
-    elif "|" in text:
-        ltuid, ltoken = text.split("|", 1)
-        ltuid = ltuid.strip()
-        ltoken = ltoken.strip()
-    else:
-        raise SafeError(
-            "账号 {} 格式错误；请使用 Cookie 片段或「ltuid|ltoken」".format(index)
-        )
-    if not ltoken or not ltuid:
-        raise SafeError("账号 {} 缺少 ltoken_v2 或 ltuid_v2".format(index))
-    if not re.fullmatch(r"\d{5,20}", ltuid):
-        raise SafeError("账号 {} 的 ltuid 应为数字 UID".format(index))
-    if len(ltoken) < 8:
-        raise SafeError("账号 {} 的 ltoken 长度异常".format(index))
-    secrets.extend([ltoken, ltuid])
-    return {"ltoken": ltoken, "ltuid": ltuid, "secrets": secrets}
-
-
-def load_accounts():
-    raw = os.environ.get("HOYOLAB_ACCOUNTS", "")
-    lines = [line for line in raw.splitlines() if line.strip()]
+def load_accounts(lines, ltoken, ltuid, config):
     if lines:
-        return [parse_account_line(line, index) for index, line in enumerate(lines, 1)]
-    ltoken = os.environ.get("LTOKEN_V2", "").strip()
-    ltuid = os.environ.get("LTUID_V2", "").strip()
+        return [{"cookie": line} for line in lines], False
     if ltoken or ltuid:
         if not ltoken or not ltuid:
             raise SafeError("兼容别名需同时提供 LTOKEN_V2 与 LTUID_V2")
-        return [parse_account_line("{}|{}".format(ltuid, ltoken), 1)]
-    raise SafeError("未配置 HOYOLAB_ACCOUNTS（或兼容别名 LTOKEN_V2+LTUID_V2）")
+        return [{"cookie": f"{ltuid}|{ltoken}"}], False
+    accounts = config.get("accounts")
+    if not isinstance(accounts, list) or not accounts:
+        raise SafeError("未配置 HOYOLAB_ACCOUNTS、兼容别名或 config.json 账号")
+    return accounts, True
 
 
-class OfflineHTTPError(SafeError):
-    pass
-
-
-class HttpClient:
-    def __init__(self, timeout, dry_run):
-        self.timeout = timeout
-        self.dry_run = dry_run
-
-    def request(self, method, url, headers=None, body=None):
-        if self.dry_run:
-            raise OfflineHTTPError("断网预演禁止发起网络请求")
-        data = None
-        req_headers = dict(headers or {})
-        if body is not None:
-            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
-            req_headers.setdefault("Content-Type", "application/json;charset=UTF-8")
-        request = urllib.request.Request(url, data=data, headers=req_headers, method=method)
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                raw = response.read(MAX_RESPONSE_BYTES + 1)
-                if len(raw) > MAX_RESPONSE_BYTES:
-                    raise SafeError("响应体过大，已中止解析")
-                charset = response.headers.get_content_charset() or "utf-8"
-                text = raw.decode(charset, errors="replace")
-                status = response.getcode()
-        except OfflineHTTPError:
-            raise
-        except urllib.error.HTTPError as exc:
-            raw = exc.read(MAX_RESPONSE_BYTES + 1) if exc.fp else b""
-            if len(raw) > MAX_RESPONSE_BYTES:
-                raise SafeError("HTTP {} 响应体过大".format(exc.code)) from exc
-            charset = "utf-8"
-            if exc.headers:
-                charset = exc.headers.get_content_charset() or "utf-8"
-            text = raw.decode(charset, errors="replace")
-            status = exc.code
-            if status >= 500:
-                raise SafeError("HTTP {}".format(status)) from exc
-        except (urllib.error.URLError, socket.timeout, TimeoutError, OSError) as exc:
-            raise SafeError("网络请求失败或超时") from exc
-        try:
-            payload = json.loads(text) if text else {}
-        except ValueError as exc:
-            raise SafeError("响应不是有效 JSON") from exc
-        if not isinstance(payload, dict):
-            raise SafeError("响应 JSON 结构异常")
-        return status, payload
-
-
-def cookie_header(ltoken, ltuid):
-    return "ltoken_v2={}; ltuid_v2={}".format(ltoken, ltuid)
-
-
-def build_headers(ltoken, ltuid, with_json=False):
+def build_headers(cookie, game_slug=None):
     headers = dict(BASE_HEADERS)
-    headers["Cookie"] = cookie_header(ltoken, ltuid)
-    if with_json:
-        headers["Content-Type"] = "application/json;charset=UTF-8"
+    headers["Cookie"] = cookie
+    if game_slug:
+        headers["x-rpc-signgame"] = GAME_ALIASES[game_slug]
     return headers
 
 
-def fetch_roles(http, ltoken, ltuid, secrets):
-    status, payload = http.request(
-        "GET", GAME_ROLES_URL, headers=build_headers(ltoken, ltuid)
-    )
-    retcode = payload.get("retcode")
-    if retcode in (-100, -10001):
-        raise SafeError("Cookie 无效或已过期（角色查询）")
-    if retcode != 0:
-        message = payload.get("message") or "retcode={}".format(retcode)
-        raise SafeError("查询角色失败：" + redact_text(message, secrets))
-    data = payload.get("data") or {}
-    roles = data.get("list") or []
+def business_code(payload):
+    code = payload.get("retcode")
+    if type(code) is not int:
+        raise SafeError("响应缺少有效业务状态码")
+    return code
+
+
+def business_error(code):
+    if code in (-100, -10001):
+        return SafeError("Cookie 无效或已过期")
+    if code == -10002:
+        return SafeError("账号未开通此游戏")
+    if code in (-1002, -1071):
+        return SafeError("触发频率限制，请稍后重试")
+    if -99999 <= code <= 99999:
+        return SafeError(f"接口返回非成功业务状态（业务码 {code}）")
+    return SafeError("接口返回非成功业务状态")
+
+
+def business_data(payload):
+    code = business_code(payload)
+    if code != 0:
+        raise business_error(code)
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        raise SafeError("响应缺少有效业务数据")
+    return data
+
+
+def fetch_roles(http, pair, secrets):
+    _, payload = http.request("GET", GAME_ROLES_URL, headers=build_headers(pair))
+    code = business_code(payload)
+    if code != 0:
+        raise business_error(code)
+    data = payload.get("data")
+    if data is not None and not isinstance(data, dict):
+        raise SafeError("角色数据结构异常")
+    roles = (data or {}).get("list")
+    if roles is None:
+        return ""
     if not isinstance(roles, list):
-        return [], ""
+        raise SafeError("角色列表字段缺失或异常")
     identities = []
     for role in roles:
         if not isinstance(role, dict):
             continue
-        nickname = clean_identity(role.get("nickname"), secrets)
-        uid = clean_identity(role.get("game_uid"), secrets)
+        nickname = clean_identity(role.get("nickname") or role.get("display_name")
+                                  or role.get("username"), secrets)
+        uid = clean_identity(role.get("game_uid") or role.get("uid"), secrets, public_uid=True)
         region = clean_identity(role.get("region_name") or role.get("region"), secrets)
-        level = role.get("level")
-        parts = []
-        if nickname:
-            parts.append(nickname)
-        if uid:
-            parts.append("UID=" + uid)
-        if region:
-            parts.append(region)
-        if isinstance(level, int):
-            parts.append("Lv." + str(level))
+        parts = [item for item in (nickname, f"UID={uid}" if uid else "", region) if item]
+        if type(role.get("level")) is int:
+            parts.append(f"Lv.{role['level']}")
         if parts:
             identities.append("/".join(parts))
-    display = "；".join(identities[:5])
-    return roles, display
+    return "；".join(identities)
 
 
-def get_info(http, game_slug, ltoken, ltuid, secrets):
-    game = GAMES[game_slug]
-    url = "{}?act_id={}".format(game["info_url"], urllib.parse.quote(game["act_id"]))
-    status, payload = http.request("GET", url, headers=build_headers(ltoken, ltuid))
-    retcode = payload.get("retcode")
-    if retcode in (-100, -10001):
-        raise SafeError("Cookie 无效或已过期（{} 信息）".format(game["name"]))
-    if retcode != 0:
-        message = payload.get("message") or "retcode={}".format(retcode)
-        raise SafeError(
-            "{} 查询失败：{}".format(game["name"], redact_text(message, secrets))
-        )
-    data = payload.get("data") or {}
-    total = data.get("total_sign_day")
-    is_sign = data.get("is_sign")
-    today = clean_identity(data.get("today"), secrets)
-    return {
-        "total_sign_day": total,
-        "is_sign": bool(is_sign),
-        "today": today,
-        "message": "{}：累计 {} 天；今日{}；日期 {}".format(
-            game["name"],
-            total if total is not None else "?",
-            "已签" if is_sign else "未签",
-            today or "未知",
-        ),
-    }
+def count_label(value):
+    if type(value) is int and 0 <= value <= 999999999:
+        return str(value)
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,9}", value):
+        return value
+    return "未返回"
 
 
-def checkin_game(http, game_slug, ltoken, ltuid, secrets):
-    game = GAMES[game_slug]
-    url = "{}?act_id={}".format(game["sign_url"], urllib.parse.quote(game["act_id"]))
-    status, payload = http.request(
-        "POST",
-        url,
-        headers=build_headers(ltoken, ltuid, with_json=True),
-        body={"act_id": game["act_id"]},
+def get_info(http, slug, headers, params, secrets, number, stage, phase):
+    game = GAMES[slug]
+    _, payload = http.request(
+        "GET", game["info_url"] + "?" + urllib.parse.urlencode(params),
+        headers=headers,
     )
-    retcode = payload.get("retcode")
-    message = redact_text(payload.get("message") or "", secrets)
-    if retcode == 0:
-        return "success", "{} 签到成功".format(game["name"])
-    if retcode == -5003:
-        return "alreadyComplete", "{} 今日已签到".format(game["name"])
-    if retcode in (-100, -10001):
-        raise SafeError("Cookie 无效或已过期（{}）".format(game["name"]))
-    if retcode in (-1002, -1071):
-        raise SafeError("{} 触发频率限制，请稍后重试".format(game["name"]))
-    raise SafeError(
-        "{} 签到失败：{}".format(game["name"], message or "retcode={}".format(retcode))
+    data = business_data(payload)
+    signed = data.get("is_sign")
+    if type(signed) is not bool:
+        raise SafeError("签到状态字段缺失或异常")
+    identities = []
+    for key, name in (("nickname", "昵称"), ("username", "用户名"),
+                      ("display_name", "显示名称"), ("uid", "UID"), ("game_uid", "游戏 UID")):
+        identity = clean_identity(data.get(key), secrets, public_uid=key in ("uid", "game_uid"))
+        if identity:
+            identities.append(f"{name}={identity}")
+    prefix = f"账号 {number} · 阶段 {stage} {game['name']} · {phase}"
+    if identities:
+        log(f"{prefix} · 官方账号 {' / '.join(identities)}")
+    signed_label = "已签到" if signed else "未签到"
+    detail = (f"今日{signed_label}，累计 {count_label(data.get('total_sign_day'))} 天，"
+              f"漏签 {count_label(data.get('sign_cnt_missed'))} 天")
+    today = data.get("today")
+    if isinstance(today, str) and re.fullmatch(r"[0-9]{4}[-/][0-9]{2}[-/][0-9]{2}", today):
+        detail += f"，日期 {today}"
+    else:
+        detail += "，日期未知"
+    awards = data.get("awards") or data.get("rewards")
+    if isinstance(awards, list):
+        rewards = []
+        for award in awards:
+            if not isinstance(award, dict):
+                continue
+            name = clean_reward(award.get("name"), secrets)
+            count = count_label(award.get("cnt", award.get("count")))
+            if name and count != "未返回":
+                rewards.append(f"{name} × {count}")
+        if rewards:
+            detail += "，奖励 " + "、".join(rewards)
+    log(f"{prefix}：{detail}")
+    return signed, detail
+
+
+def checkin_game(http, slug, cookie, full_profile, secrets, number, stage, info_only):
+    game = GAMES[slug]
+    headers = build_headers(cookie, slug if full_profile else None)
+    params = {"act_id": game["act_id"]}
+    if full_profile:
+        params["lang"] = "en-us"
+        headers["x-rpc-language"] = "en-us"
+    signed, detail = get_info(http, slug, headers, params, secrets, number, stage, "查询状态")
+    if signed:
+        return "already_complete", detail
+    if info_only:
+        return "success", detail
+    _, payload = http.request(
+        "POST", game["sign_url"] + "?" + urllib.parse.urlencode(params),
+        headers=headers, body=params,
     )
+    code = business_code(payload)
+    if code not in (0, -5003):
+        raise business_error(code)
+    data = payload.get("data")
+    if data is not None:
+        if not isinstance(data, dict):
+            raise SafeError("签到业务数据异常")
+        success = data.get("success")
+        if data.get("is_risk") or data.get("gt") or data.get("challenge") or success is False or success not in (None, 0, True):
+            raise SafeError("签到触发验证或风险检查，请在官方页面处理")
+    result = "接口确认今日已签到" if code == -5003 else "接口已受理，开始复核"
+    log(f"账号 {number} · 阶段 {stage} {game['name']} · 提交签到：{result}")
+    signed, verified = get_info(http, slug, headers, params, secrets, number, stage, "签到复核")
+    if not signed:
+        raise SafeError("签到后复核未签到，无法确认业务成功")
+    if code == -5003:
+        return "already_complete", verified
+    return "success", "签到成功，" + verified
 
 
 class AccountRunner:
@@ -412,451 +520,505 @@ class AccountRunner:
         self.number = number
         self.identity = ""
         self.status = "failure"
-        self.stats = {key: 0 for key in STATES}
+        self.results = []
         self.started = time.monotonic()
 
-    def stage(self, number, name, func):
-        log("账号 {} · 阶段 {} {}：开始".format(self.number, number, name))
+    def stage(self, number, task, action, execute):
+        prefix = f"账号 {self.number} · 阶段 {number} {action}"
+        log(f"{prefix}：开始")
         started = time.monotonic()
         try:
-            state, detail, extra = func()
+            state, detail = execute()
         except SafeError as error:
-            self.stats["failure"] += 1
-            log(
-                "账号 {} · 阶段 {} {}：{} {}（{:.2f}秒）".format(
-                    self.number,
-                    number,
-                    name,
-                    ICONS["failure"],
-                    str(error),
-                    time.monotonic() - started,
-                )
-            )
-            raise
-        icon = ICONS.get(state, ICONS["success"])
-        self.stats[state] = self.stats.get(state, 0) + 1
-        log(
-            "账号 {} · 阶段 {} {}：{} {}（{:.2f}秒）".format(
-                self.number,
-                number,
-                name,
-                icon,
-                detail,
-                time.monotonic() - started,
-            )
-        )
-        return extra
-
-    def skip(self, number, name, reason):
-        self.stats["skipped"] += 1
-        log(
-            "账号 {} · 阶段 {} {}：{} {}".format(
-                self.number, number, name, ICONS["skipped"], reason
-            )
-        )
+            state, detail = "failed", str(error)
+        except Exception:
+            state, detail = "failed", "未预期的本地错误，详情已隐藏"
+        self.results.append((task, state, detail))
+        icon = ICONS[LEGACY_STATES[state]]
+        log(f"{prefix}：{icon} {detail}（{time.monotonic() - started:.2f} 秒）")
+        return state
 
     def finish(self):
-        elapsed = round(time.monotonic() - self.started, 2)
-        label = self.identity or ("账号{}".format(self.number))
+        stats = dict.fromkeys(LEGACY_STATES, 0)
+        for _, state, _ in self.results:
+            stats[state] += 1
+        label = f"（{self.identity}）" if self.identity else ""
         log(
-            "账号 {}（{}）统计：总任务 {}，成功 {}，已完成 {}，跳过 {}，失败 {}，耗时 {:.2f}秒；状态 {}".format(
-                self.number,
-                label,
-                sum(self.stats.values()),
-                self.stats["success"],
-                self.stats["alreadyComplete"],
-                self.stats["skipped"],
-                self.stats["failure"],
-                elapsed,
-                self.status,
-            )
+            f"账号 {self.number}{label} 统计：总任务 {len(self.results)}，"
+            f"成功 {stats['success']}，已完成 {stats['already_complete']}，"
+            f"跳过 {stats['skipped']}，失败 {stats['failed']}，"
+            f"耗时 {time.monotonic() - self.started:.2f} 秒；状态 {self.status}"
         )
 
 
-def run_account(runner, account, http, dry_run, games, info_only):
-    secrets = list(account["secrets"])
-    label = "账号{}".format(runner.number)
+def run_account(runner, account, config_accounts, http, game_override, info_only, secrets):
+    def configure():
+        nonlocal cookie, pair, selected_games
+        if not isinstance(account, dict):
+            raise SafeError("账号索引无效或账号配置格式错误")
+        cookie, pair = account_credentials(account.get("cookie"))
+        if game_override is not None:
+            selected_games = game_override
+        elif config_accounts:
+            selected_games = parse_games(account.get("games"))
+        elif pair:
+            selected_games = list(GAMES)
+        else:
+            raise SafeError("完整 Cookie 未包含凭据对，请明确选择要执行的游戏")
+        return "success", "凭据格式与游戏选择已校验"
 
-    def validate():
-        return "success", "凭据字段齐全（ltuid 已校验为数字）", None
+    def roles():
+        if http.dry_run:
+            return "skipped", "断网预演，跳过角色请求"
+        if not pair:
+            return "skipped", "未提供角色查询所需的 ltoken_v2 与 ltuid_v2"
+        runner.identity = fetch_roles(http, pair, secrets)
+        if runner.identity:
+            log(f"账号 {runner.number} · 阶段 2 官方角色：{runner.identity}")
+            return "success", "已查询公开角色"
+        return "success", "未返回公开角色信息"
 
-    runner.stage(1, "校验账号配置", validate)
-
-    if dry_run:
-        runner.skip(2, "查询公开角色身份", "断网预演：不请求角色接口")
-        for offset, slug in enumerate(games, 3):
-            game_name = GAMES[slug]["name"]
-            action = "查询签到信息" if info_only else "每日签到"
-            runner.skip(
-                offset,
-                "{}·{}".format(game_name, action),
-                "断网预演：不请求 HoYoLAB 接口",
-            )
-        runner.status = "dry-run"
-        log(
-            "账号 {}：断网预演通过；未验证真实身份、凭据或业务结果".format(
-                runner.number
-            )
-        )
+    cookie, pair, selected_games = None, None, []
+    if runner.stage(1, CONFIG_TASK, CONFIG_TASK, configure) == "failed":
         return
 
-    def roles_stage():
-        roles, display = fetch_roles(
-            http, account["ltoken"], account["ltuid"], secrets
-        )
-        if display:
-            return "success", "公开角色：" + display, display
-        return "success", "未返回可显示角色昵称，将使用账号序号", ""
+    roles_state = runner.stage(2, ROLES_TASK, ROLES_TASK, roles)
+    full_profile = config_accounts or cookie != pair
+    outcomes = []
+    for number, slug in enumerate(selected_games, 3):
+        name = GAMES[slug]["name"]
+        action = "查询签到信息" if info_only else "每日签到"
 
-    display = runner.stage(2, "查询公开角色身份", roles_stage)
-    if display:
-        runner.identity = display
+        def game_task():
+            if http.dry_run:
+                return "skipped", "断网预演，跳过 HoYoLAB 请求"
+            if roles_state == "failed":
+                return "skipped", "角色查询失败，本账号停止业务请求"
+            return checkin_game(http, slug, cookie, full_profile, secrets, runner.number,
+                                number, info_only)
 
-    stage_no = 3
-    for slug in games:
-        game_name = GAMES[slug]["name"]
-
-        def make_info(current_slug=slug):
-            info = get_info(
-                http, current_slug, account["ltoken"], account["ltuid"], secrets
-            )
-            state = "alreadyComplete" if info["is_sign"] else "success"
-            return state, info["message"], None
-
-        def make_sign(current_slug=slug):
-            state, detail = checkin_game(
-                http, current_slug, account["ltoken"], account["ltuid"], secrets
-            )
-            return state, detail, None
-
-        if info_only:
-            runner.stage(stage_no, "{}·查询签到信息".format(game_name), make_info)
-        else:
-            runner.stage(stage_no, "{}·每日签到".format(game_name), make_sign)
-        stage_no += 1
-        if slug != games[-1]:
+        outcomes.append(runner.stage(number, name, f"{name} · {action}", game_task))
+        if not http.dry_run and roles_state != "failed" and number != len(selected_games) + 2:
             time.sleep(1.5)
 
-    if runner.stats["failure"]:
-        runner.status = "failure"
-    elif runner.stats["alreadyComplete"] and not runner.stats["success"]:
+    if roles_state == "failed" or "failed" in outcomes:
+        return
+    if http.dry_run:
+        runner.status = "dry-run"
+    elif all(outcome == "already_complete" for outcome in outcomes):
         runner.status = "alreadyComplete"
     else:
         runner.status = "success"
-    log(
-        "账号 {}（{}）：{}".format(
-            runner.number,
-            runner.identity or label,
-            {
-                "success": "全部任务成功",
-                "alreadyComplete": "今日均已签到/已完成",
-                "failure": "存在失败子任务",
-            }.get(runner.status, runner.status),
-        )
-    )
+
+
+def selected_accounts(accounts, indices):
+    if not indices:
+        return list(enumerate(accounts))
+    # 同一账号索引只执行一次，避免重复提交签到。
+    return [(index, accounts[index] if 0 <= index < len(accounts) else None)
+            for index in dict.fromkeys(indices)]
+
+
+def task_totals(runners, configuration_error):
+    tasks = {name: dict.fromkeys(LEGACY_STATES, 0) for name in TASK_NAMES}
+    if configuration_error:
+        tasks[CONFIG_TASK]["failed"] += 1
+    for runner in runners:
+        for name, state, _ in runner.results:
+            tasks[name][state] += 1
+    return tasks
+
+
+def task_line(name, counts):
+    return (f"{name}：成功 {counts['success']}，已完成 {counts['already_complete']}，"
+            f"跳过 {counts['skipped']}，失败 {counts['failed']}")
+
+
+def notification_body(account_line, config_error, tasks, runners):
+    lines = [account_line]
+    if config_error:
+        lines.append("配置错误：" + config_error)
+    lines.extend(task_line(name, counts) for name, counts in tasks.items())
+    for runner in runners:
+        lines.extend(f"账号 {runner.number} · {name}：{detail}"
+                     for name, state, detail in runner.results
+                     if state == "failed" or
+                     (name not in (CONFIG_TASK, ROLES_TASK) and state != "skipped"))
+    return "\n".join(lines)
 
 
 PY_NOTIFY_RUNNER = r'''
-import importlib, importlib.util, json, os, socket, subprocess, sys
-specification = json.loads(sys.stdin.read())
-if specification["dry_run"]:
-    def denied(*args, **kwargs):
-        raise RuntimeError("dry-run forbids network and external processes")
-    class OfflineSocket(socket.socket):
-        connect = denied
-        connect_ex = denied
-        sendto = denied
-        sendmsg = denied
-    socket.socket = OfflineSocket
-    socket.create_connection = denied
-    socket.getaddrinfo = denied
-    subprocess.Popen = denied
-    os.system = denied
-    os.popen = denied
-    for name in dir(os):
-        if name.startswith(("exec", "spawn")) or name in ("fork", "forkpty", "posix_spawn", "posix_spawnp"):
-            setattr(os, name, denied)
-sys.path.insert(0, specification["directory"])
-module = None
-if specification["path"] is None:
-    try:
+import asyncio
+import importlib
+import importlib.util
+import inspect
+import json
+import sys
+from pathlib import Path
+
+input_data = json.load(sys.stdin)
+path = input_data["path"]
+sys.path.insert(0, str(Path(path).parent) if path else input_data["directory"])
+try:
+    if path:
+        spec = importlib.util.spec_from_file_location("qinglong_notify_adapter", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    else:
         module = importlib.import_module("notify")
-    except ModuleNotFoundError as error:
-        sys.exit(3 if error.name == "notify" else 1)
-else:
-    spec = importlib.util.spec_from_file_location("qinglong_notify_adapter", specification["path"])
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-sender = getattr(module, "send", None)
+    sender = getattr(module, "send", None)
+except (Exception, SystemExit):
+    sys.exit(3)
 if not callable(sender):
     sys.exit(3)
-result = sender(specification["title"], specification["body"])
+try:
+    result = sender(input_data["title"], input_data["body"])
+    if inspect.isawaitable(result):
+        result = asyncio.run(asyncio.wait_for(result, timeout=15))
+except (Exception, SystemExit):
+    sys.exit(1)
 sys.exit(1 if result is False else 0)
 '''
 
 JS_NOTIFY_RUNNER = r'''
 const fs = require('fs');
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-if (input.dry_run) {
-  const denied = () => { throw new Error('dry-run forbids network and external processes'); };
-  require('net').Socket.prototype.connect = denied;
-  require('dgram').createSocket = denied;
-  for (const name of ['http', 'https']) {
-    require(name).request = denied;
-    require(name).get = denied;
-  }
-  require('tls').connect = denied;
-  require('http2').connect = denied;
-  const dns = require('dns');
-  for (const key of Object.keys(dns)) if (typeof dns[key] === 'function') dns[key] = denied;
-  for (const key of Object.keys(dns.promises)) if (typeof dns.promises[key] === 'function') dns.promises[key] = denied;
-  const cp = require('child_process');
-  for (const key of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) cp[key] = denied;
-  require('worker_threads').Worker = denied;
-  globalThis.fetch = denied;
+let adapter, sender;
+try {
+  adapter = require(input.path);
+  sender = typeof adapter === 'function' ? adapter : (adapter.sendNotify || adapter.send);
+} catch (_) {
+  process.exit(3);
 }
-Promise.resolve().then(() => require(input.path).sendNotify(input.title, input.body))
+if (typeof sender !== 'function') process.exit(3);
+Promise.resolve()
+  .then(() => sender.call(adapter, input.title, input.body))
   .then(result => process.exit(result === false ? 1 : 0))
   .catch(() => process.exit(1));
 '''
 
 
 def notification_enabled():
-    switch = os.environ.get("QINGLONG_NOTIFY", "auto").strip().lower()
+    switch = os.environ.get("QINGLONG_NOTIFY", "auto").strip().lower() or "auto"
     if switch in FALSE_VALUES:
-        return False, "全局通知已关闭"
-    if switch in TRUE_VALUES:
-        return True, "全局通知已启用"
-    if switch != "auto":
-        return False, "通知开关无效，仅允许 auto 或布尔值"
-    selectors = re.split(r"[,;\s]+", os.environ.get("QINGLONG_NOTIFY_SCRIPTS", "").strip())
+        return False
+    if switch not in TRUE_VALUES and switch != "auto":
+        return False
+    selection = os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
+    if selection is None:
+        return switch in TRUE_VALUES
+
     script = Path(__file__).resolve()
     identities = {
         CATALOG_ID,
-        script.name,
+        "hoyolab_checkin",
         "hoyolab_checkin.py",
-        "candidate.py",
         "scripts/hoyolab_checkin.py",
+        "candidate.py",
+        "54f1f8710298d67d",
+        "task_54f1f871",
+        "task_54f1f871.py",
+        "scripts/task_54f1f871.py",
+        script.name.lower(),
+        "scripts/" + script.name.lower(),
     }
     for root in (Path("/ql/data/scripts"), Path("/ql/scripts")):
         try:
-            identities.add(script.relative_to(root).as_posix())
+            relative = script.relative_to(root).as_posix().lower()
         except ValueError:
-            pass
-    enabled = any(
-        selector
-        and any(fnmatch.fnmatchcase(identity, selector) for identity in identities)
-        for selector in selectors
+            continue
+        identities.update({relative, "scripts/" + relative})
+    return any(
+        fnmatch.fnmatchcase(identity, selector)
+        for selector in re.split(r"[,;\s]+", selection.lower().strip())
+        if selector
+        for identity in identities
     )
-    return enabled, "已匹配通知选择列表" if enabled else "默认仅通知名单内脚本，本任务未被选择"
 
 
-def notify(body, dry_run):
-    enabled, reason = notification_enabled()
-    if not enabled:
-        log("通知：⏭️ " + reason)
-        return "disabled"
-    specification = {
+def notify_via_panel(body):
+    message = {"title": TITLE, "content": body}
+    with open(os.devnull, "w") as sink, redirect_stdout(sink), redirect_stderr(sink):
+        api = globals().get("QLAPI")
+        if api is None:
+            api = getattr(builtins, "QLAPI", None)
+        sender = getattr(api, "systemNotify", None)
+        if not callable(sender):
+            return "unavailable"
+        # Determine the supported call shape before invoking the sender once.
+        try:
+            signature = inspect.signature(sender)
+        except (ValueError, TypeError):
+            result = sender(message)
+        else:
+            for args, kwargs in (((), message), ((message,), {}), ((TITLE, body), {})):
+                try:
+                    signature.bind(*args, **kwargs)
+                except TypeError:
+                    continue
+                result = sender(*args, **kwargs)
+                break
+            else:
+                return "unavailable"
+        if inspect.isawaitable(result):
+            result = asyncio.run(asyncio.wait_for(result, timeout=15))
+    return "failed" if result is False else "sent"
+
+
+def notification_paths(filename):
+    directories = [Path("/ql/data/scripts"), Path("/ql/scripts")]
+    configured = os.environ.get("QINGLONG_NOTIFY_DIR", "").strip()
+    if configured:
+        directories.insert(0, Path(configured))
+    seen = set()
+    for directory in directories:
+        try:
+            path = (directory.expanduser() / filename).resolve()
+            if path not in seen and path.is_file():
+                seen.add(path)
+                yield str(path)
+        except (OSError, RuntimeError, ValueError):
+            continue
+
+
+def run_notify_adapter(command, path, body):
+    input_data = {
+        "directory": str(Path(__file__).resolve().parent),
+        "path": path,
         "title": TITLE,
         "body": body,
-        "dry_run": dry_run,
-        "directory": str(Path(__file__).resolve().parent),
-        "path": None,
     }
-    paths = []
-    directory = os.environ.get("QINGLONG_NOTIFY_DIR", "").strip()
-    if directory:
-        paths.append(Path(directory).expanduser())
-    paths.extend((Path("/ql/data/scripts"), Path("/ql/scripts")))
-    adapters = [("python", None)]
-    adapters.extend(
-        ("python", directory / "notify.py")
-        for directory in paths
-        if (directory / "notify.py").is_file()
-    )
+    env = {
+        name: value for name, value in os.environ.items()
+        if not name.startswith("HOYOLAB_") and name not in {"LTOKEN_V2", "LTUID_V2"}
+    }
+    try:
+        result = subprocess.run(
+            command,
+            input=json.dumps(input_data, ensure_ascii=False),
+            encoding="utf-8",
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=env,
+            timeout=20,
+            check=False,
+        )
+    except (OSError, ValueError):
+        return "unavailable"
+    except subprocess.SubprocessError:
+        return "failed"
+    return {0: "sent", 3: "unavailable"}.get(result.returncode, "failed")
+
+
+def notify_via_adapter(body):
+    python_command = [sys.executable, "-B", "-c", PY_NOTIFY_RUNNER]
+    for path in (None, *notification_paths("notify.py")):
+        result = run_notify_adapter(python_command, path, body)
+        if result != "unavailable":
+            return result
     node = shutil.which("node")
     if node:
-        adapters.extend(
-            ("javascript", directory / "sendNotify.js")
-            for directory in paths
-            if (directory / "sendNotify.js").is_file()
-        )
-    for kind, path in adapters:
-        specification["path"] = str(path.resolve()) if path is not None else None
-        command = (
-            [sys.executable, "-c", PY_NOTIFY_RUNNER]
-            if kind == "python"
-            else [node, "-e", JS_NOTIFY_RUNNER]
-        )
-        try:
-            result = subprocess.run(
-                command,
-                input=json.dumps(specification, ensure_ascii=False),
-                text=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=15,
-                check=False,
-            )
-            if result.returncode == 0:
-                log(
-                    "通知：✅ 脱敏总结已交给青龙适配器"
-                    + ("（断网保护启用）" if dry_run else "")
-                )
-                return "sent"
-        except Exception:
-            pass
-    log("通知：⚠️ 青龙适配器不可用、投递失败或被断网保护阻止；保留业务退出码")
+        for path in notification_paths("sendNotify.js"):
+            result = run_notify_adapter([node, "-e", JS_NOTIFY_RUNNER], path, body)
+            if result != "unavailable":
+                return result
+    return "unavailable"
+
+
+def notify_via_discord(body, http, discord):
+    webhook = discord.get("webhook_url") if isinstance(discord, dict) else None
+    if not isinstance(webhook, str) or not re.fullmatch(
+        r"https://discord\.com/api/webhooks/[0-9]{1,25}/[A-Za-z0-9_-]+", webhook
+    ):
+        return "unavailable"
+    user_id = discord.get("user_id", "")
+    if type(user_id) is int:
+        user_id = str(user_id)
+    users = [user_id] if isinstance(user_id, str) and re.fullmatch(r"[0-9]{1,25}", user_id) else []
+    prefix = f"<@{users[0]}>\n" if users else ""
+    limit = 2000 - len(prefix)
+    if len(body) > limit:
+        body = body[:limit - 1].rstrip() + "…"
+    status, _ = http.request(
+        "POST",
+        webhook,
+        body={"content": prefix + body, "allowed_mentions": {"parse": [], "users": users}},
+        expect_json=False,
+    )
+    return "sent" if 200 <= status < 300 else "failed"
+
+
+def deliver_notification(body, dry_run, http, channel, discord):
+    try:
+        if not notification_enabled():
+            log("通知：⏭️ 全局关闭或本任务未被选择")
+            return "disabled"
+        if dry_run:
+            log("通知：⏭️ 断网预演已生成脱敏总结")
+            return "dry-run-skipped"
+        if channel == "discord":
+            result = notify_via_discord(body, http, discord)
+        elif channel in ("qinglong", "panel", ""):
+            result = notify_via_panel(body)
+            if result == "unavailable":
+                result = notify_via_adapter(body)
+        else:
+            result = "unavailable"
+    except (Exception, SystemExit):
+        result = "failed"
+    if result == "sent":
+        log("通知：✅ 脱敏总结已交给通知渠道")
+        return "sent"
+    log("通知：⚠️ 通知渠道不可用或投递失败，保留业务退出码")
     return "unavailable-or-failed"
 
 
+
 def main():
-    started = time.monotonic()
-    started_at = clock()
+    started, started_at = time.monotonic(), clock()
     dry_setting = os.environ.get("HOYOLAB_DRY_RUN", "0").strip().lower()
     dry_run = dry_setting in TRUE_VALUES
+    dry_setting_valid = not dry_setting or dry_setting in TRUE_VALUES | FALSE_VALUES
     info_only = truthy("HOYOLAB_INFO_ONLY")
-    accounts = []
-    parsed = []
-    games = []
+    channel = os.environ.get("HOYOLAB_NOTIFY_CHANNEL", "qinglong").strip().lower() or "qinglong"
+    discord = {}
+    http = HttpClient(timeout=30, dry_run=dry_run)
     config_error = None
-    log("========== {} ==========".format(TITLE))
+    runners = []
+    games = []
+    help_requested = False
+    log(f"========== {TITLE} ==========")
+    log(f"开始时间：{started_at}")
+    log("阶段 0 参数配置：开始")
     try:
-        if dry_setting not in TRUE_VALUES | FALSE_VALUES and dry_setting != "":
+        if not dry_setting_valid:
             raise SafeError("HOYOLAB_DRY_RUN 配置无效，停止执行")
-        timeout = parse_timeout()
-        games = parse_games()
-        parsed = load_accounts()
-        http = HttpClient(timeout=timeout, dry_run=dry_run)
+        parser = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                        add_help=False)
+        parser.add_argument("-h", "--help", action="store_true", help="显示使用说明")
+        parser.add_argument("--accounts", type=int, nargs="*", help="从零开始的账号索引")
+        parser.add_argument("--games", nargs="*", help="覆盖游戏选择，可用空格分隔")
+        parser.add_argument("--info-only", action="store_true", help="仅查询签到信息")
+        args = parser.parse_args()
+        if args.help:
+            parser.print_help()
+            help_requested = True
+        else:
+            info_only = info_only or args.info_only
+            lines = [line for line in os.environ.get("HOYOLAB_ACCOUNTS", "").splitlines()
+                     if line.strip()]
+            ltoken = os.environ.get("LTOKEN_V2", "").strip()
+            ltuid = os.environ.get("LTUID_V2", "").strip()
+            use_config_accounts = not (lines or ltoken or ltuid)
+            config = {}
+            if use_config_accounts or channel == "discord":
+                try:
+                    config = read_config()
+                except SafeError:
+                    if use_config_accounts:
+                        raise
+                    log("Discord 配置无法读取，业务继续")
+            discord = config.get("discord", {})
+            http.timeout = parse_timeout()
+            env_games = os.environ.get("HOYOLAB_GAMES", "").strip()
+            game_selection = " ".join(args.games) if args.games else env_games
+            game_override = parse_games(game_selection) if game_selection else None
+            accounts, config_accounts = load_accounts(lines, ltoken, ltuid, config)
+            selections = selected_accounts(accounts, args.accounts)
+            secrets = {ltoken, ltuid} - {""}
+            for account in accounts:
+                if isinstance(account, dict):
+                    secrets.update(credential_parts(account.get("cookie")))
+            if isinstance(discord, dict):
+                webhook = discord.get("webhook_url")
+                if isinstance(webhook, str) and webhook:
+                    secrets.update((webhook, webhook.rsplit("/", 1)[-1]))
+                    secrets.discard("")
+            secrets = sorted(secrets, key=len, reverse=True)
     except SafeError as error:
         config_error = str(error)
-        log(
-            "开始时间：{}；运行模式：{}；账号数：0".format(
-                started_at, "断网预演" if dry_run else "真实执行"
-            )
-        )
-        log("阶段 0 参数配置：❌ " + config_error)
-    else:
-        mode = "断网预演" if dry_run else ("仅查询信息" if info_only else "真实签到")
-        log(
-            "开始时间：{}；运行模式：{}；账号数：{}；游戏：{}".format(
-                started_at,
-                mode,
-                len(parsed),
-                ",".join(games),
-            )
-        )
-        for number, account in enumerate(parsed, 1):
-            runner = AccountRunner(number)
-            accounts.append(runner)
-            try:
-                run_account(runner, account, http, dry_run, games, info_only)
-            except SafeError:
-                runner.status = "failure"
-            except Exception:
-                runner.status = "failure"
-                log("账号 {}：❌ 未预期的本地错误，详情已抑制".format(number))
-            finally:
-                runner.finish()
-            if not dry_run and number != len(parsed):
-                time.sleep(1)
+    except Exception:
+        config_error = "无法解析配置，详情已隐藏"
 
-    counts = {
-        state: sum(item.status == state for item in accounts)
-        for state in ("success", "alreadyComplete", "failure", "dry-run")
-    }
-    account_total = len(parsed) if not config_error else 0
+    mode = ("预演开关无效" if not dry_setting_valid else "断网预演" if dry_run
+            else "仅查询信息" if info_only else "真实签到")
+    account_total = 0 if config_error or help_requested else len(selections)
+    log(f"运行模式：{mode}；账号数：{account_total}")
+    if config_error:
+        log(f"阶段 0 参数配置：❌ {config_error}（{time.monotonic() - started:.2f} 秒）")
+    else:
+        log(f"阶段 0 参数配置：✅ 完成（{time.monotonic() - started:.2f} 秒）")
+    if account_total:
+        for position, (index, account) in enumerate(selections, 1):
+            runner = AccountRunner(position)
+            runners.append(runner)
+            index_label = f"（配置索引 {index}）" if account is not None else ""
+            log(f"账号 {position}{index_label}：开始")
+            run_account(runner, account, config_accounts, http, game_override, info_only, secrets)
+            runner.finish()
+            if not dry_run and position != account_total:
+                time.sleep(1)
+        completed_names = {name for runner in runners for name, _, _ in runner.results}
+        games = game_override or [slug for slug in GAMES if GAMES[slug]["name"] in completed_names]
+
+    counts = {state: sum(runner.status == state for runner in runners)
+              for state in ("success", "alreadyComplete", "failure", "dry-run")}
     succeeded = counts["success"] + counts["alreadyComplete"]
-    failed = account_total if config_error else counts["failure"]
-    if config_error and not parsed:
-        failed = max(failed, 1)
-    exit_code = 1 if config_error or failed else 0
+    failed = 1 if config_error else counts["failure"]
     status = (
-        "configuration-error"
-        if config_error
-        else "partial-failure"
-        if failed and (succeeded or counts["dry-run"])
-        else "failure"
-        if failed
-        else "dry-run"
-        if dry_run
+        "configuration-error" if config_error
+        else "help" if help_requested
+        else "partial-failure" if failed and (succeeded or counts["dry-run"])
+        else "failure" if failed
+        else "dry-run" if dry_run
         else "success"
     )
-    tasks = {key: sum(account.stats[key] for account in accounts) for key in STATES}
-    body = "状态：{}；账号总数：{}；成功数：{}；失败数：{}；预演数：{}；配置错误：{}。".format(
-        status,
-        account_total if not config_error else 0,
-        succeeded,
-        failed,
-        counts["dry-run"],
-        "是" if config_error else "否",
-    )
-    log("阶段 N 通知：开始")
-    notification_started = time.monotonic()
-    try:
-        notification = notify(body, dry_run)
-    except Exception:
-        notification = "unavailable-or-failed"
-        log("通知：⚠️ 适配器发现或调用失败；保留业务退出码")
-    log(
-        "阶段 N 通知：结束（{:.2f}秒）".format(time.monotonic() - notification_started)
-    )
+    task_details = task_totals(runners, config_error)
+    tasks = {legacy: sum(counts_by_task[state] for counts_by_task in task_details.values())
+             for state, legacy in LEGACY_STATES.items()}
+    tasks.update(total=sum(tasks.values()), failed=tasks["failure"])
+    account_line = (f"任务统计：账号 {account_total}，成功 {succeeded}（含已完成 {counts['alreadyComplete']}），"
+                    f"失败 {failed}，预演 {counts['dry-run']}；最终状态 {status}")
+    body = notification_body(account_line, config_error, task_details, runners)
+    notification = "disabled"
+    if not help_requested:
+        notify_stage = len(GAMES) + 3
+        log(f"阶段 {notify_stage} 通知：开始")
+        notification_started = time.monotonic()
+        try:
+            if dry_setting_valid:
+                notification = deliver_notification(body, dry_run, http, channel, discord)
+            else:
+                log("通知：⏭️ 预演开关无效，跳过投递")
+        except Exception:
+            notification = "unavailable-or-failed"
+            log("通知：⚠️ 适配器发现或调用失败，保留业务退出码")
+        log(f"阶段 {notify_stage} 通知：结束（{time.monotonic() - notification_started:.2f} 秒）")
+
     finished_at = clock()
     elapsed = round(time.monotonic() - started, 2)
     log("--------------------------------------------------------")
-    log(
-        "任务统计：账号 {}，成功 {}（含已完成 {}），失败 {}，预演 {}".format(
-            account_total if not config_error else 0,
-            succeeded,
-            counts["alreadyComplete"],
-            failed,
-            counts["dry-run"],
-        )
-    )
-    log(
-        "子任务统计：总数 {}，成功 {}，已完成 {}，跳过 {}，失败 {}".format(
-            sum(tasks.values()),
-            tasks["success"],
-            tasks["alreadyComplete"],
-            tasks["skipped"],
-            tasks["failure"],
-        )
-    )
-    log(
-        "完成时间：{}；总耗时 {:.2f}秒；通知状态 {}；最终状态 {}".format(
-            finished_at, elapsed, notification, status
-        )
-    )
-    if dry_run and not config_error and failed == 0:
-        log("断网预演通过")
-    print(
-        "TASK_SUMMARY="
-        + json.dumps(
-            {
-                "task": TITLE,
-                "catalogId": CATALOG_ID,
-                "mode": "dry-run" if dry_run else "live",
-                "status": status,
-                "accounts": account_total if not config_error else 0,
-                "success": succeeded,
-                "alreadyComplete": counts["alreadyComplete"],
-                "failure": failed,
-                "dryRun": counts["dry-run"],
-                "configurationError": bool(config_error),
-                "infoOnly": info_only,
-                "games": games,
-                "tasks": tasks,
-                "notification": notification,
-                "startTime": started_at,
-                "finishTime": finished_at,
-                "durationSeconds": elapsed,
-                "exitCode": exit_code,
-            },
-            ensure_ascii=False,
-            separators=(",", ":"),
-        ),
-        flush=True,
-    )
+    log(account_line)
+    log(task_line("子任务统计", {
+        "success": tasks["success"], "already_complete": tasks["alreadyComplete"],
+        "skipped": tasks["skipped"], "failed": tasks["failure"],
+    }) + f"，总数 {tasks['total']}")
+    log(f"完成时间：{finished_at}；总耗时 {elapsed:.2f} 秒；通知状态 {notification}；最终状态 {status}")
+    if status == "dry-run":
+        log("DRY_RUN_OK：断网预演通过，凭据格式已检查，未执行网络请求或签到")
+    elif status == "success":
+        log("业务验证通过")
+    exit_code = int(bool(failed))
+    summary = {
+        "task": TITLE, "catalogId": CATALOG_ID, "mode": "dry-run" if dry_run else "live",
+        "status": status, "accounts": account_total, "success": succeeded,
+        "alreadyComplete": counts["alreadyComplete"], "failure": failed, "failed": failed,
+        "dryRun": counts["dry-run"], "configurationError": bool(config_error), "infoOnly": info_only,
+        "games": games, "tasks": tasks, "task_details": task_details,
+        "notification": notification, "startTime": started_at, "finishTime": finished_at,
+        "durationSeconds": elapsed, "elapsedSeconds": elapsed, "exitCode": exit_code,
+    }
+    print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
     return exit_code
 
 

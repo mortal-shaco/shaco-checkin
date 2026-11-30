@@ -2999,14 +2999,6 @@
 <td><a href="../scripts/task_5254d901.py.md">task_5254d901.py.md</a>（<code>docs/scripts/task_5254d901.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>HoYoLAB 多游戏签到</td>
-<td><code>scripts/task_54f1f871.py</code></td>
-<td><code>python3 scripts/task_54f1f871.py</code></td>
-<td><code>35 10 * * *</code></td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/task_54f1f871.py.md">task_54f1f871.py.md</a>（<code>docs/scripts/task_54f1f871.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>OA实习签到</td>
 <td><code>scripts/task_62e6cbbd.py</code></td>
 <td><code>python3 scripts/task_62e6cbbd.py</code></td>
@@ -3037,14 +3029,6 @@
 <td><code>54 8 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../scripts/task_70123c59.py.md">task_70123c59.py.md</a>（<code>docs/scripts/task_70123c59.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>hao4k每日签到</td>
-<td><code>scripts/task_7a56bf21.py</code></td>
-<td><code>python3 scripts/task_7a56bf21.py</code></td>
-<td><code>41 8 * * *</code></td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/task_7a56bf21.py.md">task_7a56bf21.py.md</a>（<code>docs/scripts/task_7a56bf21.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>MiniMax Code每日签到</td>
@@ -3709,14 +3693,6 @@
 <td><code>0 50 11 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../scripts/xuejieba.js.md">xuejieba.js.md</a>（<code>docs/scripts/xuejieba.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>吉利汽车签到</td>
-<td><code>scripts/xuyan0213_script_geely.js</code></td>
-<td><code>node scripts/xuyan0213_script_geely.js</code></td>
-<td><code>28 1 * * *</code></td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/xuyan0213_script_geely.js.md">xuyan0213_script_geely.js.md</a>（<code>docs/scripts/xuyan0213_script_geely.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>YBT签到</td>
