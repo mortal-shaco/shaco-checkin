@@ -1,6 +1,6 @@
 # 字母索引 · C
 
-共 **47** 个脚本。返回 [`目录首页`](../README.md)。
+共 **48** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -101,6 +101,14 @@
 <td><code>14 10 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/checkin_rrshipin.py.md">checkin_rrshipin.py.md</a>（<code>docs/scripts/checkin_rrshipin.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>西电晨午晚检</td>
+<td><code>scripts/chenwujian_every_day.py</code></td>
+<td><code>python3 scripts/chenwujian_every_day.py</code></td>
+<td><code>1,11,41 6,12,18 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/chenwujian_every_day.py.md">chenwujian_every_day.py.md</a>（<code>docs/scripts/chenwujian_every_day.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>雪佛兰APP签到</td>

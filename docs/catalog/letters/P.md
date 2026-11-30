@@ -1,6 +1,6 @@
 # 字母索引 · P
 
-共 **11** 个脚本。返回 [`目录首页`](../README.md)。
+共 **12** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -93,6 +93,14 @@
 <td><code>24 11 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/punch.py.md">punch.py.md</a>（<code>docs/scripts/punch.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>洛谷签到</td>
+<td><code>scripts/punch_luogu.py</code></td>
+<td><code>python3 scripts/punch_luogu.py</code></td>
+<td><code>32 11 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/punch_luogu.py.md">punch_luogu.py.md</a>（<code>docs/scripts/punch_luogu.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>佛山职院企微学工签到</td>

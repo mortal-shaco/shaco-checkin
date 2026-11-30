@@ -663,6 +663,14 @@
 <td><a href="../scripts/checkin_rrshipin.py.md">checkin_rrshipin.py.md</a>（<code>docs/scripts/checkin_rrshipin.py.md</code>）</td>
 </tr>
 <tr>
+<td nowrap>西电晨午晚检</td>
+<td><code>scripts/chenwujian_every_day.py</code></td>
+<td><code>python3 scripts/chenwujian_every_day.py</code></td>
+<td><code>1,11,41 6,12,18 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/chenwujian_every_day.py.md">chenwujian_every_day.py.md</a>（<code>docs/scripts/chenwujian_every_day.py.md</code>）</td>
+</tr>
+<tr>
 <td nowrap>雪佛兰APP签到</td>
 <td><code>scripts/chevrolet.js</code></td>
 <td><code>node scripts/chevrolet.js</code></td>
@@ -1029,6 +1037,14 @@
 <td><code>0 15 9 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../scripts/dailynewscn.js.md">dailynewscn.js.md</a>（<code>docs/scripts/dailynewscn.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>郑州大学健康状况上报</td>
+<td><code>scripts/daka.py</code></td>
+<td><code>python3 scripts/daka.py</code></td>
+<td><code>31 11 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/daka.py.md">daka.py.md</a>（<code>docs/scripts/daka.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>大物是也签到</td>
@@ -2085,6 +2101,14 @@
 <td><code>24 11 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../scripts/punch.py.md">punch.py.md</a>（<code>docs/scripts/punch.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>洛谷签到</td>
+<td><code>scripts/punch_luogu.py</code></td>
+<td><code>python3 scripts/punch_luogu.py</code></td>
+<td><code>32 11 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/punch_luogu.py.md">punch_luogu.py.md</a>（<code>docs/scripts/punch_luogu.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>佛山职院企微学工签到</td>

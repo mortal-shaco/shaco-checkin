@@ -1,6 +1,6 @@
 # 字母索引 · D
 
-共 **21** 个脚本。返回 [`目录首页`](../README.md)。
+共 **22** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -93,6 +93,14 @@
 <td><code>0 15 9 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/dailynewscn.js.md">dailynewscn.js.md</a>（<code>docs/scripts/dailynewscn.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>郑州大学健康状况上报</td>
+<td><code>scripts/daka.py</code></td>
+<td><code>python3 scripts/daka.py</code></td>
+<td><code>31 11 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/daka.py.md">daka.py.md</a>（<code>docs/scripts/daka.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>大物是也签到</td>

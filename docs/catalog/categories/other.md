@@ -1,6 +1,6 @@
 # 分类索引 · 其他
 
-共 **31** 个脚本。返回 [`目录首页`](../README.md)。
+共 **33** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -55,6 +55,14 @@
 <td><a href="../../scripts/bsly_draw.py.md">bsly_draw.py.md</a>（<code>docs/scripts/bsly_draw.py.md</code>）</td>
 </tr>
 <tr>
+<td nowrap>西电晨午晚检</td>
+<td><code>scripts/chenwujian_every_day.py</code></td>
+<td><code>python3 scripts/chenwujian_every_day.py</code></td>
+<td><code>1,11,41 6,12,18 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/chenwujian_every_day.py.md">chenwujian_every_day.py.md</a>（<code>docs/scripts/chenwujian_every_day.py.md</code>）</td>
+</tr>
+<tr>
 <td nowrap>词霸每日一句</td>
 <td><code>scripts/ciba.js</code></td>
 <td><code>node scripts/ciba.js</code></td>
@@ -93,6 +101,14 @@
 <td><code>*/5 * * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/cryptocurrency.py.md">cryptocurrency.py.md</a>（<code>docs/scripts/cryptocurrency.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>郑州大学健康状况上报</td>
+<td><code>scripts/daka.py</code></td>
+<td><code>python3 scripts/daka.py</code></td>
+<td><code>31 11 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/daka.py.md">daka.py.md</a>（<code>docs/scripts/daka.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>DDNSTO七天免费续费</td>
