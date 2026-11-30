@@ -3,6 +3,7 @@
 # name: NewAPI 自动签到
 # cron: 18 8 * * *
 # qinglong-notification-tasks: checkin,history
+# SPDX-License-Identifier: MIT
 """独立 NewAPI 签到（Python 3.9+，仅标准库）。
 
 来源：Jasonliu-0/Newapi-checkin，checkin.py；MIT License。
@@ -13,6 +14,9 @@
 来源：Tamichyan/tamichyan.github.io，checkin.py，提交 9beb7aa27d5342e035776dd912562055169859c6；MIT License。
 原文说明：NewAPI 自动签到脚本，支持多账号签到，通过 GitHub Actions 定时执行。
 原文通知补丁：DINGTALK NOTIFICATION PATCH — added to send DingTalk notifications.
+来源：alone8198/stunning-potato，checkin.py，提交 20269052c32eb1ea68ba12a6e985363bf4ecb425；MIT License。
+原文说明：New API Auto Checkin - Multi-site batch checkin.
+Supports one URL per line, username/password aligned by line number.
 上游文件未附加版权声明；保留来源与许可，完整 MIT 许可见下文。
 
 NEWAPI_ACCOUNTS：每个非空行一个 JSON 对象，url 为 HTTPS 站点根地址；
@@ -23,6 +27,9 @@ session、access_token 至少一个，或同时配置 login_username、login_pas
 也接受 URL#SESSION 或旧的 URL#SESSION#ACCESS_TOKEN；使用 JSON 可无歧义保存 #。
 只有旧两字段配置需要把首个 # 后的全部文本当作 session 时，设置
 NEWAPI_SHORTHAND_FORMAT=session；默认 legacy 保留旧三字段格式。
+也可使用 站点地址|登录用户名|密码，每行一个账号，密码中的后续竖线和空格原样保留。
+兼容 NEWAPI_URLS、NEWAPI_USERNAMES、NEWAPI_PASSWORDS，按原始行号配对，
+仅在其余账号来源均未提供配置时读取。两种登录简写均先核对今日状态再提交签到。
 在浏览器登录目标站点，从开发者工具 Application/Cookies 取得 session 值，
 从个人设置生成系统访问令牌；user_id 从本人 /api/user/self 的 data.id 或
 该请求的 new-api-user 头取得，不能从用户名猜测。cf_clearance 从本站 Cookie
@@ -30,7 +37,8 @@ NEWAPI_SHORTHAND_FORMAT=session；默认 legacy 保留旧三字段格式。
 NEWAPI_USER_AGENT 可设置获取 Cookie 时的 User-Agent。
 CONFIG_URL/CONFIG_AUTH 兼容 HTTPS WebDAV 配置：数组或含 accounts 的对象；
 认证为 token:令牌 或 用户名:密码。云端不可用时回退本地 NEWAPI_ACCOUNTS。
-NEWAPI_TASKS=checkin,history（默认），也可只选择其中一项。
+NEWAPI_TASKS 可选 checkin、history 或两项。未设置时，原账号格式同时执行两项，
+竖线登录简写和三项旧登录变量仅执行签到。
 NEWAPI_VERIFY_CHECKIN=1 启用签到前状态检查及领奖后回读；可用
 NEWAPI_WAIT_SECONDS 设置回读等待秒数（默认 0.5，最多 30 秒）。
 --query / --status 仅查询当前签到状态；--month YYYY-MM 只查指定月份的签到统计。
@@ -47,6 +55,8 @@ QINGLONG_NOTIFY=auto：默认仅显式列入 QINGLONG_NOTIFY_SCRIPTS 的脚本�
 全局 1 强制开启，0 关闭。预演只生成脱敏通知，不调用通知模块。
 可选 DINGTALK_WEBHOOK 填本人钉钉群机器人的官方 HTTPS 地址，加签机器人另设
 DINGTALK_SECRET。仅当青龙通知接口及通知模块均不可用时，使用钉钉投递一次摘要。
+青龙通知模块未配置 Telegram 参数时，兼容 TELEGRAM_TOKEN 与 TELEGRAM_CHAT_ID。
+正式执行签到任务时，可向 GitHub Actions 指定的 GITHUB_OUTPUT 追加 checkin_result。
 
 安全范围：不执行 lanxiu 抽奖或 vsllm 翻卡（缺少接口证据且有额外状态变更），
 不从云端覆盖通知配置，不输出原始响应。遇到必须浏览器求解的 CF/Turnstile
@@ -92,6 +102,7 @@ import importlib
 import importlib.util
 import inspect
 import io
+from itertools import zip_longest
 import json
 import math
 import os
@@ -107,6 +118,8 @@ from datetime import datetime
 
 TITLE = 'NewAPI 自动签到'
 CATALOG = '241e7ff85e417257'
+INCOMING_CATALOG = 'c8d41d2566a32c77'
+LEGACY_LOGIN_ENV = ('NEWAPI_URLS', 'NEWAPI_USERNAMES', 'NEWAPI_PASSWORDS')
 TRUE = {'1', 'true', 'yes', 'on'}
 FALSE = {'0', 'false', 'no', 'off'}
 TASK_NAMES = ('checkin', 'history')
@@ -116,10 +129,20 @@ OUTCOME_FIELDS = {'success': 'success', 'alreadyComplete': 'already_complete',
 SECRETS = set()
 MAX_CONFIG_BYTES = 1048576
 NOTIFIER_UNAVAILABLE = 2
+JAVASCRIPT_NOTIFIER = """
+const [path, title] = process.argv.slice(1);
+const message = require('fs').readFileSync(0, 'utf8');
+(async () => {
+    const {sendNotify} = require(path);
+    if (typeof sendNotify !== 'function') { process.exitCode = 2; return; }
+    if (await sendNotify(title, message) === false) process.exitCode = 1;
+})().catch(() => { process.exitCode = 1; });
+"""
 CHALLENGE_MARKERS = ('turnstile', 'captcha', '验证码', '驗證碼', '人机验证', '人機驗證',
                      'cf-challenge', '__cf_chl_', 'challenge-platform', 'just a moment')
 ALREADY_MARKERS = ('已签到', '已经签到', '重复签到', '已簽到', 'already checked in', 'already signed in')
 POW_MARKERS = ('pow', 'proof of work', '工作量证明', '工作量證明')
+PHONE = re.compile(r'(?<!\w)\+?[0-9](?:[ .()\-]*[0-9]){6,14}(?!\w)')
 
 
 class TaskError(Exception):
@@ -129,6 +152,10 @@ class TaskError(Exception):
         super().__init__(message)
         self.status = status
         self.code = code
+
+
+class PasswordAccount(dict):
+    """标记由竖线简写或三项旧登录变量解析的账号。"""
 
 
 def log(message):
@@ -214,6 +241,10 @@ def business_message(data):
     return ''
 
 
+def password_account(url, username, password):
+    return PasswordAccount(url=url.strip(), login_username=username.strip(), login_password=password)
+
+
 def parse_accounts(raw, shorthand='legacy'):
     if not raw.strip():
         raise TaskError('缺少 NEWAPI_ACCOUNTS；请按说明配置凭据')
@@ -230,13 +261,18 @@ def parse_accounts(raw, shorthand='legacy'):
                 raise TaskError('账号数组不能为空')
             return values
     values = []
-    for line in raw.splitlines():
-        line = line.strip()
+    for raw_line in raw.split('\n'):
+        raw_line = raw_line.removesuffix('\r')
+        line = raw_line.strip()
         if not line or line.startswith('#'):
             continue
         try:
             if line.startswith('{'):
                 values.append(json.loads(line))
+            elif line[:8].lower() == 'https://' and line.count('|') >= 2 and '|' in line.split('#', 1)[0]:
+                url, credentials = raw_line.split('|', 1)
+                username, password = credentials.split('|', 1)
+                values.append(password_account(url, username, password))
             elif not line.startswith('https://') and '|' in line:
                 label, url, credentials = line.split('|', 2)
                 token, marker, uid = credentials.rpartition('|')
@@ -267,9 +303,13 @@ def validate_account(account):
         raise TaskError('enabled 必须是 JSON 布尔值 true 或 false')
     if not enabled:
         return None
-    result = dict(account)
+    password_input = isinstance(account, PasswordAccount)
+    result = PasswordAccount(account) if password_input else dict(account)
     legacy = 'url' not in result
     result['url'] = valid_url(result.get('url', result.get('baseURL') or result.get('base') or result.get('site')))
+    if password_input and (not result['url'].isascii() or '\\' in result['url']
+                           or urllib.parse.urlsplit(result['url']).port == 0):
+        raise TaskError('请配置有效的 HTTPS 站点地址，域名可使用其编码形式')
     if legacy:
         token = result.get('accessToken') or result.get('access_token') or result.get('token') or result.get('key')
         if isinstance(token, str) and token.strip():
@@ -296,6 +336,8 @@ def validate_account(account):
                 SECRETS.add(value[7:].strip())
     if bool(result['login_username']) != bool(result['login_password']):
         raise TaskError('登录用户名与密码必须配套配置')
+    if password_input and not (result['login_username'] and result['login_password']):
+        raise TaskError('站点地址、登录用户名和密码均为必填项')
     if not (result['session'] or result['access_token'] or result['login_username']):
         raise TaskError('账号缺少 session、access_token 或配套登录凭据')
     uid = result.get('user_id')
@@ -374,6 +416,11 @@ def load_accounts(dry, accounts_file, shorthand='legacy'):
             if key.strip() == 'NEWAPI_ACCOUNTS' and value.strip():
                 return parse_accounts(value, shorthand)
         raise TaskError('指定的 .env 文件缺少非空 NEWAPI_ACCOUNTS 赋值')
+    columns = (os.environ.get(name, '').split('\n') for name in LEGACY_LOGIN_ENV)
+    legacy_accounts = [password_account(*(item.strip() for item in row))
+                       for row in zip_longest(*columns, fillvalue='') if any(item.strip() for item in row)]
+    if legacy_accounts:
+        return legacy_accounts
     return parse_accounts('')
 
 
@@ -427,7 +474,8 @@ class NewAPICheckin:
     def __init__(self, account):
         self.account = account
         self.base_url = account['url']
-        self.http = HTTP()
+        self.password_checkin = isinstance(account, PasswordAccount)
+        self.http = HTTP(use_env_proxy=not self.password_checkin)
         self.headers = {
             'Accept': 'application/json', 'Content-Type': 'application/json',
             'User-Agent': os.environ.get('NEWAPI_USER_AGENT') or
@@ -445,6 +493,7 @@ class NewAPICheckin:
                     0, name, account[name], None, False, host, False, False,
                     '/', True, True, None, True, None, None, {}, False))
         self.logged_in = False
+        self.login_identity = None
         self.last_status = 0
         self.pow_used = False
 
@@ -468,12 +517,17 @@ class NewAPICheckin:
         status, data = self.send('/api/user/login', 'POST',
                                  {'username': self.account['login_username'],
                                   'password': self.account['login_password']})
+        info = data.get('data') if isinstance(data, dict) else None
+        if isinstance(info, dict) and info.get('require_2fa') is True:
+            raise TaskError('站点要求交互式二次验证，请通过站点正常验证', status, 'MANUAL_REQUIRED')
         if not payload_ok(status, data) or not any(
                 c.name in ('session', 'session_id') and c.value for c in self.http.cookies):
             raise TaskError('登录未获业务成功及有效会话；可能需要人工验证', status, 'AUTH_EXPIRED')
-        info = data.get('data')
         if isinstance(info, dict) and str(info.get('id', '')).isdigit():
             self.headers['new-api-user'] = str(info['id'])
+        if self.password_checkin and not re.fullmatch(r'0*[1-9][0-9]*', self.headers.get('new-api-user', '')):
+            raise TaskError('登录响应缺少有效的公开账号编号', status, 'UNCONFIRMED')
+        self.login_identity = info if isinstance(info, dict) else {}
         # 登录续期后优先使用新会话，避免旧令牌继续覆盖有效会话。
         self.headers.pop('Authorization', None)
         log('登录续期成功；新会话仅保存在本次进程内')
@@ -535,7 +589,7 @@ class NewAPICheckin:
                 return nonce
         raise TaskError('PoW 解算未完成')
 
-    def read_checkin_status(self):
+    def read_checkin_status(self, allow_legacy=False):
         data = self.request('/api/user/checkin')
         info = data.get('data')
         if data.get('success') is not True or not isinstance(info, dict):
@@ -544,8 +598,12 @@ class NewAPICheckin:
         stats = stats if isinstance(stats, dict) else {}
         enabled = info.get('enabled')
         checked = stats.get('checked_in_today', info.get('checked_in_today'))
+        if allow_legacy and 'enabled' not in info and type(checked) is bool:
+            enabled = True  # 旧接口只有今日状态字段。
         if type(enabled) is not bool or (enabled and type(checked) is not bool):
             raise TaskError('签到状态缺少可核验的启用或今日签到字段', self.last_status, 'UNCONFIRMED')
+        if type(checked) is bool:
+            stats = dict(stats, checked_in_today=checked)
         return enabled, checked is True, stats
 
     def claim(self):
@@ -566,8 +624,8 @@ class NewAPICheckin:
         return data
 
     def checkin(self, verify, wait_seconds):
-        if verify:
-            enabled, checked, stats = self.read_checkin_status()
+        if verify or self.password_checkin:
+            enabled, checked, stats = self.read_checkin_status(allow_legacy=self.password_checkin and not verify)
             if not enabled:
                 return 'skipped', {}, stats
             if checked:
@@ -595,6 +653,11 @@ class NewAPICheckin:
                 info = dict(info, quota_awarded=reward)
                 log('领奖后回读成功；今日签到状态已确认')
             return 'success', info, stats
+        if self.password_checkin and data.get('success') is False:
+            # 并发任务可能在预检后已签到，必须再次取得服务端确认。
+            enabled, checked, stats = self.read_checkin_status(allow_legacy=not verify)
+            if enabled and checked:
+                return 'alreadyComplete', {}, stats
         if has_marker(business_message(data), ALREADY_MARKERS):
             history = self.get_checkin_history()
             stats = history.get('stats')
@@ -606,13 +669,15 @@ class NewAPICheckin:
 
 def print_identity(user):
     parts = []
-    for key in ('nickname', 'username', 'display_name', 'id'):
+    for key in ('nickname', 'username', 'display_name', 'id', 'uid'):
         value = user.get(key)
         if not isinstance(value, (str, int)) or isinstance(value, bool) or str(value) == '':
             continue
         value = str(value)
         # 官方公开身份按原值显示；控制字符转义，明确的手机号或凭据不输出。
-        if any(secret and secret in value for secret in SECRETS) or re.search(r'(?<!\d)1[3-9]\d{9}(?!\d)', value):
+        if (any(secret and secret in value for secret in SECRETS)
+                or re.search(r'(?<!\d)1[3-9]\d{9}(?!\d)', value)
+                or (key not in ('id', 'uid') and PHONE.search(value))):
             continue
         display = json.dumps(value, ensure_ascii=False)
         display = re.sub(r'[\u007f-\u009f\u2028\u2029\ud800-\udfff]',
@@ -626,7 +691,9 @@ def notify_enabled():
     if switch != 'auto':
         return switch in TRUE
     selected = os.environ.get('QINGLONG_NOTIFY_SCRIPTS', '')
-    names = (CATALOG, 'newapi.py', 'scripts/newapi.py', Path(__file__).name, 'scripts/' + Path(__file__).name, TITLE)
+    names = (CATALOG, INCOMING_CATALOG, 'newapi.py', 'scripts/newapi.py',
+             'task_c8d41d25.py', 'scripts/task_c8d41d25.py',
+             Path(__file__).name, 'scripts/' + Path(__file__).name, TITLE)
     return any(fnmatch.fnmatchcase(name, pattern)
                for pattern in re.split(r'[,;\s]+', selected) if pattern for name in names)
 
@@ -646,6 +713,14 @@ def send_system_notification(sender, body):
         if inspect.isawaitable(response):
             response = asyncio.run(await_notification(response))
     return response is not False
+
+
+def notification_locations(filename):
+    directory = os.environ.get('QINGLONG_NOTIFY_DIR')
+    if directory:
+        yield Path(directory) / filename
+    yield Path('/ql/data/scripts') / filename
+    yield Path('/ql/scripts') / filename
 
 
 def notification_worker():
@@ -671,14 +746,10 @@ def notification_worker():
                 module = None
             if module is not None and callable(getattr(module, 'send', None)):
                 return 1 if module.send(TITLE, message['body']) is False else 0
-            locations = []
-            directory = os.environ.get('QINGLONG_NOTIFY_DIR')
-            if directory:
-                locations.append(Path(directory) / 'notify.py')
-            locations.extend((Path('/ql/data/scripts/notify.py'), Path('/ql/scripts/notify.py')))
-            for path in locations:
+            for path in notification_locations('notify.py'):
                 if not path.is_file():
                     continue
+                sys.path.insert(0, str(path.resolve().parent))
                 spec = importlib.util.spec_from_file_location('qinglong_notify', path)
                 module = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(module)
@@ -747,14 +818,36 @@ def deliver_notification(body):
         if callable(system_notify):
             success = send_system_notification(system_notify, body)
             return '已调用青龙通知' if success else '通知不可用或发送失败；保留业务退出码'
+        env = {name: value for name, value in os.environ.items()
+               if not name.startswith('NEWAPI_') or name == 'NEWAPI_DRY_RUN'}
+        for name in ('CONFIG_URL', 'CONFIG_AUTH', 'DINGTALK_WEBHOOK', 'DINGTALK_SECRET', 'GITHUB_OUTPUT'):
+            env.pop(name, None)
+        token = env.pop('TELEGRAM_TOKEN', '')
+        chat_id = env.pop('TELEGRAM_CHAT_ID', '')
+        if token and chat_id and not (env.get('TG_BOT_TOKEN') or env.get('TG_USER_ID')):
+            env.update(TG_BOT_TOKEN=token, TG_USER_ID=chat_id)
         result = subprocess.run([sys.executable, str(Path(__file__).resolve()), '--notify-worker'],
                                 input=json.dumps({'body': body}), text=True, capture_output=True,
-                                timeout=20, check=False)
-        if result.returncode == NOTIFIER_UNAVAILABLE:
+                                timeout=20, check=False, env=env)
+        returncode = result.returncode
+        if returncode == NOTIFIER_UNAVAILABLE:
+            for path in notification_locations('sendNotify.js'):
+                if not path.is_file():
+                    continue
+                try:
+                    result = subprocess.run(['node', '-e', JAVASCRIPT_NOTIFIER, str(path.resolve()), TITLE],
+                                            input=body, text=True, stdout=subprocess.DEVNULL,
+                                            stderr=subprocess.DEVNULL, timeout=20, check=False, env=env)
+                except FileNotFoundError:
+                    break
+                returncode = result.returncode
+                if returncode != NOTIFIER_UNAVAILABLE:
+                    break
+        if returncode == NOTIFIER_UNAVAILABLE:
             webhook = os.environ.get('DINGTALK_WEBHOOK', '')
             if webhook:
                 return send_dingtalk_notification(webhook, body)
-        return '已调用青龙通知' if result.returncode == 0 else '通知不可用或发送失败；保留业务退出码'
+        return '已调用青龙通知' if returncode == 0 else '通知不可用或发送失败；保留业务退出码'
     except (Exception, SystemExit):
         return '通知异常或超时；保留业务退出码'
 
@@ -852,14 +945,21 @@ def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_
         stage = time.monotonic()
         log(f'[2/{stages}] 阶段 核对官方账号身份 开始')
         client = None
+        identity_error = None
         if dry:
             log('⏭️ 预演跳过用户信息请求')
         else:
             client = NewAPICheckin(account)
             try:
-                print_identity(client.get_user_info())
+                user = client.get_user_info()
+                identity = dict(client.login_identity or {})
+                identity.update((key, value) for key, value in user.items() if value not in (None, ''))
+                print_identity(identity)
                 log('✅ 官方账号身份请求成功')
             except TaskError as error:
+                identity_error = error
+                if client.login_identity:
+                    print_identity(client.login_identity)
                 log(f'⚠️ 用户信息读取失败：{error}；继续独立校验签到')
         log(f'[2/{stages}] 阶段 核对官方账号身份 结束；耗时 {time.monotonic()-stage:.2f}s')
         for number, task in enumerate(tasks, 3):
@@ -872,6 +972,9 @@ def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_
                     state = 'skipped'
                     log(f'⏭️ DRY_RUN_OK：已核对 {plan} 执行计划；未发送请求')
                     detail.append('断网预演，未执行业务请求')
+                elif (identity_error and client.logged_in and client.login_identity is None
+                      and (client.password_checkin or identity_error.code == 'MANUAL_REQUIRED')):
+                    raise identity_error  # 登录未完成时不发送签到或历史请求。
                 elif task == 'checkin':
                     state, data, stats = client.checkin(verify, wait_seconds)
                     state_code, message = {
@@ -883,7 +986,7 @@ def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_
                         record.update(status=state_code, message=message, http_status=client.last_status)
                     log(message)
                     detail.append(message)
-                    reward = public_amount(data.get('quota_awarded'))
+                    reward = public_amount(data.get('quota_awarded', data.get('reward')))
                     if reward is not None:
                         record['reward_amount'] = reward
                         log(f'签到奖励额度：{reward}（{quota_display(reward)}）')
@@ -897,7 +1000,7 @@ def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_
                 else:
                     enabled = True
                     if query and month is None:
-                        enabled, checked, stats = client.read_checkin_status()
+                        enabled, checked, stats = client.read_checkin_status(allow_legacy=client.password_checkin)
                         stats = dict(stats, checked_in_today=checked) if enabled else stats
                     else:
                         stats = history_stats(client.get_checkin_history(month))
@@ -952,6 +1055,17 @@ def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_
             'outcomes': outcomes}, record['status']
 
 
+def write_github_output(counts, total):
+    path = os.environ.get('GITHUB_OUTPUT')
+    if path:
+        try:
+            verified = counts['success'] + counts['already_complete']
+            with open(path, 'a', encoding='utf-8') as output:
+                output.write(f'checkin_result={verified}/{total}\n')
+        except (OSError, ValueError):
+            log('⚠️ GitHub Actions 汇总写入失败；保留业务退出码')
+
+
 def main():
     started = time.monotonic()
     SECRETS.clear()
@@ -977,8 +1091,11 @@ def main():
         no_notify = args.no_notify
         if args.month is not None:
             validate_history_month(args.month)
-        tasks = ['history'] if args.query or args.month is not None else list(dict.fromkeys(
-            x.strip() for x in os.environ.get('NEWAPI_TASKS', 'checkin,history').split(',') if x.strip()))
+        tasks_from_env = os.environ.get('NEWAPI_TASKS')
+        read_only = args.query or args.month is not None
+        tasks = ['history'] if read_only else list(dict.fromkeys(
+            x.strip() for x in (','.join(TASK_NAMES) if tasks_from_env is None else tasks_from_env).split(',')
+            if x.strip()))
         if not tasks or any(x not in TASK_NAMES for x in tasks):
             tasks = []
             raise TaskError('NEWAPI_TASKS 仅允许 checkin、history，至少选择一项')
@@ -995,18 +1112,21 @@ def main():
             remember_secrets(raw)
         selected = select_accounts(args.only, raw_accounts)
         for index, raw in selected:
+            password_input = isinstance(raw, PasswordAccount)
+            account_tasks = ['checkin'] if password_input and tasks_from_env is None and not read_only else tasks
             try:
-                accounts.append((index, validate_account(raw)))
+                account = validate_account(raw)
             except TaskError as error:
-                accounts.append((index, error))
+                account = error
                 config_error = True
+            accounts.append((index, account, account_tasks))
     except TaskError as error:
         log('❌ 配置错误：' + str(error))
         config_error = True
     log(f'账号数量：{len(accounts)}')
     log(f'[1/1] 全局配置阶段结束；耗时 {time.monotonic()-configuration_start:.2f}s')
-    for ordinal, (index, account) in enumerate(accounts, 1):
-        result, state = run_account(index, ordinal, len(accounts), account, tasks, dry,
+    for ordinal, (index, account, account_tasks) in enumerate(accounts, 1):
+        result, state = run_account(index, ordinal, len(accounts), account, account_tasks, dry,
                                     args.query, verify, wait_seconds, args.month)
         results.append(result)
         statuses[state] = statuses.get(state, 0) + 1
@@ -1025,6 +1145,8 @@ def main():
     for result in results:
         for task, outcome in result['outcomes'].items():
             task_details[task][OUTCOME_FIELDS[outcome['state']]] += 1
+    if valid_mode and not dry and 'checkin' in tasks:
+        write_github_output(task_details['checkin'], len(results))
     summary = {'applicationKey': 'newapi', 'status': status, 'dryRun': dry, 'accounts': len(results),
                'success': verified_accounts, 'failed': failed,
                'skippedAccounts': disabled_count if dry else len(results) - failed - verified_accounts,

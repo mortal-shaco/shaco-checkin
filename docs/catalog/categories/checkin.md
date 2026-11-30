@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **404** 个脚本。返回 [`目录首页`](../README.md)。
+共 **403** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -2669,14 +2669,6 @@
 <td><code>40 10 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/task_c2801fee.py.md">task_c2801fee.py.md</a>（<code>docs/scripts/task_c2801fee.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>New API 多站点每日签到</td>
-<td><code>scripts/task_c8d41d25.py</code></td>
-<td><code>python3 scripts/task_c8d41d25.py</code></td>
-<td><code>23 11 * * *</code></td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_c8d41d25.py.md">task_c8d41d25.py.md</a>（<code>docs/scripts/task_c8d41d25.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>又拍云签到与每日任务</td>
