@@ -18766,14 +18766,25 @@
           "CMCC_TASKS",
           "CMCC_APP_TOKEN",
           "CMCC_DOUMI_REPORT_TASKS",
-          "CMCC_DOUMI_QUERY_ONLY"
+          "CMCC_DOUMI_QUERY_ONLY",
+          "CMCC_ACCOUNTS",
+          "CMCC_CONFIG",
+          "CMCC_PHONE",
+          "CMCC_PROVINCE_CODE",
+          "CMCC_CITY_CODE",
+          "CMCC_CARRIER_OPERATOR",
+          "CMCC_APP_VERSION_CODE",
+          "CMCC_ACTIVITY_ID",
+          "CMCC_CHANNEL_ID",
+          "CMCC_APP_QUERY_ONLY",
+          "CMCC_APP_CLAIM_AWARDS"
         ],
         "dryRunEnv": {
           "CMCC_DRY_RUN": "1"
         },
         "liveEnv": {},
         "successPatterns": [
-          "(?m)^TASK_SUMMARY=\\{\"status\":\"success\","
+          "TASK_SUMMARY=\\{\"status\":\"success\",\"mode\":\"live\","
         ],
         "features": [
           "使用原接口及请求头进行中国移动每日签到，严格验证官方成功状态。",
@@ -18785,7 +18796,12 @@
           "支持完全断网演练，不以演练结果冒充真实业务成功。",
           "选用移动爱购 AI 豆苗养成记时，使用本人 App 票据建立活动会话，查询任务列表、每日签到、领取待领阳光值并报告余额变化。",
           "支持豆苗仅查询模式，展示当前阳光值、待领记录数与官方任务状态。",
-          "显式开启豆苗任务上报时，处理活动内可核对的浏览和分享任务，并跳过付费、办理、关注、助力、订购和消费等操作。"
+          "显式开启豆苗任务上报时，处理活动内可核对的浏览和分享任务，并跳过付费、办理、关注、助力、订购和消费等操作。",
+          "显式启用 App 模式时，读取本人 App 签到票据和对应账号字段，建立独立会话，查询签到及累计天数，按官方状态提交每日签到。",
+          "支持 App 仅查询模式，展示今日签到状态、累计天数及可领取奖励数量。",
+          "显式开启 App 累计奖励领取后，按官方可领取列表逐项处理并报告已领取奖品。",
+          "支持单独或顺序运行微信、豆苗及 App 签到，各组按自己的凭据和任务开关执行。",
+          "兼容 App 模式的显式配置文件、旧版凭据格式及命令行领取选项。可用 --delay 设置 App 执行前随机等待上限，单位为秒，范围 0 至 86400。"
         ],
         "sideEffects": [
           "正式执行会向中国移动提交签到并可能领取签到奖励。",
@@ -18794,7 +18810,10 @@
           "显式配置 RESULT_FILE 时覆盖写入本地摘要文件。",
           "正式选用豆苗活动时会用 App 票据建立官方活动会话。",
           "豆苗执行模式会向官方提交活动签到并领取待领阳光值。",
-          "显式启用豆苗任务上报时，向官方提交活动内浏览和分享完成状态，可能增加待领取阳光值。"
+          "显式启用豆苗任务上报时，向官方提交活动内浏览和分享完成状态，可能增加待领取阳光值。",
+          "正式选用 App 签到时会用本人票据建立官方活动会话。",
+          "App 执行模式会向官方提交每日签到并可能获得日签到奖品。",
+          "显式启用 App 累计奖励领取时，向官方提交符合条件的累计或连签奖励领取请求。"
         ]
       },
       "postReview": {
@@ -18803,14 +18822,14 @@
       },
       "displayName": "中国移动签到有礼",
       "path": "scripts/cmcc_auto.py",
-      "sha256": "d8d12dda7a60e1feba7ab6ebd284be10a3376728c3e7701c51e7ddcdd9602cd6",
+      "sha256": "db5306ae17896c07ebf79344424c792f2e90d27b932ec71dcc1db933d199c126",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "jian1098/cmcc_auto_checkin",
         "branch": "master",
-        "commit": "0a568c516ea675fdd928289c5e65d7ef46bb684e",
+        "commit": "151eaf8e4ad10291b57bee9224ca10de23171466",
         "originalPath": "cmcc_auto.py",
         "related": [
           {
@@ -18832,7 +18851,7 @@
           "name": "CMCC_COOKIE",
           "required": true,
           "sensitive": true,
-          "howToGet": "在微信进入中国移动官方签到有礼并登录，使用本人授权的开发者工具或 HTTPS 抓包工具，找到 https://wx.10086.cn/qwhdhub/api/mark/do/mark 的请求，复制完整 Cookie 请求头值，不含 Cookie: 前缀；失效时重新登录获取。 默认微信签到模式及同时执行模式必填。",
+          "howToGet": "在微信进入中国移动官方签到有礼并登录，使用本人授权的开发者工具或 HTTPS 抓包工具，找到 https://wx.10086.cn/qwhdhub/api/mark/do/mark 的请求，复制完整 Cookie 请求头值，不含 Cookie: 前缀；失效时重新登录获取。 默认微信签到模式及同时执行模式必填。 全部模式也需要填写。",
           "format": "每个非空行一个账号；同一 Cookie 内的分号、&、@ 均原样保留，不作为账号分隔符。"
         },
         {
@@ -18881,15 +18900,15 @@
           "name": "CMCC_TASKS",
           "required": false,
           "sensitive": false,
-          "howToGet": "按需选择微信签到、移动爱购豆苗活动或同时执行。活动结束后可切回微信签到。命令行指定 --config 且本项留空时，选择豆苗活动。",
-          "format": "sign 执行微信签到，doumi 执行豆苗活动，both 顺序执行两项。青龙默认 sign。"
+          "howToGet": "在青龙选择要执行的任务。需要分别排程时，可以为同一脚本配置不同任务命令。未设置此项时，命令行 --config 仍选豆苗，--app-config 选 App 签到。",
+          "format": "sign 为微信签到，doumi 为豆苗，both 按顺序执行微信和豆苗，app 为 App 签到，all 按顺序执行微信、豆苗和 App。青龙默认 sign。"
         },
         {
           "name": "CMCC_APP_TOKEN",
           "required": false,
           "sensitive": true,
-          "howToGet": "豆苗模式与同时执行模式必填。本人登录中国移动 App 后，用本人授权的 HTTPS 调试工具查看官方 wx.10086.cn 的 /qwhdsso/appTokenLogin 请求，从 JSON 请求体复制完整 token 字段值。失效后重新登录获取。也可用 --config 显式传入原单账号 JSON 文件，脚本读取其中的 app_token 字段并优先使用。",
-          "format": "每个非空行一个完整票据。保留票据内部的空格、分号、等号、& 和 @，无需 Cookie 前缀、手机号或省市代码。"
+          "howToGet": "豆苗模式必填。本人登录中国移动 App 后，用本人授权的 HTTPS 调试工具查看官方 wx.10086.cn 的 /qwhdsso/appTokenLogin 请求，从 JSON 请求体复制完整 token 字段值。失效后重新登录获取。豆苗也可用 --config 显式传入原单账号 JSON 文件，并优先使用其中的 app_token。仅运行 App 签到时可与 CMCC_PHONE 配对兼容单账号设置。",
+          "format": "豆苗每个非空行一个完整票据。保留票据内部的空格、分号、等号、& 和 @。App 单账号兼容模式仅接受一个票据；全部模式使用 CMCC_ACCOUNTS 或 App 配置文件为 App 签到单独供给凭据。"
         },
         {
           "name": "CMCC_DOUMI_REPORT_TASKS",
@@ -18904,12 +18923,89 @@
           "sensitive": false,
           "howToGet": "只需查询豆苗的阳光值、待领取记录数和官方任务状态时开启。正式查询需要 App 票据以建立活动会话。",
           "format": "1、true、yes、on 开启。默认关闭。"
+        },
+        {
+          "name": "CMCC_ACCOUNTS",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "App 签到的主要输入。本人登录中国移动 App 并打开签到页，用本人授权的 HTTPS 调试工具在 wx.10086.cn 查找 /qwhdsso/appTokenLogin 请求，复制每个账号对应的 JSON 请求体。凭据失效后重新登录获取。",
+          "format": "每个非空行一个 JSON 对象，包含同一账号的 token 和十六进制 userCheckId，也支持 app_token 和 phone。支持抓包原文的地区、运营商和版本字段，也兼容单个对象、数组或含 accounts 数组的对象。对象内的分号、& 和 @ 原样保留。"
+        },
+        {
+          "name": "CMCC_CONFIG",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "把 CMCC_ACCOUNTS 的同格式内容保存到仅本人可读的文件，再填写文件路径。App 模式优先读取显式文件，--app-config 或 App 单独模式的 --config 优先于此变量。全部模式的 --config 仍只用于豆苗。",
+          "format": "本地 JSON 或逐行 JSON 文件路径。留空使用环境变量，脚本不自动查找 config.json。"
+        },
+        {
+          "name": "CMCC_PHONE",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "仅 App 单独模式需要和 CMCC_APP_TOKEN 配对兼容旧设置时，填写与票据同属一个账号的手机号。优先把二者放入同一个 CMCC_ACCOUNTS 对象。",
+          "format": "单个十一位中国大陆手机号。"
+        },
+        {
+          "name": "CMCC_PROVINCE_CODE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要覆盖 App 省份默认值时，从本人 appTokenLogin 请求体复制 provinceCode。账号对象内的 provinceCode 或 province_code 优先。",
+          "format": "短字符串，默认 731。"
+        },
+        {
+          "name": "CMCC_CITY_CODE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要覆盖 App 城市默认值时，从本人 appTokenLogin 请求体复制 cityCode。账号对象内的 cityCode 或 city_code 优先。",
+          "format": "短字符串，保留前导零，默认 0731。"
+        },
+        {
+          "name": "CMCC_CARRIER_OPERATOR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要覆盖 App 运营商默认值时，从本人 appTokenLogin 请求体复制 carrierOperator。账号对象内的 carrierOperator 或 carrier_operator 优先。",
+          "format": "短字符串，保留前导零，默认 002。"
+        },
+        {
+          "name": "CMCC_APP_VERSION_CODE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要覆盖 App 版本默认值时，从本人 appTokenLogin 请求体复制 appVersionCode。账号对象内的 appVersionCode 或 app_version_code 优先。",
+          "format": "App 版本字符串，默认 12.5.2。"
+        },
+        {
+          "name": "CMCC_ACTIVITY_ID",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "仅需要覆盖 App 签到活动页时，从官方 App 签到页面地址的 qwhdmark 路径复制活动编号。账号对象内的 activity_id 或 activityId 优先。",
+          "format": "活动编号，默认 1021122301。"
+        },
+        {
+          "name": "CMCC_CHANNEL_ID",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "仅需要覆盖 App 签到来源渠道时，从官方活动页地址复制 channelId。账号对象内的 channel_id 或 channelId 优先。",
+          "format": "渠道编号，默认 P00000109876。"
+        },
+        {
+          "name": "CMCC_APP_QUERY_ONLY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "只查询 App 签到状态、累计天数和可领奖励数量时开启。正式查询仍需要登录。此开关优先于 App 领奖开关。",
+          "format": "1、true、yes、on 开启。默认关闭，仅影响 App 签到模式。"
+        },
+        {
+          "name": "CMCC_APP_CLAIM_AWARDS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要领取 App 可达成的累计或连签奖励时显式开启。也可传 --claim 开启或 --no-claim 关闭，命令行优先。",
+          "format": "1、true、yes、on 开启。默认关闭，仅影响 App 签到模式。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "CMCC_COOKIE 与 CMCC_APP_TOKEN 分别对应两种官方登录方式。每个非空行是对应任务的一个账号，保留凭据原文，忽略空行。两组按任务分别计数和执行，无需对应行。同一凭据内的 & 和 @ 不分隔账号。任一账号失败时整体非零退出。"
+        "rule": "按微信、豆苗、App 三组独立配置和执行，无需对应行。同一账号的 App 票据和号码字段放在同一 JSON 对象。每个非空行是一个账号，凭据内的 & 和 @ 保留。App 兼容旧版 JSON 数组和文件。各组开关仅影响对应任务，任一账号失败时整体非零退出。"
       },
       "dependencies": [],
       "features": [
@@ -18922,7 +19018,12 @@
         "支持完全断网演练，不以演练结果冒充真实业务成功。",
         "选用移动爱购 AI 豆苗养成记时，使用本人 App 票据建立活动会话，查询任务列表、每日签到、领取待领阳光值并报告余额变化。",
         "支持豆苗仅查询模式，展示当前阳光值、待领记录数与官方任务状态。",
-        "显式开启豆苗任务上报时，处理活动内可核对的浏览和分享任务，并跳过付费、办理、关注、助力、订购和消费等操作。"
+        "显式开启豆苗任务上报时，处理活动内可核对的浏览和分享任务，并跳过付费、办理、关注、助力、订购和消费等操作。",
+        "显式启用 App 模式时，读取本人 App 签到票据和对应账号字段，建立独立会话，查询签到及累计天数，按官方状态提交每日签到。",
+        "支持 App 仅查询模式，展示今日签到状态、累计天数及可领取奖励数量。",
+        "显式开启 App 累计奖励领取后，按官方可领取列表逐项处理并报告已领取奖品。",
+        "支持单独或顺序运行微信、豆苗及 App 签到，各组按自己的凭据和任务开关执行。",
+        "兼容 App 模式的显式配置文件、旧版凭据格式及命令行领取选项。可用 --delay 设置 App 执行前随机等待上限，单位为秒，范围 0 至 86400。"
       ],
       "sideEffects": [
         "正式执行会向中国移动提交签到并可能领取签到奖励。",
@@ -18931,7 +19032,10 @@
         "显式配置 RESULT_FILE 时覆盖写入本地摘要文件。",
         "正式选用豆苗活动时会用 App 票据建立官方活动会话。",
         "豆苗执行模式会向官方提交活动签到并领取待领阳光值。",
-        "显式启用豆苗任务上报时，向官方提交活动内浏览和分享完成状态，可能增加待领取阳光值。"
+        "显式启用豆苗任务上报时，向官方提交活动内浏览和分享完成状态，可能增加待领取阳光值。",
+        "正式选用 App 签到时会用本人票据建立官方活动会话。",
+        "App 执行模式会向官方提交每日签到并可能获得日签到奖品。",
+        "显式启用 App 累计奖励领取时，向官方提交符合条件的累计或连签奖励领取请求。"
       ],
       "review": {
         "staticPassed": true,
@@ -18944,20 +19048,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/c4106d0130339343",
-        "candidateSha256": "3eda677f66f2cf3ca2779cac372369be4351f2cce9c47be7c49ea68043a05321"
+        "candidateSha256": "1f266b74280845ea99dc37e829a71051fb1c030e9a4d1ec02f07814c412bc9b0"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "3eda677f66f2cf3ca2779cac372369be4351f2cce9c47be7c49ea68043a05321",
-        "releaseSha256": "d8d12dda7a60e1feba7ab6ebd284be10a3376728c3e7701c51e7ddcdd9602cd6",
+        "validatedSha256": "1f266b74280845ea99dc37e829a71051fb1c030e9a4d1ec02f07814c412bc9b0",
+        "releaseSha256": "db5306ae17896c07ebf79344424c792f2e90d27b932ec71dcc1db933d199c126",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T06:26:28.770583+00:00",
+          "approvedAt": "2026-11-30T08:54:06.740596+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "3eda677f66f2cf3ca2779cac372369be4351f2cce9c47be7c49ea68043a05321",
-          "toCandidateSha256": "d8d12dda7a60e1feba7ab6ebd284be10a3376728c3e7701c51e7ddcdd9602cd6",
+          "fromCandidateSha256": "1f266b74280845ea99dc37e829a71051fb1c030e9a4d1ec02f07814c412bc9b0",
+          "toCandidateSha256": "db5306ae17896c07ebf79344424c792f2e90d27b932ec71dcc1db933d199c126",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -50782,7 +50886,9 @@
           "QODER_BASE_URL",
           "QODER_FORCE",
           "QODER_CHECKIN_DIR",
-          "QODER_CHECKIN_LOG_DIR"
+          "QODER_CHECKIN_LOG_DIR",
+          "QODER_USE_LEGACY_ACCOUNTS",
+          "QODER_WINDOW_RETRY_PROFILE"
         ],
         "dryRunEnv": {
           "QODER_DRY_RUN": "1"
@@ -50815,7 +50921,12 @@
           "兼容中国区纯访问令牌账号及裸令牌行，显式启用后领取 Credits，无需桌面文件或设备头",
           "领取后回查奖励状态，只有明确 CLAIMED 才显示奖励确认，面值不冒充到账",
           "兼容 data 数组活动包装和官方 user.name 身份，异常项目失败闭合",
-          "显式重放有效窗口内已领取 Credits，可选按活动日保存脱敏记录，记录不替代官方核验"
+          "显式重放有效窗口内已领取 Credits，可选按活动日保存脱敏记录，记录不替代官方核验",
+          "在官方服务确认额度耗尽、每日计费次数上限或设备风控拒绝时，停止该账号本轮请求并继续其他账号。",
+          "可选北京时间10:00至11:00的上游等待策略，保持原默认单轮及10:30策略；到窗口末尾停止重查。",
+          "可显式在规范配置后追加独立旧双区账号，兼容备注加访问令牌格式，保留各自授权，可靠匹配时合并等效配置。",
+          "按业务任务统一生成结构化统计和脱敏通知，支持青龙面板接口及兼容通知通道。",
+          "同一轮内，同一区域的相同凭据只向同一活动提交一次领取请求，重复项记录为跳过。"
         ],
         "sideEffects": [
           "显式启用账号后领取可领活动奖励，可能消耗同设备活动领取资格；额外非 CLAIM_BENEFIT 的中国区 Pro 活动仅在明确打开对应开关后领取",
@@ -50834,7 +50945,7 @@
       },
       "displayName": "Qoder每日签到",
       "path": "scripts/qoder_airscript.js",
-      "sha256": "fed9d789b826cb486faaa493ac52fd61ca550d10caadb12a8aca0d3c6a4590f0",
+      "sha256": "d84d7ee30659f574d84342542b7a99e5ebbbebe03b09b93b245f5171dc09962e",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -50848,10 +50959,10 @@
             "repository": "L0NE-6/Qoder-Daily",
             "url": "https://github.com/L0NE-6/Qoder-Daily.git",
             "branch": "main",
-            "commit": "7f8e4bec6f06ca4811c49aed6a05e838a6693a62",
+            "commit": "963a5a5d0bf6d11295b051ccf0ed6563017cf228",
             "originalPath": "qoder_daily.py",
             "catalogId": "7dae37fb02629e65",
-            "sha256": "a2f2139c41984c6485598539facc7274e8f78a2736f4ba4c2860f7de741c11fa",
+            "sha256": "5c57010ff2ddba5b3ad0c252f1eb4e525ef7e9a57143a9733c8c48ff555e33b5",
             "license": "MIT"
           },
           {
@@ -50904,7 +51015,14 @@
           "required": true,
           "sensitive": true,
           "howToGet": "在本人已登录的 Qoder 客户端授权请求中取得 Authorization 访问令牌及 Cosy-* 设备头，刷新令牌从本人登录凭据取得。仅处理本人账号，避免上传凭据。兼容原取号工具 JSON，但运行不依赖该工具。 PAT 也可在 https://qoder.cn/account/integrations 创建本人个人访问令牌，放在同一账号 JSON 的 personalToken 字段。",
-          "format": "每非空行一个 JSON 对象。设备令牌模式：accessToken/access_token 与 refreshToken/refresh_token 至少一项，device 的 clientType、machineOS、machineHostname、machineId、machineToken、machineCode、machineType、version 八项非空单行字符串必填。PAT 模式：personalToken（兼容 pat/personal_token），仅中国区且不需要 device。enabled=true 或 qiandao=是 才执行兑换、领取或刷新。region 为 cn/global；可选 name、uid、serverchan、pushplus、qywx。只读及仅刷新使用原设备令牌模式。 兼容旧 JSON 数组、accounts 包装及 token、expires_at 别名；device 字段可由环境变量及显式配置补齐，仍须八项完整。可选 expiresAt 为秒、毫秒或 ISO 日期。 中国区纯访问令牌支持 authMode=credits 与 token，enabled=true 后仅领取 Credits，无需设备且不续期；也兼容每非空行一个裸 Token，须 QODER_ENABLED=1。"
+          "format": "每非空行一个 JSON 对象。设备令牌模式：accessToken/access_token 与 refreshToken/refresh_token 至少一项，device 的 clientType、machineOS、machineHostname、machineId、machineToken、machineCode、machineType、version 八项非空单行字符串必填。PAT 模式：personalToken（兼容 pat/personal_token），仅中国区且不需要 device。enabled=true 或 qiandao=是 才执行兑换、领取或刷新。region 为 cn/global；可选 name、uid、serverchan、pushplus、qywx。只读及仅刷新使用原设备令牌模式。 兼容旧 JSON 数组、accounts 包装及 token、expires_at 别名；device 字段可由环境变量及显式配置补齐，仍须八项完整。可选 expiresAt 为秒、毫秒或 ISO 日期。 中国区纯访问令牌支持 authMode=credits 与 token，enabled=true 后仅领取 Credits，无需设备且不续期；也兼容每非空行一个裸 Token，须 QODER_ENABLED=1。",
+          "alternatives": [
+            "QODER_ACCOUNTS_FILE",
+            "QODER_TOKENS",
+            "QODER_GLOBAL_TOKENS",
+            "QODER_CLAIM_TOKEN",
+            "QODER_PAT"
+          ]
         },
         {
           "name": "QODER_ACCOUNTS_FILE",
@@ -50917,15 +51035,15 @@
           "name": "QODER_TOKENS",
           "required": false,
           "sensitive": true,
-          "howToGet": "兼容旧配置，从本人授权请求或登录凭据取得令牌。仅在未配置规范账号变量及账号文件时使用。",
-          "format": "中国区每行 access 或 access|refresh 或 备注|access|refresh，可追加 |uid。按首个分隔符保留后续文本，含 | 的凭据使用规范 JSON 行避免歧义。领取须 QODER_ENABLED=1 并配置设备头。"
+          "howToGet": "兼容旧配置，从本人授权请求或登录凭据取得令牌。默认仅在未配置规范账号变量及账号文件时使用。可显式开启 QODER_USE_LEGACY_ACCOUNTS 以追加独立账号。",
+          "format": "中国区每非空行依原格式填写访问令牌、访问令牌|刷新令牌、备注|访问令牌，或备注|访问令牌|刷新令牌，可在四段格式中填公开 UID。按首个分隔符拆分并保留其后文本，含竖线的配套凭据请使用规范 JSON 行。领取须 QODER_ENABLED=1，并提供本人设备头。"
         },
         {
           "name": "QODER_GLOBAL_TOKENS",
           "required": false,
           "sensitive": true,
-          "howToGet": "兼容旧配置，从本人授权请求或登录凭据取得令牌。仅在未配置规范账号变量及账号文件时使用。",
-          "format": "国际区每行 access 或 access|refresh 或 备注|access|refresh，可追加 |uid。按首个分隔符保留后续文本，含 | 的凭据使用规范 JSON 行避免歧义。领取须 QODER_ENABLED=1 并配置设备头。"
+          "howToGet": "兼容旧配置，从本人授权请求或登录凭据取得令牌。默认仅在未配置规范账号变量及账号文件时使用。可显式开启 QODER_USE_LEGACY_ACCOUNTS 以追加独立账号。",
+          "format": "国际区每非空行依原格式填写访问令牌、访问令牌|刷新令牌、备注|访问令牌，或备注|访问令牌|刷新令牌，可在四段格式中填公开 UID。按首个分隔符拆分并保留其后文本，含竖线的配套凭据请使用规范 JSON 行。领取须 QODER_ENABLED=1，并提供本人设备头。"
         },
         {
           "name": "QODER_CLAIM_TOKEN",
@@ -51065,28 +51183,28 @@
           "required": false,
           "sensitive": false,
           "howToGet": "由账号所有者自行配置。",
-          "format": "默认0，明确设1后才额外领取列表中非 CLAIM_BENEFIT 的 Pro 活动。"
+          "format": "默认0，明确设1后才额外领取列表中非 CLAIM_BENEFIT 的 Pro 活动。 同时运行独立旧账号时，此额外领取开关只作用于规范账号。"
         },
         {
           "name": "QODER_WINDOW_RETRY",
           "required": false,
           "sensitive": false,
           "howToGet": "由账号所有者自行配置。",
-          "format": "默认0，可设1在北京时间10:00至10:30等待活动；--once 禁止该等待。"
+          "format": "默认关闭。设为1可启用北京时间10:00至10:30内的活动重查；可另选来源窗口。--once 禁用等待重查。"
         },
         {
           "name": "QODER_WINDOW_RETRY_MAX",
           "required": false,
           "sensitive": false,
           "howToGet": "由账号所有者自行配置。",
-          "format": "1至16的整数，默认16。"
+          "format": "默认16，允许1至16；来源窗口默认6，允许1至6。仅统计额外查询次数。"
         },
         {
           "name": "QODER_WINDOW_RETRY_GAP",
           "required": false,
           "sensitive": false,
           "howToGet": "由账号所有者自行配置。",
-          "format": "1至300秒整数，默认90。"
+          "format": "默认90秒，允许1至300秒；来源窗口默认600秒，允许1至3600秒。到窗口末尾停止派发。"
         },
         {
           "name": "PUSHPLUS_TOKEN",
@@ -51142,7 +51260,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "使用青龙已配置的通知模块目录。",
-          "format": "含 sendNotify.js 的目录；也查找 /ql/data/scripts 和 /ql/scripts。缺失或失败保留业务退出码。"
+          "format": "含 sendNotify.js 的目录；面板 QLAPI.systemNotify 不可用时也查找 /ql/data/scripts 和 /ql/scripts。通知失败保留业务退出码。"
         },
         {
           "name": "QODER_EMPTY_RETRY",
@@ -51212,7 +51330,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "自行选择是否重放已领取 Credits；等价于 --force。",
-          "format": "1/true/yes/on 开启，默认关闭；仅有效窗口内 Credits，不绕过账号启用或 Pro 开关。"
+          "format": "1/true/yes/on 开启，默认关闭；仅有效窗口内 Credits，不绕过账号启用或 Pro 开关。 同时运行独立旧账号时，此重放开关只作用于规范账号。"
         },
         {
           "name": "QODER_CHECKIN_DIR",
@@ -51227,12 +51345,26 @@
           "sensitive": false,
           "howToGet": "自行指定可写目录。",
           "format": "目录路径，默认不写；逐账号追加脱敏统计，预演不写。"
+        },
+        {
+          "name": "QODER_USE_LEGACY_ACCOUNTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "若规范账号与旧双区变量包含不同的账号，可自行启用并在本地预演核对。",
+          "format": "默认关闭并保留规范入口优先级。设为1后把旧双区账号追加在规范账号后，仍以 QODER_ENABLED 控制这些旧账号。旧账号不继承额外领取、重放或账号文件写回；规范账号各自的授权设置不变。"
+        },
+        {
+          "name": "QODER_WINDOW_RETRY_PROFILE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "仅需要复用主来源的较长重查窗口时自行设置，并另行启用 QODER_WINDOW_RETRY。",
+          "format": "默认 maintained，使用北京时间10:00至10:30；可选 upstream，使用10:00至11:00，最多额外查询6次，默认间隔600秒。保留原计划及默认单轮运行。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每非空行一个 JSON 账号对象；同账号令牌及设备头放在同一对象，不用 & 或 @ 分隔账号。逐账号独立执行，任一失败均非零退出。规范变量为必填凭据入口，兼容旧变量、显式文件及命令行输入可替代。"
+        "rule": "每非空行一个 JSON 账号对象；同账号令牌及设备头放在同一对象，不用 & 或 @ 分隔账号。逐账号独立执行，任一失败均非零退出。规范变量为必填凭据入口，兼容旧变量、显式文件及命令行输入可替代。 可显式追加独立旧双区账号，分别保留各自的领取授权；只合并能够从地区、凭据和运行配置确定一致的账号。"
       },
       "dependencies": [],
       "features": [
@@ -51259,7 +51391,12 @@
         "兼容中国区纯访问令牌账号及裸令牌行，显式启用后领取 Credits，无需桌面文件或设备头",
         "领取后回查奖励状态，只有明确 CLAIMED 才显示奖励确认，面值不冒充到账",
         "兼容 data 数组活动包装和官方 user.name 身份，异常项目失败闭合",
-        "显式重放有效窗口内已领取 Credits，可选按活动日保存脱敏记录，记录不替代官方核验"
+        "显式重放有效窗口内已领取 Credits，可选按活动日保存脱敏记录，记录不替代官方核验",
+        "在官方服务确认额度耗尽、每日计费次数上限或设备风控拒绝时，停止该账号本轮请求并继续其他账号。",
+        "可选北京时间10:00至11:00的上游等待策略，保持原默认单轮及10:30策略；到窗口末尾停止重查。",
+        "可显式在规范配置后追加独立旧双区账号，兼容备注加访问令牌格式，保留各自授权，可靠匹配时合并等效配置。",
+        "按业务任务统一生成结构化统计和脱敏通知，支持青龙面板接口及兼容通知通道。",
+        "同一轮内，同一区域的相同凭据只向同一活动提交一次领取请求，重复项记录为跳过。"
       ],
       "sideEffects": [
         "显式启用账号后领取可领活动奖励，可能消耗同设备活动领取资格；额外非 CLAIM_BENEFIT 的中国区 Pro 活动仅在明确打开对应开关后领取",
@@ -51282,20 +51419,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/e034e75509550071",
-        "candidateSha256": "0a137154cd576b02fb1e0e3f3a719e40f07532b534420386208b4186073adcad"
+        "candidateSha256": "1523df628e1a9f695eb36ec7eebe00d2c34d17f231da78f4862b847027295f17"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "0a137154cd576b02fb1e0e3f3a719e40f07532b534420386208b4186073adcad",
-        "releaseSha256": "fed9d789b826cb486faaa493ac52fd61ca550d10caadb12a8aca0d3c6a4590f0",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "1523df628e1a9f695eb36ec7eebe00d2c34d17f231da78f4862b847027295f17",
+        "releaseSha256": "d84d7ee30659f574d84342542b7a99e5ebbbebe03b09b93b245f5171dc09962e",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.926763+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "0a137154cd576b02fb1e0e3f3a719e40f07532b534420386208b4186073adcad",
-          "toCandidateSha256": "fed9d789b826cb486faaa493ac52fd61ca550d10caadb12a8aca0d3c6a4590f0",
+          "approvedAt": "2026-11-30T08:54:07.741927+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "1523df628e1a9f695eb36ec7eebe00d2c34d17f231da78f4862b847027295f17",
+          "toCandidateSha256": "d84d7ee30659f574d84342542b7a99e5ebbbebe03b09b93b245f5171dc09962e",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

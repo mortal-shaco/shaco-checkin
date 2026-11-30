@@ -3,11 +3,13 @@
 # name: 中国移动签到有礼
 # cron: 29 10 * * *
 # SPDX-License-Identifier: MIT
-# qinglong-notification-tasks: 签到,豆苗登录与活动查询,豆苗签到,豆苗浏览与分享,豆苗阳光领取,豆苗阳光值查询
-"""中国移动签到有礼与可选的移动爱购 AI 豆苗养成记；Python 3 标准库。
+# qinglong-notification-tasks: 签到,豆苗登录与活动查询,豆苗签到,豆苗浏览与分享,豆苗阳光领取,豆苗阳光值查询,App 签到状态查询,App 签到,App 累计奖励
+"""中国移动微信签到、移动爱购豆苗和 App 签到；使用 Python 3 标准库。
 
 来源：jian1098/cmcc_auto_checkin / cmcc_auto.py
-上游提交：0a568c516ea675fdd928289c5e65d7ef46bb684e，许可 MIT。
+微信来源提交：0a568c516ea675fdd928289c5e65d7ef46bb684e，许可 MIT。
+App 来源提交：151eaf8e4ad10291b57bee9224ca10de23171466，许可 MIT。
+App 活动接口沿用上游对 cmcc-auto-checkin 项目的移植与归属。
 提供的原始文件没有额外版权或许可证正文；保留原作者归属。
 豆苗活动来源：yuriyoung997/cmcc-auto-signin / cmcc_doumi.py
 上游提交：9990567c2e00b8cadfef730e89ceccfd889aa827，许可 MIT。
@@ -24,11 +26,17 @@ QINGLONG_NOTIFY=auto|1|0：自动选择、强制开启或关闭青龙通知；au
 本任务，QINGLONG_NOTIFY_SCRIPTS 设置后替换选择列表，支持目录相对路径、
 文件名、通配符或目录编号，逗号/分号/空白分隔，空串禁用全部。
 QINGLONG_NOTIFY_DIR 可选：青龙 notify.py 或 sendNotify.js 所在目录。
-沿用发布时刻，每天北京时间 10:29。CMCC_TASKS 默认 sign，可选 doumi 或 both。
+沿用发布时刻，每天北京时间 10:29。CMCC_TASKS 默认 sign，doumi 只执行豆苗，
+both 执行微信和豆苗，app 只执行 App，all 按微信、豆苗、App 的顺序执行。
 豆苗凭据 CMCC_APP_TOKEN 来自本人中国移动 App 的 appTokenLogin 请求体 token
 字段，每个非空行一个完整值。命令行 --config 可显式读取单个上游配置的 app_token。
 豆苗模式会签到和领取待领阳光值；CMCC_DOUMI_REPORT_TASKS=1 才上报浏览与
 分享任务，--no-tasks 可关闭上报。CMCC_DOUMI_QUERY_ONLY=1 只查询活动。
+App 签到的 CMCC_ACCOUNTS 每个非空行填写一个 appTokenLogin 请求体 JSON 对象，
+须含 token 与 userCheckId，也接受 app_token 与 phone。也兼容单个对象、数组、
+含 accounts 数组的对象及显式配置文件。App 单独模式兼容 CMCC_APP_TOKEN 与
+CMCC_PHONE 组合。CMCC_APP_QUERY_ONLY=1 只查 App 状态；显式设置
+CMCC_APP_CLAIM_AWARDS=1 或 --claim 才领取 App 奖励，--no-claim 可关闭。
 """
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
@@ -39,6 +47,7 @@ import argparse
 import asyncio
 import builtins
 import contextlib
+from datetime import datetime, timedelta, timezone
 import fnmatch
 from http.client import HTTPException
 from http.cookiejar import CookieJar
@@ -63,9 +72,13 @@ TIMEOUT = 15
 MAX_BYTES = 131072
 TRUE = {'1', 'true', 'yes', 'on'}
 FALSE = {'0', 'false', 'no', 'off'}
-TASKS = (
-    '签到', '豆苗登录与活动查询', '豆苗签到', '豆苗浏览与分享', '豆苗阳光领取', '豆苗阳光值查询',
+WECHAT_TASKS = ('签到',)
+DOUMI_TASKS = (
+    '豆苗登录与活动查询', '豆苗签到', '豆苗浏览与分享', '豆苗阳光领取', '豆苗阳光值查询',
 )
+APP_TASKS = ('App 签到状态查询', 'App 签到', 'App 累计奖励')
+TASKS = WECHAT_TASKS + DOUMI_TASKS + APP_TASKS
+CAMPAIGN_TASKS = {'sign': WECHAT_TASKS, 'doumi': DOUMI_TASKS, 'app': APP_TASKS}
 OUTCOMES = ('success', 'already_complete', 'skipped', 'failed')
 OUTCOME_ICONS = dict(zip(OUTCOMES, ('✅', '☑️', '⏭️', '❌')))
 
@@ -104,7 +117,7 @@ def safe_text(value, secrets):
             text = re.sub(r'(?<!\w)' + re.escape(secret) + r'(?!\w)', '[已脱敏]', text)
     text = re.sub(
         r'(?i)\b[\w-]*(?:cookie|token|session[ _-]?id|session|authorization|device[ _-]?id|'
-        r'phone|mobile|signature|ticket|imei|imsi|oaid|android[ _-]?id|jsid)[\w-]*\s*[:=]\s*'
+        r'phone|mobile|signature|ticket|imei|imsi|oaid|android[ _-]?id|jsid|jwt|\bsid)[\w-]*\s*[:=]\s*'
         r'(?:bearer\s+)?[^\s;,]+', '[已脱敏]', text,
     )
     text = re.sub(r'(?i)\bBearer\s+\S+', '[已脱敏]', text)
@@ -114,13 +127,16 @@ def safe_text(value, secrets):
 
 def log_identities(body, secrets):
     data = body.get('data')
-    for obj in (body, data):
+    profiles = (data.get('userinfo'), data.get('userInfo')) if isinstance(data, dict) else ()
+    seen = set()
+    for obj in (body, data, *profiles):
         if not isinstance(obj, dict):
             continue
         for field in ('nickname', 'nickName', 'username', 'userName', 'displayName', 'publicUid', 'uid'):
             identity = safe_text(obj.get(field), secrets)
-            if identity:
+            if identity and identity not in seen:
                 log('官方账号身份：%s' % identity)
+                seen.add(identity)
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -404,6 +420,261 @@ def checked_data(reply, data_type, label):
     return data
 
 
+APP_BASE = 'https://wx.10086.cn'
+APP_MARK = APP_BASE + '/qwhdhub/api/mark/mark31/'
+APP_UA = ('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) '
+          'AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148/wkwebview leadeon/12.5.2/CMCCIT')
+
+
+def capture_value(config, name, capture_key):
+    value = config.get(name)
+    return config.get(capture_key) if value is None or value == '' else value
+
+
+class AppAccount:
+    def __init__(self, config):
+        if not isinstance(config, dict):
+            raise StepError('App 账号须为 JSON 对象')
+        self.ticket = capture_value(config, 'app_token', 'token')
+        phone = config.get('phone')
+        if phone is None or phone == '':
+            check_id = config.get('userCheckId')
+            if type(check_id) in (str, int) and re.fullmatch(r'(?:0[xX])?[a-fA-F0-9]{1,16}', str(check_id)):
+                phone = int(str(check_id), 16)
+        if not valid_credential(self.ticket) or not self.ticket.strip():
+            raise StepError('App 账号缺少有效 token 或 app_token')
+        if type(phone) not in (str, int) or not re.fullmatch(r'1[0-9]{10}', str(phone)):
+            raise StepError('App 账号缺少有效 userCheckId 或 phone')
+        self.phone = str(phone)
+        self.region = {
+            'provinceCode': self.field(config, 'province_code', 'provinceCode', os.getenv('CMCC_PROVINCE_CODE', '731')),
+            'cityCode': self.field(config, 'city_code', 'cityCode', os.getenv('CMCC_CITY_CODE', '0731')),
+            'carrierOperator': self.field(config, 'carrier_operator', 'carrierOperator',
+                                          os.getenv('CMCC_CARRIER_OPERATOR', '002')),
+            'appVersionCode': self.field(config, 'app_version_code', 'appVersionCode',
+                                         os.getenv('CMCC_APP_VERSION_CODE', '12.5.2')),
+        }
+        activity = self.field(config, 'activity_id', 'activityId', os.getenv('CMCC_ACTIVITY_ID', '1021122301'))
+        channel = self.field(config, 'channel_id', 'channelId', os.getenv('CMCC_CHANNEL_ID', 'P00000109876'))
+        self.activity_url = f'{APP_BASE}/qwhdhub/qwhdmark/{activity}?channelId={channel}'
+
+    @staticmethod
+    def field(config, name, capture_key, default):
+        value = capture_value(config, name, capture_key)
+        if value is None or value == '':
+            value = default
+        if type(value) not in (str, int) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,64}', str(value)) or value in ('.', '..'):
+            raise StepError(f'App 账号的 {name} 字段格式错误')
+        return str(value)
+
+    def secrets(self):
+        return self.ticket, self.phone, format(int(self.phone), 'x')
+
+
+def parse_app_accounts(raw):
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        # 单行错误交给对应账号处理，其他有效行仍可继续。
+        rows = []
+        for line in load_cookies(raw):
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                rows.append(None)
+        return rows
+    if isinstance(data, dict) and 'accounts' in data:
+        data = data['accounts']
+        if not isinstance(data, list):
+            return [None]
+    return data if isinstance(data, list) else [data]
+
+
+def load_app_accounts(config_path, app_only):
+    if config_path is not None:
+        try:
+            with open(config_path, 'rb') as handle:
+                content = handle.read(MAX_BYTES + 1)
+            if len(content) <= MAX_BYTES:
+                return parse_app_accounts(content.decode('utf-8-sig'))
+        except (OSError, ValueError):
+            pass
+        raise StepError('App 配置文件无法读取、编码不正确或超出大小限制')
+    raw = os.getenv('CMCC_ACCOUNTS', '')
+    if raw.strip():
+        return parse_app_accounts(raw)
+    if app_only and (os.getenv('CMCC_PHONE') or os.getenv('CMCC_APP_TOKEN')):
+        return [{'app_token': os.getenv('CMCC_APP_TOKEN', '').strip(), 'phone': os.getenv('CMCC_PHONE', '').strip()}]
+    return []
+
+
+def official_activity_url(value):
+    if not isinstance(value, str) or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in value):
+        return False
+    try:
+        parts = urllib.parse.urlsplit(value)
+    except ValueError:
+        return False
+    return (parts.scheme == 'https' and parts.netloc in ('wx.10086.cn', 'wx.10086.cn:443')
+            and parts.path.startswith('/qwhdhub/') and not parts.fragment)
+
+
+class AppSession:
+    def __init__(self, account, secrets):
+        self.account = account
+        self.secrets = secrets
+        self.cookies = CookieJar()
+        self.opener = https_opener(
+            urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(self.cookies),
+        )
+        self.headers = {'User-Agent': APP_UA, 'Accept-Language': 'zh-CN,zh-Hans;q=0.9'}
+
+    def login(self):
+        self.cookies.clear()
+        query = urllib.parse.urlencode({'dlwmh': 'true', 'actUrl': self.account.activity_url})
+        entry = APP_BASE + '/qwhdsso/login?' + query
+        try:
+            page = self.get_page(entry)
+        except urllib.error.URLError as error:
+            if isinstance(error.reason, ssl.SSLCertVerificationError):
+                raise StepError('App 登录页证书校验失败') from None
+            if isinstance(error.reason, ssl.SSLError):
+                raise StepError('App 登录页 TLS 握手失败') from None
+            raise StepError('App 登录页网络请求失败') from None
+        match = re.search(r"""loginPath\s*=\s*['"](/appTokenLogin\?[^'"<>\s]+)['"]""", page)
+        if not match:
+            raise StepError('官方 App 登录页未提供有效的会话入口')
+        login_path = match.group(1)
+        sids = urllib.parse.parse_qs(urllib.parse.urlsplit(login_path).query).get('sid')
+        if not sids:
+            raise StepError('官方 App 登录页未提供有效的会话入口')
+        self.secrets = account_secrets(*self.secrets, *sids)
+        payload = {
+            **self.account.region, 'userCheckId': format(int(self.account.phone), 'x'),
+            'took': random.randint(120, 900), 'jwtToken': None, 'token': self.account.ticket,
+        }
+        status, body, error = post_json(
+            APP_BASE + '/qwhdsso' + login_path, {**self.headers, 'Content-Type': 'application/json'},
+            payload, opener=self.opener, attempts=1, timeout=30,
+        )
+        if status != 200 or body is None:
+            raise StepError(f'App 登录未完成（{error or "请求失败"}，HTTP {status}）')
+        data = body.get('data')
+        if body.get('code') != 'SUCCESS' or not isinstance(data, dict):
+            raise StepError('官方未确认 App 登录，请检查本人票据和地区配置')
+        url = data.get('url')
+        if not official_activity_url(url):
+            raise StepError('App 登录未返回有效的官方活动地址')
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+        tokens = [data.get('jwt'), *(value for values in query.values() for value in values)]
+        self.secrets = account_secrets(*self.secrets, url, *(token for token in tokens if isinstance(token, str)))
+        try:
+            self.get_page(url, entry_only=True)
+        except urllib.error.URLError:
+            raise StepError('App 活动页网络请求失败') from None
+        session = [cookie.value for cookie in self.cookies
+                   if cookie.name == 'QWHD_SESSION_TOKEN' and cookie.value and not cookie.is_expired()]
+        if not session:
+            raise StepError('官网未签发 App 签到会话')
+        self.secrets = account_secrets(*self.secrets, *session)
+        log_identities(body, self.secrets)
+        self.api_headers = {
+            **self.headers, 'Accept': '*/*', 'Content-Type': 'application/json;charset=UTF-8',
+            'Origin': APP_BASE, 'Referer': url, 'Login-Check': '1', 'X-Requested-With': 'XMLHttpRequest',
+        }
+
+    def get_page(self, url, *, entry_only=False):
+        req = urllib.request.Request(url, headers=self.headers, method='GET')
+        try:
+            with self.opener.open(req, timeout=30) as response:
+                if entry_only:
+                    return ''
+                content = response.read(MAX_BYTES + 1)
+        except urllib.error.HTTPError as error:
+            error.close()
+            if entry_only and error.code in (301, 302, 303, 307, 308):
+                return ''  # Cookie 已由处理器接收，禁止跟随跳转。
+            raise StepError(f'App 页面请求失败（HTTP {error.code}）') from None
+        except urllib.error.URLError:
+            raise
+        except (OSError, HTTPException, ValueError):
+            raise StepError('App 页面请求失败') from None
+        if len(content) > MAX_BYTES:
+            raise StepError('App 登录页超出响应大小限制')
+        return content.decode('utf-8', errors='replace')
+
+    def call(self, endpoint, payload, *, read_only=False):
+        return post_json(APP_MARK + endpoint, self.api_headers, payload, opener=self.opener,
+                         attempts=2 if read_only else 1, timeout=30)
+
+    def status(self):
+        for attempt in (1, 2):
+            status, body, error = self.call('markstatus', {}, read_only=True)
+            if status == 200 and body is not None and body.get('code') == 'SUCCESS':
+                data = body.get('data')
+                if not isinstance(data, dict) or not isinstance(data.get('markstatus'), list):
+                    raise StepError('官方 App 签到状态格式异常')
+                log_identities(body, self.secrets)
+                return data
+            if attempt == 1 and (status in (401, 403) or status == 200 and body is not None):
+                log('App 签到状态未获确认，重新建立会话后查询一次')
+                self.login()
+                continue
+            raise StepError(f'App 签到状态未获官方确认（{error or "业务校验失败"}，HTTP {status}）')
+
+    def sign(self, today):
+        status, body, error = self.call('domark', {'date': today})
+        if status != 200 or body is None:
+            raise StepError(f'App 签到请求失败（{error or "请求失败"}，HTTP {status}）')
+        log_identities(body, self.secrets)
+        if 'HAVE_MARKED' in (body.get('code'), body.get('status')):
+            return 'already_complete', 'App 今日已签到（官方重复签到状态）'
+        if body.get('code') != 'SUCCESS':
+            raise StepError('官方未确认 App 签到成功')
+        data = body.get('data')
+        prize = data.get('markPrize') if isinstance(data, dict) else None
+        prize_name = safe_text(prize.get('name'), self.secrets) if isinstance(prize, dict) else ''
+        if prize_name:
+            return 'success', f'App 签到成功，获得「{prize_name}」' + self.prize_amount(prize)
+        if body.get('status') == 'PRIZE_NO_CONFIG':
+            return 'success', 'App 签到成功，今日无单日奖品'
+        return 'success', 'App 签到成功，官方未返回奖品名称'
+
+    def claim(self, chances):
+        if not isinstance(chances, list):
+            raise StepError('官方未返回可核对的 App 待领取奖励列表')
+        if not chances:
+            yield 'already_complete', '官方列表没有待领取 App 累计奖励'
+        seen = set()
+        for index, chance in enumerate(chances, 1):
+            item = chance.get('id') if isinstance(chance, dict) else None
+            if not valid_id(item):
+                yield 'failed', f'App 奖励 {index} 缺少有效编号'
+                continue
+            if str(item) in seen:
+                yield 'skipped', f'App 奖励 {index} 在本轮列表中重复'
+                continue
+            if seen:
+                time.sleep(random.uniform(1, 2))
+            seen.add(str(item))
+            status, body, _ = self.call('taskAward/' + str(item), {})
+            data = body.get('data') if body else None
+            prize = data.get('prizeName') if isinstance(data, dict) else None
+            if (status != 200 or not isinstance(prize, str) or not prize.strip()
+                    or body.get('success') is False or body.get('code') not in (None, 'SUCCESS')):
+                yield 'failed', f'官方未确认 App 奖励 {index} 领取成功（HTTP {status}）'
+                continue
+            log_identities(body, self.secrets)
+            name = safe_text(prize, self.secrets) or '官方已确认'
+            yield 'success', f'已领取 App 奖励「{name}」' + self.prize_amount(data)
+
+    def prize_amount(self, data):
+        amount = safe_text(data.get('prizeValue'), self.secrets)
+        category = data.get('prizeCategory')
+        unit = 'MB' if category == 'FLOW' else '元' if category == 'FEE' else ''
+        return f'（{amount}{unit}）' if amount else ''
+
+
 def push_feishu(webhook, sections, overall_ok):
     parsed = urllib.parse.urlsplit(webhook)
     if (parsed.scheme != 'https' or parsed.hostname != 'open.feishu.cn'
@@ -525,7 +796,7 @@ def notify(body):
         if path.is_file():
             commands.append(['node', '-e', JS_NOTIFY_CODE, str(path), TITLE, body])
     environment = os.environ.copy()
-    for key in ('CMCC_COOKIE', 'CMCC_APP_TOKEN'):
+    for key in ('CMCC_COOKIE', 'CMCC_APP_TOKEN', 'CMCC_ACCOUNTS', 'CMCC_PHONE', 'CMCC_CONFIG', 'FEISHU_WEBHOOK'):
         environment.pop(key, None)
     for command in commands:
         try:
@@ -595,7 +866,7 @@ class AccountReport:
 
 
 def run_doumi(report, ticket, secrets, report_enabled, query_only):
-    _, preflight, sign, tasks, claim, growth = TASKS
+    preflight, sign, tasks, claim, growth = DOUMI_TASKS
     session, initial, task_list_id = None, None, None
 
     def prepare():
@@ -640,15 +911,77 @@ def run_doumi(report, ticket, secrets, report_enabled, query_only):
     report.step(growth, read_final_growth)
 
 
-def run_account(index, campaign, credential, secrets, dry_run, report_enabled, query_only):
-    names = TASKS[:1] if campaign == 'sign' else TASKS[1:]
+def run_app(report, account, secrets, query_only, claim_enabled):
+    preflight, sign, claim = APP_TASKS
+    today = datetime.now(timezone(timedelta(hours=8))).strftime('%Y%m%d')
+    session = None
+    data = None
+    signed_today = False
+
+    def prepare():
+        nonlocal session, data, signed_today
+        session = AppSession(account, secrets)
+        session.login()
+        data = session.status()
+        for row in data['markstatus']:
+            if not isinstance(row, dict):
+                raise StepError('官方 App 签到记录格式异常')
+            if str(row.get('date')) == today:
+                if type(row.get('status')) not in (str, int) or str(row.get('status')) not in ('0', '1'):
+                    raise StepError('今日 App 签到状态无法核对')
+                signed_today |= str(row['status']) == '1'
+        report.metrics['signed_before'] = signed_today
+        user = data.get('userinfo') or data.get('userInfo')
+        days = safe_text(user.get('accumulateTimes'), session.secrets) if isinstance(user, dict) else ''
+        chances = data.get('taskAwardChance')
+        if isinstance(chances, list):
+            report.metrics['awards_available'] = len(chances)
+        return [('success', f'App 今日{"已签到" if signed_today else "未签到"}，'
+                            f'累计 {days or "未返回"} 天，'
+                            f'待领取奖励 {len(chances) if isinstance(chances, list) else "未返回"} 项')]
+
+    if not report.step(preflight, prepare):
+        report.skip(sign, 'App 签到状态查询未通过')
+        report.skip(claim, 'App 签到状态查询未通过')
+        return
+    if query_only:
+        report.skip(sign, 'App 仅查询模式未提交签到')
+        report.skip(claim, 'App 仅查询模式未领取奖励')
+        return
+
+    def sign_today():
+        if signed_today:
+            return [('already_complete', 'App 今日已签到（官方签到记录）')]
+        return [session.sign(today)]
+
+    signed = report.step(sign, sign_today)
+    report.metrics['signed'] = signed
+    if not claim_enabled or not signed:
+        report.skip(claim, '未开启 App 累计奖励领取' if signed else 'App 签到未获确认')
+        return
+
+    def claim_latest():
+        latest = data if signed_today else session.status()
+        return session.claim(latest.get('taskAwardChance'))
+
+    report.step(claim, claim_latest)
+    report.metrics['awards_claimed'] = sum(task == claim and outcome == 'success'
+                                         for task, outcome, _ in report.events)
+
+
+def run_account(index, campaign, credential, secrets, dry_run, options):
+    names = CAMPAIGN_TASKS[campaign]
     report = AccountReport(index, campaign, names)
-    valid = valid_credential(credential)
-    if campaign == 'sign':
+    if campaign == 'app':
+        valid = isinstance(credential, AppAccount)
+    elif campaign == 'sign':
         valid = '=' in credential and all(ord(char) >= 32 and ord(char) != 127 for char in credential)
+    else:
+        valid = valid_credential(credential)
     if not valid:
         name = 'CMCC_COOKIE' if campaign == 'sign' else 'CMCC_APP_TOKEN'
-        report.step(names[0], lambda: [('failed', f'{name} 格式错误，请填写本人完整凭据')])
+        message = str(credential) if campaign == 'app' else f'{name} 格式错误，请填写本人完整凭据'
+        report.step(names[0], lambda: [('failed', message)])
         for task in names[1:]:
             report.skip(task, '凭据检查未通过')
     elif dry_run:
@@ -656,8 +989,10 @@ def run_account(index, campaign, credential, secrets, dry_run, report_enabled, q
             report.skip(task, 'DRY_RUN_OK 配置可解析，未发送请求')
     elif campaign == 'sign':
         report.step(names[0], lambda: [do_sign(credential, secrets)])
+    elif campaign == 'app':
+        run_app(report, credential, secrets, options['app_query_only'], options['app_claim'])
     else:
-        run_doumi(report, credential, secrets, report_enabled, query_only)
+        run_doumi(report, credential, secrets, options['doumi_report'], options['doumi_query_only'])
     report.finish()
     return report
 
@@ -675,23 +1010,25 @@ def load_token_file(config_path):
         value = config.get('app_token') if isinstance(config, dict) else None
         if isinstance(value, str) and valid_credential(value.strip()):
             return value.strip()
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         pass
     raise StepError('指定配置无法读取或缺少有效 app_token')
 
 
 def selected_accounts(args):
-    mode = os.environ.get('CMCC_TASKS', '').strip().lower() or ('doumi' if args.config is not None else 'sign')
+    mode = os.environ.get('CMCC_TASKS', '').strip().lower()
+    if not mode:
+        mode = 'doumi' if args.config is not None else 'app' if args.app_config is not None else 'sign'
     errors = []
     accounts = []
-    if mode not in ('sign', 'doumi', 'both'):
-        return accounts, ['CMCC_TASKS 只接受 sign、doumi 或 both']
-    if mode in ('sign', 'both'):
+    if mode not in ('sign', 'doumi', 'both', 'app', 'all'):
+        return accounts, ['CMCC_TASKS 只接受 sign、doumi、both、app 或 all']
+    if mode in ('sign', 'both', 'all'):
         cookies = load_cookies(os.environ.get('CMCC_COOKIE', ''))
         if not cookies:
             errors.append('缺少 CMCC_COOKIE：每个非空行填写一个账号的完整 Cookie')
         accounts.extend(('sign', cookie) for cookie in cookies)
-    if mode in ('doumi', 'both'):
+    if mode in ('doumi', 'both', 'all'):
         try:
             tickets = ([load_token_file(args.config)] if args.config is not None else
                        load_cookies(os.environ.get('CMCC_APP_TOKEN', '')))
@@ -701,8 +1038,30 @@ def selected_accounts(args):
             if not tickets:
                 errors.append('缺少 CMCC_APP_TOKEN：每个非空行填写一个账号的完整 App 票据')
             accounts.extend(('doumi', ticket) for ticket in tickets)
-    elif args.config is not None:
-        errors.append('--config 需要启用豆苗活动')
+    elif args.config is not None and mode != 'app':
+        errors.append('--config 需要启用豆苗活动或单独的 App 签到模式')
+    if mode in ('app', 'all'):
+        if mode == 'app' and args.app_config is not None and args.config is not None:
+            errors.append('App 单独模式仅接受一个配置文件选项')
+            return accounts, errors
+        path = args.app_config if args.app_config is not None else args.config if mode == 'app' else None
+        if path is None:
+            path = os.getenv('CMCC_CONFIG', '').strip() or None
+        try:
+            raw_accounts = load_app_accounts(path, mode == 'app')
+        except (StepError, RecursionError) as error:
+            errors.append(str(error) if isinstance(error, StepError) else 'App 配置 JSON 嵌套过深')
+        else:
+            if not raw_accounts:
+                errors.append('缺少 CMCC_ACCOUNTS：每个非空行填写一个 App 签到账号 JSON 对象')
+            for raw in raw_accounts:
+                try:
+                    account = AppAccount(raw)
+                except StepError as error:
+                    account = error
+                accounts.append(('app', account))
+    elif args.app_config is not None:
+        errors.append('--app-config 需要启用 App 签到')
     return accounts, errors
 
 
@@ -779,20 +1138,36 @@ def finish_run(summary, reports, errors, dry_run):
 def main(argv=None):
     started = time.monotonic()
     started_at = stamp()
-    dry_run = os.environ.get('CMCC_DRY_RUN', '').strip().lower() in TRUE
+    if argv is None:
+        argv = sys.argv[1:]
+    dry_run = os.environ.get('CMCC_DRY_RUN', '').strip().lower() in TRUE or '--dry-run' in argv
     parser = ArgumentParser(description=TITLE)
     parser.add_argument('--dry-run', action='store_true', help='断网演练')
-    parser.add_argument('--config', help='显式读取单账号豆苗 JSON 配置的 app_token')
+    parser.add_argument('--config', help='读取单账号豆苗 JSON；App 单独模式中兼容上游 App 配置文件')
+    parser.add_argument('--app-config', help='显式读取 App 签到账号配置')
     parser.add_argument('--no-tasks', action='store_true', help='关闭豆苗浏览与分享上报')
+    parser.add_argument('--claim', dest='app_claim', action='store_true', default=None, help='领取 App 累计奖励')
+    parser.add_argument('--no-claim', dest='app_claim', action='store_false', help='关闭 App 累计奖励领取')
+    parser.add_argument('--delay', type=int, default=0, help='App 签到前随机等待秒数的上限')
     stage = time.monotonic()
+    options = {}
+    delay = 0
     try:
         args = parser.parse_args(argv)
         dry_run = dry_run or args.dry_run
+        if not 0 <= args.delay <= 86400:
+            raise StepError('--delay 需为 0 至 86400 之间的整数秒')
         accounts, errors = selected_accounts(args)
-        report_enabled = not args.no_tasks and os.environ.get('CMCC_DOUMI_REPORT_TASKS', '').strip().lower() in TRUE
-        query_only = os.environ.get('CMCC_DOUMI_QUERY_ONLY', '').strip().lower() in TRUE
+        delay = args.delay
+        options = {
+            'doumi_report': not args.no_tasks and os.getenv('CMCC_DOUMI_REPORT_TASKS', '').strip().lower() in TRUE,
+            'doumi_query_only': os.getenv('CMCC_DOUMI_QUERY_ONLY', '').strip().lower() in TRUE,
+            'app_query_only': os.getenv('CMCC_APP_QUERY_ONLY', '').strip().lower() in TRUE,
+            'app_claim': (os.getenv('CMCC_APP_CLAIM_AWARDS', '').strip().lower() in TRUE
+                          if args.app_claim is None else args.app_claim),
+        }
     except StepError as error:
-        accounts, errors, report_enabled, query_only = [], [str(error)], False, False
+        accounts, errors = [], [str(error)]
     log(f'========== {TITLE} ==========')
     log(f'开始时间：{started_at}；模式：{"断网演练" if dry_run else "正式执行"}；账号数：{len(accounts)}')
     log('阶段 1/3 配置检查')
@@ -801,14 +1176,24 @@ def main(argv=None):
     log(f'阶段 1/3 配置检查结束；耗时 {time.monotonic() - stage:.2f} 秒')
     stage = time.monotonic()
     log('阶段 2/3 逐账号执行')
+    credentials = [credential for campaign, credential in accounts if campaign != 'app']
+    for campaign, account in accounts:
+        if campaign == 'app' and isinstance(account, AppAccount):
+            credentials.extend(account.secrets())
     secrets = account_secrets(
-        *(credential for _, credential in accounts),
+        *credentials,
         *load_cookies(os.environ.get('CMCC_COOKIE', '')),
         *load_cookies(os.environ.get('CMCC_APP_TOKEN', '')),
         os.environ.get('FEISHU_WEBHOOK', '').strip(),
     )
-    reports = [run_account(index, campaign, credential, secrets, dry_run, report_enabled, query_only)
-               for index, (campaign, credential) in enumerate(accounts, 1)]
+    reports = []
+    for index, (campaign, credential) in enumerate(accounts, 1):
+        if campaign == 'app' and isinstance(credential, AppAccount) and delay and not dry_run:
+            wait = random.uniform(0, delay)
+            log(f'App 签到前随机等待 {wait:.2f} 秒')
+            time.sleep(wait)
+            delay = 0
+        reports.append(run_account(index, campaign, credential, secrets, dry_run, options))
     log(f'阶段 2/3 逐账号执行结束；耗时 {time.monotonic() - stage:.2f} 秒')
     stage = time.monotonic()
     log('阶段 3/3 汇总及通知')
