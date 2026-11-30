@@ -49616,11 +49616,10 @@
         },
         "liveEnv": {},
         "successPatterns": [
-          "签到成功",
-          "站点确认今日已签到"
+          "(?m)^TASK_SUMMARY=[^\\r\\n]*\"status\":\"success\",\"mode\":\"live\""
         ],
         "features": [
-          "按原调度执行 PTTime 每日签到，区分新签到、今日已签到和签到失败。",
+          "按原调度执行 PTTime 每日签到。只依据明确的签到结果区回执确认新签到或今日已签到，页面无可核实结果时记录失败。",
           "逐个处理多账号，提供登录过期提示，在可识别时显示站点返回的账号名称和签到魔力值。",
           "提供离线预演、逐账号日志、结构化统计和可选的青龙通知。"
         ],
@@ -49635,7 +49634,7 @@
       },
       "displayName": "PTTime 每日签到",
       "path": "scripts/pttime.js",
-      "sha256": "f59fc4bfa6eb4ce079c25988c233ec6d2dd399945ce539d876fbb471279ea8f7",
+      "sha256": "0e5803e83519b63c0d05390ae92472a03cb6259c38f392dfb095bd0738b2aff2",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -49691,7 +49690,7 @@
       },
       "dependencies": [],
       "features": [
-        "按原调度执行 PTTime 每日签到，区分新签到、今日已签到和签到失败。",
+        "按原调度执行 PTTime 每日签到。只依据明确的签到结果区回执确认新签到或今日已签到，页面无可核实结果时记录失败。",
         "逐个处理多账号，提供登录过期提示，在可识别时显示站点返回的账号名称和签到魔力值。",
         "提供离线预演、逐账号日志、结构化统计和可选的青龙通知。"
       ],
@@ -49710,20 +49709,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/df72de6eea6dab90",
-        "candidateSha256": "60f97e330f9a21daa4041c516462873cf55334a2e9dace9585250dd4d8710a25"
+        "candidateSha256": "a22bce267a7022595e255e6a5252dcfd6f74389685d8695890822c85514b13d5"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "60f97e330f9a21daa4041c516462873cf55334a2e9dace9585250dd4d8710a25",
-        "releaseSha256": "f59fc4bfa6eb4ce079c25988c233ec6d2dd399945ce539d876fbb471279ea8f7",
+        "validatedSha256": "a22bce267a7022595e255e6a5252dcfd6f74389685d8695890822c85514b13d5",
+        "releaseSha256": "0e5803e83519b63c0d05390ae92472a03cb6259c38f392dfb095bd0738b2aff2",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T08:05:10.099182+00:00",
+          "approvedAt": "2026-11-30T08:55:16.242087+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "60f97e330f9a21daa4041c516462873cf55334a2e9dace9585250dd4d8710a25",
-          "toCandidateSha256": "f59fc4bfa6eb4ce079c25988c233ec6d2dd399945ce539d876fbb471279ea8f7",
+          "fromCandidateSha256": "a22bce267a7022595e255e6a5252dcfd6f74389685d8695890822c85514b13d5",
+          "toCandidateSha256": "0e5803e83519b63c0d05390ae92472a03cb6259c38f392dfb095bd0738b2aff2",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

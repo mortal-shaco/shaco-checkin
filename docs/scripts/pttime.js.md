@@ -4,12 +4,12 @@
 - 脚本路径：`scripts/pttime.js`
 - 青龙命令：`node scripts/pttime.js`
 - 建议 Cron：`27 9 * * *`
-- 发布哈希：`f59fc4bfa6eb4ce079c25988c233ec6d2dd399945ce539d876fbb471279ea8f7`
+- 发布哈希：`0e5803e83519b63c0d05390ae92472a03cb6259c38f392dfb095bd0738b2aff2`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 按原调度执行 PTTime 每日签到，区分新签到、今日已签到和签到失败。
+- 按原调度执行 PTTime 每日签到。只依据明确的签到结果区回执确认新签到或今日已签到，页面无可核实结果时记录失败。
 - 逐个处理多账号，提供登录过期提示，在可识别时显示站点返回的账号名称和签到魔力值。
 - 提供离线预演、逐账号日志、结构化统计和可选的青龙通知。
 
@@ -66,7 +66,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `f59fc4bfa6eb4ce079c25988c233ec6d2dd399945ce539d876fbb471279ea8f7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/df72de6eea6dab90`。
+SHA-256 `0e5803e83519b63c0d05390ae92472a03cb6259c38f392dfb095bd0738b2aff2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/df72de6eea6dab90`。
 
 ## 副作用与风险
 

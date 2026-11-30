@@ -2,7 +2,7 @@
 // cron: 27 9 * * *
 /**
  * name: PTTime 每日签到
- * cron: 7 9 * * *
+ * cron: 27 9 * * *
  * qinglong-notification-tasks: 每日签到
  * SPDX-License-Identifier: MIT
  * 改编自 nashaofu/qinglong 的 src/pttime.ts（4f65180970baad2667aaab6f809cb4300ac12d68）。
@@ -20,11 +20,25 @@ const TITLE = 'PTTime 每日签到';
 const TASK = '每日签到';
 const CATALOG_ID = 'df72de6eea6dab90';
 const ATTENDANCE_URL = 'https://www.pttime.org/attendance.php';
+const LOGIN_EXPIRED = '登录已过期，请更新 PTTIME_COOKIE';
 const ENABLED = new Set(['1', 'true', 'yes', 'on']);
 const ICON = { success: '✅', already_complete: '☑️', skipped: '⏭️', failed: '❌' };
+const RESULT_EXCLUDED = new Set(['script', 'style', 'template', 'noscript', 'aside', 'nav', 'header', 'footer', 'blockquote', 'dialog']);
+const VOID_HTML = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
 
 function log(message) {
   console.log(`[${new Date().toTimeString().slice(0, 8)}] ${message}`);
+}
+
+function isSiteLoginPath(value) {
+  if (!value) return false;
+  try {
+    const url = new URL(value, ATTENDANCE_URL);
+    return url.origin === new URL(ATTENDANCE_URL).origin && !url.username && !url.password &&
+      /^\/(?:login|takelogin)\.php$/i.test(url.pathname);
+  } catch {
+    return false;
+  }
 }
 
 function readPage(cookie) {
@@ -47,7 +61,9 @@ function readPage(cookie) {
         response.on('aborted', () => finish({ error: '响应中断' }));
         // 不跟随跳转，也不重试可能已生效的签到请求。
         if (response.statusCode !== 200) {
-          finish({ error: `站点返回 HTTP ${response.statusCode}` });
+          const login = response.statusCode >= 300 && response.statusCode < 400 &&
+            isSiteLoginPath(response.headers?.location);
+          finish({ error: login ? LOGIN_EXPIRED : `站点返回 HTTP ${response.statusCode}` });
           response.destroy();
           return;
         }
@@ -81,6 +97,84 @@ function decodeHtml(text) {
   });
 }
 
+function textOf(html) {
+  return decodeHtml(html.replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim();
+}
+
+function tagAttributes(tag) {
+  const attrs = new Map();
+  for (const field of tag.matchAll(/([^\s=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
+    attrs.set(field[1].toLowerCase(), decodeHtml(field[2] ?? field[3] ?? field[4] ?? ''));
+  }
+  return attrs;
+}
+
+function visibleResultMarkup(html) {
+  const output = [];
+  const excluded = [];
+  let offset = 0;
+  const tokens = /<!--[\s\S]*?(?:-->|$)|<(\/?)([a-z][a-z0-9:-]*)\b((?:[^'"<>]|"[^"]*"|'[^']*')*)>/gi;
+  for (const token of html.matchAll(tokens)) {
+    if (!excluded.length) output.push(html.slice(offset, token.index));
+    offset = token.index + token[0].length;
+    if (!token[2]) continue;
+    const tag = token[2].toLowerCase();
+    if (token[1]) {
+      if (!excluded.length) output.push(token[0]);
+      else {
+        const index = excluded.lastIndexOf(tag);
+        if (index !== -1) excluded.length = index;
+      }
+      continue;
+    }
+    const attrs = tagAttributes(token[3]);
+    const hidden = RESULT_EXCLUDED.has(tag) || attrs.has('hidden') ||
+      (tag === 'details' && !attrs.has('open')) ||
+      attrs.get('aria-hidden')?.trim().toLowerCase() === 'true' ||
+      /\b(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))\b/i.test(attrs.get('style') ?? '') ||
+      /(?:^|\s)(?:hidden|invisible|d-none|sr-only)(?:\s|$)/i.test(attrs.get('class') ?? '');
+    if (!excluded.length && !hidden) output.push(token[0]);
+    // 在 HTML 中，尾随斜线不关闭 div 等非空元素。
+    if ((hidden || excluded.length) && !VOID_HTML.has(tag)) excluded.push(tag);
+  }
+  if (!excluded.length) output.push(html.slice(offset));
+  return output.join('');
+}
+
+function hasLoginForm(page) {
+  const forms = page.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form\s*>/gi);
+  for (const [, form, body] of forms) {
+    if (!isSiteLoginPath(tagAttributes(form).get('action'))) continue;
+    if ([...body.matchAll(/<input\b([^>]*)>/gi)].some(([, input]) =>
+      tagAttributes(input).get('type')?.toLowerCase() === 'password')) return true;
+  }
+  return false;
+}
+
+function attendanceResult(page) {
+  // NexusPHP 的结果消息位于结果标题紧接的表格文本单元格中。不要使用导航、公告或孤立标题。
+  const results = [];
+  for (const heading of page.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2\s*>/gi)) {
+    const label = textOf(heading[1]);
+    if (label !== '签到成功' && label !== '抱歉') continue;
+    const next = page.slice(heading.index + heading[0].length);
+    const table = next.match(/^\s*<table\b[^>]*>([\s\S]*?)<\/table\s*>/i)?.[1];
+    if (table === undefined) return null;
+    const cells = [...table.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td\s*>/gi)]
+      .filter(([, attrs]) => tagAttributes(attrs).get('class')?.split(/\s+/).includes('text'));
+    if (cells.length !== 1) return null;
+    const details = textOf(cells[0][2]);
+    if (label === '签到成功') {
+      const amount = details.match(/^(?:这是您的第\s*\d{1,9}\s*次签到[，,。 ]+)?(?:已连续签到\s*\d{1,9}\s*天[，,。 ]+)?本次签到获得\s*(\d{1,9}(?:\.\d{1,4})?)\s*(?:个|点)?\s*魔力值[。！!]?$/);
+      if (amount) results.push({ status: 'success', message: `签到成功，获得 ${amount[1]} 魔力值` });
+      else return null;
+    } else if (/^您今天已经签到过了(?:[，,]\s*请勿重复刷新)?[。！!]?$/u.test(details)) {
+      results.push({ status: 'already_complete', message: '站点确认今日已签到' });
+    } else return null;
+  }
+  return results.length === 1 ? results[0] : null;
+}
+
 function accountName(html) {
   // 只读取登录信息栏中明确指向当前账号的个人资料链接。
   const info = html.match(/<(td|div)\b[^>]*\bid\s*=\s*(?:"info_block"|'info_block')[^>]*>([\s\S]*?)<\/\1\s*>/i);
@@ -93,32 +187,23 @@ function accountName(html) {
 }
 
 function checkPage(html) {
-  const clean = html.replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(script|style|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
-  const title = decodeHtml(clean.match(/<title\s*>([^<]*)<\/title\s*>/i)?.[1] ?? '').trim();
-  if (title === 'PTT :: 登录 - Powered by NexusPHP') {
-    return { status: 'failed', message: '登录已过期，请更新 PTTIME_COOKIE' };
+  const visible = visibleResultMarkup(html);
+  const head = visible.match(/<head\b[^>]*>([\s\S]*?)<\/head\s*>/i);
+  const title = textOf(head?.[1].match(/<title\s*>([^<]*)<\/title\s*>/i)?.[1] ?? '');
+  const page = head ? visible.slice(head.index + head[0].length) : visible;
+  if (html.trim() === 'err cookie' || /^PTT\s*::\s*(?:登录|登入)(?:\s*[-–—]\s*.*)?$/u.test(title) || hasLoginForm(page)) {
+    return { status: 'failed', message: LOGIN_EXPIRED };
   }
-  if (title !== 'PTT :: 签到 - Powered by NexusPHP') {
+  if (!/^PTT\s*::\s*签到(?:\s*[-–—]\s*.*)?$/u.test(title)) {
     return { status: 'failed', message: '站点返回了无法识别的签到页面' };
   }
 
-  const identity = accountName(clean);
-  const messages = clean.replace(/<head\b[^>]*>[\s\S]*?<\/head\s*>/gi, '')
-    .split(/<\/?(?:h[1-6]|p|div|td|li|br|center)\b[^>]*>/i)
-    .map((block) => decodeHtml(block.replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim());
-  if (messages.some((line) => /^(?:签到失败|请先登录|请登录后签到)/.test(line))) {
-    return { status: 'failed', message: '站点拒绝了签到', identity };
-  }
-  if (messages.some((line) => /^(?:(?:您|你)?(?:今天|今日)?已经?签到(?:过了?|了)?|今[天日]签到已完成)(?:$|[，,。！!；; ])/.test(line))) {
-    return { status: 'already_complete', message: '站点确认今日已签到', identity };
-  }
-  if (messages.some((line) => /^(?:恭喜(?:您|你)[，,！! ]*)?签到成功(?:$|[，,。！!；; ])/.test(line))) {
-    const award = messages.join(' ').match(/本次签到获得\s*(\d{1,9}(?:\.\d{1,4})?)\s*(?:个|点)?\s*魔力值/);
-    const message = award ? `签到成功，获得 ${award[1]} 魔力值` : '签到成功';
-    return { status: 'success', message, identity };
-  }
-  return { status: 'failed', message: '签到页面缺少明确的成功或已签到提示', identity };
+  const identity = accountName(page);
+  const errorHeading = [...page.matchAll(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]\s*>/gi)]
+    .some(([, heading]) => /^(?:签到失败|请先登录|请登录后签到|服务(?:暂时?)?不可用|访问受限|403\b|404\b|5\d\d\b)/u.test(textOf(heading)));
+  if (errorHeading) return { status: 'failed', message: '站点返回登录或服务错误', identity };
+  const result = attendanceResult(page);
+  return result ? { ...result, identity } : { status: 'failed', message: '签到结果未获明确确认', identity };
 }
 
 async function attend(cookie, dryRun) {
