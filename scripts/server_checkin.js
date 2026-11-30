@@ -14,6 +14,8 @@
 // 上游提交：14cd7d8ef096c3c93dbea81f1b2833f9af5a3773
 // 到期前续期、服务结果和 Bark 参考（MIT）：powerwowowowo/Trae-Cloud-Checkin，checkin.py
 // 上游提交：6b546261b5e06a55928e927e5095ef089c215e95
+// 领取鉴权失败后的续期参考（MIT）：powerwowowowo/Trae-Cloud-Checkin，checkin.py，8937ebf58d417673705aaee2b899f80199c1a10b
+// Trae CN 鉴权错误参考（MIT）：wb-trae-checkin v1.3.1，checkin.js
 // 续期时机与奖励解析参考（MIT）：容器签到主程序、Trae 多账号签到引擎。
 // 每日签到额度与鉴权业务码参考（MIT）：furrynaling-alt/trae-lobster-checkin，trae_checkin.py
 // 上游提交：8169f3029085201383028fe00dff6ff94154089d
@@ -86,6 +88,7 @@ const SHOW_WEB_PROFILE = isEnabled(process.env.TRAE_WORK_WEB_PROFILE);
 const ALLOW_SPARSE_LEGACY = isEnabled(process.env.TRAE_WORK_LEGACY_SPARSE);
 const ALLOW_REFRESH = isEnabled(process.env.TRAE_WORK_REFRESH_ON_401);
 const REFRESH_ON_AUTH_CODE = isEnabled(process.env.TRAE_WORK_REFRESH_ON_AUTH_CODE);
+const REFRESH_ON_CLAIM_AUTH = isEnabled(process.env.TRAE_WORK_REFRESH_ON_CLAIM_AUTH);
 const REFRESH_BEFORE_EXPIRY = isEnabled(process.env.TRAE_WORK_REFRESH_BEFORE_EXPIRY);
 const ICON = { success: "✅", already: "☑️", skipped: "⏭️", warning: "⚠️", failed: "❌" };
 const CLOCK = new Intl.DateTimeFormat("en-GB", {
@@ -360,6 +363,13 @@ function expiredAccessCode(data) {
 function statusRefreshReason(response) {
   if (ALLOW_REFRESH && response.status === 401) return "HTTP 401";
   if (!REFRESH_ON_AUTH_CODE || response.status !== 200) return "";
+  const code = expiredAccessCode(response.data);
+  return code === undefined ? "" : `业务码 ${code}`;
+}
+
+function claimRefreshReason(response) {
+  if (response.status === 401) return "HTTP 401";
+  if (response.status !== 200) return "";
   const code = expiredAccessCode(response.data);
   return code === undefined ? "" : `业务码 ${code}`;
 }
@@ -647,6 +657,7 @@ async function runAccount(line, index) {
         + (account.sessionDate === undefined ? "" : `；${sessionDateResult(account.sessionDate).message}`)
         + (REFRESH_BEFORE_EXPIRY && !STATUS_ONLY && account.refreshToken ? "；已跳过到期前续期" : "")
         + (REFRESH_ON_AUTH_CODE && !STATUS_ONLY && account.refreshToken ? "；已跳过鉴权业务码触发的续期" : "")
+        + (REFRESH_ON_CLAIM_AUTH && !STATUS_ONLY && account.refreshToken ? "；已跳过领取鉴权失败后的续期" : "")
         + (SHOW_BALANCE ? "；已验证余额核对选项，跳过积分查询" : ""),
     }));
     return { outcome: "skipped", tasks };
@@ -663,6 +674,48 @@ async function runAccount(line, index) {
     }));
     tasks.auth = { kind: "success", detail };
     secrets.push(account.token, account.refreshToken);
+  }
+  async function finishWithoutClaim(outcome) {
+    if (SHOW_BALANCE) {
+      active = "balance";
+      tasks.balance = { kind: "success", detail: await recordBalance(label, number, account, secrets) };
+    }
+    return { outcome, tasks };
+  }
+  async function canClaim(state) {
+    if (state.enabled === false) {
+      await stage(label, number, "检查领取条件", () => {
+        throw new TaskError("签到活动未开放，未提交领取");
+      });
+    }
+    if (state.deviceChecked !== true) return true;
+    const reason = "服务确认设备今日已操作，账号仍未签到，已跳过领取";
+    await stage(label, number++, "检查领取条件", () => ({ kind: "skipped", message: reason }));
+    tasks.claim = { kind: "skipped", detail: reason };
+    return false;
+  }
+  async function submitClaim(name, allowRefresh = false) {
+    return stage(label, number++, name, async () => {
+      const response = await post(CLAIM, body, account);
+      const refreshReason = allowRefresh ? claimRefreshReason(response) : "";
+      if (refreshReason) {
+        return {
+          kind: "warning", message: `领取鉴权失败（${refreshReason}），将尝试续期并复查状态`,
+          value: { refreshReason },
+        };
+      }
+      if (codeIs(response.data, 9095)) {
+        return { kind: "warning", message: "服务返回设备已签到（9095），将复查账号状态" };
+      }
+      if (codeIs(response.data, 9004)) {
+        return { kind: "warning", message: "服务返回可能与参数有关的业务码（9004），将复查账号状态" };
+      }
+      const data = successful(response);
+      return {
+        kind: "success", message: "领取请求已受理，等待签到复核" + identity(data, account, secrets),
+        value: { awarded: web ? undefined : reward(data) },
+      };
+    });
   }
   try {
     if (web) {
@@ -714,28 +767,10 @@ async function runAccount(line, index) {
     tasks.status = { kind: "success", detail: state.detail };
     if (STATUS_ONLY || state.checked) {
       if (!STATUS_ONLY) tasks.claim = { kind: "already", detail: "账号今日已完成签到" };
-      if (SHOW_BALANCE) {
-        active = "balance";
-        tasks.balance = { kind: "success", detail: await recordBalance(label, number, account, secrets) };
-      }
-      return { outcome: STATUS_ONLY ? "success" : "already", tasks };
+      return await finishWithoutClaim(STATUS_ONLY ? "success" : "already");
     }
     active = "claim";
-    if (state.enabled === false) {
-      await stage(label, number, "检查领取条件", () => {
-        throw new TaskError("签到活动未开放，未提交领取");
-      });
-    }
-    if (state.deviceChecked === true) {
-      const reason = "服务确认设备今日已操作，账号仍未签到，已跳过领取";
-      await stage(label, number++, "检查领取条件", () => ({ kind: "skipped", message: reason }));
-      tasks.claim = { kind: "skipped", detail: reason };
-      if (SHOW_BALANCE) {
-        active = "balance";
-        tasks.balance = { kind: "success", detail: await recordBalance(label, number, account, secrets) };
-      }
-      return { outcome: "failed", tasks };
-    }
+    if (!await canClaim(state)) return await finishWithoutClaim("failed");
     let before;
     if (SHOW_BALANCE) {
       active = "balance";
@@ -747,20 +782,25 @@ async function runAccount(line, index) {
       });
     }
     active = "claim";
-    const claim = await stage(label, number++, "提交签到领取", async () => {
-      const response = await post(CLAIM, body, account);
-      if (codeIs(response.data, 9095)) {
-        return { kind: "warning", message: "服务返回设备已签到（9095），将复查账号状态" };
+    const mayRefreshClaim = REFRESH_ON_CLAIM_AUTH && !web && account.refreshToken !== undefined
+      && tasks.auth.kind === "skipped";
+    let claim = await submitClaim("提交签到领取", mayRefreshClaim);
+    if (claim?.refreshReason) {
+      tasks.claim = { kind: "failed", detail: `领取鉴权失败（${claim.refreshReason}）` };
+      active = "auth";
+      await renew("领取鉴权失败后续期", "已续期本次运行的访问令牌");
+      active = "status";
+      state = await stage(label, number++, "续期后复查签到状态", async () =>
+        checkinStatus(await post(STATUS, body, account), account, secrets));
+      tasks.status = { kind: "success", detail: state.detail };
+      active = "claim";
+      if (state.checked) {
+        tasks.claim = { kind: "already", detail: "续期后复查确认账号今日已签到" };
+        return await finishWithoutClaim("already");
       }
-      if (codeIs(response.data, 9004)) {
-        return { kind: "warning", message: "服务返回可能与参数有关的业务码（9004），将复查账号状态" };
-      }
-      const data = successful(response);
-      return {
-        kind: "success", message: "领取请求已受理，等待签到复核" + identity(data, account, secrets),
-        value: { awarded: web ? undefined : reward(data) },
-      };
-    });
+      if (!await canClaim(state)) return await finishWithoutClaim("failed");
+      claim = await submitClaim("再次提交签到领取");
+    }
     const awarded = await stage(label, number++, "确认账号已签到", async () => {
       const response = await post(STATUS, body, account);
       const result = checkinStatus(response, account, secrets);

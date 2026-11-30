@@ -7,6 +7,8 @@
 # 上游 Trae 设备标识格式参考：baokun-l/trae-work-checkin。
 # 到期台账与提醒参考：SIMON-WORLD/workbuddy-daily-credit 的 wb_daily_credit.py
 # （b3b49dbf86aeda775cafbb1bce7573e92f7fb79e，MIT）。
+# 加油站状态、积分字段与业务码参考：ccccplus/workbuddy-daily-checkin
+# 的 scripts/workbuddy_daily_checkin.py（de6fde099bbfde677d1a6eb1a85bb192bda59f89，MIT）。
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -79,6 +81,11 @@ MAX_RESPONSE_BYTES = 1024 * 1024
 MAX_LEDGER_BYTES = 256 * 1024
 BEIJING = timezone(timedelta(hours=8))
 REFRESH_MARGIN = 24 * 3600
+WORKBUDDY_INACTIVE = "官方确认加油站活动未开放"
+WORKBUDDY_CLAIM_SKIPS = {
+    "1002": "官方返回此账号无活动参与资格",
+    "1003": "官方返回加油站活动已结束",
+}
 DEBUG = False
 
 
@@ -232,6 +239,21 @@ def points_from(data, fields):
         if value is not None:
             return value
     return None
+
+
+def workbuddy_status_detail(data):
+    fields = (
+        ("today_credit", "今日积分"),
+        ("daily_credit", "每日额度"),
+        ("total_credits", "累计签到积分"),
+        ("streak_days", "连续签到天数"),
+    )
+    details = []
+    for field, label in fields:
+        value = number(data.get(field))
+        if value is not None:
+            details.append(f"{label} {value}")
+    return details
 
 
 def safe_identity(response, secrets):
@@ -579,23 +601,40 @@ class Account:
                 data = as_object(response.get("data")) if self.product == "workbuddy" else response
                 fields = ("today_checked_in", "checked_in") if self.product == "workbuddy" else ("checked_in",)
                 flags = [data[field] for field in fields if field in data]
-                if not flags or any(type(flag) is not bool for flag in flags):
+                valid_flags = bool(flags) and all(type(flag) is bool for flag in flags)
+                inactive = self.product == "workbuddy" and data.get("active") is False
+                if not valid_flags and not (inactive and explicit_success(response, self.product)):
                     raise StepError("状态响应缺少明确的今日签到标记")
+                if valid_flags and any(flags):
+                    state, detail = "already", "已确认今日完成"
+                    if inactive:
+                        detail += f"，{WORKBUDDY_INACTIVE}"
+                elif inactive:
+                    state, detail = "inactive", WORKBUDDY_INACTIVE
+                else:
+                    state, detail = "pending", "已确认今日尚未完成"
                 if self.product == "workbuddy" and self.remind:
-                    if data.get("active") is False:
+                    if inactive:
                         self.campaign_end = None
                     else:
                         self.campaign_end = expiry_date(data.get("end_time")) or self.campaign_end
+                if self.product == "workbuddy":
+                    detail = "，".join([detail, *workbuddy_status_detail(data)])
                 self.observe(response)
-                return any(flags)
+                return state, detail
             except StepError as error:
                 if not error.auth or attempt or self.save is None or self.refresh_attempted:
                     raise
                 self.refresh()
 
-    def claim(self, checked):
-        if checked:
+    def claim(self, state):
+        if state == "inactive":
+            return "skipped", WORKBUDDY_INACTIVE
+        if state == "already":
             return "already", "今日已签到或领取，已跳过写入"
+        if state != "pending":
+            raise StepError("未确认今日可签到或领取")
+        workbuddy = self.product == "workbuddy"
         for attempt in range(1, 4):
             try:
                 response = self.request("claim")
@@ -605,19 +644,24 @@ class Account:
             else:
                 failure = response_error(response, self.product)
 
+            code = str(response.get("code"))
+            if workbuddy and failure and not failure.auth and code in WORKBUDDY_CLAIM_SKIPS:
+                return "skipped", WORKBUDDY_CLAIM_SKIPS[code]
             if failure is None:
                 if explicit_success(response, self.product):
                     self.observe(response)
                     data = as_object(response.get("data"))
-                    award = points_from(data, ("credit",))
+                    award = points_from(data, ("credit", "today_credit") if workbuddy else ("credit",))
                     streak = points_from(data, ("streak_days",))
-                    detail = "签到成功" if self.product == "workbuddy" else "领取成功"
+                    detail = "签到成功" if workbuddy else "领取成功"
                     if award is not None:
                         detail += f"，获得 {award} 积分"
-                    if streak:
+                    if streak is not None and (workbuddy or streak > 0):
                         detail += f"，连续 {streak} 天"
+                    if workbuddy and data.get("is_streak_day") is True:
+                        detail += "，触发连签奖励"
                     return "success", detail
-                if self.status():
+                if self.status()[0] == "already":
                     return "already", "再次查询确认今日已完成"
                 raise StepError("领取响应未确认业务成功")
 
@@ -628,10 +672,15 @@ class Account:
                 log(f"  ⚠️ Trae 业务码 9074，等待 {wait} 秒后复查状态")
                 time.sleep(wait)
             else:
-                if not failure.auth and not failure.limited and self.already_hint(response) and self.status():
-                    return "already", "状态接口确认今日已完成"
+                already_response = (workbuddy and code == "10001") or self.already_hint(response)
+                if not failure.auth and not failure.limited and already_response:
+                    if self.status()[0] == "already":
+                        return "already", "状态接口确认今日已完成"
                 raise failure
-            if self.status():
+            current, _ = self.status()
+            if current == "inactive":
+                return "skipped", WORKBUDDY_INACTIVE
+            if current == "already":
                 return "already", "重试前确认今日已完成"
         raise StepError("未确认领取成功")
 
@@ -761,7 +810,7 @@ def run_account(index, row, selected, dry_run, results, remind):
     else:
         with ExitStack() as stack:
             account = None
-            checked = False
+            checkin_state = None
 
             def prepare():
                 nonlocal account
@@ -774,11 +823,11 @@ def run_account(index, row, selected, dry_run, results, remind):
                 return account.prepare()
 
             def query_status():
-                nonlocal checked
-                checked = account.status()
-                return "success", "已确认今日完成" if checked else "已确认今日尚未完成"
+                nonlocal checkin_state
+                checkin_state, detail = account.status()
+                return "success", detail
 
-            if stage(2, prepare) and stage(3, query_status) and stage(4, lambda: account.claim(checked)):
+            if stage(2, prepare) and stage(3, query_status) and stage(4, lambda: account.claim(checkin_state)):
                 stage(5, account.points)
             else:
                 skip("前置阶段未成功", len(STAGES))
@@ -963,7 +1012,10 @@ def build_notification(counts, label, configuration_note, task_details, results)
     size = sum(len(line) + 1 for line in lines)
     for name, records in results.items():
         for index, result, detail in records:
-            if result == "skipped" or (name in STAGES[:2] and result == "success"):
+            claim_skip = name == STAGES[3] and (
+                detail == WORKBUDDY_INACTIVE or detail in WORKBUDDY_CLAIM_SKIPS.values()
+            )
+            if (result == "skipped" and not claim_skip) or (name in STAGES[:2] and result == "success"):
                 continue
             prefix = f"账号 {index} · " if index is not None else ""
             line = f"{prefix}{name}：{detail}"

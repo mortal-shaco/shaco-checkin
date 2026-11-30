@@ -2,49 +2,54 @@
 # -*- coding: utf-8 -*-
 # name: 创想云国内站签到
 # cron: 44 2 * * *
+# qinglong-notification-tasks: 参数检查,登录,查询签到状态,签到,连续天数与奖励,身份与积分查询
 # SPDX-License-Identifier: MIT
 # 上游作者及来源：xz0609/crealitycloud-checkin-ql
 # https://github.com/xz0609/crealitycloud-checkin-ql (ba2872b75372f62157b1f0cdcdf57ed59f9bd1fb)
-"""
-cron: 44 2 * * *
-new Env('创想云国内站签到')
+# 上游：miaomiao-r1/creality-cloud-automation，creality_checkin.py
+# https://github.com/miaomiao-r1/creality-cloud-automation/blob/d4b4349eb03aa137429a00815c0749d6dff74235/creality_checkin.py
+# MIT License (上游按任务元数据采用 MIT；原文件无独立版权声明)
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
 
-创想云国内站 · 自动签到脚本 · 青龙面板版
-=================================================
-站点   : https://www.crealitycloud.cn  （3D 打印模型平台，国内 CN 站）
-登录   : 账号（手机号 / 邮箱）+ 密码
-功能   : 每日签到（连续签到）
-依赖   : 无（仅 Python 标准库 urllib）
-适配   : 青龙面板（单文件、零依赖，支持订阅式部署与定时任务）
+"""创想云国内站每日签到，保持已维护任务的调度和两种独立的认证方式。
 
-用法
--------------------------------------------------
-1. 配置账号：设置环境变量  CREALITY_ACCOUNTS  或直接改下方 CONFIG_ACCOUNTS
-   格式：每行「账号 密码」（账号与密码用空格分隔），多个账号用换行分隔
-   - 手机号：直接填 11 位手机号（自动补 +86 区号）；也可填「8613800138000」这种已带区号
-   - 邮箱  ：直接填邮箱地址
-
-2. 青龙面板定时规则： 0 9 * * *   （每天 09:00 执行）
-3. 运行：python3 crealitycloud_checkin.py
-
-说明
--------------------------------------------------
-- 登录走官方账号中心 id.creality.cn（OAuth 统一登录）
-- 签到接口 api.crealitycloud.cn，认证 header 为 __CXY_TOKEN_ / __CXY_UID_
-- 已内置「直接登录态签到 → OAuth 授权码换取」双路径降级，提升兼容性
-- 支持青龙 notify.py；CREALITY_DRY_RUN=1 断网预演，通知在禁网子进程中尝试发送
-- 密码在官方国内站注册或重置后取得；无需抓取 Cookie 或 Token
-- 仅签到改变服务端状态；不会发帖、评论、分享或消费创想币
-- 每个非空非注释行都是一个账号；格式错误也计为失败，其他账号继续执行
+在 https://www.crealitycloud.cn 注册或登录。将账号配置到 CREALITY_ACCOUNTS，
+每个非空非注释行一个账号，支持混填下列格式：
+- 手机号或邮箱 空格 密码。密码可通过官网重置。手机号自动补 86 区号。
+- model_user_id|model_token。从登录后的浏览器开发者工具「应用→Cookie」
+  复制这两个值，失效后重新登录获取。仅拆分第一个竖线。
+Cookie 账号可用 CREALITY_DEVICE_IDS 逐行配对浏览器请求头中的 __CXY_DUID_。
+使用 --check 或 CREALITY_CHECK_ONLY=1 仅查询，CREALITY_DRY_RUN=1 完全离线预演。
 """
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
-import datetime
-import importlib.util
+import asyncio
+import builtins
+import contextlib
+import fnmatch
+import http.client
+import importlib
+import inspect
+import io
 import json
+import math
 import os
 import random
 import re
@@ -52,17 +57,15 @@ import ssl
 import subprocess
 import sys
 import time
-import uuid
-import urllib.request
-import urllib.parse
 import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from http.cookiejar import CookieJar
+from pathlib import Path
 
-# ============================================================
-# 配置区（二选一：环境变量优先于下方配置）
-# ============================================================
-
-# 环境变量名（青龙面板中配置，格式：每行「账号 密码」，多账号换行分隔）
 ENV_ACCOUNTS = "CREALITY_ACCOUNTS"
 
 # 随机延时开关与上限（签到开始前的整体随机延时，防风控）
@@ -71,15 +74,7 @@ ENV_MAX_RANDOM_DELAY = "MAX_RANDOM_DELAY"  # 随机延时上限（秒），默�
 
 # 内置账号配置：仅当环境变量未设置时生效
 # 格式：每行「账号 密码」（账号与密码用空格分隔）；手机号自动补 86 区号，邮箱直接填
-CONFIG_ACCOUNTS = """
-# 示例：
-# 13800138000 你的密码
-# your_email@example.com 你的密码
-"""
-
-# ============================================================
-# 常量（接口地址、clientId、请求头模板）
-# ============================================================
+CONFIG_ACCOUNTS = ""
 
 # 登录 / OAuth 授权 / 签到相关接口
 LOGIN_URL = "https://id.creality.cn/api/cxy/account/v2/loginV2"          # 账号密码登录
@@ -116,6 +111,7 @@ ERR_MSG = {
     9: "账号不存在",
     35: "用户被封禁",
 }
+
 
 def _uuid():
     return str(uuid.uuid4())
@@ -178,90 +174,176 @@ def parse_account(account):
     raise ValueError("手机号格式错误：应为 11 位或 86 加 11 位")
 
 
-
-# MIT License (上游按任务元数据采用 MIT；原文件无独立版权声明)
-# Permission is hereby granted, free of charge, to any person obtaining a copy
-# of this software and associated documentation files (the "Software"), to deal
-# in the Software without restriction, including without limitation the rights
-# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-# copies of the Software, and to permit persons to whom the Software is
-# furnished to do so, subject to the following conditions:
-# The above copyright notice and this permission notice shall be included in all
-# copies or substantial portions of the Software.
-# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-# SOFTWARE.
-
-TITLE = "创想云签到"
-FALSE_VALUES = {"0", "false", "no", "off"}
+TITLE = "创想云国内站签到"
+LEGACY_TITLE = "创想云签到"
+WEB_CHECK_URL = "https://www.crealitycloud.cn/api/cxy/v2/task/getLastCheckin"
+WEB_SIGN_URL = "https://www.crealitycloud.cn/api/cxy/v2/task/checkinV2"
+WEB_ORIGIN = "https://www.crealitycloud.cn"
+WEB_UA = UA.replace("Chrome/120.0.0.0", "Chrome/157.0.0.0")
+OFFICIAL_URLS = frozenset({
+    LOGIN_URL, AUTHORIZE_URL, OAUTH_LOGIN_URL, CHECKIN_URL, LAST_CHECKIN_URL,
+    USER_INFO_URL, WEB_CHECK_URL, WEB_SIGN_URL,
+})
+CHINA_TZ = timezone(timedelta(hours=8))
 MAX_RESPONSE = 1024 * 1024
-
-
-def dry_run():
-    return os.getenv("CREALITY_DRY_RUN", "0").strip().lower() in {"1", "true", "yes", "on"}
-
-
-def log(message):
-    print(f"[{datetime.datetime.now():%H:%M:%S}] {message}", flush=True)
+ENABLED = {"1", "true", "yes", "on"}
+DISABLED = {"0", "false", "no", "off"}
+PLACEHOLDER = re.compile(r"YOUR_[A-Z0-9_]+_HERE", re.IGNORECASE)
+PHONE = re.compile(r"(?<![0-9])(?:86)?1[3-9][0-9][ -]?[0-9]{4}[ -]?[0-9]{4}(?![0-9])"
+                   r"|\+[1-9](?:[ -]?[0-9]){8,14}")
+PARAMS, LOGIN, QUERY, SIGN, REWARDS, PROFILE = TASK_NAMES = (
+    "参数检查", "登录", "查询签到状态", "签到", "连续天数与奖励", "身份与积分查询",
+)
+STATUS = {
+    "success": ("✅", "成功"),
+    "already_complete": ("☑️", "已完成"),
+    "skipped": ("⏭️", "跳过"),
+    "failed": ("❌", "失败"),
+}
+LEGACY_COUNTS = {
+    "success": "success", "already_complete": "alreadyComplete",
+    "skipped": "skipped", "failed": "failure",
+}
 
 
 class ApiError(RuntimeError):
-    """只包含本地安全错误描述，不携带原始响应、请求或凭据。"""
+    """仅携带可安全输出的本地错误描述。"""
+
+    def __init__(self, message, exit_code=3):
+        super().__init__(message)
+        self.exit_code = exit_code
 
 
 class SafeRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        # 禁止将凭据随重定向发送至其他路径、主机或协议。
-        raise ApiError("接口出现非预期重定向，已拒绝转发凭据")
+        return None
 
 
-def _build_opener():
-    return urllib.request.build_opener(
-        SafeRedirect(),
-        urllib.request.HTTPSHandler(context=ssl.create_default_context()),
-        urllib.request.HTTPCookieProcessor(CookieJar()),
-    )
+@dataclass(frozen=True, repr=False)
+class Account:
+    method: str
+    identity: str
+    credential: str
+    device: str = DEVICE_DUID
 
 
-def http_request(url, method="POST", headers=None, data=None, opener=None):
-    if dry_run():
-        raise ApiError("断网预演禁止业务网络请求")
-    allowed = {LOGIN_URL, AUTHORIZE_URL, OAUTH_LOGIN_URL, CHECKIN_URL,
-               LAST_CHECKIN_URL, USER_INFO_URL}
-    if url.split("?", 1)[0] not in allowed:
-        raise ApiError("拒绝请求未知接口")
-    body_bytes = None if data is None else json.dumps(data).encode("utf-8")
-    req = urllib.request.Request(url, data=body_bytes, headers=headers or {}, method=method)
+@dataclass(frozen=True)
+class Step:
+    status: str
+    detail: str
+    value: object = None
+
+
+def log(message):
+    print(f"[{datetime.now(CHINA_TZ):%H:%M:%S}] {message}", flush=True)
+
+
+def env_flag(name):
+    value = os.getenv(name, "").strip().lower()
+    if value in ENABLED:
+        return True
+    if not value or value in DISABLED:
+        return False
+    raise ApiError(f"{name} 必须填写 1 或 0", 1)
+
+
+def env_int(name, default, minimum):
     try:
-        with (opener or _build_opener()).open(req, timeout=30) as resp:
-            if resp.status != 200:
-                raise ApiError(f"HTTP 状态异常：{resp.status}")
-            raw = resp.read(MAX_RESPONSE + 1)
-            if len(raw) > MAX_RESPONSE:
-                raise ApiError("接口响应超出大小限制")
-            try:
-                body = json.loads(raw)
-            except (ValueError, UnicodeError):
-                raise ApiError("接口未返回有效 JSON") from None
-            if not isinstance(body, dict):
-                raise ApiError("接口响应结构错误")
-            return body
-    except urllib.error.HTTPError as exc:
-        raise ApiError(f"HTTP 状态异常：{exc.code}") from None
-    except (urllib.error.URLError, OSError, TimeoutError):
+        return max(minimum, int(os.getenv(name, "").strip() or default))
+    except ValueError:
+        raise ApiError(f"{name} 必须填写整数", 1) from None
+
+
+def load_rows():
+    text = os.getenv(ENV_ACCOUNTS, "")
+    text = text if text.strip() else CONFIG_ACCOUNTS
+    return [line.rstrip("\r") for line in text.split("\n")
+            if line.strip() and not line.lstrip().startswith("#")]
+
+
+def account_fields(line):
+    parts = line.split(None, 1)
+    # 邮箱本地部分可以含竖线，域名部分不可以。
+    if len(parts) == 2 and "|" not in parts[0].rpartition("@")[2]:
+        try:
+            parse_account(parts[0])
+        except ValueError:
+            pass
+        else:
+            return "password", parts[0], parts[1]
+    uid, delimiter, token = line.partition("|")
+    if delimiter:
+        return "cookie", uid.strip(), token.strip()
+    return "password", parts[0], parts[1] if len(parts) == 2 else ""
+
+
+def valid_header(value, dry):
+    return (bool(value) and value.isascii() and value.isprintable()
+            and not any(char in value for char in ' ",;\\')
+            and (dry or not PLACEHOLDER.fullmatch(value)))
+
+
+def prepare_account(fields, dry, device):
+    method, identity, credential = fields
+    if method == "cookie":
+        if not all(valid_header(value, dry) for value in (identity, credential)):
+            raise ApiError("请填写有效的 model_user_id|model_token", 1)
+        if device and not valid_header(device, dry):
+            raise ApiError("所配对的 CREALITY_DEVICE_IDS 值无效", 1)
+        return Account(method, identity, credential, device or _uuid())
+    if not credential.strip():
+        raise ApiError("账号行应为手机号或邮箱、空格、密码", 1)
+    try:
+        parse_account(identity)
+    except ValueError as error:
+        raise ApiError(str(error), 1) from None
+    return Account(method, identity, credential)
+
+
+def build_opener(cookies=None):
+    handlers = [SafeRedirect(), urllib.request.HTTPSHandler(context=ssl.create_default_context())]
+    if cookies is not None:
+        handlers.append(urllib.request.HTTPCookieProcessor(cookies))
+    return urllib.request.build_opener(*handlers)
+
+
+def http_request(url, method="POST", headers=None, data=None, opener=None, timeout=30):
+    if env_flag("CREALITY_DRY_RUN"):
+        raise ApiError("断网预演禁止业务网络请求")
+    if url.split("?", 1)[0] not in OFFICIAL_URLS:
+        raise ApiError("拒绝请求未知接口")
+    body = json.dumps(data).encode("utf-8") if data is not None else None
+    request = urllib.request.Request(url, data=body, headers=headers or {}, method=method)
+    try:
+        with (opener or build_opener()).open(request, timeout=timeout) as response:
+            if response.status != 200:
+                raise ApiError(f"HTTP 状态异常：{response.status}")
+            raw = response.read(MAX_RESPONSE + 1)
+    except urllib.error.HTTPError as error:
+        status = error.code
+        error.close()
+        raise ApiError(f"HTTP 状态异常：{status}") from None
+    except (OSError, http.client.HTTPException, ValueError):
         raise ApiError("网络、超时或 TLS 校验失败") from None
+    if len(raw) > MAX_RESPONSE:
+        raise ApiError("接口响应超出大小限制")
+    try:
+        result = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise ApiError("接口未返回有效 JSON") from None
+    if not isinstance(result, dict):
+        raise ApiError("接口响应结构错误")
+    return result
 
 
 def require_ok(body, action):
-    # bool 与数字 0 在 Python 中相等，必须排除 false 伪成功。
     code = body.get("code")
-    if type(code) is not int or code != 0:
-        safe_code = str(code) if type(code) is int else "缺失或格式错误"
-        raise ApiError(f"{action}业务失败，业务码：{safe_code}")
+    if type(code) is not int:
+        raise ApiError(f"{action}缺少有效业务码")
+    if code == 4:
+        raise ApiError(f"{action}的登录凭据已失效（业务码 4）", 2)
+    if code != 0:
+        raise ApiError(f"{action}未成功：{ERR_MSG.get(code, '服务器拒绝操作')}")
     return body
 
 
@@ -272,72 +354,190 @@ def result_dict(body):
     return result
 
 
-def credentials(body):
+def login_credentials(body):
     result = result_dict(body)
     token, uid = result.get("token"), result.get("userId")
-    if not isinstance(token, str) or not token or not isinstance(uid, (str, int)) or not str(uid):
-        raise ApiError("登录结果缺少有效 Token 或用户标识")
+    if not isinstance(token, str) or not valid_login_header(token):
+        raise ApiError("登录结果缺少有效凭据")
+    if type(uid) not in (str, int) or not valid_login_header(str(uid)):
+        raise ApiError("登录结果缺少有效用户标识")
     return token, uid
 
 
-def login(account, password):
-    kind, normalized = parse_account(account)
-    opener = _build_opener()
-    body = http_request(LOGIN_URL, headers=_build_sso_headers(), data={
-        "type": kind, "account": normalized, "password": password, "clientId": CLIENT_ID,
-    }, opener=opener)
-    require_ok(body, "登录")
-    token, uid = credentials(body)
-    return token, uid, opener
+def valid_login_header(value):
+    return bool(value.strip()) and value.isprintable() and not any(ord(char) > 255 for char in value)
 
 
-def oauth_exchange_token(token, opener):
-    params = {
-        "response_type": "code", "client_id": CLIENT_ID,
-        "redirect_uri": OAUTH_REDIRECT_URI, "state": "checkin",
-        "timestamp": int(time.time() * 1000), "uid": _uuid(),
-    }
-    body = http_request(AUTHORIZE_URL + "?" + urllib.parse.urlencode(params),
-                        method="GET", headers=_build_sso_headers(), opener=opener)
-    require_ok(body, "OAuth 授权")
-    location = result_dict(body).get("location")
-    if not isinstance(location, str):
-        raise ApiError("OAuth 授权缺少跳转地址")
-    auth_code = urllib.parse.parse_qs(urllib.parse.urlparse(location).query).get("code", [""])[0]
-    if not auth_code:
-        raise ApiError("OAuth 授权缺少授权码")
-    body = http_request(OAUTH_LOGIN_URL, headers=_build_cn_headers(), data={
-        "code": auth_code, "clientId": CLIENT_ID, "redirecturi": OAUTH_REDIRECT_URI,
-    })
-    require_ok(body, "OAuth 换取登录态")
-    return credentials(body)
+IDENTITY_FIELDS = (
+    ("昵称", ("nickname", "nickName")),
+    ("用户名", ("username", "userName")),
+    ("显示名称", ("displayName", "display_name")),
+    ("公开 UID", ("publicUid", "publicUID", "public_uid", "userId", "uid")),
+)
 
 
-def get_last_checkin(token, uid):
-    return http_request(LAST_CHECKIN_URL, headers=_build_cn_headers(token, uid), data={})
+def log_identities(body, secrets):
+    result = body.get("result")
+    scopes = [body]
+    if isinstance(result, dict):
+        scopes.insert(0, result)
+    nested_scopes = [scope[key] for scope in scopes for key in ("userInfo", "user", "account")
+                     if isinstance(scope.get(key), dict)]
+    shown = set()
+    for label, keys in IDENTITY_FIELDS:
+        for scope in nested_scopes + scopes:
+            for key in keys:
+                value = scope.get(key)
+                if type(value) not in (str, int):
+                    continue
+                text = str(value)
+                if (len(text) > 128 or not text.strip() or not text.isprintable() or PHONE.search(text)
+                        or text in shown or any(
+                            secret == text or (len(secret) >= 6 and secret in text) for secret in secrets
+                        )):
+                    continue
+                shown.add(text)
+                log(f"账号{label}：{text}")
 
 
-def do_checkin(token, uid):
-    return http_request(CHECKIN_URL, headers=_build_cn_headers(token, uid), data={})
+class PasswordSession:
+    def __init__(self, account, secrets):
+        self.cookies = CookieJar()
+        self.opener = build_opener(self.cookies)
+        self.secrets = secrets
+        kind, normalized = parse_account(account.identity)
+        secrets.add(normalized)
+        body = http_request(LOGIN_URL, headers=_build_sso_headers(), data={
+            "type": kind, "account": normalized, "password": account.credential, "clientId": CLIENT_ID,
+        }, opener=self.opener)
+        self.set_credentials(require_ok(body, "密码登录"))
+        log_identities(body, secrets)
+
+    def set_credentials(self, body):
+        self.token, self.uid = login_credentials(body)
+        self.secrets.add(self.token)
+        self.secrets.update(cookie.value for cookie in self.cookies if cookie.value)
+
+    def refresh(self):
+        params = {
+            "response_type": "code", "client_id": CLIENT_ID,
+            "redirect_uri": OAUTH_REDIRECT_URI, "state": "checkin",
+            "timestamp": int(time.time() * 1000), "uid": _uuid(),
+        }
+        body = http_request(AUTHORIZE_URL + "?" + urllib.parse.urlencode(params),
+                            method="GET", headers=_build_sso_headers(), opener=self.opener)
+        location = result_dict(require_ok(body, "OAuth 授权")).get("location")
+        if not isinstance(location, str):
+            raise ApiError("OAuth 授权缺少跳转地址")
+        try:
+            code = urllib.parse.parse_qs(urllib.parse.urlparse(location).query).get("code", [""])[0]
+        except ValueError:
+            raise ApiError("OAuth 授权地址格式无效") from None
+        if not code:
+            raise ApiError("OAuth 授权缺少授权码")
+        self.secrets.add(code)
+        body = http_request(OAUTH_LOGIN_URL, headers=_build_cn_headers(), data={
+            "code": code, "clientId": CLIENT_ID, "redirecturi": OAUTH_REDIRECT_URI,
+        })
+        self.set_credentials(require_ok(body, "OAuth 换取登录态"))
+        log_identities(body, self.secrets)
+
+    def request(self, url, action, allow_refresh=True):
+        body = http_request(url, headers=_build_cn_headers(self.token, self.uid), data={})
+        if allow_refresh and type(body.get("code")) is int and body["code"] == 4:
+            began = time.monotonic()
+            log("⚠️ 直接登录态失效，开始 OAuth 授权码回退")
+            try:
+                self.refresh()
+            finally:
+                log(f"OAuth 授权码回退结束，耗时 {time.monotonic() - began:.2f} 秒")
+            body = http_request(url, headers=_build_cn_headers(self.token, self.uid), data={})
+        return require_ok(body, action)
+
+    def query(self):
+        return self.request(LAST_CHECKIN_URL, QUERY)
+
+    def sign(self):
+        return self.request(CHECKIN_URL, SIGN)
+
+    def profile(self):
+        return self.request(USER_INFO_URL, PROFILE, allow_refresh=False)
 
 
-def get_user_info(token, uid):
-    body = http_request(USER_INFO_URL, headers=_build_cn_headers(token, uid), data={})
-    return require_ok(body, "用户信息查询")
+class CookieSession:
+    def __init__(self, account):
+        self.account = account
+        self.opener = build_opener()
+
+    def request(self, url, action):
+        account = self.account
+        headers = {
+            "Accept": "application/json, text/plain, */*",
+            "Accept-Language": "zh-CN,zh;q=0.9",
+            "Content-Type": "application/json",
+            "Origin": WEB_ORIGIN,
+            "Referer": WEB_ORIGIN + "/",
+            "User-Agent": WEB_UA,
+            "Cookie": f"model_token={account.credential}; model_user_id={account.identity}",
+            "__CXY_APP_ID_": APP_ID_CN,
+            "__CXY_APP_VER_": APP_VER_CN,
+            "__CXY_BRAND_": "creality",
+            "__CXY_PLATFORM_": "2",
+            "__CXY_OS_VER_": "not set",
+            "__CXY_OS_LANG_": "0",
+            "__CXY_APP_CH_": "nuxt_proxy_pc",
+            "__CXY_DUID_": account.device,
+            "__CXY_TIMEZONE_": "28800",
+            "__CXY_REQUESTID_": _uuid(),
+            "__CXY_TOKEN_": account.credential,
+            "__CXY_UID_": account.identity,
+        }
+        body = http_request(url, headers=headers, data={}, opener=self.opener, timeout=20)
+        try:
+            return require_ok(body, action)
+        except ApiError as error:
+            if error.exit_code == 2:
+                raise ApiError("登录凭据已失效（业务码 4），请重新登录后更新账号变量", 2) from None
+            raise
+
+    def query(self):
+        return self.request(WEB_CHECK_URL, QUERY)
+
+    def sign(self):
+        return self.request(WEB_SIGN_URL, SIGN)
 
 
 def numeric(value):
-    # 只显示数字，避免意外将服务端任意字符串作为积分/奖励记录。
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return type(value) is int or (type(value) is float and math.isfinite(value))
 
 
-def show_checkin_details(body):
+def checkin_state(body, password):
+    result = result_dict(body)
+    flag = result.get("hasDid")
+    if password:
+        if type(flag) is bool or (type(flag) is int and flag in (0, 1)):
+            return bool(flag)
+        raise ApiError("签到状态 hasDid 缺失或格式错误，取消签到")
+    if flag is True:
+        return True
+    last = result.get("lastCheckin")
+    day = last.get("checkinDay") if isinstance(last, dict) else None
+    today = datetime.now(CHINA_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+    if numeric(day) and 0 <= day < (today + timedelta(days=1)).timestamp():
+        return day >= today.timestamp()
+    if flag is False and day is None:
+        return False
+    raise ApiError("服务应答无法确认今日签到状态，取消签到")
+
+
+def reward_details(body):
     last = result_dict(body).get("lastCheckin") or {}
     if not isinstance(last, dict):
         raise ApiError("签到详情字段格式错误")
+    details = []
     days = last.get("continueStep")
     if numeric(days):
-        log(f"📅 已连续签到 {days} 天")
+        details.append(f"连续签到 {days} 天")
     rewards = last.get("rewards")
     if isinstance(rewards, list):
         for reward in rewards:
@@ -345,234 +545,467 @@ def show_checkin_details(body):
                 continue
             kind = reward.get("rewardType")
             label = {1: "积分", 2: "经验"}.get(kind, "其他奖励") if numeric(kind) else "其他奖励"
-            log(f"🎁 本次奖励：{label}+{reward['rewardValue']}")
+            details.append(f"{label}+{reward['rewardValue']}")
+    return details
 
 
-def show_user_info(body, secrets):
-    result = result_dict(body)
-    info = result.get("userInfo")
+def profile_details(body, secrets):
+    info = result_dict(body).get("userInfo")
     if not isinstance(info, dict):
         raise ApiError("用户信息字段缺失或格式错误")
-    # 昵称/公开 UID 保持官方原值；手机号、凭据和设备信息不输出。
-    for key in ("nickname", "nickName", "username", "displayName", "userId", "uid"):
-        value = info.get(key)
-        if isinstance(value, (str, int)) and not isinstance(value, bool) and str(value):
-            text = str(value)
-            if any(secret and secret in text for secret in secrets):
-                continue
-            if re.search(r"(?<!\d)(?:\+?86)?1[3-9]\d{9}(?!\d)", text):
-                continue
-            log(f"账号身份 {key}：{json.dumps(value, ensure_ascii=False)}")
-    for key, label in (("kwbeans", "当前总积分"), ("expPoints", "经验值"), ("coin", "创想币")):
-        value = info.get(key)
-        if numeric(value):
-            log(f"{label}：{value}")
+    log_identities(body, secrets)
+    return "，".join(
+        f"{label} {info[key]}" for key, label in
+        (("kwbeans", "当前总积分"), ("expPoints", "经验值"), ("coin", "创想币"))
+        if numeric(info.get(key))
+    ) or "身份信息查询成功"
 
 
-class Stages:
+class AccountReport:
     def __init__(self, index):
         self.index = index
-        self.counts = dict(success=0, alreadyComplete=0, skipped=0, failure=0)
-        self.number = 0
+        self.started = time.monotonic()
+        self.steps = {}
+        self.already = False
+        self.previewed = False
+        self.exit_code = 0
 
-    def run(self, label, action, outcome="success"):
-        self.number += 1
-        start = time.monotonic()
-        log(f"账号 {self.index} · 阶段 {self.number} · {label} 开始")
+    def begin(self, name, attempt=None):
+        suffix = f"（第 {attempt} 次尝试）" if attempt is not None else ""
+        log(f"账号 {self.index} · 阶段 {TASK_NAMES.index(name) + 1}/{len(TASK_NAMES)} · {name}{suffix}")
+        return time.monotonic()
+
+    def record(self, name, step, started):
+        self.steps[name] = Step(step.status, step.detail)
+        icon, label = STATUS[step.status]
+        log(f"{icon} {name} · {label} · {step.detail} · 耗时 {time.monotonic() - started:.2f} 秒")
+
+    def mark(self, name, status, detail):
+        self.record(name, Step(status, detail), self.begin(name))
+
+    def run(self, name, action, attempt=None):
+        started = self.begin(name, attempt)
         try:
-            result = action()
-        except Exception:
-            self.counts["failure"] += 1
-            log(f"❌ 阶段 {self.number} · {label} 失败，耗时 {time.monotonic()-start:.2f} 秒")
+            step = action()
+        except Exception as error:
+            if not isinstance(error, ApiError):
+                error = ApiError("接口结构或运行异常，详情已脱敏")
+            self.record(name, Step("failed", str(error)), started)
+            raise error from None
+        self.record(name, step, started)
+        return step.value
+
+    def finish(self):
+        for name in TASK_NAMES:
+            if name not in self.steps:
+                self.mark(name, "skipped", "前置任务未完成")
+        self.elapsed = round(time.monotonic() - self.started, 2)
+        counts = {status: sum(step.status == status for step in self.steps.values()) for status in STATUS}
+        label = "失败" if self.exit_code else "离线预演通过" if self.previewed else "业务成功"
+        log(f"账号 {self.index} 统计 · 总任务 {len(self.steps)} · {count_text(counts)} · "
+            f"耗时 {self.elapsed:.2f} 秒 · {label}")
+        return dict(account=self.index, ok=not self.exit_code, alreadyComplete=self.already,
+                    stages={LEGACY_COUNTS[key]: value for key, value in counts.items()},
+                    elapsedSeconds=self.elapsed)
+
+
+def status_result(session, secrets, password):
+    body = session.query()
+    signed = checkin_state(body, password)
+    log_identities(body, secrets)
+    return Step("success", "今日已签到" if signed else "今日未签到", (signed, body))
+
+
+def reward_result(body):
+    return Step("success", "，".join(reward_details(body)) or "接口未提供连续天数或奖励明细")
+
+
+def run_password(report, account, check_only, secrets):
+    def login_step():
+        session = PasswordSession(account, secrets)
+        return Step("success", "官方密码登录成功", session)
+
+    session = report.run(LOGIN, login_step)
+    signed, last = report.run(QUERY, lambda: status_result(session, secrets, password=True))
+    report.already = signed
+    if check_only:
+        report.mark(SIGN, "skipped", "仅查询模式")
+    elif signed:
+        report.mark(SIGN, "already_complete", "今日已签到，无需重复操作")
+    else:
+        def sign_step():
+            body = session.sign()
+            log_identities(body, secrets)
+            return Step("success", "签到成功，官方业务码为 0")
+
+        report.run(SIGN, sign_step)
+
+    try:
+        report.run(REWARDS, lambda: reward_result(last if signed or check_only else session.query()))
+    except ApiError:
+        if signed and not check_only:
             raise
-        self.counts[outcome] += 1
-        icon = {"success": "✅", "skipped": "⏭️", "alreadyComplete": "☑️"}[outcome]
-        log(f"{icon} 阶段 {self.number} · {label} 完成，耗时 {time.monotonic()-start:.2f} 秒")
-        return result
-
-
-def run_single(index, line):
-    started = time.monotonic()
-    stages = Stages(index)
-    ok = False
-    already = False
+        log("⚠️ 奖励或连续签到查询失败，保留已确认的业务结果")
     try:
-        def parse():
-            parts = line.split(None, 1)
-            if len(parts) != 2 or not parts[1].strip():
-                raise ValueError("账号行应为：账号 空格 密码")
-            parse_account(parts[0])
-            return parts[0], parts[1]
-        account, password = stages.run("参数检查", parse)
-        if dry_run():
-            for label in ("密码登录及 OAuth 回退", "最近签到状态查询", "每日签到", "连续天数及奖励回查", "身份与积分查询"):
-                stages.run(label, lambda: log("断网预演：已验证流程配置，未请求接口、未修改账户"), "skipped")
-            log("DRY_RUN_OK：账号参数有效；业务未执行")
-            ok = True
+        report.run(PROFILE, lambda: Step("success", profile_details(session.profile(), secrets)))
+    except ApiError:
+        log("⚠️ 身份与积分查询失败，保留已确认的业务结果")
+
+
+def run_cookie(report, account, check_only, secrets, attempts, delay):
+    report.mark(LOGIN, "skipped", "使用已有 Cookie 登录态")
+    session = CookieSession(account)
+    sign_error = None
+    for attempt in range(1, attempts + 1):
+        try:
+            signed, body = report.run(QUERY, lambda: status_result(session, secrets, password=False), attempt)
+        except ApiError as error:
+            if error.exit_code == 2 or attempt == attempts:
+                raise
         else:
-            token, uid, opener = stages.run("密码登录", lambda: login(account, password))
-            log(f"登录成功，官方用户标识：{json.dumps(uid, ensure_ascii=False)}" if
-                not re.search(r"(?:\+?86)?1[3-9]\d{9}", str(uid)) and
-                not any(secret and secret in str(uid) for secret in (account, password, token))
-                else "登录成功")
-
-            def authenticated(action):
-                nonlocal token, uid
-                body = action(token, uid)
-                if type(body.get("code")) is int and body["code"] == 4:
-                    log("⚠️ 直接登录态失效，使用原有 OAuth 授权码回退")
-                    token, uid = stages.run("OAuth 授权码换取登录态", lambda: oauth_exchange_token(token, opener))
-                    body = action(token, uid)
-                return require_ok(body, "请求")
-
-            def status_query():
-                body = authenticated(get_last_checkin)
-                has_did = result_dict(body).get("hasDid")
-                if type(has_did) is not bool and not (type(has_did) is int and has_did in (0, 1)):
-                    raise ApiError("签到状态 hasDid 缺失或格式错误；拒绝盲目签到")
-                return body
-            last = stages.run("最近签到状态查询", status_query)
-            already = bool(result_dict(last)["hasDid"])
-            if already:
-                stages.run("每日签到", lambda: log("今日已签到，无需重复"), "alreadyComplete")
-                stages.run("连续天数与奖励", lambda: show_checkin_details(last))
-            else:
-                stages.run("每日签到", lambda: authenticated(do_checkin))
-                log("🎉 签到成功：官方业务码为 0")
-                # 与上游一致，回查及积分失败只提示，不改变已确认的签到结果。
-                try:
-                    def details():
-                        body = authenticated(get_last_checkin)
-                        show_checkin_details(body)
-                    stages.run("连续天数与奖励回查", details)
-                except Exception as exc:
-                    reason = str(exc) if isinstance(exc, ApiError) else "辅助查询结构或运行异常（已脱敏）"
-                    log(f"⚠️ {reason}；签到结果已确认")
-            try:
-                stages.run("身份与积分查询", lambda: show_user_info(get_user_info(token, uid), (account, password, token)))
-            except Exception as exc:
-                reason = str(exc) if isinstance(exc, ApiError) else "辅助查询结构或运行异常（已脱敏）"
-                log(f"⚠️ {reason}；签到结果已确认")
-            ok = True
-    except (ApiError, ValueError) as exc:
-        log(f"❌ 账号 {index}：{exc}")
-    except Exception:
-        log(f"❌ 账号 {index}：响应结构或运行异常（详情已脱敏）")
-    elapsed = round(time.monotonic() - started, 2)
-    total = sum(stages.counts.values())
-    log(f"账号 {index} 统计：总任务 {total}，成功 {stages.counts['success']}，已完成 {stages.counts['alreadyComplete']}，跳过 {stages.counts['skipped']}，失败 {stages.counts['failure']}；耗时 {elapsed} 秒；{'成功' if ok else '失败'}")
-    return dict(account=index, ok=ok, alreadyComplete=already, stages=stages.counts, elapsedSeconds=elapsed)
-
-
-def load_accounts():
-    raw = os.environ.get(ENV_ACCOUNTS, "").strip() or CONFIG_ACCOUNTS.strip()
-    return [line.strip() for line in raw.splitlines() if line.strip() and not line.lstrip().startswith("#")]
-
-
-def random_delay():
-    if dry_run() or os.getenv(ENV_RANDOM_SIGNIN, "true").lower() != "true":
-        return
-    try:
-        maximum = int(os.getenv(ENV_MAX_RANDOM_DELAY, "3600") or "3600")
-    except ValueError:
-        maximum = 3600  # 保留上游兼容行为
-    remaining = random.randint(0, max(0, maximum))
-    while remaining:
-        log(f"整体随机延时剩余 {remaining} 秒")
-        step = min(10, remaining)
-        time.sleep(step)
-        remaining -= step
-
-
-def notify_user(content):
-    if os.getenv("QINGLONG_NOTIFY", "1").strip().lower() in FALSE_VALUES:
-        log("⏭️ 通知已通过 QINGLONG_NOTIFY 关闭")
-        return "disabled"
-    # 隔离通知模块的输出/异常及退出码；限时结束，不影响业务退出码。
-    # dry-run 尝试调用通知模块，但审计钩子禁止网络与外部命令。
-    child = r'''
-import importlib.util, json, os, sys
-payload = json.loads(sys.stdin.read())
-if payload["dry"]:
-    def deny(event, args):
-        if event.startswith("socket.") or event in {"subprocess.Popen", "os.system", "os.posix_spawn", "os.exec", "os.fork"}:
-            raise RuntimeError("dry-run network disabled")
-    sys.addaudithook(deny)
-try:
-    try:
-        from notify import send
-    except ImportError:
-        send = None
-        paths = []
-        if os.getenv("QINGLONG_NOTIFY_DIR"):
-            paths.append(os.path.join(os.environ["QINGLONG_NOTIFY_DIR"], "notify.py"))
-        paths.extend(["/ql/data/scripts/notify.py", "/ql/scripts/notify.py"])
-        for path in paths:
-            if os.path.isfile(path):
-                spec = importlib.util.spec_from_file_location("qinglong_notify", path)
-                mod = importlib.util.module_from_spec(spec)
-                sys.path.insert(0, os.path.dirname(path))
-                spec.loader.exec_module(mod)
-                send = mod.send
+            report.already = signed
+            if check_only:
+                report.mark(SIGN, "skipped", "仅查询模式")
                 break
-    if send is None:
-        sys.exit(3)
-    send(payload["title"], payload["body"])
-except Exception:
-    sys.exit(4)
-'''
-    env = dict(os.environ)
-    env.pop(ENV_ACCOUNTS, None)
+            if signed:
+                detail = "复查确认今日已签到" if sign_error else "今日已签到，无需重复操作"
+                report.mark(SIGN, "already_complete", detail)
+                break
+            if sign_error is None:
+                def sign_step():
+                    response = session.sign()
+                    log_identities(response, secrets)
+                    return Step("success", "签到成功，官方业务码为 0", response)
+
+                try:
+                    body = report.run(SIGN, sign_step, attempt)
+                except ApiError as error:
+                    if error.exit_code == 2 or attempt == attempts:
+                        raise
+                    sign_error = error
+                else:
+                    break
+            elif attempt == attempts:
+                raise sign_error
+        if sign_error:
+            log("⚠️ 上次签到结果未确认，后续只复查状态")
+        log(f"⚠️ {delay} 秒后复查签到状态（{attempt}/{attempts}）")
+        time.sleep(delay)
+
+    result = body.get("result")
+    details = reward_details(body) if isinstance(result, dict) and isinstance(result.get("lastCheckin"), dict) else []
+    if details:
+        report.mark(REWARDS, "success", "，".join(details))
+    else:
+        report.mark(REWARDS, "skipped", "接口未提供连续天数或奖励明细")
+    report.mark(PROFILE, "skipped", "Cookie 流程仅展示签到接口返回的官方身份")
+
+
+def preview_account(report, account, check_only):
+    report.mark(LOGIN, "skipped", "断网预演，无需登录" if account.method == "cookie"
+                else "断网预演，未请求密码登录或 OAuth 接口")
+    report.mark(QUERY, "skipped", "断网预演，未请求签到状态")
+    report.mark(SIGN, "skipped", "仅查询模式" if check_only else "断网预演，未执行签到")
+    report.mark(REWARDS, "skipped", "断网预演，未请求奖励明细")
+    report.mark(PROFILE, "skipped", "断网预演，未请求账户资料")
+    report.previewed = True
+    log(f"DRY_RUN_OK · 账号 {report.index} 参数有效，业务未执行")
+
+
+def password_delay():
+    if os.getenv(ENV_RANDOM_SIGNIN, "true").lower() != "true":
+        return 0
     try:
-        proc = subprocess.run([sys.executable, "-c", child],
-                              input=json.dumps(dict(title=TITLE, body=content, dry=dry_run())),
-                              text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                              cwd=os.path.dirname(os.path.abspath(__file__)), env=env, timeout=30)
-        status = "sent" if proc.returncode == 0 else "unavailable" if proc.returncode == 3 else "failed"
-    except (OSError, subprocess.TimeoutExpired):
-        status = "failed"
-    log(f"通知状态：{status}" + ("（断网预演，网络发送被禁止）" if dry_run() else "") + "；保留业务退出码")
-    return status
+        maximum = env_int(ENV_MAX_RANDOM_DELAY, 3600, 0)
+    except ApiError:
+        maximum = 3600
+    return random.randint(0, maximum)
+
+
+def wait_to_start(seconds, method, index):
+    if seconds:
+        began = time.monotonic()
+        log(f"账号 {index} · 阶段 0 · {method}随机延时 {seconds} 秒")
+        if method == "密码账号":
+            remaining = seconds
+            while remaining:
+                log(f"整体随机延时剩余 {remaining} 秒")
+                step = min(10, remaining)
+                time.sleep(step)
+                remaining -= step
+        else:
+            time.sleep(seconds)
+        log(f"账号 {index} · 阶段 0 · 延时结束，耗时 {time.monotonic() - began:.2f} 秒")
+
+
+def notification_enabled():
+    switch = os.getenv("QINGLONG_NOTIFY", "auto").strip().lower()
+    if switch not in ENABLED | {"auto", ""}:
+        return False
+    selection = os.getenv("QINGLONG_NOTIFY_SCRIPTS")
+    if selection is None:
+        return switch in ENABLED  # 打包入口可直接传入名单判定结果。
+    script = Path(__file__).absolute()
+    aliases = {
+        script.name, "f9739e4f6c54dce7", "be14b63644299b26",
+        "crealitycloud_checkin.py", "scripts/crealitycloud_checkin.py",
+        "creality_checkin.py", "scripts/creality_checkin.py",
+    }
+    for directory in script.parents:
+        if directory.name == "scripts":
+            relative = script.relative_to(directory).as_posix()
+            aliases.update((relative, f"scripts/{relative}"))
+    return any(fnmatch.fnmatchcase(alias, selector)
+               for selector in re.split(r"[,;\s]+", selection) if selector
+               for alias in aliases)
+
+
+NOTIFY_WORKER = r'''
+import asyncio, importlib, importlib.util, inspect, json, os, sys
+from pathlib import Path
+
+def find_sender():
+    try:
+        sender = getattr(importlib.import_module("notify"), "send", None)
+        if callable(sender):
+            return sender
+    except (Exception, SystemExit):
+        pass
+    paths = [Path("/ql/data/scripts/notify.py"), Path("/ql/scripts/notify.py")]
+    custom = os.getenv("QINGLONG_NOTIFY_DIR", "").strip()
+    if custom:
+        paths.insert(0, Path(custom) / "notify.py")
+    for path in paths:
+        try:
+            if not path.is_file():
+                continue
+            spec = importlib.util.spec_from_file_location("_creality_qinglong_notify", path)
+            module = importlib.util.module_from_spec(spec)
+            sys.path.insert(0, str(path.parent))
+            spec.loader.exec_module(module)
+            sender = getattr(module, "send", None)
+            if callable(sender):
+                return sender
+        except (Exception, SystemExit):
+            continue
+    return None
+
+async def deliver(pending):
+    return await pending
+
+sender = find_sender()
+if sender is None:
+    sys.exit(3)
+try:
+    message = json.load(sys.stdin)
+    result = sender(message["title"], message["body"])
+    if inspect.isawaitable(result):
+        result = asyncio.run(deliver(result))
+except (Exception, SystemExit):
+    sys.exit(4)
+sys.exit(4 if result is False else 0)
+'''
+
+
+async def await_notification(pending):
+    return await asyncio.wait_for(pending, timeout=30)
+
+
+def panel_sender():
+    api = globals().get("QLAPI") or getattr(builtins, "QLAPI", None)
+    if api is None:
+        try:
+            api = importlib.import_module("QLAPI")
+        except (Exception, SystemExit):
+            return None
+    sender = getattr(api, "systemNotify", None)
+    return sender if callable(sender) else None
+
+
+def notify(body, disabled):
+    if disabled:
+        return "disabled"
+    try:
+        if not notification_enabled():
+            return "disabled"
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            sender = panel_sender()
+            if sender is not None:
+                result = sender(TITLE, body)
+                if inspect.isawaitable(result):
+                    result = asyncio.run(await_notification(result))
+                return "failed" if result is False else "sent"
+        env = dict(os.environ)
+        for name in (ENV_ACCOUNTS, "CREALITY_DEVICE_IDS"):
+            env.pop(name, None)
+        child = subprocess.run([sys.executable, "-c", NOTIFY_WORKER],
+                               input=json.dumps({"title": TITLE, "body": body}, ensure_ascii=False),
+                               text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               cwd=Path(__file__).absolute().parent, env=env, timeout=30, check=False)
+    except (Exception, SystemExit):
+        return "failed"
+    return {0: "sent", 3: "unavailable"}.get(child.returncode, "failed")
+
+
+def count_text(counts):
+    return "、".join(f"{label} {counts[key]}" for key, (_, label) in STATUS.items())
+
+
+def prepare_rows(rows, dry, configuration_error):
+    fields = [account_fields(line) for line in rows]
+    devices = [line.strip() for line in os.getenv("CREALITY_DEVICE_IDS", "").split("\n") if line.strip()]
+    secrets = {DEVICE_DUID, *devices}
+    secrets.update(value for _, identity, credential in fields for value in (identity, credential) if value)
+    cookie_count = sum(method == "cookie" for method, _, _ in fields)
+    cookie_issue = None
+    jitter, attempts, retry_delay = 0, 1, 10
+    if cookie_count and not configuration_error:
+        try:
+            if devices and len(devices) != cookie_count:
+                raise ApiError("CREALITY_DEVICE_IDS 的非空行数须与 Cookie 账号数相同", 1)
+            jitter = env_int("CREALITY_RANDOM_DELAY_MINUTES", 15, 0)
+            attempts = env_int("CREALITY_RETRY_ATTEMPTS", 6, 1)
+            retry_delay = env_int("CREALITY_RETRY_DELAY", 60, 10)
+        except ApiError as error:
+            cookie_issue = error
+    device_iter = iter(devices)
+    entries = []
+    for fields_row in fields:
+        cookie = fields_row[0] == "cookie"
+        device = next(device_iter, "") if cookie else ""
+        issue = configuration_error or (cookie_issue if cookie else None)
+        account = None
+        if issue is None:
+            try:
+                account = prepare_account(fields_row, dry, device)
+                secrets.add(account.device)
+            except ApiError as error:
+                issue = error
+        entries.append((account, issue))
+    return entries, secrets, jitter, attempts, retry_delay
 
 
 def main():
     started = time.monotonic()
-    start_time = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
-    mode = "dry-run" if dry_run() else "live"
-    print("=" * 56)
-    log(TITLE + " · 国内站")
-    log(f"开始时间：{start_time}；运行模式：{mode}")
-    accounts = load_accounts()
-    log(f"账号总数：{len(accounts)}")
-    results = []
-    if not accounts:
-        log("❌ 配置错误：请设置 CREALITY_ACCOUNTS，每行账号 空格 密码")
+    start_time = datetime.now(CHINA_TZ).isoformat(timespec="seconds")
+    rows = load_rows()
+    configuration_error = None
+    dry, invalid_dry = False, False
+    check_only = "--check" in sys.argv[1:]
+    try:
+        dry = env_flag("CREALITY_DRY_RUN")
+    except ApiError as error:
+        invalid_dry, configuration_error = True, error
+    if configuration_error is None:
+        try:
+            check_only = env_flag("CREALITY_CHECK_ONLY") or check_only
+            if set(sys.argv[1:]) - {"--check"}:
+                raise ApiError("不支持的命令行参数，仅支持 --check", 1)
+            if not rows:
+                raise ApiError("缺少 CREALITY_ACCOUNTS，请每行填写一个账号", 1)
+        except ApiError as error:
+            configuration_error = error
+
+    mode = "dry-run" if dry else "live"
+    print(f"========== {TITLE} ==========", flush=True)
+    log(f"开始时间：{start_time}（北京时间）")
+    label = "配置无效" if invalid_dry else "离线预演" if dry else "正式运行"
+    log(f"运行模式：{label} · {'仅查询' if check_only else '查询并签到'}")
+    log(f"账号总数：{len(rows)}")
+    if configuration_error:
+        log(f"❌ 配置错误 · {configuration_error}")
+    entries, secrets, jitter, attempts, retry_delay = prepare_rows(rows, dry, configuration_error)
+    exit_code = 1 if configuration_error else 0
+    task_details = {name: dict.fromkeys(STATUS, 0) for name in TASK_NAMES}
+    account_counts = {"success": 0, "skipped": 0, "failed": 0}
+    summaries, results = [], []
+    delayed = set()
+    only_config_issues = True
+    for index, (account, issue) in enumerate(entries, 1):
+        report = AccountReport(index)
+        log(f"---------- 账号 {index}/{len(entries)} ----------")
+        if issue:
+            report.mark(PARAMS, "failed", str(issue))
+            report.exit_code = 1
+        else:
+            only_config_issues = False
+            method = "密码账号" if account.method == "password" else "Cookie 账号"
+            report.mark(PARAMS, "success", f"{method}格式有效")
+            try:
+                if dry:
+                    preview_account(report, account, check_only)
+                else:
+                    if not check_only:
+                        if account.method not in delayed:
+                            seconds = password_delay() if account.method == "password" else random.randint(0, jitter * 60)
+                            wait_to_start(seconds, method, index)
+                            delayed.add(account.method)
+                        elif account.method == "password":
+                            delay = random.uniform(10, 30)
+                            log(f"账号 {index} · 阶段 0 · 密码账号间随机等待 {delay:.1f} 秒")
+                            time.sleep(delay)
+                    if account.method == "password":
+                        run_password(report, account, check_only, secrets)
+                    else:
+                        run_cookie(report, account, check_only, secrets, attempts, retry_delay)
+            except ApiError as error:
+                report.exit_code = 1 if account.method == "password" else error.exit_code
+                log(f"❌ 账号 {index} · {error}")
+            except Exception:
+                report.exit_code = 1 if account.method == "password" else 3
+                failed_step = next((name for name in TASK_NAMES if name not in report.steps), QUERY)
+                report.mark(failed_step, "failed", "运行异常，详情已脱敏")
+
+        exit_code = max(exit_code, report.exit_code)
+        account_counts["failed" if report.exit_code else "skipped" if dry else "success"] += 1
+        results.append(report.finish())
+        for name, step in report.steps.items():
+            task_details[name][step.status] += 1
+        summaries.append(f"账号 {index} · " + "；".join(f"{name}：{report.steps[name].detail}" for name in TASK_NAMES))
+
+    if exit_code:
+        status = "configuration-error" if only_config_issues else (
+            "partial-failure" if account_counts["success"] or account_counts["skipped"] else "failure"
+        )
     else:
-        log("阶段 0 · 整体随机延时" + ("（预演跳过）" if dry_run() else ""))
-        random_delay()
-        for index, line in enumerate(accounts, 1):
-            if index > 1 and not dry_run():
-                delay = random.uniform(10, 30)
-                log(f"账号间随机等待 {delay:.1f} 秒")
-                time.sleep(delay)
-            results.append(run_single(index, line))
-    success = sum(item["ok"] for item in results)
-    failed = len(results) - success
-    exit_code = 0 if accounts and not failed else 1
-    status = "configuration-error" if not accounts else "dry-run" if dry_run() and not failed else "success" if not failed else "partial-failure" if success else "failure"
-    counts = {key: sum(item["stages"][key] for item in results) for key in ("success", "alreadyComplete", "skipped", "failure")}
-    print("-" * 56)
-    log(f"签到结果：账号总数 {len(accounts)}，成功 {success} 个，失败 {failed} 个")
-    log(f"子任务统计：总任务 {sum(counts.values())}，成功 {counts['success']}，已完成 {counts['alreadyComplete']}，跳过 {counts['skipped']}，失败 {counts['failure']}")
-    report = f"{TITLE}：模式 {mode}，状态 {status}；账号总数 {len(accounts)}，成功 {success}，失败 {failed}；子任务失败 {counts['failure']}。"
-    notification = notify_user(report)
-    finish = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+        status = "dry-run" if dry else "success"
+    status_label = {
+        "configuration-error": "账号或运行配置无效", "partial-failure": "部分账号失败",
+        "failure": "业务失败", "dry-run": "离线预演通过", "success": "全部账号业务成功",
+    }[status]
+
+    body = [
+        f"账号总数 {len(entries)}，成功 {account_counts['success']}，"
+        f"跳过 {account_counts['skipped']}，失败 {account_counts['failed']}",
+        *(f"{name} · {count_text(counts)}" for name, counts in task_details.items()),
+    ]
+    if configuration_error:
+        body.append(f"配置错误 · {configuration_error}")
+    body.extend(summaries)
+    counts = {key: sum(task[key] for task in task_details.values()) for key in STATUS}
+    log("---------- 任务统计 ----------")
+    for line in body:
+        log(line)
+    log(f"子任务统计 · 总任务 {sum(counts.values())} · {count_text(counts)}")
+    notification = notify("\n".join(body), dry or invalid_dry)
+    notification_label = {"disabled": "未启用或脚本未入选", "sent": "已调用",
+                          "unavailable": "⚠️ 未找到通知接口", "failed": "⚠️ 通知调用失败"}[notification]
+    log(f"通知状态：{'跳过（离线预演）' if dry else notification_label}")
+    finish_time = datetime.now(CHINA_TZ).isoformat(timespec="seconds")
     elapsed = round(time.monotonic() - started, 2)
-    log(f"完成时间：{finish}；总耗时 {elapsed} 秒；最终状态：{status}；退出码：{exit_code}")
-    print("TASK_SUMMARY=" + json.dumps(dict(task=TITLE, mode=mode, status=status,
-        accounts=len(accounts), success=success, failed=failed, stages=counts,
-        results=results, startTime=start_time, finishTime=finish,
-        elapsedSeconds=elapsed, notification=notification, exitCode=exit_code), ensure_ascii=False, separators=(",", ":")))
+    log(f"完成时间：{finish_time}（北京时间） · 总耗时 {elapsed:.2f} 秒 · 退出码 {exit_code}")
+    log(f"最终状态：{status_label}")
+    # 原 success 字段在预演时统计通过参数校验的账号，业务统计使用 accounts_success。
+    summary = dict(
+        task=LEGACY_TITLE, mode=mode, status=status, accounts=len(entries),
+        success=account_counts["success"] + account_counts["skipped"], failed=account_counts["failed"],
+        stages={LEGACY_COUNTS[key]: value for key, value in counts.items()}, results=results,
+        startTime=start_time, finishTime=finish_time, elapsedSeconds=elapsed,
+        notification=notification, exitCode=exit_code, dry_run=dry, exit_code=exit_code,
+        accounts_total=len(entries), task_details=task_details,
+        **{f"accounts_{key}": count for key, count in account_counts.items()},
+    )
+    print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
     return exit_code
 
 
