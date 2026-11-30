@@ -4,17 +4,18 @@
 - 脚本路径：`scripts/task_3aae8a25.py`
 - 青龙命令：`python3 scripts/task_3aae8a25.py`
 - 建议 Cron：`47 0 * * *`
-- 发布哈希：`bff195d63d3378e55f37bcbddfb363c2f50f14b2daaf4909034e46e809e8ef48`
+- 发布哈希：`31143713d31023df27e5f81375c04c02065150fe252af2ff2e0effc73e969fc6`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
 
 - 使用雨云用户名和密码登录，为每个账号维护独立的 Cookie 与 CSRF 会话；登录后在任务结束时退出并核验结果。
 - 每日签到并领取积分，通过 HTTP 状态、响应结构和业务码核验结果。
+- 可选查询官方每日签到状态，已完成时直接记录，待领取时只提交一次并复查。状态无法确认时将该账号记为失败。
 - 查询当前积分，按每 2000 积分约合 1 元显示估算金额，并显示官方返回的非敏感账号身份。
 - 按账号明确开启并提供该账号的 API Key 后，检查服务器到期时间、续费所需积分和余额保留条件，再按配置续费；默认关闭。
 - 支持为积分和服务器信息等只读请求配置临时故障重试。
-- 支持每行一个账号，兼容旧版 JSON 数组、用户名加密码简写和旧环境变量。各账号独立执行，任一账号失败时返回非零状态。
+- 支持每行一个账号，兼容旧版 JSON 数组、用户名加密码简写和旧环境变量。各账号独立执行，任一账号失败时返回非零状态。JSON 账号对象兼容上游的 field 用户名字段。
 - 支持完全断网预演、带时间戳的分阶段日志、逐账号统计和单行 TASK_SUMMARY 汇总。
 - 按全局开关和脚本选择器调用青龙通知发送脱敏汇总，通知异常时保留业务退出码；断网预演只生成通知摘要。
 - 规范任务每日 00:47；迁移旧定时任务时可保留原 Cron 并将命令指向此脚本。
@@ -30,8 +31,8 @@
 
 - 必填：是（也可设置 `rainyun_ck`、`RAINYUN_USER 与 RAINYUN_PASS`）
 - 敏感：是
-- 获取或设置：用户名和密码来自雨云官网注册账号；续费 API Key 在雨云控制台的 API 设置中创建。推荐每行一个 JSON 对象绑定同一账号凭据。规范变量优先，其次兼容 rainyun_ck，最后兼容 RAINYUN_USER 与 RAINYUN_PASS。
-- 填写格式：每个非空行一个账号，推荐 {"username":"用户名","password":"密码","autoRenew":false,"apiKey":"可选 API Key"}；仅签到兼容 用户名#密码，并只在第一个 # 处分隔；也兼容上游 JSON 二维数组。
+- 获取或设置：用户名和密码来自雨云官网注册账号，续费 API Key 在雨云控制台的 API 设置中创建。推荐每行一个 JSON 对象绑定同一账号凭据。规范变量优先，其次兼容 rainyun_ck，最后兼容 RAINYUN_USER 与 RAINYUN_PASS。从上游账号文件迁移时，将同一账号的 field（或 username）和 password 填入同一行。
+- 填写格式：每个非空行一个账号，推荐 {"username":"用户名","password":"密码","autoRenew":false,"apiKey":"可选 API Key"}。仅签到时可用 用户名#密码，只在第一个 # 处分隔。兼容旧版 JSON 二维数组。JSON 对象中也接受上游的 field 作为用户名字段。
 
 ### 可选参数
 
@@ -46,8 +47,8 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：无需获取；按需设置请求超时、只读查询重试次数、续费天数、触发阈值和最低积分保留值。
-- 填写格式：JSON 对象。api_request_timeout 或 timeout 为每次请求超时（5 至 60 秒，默认 20）；read_retries 为只读临时错误的额外尝试次数（0 至 5，默认 0）；renew_days、renew_threshold_days 和 min_points_reserve 分别默认为 7 天、3 天和 5000 积分。
+- 获取或设置：按需设置请求超时、只读查询重试次数、续费天数、触发阈值和最低积分保留值。需要在提交前后核对官方签到状态时，可开启 verify_daily_status。
+- 填写格式：JSON 对象。api_request_timeout 或 timeout 为每次请求超时（5 至 60 秒，默认 20）。read_retries 为只读临时错误的额外尝试次数（0 至 5，默认 0）。renew_days、renew_threshold_days 和 min_points_reserve 分别默认为 7 天、3 天和 5000 积分。verify_daily_status 为 JSON 布尔值，默认关闭。
 
 ### `RAINYUN_DRY_RUN`
 
@@ -111,11 +112,11 @@
 
 ## 多账号
 
-RAINYUN_ACCOUNT 每个非空行代表一个账号；推荐每行一个 JSON 对象以绑定该账号的密码、续费开关和 API Key。简写格式只在第一个 # 处分隔用户名与密码。各账号使用独立会话并独立统计，任一账号失败时进程返回非零状态。 兼容旧变量 rainyun_ck，RAINYUN_ACCOUNT 优先；勿同时放入同一账号。 最后兼容两组旧变量 RAINYUN_USER 与 RAINYUN_PASS，按非空行顺序一一配对，数量不一致时拒绝执行。
+RAINYUN_ACCOUNT 每个非空行代表一个账号。推荐每行一个 JSON 对象以绑定该账号的密码、续费开关和 API Key。简写格式只在第一个 # 处分隔用户名与密码。各账号使用独立会话并独立统计，任一账号失败时进程返回非零状态。兼容旧变量 rainyun_ck，优先使用 RAINYUN_ACCOUNT。最后兼容两组旧变量 RAINYUN_USER 与 RAINYUN_PASS，按非空行顺序一一配对，数量不一致时拒绝执行。上游以 field 保存的用户名可以直接作为账号行的字段。
 
 ## 验证与兼容性
 
-SHA-256 `bff195d63d3378e55f37bcbddfb363c2f50f14b2daaf4909034e46e809e8ef48`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3aae8a254cd15cdd`。
+SHA-256 `31143713d31023df27e5f81375c04c02065150fe252af2ff2e0effc73e969fc6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3aae8a254cd15cdd`。
 
 ## 副作用与风险
 

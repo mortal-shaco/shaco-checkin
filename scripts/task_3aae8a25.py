@@ -11,6 +11,9 @@
 # 合并来源: Zhouyi2013/Rainyun-Qiandao rainyun.py（MIT）
 # 重试配置参考: acmsz/Rainyun-Qiandao-Docker rainyun.py（GPL-3.0）
 # 参考提交: be7da455252164643e3260b659af5a3d65fe9753
+# 签到状态查询来源: claaudy/rainyun-auto-sign rainyun_signin.py（MIT）
+# 上游提交: bb132ba4f2e9f2864e75c580031dbf7ba81b27ae
+# 接口参考: 同产品资料 test_signin.py（MIT，daf88171a6d7d887）
 # 签到历史记录来源: xiaoxiang66/scripts 1/rainyun.py
 #    Author:        tianluanchen
 #    date:          2021/10/3
@@ -25,6 +28,7 @@ JSON 对象：{"username":"用户名","password":"密码","autoRenew":false,
 用户名和密码从雨云官网注册账号取得；续费 API Key 从雨云控制台 API 设置创建。
 兼容 RAINYUN_USER 与 RAINYUN_PASS 两组逐行配对的旧变量，只在前两种变量均为空时使用。
 新配置推荐 RAINYUN_ACCOUNT，以同一行绑定同一账号凭据。保留密码内后续 # 字符。
+从 claaudy 版账号文件迁移时，可将 field 或 username 及 password 放入同一行 JSON 对象。
 积分按原脚本 2000 积分约合 1 元展示，仅用于估算。
 规范定时为每日 00:47，迁移时可保留原青龙任务定时并改用本脚本命令。
 
@@ -32,6 +36,9 @@ autoRenew 默认关闭。只有同一账号行明确设置为 true 且提供 api
 RAINYUN_CONFIG 的到期阈值、续费天数和最低积分保留值执行续费。
 RAINYUN_CONFIG 的 read_retries 设置只读查询的额外尝试次数（0 至 5，默认 0）。
 未设置该字段时兼容 CHECKIN_MAX_RETRIES。登录、签到、续费和退出均只发起一次。
+可在 RAINYUN_CONFIG 中设置 "verify_daily_status":true，签到前查询官方任务状态，
+已完成时直接记录，待领取时只提交一次并复查。状态无法确认时按失败处理。默认关闭。
+如雨云要求浏览器验证，请在雨云官网完成，脚本会保留脱敏的失败结果。
 RAINYUN_DRY_RUN=1 启用完全断网预演；QINGLONG_NOTIFY=0 可关闭通知。
 按需设置 RAINYUN_LOG_PATH，将本轮签到状态追加到本地 CSV。
 默认关闭；仅正式运行时写入，字段为时间、匿名账号序号和签到状态。
@@ -97,6 +104,8 @@ APPLICATION_KEY = "rainyun"
 LEGACY_APPLICATION_KEY = "lmtxq/rainyun-qinglong::main"
 BASE_URL = "https://api.v2.rainyun.com"
 ORIGIN = "https://api.rainyun.com"
+APP_ORIGIN = "https://app.rainyun.com"
+DAILY_TASK_PATH = "/user/reward/tasks"
 MAX_RESPONSE_BYTES = 256 * 1024
 DEFAULT_TIMEOUT = 20
 TRUE_VALUES = {"1", "true", "yes", "on"}
@@ -138,6 +147,7 @@ class Settings:
     renew_threshold_days: int = 3
     min_points_reserve: int = 5000
     read_retries: int = 0
+    verify_daily_status: bool = False
 
 
 def stamp():
@@ -189,6 +199,9 @@ def load_settings():
         raise TaskError("RAINYUN_CONFIG 必须是有效 JSON 对象") from None
     if not isinstance(data, dict):
         raise TaskError("RAINYUN_CONFIG 必须是 JSON 对象")
+    verify_daily_status = data.get("verify_daily_status", False)
+    if not isinstance(verify_daily_status, bool):
+        raise TaskError("RAINYUN_CONFIG 的 verify_daily_status 必须是 JSON 布尔值")
 
     # 仅接受原上游中与独立 HTTP 版本相关且不会改变请求目的地的安全配置。
     return Settings(
@@ -217,6 +230,7 @@ def load_settings():
             0,
             5,
         ),
+        verify_daily_status=verify_daily_status,
     )
 
 
@@ -231,7 +245,7 @@ def account_from_sequence(item, position=0):
 
 
 def account_from_mapping(item, position=0):
-    username = item.get("username", item.get("user", ""))
+    username = item.get("username", item.get("user", item.get("field", "")))
     password = item.get("password", item.get("passwd", ""))
     auto_renew = parse_bool(item.get("autoRenew", item.get("auto_renew", False)))
     api_key = item.get("apiKey", item.get("api_key", ""))
@@ -334,15 +348,16 @@ class RainyunHTTP:
         self.timeout = timeout
         self.read_retries = read_retries
         self.cookies = http.cookiejar.CookieJar()
+        self.csrf_token = ""
         self.opener = urllib.request.build_opener(
             RejectRedirect(), urllib.request.HTTPCookieProcessor(self.cookies)
         )
 
-    def request(self, path, payload=None, api_key=False):
+    def request(self, path, payload=None, api_key=False, *, origin=ORIGIN):
         retries = self.read_retries if payload is None else 0
         for attempt in range(retries + 1):
             try:
-                return self.send_request(path, payload, api_key)
+                return self.send_request(path, payload, api_key, origin)
             except TransientRequestError as exc:
                 if attempt == retries:
                     raise
@@ -353,23 +368,23 @@ class RainyunHTTP:
                 )
                 time.sleep(delay)
 
-    def send_request(self, path, payload, api_key):
+    def send_request(self, path, payload, api_key, origin):
         if not path.startswith("/"):
             raise TaskError("内部接口路径无效")
         url = BASE_URL + path
         headers = {
             "Accept": "application/json",
-            "Origin": ORIGIN,
-            "Referer": ORIGIN + "/",
+            "Origin": origin,
+            "Referer": origin + "/",
             "User-Agent": "Mozilla/5.0 Qinglong-Rainyun-Maintained/1.0",
         }
+        csrf = ""
         if api_key:
             headers["x-api-key"] = self.account.api_key
         else:
-            for cookie in self.cookies:
-                if cookie.name.lower() == "x-csrf-token":
-                    headers["X-CSRF-Token"] = cookie.value
-                    break
+            csrf = self.csrf_cookie()
+            if csrf or self.csrf_token:
+                headers["X-CSRF-Token"] = csrf or self.csrf_token
 
         body = None
         method = "GET"
@@ -384,6 +399,14 @@ class RainyunHTTP:
             url, data=body, headers=headers, method=method
         )
         try:
+            if not api_key and not csrf and self.csrf_token:
+                # 兼容令牌只在 JSON 中提供的响应，并保留 CookieJar 中的登录会话。
+                self.cookies.add_cookie_header(request)
+                cookies = request.get_header("Cookie")
+                csrf_cookie = "X-CSRF-Token=" + urllib.parse.quote(self.csrf_token, safe="")
+                request.add_unredirected_header(
+                    "Cookie", f"{cookies}; {csrf_cookie}" if cookies else csrf_cookie
+                )
             with self.opener.open(request, timeout=self.timeout) as response:
                 if response.geturl() != url:
                     raise TaskError("接口重定向，已拒绝转发凭据")
@@ -425,8 +448,35 @@ class RainyunHTTP:
 
     def signin(self):
         return self.request(
-            "/user/reward/tasks", {"task_name": "每日签到", "verifyCode": ""}
+            DAILY_TASK_PATH, {"task_name": "每日签到", "verifyCode": ""}
         )
+
+    def csrf_cookie(self):
+        for cookie in self.cookies:
+            if cookie.name.lower() == "x-csrf-token" and not cookie.is_expired():
+                return cookie.value
+        return ""
+
+    def daily_status(self):
+        if not self.csrf_token and not self.csrf_cookie():
+            result = self.request("/user/csrf", origin=APP_ORIGIN)
+            if not self.csrf_cookie():
+                token = result.get("data")
+                if not isinstance(token, str) or not re.fullmatch(r"[!-~]{1,2048}", token):
+                    raise TaskError("雨云未返回可用的签到状态查询令牌")
+                self.csrf_token = token
+
+        result = self.request(DAILY_TASK_PATH, origin=APP_ORIGIN)
+        tasks = result.get("data")
+        if not isinstance(tasks, list):
+            raise TaskError("每日签到任务列表结构无效")
+        daily = [item for item in tasks if isinstance(item, dict) and item.get("Name") == "每日签到"]
+        if len(daily) != 1:
+            raise TaskError("无法在任务列表中唯一确认每日签到")
+        status = daily[0].get("Status")
+        if type(status) in (str, int) and status in (1, "1", 2, "2"):
+            return int(status)
+        raise TaskError("每日签到状态无法确认")
 
     def query_user(self):
         result = self.request("/user/")
@@ -470,6 +520,8 @@ def public_identity(result, client):
     secrets = (
         client.account.password,
         client.account.api_key,
+        client.csrf_token,
+        urllib.parse.quote(client.csrf_token, safe=""),
         *(cookie.value for cookie in client.cookies),
     )
     for key in (
@@ -649,6 +701,8 @@ def notification_body(summary):
         lines.append(f"{name}：{outcomes}")
     for item in summary["accountResults"]:
         details = [f"签到{OUTCOME_LABELS[item['taskStates']['每日签到']]}"]
+        if item.get("dailyStatusConfirmed"):
+            details.append("官方签到状态已完成")
         if "points" in item:
             details.append(f"积分 {item['points']}，约 {item['approximateCny']} 元")
         if "renewal" in item:
@@ -857,6 +911,7 @@ def run_account(index, account, settings, dry_run):
     task_failures = {}
     client = None if dry_run else RainyunHTTP(account, settings.timeout, settings.read_retries)
     logged_in = False
+    daily_status_confirmed = False
     points_result = None
     renewal_result = None
     workflow_ok = True
@@ -868,6 +923,8 @@ def run_account(index, account, settings, dry_run):
         detail = "前置阶段失败，跳过"
         if dry_run:
             detail = "DRY_RUN_OK：参数与执行计划已验证，未发起网络请求"
+            if action == "每日签到" and settings.verify_daily_status:
+                detail += "，正式执行时会在签到前查询状态并在提交后复核"
             if action == "查询积分":
                 detail += f"，只读临时错误最多重试 {settings.read_retries} 次"
         elif action == "登录":
@@ -895,15 +952,27 @@ def run_account(index, account, settings, dry_run):
             pass
         elif action == "每日签到":
             try:
-                result = client.signin()
-                message = result.get("message", "")
-                already = isinstance(message, str) and any(
-                    word in message for word in ("已签到", "已完成", "重复")
-                )
-                if already:
-                    state, detail = "alreadyComplete", "今日任务已完成"
+                if settings.verify_daily_status and client.daily_status() == 2:
+                    daily_status_confirmed = True
+                    state, detail = "alreadyComplete", "官方状态确认今日任务已完成"
                 else:
-                    state, detail = "success", "成功签到并领取积分"
+                    result = client.signin()
+                    if settings.verify_daily_status:
+                        if client.daily_status() != 2:
+                            raise TaskError("签到提交后，官方状态仍为待领取")
+                        daily_status_confirmed = True
+                    message = result.get("message", "")
+                    if settings.verify_daily_status and not message:
+                        message = result.get("msg", "")
+                    already = isinstance(message, str) and any(
+                        word in message for word in ("已签到", "已完成", "重复")
+                    )
+                    if already:
+                        state, detail = "alreadyComplete", "今日任务已完成"
+                    else:
+                        state, detail = "success", "成功签到并领取积分"
+                    if daily_status_confirmed:
+                        detail += "，官方状态已复核"
             except TaskError as exc:
                 state, detail = "failed", str(exc)
                 workflow_ok = False
@@ -956,6 +1025,8 @@ def run_account(index, account, settings, dry_run):
         "taskFailures": task_failures,
         "durationSeconds": round(time.monotonic() - account_started, 3),
     }
+    if daily_status_confirmed:
+        result["dailyStatusConfirmed"] = True
     if points_result is not None:
         result["points"] = points_result
         result["approximateCny"] = f"{points_result / 2000:.2f}"
