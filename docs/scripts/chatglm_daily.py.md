@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/chatglm_daily.py`
 - 青龙命令：`python3 scripts/chatglm_daily.py`
 - 建议 Cron：`23 1 * * *`
-- 发布哈希：`32142d6103d32d5b4ef4e1a06949a91b457a98ba06309134d9fc6d12000658e0`
+- 发布哈希：`b0cb8b26d904a1b5062830a63622999278f490ead867294ee3a295b0584c9ec1`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -38,7 +38,7 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：单账号旧配置兼容。未设置 CHATGLM_ACCOUNTS 时，从本人登录后的官方请求 Authorization 取访问令牌。
+- 获取或设置：单账号旧配置兼容。CHATGLM_ACCOUNTS 没有可解析的账号行时使用。从本人登录后的官方请求 Authorization 取访问令牌。
 - 填写格式：纯文本 access_token，可带 Bearer 前缀
 
 ### `CHATGLM_REFRESH_TOKEN`
@@ -152,11 +152,11 @@
 
 ## 多账号
 
-每个非空行填写同一账号的全部凭据。维护版优先读取 CHATGLM_ACCOUNTS，未配置时使用其单账号兼容变量；ZHIPU_ACCOUNTS 可以单独配置，也可以同时运行。跨两组完全相同的访问令牌只执行维护版，其他账号按维护版在前、网页兼容版在后的各组原顺序执行。--only 按去重后的账号序号运行；任一被执行账号失败时整体非零退出。
+每个非空行填写同一账号的全部凭据。维护版优先读取 CHATGLM_ACCOUNTS，没有可解析的账号行时使用其单账号兼容变量；ZHIPU_ACCOUNTS 可以单独配置，也可以同时运行。跨两组完全相同的访问令牌只执行维护版，其他账号按维护版在前、网页兼容版在后的各组原顺序执行。--only 按去重后的账号序号运行；任一被执行账号失败时整体非零退出。
 
 ## 验证与兼容性
 
-SHA-256 `32142d6103d32d5b4ef4e1a06949a91b457a98ba06309134d9fc6d12000658e0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/75a199c398e3576c`。
+SHA-256 `b0cb8b26d904a1b5062830a63622999278f490ead867294ee3a295b0584c9ec1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/75a199c398e3576c`。
 
 ## 副作用与风险
 

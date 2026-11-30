@@ -32,6 +32,7 @@
 
 CHATGLM_ACCOUNTS 每行填 备注|access_token|refresh_token|device_id。
 也可每行填同账号 JSON 对象，包含 name、access、refresh、device_id。
+没有可解析的维护版账号行时，可继续使用原单账号变量。
 登录 chatglm.cn 后在开发者工具的网络面板查看本站 /chatglm/user-api/user/info
 请求，从 Authorization 和 X-Device-Id 获取访问令牌与设备标识。可选刷新令牌
 来自同一会话的 chatglm_refresh_token Cookie。仅保存到面板私密变量。
@@ -843,29 +844,34 @@ def load_accounts(secrets: set) -> List[Dict[str, Any]]:
     legacy = [os.getenv(name, "") for name in ("CHATGLM_TOKEN", "CHATGLM_REFRESH_TOKEN", "CHATGLM_DEVICE_ID")]
     web_lines = account_lines(os.getenv("ZHIPU_ACCOUNTS", ""))
     accounts = []
-    if not canonical and any(legacy[:2]):
+    for index, line in enumerate(canonical, 1):
+        remember_sensitive(secrets, line)
+        try:
+            accounts.append(split_account(line, index, False, secrets))
+        except ChatGLMError as exc:
+            accounts.append({"error": str(exc), "web": False})
+
+    if not any("error" not in account for account in accounts) and any(legacy[:2]):
         token, refresh, device = legacy
-        remember_sensitive(secrets, token, refresh, device, strip_bearer(token), strip_bearer(refresh))
-        accounts.append({
-            "name": "账号1", "access_token": strip_bearer(token),
-            "refresh_token": strip_bearer(refresh), "device_id": device.strip(), "web": False,
-        })
-        if not (accounts[0]["access_token"] or accounts[0]["refresh_token"]):
-            accounts[0]["error"] = "缺少访问令牌和刷新令牌"
-    canonical_tokens = {account["access_token"] for account in accounts if account["access_token"]}
-    for lines, web in ((canonical, False), (web_lines, True)):
-        for line in lines:
-            remember_sensitive(secrets, line)
-            try:
-                account = split_account(line, len(accounts) + 1, web, secrets)
-            except ChatGLMError as exc:
-                accounts.append({"error": str(exc), "web": web})
-                continue
-            access = account["access_token"]
-            if web and access in canonical_tokens:
-                continue
-            if not web and access:
-                canonical_tokens.add(access)
+        access, refresh_token = strip_bearer(token), strip_bearer(refresh)
+        remember_sensitive(secrets, token, refresh, device, access, refresh_token)
+        if access or refresh_token:
+            accounts = [{
+                "name": "账号1", "access_token": access, "refresh_token": refresh_token,
+                "device_id": device.strip(), "web": False,
+            }]
+        elif not accounts:
+            accounts.append({"error": "缺少访问令牌和刷新令牌", "web": False})
+
+    canonical_tokens = {account["access_token"] for account in accounts if "error" not in account}
+    for line in web_lines:
+        remember_sensitive(secrets, line)
+        try:
+            account = split_account(line, len(accounts) + 1, True, secrets)
+        except ChatGLMError as exc:
+            accounts.append({"error": str(exc), "web": True})
+            continue
+        if account["access_token"] not in canonical_tokens:
             accounts.append(account)
 
     keys_by_mode = {False: {}, True: {}}

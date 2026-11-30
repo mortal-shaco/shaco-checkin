@@ -14173,7 +14173,7 @@
       },
       "displayName": "智谱清言每日签到",
       "path": "scripts/chatglm_daily.py",
-      "sha256": "32142d6103d32d5b4ef4e1a06949a91b457a98ba06309134d9fc6d12000658e0",
+      "sha256": "b0cb8b26d904a1b5062830a63622999278f490ead867294ee3a295b0584c9ec1",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -14224,7 +14224,7 @@
           "name": "CHATGLM_TOKEN",
           "required": false,
           "sensitive": true,
-          "howToGet": "单账号旧配置兼容。未设置 CHATGLM_ACCOUNTS 时，从本人登录后的官方请求 Authorization 取访问令牌。",
+          "howToGet": "单账号旧配置兼容。CHATGLM_ACCOUNTS 没有可解析的账号行时使用。从本人登录后的官方请求 Authorization 取访问令牌。",
           "format": "纯文本 access_token，可带 Bearer 前缀"
         },
         {
@@ -14336,7 +14336,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行填写同一账号的全部凭据。维护版优先读取 CHATGLM_ACCOUNTS，未配置时使用其单账号兼容变量；ZHIPU_ACCOUNTS 可以单独配置，也可以同时运行。跨两组完全相同的访问令牌只执行维护版，其他账号按维护版在前、网页兼容版在后的各组原顺序执行。--only 按去重后的账号序号运行；任一被执行账号失败时整体非零退出。"
+        "rule": "每个非空行填写同一账号的全部凭据。维护版优先读取 CHATGLM_ACCOUNTS，没有可解析的账号行时使用其单账号兼容变量；ZHIPU_ACCOUNTS 可以单独配置，也可以同时运行。跨两组完全相同的访问令牌只执行维护版，其他账号按维护版在前、网页兼容版在后的各组原顺序执行。--only 按去重后的账号序号运行；任一被执行账号失败时整体非零退出。"
       },
       "dependencies": [],
       "features": [
@@ -14376,20 +14376,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/75a199c398e3576c",
-        "candidateSha256": "0adb6fcd94b97ad3c74cfd121098f13d572bf8267fd75b3db6b0dda807755902"
+        "candidateSha256": "f42406d69fd0ecaf5b9582db6dbf8e0a8c06c19b7a2834c7751de1a8fa820c7f"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "0adb6fcd94b97ad3c74cfd121098f13d572bf8267fd75b3db6b0dda807755902",
-        "releaseSha256": "32142d6103d32d5b4ef4e1a06949a91b457a98ba06309134d9fc6d12000658e0",
+        "validatedSha256": "f42406d69fd0ecaf5b9582db6dbf8e0a8c06c19b7a2834c7751de1a8fa820c7f",
+        "releaseSha256": "b0cb8b26d904a1b5062830a63622999278f490ead867294ee3a295b0584c9ec1",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T06:59:52.309436+00:00",
+          "approvedAt": "2026-11-30T07:02:43.574606+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "0adb6fcd94b97ad3c74cfd121098f13d572bf8267fd75b3db6b0dda807755902",
-          "toCandidateSha256": "32142d6103d32d5b4ef4e1a06949a91b457a98ba06309134d9fc6d12000658e0",
+          "fromCandidateSha256": "f42406d69fd0ecaf5b9582db6dbf8e0a8c06c19b7a2834c7751de1a8fa820c7f",
+          "toCandidateSha256": "b0cb8b26d904a1b5062830a63622999278f490ead867294ee3a295b0584c9ec1",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
