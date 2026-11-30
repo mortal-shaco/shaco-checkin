@@ -1,7 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # name: WorkBuddy 国内版日常维护
-# cron: 19 7,12 * * *
+# cron: 59 7,12 * * *
+# SPDX-License-Identifier: MIT
+# 合并参考：HonorC05/workbuddy-auto-checkin，wb_engine.py 三套成长任务查询（MIT）。
+# --task-scopes 独立只读检查桌面、小程序和等级任务视图，使用国内 AT，不续期。
+# 合并参考：123qwe-jl/workbuddy-checkin，scripts/workbuddy_checkin.py（MIT）。
+# 同应用接口核对：buddy-checkin.js（MIT）。
+# --daily-checkin 支持长效令牌、--check-only 只读状态和 --diagnose 凭据及状态自检。
+# 本人从官方授权登录响应取得明文 refreshToken；加密信封不可直接作为凭据。
+# WB_DAILY_CHECKIN_TOKEN 每行 JSON 可传 refreshToken、token、expiresAt 及配套身份字段；
+# 兼容 WB_REFRESH_TOKEN，每个非空行一个长效令牌。只配置该旧变量时可直接运行。
+# 换取的令牌仅用于本轮，不写入客户端文件；需要自动持久轮换时使用维护版私有缓存入口。
+# 独立签到仍可沿用 38 9 * * *，使用青龙通知。
 # 合并来源：88lin/workbuddy-auto-signin，firlsy/ql_scripts-AI_auto_sign/get_token/signin.py（MIT）。
 # --tasks accept 显式批量接取服务端未锁定的待接任务，逐批回读确认，仅接单，不上报事件或同意协议。
 # first_buddy 的前置协议仍需本人处理；不因接单自动领取首只 Buddy。
@@ -15,7 +26,7 @@
 # --verify-wallet 核验签到资源包增长；credits / --expire 查询逐笔到期，--expiring-days N、--html、--json 可选。
 # WORKBUDDY_ACCOUNTS 每行 uid|accessToken，只分割首个 |；兼容 WORKBUDDY_ACCESS_TOKEN + WORKBUDDY_UID。
 # 凭据取自本人官方会话 Network 中的 X-User-Id 和 Authorization Bearer 值。
-# 新入口可沿用 38 10 * * * 或来源 30 9 * * *，原入口调度保持发布计划 27 7,12 * * *。
+# 新入口可沿用 38 10 * * * 或来源 30 9 * * *，原入口调度保持发布计划 19 7,12 * * *。
 # 仅配置新凭据且无参数时执行新入口；与原凭据并存时显式选择 --local-daily。
 # =================================================================================
 #  WorkBuddy 积分自动化引擎 (wb_engine.py)  ——  第三方逆向脚本（派生作品 / Derivative Work）
@@ -2514,6 +2525,7 @@ class SafeError(RuntimeError):
 class SafeSession(RealSession):
     def request(self, method, url, **kwargs):
         global REQUEST_COUNT
+        checkin_receipt = kwargs.pop('checkin_receipt', False)
         if DRY:
             raise SafeError('断网预演禁止 HTTP')
         from urllib.parse import urlparse
@@ -2536,6 +2548,11 @@ class SafeSession(RealSession):
                 d = r.json()
                 # 无账号认证的专家市场 JSON 不使用业务 code。
                 if host != 'acc-1258344699.cos.accelerate.myqcloud.com':
+                    if (checkin_receipt and method == 'POST' and r.status_code == 200
+                            and url == BASE + '/v2/billing/meter/daily-checkin'
+                            and isinstance(d, dict) and daily_already(d)):
+                        timeline('签到接口返回业务码10001，继续回读今日状态')
+                        return r
                     if not isinstance(d, dict) or type(d.get('code')) not in (int,str) or d.get('code') not in (0, 200, '0', '200'):
                         raise SafeError('业务码缺失或失败')
                     if not isinstance(d.get('data'), dict):
@@ -2863,6 +2880,38 @@ def status_panel(s, index, reports, retries):
     return 'success'
 
 
+# 每日重复任务用于诊断下发差异，独立于接单和领奖规则。
+CORE_DAILY_CODES = frozenset({
+    'create_canvas', 'playbook_prompt', 'automation_1', 'Expert_team_use_3',
+    'chat_5', 'expert_5', 'template_5', 'Model_chat_GLM5.2', 'skill_1',
+    'Buddy_App', 'Buddy_App_QQ', 'black_cat', 'Hp_Appearance', 'Expert_lighthouse',
+    'workstation_expert',
+})
+TASK_SCOPE_VIEWS = (
+    ('桌面成长任务', '/v2/activity/growth/tasks', None, 'task_code'),
+    ('小程序成长任务', '/v2/activity/growth/tasks', MP_HEADER, 'task_code'),
+    ('等级里程碑', '/activity/growth/tasks', None, 'code'),
+)
+
+
+def task_scope(s, label, path, headers, code_field):
+    rows = read_data(s, path, headers=headers).get('tasks')
+    if not isinstance(rows, list) or any(
+        not isinstance(row, dict) or not isinstance(row.get(code_field), str)
+        or not row[code_field].strip() for row in rows
+    ):
+        raise SafeError('任务视图缺少有效列表或任务代码')
+    timeline('%s：官方返回%d项' % (label, len(rows)))
+    if label == '桌面成长任务':
+        codes = {row[code_field] for row in rows}
+        hits = len(codes & CORE_DAILY_CODES)
+        total = len(CORE_DAILY_CODES)
+        timeline('桌面视图每日核心任务命中%d/%d' % (hits, total))
+        if hits * 4 <= total and len(rows) <= 8:
+            timeline('⚠️ 桌面视图仅下发少量常见每日任务，可能存在轮换或迁移')
+    return 'success'
+
+
 def query_all(s):
     p = read_data(s, '/v2/activity/growth/profile')
     identity(p)
@@ -2936,13 +2985,14 @@ def checkin(s):
         return 'skipped'
     if before.get('active') is not True or before.get('today_checked_in') is not False:
         raise SafeError('签到状态字段缺失')
-    read_data(s, '/v2/billing/meter/daily-checkin', 'POST', {})
+    receipt = s.post(BASE + '/v2/billing/meter/daily-checkin', json={}, checkin_receipt=True)
+    already = daily_already(receipt.json())
     after = read_checkin_status(s)
     if after.get('today_checked_in') is not True:
         raise SafeError('签到未通过回读核验')
     show_checkin_panel(after)
     timeline('签到连签%s天，累计积分%s' % (safe_number(after.get('streak_days')), safe_number(after.get('total_credits'))))
-    return 'success'
+    return 'alreadyComplete' if already else 'success'
 
 def accept_pending(s):
     """显式批量接单，以逐条回执及官方任务状态回读共同确认。"""
@@ -3655,6 +3705,7 @@ def main():
         parser.add_argument('--no-notify', action='store_true', help='关闭青龙通知')
         parser.add_argument('--query', action='store_true')
         parser.add_argument('--status', '-s', action='store_true', help='独立只读签到状态面板')
+        parser.add_argument('--task-scopes', action='store_true', help='独立只读诊断桌面、小程序和等级任务视图')
         parser.add_argument('--refresh', action='store_true')
         parser.add_argument('--no-desktop', action='store_true', help='兼容旧参数；桌面程序依赖已移除')
         parser.add_argument('--only', type=int)
@@ -3673,6 +3724,10 @@ def main():
             raise SafeError('只读旅行入口不能允许派遣')
         if args.check_only and not travel_entry:
             args.query = True
+        if args.task_scopes and (travel_entry or args.travel_auto or args.location is not None
+                                 or args.no_travel or args.school or args.status or args.query
+                                 or args.credit_report or args.refresh or args.tasks or args.skip_tasks):
+            raise SafeError('--task-scopes 必须独立运行，不能混用其他查询、变更或筛选参数')
         if (args.query or args.status or args.school or args.credit_report or args.refresh or args.no_travel or travel_read) and (args.travel_auto or args.location is not None):
             raise SafeError('只读、跳过旅行或其他独立入口不能指定派遣选项')
         TRAVEL_LOCATION = args.location
@@ -3723,7 +3778,7 @@ def main():
         stats['accounts'] = len(selected)
         timeline('账号数：%d' % len(selected))
         chosen = (TASK_ONLY or DEFAULT_TASKS) - TASK_SKIP
-        if not chosen and not (args.query or args.refresh or args.credit_report or args.status):
+        if not chosen and not (args.query or args.refresh or args.credit_report or args.status or args.task_scopes):
             raise SafeError('没有选中的任务')
         cache = {}
         store = os.getenv('WORKBUDDY_TOKEN_STORE','')
@@ -3762,6 +3817,8 @@ def main():
                     raise SafeError('账号只能按换行分隔；凭据格式错误')
                 if not at and not rt:
                     raise SafeError('凭据为空')
+                if args.task_scopes and not at:
+                    raise SafeError('任务视图诊断需要国内版访问令牌 AT；请先单独续期')
                 if DRY:
                     return 'success'
                 if _token_sanity(rt,at):
@@ -3773,9 +3830,10 @@ def main():
                     SECRETS.extend([at,rt])
                 exp = _jwt_claims(at).get('exp',0)
                 due = bool(rt and store and (time.time()-cached.get('updated',0)>10*86400 or (exp and exp-time.time()<7*86400)))
-                if (args.credit_report or args.status or args.school or travel_read) and not at:
+                require_at = args.credit_report or args.status or args.school or args.task_scopes or travel_read
+                if require_at and not at:
                     raise SafeError('只读查询需要有效 AT；请先单独 --refresh')
-                if args.refresh or (not (args.credit_report or args.status or args.school or travel_read) and (not at or due)):
+                if args.refresh or (not require_at and (not at or due)):
                     at, rt = rotate(idx, at, rt, store, cache)
                 elif exp and exp <= time.time():
                     raise SafeError('AT 已过期；配置私有缓存和 RT 后续期')
@@ -3798,6 +3856,9 @@ def main():
                             stage(number,'独立开学季 '+action,lambda action=action:school_query(client) if action=='query' else school_action(client,action,uid,nick,school_draws))
                 elif args.status:
                     stage(2,'只读签到状态面板',lambda:status_panel(s,idx,reports,status_retries))
+                elif args.task_scopes:
+                    for number, view in enumerate(TASK_SCOPE_VIEWS, 2):
+                        stage(number, view[0], lambda view=view: task_scope(s, *view))
                 elif args.credit_report:
                     stage(2,'只读积分日报',lambda:credit_report(billing_report_headers(at,uid),False,idx,reports))
                 elif stage(2,'账号身份、积分、用量、成长及任务查询',lambda:query_all(s)) and not args.query:
@@ -4697,6 +4758,7 @@ daily_HOST = 'https://www.codebuddy.cn'
 daily_SIGN_URL = daily_HOST + '/v2/billing/meter/daily-checkin'
 daily_STATUS_URLS = (daily_HOST + '/v2/billing/meter/checkin-activity-status', daily_HOST + '/v2/billing/meter/checkin-status')
 daily_BALANCE_URL = daily_HOST + '/v2/billing/meter/get-user-resource'
+DAILY_COMPAT_HOSTS = {'www.codebuddy.cn', 'www.workbuddy.cn', 'copilot.tencent.com'}
 daily_TITLE = 'WorkBuddy 每日积分签到'
 daily_TRUE = {'1', 'true', 'yes', 'on'}
 daily_FALSE = {'0', 'false', 'no', 'off'}
@@ -4809,20 +4871,32 @@ def daily_credentials(line):
         if not all((isinstance(v, str) for v in cred.values())):
             raise ValueError('账号字段必须是字符串')
         cred = {key: v.strip() for (key, v) in cred.items()}
+        if 'refreshToken' in value or 'expiresAt' in value:
+            refresh = value.get('refreshToken', '')
+            expires = value.get('expiresAt')
+            if not isinstance(refresh, str):
+                raise ValueError('长效令牌必须是字符串')
+            if expires is not None and type(expires) not in (str, int):
+                raise ValueError('过期时间必须为秒或毫秒时间戳')
+            cred.update(refresh=refresh.strip(), expires=expires)
     else:
         cred = {'token': line.strip(), 'uid': '', 'org': '', 'domain': ''}
         if '+' in cred['token']:
             (cred['uid'], cred['token']) = (v.strip() for v in cred['token'].split('+', 1))
-    if not cred['token'] or any((any((ord(c) < 32 or ord(c) == 127 for c in v)) for v in cred.values())):
-        raise ValueError('令牌为空或账号字段含控制字符')
+    credentials = (cred['token'], cred.get('refresh', ''))
+    if any(any(ord(c) < 32 or ord(c) == 127 for c in v)
+           for v in (*credentials, cred['uid'], cred['org'], cred['domain'])):
+        raise ValueError('账号字段含控制字符')
+    if any(v.startswith('{') and '$wbEncrypted' in v for v in credentials):
+        raise ValueError('请使用本人官方授权响应中的明文令牌，加密信封不可用')
     if cred['token'].lower().startswith('bearer '):
         cred['token'] = cred['token'][7:].strip()
-    if not cred['token']:
+    if not cred['token'] and not cred.get('refresh'):
         raise ValueError('令牌为空')
-    daily_SECRETS.extend((cred[k] for k in ('token', 'org', 'domain') if cred[k]))
+    daily_SECRETS.extend(cred[k] for k in ('token', 'refresh', 'org', 'domain') if cred.get(k))
     return cred
 
-def daily_post(url, headers, readonly=False):
+def daily_post(url, headers, readonly=False, allow_already=False):
     if any((daily_os.getenv(key, '').strip().lower() in daily_TRUE for key in ('WB_DAILY_CHECKIN_DRY_RUN', 'WORKBUDDY_DRY_RUN'))):
         raise ValueError('断网预演禁止 HTTP 请求')
     for attempt in range(3 if readonly else 1):
@@ -4837,6 +4911,15 @@ def daily_post(url, headers, readonly=False):
                 raise ValueError('响应必须是 JSON 对象')
             return body
         except daily_HTTPError as exc:
+            with exc:
+                if allow_already and exc.code in (400, 409):
+                    raw = exc.read(1048577)
+                    try:
+                        body = daily_json.loads(raw) if len(raw) <= 1048576 else None
+                    except ValueError:
+                        body = None
+                    if isinstance(body, dict) and daily_already(body):
+                        return body
             raise ValueError(f'HTTP {exc.code}，未输出响应正文') from None
         except (daily_URLError, TimeoutError, OSError):
             if readonly and attempt < 2:
@@ -4848,6 +4931,14 @@ def daily_post(url, headers, readonly=False):
 
 def daily_code_ok(body):
     return type(body.get('code')) is int and body['code'] == 0
+
+def daily_already(body):
+    code = body.get('code')
+    return type(code) in (int, str) and code in (10001, '10001')
+
+def daily_compat_code_ok(body):
+    code = body.get('code')
+    return type(code) in (int, str) and code in (0, '0', 200, '200')
 
 def daily_checked(data):
     value = data.get('today_checked_in', data.get('todayCheckedIn'))
@@ -4862,23 +4953,49 @@ def daily_identity(payload):
         return
     for key in ('nickname', 'username', 'displayName', 'display_name', 'uid'):
         value = payload.get(key)
-        if isinstance(value, (str, int)) and (not isinstance(value, bool)) and str(value):
-            daily_log(f'账号身份 {key}：{daily_safe_text(value)}')
+        if type(value) not in (str, int) or not str(value):
+            continue
+        name = str(value)
+        if (any(secret and secret in name for secret in daily_SECRETS)
+                or daily_re.search(r'(?<!\d)1[3-9]\d{9}(?!\d)', name)
+                or daily_re.search(r'(?i)(?:bearer\s+\S+|(?:token|cookie|session|authorization|device[_-]?id)\s*[:=]\s*\S+|eyJ[\w-]+\.[\w-]+\.[\w-]+)', name)
+                or not name.isprintable()):
+            continue
+        daily_log(f'账号身份 {key}：{name}')
     for key in ('user', 'account', 'userInfo', 'Response', 'Data'):
         if isinstance(payload.get(key), dict):
             daily_identity(payload[key])
 
-def daily_probe(headers):
-    for (index, url) in enumerate(daily_STATUS_URLS, 1):
+def daily_probe(headers, host=None):
+    urls = daily_STATUS_URLS if host is None else tuple(
+        host + url[len(daily_HOST):] for url in daily_STATUS_URLS)
+    for (index, url) in enumerate(urls, 1):
         try:
-            body = daily_post(url, headers, readonly=True)
+            body = daily_post(url, headers, readonly=True, allow_already=host is not None)
             data = body.get('data')
+            if host is not None:
+                if daily_already(body):
+                    daily_identity(body)
+                    daily_identity(data)
+                    daily_log(f'状态接口 {index}：已签到业务码已核验')
+                    return {'today_checked_in': True}
+                if daily_compat_code_ok(body):
+                    fields = dict(body, **data) if isinstance(data, dict) else body.copy()
+                    if daily_checked(fields) is not None:
+                        daily_identity(body)
+                        daily_identity(data)
+                        daily_log(f'状态接口 {index}：查询成功')
+                        return fields
+                daily_log(f'状态接口 {index}：业务码或签到状态字段无效，继续兜底')
+                continue
             if daily_code_ok(body) and isinstance(data, dict) and (daily_checked(data) is not None):
                 daily_identity(data)
                 daily_log(f'状态接口 {index}：查询成功')
                 return data
             daily_log(f'状态接口 {index}：业务码或签到状态字段无效，继续兜底')
         except ValueError as exc:
+            if host is not None and str(exc).startswith(('HTTP 401，', 'HTTP 403，')):
+                raise ValueError('签到状态认证失败，请更新本人凭据') from None
             daily_log(f'状态接口 {index}：{exc}，继续兜底')
     return None
 
@@ -4890,6 +5007,70 @@ def daily_number(*values):
             return value
     return '-'
 
+def daily_compat_base():
+    configured = next((os.getenv(key, '').strip() for key in
+                       ('WB_DOMAIN', 'WORKBUDDY_DOMAIN', 'WORKBUDDY_AUTH_DOMAIN')
+                       if os.getenv(key, '').strip()), '')
+    if not configured:
+        return daily_HOST
+    parsed = urlparse(configured if '://' in configured else 'https://' + configured)
+    if (parsed.scheme not in ('https', 'http') or parsed.netloc.lower() not in DAILY_COMPAT_HOSTS
+            or parsed.path not in ('', '/') or parsed.query or parsed.fragment):
+        raise ValueError('接口域名须为受支持的官方域名')
+    return 'https://' + parsed.netloc.lower()
+
+def daily_compat_authenticate(cred, dry):
+    refresh = cred.get('refresh')
+    if not refresh:
+        try:
+            expires = int(cred.get('expires'))
+        except (ValueError, TypeError):
+            return
+        if expires > 10 ** 11:
+            expires /= 1000
+        if not dry and expires <= time.time():
+            raise ValueError('短效令牌已过期，请更新本人凭据')
+        return
+    if dry:
+        return
+    body = daily_post(REFRESH_URL, {
+        'X-Refresh-Token': refresh,
+        'X-Auth-Refresh-Source': 'plugin',
+        'X-Domain': 'copilot.tencent.com',
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'User-Agent': 'WorkBuddy-Checkin-Script/2.1',
+    })
+    data = body.get('data')
+    token = data.get('accessToken') if isinstance(data, dict) else None
+    if (not daily_code_ok(body) or not isinstance(token, str) or not token or token.startswith('{')
+            or any(not ch.isascii() or ch.isspace() or not ch.isprintable() for ch in token)):
+        raise ValueError('令牌续期缺少已核验的访问令牌')
+    daily_SECRETS.append(token)
+    rotated = data.get('refreshToken')
+    if isinstance(rotated, str) and rotated:
+        daily_SECRETS.append(rotated)
+    cred['rotated'] = bool(isinstance(rotated, str) and rotated and rotated != refresh)
+    cred['token'] = token
+    daily_log('✅ 长效令牌兑换成功，本轮在内存中使用新访问令牌')
+    if cred['rotated']:
+        daily_log('⚠️ 服务端返回轮换后的长效令牌；需要持续保存轮换结果时，请使用维护版私有缓存入口')
+
+def daily_activity_balance(*responses):
+    keys = ('total_credits', 'total_credit', 'total_credit_balance', 'credits',
+            'total_points', 'points_balance', 'credit_balance', 'balance',
+            'remain_credit', 'remain_credits', 'remain', 'score', 'integral',
+            'totalCredits', 'totalCredit', 'pointsBalance', 'balanceCredit')
+    for response in responses:
+        # 状态和领取响应已将官方 data 字段合入顶层，另支持 result 包装。
+        wrapped = response.get('result')
+        for data in (response, wrapped):
+            if isinstance(data, dict):
+                balance = daily_number(*(data.get(key) for key in keys))
+                if balance != '-':
+                    return balance
+    return None
+
 def daily_selected_notification():
     switch = daily_os.getenv('QINGLONG_NOTIFY', 'auto').strip().lower()
     if switch in daily_FALSE:
@@ -4898,7 +5079,10 @@ def daily_selected_notification():
     if selection is None:
         return switch in daily_TRUE
     selectors = daily_re.split(r'[,;\s]+', selection.strip())
-    names = ('437220302cb75855', 'scripts/wb_daily_checkin.py', 'wb_daily_checkin.py', '132c582ed57df40f', 'workbuddy_daily.py', 'scripts/workbuddy_daily.py', daily_Path(__file__).name, 'scripts/' + daily_Path(__file__).name)
+    names = ('8c708da8ec0eff30', 'workbuddy_checkin.py', 'scripts/workbuddy_checkin.py',
+             '437220302cb75855', 'scripts/wb_daily_checkin.py', 'wb_daily_checkin.py',
+             '132c582ed57df40f', 'workbuddy_daily.py', 'scripts/workbuddy_daily.py',
+             daily_Path(__file__).name, 'scripts/' + daily_Path(__file__).name)
     return any((pattern and daily_fnmatch.fnmatchcase(name, pattern) for pattern in selectors for name in names))
 
 def daily_notify(summary, dry):
@@ -4937,64 +5121,105 @@ def daily_notify(summary, dry):
     daily_log('通知：模块不可用或发送失败，保留业务退出码')
     return 'unavailable'
 
-def daily_account_run(cred, index, dry):
+def daily_account_run(cred, index, dry, host=None, check_only=False, diagnose=False, source_output=False):
     started = daily_time.monotonic()
-    counts = dict(total=4, success=0, already=0, skipped=0, failed=0)
-    result = {}
+    steps = ('查询签到状态（双接口兜底）', '领取每日积分', '刷新活动及积分', '查询账户余额')
+    if host is not None:
+        steps = ('检查凭据及按需兑换访问令牌',) + steps
+    counts = dict(total=len(steps), success=0, already=0, skipped=0, failed=0)
     status = None
     sign_data = {}
     activity = {}
     balance = None
     failed = False
     headers = daily__headers(cred)
-    for (stage, name) in enumerate(('查询签到状态（双接口兜底）', '领取每日积分', '刷新活动及积分', '查询账户余额'), 1):
+    claim = daily_SIGN_URL if host is None else host + daily_SIGN_URL[len(daily_HOST):]
+    wallet = daily_BALANCE_URL if host is None else host + daily_BALANCE_URL[len(daily_HOST):]
+    action = 'failed'
+    for stage, name in enumerate(steps, 1):
+        step = stage if host is None else stage - 1
         tick = daily_time.monotonic()
-        daily_log(f'账号 {index} 阶段 {stage}/4：{name}')
+        daily_log(f'账号 {index} 阶段 {stage}/{len(steps)}：{name}')
         outcome = 'success'
         try:
-            if dry:
+            if step == 0:
+                daily_compat_authenticate(cred, dry)
+                if not dry:
+                    headers = daily__headers(cred)
+                else:
+                    daily_log('⏭️ 断网预演：仅检查凭据配置')
+                    outcome = 'skipped'
+            elif dry:
                 outcome = 'skipped'
                 daily_log('⏭️ 断网预演：检查参数和执行计划，不发起 HTTP，不领取积分')
-            elif stage == 1:
-                status = daily_probe(headers)
+            elif host is not None and failed:
+                outcome = 'skipped'
+                daily_log('⏭️ 前置核验未通过')
+            elif step == 1:
+                status = daily_probe(headers, host)
                 if status is None:
                     raise ValueError('状态不可用，停止领取')
-            elif stage == 2:
-                if status is not None and daily_checked(status) is True:
+                if host is not None:
+                    show_checkin_panel(dict(status, today_checked_in=daily_checked(status)))
+            elif step == 2:
+                if check_only:
+                    activity = status
+                    action = 'skip_check_only'
+                    outcome = 'skipped'
+                    daily_log('⏭️ 只读模式，跳过领取')
+                elif status is not None and daily_checked(status) is True:
                     sign_data = status
                     activity = status
+                    action = 'skip_already_signed'
                     outcome = 'already'
                     daily_log('☑️ 今天已签到过（官方状态已核验）')
                 elif status is None:
                     raise ValueError('缺少已核验的签到状态，停止领取')
                 elif status.get('active') is False:
+                    activity = status
+                    action = 'skip_inactive'
                     outcome = 'skipped'
                     daily_log('⏭️ 官方活动已关闭，停止领取')
+                elif host is not None and status.get('active') is not True:
+                    raise ValueError('活动状态未知，停止领取')
                 else:
-                    body = daily_post(daily_SIGN_URL, headers)
+                    body = daily_post(claim, headers, allow_already=host is not None)
                     data = body.get('data')
-                    if not daily_code_ok(body) or not isinstance(data, dict):
+                    already = host is not None and daily_already(body)
+                    accepted = daily_code_ok(body) and isinstance(data, dict)
+                    if host is not None and not already:
+                        accepted = daily_compat_code_ok(body)
+                        if accepted:
+                            daily_identity(body)
+                            data = dict(body, **data) if isinstance(data, dict) else body.copy()
+                    if not (accepted or already):
                         raise ValueError('签到业务码非零或缺少 data')
-                    daily_identity(data)
-                    explicit = data.get('success')
+                    if not already:
+                        daily_identity(data)
+                    explicit = None if already else data.get('success')
                     if explicit is False or (explicit is not None and explicit is not True):
                         raise ValueError('签到未返回明确成功状态')
-                    verification = daily_probe(headers)
+                    verification = daily_probe(headers, host)
                     if verification is None or daily_checked(verification) is not True:
                         raise ValueError('签到无法通过今日状态回读核验')
                     activity = verification
-                    sign_data = data
-                    daily_log('✅ 签到完成（业务成功已核验）')
-            elif stage == 3:
+                    sign_data = {} if already else data
+                    action = 'skip_already_signed' if already else 'clicked'
+                    outcome = 'already' if already else 'success'
+                    daily_log('☑️ 今日已签到（回读已核验）' if already else '✅ 签到完成（业务成功已核验）')
+            elif step == 3:
                 if not activity:
-                    activity = daily_probe(headers) or {}
+                    activity = daily_probe(headers, host) or {}
                 if not activity:
                     outcome = 'skipped'
                     daily_log('⚠️ 活动信息暂不可用')
                 else:
                     daily_log('✅ 活动与积分字段已读取')
+            elif diagnose:
+                outcome = 'skipped'
+                daily_log('⏭️ 凭据和状态自检仅验证签到接口')
             else:
-                body = daily_post(daily_BALANCE_URL, headers, readonly=True)
+                body = daily_post(wallet, headers, readonly=True)
                 data = body.get('data')
                 if not daily_code_ok(body) or not isinstance(data, dict):
                     raise ValueError('余额业务码非零或缺少 data')
@@ -5009,25 +5234,48 @@ def daily_account_run(cred, index, dry):
                 if balance == '-':
                     raise ValueError('余额缺少有效数值')
                 daily_log(f'✅ 当前余额：{balance} 积分')
-        except (ValueError, OSError, TypeError):
-            if stage in (1, 2):
+        except (ValueError, OSError, TypeError) as exc:
+            if step in (0, 1, 2):
                 outcome = 'failed'
                 failed = True
-                daily_log('❌ 签到失败或结果无法核验；未输出服务端消息与凭据')
+                if host is not None and isinstance(exc, ValueError) and str(exc) in (
+                        '短效令牌已过期，请更新本人凭据', '令牌续期缺少已核验的访问令牌',
+                        '签到状态认证失败，请更新本人凭据', '活动状态未知，停止领取'):
+                    daily_log('❌ ' + str(exc))
+                else:
+                    daily_log('❌ 凭据、活动或签到结果未通过核验')
             else:
                 outcome = 'skipped'
                 daily_log('⚠️ 辅助查询失败，结果标为不可用')
         counts[outcome] += 1
         daily_log(f'阶段 {stage} 结果：{outcome}，耗时 {daily_time.monotonic() - tick:.2f} 秒')
     today = daily_number(activity.get('today_credit'), activity.get('todayCredit'), activity.get('daily_credit'), sign_data.get('credit'), sign_data.get('today_credit'))
-    total = daily_number(activity.get('total_credits'), activity.get('totalCredits'))
+    total = daily_number(activity.get('total_credits'), activity.get('totalCredits'), activity.get('total_credit'))
     streak = daily_number(sign_data.get('streak_days'), sign_data.get('streakDays'), activity.get('streak_days'), activity.get('streakDays'))
     act = daily_safe_text(activity.get('activity_name') or '-')
     result = dict(status='dry-run' if dry else 'failed' if failed else 'already' if counts['already'] else 'success', success=not failed and (not dry), today_credit=today, total_credits=total, balance=daily_number(balance), streak_days=streak, activity_name=act)
+    if host is not None:
+        activity_balance = daily_activity_balance(sign_data, activity)
+        if activity_balance is not None:
+            daily_log(f'签到活动积分字段：{activity_balance}')
+        points = daily_number(*(sign_data.get(key) for key in ('credit', 'daily_credit', 'today_credit')))
+        checkin_result = {
+            'status': 'dry-run' if dry else 'error' if failed else 'ok',
+            'action': None if dry else action,
+            'points': None if points == '-' or action != 'clicked' else points,
+            'balance': activity_balance,
+            'msg': '断网预演' if dry else '核验失败' if failed else '核验通过',
+            'detail': {'today_signed': daily_checked(activity), 'streak_days': None if streak == '-' else streak,
+                       'account_balance': balance, 'rt_rotated': cred.get('rotated', False)},
+        }
+        if source_output:
+            result = checkin_result
+        else:
+            result['checkin'] = checkin_result
     daily_log(f'本次获得：{today} 积分；累计获得：{total} 积分；连续天数：{streak} 天；当前活动：{act}')
     print('---')
     print(daily_json.dumps(result, ensure_ascii=False))
-    daily_log(f"账号 {index} 统计：总任务 4，成功 {counts['success']}，已完成 {counts['already']}，跳过 {counts['skipped']}，失败 {counts['failed']}，耗时 {daily_time.monotonic() - started:.2f} 秒")
+    daily_log(f"账号 {index} 统计：总任务 {len(steps)}，成功 {counts['success']}，已完成 {counts['already']}，跳过 {counts['skipped']}，失败 {counts['failed']}，耗时 {daily_time.monotonic() - started:.2f} 秒")
     return (not failed, counts)
 
 def daily_run():
@@ -5038,14 +5286,47 @@ def daily_run():
     parser = daily_argparse.ArgumentParser(description=daily_TITLE)
     parser.add_argument('--daily-checkin', action='store_true', help='独立每日积分入口')
     parser.add_argument('--token', help='兼容令牌输入；多账号推荐环境变量每行一个账号')
+    parser.add_argument('--check-only', action='store_true', help='只读查询签到状态和余额')
+    parser.add_argument('--diagnose', action='store_true', help='自检凭据及官方签到状态；不领取积分')
+    parser.add_argument('--no-notify', action='store_true', help='关闭青龙通知')
     parser.exit = lambda status=0, message=None: (_ for _ in ()).throw(ValueError('命令行参数错误'))
     parser.error = lambda message: (_ for _ in ()).throw(ValueError('命令行参数错误'))
     rows = []
     config_error = False
+    started_config = daily_time.monotonic()
+    no_notify = '--no-notify' in sys.argv[1:]
     try:
         args = parser.parse_args()
-        raw = args.token or daily_os.getenv('WB_DAILY_CHECKIN_TOKEN', '')
+        check_only = args.check_only or args.diagnose
+        source_output = check_only
+        host = daily_compat_base() if check_only else None
+        if not dry:
+            daily_log('执行方式：' + ('凭据及状态自检' if args.diagnose else '只读查询' if check_only else '查询后按需领取'))
+        raw = args.token or daily_os.getenv('WB_DAILY_CHECKIN_TOKEN', '').strip()
         rows = [line.strip() for line in raw.splitlines() if line.strip()]
+        if not rows and (args.daily_checkin or check_only or os.getenv('WB_REFRESH_TOKEN', '').strip()):
+            for name in ('WB_REFRESH_TOKEN', 'WB_ACCESS_TOKEN', 'WORKBUDDY_ACCESS_TOKEN', 'WORKBUDDY_TOKEN'):
+                tokens = [line.strip() for line in os.getenv(name, '').splitlines() if line.strip()]
+                if not tokens:
+                    continue
+                if name == 'WB_REFRESH_TOKEN':
+                    rows = [daily_json.dumps({'refreshToken': token}) for token in tokens]
+                else:
+                    expiry = os.getenv('WB_EXPIRES_AT', '').strip()
+                    shared_uid = os.getenv('WB_USER_ID' if name == 'WB_ACCESS_TOKEN' else
+                                           'WORKBUDDY_UID', '').strip() if name != 'WORKBUDDY_TOKEN' else ''
+                    if (expiry or shared_uid) and len(tokens) != 1:
+                        raise ValueError('配套旧变量仅用于单账号；多个账号请逐行设置 uid 和 expiresAt')
+                    for token in tokens:
+                        uid = shared_uid
+                        if name == 'WB_ACCESS_TOKEN' and not token.lower().startswith('bearer '):
+                            first, sep, tail = token.partition(':')
+                            if sep:
+                                uid, token = first, tail
+                        rows.append(daily_json.dumps({'token': token, 'uid': uid, 'expiresAt': expiry}))
+                host = daily_compat_base()
+                source_output = True
+                break
         if not rows and (not dry):
             try:
                 local = daily__credentials()
@@ -5055,15 +5336,21 @@ def daily_run():
         if not rows:
             raise ValueError('请设置 WB_DAILY_CHECKIN_TOKEN，每行一个账号')
     except (ValueError, OSError):
-        daily_log('❌ 配置错误：检查令牌环境变量或命令行参数（不展示输入）')
+        daily_log(f'❌ 配置错误：检查凭据、官方域名或命令行参数；耗时 {daily_time.monotonic() - started_config:.2f} 秒')
         config_error = True
     daily_log(f'账号数量：{len(rows)}')
     good = bad = 0
     totals = dict(total=0, success=0, already=0, skipped=0, failed=0)
+    if config_error:
+        rows = []
     for (index, line) in enumerate(rows, 1):
+        account_start = daily_time.monotonic()
         try:
             cred = daily_credentials(line)
-            (ok, counts) = daily_account_run(cred, index, dry)
+            account_host = host
+            if 'refresh' in cred or 'expires' in cred:
+                account_host = daily_compat_base()
+            (ok, counts) = daily_account_run(cred, index, dry, account_host, check_only, args.diagnose, source_output)
             good += int(ok)
             bad += int(not ok)
             for key in totals:
@@ -5072,14 +5359,18 @@ def daily_run():
             bad += 1
             totals['total'] += 1
             totals['failed'] += 1
-            daily_log(f'❌ 账号 {index} 失败：配置无效或执行异常，详细输入已隐藏')
-            daily_log(f'账号 {index} 统计：总任务 1，成功 0，已完成 0，跳过 0，失败 1')
+            daily_log(f'❌ 账号 {index} 阶段 1（凭据检查）或执行失败，详细输入已隐藏')
+            daily_log(f'账号 {index} 统计：总任务 1，成功 0，已完成 0，跳过 0，失败 1，耗时 {daily_time.monotonic() - account_start:.2f} 秒')
     code = 1 if config_error or bad else 0
     state = 'configuration-error' if config_error else 'partial-failure' if bad and good else 'failure' if bad else 'dry-run' if dry else 'success'
     summary = dict(status=state, accounts=len(rows), success=good, failed=bad, subtasks=totals, mode='dry-run' if dry else 'live', exitCode=code)
     daily_log('----------------------------------------')
     daily_log(f'任务统计：账号 {len(rows)}，成功 {good}，失败 {bad}；子任务 {daily_json.dumps(totals, ensure_ascii=False)}')
-    summary['notification'] = daily_notify(summary, dry)
+    try:
+        summary['notification'] = 'disabled' if no_notify else daily_notify(summary, dry)
+    except Exception:
+        daily_log('通知：发送失败，保留业务退出码')
+        summary['notification'] = 'unavailable'
     summary['elapsedSeconds'] = round(daily_time.monotonic() - started, 2)
     daily_log(f"完成时间：{daily_datetime.now():%Y-%m-%d %H:%M:%S}；总耗时 {summary['elapsedSeconds']} 秒；最终状态：{state}")
     print('TASK_SUMMARY=' + daily_json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
@@ -5093,7 +5384,15 @@ def selected_main():
          'WORKBUDDY_INTL_TOKENS', 'WORKBUDDY_TOKEN', 'BUDDY_COOKIE'))
     daily_only = (not args and bool(os.getenv('WB_DAILY_CHECKIN_TOKEN', '').strip())
                   and not original_credentials)
-    if '--daily-checkin' in args or '--token' in args or any(arg.startswith('--token=') for arg in args) or daily_only:
+    refresh_only = (
+        bool(os.getenv('WB_REFRESH_TOKEN', '').strip())
+        and not original_credentials
+        and not any(os.getenv(name, '').strip() for name in
+                    ('WORKBUDDY_ACCOUNTS', 'WORKBUDDY_ACCESS_TOKEN'))
+        and all(arg in ('--check-only', '--no-notify') for arg in args)
+    )
+    if ('--daily-checkin' in args or '--diagnose' in args or '--token' in args
+            or any(arg.startswith('--token=') for arg in args) or daily_only or refresh_only):
         return daily_run()
     cookie_only = (not args and bool(os.getenv('BUDDY_COOKIE', '').strip()) and
                    not any(os.getenv(name, '').strip() for name in

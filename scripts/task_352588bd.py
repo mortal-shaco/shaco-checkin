@@ -4,6 +4,8 @@
 """夸克网盘签到、容量查询与可选抽奖余额查询。
 
 来源 PLA888/kuake_qiandao main.py，提交 fdbaf547f0ca14f375759225122bace857b1eb6c。
+兼容来源 Liu8Can/Quark_Auto_Check_In checkIn_Quark.py，
+提交 903a79dffd4b1214914afd39d80ec104f518b2b0。
 原始源码未附版权声明，沿用任务指定的 MIT 许可。
 
 MIT License
@@ -31,6 +33,8 @@ QUARK_ACCOUNTS 每个非空行一个账号，格式为 kps|sign|vcode，仅拆�
 drive-m.quark.cn/1/clouddrive/capacity/growth/info 或 /sign 请求的
 kps、sign、vcode 查询参数，URL 解码一次后填入同一行。凭据需来自同一账号，
 失效后重新获取。保留单账号 QUARK_KPS、QUARK_SIGN、QUARK_VCODE 兼容输入。
+也可逐行使用 url=抓包链接 或 kps=值;sign=值;vcode=值，并以 ;user=备注
+区分账号。兼容 COOKIE_QUARK。链接仅用于本地提取参数，绝不直接请求。
 QUARK_QUERY_BALANCE=1 额外查询抽奖余额。QUARK_DRY_RUN=1 完全断网预演。
 SMTP_SERVER、SMTP_PORT（默认587）、EMAIL、PASSWORD 完整配置时启用邮箱通知，
 465 使用隐式 TLS，其余端口必须支持 STARTTLS。
@@ -58,9 +62,9 @@ if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}
 import fnmatch
 import importlib.util
 import json
-import math
 import os
 from pathlib import Path
+import random
 import re
 import smtplib
 import ssl
@@ -69,8 +73,9 @@ import sys
 import time
 from datetime import datetime
 from email.message import EmailMessage
+from http.client import IncompleteRead
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import unquote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
@@ -81,9 +86,20 @@ FALSE = {"0", "false", "no", "off"}
 TIMEOUT = 20
 LIMIT = 262144
 SECRETS = []
+MOBILE_HOST = "drive-m.quark.cn"
+GROWTH_INFO = "/1/clouddrive/capacity/growth/info"
+GROWTH_SIGN = "/1/clouddrive/capacity/growth/sign"
+CREDENTIAL_KEYS = ("kps", "sign", "vcode")
+CREDENTIAL_VARS = ("QUARK_KPS", "QUARK_SIGN", "QUARK_VCODE")
+RETRY_HTTP_STATUS = {429, 500, 502, 503, 504}
+PHONE_PATTERN = re.compile(r"(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)")
 
 
 class TaskError(Exception):
+    pass
+
+
+class UncertainSign(TaskError):
     pass
 
 
@@ -92,7 +108,7 @@ def redact(value):
     for secret in sorted(set(SECRETS), key=len, reverse=True):
         if secret:
             text = text.replace(secret, "[凭据已隐藏]")
-    text = re.sub(r"(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)", "[手机号已隐藏]", text)
+    text = PHONE_PATTERN.sub("[手机号已隐藏]", text)
     return " ".join(text.split())
 
 
@@ -110,21 +126,83 @@ def switch(name, default=False):
 
 
 def accounts_from_env():
+    legacy = tuple(os.getenv(name, "").strip() for name in CREDENTIAL_VARS)
+    SECRETS.extend(legacy)
+    SECRETS.extend(os.getenv(name, "") for name in ("QUARK_ACCOUNTS", "COOKIE_QUARK"))
     if "QUARK_ACCOUNTS" in os.environ:
-        lines = [line.strip() for line in os.environ["QUARK_ACCOUNTS"].splitlines() if line.strip()]
+        name = "QUARK_ACCOUNTS"
+    elif not any(legacy) and "COOKIE_QUARK" in os.environ:
+        name = "COOKIE_QUARK"
+    else:
+        name = None
+    if name:
+        lines = [line.strip() for line in os.environ[name].splitlines() if line.strip()]
         if not lines:
-            raise TaskError("QUARK_ACCOUNTS 未配置有效账号")
-        accounts = []
-        for line in lines:
-            fields = line.split("|", 2)
-            SECRETS.extend(fields)
-            accounts.append(fields)
-        return accounts
-    fields = [os.getenv(name, "").strip() for name in ("QUARK_KPS", "QUARK_SIGN", "QUARK_VCODE")]
-    SECRETS.extend(fields)
-    if not any(fields):
-        raise TaskError("请配置 QUARK_ACCOUNTS，或完整配置兼容的三个凭据变量")
-    return [fields]
+            raise TaskError(f"{name} 未配置有效账号")
+        entries = lines
+    elif any(legacy):
+        entries = [legacy]
+    else:
+        raise TaskError("请配置 QUARK_ACCOUNTS，或使用兼容凭据变量")
+    accounts = []
+    for entry in entries:
+        try:
+            accounts.append(parse_account(entry))
+        except TaskError as error:
+            accounts.append(error)
+    return accounts
+
+
+def captured_credentials(value):
+    try:
+        url = urlsplit(value)
+        if (url.scheme != "https" or url.netloc.lower() != MOBILE_HOST
+                or url.path not in {GROWTH_INFO, GROWTH_SIGN} or url.fragment):
+            raise ValueError
+        credentials = {}
+        for part in url.query.split("&"):
+            key, _, field = part.partition("=")
+            key = unquote(key, errors="strict")
+            if key in CREDENTIAL_KEYS:
+                if key in credentials or re.search(r"%(?![0-9a-fA-F]{2})", field):
+                    raise ValueError
+                # 表单解码会把字面加号变为空格，抓包查询字符串只解码百分号。
+                decoded = unquote(field, errors="strict")
+                SECRETS.extend((field, decoded))
+                credentials[key] = decoded
+        return credentials
+    except (ValueError, UnicodeError):
+        raise TaskError("抓包链接无效或含重复凭据") from None
+
+
+def parse_account(entry):
+    label = ""
+    if isinstance(entry, tuple):
+        credentials = dict(zip(CREDENTIAL_KEYS, entry))
+    elif entry.count("|") >= 2 and not (
+        entry.startswith("url=https://") or re.match(r"(?:kps|sign|vcode|user)\s*=[^|;]*;", entry)
+    ):
+        credentials = dict(zip(CREDENTIAL_KEYS, entry.split("|", 2)))
+    else:
+        fields = {}
+        for part in entry.split(";"):
+            if not part.strip():
+                continue
+            key, separator, field = part.partition("=")
+            key = key.strip()
+            if not separator or not key or key in fields:
+                raise TaskError("账号字段格式无效或重复")
+            fields[key] = field.strip()
+            if key in CREDENTIAL_KEYS or key == "url":
+                SECRETS.append(fields[key])
+        credentials = captured_credentials(fields["url"]) if "url" in fields else {}
+        credentials.update({key: fields[key] for key in CREDENTIAL_KEYS if key in fields})
+        label = fields.get("user", "")
+    SECRETS.extend(credentials.values())
+    if any(not credentials.get(key, "").strip() or not credentials[key].isprintable()
+           for key in CREDENTIAL_KEYS):
+        raise TaskError("凭据缺失或格式无效，需填写同一账号的 kps、sign、vcode")
+    return {"pr": "ucpro", "fr": "android", **credentials}, label
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -132,22 +210,38 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def request_json(host, endpoint, params, payload=None):
+def request_json(host, endpoint, params, payload=None, *, fresh=False):
     url = f"https://{host}{endpoint}?{urlencode(params)}"
     body = None if payload is None else json.dumps(payload).encode("utf-8")
-    request = Request(url, data=body, headers={"Accept": "application/json", "Content-Type": "application/json"})
+    headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    if fresh:
+        headers["Cache-Control"] = "no-cache"
+    request = Request(url, data=body, headers=headers)
+    attempts = 3 if payload is None else 1
+    for attempt in range(1, attempts + 1):
+        started = time.monotonic()
+        try:
+            with build_opener(NoRedirect()).open(request, timeout=TIMEOUT) as response:
+                if response.status != 200:
+                    raise TaskError("HTTP 状态异常")
+                raw = response.read(LIMIT + 1)
+            break
+        except HTTPError as error:
+            error.close()
+            failure = f"HTTP 请求失败，状态码 {error.code}"
+            transient = error.code in RETRY_HTTP_STATUS
+        except (URLError, OSError, IncompleteRead):
+            failure = "网络请求失败或超时"
+            transient = True
+        if attempt == attempts or not transient:
+            error_type = UncertainSign if payload is not None and transient else TaskError
+            raise error_type(failure)
+        log(f"⚠️ 只读请求第 {attempt}/{attempts} 次失败，{failure}，耗时 {time.monotonic() - started:.2f} 秒")
+        time.sleep(2 ** (attempt - 1) + random.uniform(0, 1))
+    if len(raw) > LIMIT:
+        raise TaskError("响应超过大小限制")
     try:
-        with build_opener(NoRedirect()).open(request, timeout=TIMEOUT) as response:
-            if response.status != 200:
-                raise TaskError("HTTP 状态异常")
-            raw = response.read(LIMIT + 1)
-        if len(raw) > LIMIT:
-            raise TaskError("响应超过大小限制")
         content = json.loads(raw)
-    except HTTPError as error:
-        raise TaskError(f"HTTP 请求失败，状态码 {error.code}") from None
-    except (URLError, TimeoutError, OSError):
-        raise TaskError("网络请求失败或超时") from None
     except (ValueError, UnicodeError):
         raise TaskError("响应不是有效 JSON") from None
     if not isinstance(content, dict) or type(content.get("code")) is not int or content["code"] != 0:
@@ -160,9 +254,13 @@ def request_json(host, endpoint, params, payload=None):
 
 def number(data, field):
     value = data.get(field)
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+    if not valid_number(value):
         raise TaskError(f"业务字段 {field} 缺失或无效")
     return value
+
+
+def valid_number(value):
+    return type(value) in (int, float) and 0 <= value <= sys.float_info.max
 
 
 def human_unit(value):
@@ -179,21 +277,36 @@ def print_identity(data):
     # 仅接受公开身份字段，不回显完整响应及设备、会话字段。
     for key in ("nickname", "username", "display_name", "uid"):
         value = data.get(key)
-        if isinstance(value, (str, int)) and not isinstance(value, bool) and str(value):
-            log(f"账号身份 {key} = {value}")
+        if isinstance(value, (str, int)) and not isinstance(value, bool):
+            print_public_value(f"账号身份 {key}", str(value))
+
+
+def print_public_value(label, value):
+    if (value.strip() and value.isprintable() and not PHONE_PATTERN.search(value)
+            and not any(secret in value for secret in SECRETS if secret)
+            and not re.search(r"(?:cookie|token|session|device[_-]?id|kps|sign|vcode)\s*[:=]",
+                              value, re.IGNORECASE)):
+        print(f"[{datetime.now():%H:%M:%S}] {label} = {value}", flush=True)
 
 
 def checkin(params):
-    data = request_json("drive-m.quark.cn", "/1/clouddrive/capacity/growth/sign", params, {"sign_cyclic": True})
+    data = request_json(MOBILE_HOST, GROWTH_SIGN, params, {"sign_cyclic": True})
     reward = number(data, "sign_daily_reward")
     print_identity(data)
-    return f"签到成功，获得容量 {human_unit(reward)}"
+    return reward
 
 
-def user_info(params):
-    data = request_json("drive-m.quark.cn", "/1/clouddrive/capacity/growth/info", params)
+def growth_info(params, *, fresh=False):
+    data = request_json(MOBILE_HOST, GROWTH_INFO, params, fresh=fresh)
+    print_identity(data)
     cap = data.get("cap_sign")
-    if not isinstance(cap, dict) or cap.get("sign_daily") is not True:
+    if not isinstance(cap, dict) or type(cap.get("sign_daily")) is not bool:
+        raise TaskError("容量接口未返回明确的今日签到状态")
+    return data, cap
+
+
+def user_info(data, cap):
+    if not cap["sign_daily"]:
         raise TaskError("容量接口未确认今日已签到")
     total = number(data, "total_capacity")
     used = number(data, "use_capacity")
@@ -202,16 +315,25 @@ def user_info(params):
     progress = number(cap, "sign_progress")
     member = data.get("member_type")
     if not isinstance(member, (str, int)) or isinstance(member, bool):
-        raise TaskError("会员类型字段缺失或无效")
+        if type(data.get("88VIP")) is not bool:
+            raise TaskError("会员类型字段缺失或无效")
+        member = "88VIP" if data["88VIP"] else "普通用户"
     try:
         expiry = datetime.fromtimestamp(expires / 1000).strftime("%Y-%m-%d %H:%M:%S")
     except (ValueError, OverflowError, OSError):
         raise TaskError("会员过期时间无效") from None
-    print_identity(data)
     ratio = f"{used / total * 100:.2f}%" if total else "总容量为零"
-    return (f"今日已签到，获得容量 {human_unit(reward)}，签到进度 {progress}；"
-            f"会员类型 {member}，过期时间 {expiry}，总计容量 {human_unit(total)}，"
-            f"使用容量 {human_unit(used)}，使用百分比 {ratio}")
+    target = cap.get("sign_target")
+    if valid_number(target):
+        progress = f"{progress}/{target}"
+    message = (f"今日已签到，获得容量 {human_unit(reward)}，签到进度 {progress}；"
+               f"会员类型 {member}，过期时间 {expiry}，总计容量 {human_unit(total)}，"
+               f"使用容量 {human_unit(used)}，使用百分比 {ratio}")
+    composition = data.get("cap_composition")
+    accumulated = composition.get("sign_reward") if isinstance(composition, dict) else None
+    if valid_number(accumulated):
+        message += f"，签到累计容量 {human_unit(accumulated)}"
+    return message
 
 
 def query_balance(params):
@@ -237,7 +359,8 @@ def notify_selected():
         return False
     selectors = re.split(r"[,;\s]+", os.getenv("QINGLONG_NOTIFY_SCRIPTS", "").strip())
     script = Path(__file__).resolve()
-    names = {CATALOG_ID, script.name, script.as_posix()}
+    names = {CATALOG_ID, script.name, script.as_posix(),
+             "task_352588bd.py", "scripts/task_352588bd.py"}
     for root in (Path("/ql/data/scripts"), Path("/ql/scripts")):
         try:
             names.add(script.relative_to(root).as_posix())
@@ -260,6 +383,8 @@ def qinglong_notify(body):
     except (ImportError, ValueError):
         pass
     python_files.extend(root / "notify.py" for root in paths)
+    excluded = {"QUARK_ACCOUNTS", "COOKIE_QUARK", *CREDENTIAL_VARS}
+    notify_env = {key: value for key, value in os.environ.items() if key not in excluded}
     runner = ("import importlib.util,sys; "
               "s=importlib.util.spec_from_file_location('notify',sys.argv[1]); "
               "m=importlib.util.module_from_spec(s); s.loader.exec_module(m); "
@@ -268,7 +393,7 @@ def qinglong_notify(body):
         if file.is_file():
             try:
                 result = subprocess.run([sys.executable, "-c", runner, str(file), TITLE, body],
-                                        capture_output=True, timeout=30, check=False)
+                                        env=notify_env, capture_output=True, timeout=30, check=False)
                 if result.returncode == 0:
                     return "已发送"
             except (OSError, subprocess.TimeoutExpired):
@@ -279,7 +404,7 @@ def qinglong_notify(body):
         if file.is_file():
             try:
                 result = subprocess.run(["node", "-e", js_runner, str(file), TITLE, body],
-                                        capture_output=True, timeout=30, check=False)
+                                        env=notify_env, capture_output=True, timeout=30, check=False)
                 if result.returncode == 0:
                     return "已发送"
             except (OSError, subprocess.TimeoutExpired):
@@ -316,12 +441,79 @@ def email_notify(body):
         return "发送失败或配置无效"
 
 
+def run_account(index, account, dry_run, extra, details):
+    started = time.monotonic()
+    stages = ["查询今日签到状态", "签到", "容量与会员信息核验"]
+    if extra:
+        stages.append("抽奖余额查询")
+    stats = {"account": index, "total": len(stages), "success": 0,
+             "alreadyComplete": 0, "skipped": 0, "failed": 0}
+    log(f"账号 {index} 开始")
+    if isinstance(account, TaskError):
+        stats["failed"] = 1
+        stats["skipped"] = len(stages) - 1
+        log(f"❌ 账号 {index} 凭据检查失败，{account}")
+    else:
+        params, label = account
+        print_public_value(f"账号 {index} 本地备注", label)
+        info = None
+        submitted_reward = None
+        uncertain = False
+        for stage, label in enumerate(stages, 1):
+            step_start = time.monotonic()
+            log(f"账号 {index} 阶段 {stage}/{len(stages)} {label} 开始")
+            try:
+                result = "success"
+                icon = "✅"
+                if dry_run:
+                    result, icon, message = "skipped", "⏭️", "预演完成，未发送请求"
+                elif stage == 1:
+                    info = growth_info(params)
+                    message = "已核验今日状态，已签到" if info[1]["sign_daily"] else "已核验今日状态，未签到"
+                elif stage in (2, 3) and info is None:
+                    result, icon, message = "skipped", "⏭️", "今日状态未核验"
+                elif stage == 2 and info[1]["sign_daily"]:
+                    result, icon, message = "alreadyComplete", "☑️", "今日已签到，跳过重复提交"
+                elif stage == 2:
+                    submitted_reward = checkin(params)
+                    message = "签到接口已返回奖励，等待复查"
+                elif stage == 3:
+                    confirmed = info if info[1]["sign_daily"] else growth_info(params, fresh=True)
+                    message = user_info(*confirmed)
+                    if uncertain:
+                        message = "复查确认签到成功；" + message
+                        stats["skipped"] -= 1
+                        stats["success"] += 1
+                    elif submitted_reward is not None:
+                        message = f"签到成功，获得容量 {human_unit(submitted_reward)}；{message}"
+                else:
+                    message = query_balance(params)
+                log(f"{icon} 账号 {index} {label} {message}")
+                if not dry_run and result in {"success", "alreadyComplete"}:
+                    details.append(redact(f"账号 {index} {message}"))
+                stats[result] += 1
+            except UncertainSign as error:
+                uncertain = True
+                stats["skipped"] += 1
+                log(f"⚠️ 账号 {index} 签到提交结果不确定，{error}，仅复查今日状态")
+            except TaskError as error:
+                stats["failed"] += 1
+                log(f"❌ 账号 {index} {label} 失败，{error}")
+            except Exception:
+                stats["failed"] += 1
+                log(f"❌ 账号 {index} {label} 处理异常，已隐藏异常详情")
+            log(f"账号 {index} 阶段 {stage} 耗时 {time.monotonic() - step_start:.2f} 秒")
+    stats["elapsedSeconds"] = round(time.monotonic() - started, 3)
+    log(f"账号 {index} 统计 总任务 {stats['total']}，成功 {stats['success']}，已完成 {stats['alreadyComplete']}，跳过 {stats['skipped']}，失败 {stats['failed']}，耗时 {stats['elapsedSeconds']} 秒")
+    return stats
+
+
 def run():
     started = time.monotonic()
     start_time = datetime.now().isoformat(timespec="seconds")
     dry_run = os.getenv("QUARK_DRY_RUN", "").strip().lower() in TRUE
     mode = "离线预演" if dry_run else "正式运行"
-    SECRETS.extend(os.getenv(name, "") for name in ("PASSWORD", "EMAIL"))
+    SECRETS[:] = [os.getenv(name, "") for name in ("PASSWORD", "EMAIL")]
     log(f"========== {TITLE} ==========")
     log(f"开始时间 {start_time} | 运行模式 {mode}")
     results = []
@@ -336,44 +528,9 @@ def run():
         configuration_error = True
         log(f"❌ 配置错误 {error}")
     log(f"账号数量 {len(accounts)}")
-    for index, fields in enumerate(accounts, 1):
-        account_start = time.monotonic()
-        stats = {"account": index, "total": 0, "success": 0, "alreadyComplete": 0, "skipped": 0, "failed": 0}
-        log(f"账号 {index} 开始")
-        actions = [("签到", checkin), ("容量与会员信息核验", user_info)]
-        if extra:
-            actions.append(("抽奖余额查询", query_balance))
-        stats["total"] = len(actions)
-        if len(fields) != 3 or not all(field.strip() for field in fields):
-            stats["failed"] = 1
-            stats["skipped"] = len(actions) - 1
-            configuration_error = True
-            log(f"❌ 账号 {index} 凭据不完整，需填写 kps|sign|vcode")
-        else:
-            params = dict(zip(("kps", "sign", "vcode"), fields))
-            params.update({"pr": "ucpro", "fr": "android"})
-            for stage, (label, action) in enumerate(actions, 1):
-                step_start = time.monotonic()
-                log(f"账号 {index} 阶段 {stage}/{len(actions)} {label} 开始")
-                try:
-                    if dry_run:
-                        stats["skipped"] += 1
-                        log(f"⏭️ 账号 {index} {label} 预演完成，未发送请求")
-                    else:
-                        message = action(params)
-                        stats["success"] += 1
-                        log(f"✅ 账号 {index} {message}")
-                        details.append(redact(f"账号 {index} {message}"))
-                except TaskError as error:
-                    stats["failed"] += 1
-                    log(f"❌ 账号 {index} {label} 失败，{error}")
-                except Exception:
-                    stats["failed"] += 1
-                    log(f"❌ 账号 {index} {label} 处理异常，已隐藏异常详情")
-                log(f"账号 {index} 阶段 {stage} 耗时 {time.monotonic() - step_start:.2f} 秒")
-        stats["elapsedSeconds"] = round(time.monotonic() - account_start, 3)
-        results.append(stats)
-        log(f"账号 {index} 统计 总任务 {stats['total']}，成功 {stats['success']}，已完成 {stats['alreadyComplete']}，跳过 {stats['skipped']}，失败 {stats['failed']}，耗时 {stats['elapsedSeconds']} 秒")
+    for index, account in enumerate(accounts, 1):
+        configuration_error |= isinstance(account, TaskError)
+        results.append(run_account(index, account, dry_run, extra, details))
     failed = sum(item["failed"] > 0 for item in results)
     successful = len(results) - failed
     exit_code = int(configuration_error or failed > 0)

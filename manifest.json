@@ -66925,6 +66925,7 @@
           "QUARK_KPS",
           "QUARK_SIGN",
           "QUARK_VCODE",
+          "COOKIE_QUARK",
           "QUARK_DRY_RUN",
           "QUARK_QUERY_BALANCE",
           "QINGLONG_NOTIFY",
@@ -66939,27 +66940,27 @@
           "QUARK_DRY_RUN": "1"
         },
         "liveEnv": {
-          "QUARK_QUERY_BALANCE": "0"
+          "QUARK_QUERY_BALANCE": "0",
+          "QINGLONG_NOTIFY": "auto"
         },
         "successPatterns": [
-          "签到成功，获得容量",
-          "今日已签到，获得容量",
-          "\"status\":\"success\"",
-          "\"exitCode\":0"
+          "今日已签到",
+          "\"status\":\"success\""
         ],
         "features": [
-          "每日签到并显示签到奖励容量",
-          "查询今日签到状态、奖励和签到进度",
-          "查询会员类型、到期时间、总容量、已用容量及使用百分比",
-          "可选查询抽奖余额",
-          "显示接口提供的公开昵称、用户名、显示名称或 UID",
-          "逐行多账号及旧凭据变量兼容",
-          "可选 TLS 邮箱通知与青龙脱敏通知",
-          "完全断网预演、分阶段日志及结构化业务汇总"
+          "读取并核验今日签到状态，已签到时跳过重复提交。",
+          "领取每日存储容量奖励，提交后重新查询今日状态，展示每日奖励、连签进度与签到累计容量。",
+          "展示服务返回的会员类型、会员到期时间、总容量、已用容量和使用百分比，兼容官方 88VIP 字段。",
+          "显示官方返回的公开身份，支持仅在本地展示用户配置的非敏感账号备注。",
+          "可选查询抽奖余额，默认关闭。",
+          "兼容发布版凭据和 COOKIE_QUARK，支持本地提取抓包链接中的移动凭据、显式覆盖及逐行多账号。",
+          "只读请求对暂时性故障有限重试，签到提交结果不确定时只复查签到状态。",
+          "支持青龙通知选择、可选 TLS 邮件通知、带统计的分阶段日志及单行结构化摘要。",
+          "完全断网预演，验证账号配置、阶段输出及脱敏通知摘要。"
         ],
         "sideEffects": [
-          "调用网盘签到接口，领取每日容量奖励并携带原有 sign_cyclic=true 参数",
-          "启用通知时发送脱敏摘要到配置的青龙通知渠道或本人邮箱"
+          "正式运行时为未签到账号提交每日签到，按原有 sign_cyclic=true 领取容量并更新连签进度。",
+          "通知启用且渠道可用时，通过青龙通知模块或配置的邮箱发送脱敏摘要。"
         ]
       },
       "postReview": {
@@ -66968,7 +66969,7 @@
       },
       "displayName": "夸克网盘签到",
       "path": "scripts/task_352588bd.py",
-      "sha256": "bb8434e89ebe1c5d480e80b288329b37ffb33933000906481095b43d39610d80",
+      "sha256": "ef4d435f7553e63793cb5a9b6c7fc49d995fb468b00ef2536a851dd78892132c",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -66976,7 +66977,19 @@
         "repository": "PLA888/kuake_qiandao",
         "branch": "master",
         "commit": "fdbaf547f0ca14f375759225122bace857b1eb6c",
-        "originalPath": "main.py"
+        "originalPath": "main.py",
+        "related": [
+          {
+            "repository": "Liu8Can/Quark_Auto_Check_In",
+            "url": "https://github.com/Liu8Can/Quark_Auto_Check_In.git",
+            "branch": "main",
+            "commit": "903a79dffd4b1214914afd39d80ec104f518b2b0",
+            "originalPath": "checkIn_Quark.py",
+            "catalogId": "7766d42fad0364ab",
+            "sha256": "abf4d91910023f0bb7e429050773ee01a6f4126113f11eff7d6120a5caa274db",
+            "license": "MIT"
+          }
+        ]
       },
       "cron": "58 10 * * *",
       "command": "python3 scripts/task_352588bd.py",
@@ -66985,8 +66998,8 @@
           "name": "QUARK_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "登录本人夸克手机客户端，使用本人授权的 HTTPS 抓包查看 drive-m.quark.cn 的 /1/clouddrive/capacity/growth/info 或 /sign 请求查询参数。获取同一账号的 kps、sign、vcode，分别 URL 解码一次后填写；失效后重新获取，禁止分享凭据。 优先读取此变量，未设置时兼容完整的三个旧变量。",
-          "format": "每个非空行一个账号，格式为 kps|sign|vcode，仅拆分前两个竖线，保留第三字段的后续内容；不使用 & 或 @ 分隔账号。"
+          "howToGet": "登录本人夸克手机客户端，在本人授权的 HTTPS 抓包中找到 drive-m.quark.cn 的 /1/clouddrive/capacity/growth/info 或 /sign 请求。可直接填写抓包链接，也可提取同一账号的 kps、sign、vcode，分别进行一次百分号解码后填写。字面加号保持不变，失效后重新获取。 优先读取此变量，设置后不回退到兼容变量。",
+          "format": "每个非空行一个账号。使用 kps|sign|vcode，仅拆前两个竖线。也可使用 url=抓包链接 或 kps=值;sign=值;vcode=值，命名字段仅按首个等号拆分值，可附加 ;user=备注。备注仅在本地日志展示，勿填写敏感信息。"
         },
         {
           "name": "QUARK_KPS",
@@ -67008,6 +67021,13 @@
           "sensitive": true,
           "howToGet": "登录本人夸克手机客户端，使用本人授权的 HTTPS 抓包查看 drive-m.quark.cn 的 /1/clouddrive/capacity/growth/info 或 /sign 请求查询参数。获取同一账号的 kps、sign、vcode，分别 URL 解码一次后填写；失效后重新获取，禁止分享凭据。 单账号旧变量。",
           "format": "单账号 vcode，与另两个旧变量配套。"
+        },
+        {
+          "name": "COOKIE_QUARK",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "登录本人夸克手机客户端，在本人授权的 HTTPS 抓包中找到 drive-m.quark.cn 的 /1/clouddrive/capacity/growth/info 或 /sign 请求。可直接填写抓包链接，也可提取同一账号的 kps、sign、vcode，分别进行一次百分号解码后填写。字面加号保持不变，失效后重新获取。 兼容上游旧变量，在规范变量和三个旧变量均未设置时使用。",
+          "format": "每个非空行一个账号，使用 url=抓包链接 或 kps=值;sign=值;vcode=值。可在同一行用命名字段覆盖链接参数，并用 ;user=备注 设置本地账号备注。"
         },
         {
           "name": "QUARK_DRY_RUN",
@@ -67076,22 +67096,23 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行一个账号，凭据合并为 kps|sign|vcode，仅拆分前两个竖线；逐账号独立执行，任一账号或配置失败则整体非零退出；兼容三个旧变量组成的单账号。"
+        "rule": "每个非空行填写同一账号的一组移动端凭据或一个抓包链接。仅使用换行分隔账号。逐账号独立处理，任一账号失败则整体非零退出。兼容旧变量组合的单账号及 COOKIE_QUARK 的逐行配置。"
       },
       "dependencies": [],
       "features": [
-        "每日签到并显示签到奖励容量",
-        "查询今日签到状态、奖励和签到进度",
-        "查询会员类型、到期时间、总容量、已用容量及使用百分比",
-        "可选查询抽奖余额",
-        "显示接口提供的公开昵称、用户名、显示名称或 UID",
-        "逐行多账号及旧凭据变量兼容",
-        "可选 TLS 邮箱通知与青龙脱敏通知",
-        "完全断网预演、分阶段日志及结构化业务汇总"
+        "读取并核验今日签到状态，已签到时跳过重复提交。",
+        "领取每日存储容量奖励，提交后重新查询今日状态，展示每日奖励、连签进度与签到累计容量。",
+        "展示服务返回的会员类型、会员到期时间、总容量、已用容量和使用百分比，兼容官方 88VIP 字段。",
+        "显示官方返回的公开身份，支持仅在本地展示用户配置的非敏感账号备注。",
+        "可选查询抽奖余额，默认关闭。",
+        "兼容发布版凭据和 COOKIE_QUARK，支持本地提取抓包链接中的移动凭据、显式覆盖及逐行多账号。",
+        "只读请求对暂时性故障有限重试，签到提交结果不确定时只复查签到状态。",
+        "支持青龙通知选择、可选 TLS 邮件通知、带统计的分阶段日志及单行结构化摘要。",
+        "完全断网预演，验证账号配置、阶段输出及脱敏通知摘要。"
       ],
       "sideEffects": [
-        "调用网盘签到接口，领取每日容量奖励并携带原有 sign_cyclic=true 参数",
-        "启用通知时发送脱敏摘要到配置的青龙通知渠道或本人邮箱"
+        "正式运行时为未签到账号提交每日签到，按原有 sign_cyclic=true 领取容量并更新连签进度。",
+        "通知启用且渠道可用时，通过青龙通知模块或配置的邮箱发送脱敏摘要。"
       ],
       "review": {
         "staticPassed": true,
@@ -67104,20 +67125,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/352588bd2bb301df",
-        "candidateSha256": "14e99e6d343ff578eea83011e5a447b38b43cce0371373e93de1e3ad0d1e3fc1"
+        "candidateSha256": "e7ccba40ab5d1d5b0daecc693745de7a8eebfa56d34f10d6f8dac4356c100049"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "14e99e6d343ff578eea83011e5a447b38b43cce0371373e93de1e3ad0d1e3fc1",
-        "releaseSha256": "bb8434e89ebe1c5d480e80b288329b37ffb33933000906481095b43d39610d80",
+        "validatedSha256": "e7ccba40ab5d1d5b0daecc693745de7a8eebfa56d34f10d6f8dac4356c100049",
+        "releaseSha256": "ef4d435f7553e63793cb5a9b6c7fc49d995fb468b00ef2536a851dd78892132c",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-11T10:58:45.328540+00:00",
+          "approvedAt": "2026-11-29T11:40:32.697170+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "14e99e6d343ff578eea83011e5a447b38b43cce0371373e93de1e3ad0d1e3fc1",
-          "toCandidateSha256": "bb8434e89ebe1c5d480e80b288329b37ffb33933000906481095b43d39610d80",
+          "fromCandidateSha256": "e7ccba40ab5d1d5b0daecc693745de7a8eebfa56d34f10d6f8dac4356c100049",
+          "toCandidateSha256": "ef4d435f7553e63793cb5a9b6c7fc49d995fb468b00ef2536a851dd78892132c",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -82494,15 +82515,20 @@
           "WORKBUDDY_ACCESS_TOKEN",
           "WORKBUDDY_UID",
           "WORKBUDDY_TIMEOUT",
-          "WORKBUDDY_MAX_ATTEMPTS"
+          "WORKBUDDY_MAX_ATTEMPTS",
+          "WB_REFRESH_TOKEN",
+          "WB_EXPIRES_AT",
+          "WB_DOMAIN",
+          "WORKBUDDY_DOMAIN",
+          "WORKBUDDY_AUTH_DOMAIN"
         ],
         "dryRunEnv": {
           "WORKBUDDY_DRY_RUN": "1"
         },
         "liveEnv": {},
         "successPatterns": [
-          "TASK_SUMMARY=",
-          "\"status\":\"success\""
+          "最终状态：success",
+          "TASK_SUMMARY="
         ],
         "features": [
           "国内默认任务保持每日签到、已达标成长奖励领取、猫猫旅行、Buddy信息和徽章查询；积分、用量、成长等级、能量、任务状态及两类连签保持可查询。",
@@ -82514,7 +82540,7 @@
           "链式任务第一至六环保留原小程序进度、接受、间隔抖动、回读及领奖；第七环优先PC任务列表、接受和桌面灵感事件，未下发时保留原小程序回退链。",
           "新增显式选择的无畏契约拼豆专家及中国电商运营专家、抖音策略师、商家宣传页与海报设计师、直播电商教练；合法任务深链优先专家ID、精确市场查询、静态专家市场及已审核ID回退，保持真实对话与事件回退链。",
           "新增显式授权的 daily_activity：事件上报后按热力图计分回读；可配置真实对话回退；不读写上游私有状态路径。",
-          "国内夜猫子 black_cat 保持北京时间23:00至次日08:00窗口，应单独以30 23 * * *运行并显式选中及授权；默认日常调度仍为0 7,12 * * *。",
+          "国内夜猫子 black_cat 保持北京时间23:00至次日08:00窗口，应单独以30 23 * * *运行并显式选中及授权；默认日常调度沿用发布计划 19 7,12 * * *。",
           "国际 --intl 保持独立凭据、活动状态探测、当日领奖与回读；关闭活动仅按已知业务码41000或明确状态处理。",
           "国际保活须显式授权；保留四模型及自定义模型回退链，采用参考中5.8.4请求头，每次生成会话与追踪标识，SSE需有效回答及完成标志才成功；保活与领奖分开核验。",
           "国际 --intl --trial 保持独立的一次性专家加油包领取，HTTP及业务码核验，14051表示已领；与日报、刷新和保活开关互斥，不加入默认日常任务。",
@@ -82532,7 +82558,7 @@
           "合并 Cookie 认证的加油站每日签到；--buddy-cookie 为独立入口，--check 仅查询，保留主题、今日状态、连续天数与累计积分；领取后回读核验，已签跳过。",
           "仅配置 BUDDY_COOKIE 且无参数、无原令牌变量时兼容直接运行；同时配置凭据时默认维持原日常任务，Cookie 入口拒绝混入国际、成长或续期参数。",
           "Cookie 逐行独立账号，内存会话支持服务端轮换、删除和过期；有限超时与响应大小限制、禁重定向、断网预演、脱敏日志及通知；无需浏览器或私有模块。",
-          "日常保持 0 7,12 * * *；Cookie 入口可独立以 54 10 * * * 运行；夜猫子及开学季调度保持既有约定。",
+          "日常保持发布计划 19 7,12 * * *；Cookie 入口可独立以 54 10 * * * 运行；夜猫子及开学季调度保持既有约定。",
           "合并每日积分独立入口 --daily-checkin，兼容 --token 与 WB_DAILY_CHECKIN_TOKEN；仅配置此变量时支持无参数执行，与其他凭据同时配置时显式选择。",
           "保留用户、组织、租户请求头与可选本人本机登录文件；无需安装客户端，环境凭据即可独立执行。",
           "国内签到及新入口按原顺序回退两个官方状态接口；状态未知时停止领取，写请求仅一次并回读今日已签。",
@@ -82549,25 +82575,31 @@
           "展示逐笔剩余、总量、获取方式、使用状态、到期和周期刷新时间；优先扣减结束时间，再取周期结束和失效时间，兼容秒、毫秒与北京时间字符串。",
           "支持 --expiring-days 非负天数筛选和 --html 安全转义片段；以使用中记录为中心展示前后各十笔，--json 保留完整脱敏明细；入口仅查询且独立于签到、余额增长核验。",
           "通过 --local-daily 将新积分明细入口合入现有规范脚本；同时配置凭据时默认仍运行原日常任务。",
-          "显式 --tasks accept 按每批最多20项接取未锁定的待接任务，逐条核对回执并回读 accepted、in_progress、completed 或 claimed；默认不接单，首只 Buddy 协议由本人处理。"
+          "显式 --tasks accept 按每批最多20项接取未锁定的待接任务，逐条核对回执并回读 accepted、in_progress、completed 或 claimed；默认不接单，首只 Buddy 协议由本人处理。",
+          "在现有 --daily-checkin 入口支持明文长效令牌。先向官方插件网关兑换访问令牌，保持短效令牌直用、账号配套字段和既有入口优先级。",
+          "独立每日积分入口支持 --check-only 只读查看活动与签到状态和余额，并可用 --diagnose 验证凭据和签到状态；保留脱敏逐账号 JSON 和唯一任务汇总。",
+          "兼容签到活动余额的单复数、嵌套及旧字段，保留零值；并继续独立显示官方资源查询的账户余额。签到请求只发送一次，成功或已签业务回执须通过状态回读核验。",
+          "独立 --task-scopes 使用国内访问令牌，只读查询桌面、小程序和等级任务视图。分别统计官方返回条数，提示桌面常见每日任务可能轮换或迁移。等级里程碑独立统计。",
+          "国内日常签到只提交一次领取。若请求期间其他会话已签到，收到 HTTP 200 和已签到业务码 10001 后仍须回读今日已签，才能记为已完成。"
         ],
         "sideEffects": [
-          "默认执行可能每日签到、领取已完成成长任务奖励、领取已到达旅行奖励或派遣空闲Buddy旅行。",
-          "国内只有RT、显式--refresh或配置私有缓存后满足原按需条件时，轮换令牌并原子写入本人指定0600缓存；国际仅显式--refresh时轮换。",
-          "显式选择lottery、blindbox、redeem、makeup、gift时分别消耗抽奖次数、能量、兑换连登奖励、消耗补签卡、领取礼包与补偿。",
-          "显式选择成长任务且WORKBUDDY_ALLOW_REPORT=1时接受任务、上报事件、创建对话或安装热门技能、改变主题、领取奖励；新建的网页会话在调用结束时发送停止请求，仅操作本次创建的会话；模型对话可能消耗积分。",
-          "显式选择daily_activity且授权时发送活跃事件，按配置可能补一次真实模型对话。",
-          "国际默认按开放状态领取当日奖励；显式保活可能消耗模型积分，--trial可能领取一次性专家加油包。",
-          "实际执行且通知被策略选中时，通过现有青龙通知模块投递脱敏任务总结。",
-          "仅显式选择开学季 share 时激活已知分享任务并提交微信分享完成状态，不向外发布文本。",
-          "仅显式选择开学季 report 且事件授权开启时激活已知任务并发送小程序、桌面或专家遥测，改变活动任务进度。",
-          "仅显式选择开学季 claim 时领取已完成活动奖励；选择 lottery 时消耗至多指定次数的开学季抽奖机会。",
-          "仅显式选择开学季 growth 且授权时，接受已知 school_season 成长任务、发送带活动标记的小程序事件并领取达标奖励。",
-          "Cookie 加油站入口为尚未签到的账号领取每日奖励；--check 只查询。服务端轮换 Cookie 仅存于本轮账号内存。",
-          "仅选择每日积分独立入口时，为官方状态确认未签且未明确关闭活动的账号领取每日积分，并回读今日已签。",
-          "仅显式 --travel-auto 时，已到达旅行领奖后回读空闲和当日上限，再派遣下一次旅行。",
-          "仅选择 --local-daily run 且服务端确认尚未签到时领取每日积分，并回读今日已签；--verify-wallet 额外只读核验资源包增长。",
-          "仅显式选择 accept 时批量接取待接成长任务，改变任务接受状态；不执行任务事件、模型对话或协议确认。"
+          "国内默认任务可能每日签到、领取已完成成长任务奖励、领取已到达旅行奖励或派遣空闲 Buddy 旅行。",
+          "国内版按既有续期条件和私有缓存设置轮换令牌并原子保存；国际版仅显式 --refresh 时轮换。",
+          "显式选择 lottery、blindbox、redeem、makeup 或 gift 时，分别消耗抽奖次数、消耗能量、兑换连登奖励、消耗补签卡或领取礼包与补偿。",
+          "显式选择成长任务并授权事件时，可以接取任务、上报事件、创建并停止本次对话、安装热门技能、更改主题或领取奖励；模型对话可能消耗积分。",
+          "显式选择 daily_activity 并授权时发送活跃事件，按配置可能调用一次模型对话。",
+          "国际版在活动开放时领取当日奖励；显式保活可能消耗模型积分，--trial 可能领取一次性专家加油包。",
+          "正式运行且入选通知策略时，通过现有青龙通知模块发送脱敏任务汇总。",
+          "显式选择开学季 share 时激活已知分享任务并提交微信分享完成状态。",
+          "显式选择开学季 report 并授权时，激活已知任务、提交小程序或桌面遥测并更新活动进度。",
+          "显式选择开学季 claim 领取已完成活动奖励，选择 lottery 消耗指定上限以内的抽奖机会。",
+          "显式选择开学季 growth 并授权时接取已知成长任务、发送小程序事件并领取达标奖励。",
+          "加油站入口为未签到的账号领取每日奖励；服务端轮换 Cookie 时更新本轮内存会话。",
+          "每日积分入口为官方确认未签到且未明确关闭活动的账号领取每日积分。",
+          "显式 --travel-auto 在已到达旅行领奖后满足派遣条件时可派遣下一次旅行。",
+          "仅 --local-daily run 且服务端确认尚未签到时领取每日积分。",
+          "仅显式选择 accept 时批量接取待接成长任务，改变任务接受状态。",
+          "独立每日积分入口配置明文长效令牌时向官方插件网关申请访问令牌，服务端可能同时轮换长效令牌；新凭据仅保存在本轮进程内存。"
         ]
       },
       "postReview": {
@@ -82576,7 +82608,7 @@
       },
       "displayName": "WorkBuddy 国内版日常维护",
       "path": "scripts/workbuddy_daily.py",
-      "sha256": "91f0af2e2dbbbabaf591f4232693d9d5463c30e748fdaeda89838c3f4cd3a4db",
+      "sha256": "97f3f904dce8bdd96400a9cc2e0d539ab6324ffe5cda9545a7ee098bc4735303",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -82620,10 +82652,10 @@
             "repository": "HonorC05/workbuddy-auto-checkin",
             "url": "https://github.com/HonorC05/workbuddy-auto-checkin",
             "branch": "master",
-            "commit": "911562106d8f754e85fbe7bb036e1771ab0ebafc",
+            "commit": "26b5ac9f218bd2074607ba8bb985c7be81f28efb",
             "originalPath": "wb_engine.py",
             "catalogId": "cdf18dad86c644b6",
-            "sha256": "901106de0a025089825bb0b000d123a803b0ff21535d93090d3c9ced6b801190",
+            "sha256": "7e05053d45d91686cc537e11c7a8f25732ed27bc8b72eef784e6cfe1a3f49ee8",
             "license": "MIT"
           },
           {
@@ -82725,10 +82757,20 @@
             "catalogId": "51413af773dd1c9a",
             "sha256": "a5aa672b340a0c7a7d4ffd589471528e28198480d7d9838e30e0ea7da591ec44",
             "license": "MIT"
+          },
+          {
+            "repository": "123qwe-jl/workbuddy-checkin",
+            "url": "https://github.com/123qwe-jl/workbuddy-checkin.git",
+            "branch": "main",
+            "commit": "35a3df5ead3252a2ce366a2867e4b859205b858e",
+            "originalPath": "scripts/workbuddy_checkin.py",
+            "catalogId": "8c708da8ec0eff30",
+            "sha256": "5e40aed45d2f8d30fcd9687c937236409326bb73530abb9dabb7a60a4b09e78d",
+            "license": "MIT"
           }
         ]
       },
-      "cron": "19 7,12 * * *",
+      "cron": "59 7,12 * * *",
       "command": "python3 scripts/workbuddy_daily.py",
       "environment": [
         {
@@ -82736,7 +82778,7 @@
           "required": true,
           "sensitive": true,
           "howToGet": "从本人已登录的官方网页开发者工具网络面板取得请求 Authorization 的 Bearer 值，或本人官方授权登录响应取得明文 accessToken、refreshToken；不复制加密信封，不依赖程序解密，不在日志中公开。",
-          "format": "国内版必填的规范变量。每个非空行一个账号：AT:RT、手机号:AT:RT、手机号:RT 或单个 JWT；仅在首字段与配套字段处各切分一次，后续令牌文本完整保留。国际版 --intl 时改用 WORKBUDDY_INTL_TOKENS。；Cookie 加油站独立入口无需配置，改用 BUDDY_COOKIE。"
+          "format": "国内版规范变量。每个非空行一个账号：AT:RT、手机号:AT:RT、手机号:RT 或单个 JWT；仅在首字段与配套字段处各切分一次，后续令牌文本完整保留。--task-scopes 必须有 AT，可使用同一格式或旧访问令牌变量。国际版 --intl、Cookie 加油站与独立每日积分入口使用各自的凭据。"
         },
         {
           "name": "WORKBUDDY_INTL_TOKENS",
@@ -82750,7 +82792,7 @@
           "required": false,
           "sensitive": true,
           "howToGet": "从本人已登录的官方网页开发者工具网络面板取得请求 Authorization 的 Bearer 值，或本人官方授权登录响应取得明文 accessToken、refreshToken；不复制加密信封，不依赖程序解密，不在日志中公开。 旧变量仅在规范变量为空时兼容。",
-          "format": "可选旧别名；每行 AT 或 uid:AT；兼容 Bearer 前缀。"
+          "format": "可选旧别名；每行 AT 或 uid:AT；兼容 Bearer 前缀。也可用于显式 --daily-checkin；同一账号的配套过期时间建议写入规范变量的单行 JSON。"
         },
         {
           "name": "WB_ACCESS_TOKENS",
@@ -82771,7 +82813,7 @@
           "required": false,
           "sensitive": true,
           "howToGet": "从本人国际版官方授权登录响应取得明文 AT。",
-          "format": "国际版规范变量未设置时兼容的单账号 AT。"
+          "format": "国际版规范变量未设置时兼容的单账号 AT。也可用于显式 --daily-checkin；仅填写适用于所选入口的本人令牌。"
         },
         {
           "name": "WORKBUDDY_TOKEN_STORE",
@@ -82792,7 +82834,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "在青龙环境变量中自行设置。",
-          "format": "1、true、yes 或 on 开启完全断网预演；默认0。"
+          "format": "1、true、yes 或 on 开启完全断网预演，包括 --task-scopes 的诊断计划；默认关闭。"
         },
         {
           "name": "WORKBUDDY_INTL_DRY_RUN",
@@ -82806,7 +82848,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "按需自行选择 --tasks 同名任务；默认只选签到、旅行、已完成任务领奖、Buddy信息和徽章。",
-          "format": "逗号或空白分隔任务名：checkin、travel、claim、buddy_info、badges、lottery、blindbox、redeem、gift、makeup、daily_activity，以及现有成长任务名或任务代码。；新增 accept 显式批量接单，可与 checkin、claim、travel 同轮组合；不加入默认任务。"
+          "format": "逗号或空白分隔任务名：checkin、travel、claim、buddy_info、badges、lottery、blindbox、redeem、gift、makeup、daily_activity，以及现有成长任务名或任务代码。新增 accept 显式批量接单，可与 checkin、claim、travel 同轮组合；不加入默认任务。"
         },
         {
           "name": "WORKBUDDY_ONLY_TASKS",
@@ -82904,7 +82946,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "在青龙环境变量中自行设置需要通知的脚本选择清单。",
-          "format": "逗号、分号、空白或换行分隔标识、路径、文件名或通配符；*全选，空值禁用所有；设置后替换默认清单。；Cookie 入口兼容 f02d352e0599ff52、checkin.py 与 scripts/workbuddy_daily.py。"
+          "format": "逗号、分号、空白或换行分隔标识、路径、文件名或通配符；*全选，空值禁用所有；设置后替换默认清单。Cookie 入口兼容 f02d352e0599ff52、checkin.py 与 scripts/workbuddy_daily.py。"
         },
         {
           "name": "QINGLONG_NOTIFY_DIR",
@@ -82918,7 +82960,7 @@
           "required": true,
           "sensitive": true,
           "howToGet": "浏览器登录 https://www.workbuddy.cn，在开发者工具的网络面板找到 /billing/meter/checkin-status 的 POST 请求，复制请求头 Cookie 的完整值。失效后重新登录获取。仅用于本人账号。",
-          "format": "每个非空行一个账号，填写完整 Cookie 值（名称=值；多项使用英文分号），不包含 Cookie: 前缀，不以 &、@ 或分号分隔账号。等号后的凭据文本保持完整。；仅加油站入口必填，同时配置令牌时使用 --buddy-cookie 显式运行。"
+          "format": "每个非空行一个账号，填写完整 Cookie 值（名称=值；多项使用英文分号），不包含 Cookie: 前缀，不以 &、@ 或分号分隔账号。等号后的凭据文本保持完整。仅加油站入口必填，同时配置令牌时使用 --buddy-cookie 显式运行。"
         },
         {
           "name": "BUDDY_DRY_RUN",
@@ -82931,8 +82973,8 @@
           "name": "WB_DAILY_CHECKIN_TOKEN",
           "required": true,
           "sensitive": true,
-          "howToGet": "在本人已登录的 WorkBuddy 客户端登录信息中读取 auth.accessToken 或 auth.access_token；也可从本人向 https://www.codebuddy.cn 发起的已认证请求中获取 Authorization 的 Bearer 令牌部分。不要分享或公开这些值。macOS 文件位于 ~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info；Windows 位于 LOCALAPPDATA 或 APPDATA 下相同相对路径；Linux 位于 XDG_DATA_HOME 或 ~/.local/share 下相同相对路径。可在无客户端的青龙环境直接填写令牌，无需复制客户端或安装额外程序。",
-          "format": "每个非空行一个账号；每行为原始令牌、uid+token（只在第一个 + 处分割），或单行 JSON 对象，字段 token 必填，uid、org、domain 可选。uid 对应 account.uid/id，org 对应 account.enterpriseId/enterprise_id，domain 对应 auth.domain 或根级 domain。不同账号只能换行分隔。兼容 --token 参数优先输入；未配置环境变量时可选读取本人本机登录文件。；仅独立 --daily-checkin 入口必填；与原凭据同时配置时须显式选择该入口。"
+          "howToGet": "在本人已登录的 WorkBuddy 客户端登录信息中读取 auth.accessToken 或 auth.access_token；也可从本人向 https://www.codebuddy.cn 发起的已认证请求中获取 Authorization 的 Bearer 令牌部分。不要分享或公开这些值。macOS 文件位于 ~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info；Windows 位于 LOCALAPPDATA 或 APPDATA 下相同相对路径；Linux 位于 XDG_DATA_HOME 或 ~/.local/share 下相同相对路径。可在无客户端的青龙环境直接填写令牌，无需复制客户端或安装额外程序。长效令牌从本人 WorkBuddy 官方授权登录响应获取明文 refreshToken；加密信封不能直接使用。",
+          "format": "独立 --daily-checkin 入口的规范变量。每个非空行填写原始访问令牌、uid+token（仅在第一个加号分割），或单行 JSON。JSON 可用 token 或 refreshToken，均填写明文，二者同时设置时优先兑换长效令牌。可在同一行填写 uid、org、domain（租户请求头字段）和 expiresAt（短效令牌的秒或毫秒时间戳）。支持 --token 优先传入，也可在环境变量均未配置时使用本人本机明文登录文件。"
         },
         {
           "name": "WB_DAILY_CHECKIN_DRY_RUN",
@@ -82953,7 +82995,7 @@
           "required": false,
           "sensitive": true,
           "howToGet": "兼容上游单账号变量，与 WORKBUDDY_UID 配套；从本人官方请求的 Authorization 中获取 Bearer 后的值。合并变量非空时优先使用合并变量。",
-          "format": "单个访问令牌，不含 Bearer 前缀。"
+          "format": "单个访问令牌，不含 Bearer 前缀。也可用于显式 --daily-checkin；原仅配置此变量的自动入口保持不变。"
         },
         {
           "name": "WORKBUDDY_UID",
@@ -82975,12 +83017,47 @@
           "sensitive": false,
           "howToGet": "按需设置状态查询最大尝试次数；领取请求不自动重试。",
           "format": "1 至 4 的整数，默认 4；等待间隔为 5、15、45 秒。"
+        },
+        {
+          "name": "WB_REFRESH_TOKEN",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "从本人 WorkBuddy 官方授权登录响应取得明文 refreshToken；勿复制加密信封或公开令牌。",
+          "format": "旧版独立签到兼容变量，每个非空行一个长效令牌；优先使用 WB_DAILY_CHECKIN_TOKEN。仅配置此凭据时可直接执行独立每日积分入口。"
+        },
+        {
+          "name": "WB_EXPIRES_AT",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "从本人同一份官方授权登录响应取得短效令牌的 expiresAt 字段。",
+          "format": "独立签到旧版单账号短效令牌的秒或毫秒时间戳；多账号请将 expiresAt 分别写在规范凭据变量的单行 JSON 中。"
+        },
+        {
+          "name": "WB_DOMAIN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "查看本人 WorkBuddy 官方会话中签到请求使用的主机名。旧版兼容配置，无需设置即可使用默认官方接口。",
+          "format": "仅用于兼容签到和自检，按 WB_DOMAIN、WORKBUDDY_DOMAIN、WORKBUDDY_AUTH_DOMAIN 顺序读取。填 www.codebuddy.cn、www.workbuddy.cn 或 copilot.tencent.com，可带协议前缀；实际请求始终使用 HTTPS。"
+        },
+        {
+          "name": "WORKBUDDY_DOMAIN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "查看本人 WorkBuddy 官方会话中签到请求使用的主机名。旧版兼容配置，无需设置即可使用默认官方接口。",
+          "format": "仅用于兼容签到和自检，按 WB_DOMAIN、WORKBUDDY_DOMAIN、WORKBUDDY_AUTH_DOMAIN 顺序读取。填 www.codebuddy.cn、www.workbuddy.cn 或 copilot.tencent.com，可带协议前缀；实际请求始终使用 HTTPS。"
+        },
+        {
+          "name": "WORKBUDDY_AUTH_DOMAIN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "查看本人 WorkBuddy 官方会话中签到请求使用的主机名。旧版兼容配置，无需设置即可使用默认官方接口。",
+          "format": "仅用于兼容签到和自检，按 WB_DOMAIN、WORKBUDDY_DOMAIN、WORKBUDDY_AUTH_DOMAIN 顺序读取。填 www.codebuddy.cn、www.workbuddy.cn 或 copilot.tencent.com，可带协议前缀；实际请求始终使用 HTTPS。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行一个账号；国内配套 AT/RT 放入 WORKBUDDY_REFRESH_TOKEN 同一行，按首字段分隔保留后续令牌；国际凭据独立逐行配置。账号依次独立处理，任一账号或阶段失败整体非零退出；禁止用 &、@ 或逗号分隔账号。；Cookie 入口 BUDDY_COOKIE 每个非空行一个账号，整行请求头值保留，分号及等号属于同一账号的 Cookie 字段。；每日积分入口每行原始令牌、uid+token 或同一账号的单行 JSON，仅首个+分割，保留后续令牌文本。；--local-daily 入口使用 WORKBUDDY_ACCOUNTS，每个非空行 uid|accessToken，仅分割首个 |，账号独立执行，任一失败进程非零退出。"
+        "rule": "每个非空行一个账号；国内配套 AT/RT 放入 WORKBUDDY_REFRESH_TOKEN 同一行，按首字段分隔保留后续令牌；国际凭据独立逐行配置。账号依次独立处理，任一账号或阶段失败整体非零退出；禁止用 &、@ 或逗号分隔账号。Cookie 入口 BUDDY_COOKIE 每个非空行一个账号，整行请求头值保留，分号及等号属于同一账号的 Cookie 字段。每日积分入口每行原始令牌、uid+token 或同一账号的单行 JSON，仅首个+分割，保留后续令牌文本。--local-daily 入口使用 WORKBUDDY_ACCOUNTS，每个非空行 uid|accessToken，仅分割首个 |，账号独立执行，任一失败进程非零退出。独立每日积分入口可将明文长效令牌、访问令牌和配套字段写入同一行 JSON；旧变量 WB_REFRESH_TOKEN 每行填写一个长效令牌。"
       },
       "dependencies": [],
       "features": [
@@ -82993,7 +83070,7 @@
         "链式任务第一至六环保留原小程序进度、接受、间隔抖动、回读及领奖；第七环优先PC任务列表、接受和桌面灵感事件，未下发时保留原小程序回退链。",
         "新增显式选择的无畏契约拼豆专家及中国电商运营专家、抖音策略师、商家宣传页与海报设计师、直播电商教练；合法任务深链优先专家ID、精确市场查询、静态专家市场及已审核ID回退，保持真实对话与事件回退链。",
         "新增显式授权的 daily_activity：事件上报后按热力图计分回读；可配置真实对话回退；不读写上游私有状态路径。",
-        "国内夜猫子 black_cat 保持北京时间23:00至次日08:00窗口，应单独以30 23 * * *运行并显式选中及授权；默认日常调度仍为0 7,12 * * *。",
+        "国内夜猫子 black_cat 保持北京时间23:00至次日08:00窗口，应单独以30 23 * * *运行并显式选中及授权；默认日常调度沿用发布计划 19 7,12 * * *。",
         "国际 --intl 保持独立凭据、活动状态探测、当日领奖与回读；关闭活动仅按已知业务码41000或明确状态处理。",
         "国际保活须显式授权；保留四模型及自定义模型回退链，采用参考中5.8.4请求头，每次生成会话与追踪标识，SSE需有效回答及完成标志才成功；保活与领奖分开核验。",
         "国际 --intl --trial 保持独立的一次性专家加油包领取，HTTP及业务码核验，14051表示已领；与日报、刷新和保活开关互斥，不加入默认日常任务。",
@@ -83011,7 +83088,7 @@
         "合并 Cookie 认证的加油站每日签到；--buddy-cookie 为独立入口，--check 仅查询，保留主题、今日状态、连续天数与累计积分；领取后回读核验，已签跳过。",
         "仅配置 BUDDY_COOKIE 且无参数、无原令牌变量时兼容直接运行；同时配置凭据时默认维持原日常任务，Cookie 入口拒绝混入国际、成长或续期参数。",
         "Cookie 逐行独立账号，内存会话支持服务端轮换、删除和过期；有限超时与响应大小限制、禁重定向、断网预演、脱敏日志及通知；无需浏览器或私有模块。",
-        "日常保持 0 7,12 * * *；Cookie 入口可独立以 54 10 * * * 运行；夜猫子及开学季调度保持既有约定。",
+        "日常保持发布计划 19 7,12 * * *；Cookie 入口可独立以 54 10 * * * 运行；夜猫子及开学季调度保持既有约定。",
         "合并每日积分独立入口 --daily-checkin，兼容 --token 与 WB_DAILY_CHECKIN_TOKEN；仅配置此变量时支持无参数执行，与其他凭据同时配置时显式选择。",
         "保留用户、组织、租户请求头与可选本人本机登录文件；无需安装客户端，环境凭据即可独立执行。",
         "国内签到及新入口按原顺序回退两个官方状态接口；状态未知时停止领取，写请求仅一次并回读今日已签。",
@@ -83028,25 +83105,31 @@
         "展示逐笔剩余、总量、获取方式、使用状态、到期和周期刷新时间；优先扣减结束时间，再取周期结束和失效时间，兼容秒、毫秒与北京时间字符串。",
         "支持 --expiring-days 非负天数筛选和 --html 安全转义片段；以使用中记录为中心展示前后各十笔，--json 保留完整脱敏明细；入口仅查询且独立于签到、余额增长核验。",
         "通过 --local-daily 将新积分明细入口合入现有规范脚本；同时配置凭据时默认仍运行原日常任务。",
-        "显式 --tasks accept 按每批最多20项接取未锁定的待接任务，逐条核对回执并回读 accepted、in_progress、completed 或 claimed；默认不接单，首只 Buddy 协议由本人处理。"
+        "显式 --tasks accept 按每批最多20项接取未锁定的待接任务，逐条核对回执并回读 accepted、in_progress、completed 或 claimed；默认不接单，首只 Buddy 协议由本人处理。",
+        "在现有 --daily-checkin 入口支持明文长效令牌。先向官方插件网关兑换访问令牌，保持短效令牌直用、账号配套字段和既有入口优先级。",
+        "独立每日积分入口支持 --check-only 只读查看活动与签到状态和余额，并可用 --diagnose 验证凭据和签到状态；保留脱敏逐账号 JSON 和唯一任务汇总。",
+        "兼容签到活动余额的单复数、嵌套及旧字段，保留零值；并继续独立显示官方资源查询的账户余额。签到请求只发送一次，成功或已签业务回执须通过状态回读核验。",
+        "独立 --task-scopes 使用国内访问令牌，只读查询桌面、小程序和等级任务视图。分别统计官方返回条数，提示桌面常见每日任务可能轮换或迁移。等级里程碑独立统计。",
+        "国内日常签到只提交一次领取。若请求期间其他会话已签到，收到 HTTP 200 和已签到业务码 10001 后仍须回读今日已签，才能记为已完成。"
       ],
       "sideEffects": [
-        "默认执行可能每日签到、领取已完成成长任务奖励、领取已到达旅行奖励或派遣空闲Buddy旅行。",
-        "国内只有RT、显式--refresh或配置私有缓存后满足原按需条件时，轮换令牌并原子写入本人指定0600缓存；国际仅显式--refresh时轮换。",
-        "显式选择lottery、blindbox、redeem、makeup、gift时分别消耗抽奖次数、能量、兑换连登奖励、消耗补签卡、领取礼包与补偿。",
-        "显式选择成长任务且WORKBUDDY_ALLOW_REPORT=1时接受任务、上报事件、创建对话或安装热门技能、改变主题、领取奖励；新建的网页会话在调用结束时发送停止请求，仅操作本次创建的会话；模型对话可能消耗积分。",
-        "显式选择daily_activity且授权时发送活跃事件，按配置可能补一次真实模型对话。",
-        "国际默认按开放状态领取当日奖励；显式保活可能消耗模型积分，--trial可能领取一次性专家加油包。",
-        "实际执行且通知被策略选中时，通过现有青龙通知模块投递脱敏任务总结。",
-        "仅显式选择开学季 share 时激活已知分享任务并提交微信分享完成状态，不向外发布文本。",
-        "仅显式选择开学季 report 且事件授权开启时激活已知任务并发送小程序、桌面或专家遥测，改变活动任务进度。",
-        "仅显式选择开学季 claim 时领取已完成活动奖励；选择 lottery 时消耗至多指定次数的开学季抽奖机会。",
-        "仅显式选择开学季 growth 且授权时，接受已知 school_season 成长任务、发送带活动标记的小程序事件并领取达标奖励。",
-        "Cookie 加油站入口为尚未签到的账号领取每日奖励；--check 只查询。服务端轮换 Cookie 仅存于本轮账号内存。",
-        "仅选择每日积分独立入口时，为官方状态确认未签且未明确关闭活动的账号领取每日积分，并回读今日已签。",
-        "仅显式 --travel-auto 时，已到达旅行领奖后回读空闲和当日上限，再派遣下一次旅行。",
-        "仅选择 --local-daily run 且服务端确认尚未签到时领取每日积分，并回读今日已签；--verify-wallet 额外只读核验资源包增长。",
-        "仅显式选择 accept 时批量接取待接成长任务，改变任务接受状态；不执行任务事件、模型对话或协议确认。"
+        "国内默认任务可能每日签到、领取已完成成长任务奖励、领取已到达旅行奖励或派遣空闲 Buddy 旅行。",
+        "国内版按既有续期条件和私有缓存设置轮换令牌并原子保存；国际版仅显式 --refresh 时轮换。",
+        "显式选择 lottery、blindbox、redeem、makeup 或 gift 时，分别消耗抽奖次数、消耗能量、兑换连登奖励、消耗补签卡或领取礼包与补偿。",
+        "显式选择成长任务并授权事件时，可以接取任务、上报事件、创建并停止本次对话、安装热门技能、更改主题或领取奖励；模型对话可能消耗积分。",
+        "显式选择 daily_activity 并授权时发送活跃事件，按配置可能调用一次模型对话。",
+        "国际版在活动开放时领取当日奖励；显式保活可能消耗模型积分，--trial 可能领取一次性专家加油包。",
+        "正式运行且入选通知策略时，通过现有青龙通知模块发送脱敏任务汇总。",
+        "显式选择开学季 share 时激活已知分享任务并提交微信分享完成状态。",
+        "显式选择开学季 report 并授权时，激活已知任务、提交小程序或桌面遥测并更新活动进度。",
+        "显式选择开学季 claim 领取已完成活动奖励，选择 lottery 消耗指定上限以内的抽奖机会。",
+        "显式选择开学季 growth 并授权时接取已知成长任务、发送小程序事件并领取达标奖励。",
+        "加油站入口为未签到的账号领取每日奖励；服务端轮换 Cookie 时更新本轮内存会话。",
+        "每日积分入口为官方确认未签到且未明确关闭活动的账号领取每日积分。",
+        "显式 --travel-auto 在已到达旅行领奖后满足派遣条件时可派遣下一次旅行。",
+        "仅 --local-daily run 且服务端确认尚未签到时领取每日积分。",
+        "仅显式选择 accept 时批量接取待接成长任务，改变任务接受状态。",
+        "独立每日积分入口配置明文长效令牌时向官方插件网关申请访问令牌，服务端可能同时轮换长效令牌；新凭据仅保存在本轮进程内存。"
       ],
       "review": {
         "staticPassed": true,
@@ -83059,20 +83142,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/132c582ed57df40f",
-        "candidateSha256": "c6b8bce86f8f72524c3a0671bcb87f81e2f82bb5b498999699c56c957436351f"
+        "candidateSha256": "7bbd7108f6f901b99bcb12232d7f8d204fbe1ce82ca328ecd3a968dbe32c7822"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "c6b8bce86f8f72524c3a0671bcb87f81e2f82bb5b498999699c56c957436351f",
-        "releaseSha256": "91f0af2e2dbbbabaf591f4232693d9d5463c30e748fdaeda89838c3f4cd3a4db",
+        "validatedSha256": "7bbd7108f6f901b99bcb12232d7f8d204fbe1ce82ca328ecd3a968dbe32c7822",
+        "releaseSha256": "97f3f904dce8bdd96400a9cc2e0d539ab6324ffe5cda9545a7ee098bc4735303",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-11T12:29:11.218900+00:00",
+          "approvedAt": "2026-11-29T15:32:53.829525+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "c6b8bce86f8f72524c3a0671bcb87f81e2f82bb5b498999699c56c957436351f",
-          "toCandidateSha256": "91f0af2e2dbbbabaf591f4232693d9d5463c30e748fdaeda89838c3f4cd3a4db",
+          "fromCandidateSha256": "7bbd7108f6f901b99bcb12232d7f8d204fbe1ce82ca328ecd3a968dbe32c7822",
+          "toCandidateSha256": "97f3f904dce8bdd96400a9cc2e0d539ab6324ffe5cda9545a7ee098bc4735303",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
