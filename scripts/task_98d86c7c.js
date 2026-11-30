@@ -1,7 +1,11 @@
 // name: 百度贴吧关注吧签到
 // cron: 48 10 * * *
-// qinglong-notification-tasks: 凭据检查,获取登录校验值,读取关注贴吧,逐吧签到,断网演练
+// qinglong-notification-tasks: 凭据检查,获取登录校验值,关注指定贴吧,读取关注贴吧,逐吧签到,成长每日签到,读取成长状态,断网演练
 // SPDX-License-Identifier: GPL-3.0-only
+// 指定关注及成长每日签到接口参考 BANKA2017/tbsign_go（GPL-3.0），
+// https://github.com/BANKA2017/tbsign_go/tree/b0f28e21dceff814f2b181af4ee4eee3839010fd
+// plugins/s_forum_like.go、plugins/s_user_growth_tasks.go、functions/fetch.go、functions/globals.go。
+// 保留 BANKA2017/tbsign_go contributors 的归属。
 // 合并来源：Jmjbi/tieba-sign main.py（GPL-3.0），提交 da930efd14e64a0062145932031b17f9830ef9bd。
 // 将上游的指定清单、排除清单和签到明细合入现有签到流程。
 // 来源 https://github.com/xdmjun/tbautosign ，原文件 index.js
@@ -34,7 +38,7 @@ SOFTWARE.
 // 关注吧签到、已签跳过、排名/累计天数、Server酱及PushDeer；原入口无内置计划。
 // TIEBA_CONFIG 可直接填写原 config.json 的 JSON 内容，避免依赖配置文件或仓库。
 // 优先使用 BDUSS；TIEBA_CONFIG 账号仅作旧配置迁移，显式 enable=false 的账号不运行。
-// 原账号 name 仅作本地配置标记，不打印；官方返回的公开身份正常显示。
+// 原账号 name 仅作本地配置标记，不打印；官方公开身份可用 TIEBA_LOG_NAMES 关闭。
 // TIEBA_SERVERCHAN_KEY/TIEBA_PUSHDEER_KEY 为独立可选全局通知密钥。
 // 合并来源 https://github.com/hackbayonet/Tieba ，原文件 test.py。
 // Created by bayonet on 2016/5/27 9:51.
@@ -67,7 +71,7 @@ process.env.QINGLONG_NOTIFY = '0';
 // 关联 scripts/forum/tieba_checkin.py (MIT)。保留上述 MIT 许可及原维护版归属。
 // 功能清单：原入口登录/关注吧/五轮重试/STOKEN网页兜底/PushPlus；
 // 关联客户端签名、完整分页、排名；关联循环启动器无新增业务，不合并常驻循环。
-// 保留维护版默认网页签到、五秒间隔、验证码停止、通知选择器及逐账号统计。
+// 保留维护版默认网页签到、默认五秒间隔、验证码停止、通知选择器及逐账号统计。
 // BDUSS 每行 BDUSS原值 或 BDUSS原值|STOKEN原值；仅在第一个 | 处分割。
 // STOKEN 是同账号 Cookie 的 STOKEN 字段；兼容单账号 STOKEN 与 --bduss/--stoken。
 // 凭据从登录后的贴吧 Cookie 存储获取，不应通过日志或公开文件传递。
@@ -77,7 +81,9 @@ process.env.QINGLONG_NOTIFY = '0';
 // TIEBA_MAX_ROUNDS=1..5，默认1保持原维护行为；5启用原入口多轮能力。
 // 重试前刷新TBS并休息60..90秒，仅重试网络错误和无明确业务码的响应。
 // SCKEY / PUSHPLUS_TOKEN：可选 PushPlus 控制台令牌，通知受全局开关约束。
-// 关联源码未给出凭据获取教程；以上补充浏览器获取说明。无发帖、评论或关注副作用。
+// 兼容 TIEBA_COOKIE/TIE_BA_COOKIE 每行填写完整 Cookie，TIEBA_BDUSS 为 BDUSS 别名。
+// TIEBA_FOLLOW_HOT=1 且填写 TIEBA_FOLLOW_FORUMS 才提交指定关注。
+// TIEBA_GROWTH_TASKS=1 且配置同账号 CUID 仅提交成长每日签到。
 
 const https = require('node:https');
 const path = require('node:path');
@@ -88,10 +94,19 @@ const { spawn } = require('node:child_process');
 const TITLE = '百度贴吧关注吧签到';
 const CATALOG_ID = '98d86c7c8da22e52';
 const RELEASE_FILENAME = 'task_98d86c7c.js';
-const TASKS = ['凭据检查', '获取登录校验值', '读取关注贴吧', '逐吧签到', '断网演练'];
+const NOTIFICATION_ALIASES = ['e608052390d250da', 'scripts/tieba_checkin.py', 'tieba_checkin.py', 'tieba_checkin'];
+const TASKS = ['凭据检查', '获取登录校验值', '关注指定贴吧', '读取关注贴吧',
+  '逐吧签到', '成长每日签到', '读取成长状态', '断网演练'];
+const TIEBA_HOSTS = new Set(['tieba.baidu.com', 'c.tieba.baidu.com', 'tiebac.baidu.com']);
+const GROWTH_CLIENT_VERSION = '22.4.1.0';
+const TIEBA_REFERER = 'https://tieba.baidu.com/';
 const OUTCOMES = { success: 'success', alreadyComplete: 'already_complete', skipped: 'skipped', failed: 'failed' };
 const enabled = value => /^(1|true|yes|on)$/i.test(value || '');
 const dryRun = enabled(process.env.TIEBA_DRY_RUN);
+const verbose = enabled(process.env.TIEBA_VERBOSE);
+const logNames = enabled(process.env.TIEBA_LOG_NAMES ?? '1');
+const followEnabled = enabled(process.env.TIEBA_FOLLOW_HOT);
+const growthEnabled = enabled(process.env.TIEBA_GROWTH_TASKS);
 const started = Date.now();
 const secrets = [];
 let stageNumber = 0;
@@ -99,7 +114,9 @@ let signMode = 'web';
 let signScope = 'all';
 let targetForums = [];
 let excludedForums = [];
+let followForums = [];
 let maxRounds = 1;
+let timing;
 let legacyConfig = { accounts: [], push: [] };
 let accountConfigs = [];
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -121,6 +138,19 @@ function failure(message) {
   const error = new Error(message);
   error.safeMessage = message;
   return error;
+}
+
+function riskFailure(noun) {
+  const error = failure(`接口提示验证码、限流或风控，停止当前账号后续${noun}`);
+  error.risk = true;
+  return error;
+}
+
+function hasRisk(data) {
+  const codes = [data.error_code, data.error_no, data.no];
+  const texts = [data.error, data.error_msg, data.error?.error_msg, data._info, data.msg];
+  return codes.some(code => ['2150040', '1990029', '3250001', '429'].includes(String(code))) ||
+    texts.some(value => typeof value === 'string' && /验证码|captcha|限流|频繁|稍后再试|操作过快|签得太快/i.test(value));
 }
 
 function safeError(error) {
@@ -166,16 +196,21 @@ async function stage(account, task, operation, name = task) {
 function requestJson(route, bduss, form, options = {}) {
   if (dryRun) throw failure('断网演练禁止 HTTP 请求');
   const hostname = options.hostname || 'tieba.baidu.com';
-  if (bduss && !['tieba.baidu.com', 'c.tieba.baidu.com'].includes(hostname)) {
+  if ((bduss || options.stoken || options.cuid) && !TIEBA_HOSTS.has(hostname)) {
     throw failure('禁止将账号凭据发送至非贴吧主机');
   }
   return new Promise((resolve, reject) => {
     const body = form ? (options.json ? JSON.stringify(form) : new URLSearchParams(form).toString()) : null;
     const headers = {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/39.0.2171.71 Safari/537.36',
-      ...(bduss ? { Cookie: `BDUSS=${bduss}${options.stoken ? '; STOKEN=' + options.stoken : ''}` } : {}),
+      'User-Agent': options.userAgent ||
+        'Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/39.0.2171.71 Safari/537.36',
       Accept: 'application/json',
     };
+    if (bduss) {
+      headers.Cookie = [`BDUSS=${bduss}`, options.stoken && `STOKEN=${options.stoken}`,
+        options.cuid && `CUID=${options.cuid}`].filter(Boolean).join('; ');
+    }
+    if (options.referer) headers.Referer = options.referer;
     if (body) {
       headers['Content-Type'] = options.json ? 'application/json' : 'application/x-www-form-urlencoded; charset=UTF-8';
       headers['Content-Length'] = Buffer.byteLength(body);
@@ -193,7 +228,8 @@ function requestJson(route, bduss, form, options = {}) {
       hostname, path: route, method: body ? 'POST' : 'GET', headers,
     }, response => {
       if (response.statusCode !== 200) {
-        finish(failure(`HTTP 状态异常（${response.statusCode}）`));
+        const risk = response.statusCode === 429 && TIEBA_HOSTS.has(hostname);
+        finish(risk ? riskFailure('操作') : failure(`HTTP 状态异常（${response.statusCode}）`));
         response.destroy();
         return;
       }
@@ -230,6 +266,7 @@ function requestJson(route, bduss, form, options = {}) {
 }
 
 function publicIdentity(response) {
+  if (!logNames) return;
   const data = response.data || {};
   const user = data.user_info || data.user || response.user_info || response.user || {};
   const name = user.user_name || user.username || user.name || user.nickname || user.display_name ||
@@ -251,6 +288,7 @@ function signed(data) {
 async function getTbs(credential) {
   const data = await requestJson('/dc/common/tbs', credential);
   if (typeof data.tbs === 'string') secrets.push(data.tbs);
+  if (hasRisk(data)) throw riskFailure('操作');
   if (String(data.is_login) !== '1' || typeof data.tbs !== 'string' || !data.tbs.trim()) {
     const error = failure('登录校验失败，请重新获取 BDUSS'); error.retryable = false; throw error;
   }
@@ -267,6 +305,7 @@ async function clientForums(credential) {
       page_no: String(page), page_size: '200', model: 'MI+5', net_type: '1',
       timestamp: String(Math.floor(Date.now() / 1000)), vcode_tag: '11',
     }), { hostname: 'c.tieba.baidu.com' });
+    if (hasRisk(data)) throw riskFailure('操作');
     // 关联源码未要求列表成功码必须存在；有返回时必须明确成功。
     if ((data.error_code !== undefined && String(data.error_code) !== '0') ||
         !data.forum_list || typeof data.forum_list !== 'object' || Array.isArray(data.forum_list) ||
@@ -279,7 +318,11 @@ async function clientForums(credential) {
       for (const item of items) {
         if (!item || typeof item.name !== 'string' || !item.name.trim() || !item.id) throw failure('客户端关注条目不完整');
         const key = String(item.id);
-        if (!seen.has(key)) { seen.add(key); forums.push({ forum_name: item.name, id: key, user_level: item.user_level, user_exp: item.user_exp }); added++; }
+        if (!seen.has(key)) {
+          seen.add(key);
+          forums.push({ forum_name: item.name, id: key, user_level: item.user_level, user_exp: item.user_exp, is_sign: item.is_sign });
+          added++;
+        }
       }
     }
     publicIdentity(data);
@@ -293,6 +336,7 @@ async function clientForums(credential) {
 
 function signResult(data, client) {
   const code = String(client ? data.error_code : data.no);
+  if ((!client && code === '1102') || hasRisk(data)) throw riskFailure('签到及附加任务');
   if (code === '0') {
     const info = data.data?.uinfo || data.user_info || {};
     const rank = info.user_sign_rank;
@@ -313,12 +357,7 @@ function signResult(data, client) {
     publicIdentity(data);
     return { outcome: 'alreadyComplete', message: '已经签到过了' };
   }
-  const riskText = [data.error, data.error_msg, data.error?.error_msg]
-    .some(value => typeof value === 'string' && /验证码|captcha|限流|频繁|稍后再试|操作过快|签得太快/i.test(value));
-  const risk = code === '2150040' || (!client && code === '1102') || riskText;
-  const error = failure(risk ? (code === '2150040' ? '需要验证码，停止当前账号后续签到' : '接口提示风控或操作过快，停止当前账号后续签到') :
-    `签到业务失败（状态码 ${/^\d{1,10}$/.test(code) ? code : '缺失或无效'}）`);
-  error.risk = risk;
+  const error = failure(`签到业务失败（状态码 ${/^\d{1,10}$/.test(code) ? code : '缺失或无效'}）`);
   error.retryable = !/^\d{1,10}$/.test(code);
   throw error;
 }
@@ -335,12 +374,12 @@ async function submitSign(forum, credential, stoken, tbs) {
   } catch (error) {
     if (error.risk || !stoken) throw error;
     log('客户端未确认成功，使用同账号 STOKEN 尝试网页兜底');
-    await sleep(5000);
+    await sleep(timing.webDelayMs);
     return signResult(await web(), false);
   }
 }
 
-async function signWithRetries(forum, credential, stoken, initialTbs) {
+async function signWithRetries(account, forum, credential, stoken, initialTbs) {
   let tbs = initialTbs;
   for (let round = 1; round <= maxRounds; round++) {
     try {
@@ -349,7 +388,16 @@ async function signWithRetries(forum, credential, stoken, initialTbs) {
         tbs = await getTbs(credential);
         await randomWait(60, 90);
       }
-      await sleep(5000); // 所有模式保留原维护版每次签到前五秒间隔。
+      if (signMode === 'client') {
+        if (timing.restEvery && account.clientAttempts && account.clientAttempts % timing.restEvery === 0) {
+          if (verbose) log(`账号 ${account.index} · 客户端签到批次休息`);
+          await randomWait(timing.restMin, timing.restMax);
+        }
+        await randomWait(timing.minDelay, timing.maxDelay);
+        account.clientAttempts++;
+      } else {
+        await sleep(timing.webDelayMs);
+      }
       return await submitSign(forum, credential, stoken, tbs);
     } catch (error) {
       if (error.risk || error.retryable === false || round === maxRounds) throw error;
@@ -377,34 +425,205 @@ function planForums(forums) {
   return forums;
 }
 
-function readForumList(value) {
-  const names = (value || '').split(/\r?\n/).map(name => name.trim()).filter(Boolean);
+function readForumList(value, separator = /\r?\n/) {
+  const names = (value || '').split(separator).map(name => name.trim()).filter(Boolean);
   if (names.some(name => /[\x00-\x1f\x7f]/.test(name))) throw failure('贴吧清单含无效控制字符');
   return [...new Set(names)];
 }
 
-function accountCredentials(accountLine) {
+function accountCredentials(accountLine, standaloneStoken, cuid) {
   const split = accountLine.indexOf('|');
   const credential = split < 0 ? accountLine : accountLine.slice(0, split).trim();
-  const stoken = split < 0 ? (process.env.STOKEN || '').trim() : accountLine.slice(split + 1).trim();
-  return { credential, stoken };
+  const stoken = split < 0 ? standaloneStoken : accountLine.slice(split + 1).trim();
+  return { credential, stoken, cuid };
 }
 
-async function runAccount(account, { credential, stoken }) {
+function cookieCredentials(accountLine, standaloneStoken, standaloneCuid) {
+  const fields = new Map();
+  for (const segment of accountLine.replace(/^Cookie:\s*/i, '').split(';')) {
+    const equals = segment.indexOf('=');
+    if (equals === -1) continue;
+    const key = segment.slice(0, equals).trim().toUpperCase();
+    if (!['BDUSS', 'STOKEN', 'CUID'].includes(key)) continue;
+    if (fields.has(key)) throw failure('完整 Cookie 每行只能包含一个 BDUSS、STOKEN 或 CUID 字段');
+    fields.set(key, segment.slice(equals + 1).trim());
+  }
+  return {
+    credential: fields.get('BDUSS') || '',
+    stoken: fields.get('STOKEN') ?? standaloneStoken,
+    cuid: fields.get('CUID') ?? standaloneCuid,
+  };
+}
+
+function environmentInteger(name, fallback, min, max) {
+  const value = process.env[name];
+  if (value === undefined || value === '') return fallback;
+  if (!/^\d+$/.test(value) || Number(value) < min || Number(value) > max) {
+    throw failure(`${name} 必须是 ${min} 到 ${max} 的整数`);
+  }
+  return Number(value);
+}
+
+function readTiming() {
+  const webDelayMs = environmentInteger('TIEBA_DELAY_MS', 5000, 0, 600000);
+  const minDelay = environmentInteger('TIEBA_MIN_DELAY', 5, 0, 600);
+  const maxDelay = environmentInteger('TIEBA_MAX_DELAY', minDelay, 0, 600);
+  const restEvery = environmentInteger('TIEBA_REST_EVERY', 0, 0, 10000);
+  const restMin = environmentInteger('TIEBA_REST_MIN', 60, 0, 3600);
+  const restMax = environmentInteger('TIEBA_REST_MAX', Math.max(restMin, 90), 0, 3600);
+  if (minDelay > maxDelay || restMin > restMax) throw failure('客户端最小等待或休息时长不能超过对应最大值');
+  return { webDelayMs, minDelay, maxDelay, restEvery, restMin, restMax };
+}
+
+function forumLabel(name, index) {
+  return logNames ? `${name}吧` : `第 ${index + 1} 个贴吧`;
+}
+
+async function getShortTbs({ credential, stoken, cuid }) {
+  const data = await requestJson('/mo/q/newmoindex?need_user=1', credential, null,
+    { stoken, cuid, referer: TIEBA_REFERER });
+  if (typeof data.data?.tbs === 'string') secrets.push(data.data.tbs);
+  if (typeof data.data?.itb_tbs === 'string') secrets.push(data.data.itb_tbs);
+  if (hasRisk(data)) throw riskFailure('操作');
+  if (String(data.no) !== '0' || ![true, 1, '1'].includes(data.data?.is_login) ||
+      typeof data.data.tbs !== 'string' || !data.data.tbs.trim()) {
+    throw failure('关注校验值未确认，请检查账号登录状态');
+  }
+  return data.data.tbs;
+}
+
+async function followNamedForums(account, credentials) {
+  if (!followEnabled) return;
+  let shortTbs;
+  for (const [index, name] of followForums.entries()) {
+    try {
+      await stage(account, '关注指定贴吧', async () => {
+        shortTbs = shortTbs || await getShortTbs(credentials);
+        await sleep(timing.webDelayMs);
+        const { credential, stoken, cuid } = credentials;
+        const data = await requestJson(`/i/submit/add_user_favoforum?_t=${Date.now()}`, credential,
+          { tbs: shortTbs, kw: name, ie: 'utf-8' }, { stoken, cuid, referer: TIEBA_REFERER });
+        if (hasRisk(data)) throw riskFailure('操作');
+        if (String(data.error_no) === '36') return { outcome: 'alreadyComplete', message: '已关注' };
+        if (data.is_done === true) return { message: '关注成功' };
+        if (String(data.error_no) === '29') throw failure('官方接口返回贴吧不存在');
+        throw failure('贴吧关注未获业务确认');
+      }, `关注 ${forumLabel(name, index)}`);
+    } catch (error) {
+      if (!shortTbs || error.risk) {
+        record(account, '关注指定贴吧', 'skipped', followForums.length - index - 1);
+        if (error.risk) throw error;
+        break;
+      }
+    }
+  }
+}
+
+function numericMetric(value) {
+  if (!['number', 'string'].includes(typeof value) || !/^\d{1,12}$/.test(String(value))) return null;
+  return Number(value);
+}
+
+async function getGrowthDetails({ credential, cuid }) {
+  const data = await requestJson(`/mo/q/usergrowth/showUserGrowth?client_type=2&client_version=${GROWTH_CLIENT_VERSION}`,
+    credential, null, { cuid });
+  if (typeof data.data?.tbs === 'string') secrets.push(data.data.tbs);
+  if (hasRisk(data)) throw riskFailure('操作');
+  if (String(data.no) !== '0' || !data.data || typeof data.data !== 'object' || Array.isArray(data.data)) {
+    throw failure('成长列表业务失败或响应结构变化');
+  }
+  return data.data;
+}
+
+function completedGrowthSign(details) {
+  const tabs = Array.isArray(details.tab_list) ? details.tab_list : [];
+  return tabs.some(tab => Array.isArray(tab?.task_type_list) && tab.task_type_list.some(group =>
+    Array.isArray(group?.task_list) && group.task_list.some(task =>
+      task?.act_type === 'page_sign' && String(task.sort_status) === '-1')));
+}
+
+async function growthStatus({ credential, cuid }, details) {
+  const widget = await requestJson('/c/f/widget/getUserTaskInfo', credential, {
+    BDUSS: credential, cuid, push_switch: '1', _client_version: GROWTH_CLIENT_VERSION, _client_type: '2',
+  }, { hostname: 'tiebac.baidu.com', cuid, userAgent: `TiebaWidgets/${GROWTH_CLIENT_VERSION}` });
+  if (hasRisk(widget)) throw riskFailure('操作');
+  if (String(widget.error_code) !== '0' || ![true, 1, '1'].includes(widget.data?.is_login) || !widget.data.user_info) {
+    throw failure('成长状态业务失败或响应结构变化');
+  }
+  const current = Array.isArray(details.level_info) && details.level_info.find(level => String(level?.is_current) === '1');
+  return {
+    growthValue: numericMetric(widget.data.user_info.growth_value),
+    tiebaCurrency: numericMetric(widget.data.user_info.tmoney_value) ?? numericMetric(details.tmoney?.current),
+    level: numericMetric(current?.level),
+    nextLevelThreshold: numericMetric(current?.next_level_value),
+  };
+}
+
+function describeGrowth(growth) {
+  return `成长值 ${growth.growthValue ?? '未返回'}，贴吧币 ${growth.tiebaCurrency ?? '未返回'}，当前等级 ${growth.level ?? '未返回'}，下一级门槛 ${growth.nextLevelThreshold ?? '未返回'}`;
+}
+
+async function runGrowth(account, credentials, tbs) {
+  if (!growthEnabled) return;
+  const { credential, cuid } = credentials;
+  let details;
+  try {
+    await stage(account, '成长每日签到', async () => {
+      await sleep(timing.webDelayMs);
+      const data = await requestJson('/mo/q/usergrowth/commitUGTaskInfo', credential,
+        { tbs, act_type: 'page_sign', cuid, scene_name: 'taskCenter' },
+        { cuid, userAgent: `tieba/${GROWTH_CLIENT_VERSION}` });
+      if (hasRisk(data)) throw riskFailure('操作');
+      const ids = data.data?.success_task_ids;
+      const toast = data.data?.toast;
+      const confirmed = Array.isArray(ids) && ids.some(id => String(id) === '20');
+      const notified = toast && typeof toast === 'object' && !Array.isArray(toast) && Object.keys(toast).length > 0;
+      if (String(data.no) === '0' && (confirmed || notified)) return { message: '成长每日签到成功' };
+      details = await getGrowthDetails(credentials);
+      if (completedGrowthSign(details)) return { outcome: 'alreadyComplete', message: '成长列表确认每日签到已完成' };
+      throw failure('成长每日签到未获业务确认');
+    });
+  } catch (error) {
+    if (error.risk) {
+      record(account, '读取成长状态', 'skipped');
+      return;
+    }
+  }
+  try {
+    await stage(account, '读取成长状态', async () => {
+      details = details || await getGrowthDetails(credentials);
+      account.growth = await growthStatus(credentials, details);
+      if (Object.values(account.growth).every(value => value === null)) {
+        throw failure('成长状态没有返回可核验的数据');
+      }
+      return { message: describeGrowth(account.growth) };
+    });
+  } catch {
+    // 阶段记录失败与业务退出码。
+  }
+}
+
+async function runAccount(account, credentials) {
+  const { credential, stoken, cuid } = credentials;
   const accountStarted = Date.now();
+  account.clientAttempts = 0;
   log(`账号 ${account.index} 开始`);
   try {
     await stage(account, '凭据检查', async () => {
-      if (!/^[A-Za-z0-9._~+/=-]+$/.test(credential) || (stoken && !/^[A-Za-z0-9._~+/=|%-]+$/.test(stoken))) {
-        throw failure('BDUSS 格式错误，请填写单独的字段值并用换行分隔账号');
+      if (!/^[A-Za-z0-9._~+/=-]+$/.test(credential) || (stoken && !/^[A-Za-z0-9._~+/=|%-]+$/.test(stoken)) ||
+          (cuid && !/^[A-Za-z0-9._~+/=|%-]+$/.test(cuid))) {
+        throw failure('账号凭据缺失或格式错误，请检查 BDUSS、STOKEN、CUID 并用换行分隔账号');
       }
       return { message: `凭据格式通过，签到模式 ${signMode}，范围 ${signScope}，最多 ${maxRounds} 轮，网页兜底 ${stoken ? '已配置' : '未配置'}` };
     });
     if (dryRun) {
       const planned = planForums([]).length;
       const selection = signScope === 'list' ? `指定 ${planned} 个去重吧名` : `排除清单 ${excludedForums.length} 项`;
-      for (const task of TASKS.slice(1, 4)) record(account, task, 'skipped');
-      await stage(account, '断网演练', async () => ({ message: `DRY_RUN_OK 签到范围 ${signScope}，${selection}，实际请求 0 次` }));
+      for (const task of TASKS.slice(1, -1)) record(account, task, 'skipped');
+      await stage(account, '断网演练', async () => {
+        if (growthEnabled && !cuid) throw failure('启用成长任务需要同账号 CUID');
+        return { message: `DRY_RUN_OK 签到范围 ${signScope}，${selection}，指定关注 ${followEnabled ? followForums.length : 0} 项，成长任务 ${growthEnabled ? '已启用' : '未启用'}，实际请求 0 次` };
+      });
       account.status = 'dry-run';
       return;
     }
@@ -412,12 +631,25 @@ async function runAccount(account, { credential, stoken }) {
     const { tbs } = await stage(account, '获取登录校验值', async () => {
       return { tbs: await getTbs(credential), message: '已验证登录状态并获取校验值' };
     });
+    if (followEnabled) {
+      try { await followNamedForums(account, credentials); }
+      catch (error) {
+        record(account, '读取关注贴吧', 'skipped');
+        record(account, '逐吧签到', 'skipped');
+        record(account, '成长每日签到', 'skipped');
+        record(account, '读取成长状态', 'skipped');
+        throw error;
+      }
+    } else {
+      record(account, '关注指定贴吧', 'skipped');
+    }
     const { forums } = await stage(account, '读取关注贴吧', async () => {
       if (signMode === 'web' && signScope === 'list') {
         return { forums: [], outcome: 'skipped', message: '指定清单直接使用网页签到接口，无需读取关注列表' };
       }
       if (signMode === 'client') { const forums = await clientForums(credential); return { forums, message: `完整分页读取 ${forums.length} 个关注贴吧` }; }
       const data = await requestJson('/mo/q/newmoindex', credential, null, { stoken });
+      if (hasRisk(data)) throw riskFailure('操作');
       if (String(data.no) !== '0' || !Array.isArray(data.data?.like_forum)) {
         throw failure('关注吧接口业务失败或响应结构变化');
       }
@@ -434,21 +666,24 @@ async function runAccount(account, { credential, stoken }) {
     if (!targets.length) {
       await stage(account, '逐吧签到', async () => ({ outcome: 'skipped', message: '本账号没有符合范围的贴吧' }));
     }
+    let stopped = false;
     for (let index = 0; index < targets.length; index++) {
       const forum = targets[index];
-      log(`账号 ${account.index} · ${forum.forum_name}吧 · ${forumProgress(forum)}`);
+      const label = forumLabel(forum.forum_name, index);
+      log(`账号 ${account.index} · ${label} · ${forumProgress(forum)}`);
       try {
         const result = await stage(account, '逐吧签到', async () => {
           if (signMode === 'client' && !forum.id) throw failure('指定贴吧未在客户端关注列表中找到，缺少签到所需的贴吧编号');
           if (String(forum.is_sign) === '1') return { outcome: 'alreadyComplete', message: '关注列表确认今日已签到' };
-          return await signWithRetries(forum, credential, stoken, tbs);
-        }, `签到 ${forum.forum_name}吧`);
+          return await signWithRetries(account, forum, credential, stoken, tbs);
+        }, `签到 ${label}`);
         if (result.bonusPoints !== undefined) {
           account.business.rewardReports++;
           account.business.bonusPoints += result.bonusPoints;
         }
       } catch (error) {
         if (error.risk) {
+          stopped = true;
           const remaining = targets.length - index - 1;
           record(account, '逐吧签到', 'skipped', remaining);
           log(`⏭️ 账号 ${account.index} · 风控停止，剩余 ${remaining} 个贴吧已跳过`);
@@ -456,11 +691,24 @@ async function runAccount(account, { credential, stoken }) {
         }
       }
     }
+    if (growthEnabled && !stopped && cuid) {
+      await runGrowth(account, credentials, tbs);
+    } else {
+      if (growthEnabled && !stopped) {
+        try {
+          await stage(account, '成长每日签到', async () => { throw failure('启用成长任务需要同账号 CUID'); });
+        } catch { /* 保留已完成的普通签到。 */ }
+      } else {
+        record(account, '成长每日签到', 'skipped');
+      }
+      record(account, '读取成长状态', 'skipped');
+    }
     account.status = account.failed ? 'failure' : 'success';
   } catch {
     account.failed = true;
     account.status = 'failure';
   } finally {
+    delete account.clientAttempts;
     account.elapsedMs = Date.now() - accountStarted;
     const tasks = account.tasks;
     log(`账号 ${account.index} 结束，总任务 ${tasks.total}，成功 ${tasks.success}，已完成 ${tasks.alreadyComplete}，跳过 ${tasks.skipped}，失败 ${tasks.failed}，耗时 ${account.elapsedMs}ms，状态 ${account.status}`);
@@ -474,7 +722,7 @@ function notificationEnabled() {
   if (process.env.QINGLONG_NOTIFY_SCRIPTS === undefined) return true;
   const selectors = process.env.QINGLONG_NOTIFY_SCRIPTS.split(/[,;\s]+/).filter(Boolean);
   const scriptPath = __filename.replace(/\\/g, '/').split('/scripts/').pop();
-  const names = [CATALOG_ID, path.basename(__filename), scriptPath, RELEASE_FILENAME, `scripts/${RELEASE_FILENAME}`];
+  const names = [CATALOG_ID, path.basename(__filename), scriptPath, RELEASE_FILENAME, `scripts/${RELEASE_FILENAME}`, ...NOTIFICATION_ALIASES];
   return selectors.some(selector => {
     const pattern = selector.split('*').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*');
     return names.some(name => new RegExp(`^${pattern}$`).test(name));
@@ -555,14 +803,24 @@ function notificationBody(summary) {
   for (const account of summary.accountResults) {
     const sign = account.task_details['逐吧签到'];
     lines.push(`账号 ${account.index}：签到成功 ${sign.success}，已完成 ${sign.already_complete}，跳过 ${sign.skipped}，失败 ${sign.failed}${account.failureReasons.length ? '，' + account.failureReasons.join('；') : ''}`);
+    if (account.growth) lines.push(`账号 ${account.index} · ${describeGrowth(account.growth)}`);
   }
   return lines.join('\n');
+}
+
+function groupNotificationText(body, limit) {
+  const bytes = Buffer.from(`${TITLE}\n${body}`);
+  if (bytes.length <= limit) return bytes.toString();
+  const suffix = '\n完整汇总见任务日志';
+  return bytes.subarray(0, limit - Buffer.byteLength(suffix)).toString().replace(/\uFFFD$/, '') + suffix;
 }
 
 async function sendAdditionalNotifications(summary, fullBody) {
   const routes = [];
   if (process.env.TIEBA_SERVERCHAN_KEY) routes.push({ type: 'serverchan', key: process.env.TIEBA_SERVERCHAN_KEY });
   if (process.env.TIEBA_PUSHDEER_KEY) routes.push({ type: 'pushdeer', key: process.env.TIEBA_PUSHDEER_KEY });
+  if (process.env.TIEBA_LARK_WEBHOOK) routes.push({ type: 'lark', key: process.env.TIEBA_LARK_WEBHOOK });
+  if (process.env.TIEBA_WECHAT_KEY) routes.push({ type: 'wechat', key: process.env.TIEBA_WECHAT_KEY });
   for (const route of legacyConfig.push) {
     const indices = accountConfigs.flatMap((account, index) =>
       Array.isArray(account.push) && account.push.includes(route.name) ? [index + 1] : []);
@@ -599,6 +857,25 @@ async function sendAdditionalNotifications(summary, fullBody) {
           { pushkey: route.key, text: TITLE, desp: body, type: 'markdown' }, { hostname: 'api2.pushdeer.com' });
         if (String(data.code) !== '0') throw failure('PushDeer未明确受理');
         results.push('PushDeer请求已受理');
+      } else if (route.type === 'lark') {
+        const url = new URL(route.key);
+        if (url.protocol !== 'https:' || !['open.feishu.cn', 'open.larksuite.com'].includes(url.host) ||
+            url.username || url.password || url.hash || url.search ||
+            !/^\/open-apis\/bot\/v2\/hook\/[A-Za-z0-9_-]+$/.test(url.pathname)) {
+          throw failure('飞书或 Lark Webhook 格式无效');
+        }
+        const data = await requestJson(url.pathname, null,
+          { msg_type: 'text', content: { text: groupNotificationText(body, 9500) } },
+          { hostname: url.hostname, json: true });
+        if (data.code !== 0) throw failure('飞书或 Lark 未明确受理');
+        results.push('飞书或 Lark 请求已受理');
+      } else if (route.type === 'wechat') {
+        if (!/^[A-Za-z0-9_-]+$/.test(route.key)) throw failure('企业微信群机器人密钥格式无效');
+        const data = await requestJson('/cgi-bin/webhook/send?key=' + encodeURIComponent(route.key), null,
+          { msgtype: 'text', text: { content: groupNotificationText(body, 2048) } },
+          { hostname: 'qyapi.weixin.qq.com', json: true });
+        if (data.errcode !== 0) throw failure('企业微信未明确受理');
+        results.push('企业微信请求已受理');
       }
     } catch { results.push('附加通知发送失败，保留业务退出码'); }
   }
@@ -671,15 +948,17 @@ async function notify(summary, body) {
 
 async function main() {
   let configError = '';
-  let bdussInput = process.env.BDUSS || '';
+  let cliBduss;
+  let standaloneStoken = (process.env.STOKEN || '').trim();
+  const standaloneCuid = (process.env.TIEBA_CUID || '').trim();
   const args = process.argv.slice(2);
   for (let i = 0; i < args.length; i++) {
     const key = args[i];
     if (!['--bduss', '--stoken'].includes(key) || i + 1 >= args.length) { configError = '命令行仅支持 --bduss 和 --stoken 且必须提供值'; break; }
     const value = args[++i];
     secrets.push(value);
-    if (key === '--bduss') bdussInput = value;
-    else process.env.STOKEN = value;
+    if (key === '--bduss') cliBduss = value;
+    else standaloneStoken = value.trim();
   }
   signMode = process.env.TIEBA_SIGN_MODE || 'web';
   const rounds = process.env.TIEBA_MAX_ROUNDS || '1';
@@ -694,8 +973,20 @@ async function main() {
         (signScope === 'blocklist') !== Boolean(excludedForums.length)) {
       throw failure('list 必须填写指定清单，blocklist 必须填写排除清单，all 必须将两份清单留空');
     }
+    followForums = readForumList(process.env.TIEBA_FOLLOW_FORUMS, /[,，\r\n]+/);
+    if (followEnabled && !followForums.length) throw failure('启用 TIEBA_FOLLOW_HOT 后必须填写 TIEBA_FOLLOW_FORUMS 指定吧名');
+    timing = readTiming();
   } catch (error) { configError = safeError(error); }
-  let credentials = bdussInput.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+  const rawInput = cliBduss ?? [process.env.BDUSS, process.env.TIEBA_BDUSS].find(value => value?.trim());
+  const cookieInput = cliBduss === undefined && !rawInput
+    ? [process.env.TIEBA_COOKIE, process.env.TIE_BA_COOKIE].find(value => value?.trim()) : '';
+  const accountLines = (rawInput || cookieInput || '').split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+  let parsedCredentials = [];
+  try {
+    parsedCredentials = accountLines.map(line => cookieInput
+      ? cookieCredentials(line, standaloneStoken, standaloneCuid)
+      : accountCredentials(line, standaloneStoken, standaloneCuid));
+  } catch (error) { configError = safeError(error); }
   // 原文件配置通过环境 JSON 迁移；不读取旧绝对路径、工作流模块或 config.json。
   if (process.env.TIEBA_CONFIG) {
     secrets.push(process.env.TIEBA_CONFIG);
@@ -704,8 +995,10 @@ async function main() {
       if (!config || !Array.isArray(config.accounts) || !Array.isArray(config.push)) throw new Error();
       for (const a of config.accounts) {
         if (!a || typeof a.bduss !== 'string' || (a.stoken !== undefined && typeof a.stoken !== 'string') ||
+            (a.cuid !== undefined && typeof a.cuid !== 'string') ||
+            [a.bduss, a.stoken, a.cuid].some(value => /[\r\n]/.test(value ?? '')) ||
             (a.push !== undefined && !Array.isArray(a.push)) || typeof a.enable !== 'boolean') throw new Error();
-        secrets.push(a.bduss, a.stoken);
+        secrets.push(a.bduss, a.stoken, a.cuid);
       }
       for (const route of config.push) {
         if (!route || !['serverchan', 'pushdeer'].includes(route.type) || typeof route.name !== 'string' ||
@@ -715,24 +1008,30 @@ async function main() {
       if (new Set(config.push.map(r => r.name)).size !== config.push.length ||
           config.accounts.some(a => a.push?.some(name => !config.push.some(r => r.name === name)))) throw new Error();
       legacyConfig = config;
-      if (credentials.length) {
+      if (accountLines.length) {
         // 同时给出两套账号容易将通知发给错误分组，显式拒绝歧义。
-        configError = 'BDUSS 与 TIEBA_CONFIG 账号不能同时配置，请选择一种账号来源';
+        configError = '独立凭据与 TIEBA_CONFIG 账号不能同时配置，请选择一种账号来源';
       } else {
         accountConfigs = config.accounts.filter(a => a.enable);
-        credentials = accountConfigs.map(a => a.bduss + (a.stoken ? '|' + a.stoken : ''));
-        if (credentials.some(line => /[\r\n]/.test(line))) throw new Error();
+        parsedCredentials = accountConfigs.map(a => ({
+          credential: a.bduss.trim(), stoken: a.stoken?.trim() || standaloneStoken, cuid: a.cuid?.trim() || standaloneCuid,
+        }));
       }
     } catch { configError = 'TIEBA_CONFIG 格式错误，请使用原 accounts/push 结构和有效通知分组'; }
   }
-  secrets.push(...credentials, process.env.STOKEN, process.env.SCKEY, process.env.PUSHPLUS_TOKEN,
-    process.env.TIEBA_SERVERCHAN_KEY, process.env.TIEBA_PUSHDEER_KEY);
-  const parsedCredentials = credentials.map(accountCredentials);
-  for (const { credential, stoken } of parsedCredentials) secrets.push(credential, stoken);
-  if (credentials.length > 1 && process.env.STOKEN) configError = '多账号必须将 STOKEN 与对应 BDUSS 合并到每行，不支持共享 STOKEN';
-  if (!credentials.length && !configError) configError = '必须设置 BDUSS，每个非空行一个账号';
+  secrets.push(...accountLines, standaloneStoken, standaloneCuid, process.env.SCKEY, process.env.PUSHPLUS_TOKEN,
+    process.env.TIEBA_SERVERCHAN_KEY, process.env.TIEBA_PUSHDEER_KEY, process.env.TIEBA_LARK_WEBHOOK, process.env.TIEBA_WECHAT_KEY);
+  for (const { credential, stoken, cuid } of parsedCredentials) secrets.push(credential, stoken, cuid);
+  const configuredAccounts = accountLines.length || accountConfigs.length;
+  if (configuredAccounts > 1 && (standaloneStoken || standaloneCuid)) {
+    configError = '多账号必须在各账号凭据中填写对应的 STOKEN 或 CUID，不能共享单账号设置';
+  }
+  if (!configuredAccounts && !configError) configError = '请设置 BDUSS 或兼容账号变量，每个非空行一个账号';
   log(`========== ${TITLE} ==========`);
-  log(`开始时间 ${new Date(started).toISOString()}，模式 ${dryRun ? '断网演练' : '正式执行'}，账号数 ${credentials.length}`);
+  log(`开始时间 ${new Date(started).toISOString()}，模式 ${dryRun ? '断网演练' : '正式执行'}，账号数 ${configuredAccounts}`);
+  if (verbose && !configError) {
+    log(`详细日志已启用，网页签到间隔 ${timing.webDelayMs}ms，客户端间隔 ${timing.minDelay} 至 ${timing.maxDelay} 秒，客户端批次间隔 ${timing.restEvery} 次`);
+  }
   const accounts = [];
   if (configError) log(`❌ 配置错误：${configError}`);
   for (let index = 0; !configError && index < parsedCredentials.length; index++) {
@@ -743,11 +1042,11 @@ async function main() {
   const failed = accounts.filter(account => account.failed).length;
   const status = configError ? 'configuration-error' : failed ? (failed === accounts.length ? 'failure' : 'partial-failure') : dryRun ? 'dry-run' : 'success';
   const summary = {
-    mode: dryRun ? 'dry-run' : 'live', status, accounts: credentials.length,
+    mode: dryRun ? 'dry-run' : 'live', status, accounts: configuredAccounts,
     success: accounts.filter(account => account.status === 'success').length,
     dryRunAccounts: accounts.filter(account => account.status === 'dry-run').length,
     failed, ...combineResults(accounts), accountResults: accounts,
-    unprocessedAccounts: credentials.length - accounts.length,
+    unprocessedAccounts: configuredAccounts - accounts.length,
     configError: configError ? clean(configError) : undefined,
   };
   const body = notificationBody(summary);

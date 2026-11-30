@@ -1,6 +1,6 @@
 # 字母索引 · T
 
-共 **78** 个脚本。返回 [`目录首页`](../README.md)。
+共 **77** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -549,14 +549,6 @@
 <td><code>11 1 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/tencent_video_checkin.py.md">tencent_video_checkin.py.md</a>（<code>docs/scripts/tencent_video_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>百度贴吧签到</td>
-<td><code>scripts/tieba_checkin.py</code></td>
-<td><code>python3 scripts/tieba_checkin.py</code></td>
-<td><code>52 9 * * *</code></td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/tieba_checkin.py.md">tieba_checkin.py.md</a>（<code>docs/scripts/tieba_checkin.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>塔吉多每日任务</td>
