@@ -69167,6 +69167,7 @@
           "QUARK_SIGN",
           "QUARK_VCODE",
           "COOKIE_QUARK",
+          "QUARK_USE_MOBILE_COOKIE",
           "QUARK_DRY_RUN",
           "QUARK_QUERY_BALANCE",
           "QINGLONG_NOTIFY",
@@ -69186,6 +69187,7 @@
         },
         "successPatterns": [
           "今日已签到",
+          "签到成功",
           "\"status\":\"success\""
         ],
         "features": [
@@ -69195,8 +69197,9 @@
           "显示官方返回的公开身份，支持仅在本地展示用户配置的非敏感账号备注。",
           "可选查询抽奖余额，默认关闭。",
           "兼容发布版凭据和 COOKIE_QUARK，支持本地提取抓包链接中的移动凭据、显式覆盖及逐行多账号。",
+          "可按账号配置移动端 Cookie。手动开启后仅在夸克移动端签到状态查询和签到时发送。",
           "只读请求对暂时性故障有限重试，签到提交结果不确定时只复查签到状态。",
-          "支持青龙通知选择、可选 TLS 邮件通知、带统计的分阶段日志及单行结构化摘要。",
+          "支持青龙通知清单和可选 TLS 邮件通知。青龙通知优先使用 QLAPI.systemNotify。每次任务结束后汇总各阶段结果和安全业务数据，并输出带统计的日志及单行结构化摘要。",
           "完全断网预演，验证账号配置、阶段输出及脱敏通知摘要。"
         ],
         "sideEffects": [
@@ -69210,7 +69213,7 @@
       },
       "displayName": "夸克网盘签到",
       "path": "scripts/task_352588bd.py",
-      "sha256": "6a0ac11d8b56000f55220af985cae0ba208c11615f6ea921a1674427f4a245e5",
+      "sha256": "64c55d72a5cb39c9a2416b7bded1ec03c50ea8f422970124adca17a483eae5f1",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -69224,10 +69227,20 @@
             "repository": "Liu8Can/Quark_Auto_Check_In",
             "url": "https://github.com/Liu8Can/Quark_Auto_Check_In.git",
             "branch": "main",
-            "commit": "903a79dffd4b1214914afd39d80ec104f518b2b0",
+            "commit": "9920123ee1429f4efaed8b43f72b0c44fa4391f9",
             "originalPath": "checkIn_Quark.py",
             "catalogId": "7766d42fad0364ab",
             "sha256": "abf4d91910023f0bb7e429050773ee01a6f4126113f11eff7d6120a5caa274db",
+            "license": "MIT"
+          },
+          {
+            "repository": "wunameor/Auto_Quary_Check_In",
+            "url": "https://github.com/wunameor/Auto_Quary_Check_In.git",
+            "branch": "main",
+            "commit": "ecdffcdaa3410339026e2a36dbbb681c907fada1",
+            "originalPath": "checkIn_Quark.py",
+            "catalogId": "84acdec777c1ca22",
+            "sha256": "80bc19f2ad080b0c44defc89daf48195964f7267c0186700c6d550b6d5556e71",
             "license": "MIT"
           }
         ]
@@ -69239,8 +69252,8 @@
           "name": "QUARK_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "登录本人夸克手机客户端，在本人授权的 HTTPS 抓包中找到 drive-m.quark.cn 的 /1/clouddrive/capacity/growth/info 或 /sign 请求。可直接填写抓包链接，也可提取同一账号的 kps、sign、vcode，分别进行一次百分号解码后填写。字面加号保持不变，失效后重新获取。 优先读取此变量，设置后不回退到兼容变量。",
-          "format": "每个非空行一个账号。使用 kps|sign|vcode，仅拆前两个竖线。也可使用 url=抓包链接 或 kps=值;sign=值;vcode=值，命名字段仅按首个等号拆分值，可附加 ;user=备注。备注仅在本地日志展示，勿填写敏感信息。"
+          "howToGet": "登录本人夸克手机客户端，在本人授权的 HTTPS 抓包中找到 drive-m.quark.cn 的 /1/clouddrive/capacity/growth/info 或 /1/clouddrive/capacity/growth/sign 请求。可用 url=抓包链接 填写，也可提取同一账号的 kps、sign、vcode，分别进行一次百分号解码后填写。字面加号保持原样，失效后重新获取。设置此变量后优先使用其中的账号配置。",
+          "format": "每个非空行一个账号。支持 kps|sign|vcode，仅拆前两个竖线。也可用 url=抓包链接 或 kps=值;sign=值;vcode=值，同一行可用命名字段覆盖链接里的对应参数。可附加 ;user=备注，仅在本地日志显示，请填非敏感内容。需要移动端 Cookie 时，使用命名字段格式并在行末添加 ;cookie=完整请求头值，也支持 ;Cookie=，保留请求头值内的分号和等号。"
         },
         {
           "name": "QUARK_KPS",
@@ -69267,8 +69280,15 @@
           "name": "COOKIE_QUARK",
           "required": false,
           "sensitive": true,
-          "howToGet": "登录本人夸克手机客户端，在本人授权的 HTTPS 抓包中找到 drive-m.quark.cn 的 /1/clouddrive/capacity/growth/info 或 /sign 请求。可直接填写抓包链接，也可提取同一账号的 kps、sign、vcode，分别进行一次百分号解码后填写。字面加号保持不变，失效后重新获取。 兼容上游旧变量，在规范变量和三个旧变量均未设置时使用。",
-          "format": "每个非空行一个账号，使用 url=抓包链接 或 kps=值;sign=值;vcode=值。可在同一行用命名字段覆盖链接参数，并用 ;user=备注 设置本地账号备注。"
+          "howToGet": "获取方式同 QUARK_ACCOUNTS，抓包链接以 url=抓包链接 填写。仅在 QUARK_ACCOUNTS 与三个旧的单账号变量均未设置时作为兼容输入。",
+          "format": "每个非空行一个账号，使用 url=抓包链接 或 kps=值;sign=值;vcode=值。支持同一行以命名字段覆盖链接参数，并附加 ;user=备注。旧配置的每个多行账号块需合并成一行。通过命名字段单独填写 kps、sign、vcode 后，可在行末添加实际 Cookie 请求头值。也兼容旧式单行 cookie=值; kps=值&sign=值&vcode=值，其中 & 仅分隔同一账号的查询字段。通过 QUARK_USE_MOBILE_COOKIE=1 开启 Cookie 发送。"
+        },
+        {
+          "name": "QUARK_USE_MOBILE_COOKIE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "仅在确需携带 Cookie 时手动开启。从本人授权的 HTTPS 抓包复制同一账号签到状态或签到请求的完整 Cookie 请求头值，填写到该账号命名字段行末。",
+          "format": "1 开启，0 关闭，默认 0。开启后，已填写的 Cookie 只随其所属账号发送至 drive-m.quark.cn 的签到状态查询和签到接口。"
         },
         {
           "name": "QUARK_DRY_RUN",
@@ -69303,7 +69323,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "可选填写青龙自带通知模块所在目录。",
-          "format": "包含 notify.py 或 sendNotify.js 的本机目录；同时自动查找 import notify、/ql/data/scripts 和 /ql/scripts。"
+          "format": "优先使用青龙 QLAPI.systemNotify。该接口不可用时，再发现可导入的 notify 模块，以及本目录、/ql/data/scripts 和 /ql/scripts 下的 notify.py 或 sendNotify.js。"
         },
         {
           "name": "SMTP_SERVER",
@@ -69337,7 +69357,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行填写同一账号的一组移动端凭据或一个抓包链接。仅使用换行分隔账号。逐账号独立处理，任一账号失败则整体非零退出。兼容旧变量组合的单账号及 COOKIE_QUARK 的逐行配置。"
+        "rule": "每个非空行填写一个账号的同组凭据或抓包链接。使用命名格式时，可将同一账号的 Cookie 放在行末。逐账号独立处理，任一账号失败则整体非零退出。兼容三个旧的单账号变量与 COOKIE_QUARK 逐行配置。"
       },
       "dependencies": [],
       "features": [
@@ -69347,8 +69367,9 @@
         "显示官方返回的公开身份，支持仅在本地展示用户配置的非敏感账号备注。",
         "可选查询抽奖余额，默认关闭。",
         "兼容发布版凭据和 COOKIE_QUARK，支持本地提取抓包链接中的移动凭据、显式覆盖及逐行多账号。",
+        "可按账号配置移动端 Cookie。手动开启后仅在夸克移动端签到状态查询和签到时发送。",
         "只读请求对暂时性故障有限重试，签到提交结果不确定时只复查签到状态。",
-        "支持青龙通知选择、可选 TLS 邮件通知、带统计的分阶段日志及单行结构化摘要。",
+        "支持青龙通知清单和可选 TLS 邮件通知。青龙通知优先使用 QLAPI.systemNotify。每次任务结束后汇总各阶段结果和安全业务数据，并输出带统计的日志及单行结构化摘要。",
         "完全断网预演，验证账号配置、阶段输出及脱敏通知摘要。"
       ],
       "sideEffects": [
@@ -69366,20 +69387,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/352588bd2bb301df",
-        "candidateSha256": "e7ccba40ab5d1d5b0daecc693745de7a8eebfa56d34f10d6f8dac4356c100049"
+        "candidateSha256": "03816952550163e2a7af53cae21ad2851f60985a86a4bf7053082fc894a8c9d9"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "e7ccba40ab5d1d5b0daecc693745de7a8eebfa56d34f10d6f8dac4356c100049",
-        "releaseSha256": "6a0ac11d8b56000f55220af985cae0ba208c11615f6ea921a1674427f4a245e5",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "03816952550163e2a7af53cae21ad2851f60985a86a4bf7053082fc894a8c9d9",
+        "releaseSha256": "64c55d72a5cb39c9a2416b7bded1ec03c50ea8f422970124adca17a483eae5f1",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.992247+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "e7ccba40ab5d1d5b0daecc693745de7a8eebfa56d34f10d6f8dac4356c100049",
-          "toCandidateSha256": "6a0ac11d8b56000f55220af985cae0ba208c11615f6ea921a1674427f4a245e5",
+          "approvedAt": "2026-11-30T04:39:10.005710+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "03816952550163e2a7af53cae21ad2851f60985a86a4bf7053082fc894a8c9d9",
+          "toCandidateSha256": "64c55d72a5cb39c9a2416b7bded1ec03c50ea8f422970124adca17a483eae5f1",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
