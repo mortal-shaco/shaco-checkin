@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 # name: AtomCode 免费套餐领取
 # cron: 3 11 * * *
+# qinglong-notification-tasks: 查询套餐和额度,领取免费套餐
 # 上游：L0NE-6/AtomCode-Daily，MIT License。
 # MIT License — L0NE-6/AtomCode-Daily
 # Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -19,11 +20,11 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-# 来源：atomcode_daily.py / atomcode_auth.py；保留原作者归属。
+# 来源：atomcode_daily.py、atomcode_auth.py 及 tests/test_atomcode_readback.py。
 # 上游输入未附额外版权声明。维护版本继续采用 MIT License。
 """
 AtomCode 免费 CodingPlan 自动领取（Python 3.9+，无第三方依赖）。
-定时建议每天 09:00（上游未声明 cron）；--query 仅查询套餐和额度。
+每天 11:03 运行；--query 仅查询套餐和额度。
 ATOMCODE_TOKENS 每个非空行一个账号，推荐：备注|JSON对象
 JSON 使用 access_token、refresh_token、expires_at 等字段。
 兼容：备注|access_token[|refresh_token[|expires_at[|created_at|expires_in]]]
@@ -36,25 +37,26 @@ ATOMCODE_AUTH_FILE 可显式读取本人导出的 JSON/TOML 文件，不扫描�
 ATOMCODE_STATE_FILE 显式设置后才以 0600 权限保存续期令牌；未设置不落盘。
 --only N 仅处理第 N 个账号，--no-notify / ATOMCODE_NO_NOTIFY=1 关闭通知。
 ATOMCODE_DRY_RUN=1 完全断网，不读取本地凭据/状态、不落盘、不发送通知。
-QINGLONG_NOTIFY=1 启用青龙通知；auto 仅匹配 QINGLONG_NOTIFY_SCRIPTS 列表。
+QINGLONG_NOTIFY=1 强制启用青龙通知；auto 仅匹配 QINGLONG_NOTIFY_SCRIPTS 列表。
 """
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 import argparse
-import contextlib
+import asyncio
+import builtins
 import fnmatch
 import hashlib
-import importlib
-import importlib.util
-import io
+import inspect
 import json
 import os
+import queue
 import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -73,6 +75,11 @@ REFRESH_WINDOW_SEC = 3600
 STATE_FILE = os.getenv('ATOMCODE_STATE_FILE', '').strip()
 DRY_RUN = os.getenv('ATOMCODE_DRY_RUN', '').lower() in ('1', 'true', 'yes', 'on')
 TITLE = 'AtomCode 免费套餐领取'
+TASK_NAMES = ('查询套餐和额度', '领取免费套餐')
+OUTCOMES = ('success', 'already_complete', 'skipped', 'failed')
+OUTCOME_LABELS = ('成功', '已完成', '跳过', '失败')
+ICONS = dict(zip(OUTCOMES, ('✅', '☑️', '⏭️', '❌')))
+SECRET_VALUES = set()
 
 class AtomCodeError(Exception):
     pass
@@ -84,6 +91,8 @@ def strip_bearer(token):
     text = str(token or "").strip()
     if text.lower().startswith("bearer "):
         text = text[7:].strip()
+    if re.search(r'[\x00-\x1f\x7f-\x9f]', text):
+        raise AtomCodeError('令牌包含无效字符')
     return text
 
 
@@ -170,38 +179,52 @@ def normalize_account(record, index):
     }
 
 
+def plan_expiry(value):
+    text = str(value or '').strip()
+    try:
+        expiry = datetime.fromisoformat(text[:-1] + '+00:00' if text.endswith('Z') else text)
+        return expiry if expiry.tzinfo is not None else expiry.replace(tzinfo=timezone(timedelta(hours=8)))
+    except ValueError:
+        return None
+
+
 def active_plan(status):
     plan = status.get("codingplan_free") if isinstance(status, dict) else None
     if not isinstance(plan, dict):
         return None
-    name = str(plan.get("plan_name") or "").strip()
-    expires_at = str(plan.get("expires_at") or "").strip()
+    expiry = plan_expiry(plan.get("expires_at"))
     try:
         remaining = int(plan.get("remaining_days") or 0)
     except Exception:
         remaining = 0
-    expiry_ts = None
-    if expires_at:
-        try:
-            text = expires_at[:-1] + "+00:00" if expires_at.endswith("Z") else expires_at
-            expiry = datetime.fromisoformat(text)
-            if expiry.tzinfo is None:
-                expiry = expiry.replace(tzinfo=timezone(timedelta(hours=8)))
-            expiry_ts = expiry.timestamp()
-        except Exception:
-            expiry_ts = None
     # 有可解析的到期时间时以它为准；缺失/不可解析时才用 remaining_days。
     # 旧实现只看 expires_at 非空，过期套餐也会被当成有效，永远不会续领。
-    active = expiry_ts > time.time() if expiry_ts is not None else remaining > 0
+    active = expiry > datetime.now(timezone.utc) if expiry is not None else remaining > 0
     if not active:
         return None
-    return name, expires_at, remaining
+    return plan_tier(status), expiry, remaining
+
+
+def plan_tier(status):
+    plan = status['codingplan_free']
+    for value in (plan.get('plan_name'), plan.get('plan_type'),
+                  status.get('plan_type'), status.get('planType')):
+        if not isinstance(value, str):
+            continue
+        matches = [tier for tier in TIERS
+                   if re.search(r'(?<![a-z0-9])' + tier.lower() + r'(?![a-z0-9])', value.lower())]
+        if len(matches) == 1:
+            return matches[0]
+        if matches:
+            break
+    return ''
 
 
 def quota_summary(status):
     windows = status.get("rate_limit_windows") if isinstance(status, dict) else None
     if not isinstance(windows, list):
         return ""
+    summaries = []
     for item in windows:
         if not isinstance(item, dict):
             continue
@@ -217,21 +240,21 @@ def quota_summary(status):
         text = "已用 %s/%s 次" % (used, limit)
         if hours > 0:
             text += "（每 %s 小时滚动）" % hours
-        reset = str(item.get("reset_at_display") or "").strip()
-        if reset:
-            text += "，%s 重置" % reset
-        return text
-    return ""
+        reset = plan_expiry(item.get("reset_at_display"))
+        if reset is not None:
+            text += "，%s 重置" % reset.isoformat(timespec='seconds')
+        summaries.append(text)
+    return "；".join(summaries)
 
 
 def classify_claim(payload):
-    message = str(payload.get("message") or payload.get("msg") or "").strip()
-    plan_name = str(payload.get("plan_name") or payload.get("planName") or "").strip()
     if payload.get("duplicate") is True:
-        return "held", message, plan_name
+        return "held"
     if payload.get("success") is True:
-        return "granted", message, plan_name
-    return "refused", message, plan_name
+        return "granted"
+    if payload.get("success") is False:
+        return "refused"
+    raise AtomCodeError('领取回执缺少明确业务结果，停止后续领取')
 
 
 
@@ -329,30 +352,41 @@ def http_json(method, url, body=None, token=''):
         raise AtomCodeError('网络、超时或 JSON 解析失败') from None
 
 
-def check_business(payload):
-    if payload.get('success') is False or payload.get('error'):
+def check_business(payload, duplicate=False):
+    if (payload.get('success') is False and not duplicate) or payload.get('error'):
         raise AtomCodeError('接口明确返回业务失败')
-    if 'code' in payload and payload['code'] not in (0, 200, '0', '200'):
+    if 'code' in payload and (type(payload['code']) not in (str, int)
+                              or payload['code'] not in (0, 200, '0', '200')):
         raise AtomCodeError('接口返回非成功业务码')
 
 
 def show_identity(payload):
     user = payload.get('user')
     records = [user, payload] if isinstance(user, dict) else [payload]
+    hidden = SECRET_VALUES.copy()
     for record in records:
-        for key in ('nickname', 'username', 'display_name', 'displayName', 'user_id', 'uid') + (('id', 'name') if record is user else ()):
+        for key, value in record.items():
+            field = key.replace('_', '').replace('-', '').lower()
+            if isinstance(value, (str, int)) and str(value) and any(
+                    part in field for part in ('token', 'secret', 'cookie', 'session',
+                                               'phone', 'mobile', 'deviceid', 'signature')):
+                hidden.add(str(value))
+    keys = ('nickname', 'username', 'userName', 'display_name', 'displayName',
+            'user_id', 'userId', 'uid', 'public_uid', 'publicUid')
+    for record in records:
+        for key in keys + (('id', 'name') if record is user else ()):
             value = record.get(key)
-            if isinstance(value, (str, int)) and str(value).strip():
-                text = str(value)
-                # 只展示官方公开身份；手机号和凭据不属于身份展示范围。
-                if re.search(r'\b1[3-9]\d{9}\b', text):
-                    continue
-                secrets = [a.get(k, '') for a in ACTIVE_ACCOUNTS
-                           for k in ('access_token', 'refresh_token')]
-                if any(secret and secret in text for secret in secrets):
-                    continue
-                log('官方账号身份：' + re.sub(r'[\r\n\x00-\x1f\x7f]', ' ', text))
-                return
+            if type(value) not in (str, int) or not str(value).strip():
+                continue
+            text = str(value)
+            phone = r'(?<!\d)(?:\+?86[ -]?)?1[3-9]\d{9}(?!\d)'
+            controls = r'[\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]'
+            if re.search(phone, text) or re.search(controls, text):
+                continue
+            if any(secret and secret in text for secret in hidden):
+                continue
+            log('官方账号身份：' + text)
+            return
 
 
 class AtomCodeClient:
@@ -396,13 +430,15 @@ class AtomCodeClient:
         access = strip_bearer(payload.get('access_token'))
         if not access:
             raise AtomCodeError('续期未返回有效访问令牌')
-        show_identity(payload)
         self.access_token = access
         self.refresh_token = strip_bearer(payload.get('refresh_token')) or self.refresh_token
+        SECRET_VALUES.update((self.access_token, self.refresh_token))
+        show_identity(payload)
         try:
             expiry = int(payload.get('expires_in') or 0)
-        except (TypeError, ValueError):
-            raise AtomCodeError('续期有效期字段无效') from None
+        except (TypeError, ValueError, OverflowError):
+            expiry = 0
+            log('⚠️ 续期有效期字段无效，已保留服务器签发的令牌')
         self.expires_at = int(time.time() * 1000) + expiry * 1000 if expiry > 0 else 0
         self.save_tokens()
         log('令牌续期成功')
@@ -435,141 +471,316 @@ class AtomCodeClient:
         return self.request('POST', CLAIM_PATH, {'plan_type': tier})
 
 
-ACTIVE_ACCOUNTS = []
-
-
-def stage(stats, number, title, action):
+def stage(tasks, number, action):
+    title = TASK_NAMES[number - 1]
     started = time.monotonic()
     log('阶段 %d：%s' % (number, title))
-    stats['total'] += 1
+    outcome = 'failed'
+    detail = '运行异常，详情已隐藏以保护凭据'
     try:
-        value, outcome, message = action()
-        stats[outcome] += 1
-        log('%s %s（耗时 %.2f 秒）' % (
-            {'success': '✅', 'already_complete': '☑️', 'skipped': '⏭️'}[outcome],
-            message, time.monotonic() - started))
+        value, outcome, detail = action()
         return value
-    except Exception:
-        stats['failed'] += 1
-        log('❌ 阶段失败（耗时 %.2f 秒）' % (time.monotonic() - started))
+    except AtomCodeError as exc:
+        detail = str(exc)
         raise
+    finally:
+        tasks[title] = {'outcome': outcome, 'detail': detail}
+        log('%s %s（耗时 %.2f 秒）' % (ICONS[outcome], detail, time.monotonic() - started))
 
 
-def run_account(client, stats, query_only):
-    status = stage(stats, 1, '查询套餐和额度',
-                   lambda: (client.status(), 'success', '状态结构核验通过'))
+def describe_status(status, plan):
+    if plan is None:
+        detail = '当前没有有效套餐'
+    else:
+        tier, expiry, remaining = plan
+        detail = ('%s 档套餐有效' % tier) if tier else '套餐有效，未识别档位'
+        if remaining > 0:
+            detail += '，剩余 %d 天' % remaining
+        if expiry is not None:
+            detail += '，到期 %s' % expiry.isoformat(timespec='seconds')
     quota = quota_summary(status)
     if quota:
-        # 只显示解析后的数字，不回显未知服务端文本。
-        for window in status.get('rate_limit_windows', []):
-            if isinstance(window, dict) and str(window.get('show_enable')) == '1':
-                try:
-                    log('额度已用 %d/%d 次，滚动窗口 %d 小时' % (
-                        int(window.get('calls_used', 0)), int(window.get('call_limit', 0)),
-                        int(window.get('window_hours', 0))))
-                except (TypeError, ValueError):
-                    pass
-    plan = active_plan(status)
-    if plan:
-        stage(stats, 2, '核验有效套餐', lambda: (None, 'already_complete',
-              '已有有效套餐，剩余 %d 天，无需领取' % plan[2]))
-        return
-    if query_only:
-        stage(stats, 2, '只查询模式', lambda: (None, 'skipped', '当前没有有效套餐'))
-        return
-    for number, tier in enumerate(TIERS, 2):
-        def claim():
+        detail += '；额度' + quota
+    return detail
+
+
+def claim_plan(client):
+    for number, tier in enumerate(TIERS, 1):
+        started = time.monotonic()
+        log('阶段 2.%d：尝试领取 %s 档' % (number, tier))
+        try:
             payload = client.claim(tier)
-            verdict, _, _ = classify_claim(payload)
-            if payload.get('success') is False and verdict == 'granted':
-                raise AtomCodeError('领取结果冲突')
-            if verdict in ('granted', 'held'):
-                # 业务标志之外再读取状态，避免无套餐却报告成功。
-                check_business(payload)
-                if not active_plan(client.status()):
-                    raise AtomCodeError('领取响应后未核验到有效套餐')
-                return True, ('success' if verdict == 'granted' else 'already_complete'), tier + ' 档套餐已核验'
-            return False, 'skipped', tier + ' 档未获批准，尝试下一档'
-        if stage(stats, number, tier + ' 档免费套餐领取', claim):
-            return
-    stats['total'] += 1
-    stats['failed'] += 1
+            verdict = classify_claim(payload)
+            if verdict != 'refused':
+                check_business(payload, duplicate=verdict == 'held')
+        except Exception:
+            log('❌ %s 档请求或回执核验失败（耗时 %.2f 秒）' % (tier, time.monotonic() - started))
+            raise
+        if verdict == 'refused':
+            log('⚠️ %s 档未获批准（耗时 %.2f 秒）' % (tier, time.monotonic() - started))
+            continue
+        receipt = '上游确认受理' if verdict == 'granted' else '上游确认已持有'
+        log('%s（耗时 %.2f 秒）' % (receipt, time.monotonic() - started))
+
+        readback_started = time.monotonic()
+        log('阶段 2.%d：回读套餐状态' % (number + 1))
+        try:
+            readback = client.status()
+        except Exception:
+            log('❌ %s 档领取回读未通过（耗时 %.2f 秒）' % (tier, time.monotonic() - readback_started))
+            raise AtomCodeError('%s 档%s，但 status-v2 回读失败，结果待确认' % (tier, receipt)) from None
+        plan = active_plan(readback)
+        if not plan or not plan[0]:
+            log('❌ 回读未核验有效档位（耗时 %.2f 秒）' % (time.monotonic() - readback_started))
+            raise AtomCodeError('%s 档%s，但回读未确认有效的 Max、Pro 或 Lite 套餐，结果待确认' %
+                                (tier, receipt))
+        log('✅ 状态回读确认（耗时 %.2f 秒）' % (time.monotonic() - readback_started))
+        outcome = 'success' if verdict == 'granted' else 'already_complete'
+        return None, outcome, receipt + '，状态回读确认：' + describe_status(readback, plan)
     raise AtomCodeError('三档免费套餐均未领取')
 
 
-def notify_summary(body, disabled):
+def run_account(client, tasks, query_only):
+    def query():
+        status = client.status()
+        plan = active_plan(status)
+        return plan, 'success', describe_status(status, plan)
+
+    plan = stage(tasks, 1, query)
+
+    def claim():
+        if plan is not None:
+            return None, 'already_complete', '已有有效套餐，无需领取'
+        if query_only:
+            return None, 'skipped', '只查询模式，未执行领取'
+        return claim_plan(client)
+
+    stage(tasks, 2, claim)
+
+
+def notify_enabled(disabled):
     switch = os.getenv('QINGLONG_NOTIFY', 'auto').strip().lower()
     if disabled or switch in ('0', 'false', 'no', 'off'):
         return '已关闭'
-    if switch not in ('1', 'true', 'yes', 'on'):
-        selectors = re.split(r'[,;\s]+', os.getenv('QINGLONG_NOTIFY_SCRIPTS', '').strip())
-        names = ('e10a36a978f215b9', 'atomcode_daily.py', Path(__file__).name,
-                 'scripts/atomcode_daily.py', 'scripts/' + Path(__file__).name)
-        names = list(names)
-        for root in ('/ql/data/scripts', '/ql/scripts'):
+    if switch in ('1', 'true', 'yes', 'on'):
+        return ''
+    selectors = re.split(r'[,;\s]+', os.getenv('QINGLONG_NOTIFY_SCRIPTS', '').strip())
+    filename = Path(__file__).name
+    names = ['e10a36a978f215b9', 'atomcode_daily.py', filename,
+             'scripts/atomcode_daily.py', 'scripts/' + filename]
+    path = Path(os.path.abspath(__file__))
+    for root in ('/ql/data/scripts', '/ql/scripts'):
+        try:
+            names.append(str(path.relative_to(root)))
+        except ValueError:
+            pass
+    if not any(fnmatch.fnmatch(name, pattern) for name in names for pattern in selectors if pattern):
+        return '未选中'
+    return ''
+
+
+class QuietNotificationStream:
+    def __init__(self, stream, worker):
+        self.stream = stream
+        self.worker = worker
+
+    def write(self, data):
+        if threading.current_thread() is self.worker:
+            return len(data)
+        return self.stream.write(data)
+
+    def writelines(self, lines):
+        if threading.current_thread() is not self.worker:
+            self.stream.writelines(lines)
+
+    def __getattr__(self, name):
+        value = getattr(self.stream, name)
+        return QuietNotificationStream(value, self.worker) if name == 'buffer' else value
+
+
+def notify_injected(sender, body):
+    result = queue.Queue(maxsize=1)
+    stdout, stderr = sys.stdout, sys.stderr
+
+    def send():
+        async def wait_for_delivery(awaitable):
+            return await awaitable
+
+        delivered = False
+        try:
+            payload = {'title': TITLE, 'content': body}
             try:
-                names.append(str(Path(__file__).resolve().relative_to(root)))
-            except ValueError:
-                pass
-        if not any(fnmatch.fnmatch(name, pattern) for name in names for pattern in selectors if pattern):
-            return '未选中'
+                signature = inspect.signature(sender)
+            except (TypeError, ValueError):
+                response = sender(payload)
+            else:
+                try:
+                    signature.bind(payload)
+                except TypeError:
+                    response = sender(TITLE, body)
+                else:
+                    response = sender(payload)
+            if inspect.isawaitable(response):
+                response = asyncio.run(wait_for_delivery(response))
+            delivered = response is not False and not (
+                isinstance(response, dict) and (response.get('success') is False or response.get('error')
+                                                or str(response.get('code', ''))[:1] in ('4', '5')))
+        except BaseException:
+            pass
+        finally:
+            sys.stdout, sys.stderr = stdout, stderr
+            result.put(delivered)
+
+    # 只过滤通知线程的输出，即使通知超时，主线程仍能输出业务汇总。
+    worker = threading.Thread(target=send, daemon=True)
+    sys.stdout = QuietNotificationStream(stdout, worker)
+    sys.stderr = QuietNotificationStream(stderr, worker)
+    try:
+        worker.start()
+    except RuntimeError:
+        sys.stdout, sys.stderr = stdout, stderr
+        raise
+    return result.get(timeout=30)
+
+
+def notify_summary(body, disabled):
     if DRY_RUN:
         return '预演禁止外发，已生成脱敏通知摘要'
-    # 在受限时子进程中运行通知，屏蔽模块输出，避免退出或阻塞破坏业务结果。
-    folders = [os.getenv('QINGLONG_NOTIFY_DIR', ''), '/ql/data/scripts', '/ql/scripts']
+    gate = notify_enabled(disabled)
+    if gate:
+        return gate
+    failure = '不可用或发送失败（保留业务退出码）'
+    qlapi = globals().get('QLAPI', getattr(builtins, 'QLAPI', None))
+    sender = getattr(qlapi, 'systemNotify', None)
+    if callable(sender):
+        return '已发送' if notify_injected(sender, body) else failure
+
+    # 仅在没有可调用的系统通知时查找兼容模块。一旦调用发送，即使失败也不重发。
+    folders = [os.getenv('QINGLONG_NOTIFY_DIR', ''), str(Path(__file__).absolute().parent),
+               '/ql/data/scripts', '/ql/scripts']
+    notify_env = {key: value for key, value in os.environ.items() if not key.startswith('ATOMCODE_')}
     bridge = """
-import importlib, importlib.util, json, pathlib, sys
-folders = json.loads(sys.argv[3])
-try:
-    import notify
-    notify.send(sys.argv[1], sys.argv[2])
-    sys.exit(0)
-except Exception:
-    pass
-for folder in folders:
-    if not folder:
-        continue
-    path = pathlib.Path(folder) / 'notify.py'
-    if path.is_file():
+import asyncio, builtins, importlib, importlib.util, inspect, json, pathlib, sys
+folders = json.loads(sys.argv[2])
+
+def discover():
+    send = getattr(getattr(builtins, 'QLAPI', None), 'systemNotify', None)
+    if callable(send):
+        return system_sender(send)
+    for name in ('qinglong', 'QLAPI', 'qlapi'):
         try:
-            sys.path.insert(0, str(path.parent))
-            spec = importlib.util.spec_from_file_location('atomcode_ql_notify', path)
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            module.send(sys.argv[1], sys.argv[2])
-            sys.exit(0)
+            module = importlib.import_module(name)
+            send = getattr(getattr(module, 'QLAPI', module), 'systemNotify', None)
+            if callable(send):
+                return system_sender(send)
         except Exception:
             pass
-sys.exit(1)
-"""
     try:
-        result = subprocess.run([sys.executable, '-c', bridge, TITLE, body, json.dumps(folders)],
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
-        if result.returncode == 0:
-            return '已发送'
+        send = getattr(importlib.import_module('notify'), 'send', None)
+        if callable(send):
+            return send
     except Exception:
         pass
-    for folder in folders:
-        if folder and (Path(folder) / 'sendNotify.js').is_file():
+    for folder in filter(None, folders):
+        path = pathlib.Path(folder) / 'notify.py'
+        if path.is_file():
             try:
-                js = "Promise.resolve(require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).catch(()=>process.exit(1))"
-                result = subprocess.run(['node', '-e', js, str(Path(folder) / 'sendNotify.js'), TITLE, body],
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
-                if result.returncode == 0:
-                    return '已发送'
+                sys.path.insert(0, str(path.parent))
+                spec = importlib.util.spec_from_file_location('atomcode_ql_notify', path)
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                send = getattr(module, 'send', None)
+                if callable(send):
+                    return send
             except Exception:
                 pass
-    return '不可用或发送失败（保留业务退出码）'
+    return None
+
+def system_sender(sender):
+    def send(title, body):
+        payload = {'title': title, 'content': body}
+        try:
+            signature = inspect.signature(sender)
+        except (TypeError, ValueError):
+            return sender(payload)
+        try:
+            signature.bind(payload)
+        except TypeError:
+            return sender(title, body)
+        return sender(payload)
+    return send
+
+async def wait_for_delivery(awaitable):
+    return await awaitable
+
+sender = discover()
+if sender is None:
+    sys.exit(2)
+try:
+    response = sender(sys.argv[1], sys.stdin.buffer.read().decode('utf-8'))
+    if inspect.isawaitable(response):
+        response = asyncio.run(wait_for_delivery(response))
+except BaseException:
+    sys.exit(1)
+failed = response is False or (isinstance(response, dict) and
+                               (response.get('success') is False or response.get('error') or
+                                str(response.get('code', ''))[:1] in ('4', '5')))
+sys.exit(1 if failed else 0)
+"""
+    options = {'input': body.encode('utf-8'), 'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL,
+               'timeout': 30, 'env': notify_env}
+    result = subprocess.run([sys.executable, '-c', bridge, TITLE, json.dumps(folders)], **options)
+    if result.returncode == 0:
+        return '已发送'
+    if result.returncode != 2:
+        return failure
+    for folder in folders:
+        if not folder:
+            continue
+        path = Path(folder).absolute() / 'sendNotify.js'
+        if path.is_file():
+            js = ("const send=require(process.argv[1]).sendNotify;"
+                  "if(typeof send!=='function')process.exit(2);"
+                  "Promise.resolve(send(process.argv[2],require('fs').readFileSync(0,'utf8')))"
+                  ".then(value=>{if(value===false)process.exitCode=1;}).catch(()=>process.exitCode=1)")
+            result = subprocess.run(['node', '-e', js, str(path), TITLE], **options)
+            if result.returncode != 2:
+                return '已发送' if result.returncode == 0 else failure
+    return failure
+
+
+def counts(outcomes):
+    result = dict.fromkeys(OUTCOMES, 0)
+    for outcome in outcomes:
+        result[outcome] += 1
+    return result
+
+
+def format_counts(result):
+    return '，'.join('%s %d' % (label, result[key]) for key, label in zip(OUTCOMES, OUTCOME_LABELS))
+
+
+def reject_account():
+    raise AtomCodeError('账号格式错误或凭据文件无法解析')
+
+
+def register_secrets(records):
+    for record in records:
+        if isinstance(record, dict):
+            for field in ('access_token', 'refresh_token'):
+                token = record.get(field)
+                if isinstance(token, str) and token:
+                    SECRET_VALUES.add(token)
 
 
 def main():
-    global ACTIVE_ACCOUNTS
+    SECRET_VALUES.clear()
     started = time.monotonic()
     log('========== %s ==========' % TITLE)
     log('开始时间：' + datetime.now().isoformat(timespec='seconds'))
     log('运行模式：' + ('断网预演' if DRY_RUN else '正式运行'))
     results = []
-    config_error = False
+    config_error = ''
     no_notify = os.getenv('ATOMCODE_NO_NOTIFY', '').strip() == '1' or '--no-notify' in sys.argv
     try:
         # 不使用 argparse 默认错误退出，配置错误也进入统一汇总和通知。
@@ -582,13 +793,15 @@ def main():
         parser.add_argument('--no-notify', action='store_true')
         args = parser.parse_args()
         accounts = load_accounts()
-        ACTIVE_ACCOUNTS = accounts
+        register_secrets(accounts)
         if not accounts:
             raise AtomCodeError('未配置 ATOMCODE_TOKENS 或兼容凭据输入')
         if args.only is not None and not 1 <= args.only <= len(accounts):
             raise AtomCodeError('--only 未匹配有效账号序号')
         selected = [(i, a) for i, a in enumerate(accounts, 1) if args.only is None or i == args.only]
         log('账号数量：%d' % len(selected))
+        if args.query:
+            log('任务动作：仅查询')
         state = {'accounts': {}}
         if STATE_FILE and not DRY_RUN and Path(STATE_FILE).exists():
             try:
@@ -597,55 +810,77 @@ def main():
                     raise ValueError()
             except Exception:
                 raise AtomCodeError('状态文件无效，停止运行以免覆盖凭据') from None
+            register_secrets(state['accounts'].values())
         for i, account in selected:
             account_start = time.monotonic()
-            stats = dict.fromkeys(('total', 'success', 'already_complete', 'skipped', 'failed'), 0)
+            tasks = {}
             log('----- 账号 %d -----' % i)
-            ok = False
             try:
                 if account.get('invalid'):
-                    stats.update(total=1, failed=1)
-                    raise AtomCodeError('账号格式错误或凭据文件无法解析')
-                if DRY_RUN:
-                    stage(stats, 1, '配置及任务链预演', lambda: (None, 'skipped',
-                        'DRY_RUN_OK：凭据格式通过；不请求、不续期、不领取、不落盘'))
+                    stage(tasks, 1, reject_account)
+                elif DRY_RUN:
+                    stage(tasks, 1, lambda: (None, 'skipped', 'DRY_RUN_OK：凭据格式通过；不请求、不续期、不落盘'))
+                    stage(tasks, 2, lambda: (None, 'skipped', '断网预演，未执行领取'))
                 else:
-                    run_account(AtomCodeClient(account, state), stats, args.query)
-                ok = True
-            except AtomCodeError as exc:
-                log('❌ ' + str(exc))
+                    run_account(AtomCodeClient(account, state), tasks, args.query)
             except Exception:
-                log('❌ 本账号运行异常，详情已隐藏以保护凭据')
-            if not ok and not stats['failed']:
-                stats['total'] += 1
-                stats['failed'] += 1
-            result = {'account': i, 'ok': ok, 'tasks': stats, 'elapsed': round(time.monotonic() - account_start, 2)}
+                if TASK_NAMES[0] not in tasks:
+                    stage(tasks, 1, lambda: (None, 'failed', '无法初始化账号，敏感详情已隐藏'))
+                if TASK_NAMES[1] not in tasks:
+                    stage(tasks, 2, lambda: (None, 'skipped', '前置校验失败，未执行领取'))
+            stats = counts(task['outcome'] for task in tasks.values())
+            stats['total'] = len(tasks)
+            ok = not stats['failed']
+            result = {'account': i, 'ok': ok, 'tasks': stats,
+                      'elapsed': round(time.monotonic() - account_start, 2), 'task_results': tasks}
             results.append(result)
-            log('账号 %d：%s；总任务 %d，成功 %d，已完成 %d，跳过 %d，失败 %d；耗时 %.2f 秒' %
-                (i, '预演通过' if ok and DRY_RUN else '成功' if ok else '失败', stats['total'], stats['success'],
-                 stats['already_complete'], stats['skipped'], stats['failed'], result['elapsed']))
+            outcome = ('预演通过' if DRY_RUN else '成功') if ok else '失败'
+            log('账号 %d：%s；总任务 %d，%s；耗时 %.2f 秒' %
+                (i, outcome, stats['total'], format_counts(stats), result['elapsed']))
     except AtomCodeError as exc:
-        config_error = True
-        log('账号数量：%d；配置错误：%s' % (len(results), str(exc)))
+        config_error = str(exc)
     except Exception:
-        config_error = True
-        log('账号数量：%d；配置解析失败（敏感详情已隐藏）' % len(results))
-    succeeded = sum(r['ok'] for r in results)
-    failed = len(results) - succeeded
+        config_error = '配置解析失败（敏感详情已隐藏）'
+    if config_error:
+        log('本次已处理账号数量：%d；配置错误：%s' % (len(results), config_error))
+    passed = sum(r['ok'] for r in results)
+    failed = len(results) - passed
+    succeeded = 0 if DRY_RUN else passed
     exit_code = 1 if config_error or failed or not results else 0
-    status = 'configuration-error' if config_error else 'partial-failure' if failed and succeeded else 'failure' if failed else 'dry-run' if DRY_RUN else 'success'
-    body = '账号总数 %d，成功 %d，失败 %d；状态 %s' % (len(results), succeeded, failed, status)
-    notification = notify_summary(body, no_notify)
+    status = 'dry-run' if DRY_RUN else 'success'
+    if config_error:
+        status = 'configuration-error'
+    elif failed:
+        status = 'partial-failure' if passed else 'failure'
+    task_details = {name: counts(r['task_results'][name]['outcome'] for r in results) for name in TASK_NAMES}
+    totals = {key: sum(result[key] for result in task_details.values()) for key in OUTCOMES}
+    totals['total'] = sum(totals.values())
+    lines = ['账号总数 %d，成功 %d，失败 %d；状态 %s' % (len(results), succeeded, failed, status)]
+    if DRY_RUN:
+        lines.append('预演配置通过 %d 个账号' % passed)
+    if config_error:
+        lines.append('配置错误：' + config_error)
+    for name, counters in task_details.items():
+        lines.append('%s：%s' % (name, format_counts(counters)))
+        for result in results:
+            task = result['task_results'][name]
+            lines.append('  账号 %d %s %s' % (result['account'], ICONS[task['outcome']], task['detail']))
+    body = '\n'.join(lines)
     log('------------------------------')
-    log(body)
-    totals = {key: sum(r['tasks'][key] for r in results) for key in ('total', 'success', 'already_complete', 'skipped', 'failed')}
+    for line in lines:
+        log(line)
+    try:
+        notification = notify_summary(body, no_notify)
+    except Exception:
+        notification = '不可用或发送失败（保留业务退出码）'
     log('子任务统计：' + json.dumps(totals, ensure_ascii=False))
     log('通知状态：' + notification)
     finish = datetime.now().isoformat(timespec='seconds')
     log('完成时间：%s；总耗时 %.2f 秒；最终状态：%s' % (finish, time.monotonic() - started, status))
     print('TASK_SUMMARY=' + json.dumps({'applicationKey': 'atomcode', 'status': status,
         'accounts': len(results), 'success': succeeded, 'failed': failed,
-        'configurationError': config_error, 'dryRun': DRY_RUN, 'tasks': totals,
+        'configurationError': bool(config_error), 'dryRun': DRY_RUN, 'dryRunPassed': passed if DRY_RUN else 0,
+        'tasks': totals, 'task_details': task_details,
         'results': results, 'notification': notification, 'finishTime': finish,
         'exitCode': exit_code}, ensure_ascii=False, separators=(',', ':')))
     return exit_code

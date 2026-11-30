@@ -7671,28 +7671,30 @@
           "QINGLONG_NOTIFY_DIR"
         ],
         "dryRunEnv": {
-          "ATOMCODE_DRY_RUN": "1"
+          "ATOMCODE_DRY_RUN": "1",
+          "ATOMCODE_TOKENS": "预演账号|{\"access_token\":\"qinglong-dry-run-placeholder\"}",
+          "QINGLONG_NOTIFY": "0"
         },
         "liveEnv": {},
         "successPatterns": [
-          "\"status\":\"success\"",
-          "\"exitCode\":0"
+          "最终状态：success"
         ],
         "features": [
-          "查询当前免费套餐有效期和额度使用情况；以可解析到期时间优先判断有效性",
-          "无有效套餐时按 Max、Pro、Lite 顺序尝试领取，已有套餐跳过；领取后再次查询核验有效套餐",
-          "访问令牌即将到期或遇到 HTTP 401/403 时续期并重试一次，兼容轮换续期令牌",
-          "逐行多账号、--only N 筛选与 --query 仅查询模式",
-          "兼容单账号环境变量及显式 JSON/TOML 凭据文件；可选安全保存令牌状态",
-          "官方返回非敏感用户名、昵称或公开标识时原样展示；输出额度数字与脱敏步骤统计",
-          "青龙通知选择开关、配置错误通知、逐账号及任务汇总与单行 TASK_SUMMARY",
-          "完全断网预演，无第三方依赖的独立 HTTP 实现、超时、TLS 校验及禁止重定向"
+          "查询 status-v2 的当前免费套餐、剩余天数和可展示的额度窗口。优先使用可解析到期时间判断有效性，否则使用剩余天数。",
+          "账号已有有效套餐时跳过领取，包括暂时无法识别档位的有效套餐。仅查询模式同样跳过领取。",
+          "无有效套餐时按 Max、Pro、Lite 顺序尝试领取。当前档明确未获批准才尝试下一档。",
+          "收到领取成功或已持有回执后，必须由 status-v2 回读证实有效的 Max、Pro 或 Lite 套餐才计为成功或已完成。回读失败、套餐无效或档位不明时标记待确认，停止该账号的后续领取并以非零状态结束任务。",
+          "输出可核对的安全档位、有效期、额度数字与官方公开账号身份。按时间轴展示逐账号与逐任务统计，并输出单行 TASK_SUMMARY。",
+          "访问令牌将到期或收到 HTTP 401/403 时按需续期，鉴权失败时续期后重试一次。兼容轮换续期令牌，可显式启用权限为 0600 的原子状态保存。",
+          "按行处理多账号，支持 --only N、--query、--no-notify、旧单账号变量及显式 JSON 或 TOML 凭据文件。任一选中账号失败时任务整体非零。",
+          "通过青龙发送一次脱敏汇总，覆盖成功、部分失败、失败及配置错误。优先使用 QLAPI.systemNotify，通知错误保留业务退出码。",
+          "断网预演仅在内存核验账号格式并生成汇总，跳过凭据文件、状态文件、续期、领取和外部通知。正式请求使用带超时、TLS 校验和禁止重定向的独立 HTTP 实现。"
         ],
         "sideEffects": [
-          "领取免费 CodingPlan 套餐",
-          "需要时刷新或轮换账号令牌",
-          "显式设置 ATOMCODE_STATE_FILE 后保存续期凭据",
-          "通知启用且非预演时通过青龙模块发送脱敏摘要"
+          "无有效套餐且启用领取时，向已配置的 HTTPS AtomCode CodingPlan 服务提交免费套餐申请。",
+          "正式运行或仅查询时均可能按需向已配置的 HTTPS AtomGit 续期服务申请续期并轮换账号令牌。",
+          "显式配置 ATOMCODE_STATE_FILE 时，在续期后保存更新的令牌。",
+          "通知启用且处于正式运行时，通过青龙通知服务或所配置的兼容模块发送脱敏任务汇总。"
         ]
       },
       "postReview": {
@@ -7701,14 +7703,14 @@
       },
       "displayName": "AtomCode 免费套餐领取",
       "path": "scripts/atomcode_daily.py",
-      "sha256": "53833e7890e2e565a77b867a2e1c605125cd9f468d7bd477c334d77fe087f050",
+      "sha256": "e86fa4759cb36bf96282841e20934bc52e9abff2612f275d2332156582bb1e8c",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "L0NE-6/AtomCode-Daily",
         "branch": "main",
-        "commit": "1438690c164f367e693391bbb61b1b7362b2390a",
+        "commit": "1f3a7dcc2e3e0d593e35d17dcb37108d66607d82",
         "originalPath": "atomcode_daily.py",
         "related": [
           {
@@ -7717,7 +7719,7 @@
             "repository": "L0NE-6/AtomCode-Daily",
             "url": "https://github.com/L0NE-6/AtomCode-Daily.git",
             "branch": "main",
-            "commit": "1438690c164f367e693391bbb61b1b7362b2390a",
+            "commit": "1f3a7dcc2e3e0d593e35d17dcb37108d66607d82",
             "originalPath": "atomcode_auth.py",
             "license": "MIT"
           }
@@ -7730,14 +7732,14 @@
           "name": "ATOMCODE_TOKENS",
           "required": true,
           "sensitive": true,
-          "howToGet": "登录本人官方 AtomCode/AtomGit 客户端，在本地 auth.json 或 auth.toml 中查看 tokens 下的 access_token、refresh_token 及到期字段，直接填入青龙环境变量；不要打印或分享凭据。",
+          "howToGet": "登录本人官方 AtomCode 或 AtomGit 客户端，在本机 auth.json 或 auth.toml 的 tokens 中获取 access_token、refresh_token 和到期字段。可在 ~/.atomcode、~/.config/atomcode 或 Windows 的 %APPDATA%/atomcode 下查找客户端文件。请直接填入青龙环境变量并保护凭据。",
           "format": "每个非空行一个账号；推荐 备注|{\"access_token\":\"访问令牌\",\"refresh_token\":\"续期令牌\",\"expires_at\":\"到期时间\"}；兼容 备注|access_token[|refresh_token[|expires_at[|created_at|expires_in]]]。首个竖线后为完整 JSON 或旧格式字段；不使用 & 或 @ 分隔账号。到期时间支持秒、毫秒或日期时间；created_at 与 expires_in 用于推算到期时间。允许仅提供续期令牌。"
         },
         {
           "name": "ATOMCODE_TOKEN",
           "required": false,
           "sensitive": true,
-          "howToGet": "同 ATOMCODE_TOKENS；仅无多账号输入时使用的旧单账号别名。",
+          "howToGet": "同 ATOMCODE_TOKENS，在多账号输入和显式凭据文件均未提供账号时使用。",
           "format": "单个访问令牌，可带 Bearer 前缀"
         },
         {
@@ -7758,7 +7760,7 @@
           "name": "ATOMCODE_AUTH_FILE",
           "required": false,
           "sensitive": true,
-          "howToGet": "可选：将本人导出的官方 JSON/TOML 凭据文件放入受保护目录并指定路径；无需安装官方客户端或其他仓库。TOML 读取需要 Python 3.11+。",
+          "howToGet": "可选。将本人导出的官方 JSON 或 TOML 凭据文件存放于受保护目录并指定路径。TOML 读取需 Python 3.11+。",
           "format": "显式本地文件路径；支持单对象、对象数组或 accounts 数组，与逐行账号输入合并；预演不读取"
         },
         {
@@ -7793,7 +7795,7 @@
           "name": "ATOMCODE_DRY_RUN",
           "required": false,
           "sensitive": false,
-          "howToGet": "离线检查时设置；禁止全部网络、通知外发和文件读写。",
+          "howToGet": "离线检查时设置。预演仅核验环境变量中的账号格式并生成任务汇总，可使用占位凭据。",
           "format": "1 启用，默认关闭"
         },
         {
@@ -7821,7 +7823,7 @@
           "name": "QINGLONG_NOTIFY_DIR",
           "required": false,
           "sensitive": false,
-          "howToGet": "仅在青龙通知模块不在默认目录时指定可信本地目录。",
+          "howToGet": "仅在兼容通知模块位于非默认目录时指定可信本地目录。",
           "format": "包含 notify.py 或 sendNotify.js 的目录"
         }
       ],
@@ -7832,20 +7834,21 @@
       },
       "dependencies": [],
       "features": [
-        "查询当前免费套餐有效期和额度使用情况；以可解析到期时间优先判断有效性",
-        "无有效套餐时按 Max、Pro、Lite 顺序尝试领取，已有套餐跳过；领取后再次查询核验有效套餐",
-        "访问令牌即将到期或遇到 HTTP 401/403 时续期并重试一次，兼容轮换续期令牌",
-        "逐行多账号、--only N 筛选与 --query 仅查询模式",
-        "兼容单账号环境变量及显式 JSON/TOML 凭据文件；可选安全保存令牌状态",
-        "官方返回非敏感用户名、昵称或公开标识时原样展示；输出额度数字与脱敏步骤统计",
-        "青龙通知选择开关、配置错误通知、逐账号及任务汇总与单行 TASK_SUMMARY",
-        "完全断网预演，无第三方依赖的独立 HTTP 实现、超时、TLS 校验及禁止重定向"
+        "查询 status-v2 的当前免费套餐、剩余天数和可展示的额度窗口。优先使用可解析到期时间判断有效性，否则使用剩余天数。",
+        "账号已有有效套餐时跳过领取，包括暂时无法识别档位的有效套餐。仅查询模式同样跳过领取。",
+        "无有效套餐时按 Max、Pro、Lite 顺序尝试领取。当前档明确未获批准才尝试下一档。",
+        "收到领取成功或已持有回执后，必须由 status-v2 回读证实有效的 Max、Pro 或 Lite 套餐才计为成功或已完成。回读失败、套餐无效或档位不明时标记待确认，停止该账号的后续领取并以非零状态结束任务。",
+        "输出可核对的安全档位、有效期、额度数字与官方公开账号身份。按时间轴展示逐账号与逐任务统计，并输出单行 TASK_SUMMARY。",
+        "访问令牌将到期或收到 HTTP 401/403 时按需续期，鉴权失败时续期后重试一次。兼容轮换续期令牌，可显式启用权限为 0600 的原子状态保存。",
+        "按行处理多账号，支持 --only N、--query、--no-notify、旧单账号变量及显式 JSON 或 TOML 凭据文件。任一选中账号失败时任务整体非零。",
+        "通过青龙发送一次脱敏汇总，覆盖成功、部分失败、失败及配置错误。优先使用 QLAPI.systemNotify，通知错误保留业务退出码。",
+        "断网预演仅在内存核验账号格式并生成汇总，跳过凭据文件、状态文件、续期、领取和外部通知。正式请求使用带超时、TLS 校验和禁止重定向的独立 HTTP 实现。"
       ],
       "sideEffects": [
-        "领取免费 CodingPlan 套餐",
-        "需要时刷新或轮换账号令牌",
-        "显式设置 ATOMCODE_STATE_FILE 后保存续期凭据",
-        "通知启用且非预演时通过青龙模块发送脱敏摘要"
+        "无有效套餐且启用领取时，向已配置的 HTTPS AtomCode CodingPlan 服务提交免费套餐申请。",
+        "正式运行或仅查询时均可能按需向已配置的 HTTPS AtomGit 续期服务申请续期并轮换账号令牌。",
+        "显式配置 ATOMCODE_STATE_FILE 时，在续期后保存更新的令牌。",
+        "通知启用且处于正式运行时，通过青龙通知服务或所配置的兼容模块发送脱敏任务汇总。"
       ],
       "review": {
         "staticPassed": true,
@@ -7858,20 +7861,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/e10a36a978f215b9",
-        "candidateSha256": "3ddceeae304a7a90c4e8227a1eb8f483b8f671de6e8fdb94319fac9cd488725e"
+        "candidateSha256": "36a6637ef8521f00a36946d54609cb2175e62ff758e4151f5185b2eef8e159ea"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "3ddceeae304a7a90c4e8227a1eb8f483b8f671de6e8fdb94319fac9cd488725e",
-        "releaseSha256": "53833e7890e2e565a77b867a2e1c605125cd9f468d7bd477c334d77fe087f050",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "36a6637ef8521f00a36946d54609cb2175e62ff758e4151f5185b2eef8e159ea",
+        "releaseSha256": "e86fa4759cb36bf96282841e20934bc52e9abff2612f275d2332156582bb1e8c",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.773737+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "3ddceeae304a7a90c4e8227a1eb8f483b8f671de6e8fdb94319fac9cd488725e",
-          "toCandidateSha256": "53833e7890e2e565a77b867a2e1c605125cd9f468d7bd477c334d77fe087f050",
+          "approvedAt": "2026-11-30T04:22:25.686334+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "36a6637ef8521f00a36946d54609cb2175e62ff758e4151f5185b2eef8e159ea",
+          "toCandidateSha256": "e86fa4759cb36bf96282841e20934bc52e9abff2612f275d2332156582bb1e8c",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
