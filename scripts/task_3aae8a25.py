@@ -2,11 +2,14 @@
 # coding: utf-8
 # name: 雨云签到与安全续费
 # cron: 47 0 * * *
+# SPDX-License-Identifier: GPL-3.0-only
 # 上游: LMTXQ/Rainyun-QingLong main.py
 # 上游提交: c589e71cebb4c15fc6b0e3087a2bff4aaf032be1
 # 原项目基于 SerendipityR-2022/Rainyun-Qiandao 与 fatekey/Rainyun-Qiandao
 # 兼容来源: cloudcranes/some_scripts rainyun.py 与 FalseHappiness/RainyunCheckIn app.py
 # 合并来源: Zhouyi2013/Rainyun-Qiandao rainyun.py（MIT）
+# 重试配置参考: acmsz/Rainyun-Qiandao-Docker rainyun.py（GPL-3.0）
+# 参考提交: be7da455252164643e3260b659af5a3d65fe9753
 """雨云每日签到与可选服务器积分续费。
 
 使用 RAINYUN_ACCOUNT（兼容旧变量 rainyun_ck），每个非空行代表一个账号。推荐每行填写一个
@@ -22,6 +25,8 @@ JSON 对象：{"username":"用户名","password":"密码","autoRenew":false,
 
 autoRenew 默认关闭。只有同一账号行明确设置为 true 且提供 apiKey 时，才会按
 RAINYUN_CONFIG 的到期阈值、续费天数和最低积分保留值执行续费。
+RAINYUN_CONFIG 的 read_retries 设置只读查询的额外尝试次数（0 至 5，默认 0）。
+未设置该字段时兼容 CHECKIN_MAX_RETRIES。登录、签到、续费和退出均只发起一次。
 RAINYUN_DRY_RUN=1 启用完全断网预演；QINGLONG_NOTIFY=0 可关闭通知。
 
 MIT License
@@ -51,29 +56,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 # qinglong-notification-policy: begin
-import fnmatch as _ql_notify_fnmatch
 import os as _ql_notify_os
-import re as _ql_notify_re
-_ql_notify_raw = _ql_notify_os.environ.get("QINGLONG_NOTIFY")
-if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}:
-    _ql_notify_selection = _ql_notify_os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
-    if _ql_notify_selection is None:
-        _ql_notify_enabled = False
-    else:
-        _ql_notify_selectors = [item.lower() for item in _ql_notify_re.split(r"[,;\s]+", _ql_notify_selection.strip()) if item]
-        _ql_notify_identities = ('3aae8a254cd15cdd', 'scripts/task_3aae8a25.py', 'task_3aae8a25.py', 'task_3aae8a25')
-        _ql_notify_enabled = any(
-            _ql_notify_fnmatch.fnmatch(identity, selector)
-            for selector in _ql_notify_selectors
-            for identity in _ql_notify_identities
-        )
-    _ql_notify_os.environ["QINGLONG_NOTIFY"] = "1" if _ql_notify_enabled else "0"
+_ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
 import fnmatch
+import http.client
 import http.cookiejar
-import importlib
-import importlib.util
 import json
 import math
 import os
@@ -106,6 +95,10 @@ class TaskError(Exception):
     """可以安全展示且不含响应正文、URL 参数或凭据的错误。"""
 
 
+class TransientRequestError(TaskError):
+    """可安全重试的临时请求错误，只有只读查询使用。"""
+
+
 @dataclass(frozen=True)
 class Account:
     username: str
@@ -121,6 +114,7 @@ class Settings:
     renew_days: int = 7
     renew_threshold_days: int = 3
     min_points_reserve: int = 5000
+    read_retries: int = 0
 
 
 def stamp():
@@ -139,7 +133,7 @@ def env_enabled(name, default="0"):
 def parse_bool(value, default=False):
     if isinstance(value, bool):
         return value
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
+    if valid_number(value):
         return value != 0
     if isinstance(value, str):
         normalized = value.strip().lower()
@@ -155,7 +149,7 @@ def bounded_int(value, name, minimum, maximum):
         raise TaskError(f"RAINYUN_CONFIG 的 {name} 必须是整数")
     try:
         number = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise TaskError(f"RAINYUN_CONFIG 的 {name} 必须是整数") from None
     if not minimum <= number <= maximum:
         raise TaskError(
@@ -166,11 +160,9 @@ def bounded_int(value, name, minimum, maximum):
 
 def load_settings():
     raw = os.environ.get("RAINYUN_CONFIG", "").strip()
-    if not raw:
-        return Settings()
     try:
-        data = json.loads(raw)
-    except (ValueError, UnicodeError):
+        data = json.loads(raw) if raw else {}
+    except (ValueError, RecursionError):
         raise TaskError("RAINYUN_CONFIG 必须是有效 JSON 对象") from None
     if not isinstance(data, dict):
         raise TaskError("RAINYUN_CONFIG 必须是 JSON 对象")
@@ -195,6 +187,12 @@ def load_settings():
             "min_points_reserve",
             0,
             1000000000,
+        ),
+        read_retries=bounded_int(
+            data.get("read_retries", os.environ.get("CHECKIN_MAX_RETRIES", "").strip() or 0),
+            "read_retries",
+            0,
+            5,
         ),
     )
 
@@ -244,8 +242,6 @@ def parse_accounts():
     if stripped.startswith("["):
         try:
             parsed = json.loads(stripped)
-            if not isinstance(parsed, list):
-                raise TaskError("旧版 RAINYUN_ACCOUNT 必须是 JSON 数组")
             for index, item in enumerate(parsed, 1):
                 try:
                     if isinstance(item, dict):
@@ -255,7 +251,7 @@ def parse_accounts():
                 except TaskError as exc:
                     errors.append(f"账号 {index}：{exc}")
             return accounts, errors
-        except (ValueError, UnicodeError):
+        except (ValueError, RecursionError):
             return [], ["RAINYUN_ACCOUNT 的旧版 JSON 数组格式无效"]
 
     for index, line in enumerate(raw.splitlines(), 1):
@@ -272,7 +268,7 @@ def parse_accounts():
                 if not delimiter:
                     raise TaskError("简写格式必须为 用户名#密码")
                 accounts.append(make_account(username, password, position=index))
-        except (ValueError, UnicodeError):
+        except (ValueError, RecursionError):
             errors.append(f"账号 {index}：JSON 格式无效")
         except TaskError as exc:
             errors.append(f"账号 {index}：{exc}")
@@ -310,15 +306,31 @@ class RejectRedirect(urllib.request.HTTPRedirectHandler):
 class RainyunHTTP:
     """单账号独立 Cookie 会话；仅连接固定的雨云 HTTPS API。"""
 
-    def __init__(self, account, timeout):
+    def __init__(self, account, timeout, read_retries=0):
         self.account = account
         self.timeout = timeout
+        self.read_retries = read_retries
         self.cookies = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(
             RejectRedirect(), urllib.request.HTTPCookieProcessor(self.cookies)
         )
 
     def request(self, path, payload=None, api_key=False):
+        retries = self.read_retries if payload is None else 0
+        for attempt in range(retries + 1):
+            try:
+                return self.send_request(path, payload, api_key)
+            except TransientRequestError as exc:
+                if attempt == retries:
+                    raise
+                delay = min(2 ** attempt, 8)
+                log(
+                    f"⚠️ 账号 {self.account.position} 只读查询：{exc}，"
+                    f"{delay} 秒后重试（{attempt + 1}/{retries}）"
+                )
+                time.sleep(delay)
+
+    def send_request(self, path, payload, api_key):
         if not path.startswith("/"):
             raise TaskError("内部接口路径无效")
         url = BASE_URL + path
@@ -339,7 +351,10 @@ class RainyunHTTP:
         body = None
         method = "GET"
         if payload is not None:
-            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            try:
+                body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            except UnicodeError:
+                raise TaskError("请求参数编码无效") from None
             headers["Content-Type"] = "application/json"
             method = "POST"
         request = urllib.request.Request(
@@ -355,16 +370,22 @@ class RainyunHTTP:
         except TaskError:
             raise
         except urllib.error.HTTPError as exc:
-            if 300 <= exc.code < 400:
+            code = exc.code
+            exc.close()
+            if 300 <= code < 400:
                 raise TaskError("接口重定向，已拒绝转发凭据") from None
-            raise TaskError(f"HTTP 错误：{exc.code}") from None
-        except (urllib.error.URLError, TimeoutError, OSError):
-            raise TaskError("网络连接失败或请求超时") from None
+            if code in (408, 500, 502, 503, 504):
+                raise TransientRequestError(f"HTTP 错误：{code}") from None
+            raise TaskError(f"HTTP 错误：{code}") from None
+        except (OSError, http.client.HTTPException):
+            raise TransientRequestError("网络连接失败或请求超时") from None
+        except ValueError:
+            raise TaskError("请求参数或请求头格式无效") from None
         if len(raw) > MAX_RESPONSE_BYTES:
             raise TaskError("接口响应超过安全大小限制")
         try:
             result = json.loads(raw)
-        except (ValueError, UnicodeError):
+        except (ValueError, RecursionError):
             raise TaskError("接口响应不是有效 JSON") from None
         if not isinstance(result, dict):
             raise TaskError("接口响应结构无效")
@@ -411,17 +432,23 @@ def first_value(mapping, *names):
 
 
 def valid_number(value):
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(value)
-    )
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
-def public_identity(result, password):
+def public_identity(result, client):
     data = result.get("data") if isinstance(result, dict) else None
     if not isinstance(data, dict):
         return None
+    secrets = (
+        client.account.password,
+        client.account.api_key,
+        *(cookie.value for cookie in client.cookies),
+    )
     for key in (
         "nickname",
         "Nickname",
@@ -435,19 +462,20 @@ def public_identity(result, password):
         value = data.get(key)
         if isinstance(value, bool) or not isinstance(value, (str, int)):
             continue
-        value = str(value).strip()
-        if not value or (password and password in value):
+        value = str(value)
+        if not value.strip() or any(secret and secret in value for secret in secrets):
             continue
-        if re.fullmatch(r"1[3-9]\d{9}", value):
+        if re.fullmatch(r"(?:\+?86)?1[3-9]\d{9}", re.sub(r"[\s()-]", "", value)):
             continue
-        return value
+        return re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]",
+                      lambda match: ascii(match[0])[1:-1], value)
     return None
 
 
 def parse_expiry(value):
     if isinstance(value, bool):
         raise TaskError("服务器到期时间格式无效")
-    if isinstance(value, (int, float)) and math.isfinite(value):
+    if valid_number(value):
         timestamp = value / 1000 if value > 10000000000 else value
         try:
             return datetime.fromtimestamp(timestamp)
@@ -562,63 +590,28 @@ def notification_selected():
         if selector == "*" or any(
             fnmatch.fnmatchcase(candidate, selector) for candidate in candidates
         ):
-            return True, f"匹配选择器 {selector}"
+            return True, "已匹配通知选择器"
     return False, "未被 QINGLONG_NOTIFY_SCRIPTS 选中"
 
 
-def python_notifiers():
-    modules = []
-    try:
-        modules.append(importlib.import_module("notify"))
-    except Exception:
-        pass
+def notifier_paths(filename):
     paths = []
     notify_dir = os.environ.get("QINGLONG_NOTIFY_DIR")
     if notify_dir:
-        paths.append(Path(notify_dir) / "notify.py")
-    paths.extend((Path("/ql/data/scripts/notify.py"), Path("/ql/scripts/notify.py")))
-    seen = set()
-    for path in paths:
-        try:
-            resolved = path.resolve()
-        except OSError:
-            continue
-        if resolved in seen or not resolved.is_file():
-            continue
-        seen.add(resolved)
-        try:
-            spec = importlib.util.spec_from_file_location(
-                f"qinglong_notify_{len(modules)}", resolved
-            )
-            if spec is None or spec.loader is None:
-                raise ImportError
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            modules.append(module)
-        except Exception:
-            log("⚠️ Python 通知模块加载失败（详情已脱敏）")
-    return modules
-
-
-def javascript_notifiers():
-    paths = []
-    notify_dir = os.environ.get("QINGLONG_NOTIFY_DIR")
-    if notify_dir:
-        paths.append(Path(notify_dir) / "sendNotify.js")
+        paths.append(Path(notify_dir) / filename)
     paths.extend(
-        (Path("/ql/data/scripts/sendNotify.js"), Path("/ql/scripts/sendNotify.js"))
+        (Path("/ql/data/scripts") / filename, Path("/ql/scripts") / filename)
     )
-    result = []
     seen = set()
     for path in paths:
         try:
             resolved = path.resolve()
-        except OSError:
+            exists = resolved.is_file()
+        except (OSError, RuntimeError, ValueError):
             continue
-        if resolved not in seen and resolved.is_file():
-            result.append(resolved)
+        if resolved not in seen and exists:
             seen.add(resolved)
-    return result
+            yield str(resolved)
 
 
 def notification_body(summary):
@@ -641,20 +634,36 @@ def send_notification(summary, dry_run):
     if not selected:
         log(f"⏭️ 通知已跳过：{reason}")
         return "disabled"
+    body = notification_body(summary)
     if dry_run:
         log("⏭️ 断网预演：已生成脱敏通知摘要，未调用可能联网的通知渠道")
         return "dry-run-skipped"
-    body = notification_body(summary)
-    for module in python_notifiers():
-        sender = getattr(module, "send", None)
-        if not callable(sender):
-            continue
-        try:
-            sender(TITLE, body)
-            log("✅ Python 通知发送完成")
+    # 隔离通知模块的日志和异常，限制每个通知入口的执行时间。
+    python_wrapper = """
+import importlib
+import importlib.util
+import sys
+
+search_path, path, title, body = sys.argv[1:]
+sys.path.insert(0, search_path)
+if path:
+    spec = importlib.util.spec_from_file_location("qinglong_notify", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+else:
+    module = importlib.import_module("notify")
+sender = getattr(module, "send", None)
+if not callable(sender):
+    raise SystemExit(2)
+try:
+    sender(title, body)
+except BaseException:
+    raise SystemExit(3) from None
+"""
+    for path in ("", *notifier_paths("notify.py")):
+        command = [sys.executable, "-B", "-c", python_wrapper, sys.path[0], path, TITLE, body]
+        if run_notifier(command, "Python"):
             return "sent"
-        except Exception:
-            log("⚠️ Python 通知发送失败（详情已脱敏）")
 
     node = shutil.which("node")
     if node:
@@ -665,24 +674,30 @@ def send_notification(summary, dry_run):
             "Promise.resolve(f(process.argv[2],process.argv[3]))"
             ".then(()=>process.exit(0)).catch(()=>process.exit(3));"
         )
-        for path in javascript_notifiers():
-            try:
-                result = subprocess.run(
-                    [node, "-e", wrapper, str(path), TITLE, body],
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=30,
-                    check=False,
-                )
-                if result.returncode == 0:
-                    log("✅ JavaScript 通知发送完成")
-                    return "sent"
-                log("⚠️ JavaScript 通知发送失败（详情已脱敏）")
-            except (OSError, subprocess.SubprocessError):
-                log("⚠️ JavaScript 通知执行失败（详情已脱敏）")
+        for path in notifier_paths("sendNotify.js"):
+            if run_notifier([node, "-e", wrapper, path, TITLE, body], "JavaScript"):
+                return "sent"
     log("⚠️ 通知不可用；业务退出码保持不变")
     return "unavailable"
+
+
+def run_notifier(command, runtime):
+    try:
+        result = subprocess.run(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=30,
+            check=False,
+        )
+        if result.returncode == 0:
+            log(f"✅ {runtime} 通知调用完成")
+            return True
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    log(f"⚠️ {runtime} 通知不可用或调用失败（详情已脱敏）")
+    return False
 
 
 def empty_stats(total):
@@ -717,7 +732,7 @@ def run_account(index, account, settings, dry_run):
         actions.append("检查并续费服务器")
     actions.append("退出登录")
     stats = empty_stats(len(actions))
-    client = None if dry_run else RainyunHTTP(account, settings.timeout)
+    client = None if dry_run else RainyunHTTP(account, settings.timeout, settings.read_retries)
     logged_in = False
     points_result = None
     workflow_ok = True
@@ -729,12 +744,14 @@ def run_account(index, account, settings, dry_run):
         detail = "前置阶段失败，跳过"
         if dry_run:
             detail = "DRY_RUN_OK：参数与执行计划已验证，未发起网络请求"
+            if action == "查询积分":
+                detail += f"，只读临时错误最多重试 {settings.read_retries} 次"
         elif action == "登录":
             try:
                 result = client.login()
                 logged_in = True
                 state, detail = "success", "业务码确认成功"
-                identity = public_identity(result, account.password)
+                identity = public_identity(result, client)
                 if identity:
                     log(f"账号 {index} 官方身份：{identity}")
             except TaskError as exc:
@@ -771,7 +788,7 @@ def run_account(index, account, settings, dry_run):
                 result, points = client.query_user()
                 points_result = points
                 state, detail = "success", f"积分查询成功：{points}，约 {points / 2000:.2f} 元"
-                identity = public_identity(result, account.password)
+                identity = public_identity(result, client)
                 if identity:
                     log(f"账号 {index} 官方身份：{identity}")
             except TaskError as exc:
@@ -833,6 +850,8 @@ def main():
 
     has_account_value = bool(account_input().strip())
     invalid_account_count = len(account_errors) if has_account_value else 0
+    if not accounts and not account_errors:
+        account_errors.append("旧版账号数组不能为空")
     configured_account_count = len(accounts) + invalid_account_count
     summary = {
         "task": TITLE,
