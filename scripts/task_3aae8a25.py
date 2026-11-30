@@ -20,6 +20,8 @@
 #    description:   Automatically sign in to receive points on rainyun
 # 仅失败时通知的配置来源: chizw/Rainyun-Qiandao rainyun.py（GPL-3.0）
 # 上游提交: af4f3a9c87a24c88893288c0f2e6bbc765df7eb6
+# 账号停用和签到前后积分变化来源: yesesdk/rainyun-auto-checkin src/ui_checkin.py（MIT）
+# 上游提交: ae93742dead220c5584aa12e9443765f82e345ed
 """雨云每日签到与可选服务器积分续费。
 
 使用 RAINYUN_ACCOUNT（兼容旧变量 rainyun_ck），每个非空行代表一个账号。推荐每行填写一个
@@ -31,6 +33,7 @@ JSON 对象：{"username":"用户名","password":"密码","autoRenew":false,
 兼容 RAINYUN_USER 与 RAINYUN_PASS 两组逐行配对的旧变量，只在前两种变量均为空时使用。
 新配置推荐 RAINYUN_ACCOUNT，以同一行绑定同一账号凭据。保留密码内后续 # 字符。
 从 claaudy 版账号文件迁移时，可将 field 或 username 及 password 放入同一行 JSON 对象。
+从网页管理器迁移时，保留显式的 "enabled":false 可停用该行，不需要填写停用账号的凭据。
 积分按原脚本 2000 积分约合 1 元展示，仅用于估算。
 规范定时为每日 00:47，迁移时可保留原青龙任务定时并改用本脚本命令。
 
@@ -40,6 +43,8 @@ RAINYUN_CONFIG 的 read_retries 设置只读查询的额外尝试次数（0 至 
 未设置该字段时兼容 CHECKIN_MAX_RETRIES。登录、签到、续费和退出均只发起一次。
 可在 RAINYUN_CONFIG 中设置 "verify_daily_status":true，签到前查询官方任务状态，
 已完成时直接记录，待领取时只提交一次并复查。状态无法确认时按失败处理。默认关闭。
+设置 "report_checkin_points_delta":true 后，可用签到前后的余额查询报告积分变化。
+默认关闭；仅在签到成功且前后余额可用时展示差值，期间其他积分变动也会影响差值。
 如雨云要求浏览器验证，请在雨云官网完成，脚本会保留脱敏的失败结果。
 RAINYUN_DRY_RUN=1 启用完全断网预演；QINGLONG_NOTIFY=0 可关闭通知。
 NOTIFY_ONLY_FAILURE=true 可仅在整轮运行出现业务失败或配置错误时发送通知。
@@ -142,6 +147,7 @@ class Account:
     auto_renew: bool = False
     api_key: str = ""
     position: int = 0
+    enabled: bool = True
 
 
 @dataclass(frozen=True)
@@ -152,6 +158,7 @@ class Settings:
     min_points_reserve: int = 5000
     read_retries: int = 0
     verify_daily_status: bool = False
+    report_checkin_points_delta: bool = False
 
 
 def stamp():
@@ -206,6 +213,9 @@ def load_settings():
     verify_daily_status = data.get("verify_daily_status", False)
     if not isinstance(verify_daily_status, bool):
         raise TaskError("RAINYUN_CONFIG 的 verify_daily_status 必须是 JSON 布尔值")
+    report_checkin_points_delta = data.get("report_checkin_points_delta", False)
+    if not isinstance(report_checkin_points_delta, bool):
+        raise TaskError("RAINYUN_CONFIG 的 report_checkin_points_delta 必须是 JSON 布尔值")
 
     # 仅接受原上游中与独立 HTTP 版本相关且不会改变请求目的地的安全配置。
     return Settings(
@@ -235,6 +245,7 @@ def load_settings():
             5,
         ),
         verify_daily_status=verify_daily_status,
+        report_checkin_points_delta=report_checkin_points_delta,
     )
 
 
@@ -249,6 +260,11 @@ def account_from_sequence(item, position=0):
 
 
 def account_from_mapping(item, position=0):
+    enabled = item.get("enabled", True)
+    if not isinstance(enabled, bool):
+        raise TaskError("enabled 必须是 JSON 布尔值")
+    if not enabled:
+        return Account("", "", position=position, enabled=False)
     username = item.get("username", item.get("user", item.get("field", "")))
     password = item.get("password", item.get("passwd", ""))
     auto_renew = parse_bool(item.get("autoRenew", item.get("auto_renew", False)))
@@ -701,7 +717,7 @@ def notification_body(summary):
     lines = [
         f"{mode}；账号总数 {summary['accounts']}，"
         f"{success_label} {summary['success']}，失败 {summary['failed']}，"
-        f"配置错误 {summary['configurationErrors']}",
+        f"停用跳过 {summary['skipped']}，配置错误 {summary['configurationErrors']}",
     ]
     for name, counts in summary["task_details"].items():
         outcomes = "，".join(f"{label} {counts[key]}" for key, label in OUTCOME_LABELS.items())
@@ -712,6 +728,8 @@ def notification_body(summary):
             details.append("官方签到状态已完成")
         if "points" in item:
             details.append(f"积分 {item['points']}，约 {item['approximateCny']} 元")
+        if "checkinPointsDelta" in item:
+            details.append(f"签到前后积分变化 {item['checkinPointsDelta']}")
         if "renewal" in item:
             counts = item["renewal"]
             details.append(
@@ -912,13 +930,19 @@ def record_step(stats, account_index, number, total, name, state, detail, starte
 
 def run_account(index, account, settings, dry_run):
     account_started = time.monotonic()
-    actions = TASK_NAMES if account.auto_renew else TASK_NAMES[:3] + TASK_NAMES[4:]
+    actions = TASK_NAMES
+    if account.enabled and not account.auto_renew:
+        actions = TASK_NAMES[:3] + TASK_NAMES[4:]
     stats = empty_stats(len(actions))
     task_states = dict.fromkeys(TASK_NAMES, "skipped")
     task_failures = {}
-    client = None if dry_run else RainyunHTTP(account, settings.timeout, settings.read_retries)
+    client = None if dry_run or not account.enabled else RainyunHTTP(
+        account, settings.timeout, settings.read_retries
+    )
     logged_in = False
     daily_status_confirmed = False
+    points_before_checkin = None
+    checkin_points_delta = None
     points_result = None
     renewal_result = None
     workflow_ok = True
@@ -928,11 +952,16 @@ def run_account(index, account, settings, dry_run):
         step_started = time.monotonic()
         state = "skipped"
         detail = "前置阶段失败，跳过"
-        if dry_run:
+        if not account.enabled:
+            detail = "账号已停用，未执行"
+        elif dry_run:
             detail = "DRY_RUN_OK：参数与执行计划已验证，未发起网络请求"
-            if action == "每日签到" and settings.verify_daily_status:
-                detail += "，正式执行时会在签到前查询状态并在提交后复核"
-            if action == "查询积分":
+            if action == "每日签到":
+                if settings.verify_daily_status:
+                    detail += "，正式执行时会在签到前查询状态并在提交后复核"
+                if settings.report_checkin_points_delta:
+                    detail += "，提交前读取余额以报告签到前后积分变化"
+            elif action == "查询积分":
                 detail += f"，只读临时错误最多重试 {settings.read_retries} 次"
         elif action == "登录":
             try:
@@ -963,6 +992,11 @@ def run_account(index, account, settings, dry_run):
                     daily_status_confirmed = True
                     state, detail = "alreadyComplete", "官方状态确认今日任务已完成"
                 else:
+                    if settings.report_checkin_points_delta:
+                        try:
+                            _, points_before_checkin = client.query_user()
+                        except TaskError as exc:
+                            log(f"⚠️ 账号 {index} 签到前余额获取失败，继续签到：{exc}")
                     result = client.signin()
                     if settings.verify_daily_status:
                         if client.daily_status() != 2:
@@ -988,6 +1022,11 @@ def run_account(index, account, settings, dry_run):
                 result, points = client.query_user()
                 points_result = points
                 state, detail = "success", f"积分查询成功：{points}，约 {points / 2000:.2f} 元"
+                if points_before_checkin is not None and task_states["每日签到"] == "success":
+                    delta = points - points_before_checkin
+                    if valid_number(delta):
+                        checkin_points_delta = delta
+                        detail += f"，签到前后积分变化 {checkin_points_delta}"
                 identity = public_identity(result, client)
                 if identity:
                     log(f"账号 {index} 官方身份：{identity}")
@@ -1022,7 +1061,10 @@ def run_account(index, account, settings, dry_run):
             task_failures[action] = detail
 
     ok = stats["failed"] == 0
-    status = "dry-run" if dry_run and ok else "success" if ok else "failure"
+    if not account.enabled:
+        status = "skipped"
+    else:
+        status = "dry-run" if dry_run and ok else "success" if ok else "failure"
     result = {
         "account": index,
         "status": status,
@@ -1037,6 +1079,8 @@ def run_account(index, account, settings, dry_run):
     if points_result is not None:
         result["points"] = points_result
         result["approximateCny"] = f"{points_result / 2000:.2f}"
+    if checkin_points_delta is not None:
+        result["checkinPointsDelta"] = checkin_points_delta
     if renewal_result is not None:
         result["renewal"] = renewal_result
     log(
@@ -1060,8 +1104,11 @@ def main():
 
     has_account_value = bool(account_input().strip())
     invalid_account_count = len(account_errors) if has_account_value else 0
+    enabled_account_count = sum(account.enabled for account in accounts)
     if not accounts and not account_errors:
         account_errors.append("旧版账号数组不能为空")
+    elif accounts and not enabled_account_count:
+        account_errors.append("没有启用的账号")
     configured_account_count = len(accounts) + invalid_account_count
     summary = {
         "task": TITLE,
@@ -1071,6 +1118,7 @@ def main():
         "accounts": configured_account_count,
         "success": 0,
         "failed": invalid_account_count,
+        "skipped": len(accounts) - enabled_account_count,
         "configurationErrors": len(account_errors) + (1 if settings_error else 0),
         "configurationMessages": account_errors + ([settings_error] if settings_error else []),
         "steps": empty_stats(0),
@@ -1090,16 +1138,18 @@ def main():
         for fallback_index, account in enumerate(accounts, 1):
             index = account.position or fallback_index
             result, ok = run_account(index, account, settings, dry_run)
-            summary["success" if ok else "failed"] += 1
+            if account.enabled:
+                summary["success" if ok else "failed"] += 1
             summary["accountResults"].append(result)
             for key in summary["steps"]:
                 summary["steps"][key] += result["steps"][key]
             for name, state in result["taskStates"].items():
                 summary["task_details"][name][state] += 1
     elif accounts:
-        summary["failed"] += len(accounts)
+        summary["failed"] += enabled_account_count
 
-    summary["csvLog"] = record_csv_history(summary["accountResults"], dry_run)
+    csv_results = [item for item in summary["accountResults"] if item["status"] != "skipped"]
+    summary["csvLog"] = record_csv_history(csv_results, dry_run)
     failed = bool(summary["failed"] or summary["configurationErrors"])
     if summary["configurationErrors"]:
         summary["status"] = "configuration-error"
@@ -1119,7 +1169,8 @@ def main():
     success_label = "预演通过" if dry_run else "成功"
     log(
         f"任务统计：账号总数 {summary['accounts']}，{success_label} {summary['success']}，"
-        f"失败 {summary['failed']}，配置错误 {summary['configurationErrors']}；"
+        f"失败 {summary['failed']}，停用跳过 {summary['skipped']}，"
+        f"配置错误 {summary['configurationErrors']}；"
         f"子任务 {summary['steps']}"
     )
     for name, counts in summary["task_details"].items():

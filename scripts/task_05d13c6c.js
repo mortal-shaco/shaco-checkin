@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // name: 掘金每日签到
 // cron: 25 11 * * *
-// qinglong-notification-tasks: 检查参数,签到,免费抽奖,沾喜气,收集 Bug,查询矿石余额,查询幸运值
+// qinglong-notification-tasks: 检查参数,签到,查询免费抽奖次数,免费抽奖,沾喜气,收集 Bug,查询矿石余额,查询幸运值
 // SPDX-License-Identifier: MIT
 // 上游：qq284590533/jujin_auto_sign，app.js（84f5c920e6d595451a19ae6cce510ab797898f95）
 // 合并来源：Lxuo/juejin-auto，scripts/juejin-console-script.js（4be184fa038dee9953fa6b33262e7f1814e43b6e）
+// 合并来源：daysdays/juejin_auto_sign，app.js（3b2e0164271093d70c566e556c5a1b476b18fb6b）
 // 接口参考：任务目录 428b6cfe6c4ed62e 的 MIT 许可 app.js。
 'use strict';
 
@@ -20,6 +21,8 @@ const path = require('node:path');
 const TASK_NAME = '掘金每日签到';
 const CATALOG_ID = '05d13c6c34361c4d';
 const API = 'https://api.juejin.cn';
+const BIG_HISTORY = '/growth_api/v1/lottery_history/global_big';
+const SMALL_HISTORY = '/growth_api/v1/lottery_history/global_small';
 const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/92.0.4515.131 Safari/537.36 Edg/92.0.902.67';
 const REQUEST_TIMEOUT_MS = 12000;
 const NOTIFY_TIMEOUT_MS = 10000;
@@ -27,7 +30,7 @@ const MAX_RESPONSE_BYTES = 256 * 1024;
 const TRUE_VALUES = new Set(['1', 'true', 'yes', 'on']);
 const FALSE_VALUES = new Set(['0', 'false', 'no', 'off']);
 const STATUS_ICON = { success: '✅', alreadyComplete: '☑️', skipped: '⏭️', failure: '❌' };
-const TASK_NAMES = ['检查参数', '签到', '免费抽奖', '沾喜气', '收集 Bug', '查询矿石余额', '查询幸运值'];
+const TASK_NAMES = ['检查参数', '签到', '查询免费抽奖次数', '免费抽奖', '沾喜气', '收集 Bug', '查询矿石余额', '查询幸运值'];
 const TASK_STATUS_KEY = { success: 'success', alreadyComplete: 'already_complete', skipped: 'skipped', failure: 'failed' };
 const FINAL_STATUS = {
   success: '成功',
@@ -143,7 +146,7 @@ async function growthRequest(account, method, endpoint, options) {
     if (verified) throw new TaskError('领取接口未确认成功');
   }
   if (verified) {
-    if (endpoint !== '/growth_api/v1/lottery_history/global_big') account.reportIdentity(response);
+    if (endpoint !== BIG_HISTORY && endpoint !== SMALL_HISTORY) account.reportIdentity(response);
     return response.data;
   }
   if ((typeof code === 'number' || typeof code === 'string') && /^-?[1-9][0-9]{0,8}$/.test(String(code))) {
@@ -237,12 +240,11 @@ function validHistoryId(value) {
   return typeof value === 'string' && /^[1-9][0-9]{0,23}$/.test(value);
 }
 
-async function selectHistoryId(account, label) {
-  const data = await growthRequest(account, 'POST', '/growth_api/v1/lottery_history/global_big', {
-    body: { page_no: 1, page_size: 5 },
-  });
+async function publicHistoryId(account, label, endpoint, options) {
+  const data = await growthRequest(account, 'POST', endpoint, options);
   if (!Array.isArray(data?.lotteries)) throw new TaskError('中奖记录列表格式无效');
-  log(`${label}｜已查询公开中奖记录 ${data.lotteries.length} 项`);
+  const source = endpoint === SMALL_HISTORY ? '备用公开中奖记录' : '公开中奖记录';
+  log(`${label}｜已查询${source} ${data.lotteries.length} 项`);
   if (data.lotteries.length === 0) return '';
   for (const entry of data.lotteries) {
     const id = entry?.history_id;
@@ -252,8 +254,16 @@ async function selectHistoryId(account, label) {
   throw new TaskError('中奖记录缺少有效的活动记录编号');
 }
 
-async function dipLucky(account, historyId, label) {
-  historyId ||= await selectHistoryId(account, label);
+async function selectHistoryId(account, label, smallFallback) {
+  const historyId = await publicHistoryId(account, label, BIG_HISTORY, {
+    body: { page_no: 1, page_size: 5 },
+  });
+  if (historyId || !smallFallback) return historyId;
+  return publicHistoryId(account, label, SMALL_HISTORY);
+}
+
+async function dipLucky(account, historyId, label, smallFallback) {
+  historyId ||= await selectHistoryId(account, label, smallFallback);
   if (!historyId) return { status: 'skipped', detail: '没有可用的公开中奖记录' };
   const data = await growthRequest(account, 'POST', '/growth_api/v1/lottery_lucky/dip_lucky', {
     body: { lottery_history_id: historyId },
@@ -375,12 +385,19 @@ async function runAccount(line, index, settings, taskSteps, configurationError) 
       return action(stageLabel);
     });
   }
+  await optionalStage('查询免费抽奖次数', settings.queryFreeCount, async () => {
+    if (settings.freeDraw) return skip('由免费抽奖阶段核验次数');
+    const count = await freeCount(account);
+    return { status: 'success', detail: `免费抽奖次数 ${count}` };
+  }, { requiresSignIn: false, plan: settings.freeDraw ? '由免费抽奖阶段核验次数' : '已启用只读查询' });
   await optionalStage('免费抽奖', settings.freeDraw, (stageLabel) => freeDraw(account, stageLabel, settings.drawLimit), {
     plan: `已启用，免费抽奖上限 ${settings.drawLimit} 次`,
   });
+  let luckyPlan = settings.historyId ? '已启用指定活动记录' : '已启用自动查询公开中奖记录';
+  if (settings.luckySmallFallback) luckyPlan += '，主列表为空时查询备用记录';
   await optionalStage('沾喜气', Boolean(settings.historyId || settings.luckyAuto),
-    (stageLabel) => dipLucky(account, settings.historyId, stageLabel), {
-      plan: settings.historyId ? '已启用指定活动记录' : '已启用自动查询公开中奖记录',
+    (stageLabel) => dipLucky(account, settings.historyId, stageLabel, settings.luckySmallFallback), {
+      plan: luckyPlan,
     });
   await optionalStage('收集 Bug', settings.bugfix, (stageLabel) => collectBugs(account, stageLabel));
   await optionalStage('查询矿石余额', settings.queryStats, () => queryBalance(account), { requiresSignIn: false });
@@ -492,7 +509,10 @@ function notificationBody(summary, configurationError) {
 async function main() {
   const started = new Date();
   const lines = (process.env.JUEJIN_ACCOUNTS || '').split(/\r?\n/).filter((line) => line.trim());
-  const settings = { dryRun: false, freeDraw: false, drawLimit: 1, historyId: '', luckyAuto: false, bugfix: false, queryStats: false };
+  const settings = {
+    dryRun: false, freeDraw: false, drawLimit: 1, queryFreeCount: false,
+    historyId: '', luckyAuto: false, luckySmallFallback: false, bugfix: false, queryStats: false,
+  };
   let configurationError;
   try {
     // 无效的预演开关也按无网络模式结束，避免配置笔误触发正式请求。
@@ -506,7 +526,9 @@ async function main() {
       throw new TaskError('JUEJIN_LUCKY_HISTORY_ID 必须是正整数形式的活动记录编号');
     }
     settings.drawLimit = settings.freeDraw ? drawLimit() : 1;
+    settings.queryFreeCount = toggle('JUEJIN_QUERY_FREE_COUNT');
     settings.luckyAuto = !settings.historyId && toggle('JUEJIN_LUCKY_AUTO');
+    settings.luckySmallFallback = settings.luckyAuto && toggle('JUEJIN_LUCKY_SMALL_FALLBACK');
     settings.queryStats = toggle('JUEJIN_QUERY_STATS');
     if (lines.length === 0) throw new TaskError('缺少 JUEJIN_ACCOUNTS');
   } catch (error) {
