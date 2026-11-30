@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **405** 个脚本。返回 [`目录首页`](../README.md)。
+共 **404** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -2429,14 +2429,6 @@
 <td><code>2 1 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/task_0e52328d.py.md">task_0e52328d.py.md</a>（<code>docs/scripts/task_0e52328d.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>洛谷签到</td>
-<td><code>scripts/task_198bae30.py</code></td>
-<td><code>python3 scripts/task_198bae30.py</code></td>
-<td><code>0 10 * * *</code></td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_198bae30.py.md">task_198bae30.py.md</a>（<code>docs/scripts/task_198bae30.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>OpenLayer每日签到</td>

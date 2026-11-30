@@ -16,6 +16,9 @@
 // 上游提交：6b546261b5e06a55928e927e5095ef089c215e95
 // 领取鉴权失败后的续期参考（MIT）：powerwowowowo/Trae-Cloud-Checkin，checkin.py，8937ebf58d417673705aaee2b899f80199c1a10b
 // Trae CN 鉴权错误参考（MIT）：wb-trae-checkin v1.3.1，checkin.js
+// 同设备延迟复查参考（MIT）：3338320742zh-collab/wb-trae-checkin，checkin.js
+// 上游提交：2fab732e309ac14bf2f6ac40894adbd324c0fa89
+// 业务码 9074 的设备号提示参考（MIT）：容器签到主程序，目录编号 bb0fc03747fd5c8d
 // 续期时机与奖励解析参考（MIT）：容器签到主程序、Trae 多账号签到引擎。
 // 每日签到额度与鉴权业务码参考（MIT）：furrynaling-alt/trae-lobster-checkin，trae_checkin.py
 // 上游提交：8169f3029085201383028fe00dff6ff94154089d
@@ -74,6 +77,7 @@ const USAGE = "/trae/api/v2/pay/ide_user_ent_usage";
 const ENTITLEMENT = "/trae/api/v2/pay/user_current_entitlement_list";
 const CHECKIN_BODY = { req_source: 1 };
 const CREDIT_RETRY_SECONDS = [5, 10, 20, 30];
+const CLAIM_STATUS_RETRY_SECONDS = [2, 2];
 const REFRESH_LEAD_SECONDS = 24 * 60 * 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SESSION_TTL_DAYS = 13;
@@ -90,6 +94,7 @@ const ALLOW_REFRESH = isEnabled(process.env.TRAE_WORK_REFRESH_ON_401);
 const REFRESH_ON_AUTH_CODE = isEnabled(process.env.TRAE_WORK_REFRESH_ON_AUTH_CODE);
 const REFRESH_ON_CLAIM_AUTH = isEnabled(process.env.TRAE_WORK_REFRESH_ON_CLAIM_AUTH);
 const REFRESH_BEFORE_EXPIRY = isEnabled(process.env.TRAE_WORK_REFRESH_BEFORE_EXPIRY);
+const RETRY_CLAIM_STATUS = isEnabled(process.env.TRAE_WORK_RETRY_CLAIM_STATUS);
 const ICON = { success: "✅", already: "☑️", skipped: "⏭️", warning: "⚠️", failed: "❌" };
 const CLOCK = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit", second: "2-digit",
@@ -343,7 +348,8 @@ async function exchangeWebSession(account) {
 function successful(response) {
   if (response.status === 429 || codeIs(response.data, 9074)) {
     const code = response.status === 429 ? "HTTP 429" : "9074";
-    throw new TaskError(`服务限制本次请求（${code}），本轮停止该账号请求`);
+    const hint = code === "9074" ? "，请核对该账号实际授权的设备号" : "";
+    throw new TaskError(`服务限制本次请求（${code}），本轮停止该账号请求${hint}`);
   }
   if (!response.data) throw new TaskError(`请求失败（HTTP ${response.status}）`);
   const authCode = expiredAccessCode(response.data);
@@ -490,6 +496,16 @@ function checkinStatus(response, account, secrets) {
     message: message + identity(data, account, secrets),
     value: { checked, enabled, deviceChecked, detail: message },
   };
+}
+
+async function readClaimStatus(read, retrySeconds, onPending) {
+  let observed = await read();
+  for (const seconds of retrySeconds) {
+    if (observed.result.value.checked || observed.result.value.enabled === false) break;
+    await onPending(observed.result.message, seconds);
+    observed = await read();
+  }
+  return observed;
 }
 
 function creditAmount(value) {
@@ -658,6 +674,7 @@ async function runAccount(line, index) {
         + (REFRESH_BEFORE_EXPIRY && !STATUS_ONLY && account.refreshToken ? "；已跳过到期前续期" : "")
         + (REFRESH_ON_AUTH_CODE && !STATUS_ONLY && account.refreshToken ? "；已跳过鉴权业务码触发的续期" : "")
         + (REFRESH_ON_CLAIM_AUTH && !STATUS_ONLY && account.refreshToken ? "；已跳过领取鉴权失败后的续期" : "")
+        + (RETRY_CLAIM_STATUS && !STATUS_ONLY && !account.session ? "；已验证签到延迟复查选项，跳过复查" : "")
         + (SHOW_BALANCE ? "；已验证余额核对选项，跳过积分查询" : ""),
     }));
     return { outcome: "skipped", tasks };
@@ -801,9 +818,16 @@ async function runAccount(line, index) {
       if (!await canClaim(state)) return await finishWithoutClaim("failed");
       claim = await submitClaim("再次提交签到领取");
     }
-    const awarded = await stage(label, number++, "确认账号已签到", async () => {
-      const response = await post(STATUS, body, account);
-      const result = checkinStatus(response, account, secrets);
+    const verificationStage = number++;
+    const awarded = await stage(label, verificationStage, "确认账号已签到", async () => {
+      const retrySeconds = RETRY_CLAIM_STATUS && claim && !web ? CLAIM_STATUS_RETRY_SECONDS : [];
+      const { response, result } = await readClaimStatus(async () => {
+        const status = await post(STATUS, body, account);
+        return { response: status, result: checkinStatus(status, account, secrets) };
+      }, retrySeconds, async (detail, seconds) => {
+        log(`${label} · 阶段 ${verificationStage}｜${detail}，${seconds} 秒后复查`);
+        await delay(seconds * 1000);
+      });
       tasks.status = { kind: "success", detail: result.value.detail };
       if (!result.value.checked) throw new TaskError("复查未确认账号已签到");
       if (!claim) {

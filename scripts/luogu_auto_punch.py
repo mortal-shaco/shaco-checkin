@@ -2,7 +2,31 @@
 # name: 洛谷每日打卡
 # cron: 27 11 * * *
 # qinglong-notification-tasks: 洛谷每日打卡
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-only
+# 合并来源：kierankihn/auto-checkin（GPL-3.0）
+# 上游仓库：https://github.com/kierankihn/auto-checkin
+# 上游路径：main.py
+# 上游提交：03a84c7abf61d75d85e81e32d1002a72ff9a78a8
+# 原作者：Kieran Kihn
+#
+# 以下保留传入版本的版权和许可告知。
+# Copyright (C) Kieran Kihn and contributors
+# Copyright (C) maintained Qinglong derivative authors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# 以下为两份 MIT 上游代码的来源和许可声明。
 # 上游：Vectg/Luogu-Sign，luogu-auto-punch.py
 # https://github.com/Vectg/Luogu-Sign/tree/817c7eace818b9b9ff3409b5e4bb4de86016775c
 # 上游：ZBRprogrammer/Luogu-Punch，https://github.com/ZBRprogrammer/Luogu-Punch
@@ -33,6 +57,15 @@ Cookie 请求头值。LUOGU_DRY_RUN=1 仅检查配置，按账号预演并生成
 LUOGU_UID、LUOGU_C3VK 三项配置。默认先读取首页再提交 POST 打卡。设为
 LUOGU_PUNCH_METHOD=GET 可使用旧版直连方式，每账号的 Cookie 须包含
 __client_id、_uid 和 _C3VK。
+
+上述凭据均未提供时，兼容 LUOGU_ACCOUNTS。每个非空行填写同一账号的
+__client_id|_uid，或填写含两字段的 Cookie 请求头值。两项都从上述登录请求
+的 Cookie 中取得，以 # 开头的行会跳过。该变量默认沿用两字段 GET。
+显式设置 LUOGU_PUNCH_METHOD=POST 时用这两项初始化会话。需要完整
+Cookie 的 POST 会话请使用 LUOGU_COOKIE。
+LUOGU_TIMEOUT 可设置 5 至 60 秒，留空时原维护配置为 20 秒，
+LUOGU_ACCOUNTS 为 15 秒。青龙默认每天 11:27 执行一次，迁移原 10:00
+排程时可在同一任务中改为 0 10 * * *。
 """
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
@@ -49,6 +82,7 @@ import inspect
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -64,12 +98,14 @@ from urllib.request import (
 
 
 NAME = "洛谷每日打卡"
-CATALOG_IDS = {"8defabeea1bc6845", "2e26e44a3ee2644c"}
-SCRIPT_NAMES = {"luogu_auto_punch.py", "punch_luogu.py"}
+CATALOG_IDS = {"8defabeea1bc6845", "2e26e44a3ee2644c", "198bae30a009b250"}
+SCRIPT_NAMES = {"luogu_auto_punch.py", "punch_luogu.py", "luogu_checkin.py", "task_198bae30.py"}
+PAIR_ACCOUNTS = "LUOGU_ACCOUNTS"
 HOST = "www.luogu.com.cn"
 HOME = f"https://{HOST}"
 PUNCH = HOME + "/index/ajax_punch"
-TIMEOUT = 20
+DEFAULT_TIMEOUT = 20
+PAIR_TIMEOUT = 15
 ENABLED = {"1", "true", "yes", "on"}
 DISABLED = {"0", "false", "no", "off"}
 NUMBERED_COOKIE = re.compile(r"COOKIE_([0-9]+)\Z")
@@ -144,7 +180,7 @@ def collect_accounts():
     canonical = os.getenv("LUOGU_COOKIE", "")
     lines = [line.strip() for line in canonical.splitlines() if line.strip()]
     if lines:
-        return list(enumerate(lines, 1))
+        return list(enumerate(lines, 1)), False
 
     numbered = {}
     for key, value in os.environ.items():
@@ -152,19 +188,57 @@ def collect_accounts():
         if match and value.strip():
             numbered[int(match[1])] = value.strip()
     if numbered:
-        return sorted(numbered.items())
+        return sorted(numbered.items()), False
 
     legacy = os.getenv("COOKIE", "")
     lines = [line.strip() for line in legacy.splitlines() if line.strip()]
     if lines:
-        return list(enumerate(lines, 1))
+        return list(enumerate(lines, 1)), False
 
     fields = {field: os.getenv(variable, "").strip() for field, variable in LEGACY_COOKIE.items()}
-    if not any(fields.values()):
-        return []
-    if not all(value and re.fullmatch(COOKIE_OCTETS, value) for value in fields.values()):
-        return [(1, "")]
-    return [(1, "; ".join(f"{key}={value}" for key, value in fields.items()))]
+    if any(fields.values()):
+        if not all(value and re.fullmatch(COOKIE_OCTETS, value) for value in fields.values()):
+            return [(1, "")], False
+        return [(1, "; ".join(f"{key}={value}" for key, value in fields.items()))], False
+
+    lines = [line.strip() for line in os.getenv(PAIR_ACCOUNTS, "").splitlines()]
+    return list(enumerate((line for line in lines if line and not line.startswith("#")), 1)), True
+
+
+def parse_pair_account(raw):
+    if "__client_id=" in raw and "_uid=" in raw:
+        fields = {}
+        for field in raw.split(";"):
+            name, delimiter, value = field.partition("=")
+            name = name.strip()
+            if delimiter and name in ("__client_id", "_uid"):
+                if name in fields:
+                    raise TaskError("INVALID_PAIR", "配套 Cookie 字段重复，请重新复制请求头值", 2)
+                fields[name] = value.strip()
+        client_id, uid = fields.get("__client_id", ""), fields.get("_uid", "")
+    else:
+        client_id, delimiter, uid = raw.partition("|")
+        if not delimiter:
+            raise TaskError("INVALID_PAIR", "账号须填写 __client_id|_uid 或含两字段的 Cookie", 2)
+        client_id, uid = client_id.strip(), uid.strip()
+        if len(client_id) < 8:
+            raise TaskError("INVALID_PAIR", "__client_id 长度过短，请重新复制字段值", 2)
+    if not client_id or not re.fullmatch(COOKIE_OCTETS, client_id) or not re.fullmatch(r"[0-9]+", uid):
+        raise TaskError("INVALID_PAIR", "需要有效的 __client_id 和纯数字 _uid，请重新复制字段值", 2)
+    return {"__client_id": client_id, "_uid": uid}
+
+
+def request_timeout(pair_accounts):
+    raw = os.getenv("LUOGU_TIMEOUT", "").strip()
+    if not raw:
+        return PAIR_TIMEOUT if pair_accounts else DEFAULT_TIMEOUT
+    try:
+        seconds = float(raw)
+    except ValueError:
+        raise TaskError("INVALID_TIMEOUT", "LUOGU_TIMEOUT 须为 5 到 60 秒之间的数字", 2) from None
+    if not 5 <= seconds <= 60:
+        raise TaskError("INVALID_TIMEOUT", "LUOGU_TIMEOUT 须为 5 到 60 秒之间的数字", 2)
+    return seconds
 
 
 def parse_cookies(raw, method):
@@ -210,10 +284,10 @@ def is_challenge(body):
     return any(marker in body for marker in managed) or all(marker in body for marker in lightweight)
 
 
-def request(opener, url, method, headers, max_bytes, allowed_statuses=()):
+def request(opener, url, method, headers, max_bytes, timeout, allowed_statuses=()):
     req = Request(url, method=method, headers={"Accept-Language": "zh-CN,zh;q=0.9", **headers})
     try:
-        response = opener.open(req, timeout=TIMEOUT)
+        response = opener.open(req, timeout=timeout)
     except HTTPError as error:
         response = error
     with response:
@@ -234,10 +308,10 @@ def request(opener, url, method, headers, max_bytes, allowed_statuses=()):
     return status, body
 
 
-def fetch_home(opener, label):
+def fetch_home(opener, label, timeout):
     for attempt in range(1, 4):
         try:
-            _, body = request(opener, HOME + "/", "GET", {"Accept": "text/html"}, 4 * 1024 * 1024)
+            _, body = request(opener, HOME + "/", "GET", {"Accept": "text/html"}, 4 * 1024 * 1024, timeout)
             return body
         except (URLError, OSError, http.client.HTTPException):
             if attempt == 3:
@@ -311,7 +385,7 @@ def decode_punch(body):
     return payload
 
 
-def check_in(opener, csrf):
+def check_in(opener, csrf, timeout):
     try:
         _, body = request(opener, PUNCH, "POST", {
             "Accept": "application/json, text/javascript, */*; q=0.01",
@@ -319,7 +393,7 @@ def check_in(opener, csrf):
             "Referer": HOME + "/",
             "X-CSRF-Token": csrf,
             "X-Requested-With": "XMLHttpRequest",
-        }, 128 * 1024)
+        }, 128 * 1024, timeout)
     except (URLError, OSError, http.client.HTTPException):
         raise TaskError("POST_UNCONFIRMED", "打卡请求遇到网络错误，无法确认结果，未重复提交") from None
 
@@ -398,30 +472,64 @@ def classify_legacy(payload, status):
     raise TaskError("BUSINESS_NOT_CONFIRMED", "洛谷未返回可确认的打卡结果")
 
 
-def legacy_check_in(cookies):
+def request_direct_punch(headers, max_bytes, timeout, allowed_statuses):
     opener = build_opener(ProxyHandler({}), RejectRedirect())
     try:
-        status, body = request(opener, PUNCH, "GET", {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv: 73.0) Gecko/20100101 Firefox/73.0",
-            "Accept": "*/*",
-            "Accept-Language": "zh-CN,zh;q=0.8,zh-TW;q=0.7,zh-HK;q=0.5,en-US;q=0.3,en;q=0.2",
-            "Referer": HOME + "/",
-            "Cache-Control": "no-cache",
-            "Cookie": "".join(f"{name}={cookies[name]};" for name in LEGACY_COOKIE),
-        }, 64 * 1024, allowed_statuses=(400, 403, 409))
+        status, body = request(opener, PUNCH, "GET", headers, max_bytes, timeout, allowed_statuses)
     except (URLError, OSError, http.client.HTTPException):
         raise TaskError("GET_UNCONFIRMED", "打卡请求遇到网络错误，无法确认结果，未重复提交") from None
     if status == 403:
         raise TaskError("LOGIN_REQUIRED", "登录会话无效，请重新获取 Cookie", 3)
+    return status, body
+
+
+def legacy_check_in(cookies, timeout):
+    status, body = request_direct_punch({
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv: 73.0) Gecko/20100101 Firefox/73.0",
+        "Accept": "*/*",
+        "Accept-Language": "zh-CN,zh;q=0.8,zh-TW;q=0.7,zh-HK;q=0.5,en-US;q=0.3,en;q=0.2",
+        "Referer": HOME + "/",
+        "Cache-Control": "no-cache",
+        "Cookie": "".join(f"{name}={cookies[name]};" for name in LEGACY_COOKIE),
+    }, 64 * 1024, timeout, allowed_statuses=(400, 403, 409))
     payload = decode_punch(body)
     return classify_legacy(payload, status), payload
+
+
+def pair_check_in(cookies, timeout):
+    status, body = request_direct_punch({
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        ),
+        "Accept": "application/json, text/plain, */*",
+        "Referer": HOME + "/",
+        "Cookie": f"__client_id={cookies['__client_id']}; _uid={cookies['_uid']};",
+    }, 1024 * 1024, timeout, allowed_statuses=(403,))
+    if status != 200:
+        raise TaskError("BUSINESS_NOT_CONFIRMED", "洛谷未返回可确认的两字段打卡结果")
+
+    payload = decode_punch(body)
+    code = payload.get("code")
+    messages = response_messages(payload)
+    if code in (401, 403, "401", "403") or any(
+        word in message for message in messages for word in LOGIN_MESSAGES
+    ):
+        raise TaskError("LOGIN_REQUIRED", "登录会话无效，请重新获取 Cookie", 3)
+    if type(code) is int and code == 201:
+        return "already_complete", payload
+    if type(code) is int and code == 200 and payload.get("success") is not False and not (
+        payload.get("error") or payload.get("errorType") or payload.get("errorMessage")
+    ):
+        return "success", payload
+    raise TaskError("BUSINESS_NOT_CONFIRMED", "洛谷未返回已知的两字段打卡业务码")
 
 
 def statistics(counts):
     return " · ".join(f"{label} {counts[state]}" for state, (_, label) in OUTCOMES.items())
 
 
-def run_account(number, raw_cookie, dry_run, method):
+def run_account(number, raw_cookie, dry_run, method, pair_accounts, timeout):
     label = f"账号 {number}"
     started = time.monotonic()
     stages = (
@@ -440,6 +548,10 @@ def run_account(number, raw_cookie, dry_run, method):
         except TaskError as error:
             log(f"{prefix} · ❌ {error} · 耗时 {elapsed(begin):.2f} 秒")
             raise
+        except Exception:
+            error = TaskError("INTERNAL_ERROR", "本地处理失败")
+            log(f"{prefix} · ❌ {error} · 耗时 {elapsed(begin):.2f} 秒")
+            raise error from None
         log(f"{prefix} · ✅ {success_text} · 耗时 {elapsed(begin):.2f} 秒")
         return result
 
@@ -452,7 +564,8 @@ def run_account(number, raw_cookie, dry_run, method):
     current_stage = "validate_cookie"
     exit_code = 0
     try:
-        cookies = step(1, lambda: parse_cookies(raw_cookie, method), "凭据格式有效")
+        parse_credentials = parse_pair_account if pair_accounts else lambda raw: parse_cookies(raw, method)
+        cookies = step(1, lambda: parse_credentials(raw_cookie), "凭据格式有效")
         if dry_run:
             skip_steps(range(2, 5), "离线预演跳过")
             state = "skipped"
@@ -464,18 +577,19 @@ def run_account(number, raw_cookie, dry_run, method):
             home_identity = None
             if method == "GET":
                 skip_steps((2, 3), "GET 兼容模式跳过")
-                state, payload = step(4, lambda: legacy_check_in(cookies), "已核验 GET 打卡结果")
+                punch = pair_check_in if pair_accounts else legacy_check_in
+                state, payload = step(4, lambda: punch(cookies, timeout), "已核验 GET 打卡结果")
                 response_summary = {"state": state}
             else:
                 opener, jar = make_opener(cookies)
-                html = step(2, lambda: fetch_home(opener, label), "已读取首页")
+                html = step(2, lambda: fetch_home(opener, label, timeout), "已读取首页")
                 csrf, context = step(3, lambda: decode_home(html), "会话校验字段有效")
                 secrets.add(csrf)
                 secrets.update(cookie.value.strip('"') for cookie in jar if cookie.value and cookie.name != "_uid")
                 home_identity = public_identity(context, secrets)
                 if home_identity is not None:
                     log(f"{label} · 洛谷身份 {home_identity}")
-                state, payload = step(4, lambda: check_in(opener, csrf), "已核验业务成功码")
+                state, payload = step(4, lambda: check_in(opener, csrf, timeout), "已核验业务成功码")
                 secrets.update(cookie.value.strip('"') for cookie in jar if cookie.value and cookie.name != "_uid")
                 response_summary = {"code": 200}
             identity = public_identity(payload, secrets)
@@ -502,6 +616,7 @@ def selected_for_notification():
         return False
     selected = os.getenv("QINGLONG_NOTIFY_SCRIPTS")
     if selected is None:
+        # 沿用已发布任务的通知名单默认值。打包开关或显式名单可以关闭。
         return True
     path = Path(__file__).absolute()
     names = SCRIPT_NAMES | {path.name}
@@ -509,7 +624,9 @@ def selected_for_notification():
     paths.update(path.relative_to(root).as_posix() for root in (*QINGLONG_ROOTS, Path.cwd()) if root in path.parents)
     for entry in re.split(r"[,;\s]+", selected.strip()):
         selector = entry[2:] if entry.startswith("./") else entry
-        if selector in CATALOG_IDS | paths or any(fnmatch.fnmatchcase(name, selector) for name in names):
+        if selector in CATALOG_IDS | paths | {"luogu_checkin"} or any(
+            fnmatch.fnmatchcase(name, selector) for name in names
+        ):
             return True
     return False
 
@@ -524,6 +641,11 @@ def api_sender(api):
 
 def injected_sender():
     return api_sender(globals().get("QLAPI", getattr(builtins, "QLAPI", None)))
+
+
+def notification_folders():
+    custom_dir = os.getenv("QINGLONG_NOTIFY_DIR", "").strip()
+    return (Path(custom_dir).expanduser(), *QINGLONG_ROOTS) if custom_dir else QINGLONG_ROOTS
 
 
 def find_notifier():
@@ -543,9 +665,7 @@ def find_notifier():
     except Exception:
         pass
 
-    custom_dir = os.getenv("QINGLONG_NOTIFY_DIR", "").strip()
-    folders = (Path(custom_dir), *QINGLONG_ROOTS) if custom_dir else QINGLONG_ROOTS
-    for folder in folders:
+    for folder in notification_folders():
         path = folder / "notify.py"
         if not path.is_file():
             continue
@@ -583,15 +703,51 @@ def send_notification(send, body, is_api):
     return int(result is False or (isinstance(result, dict) and result.get("success") is False))
 
 
+JS_NOTIFICATION = """
+const fs = require('fs');
+const payload = JSON.parse(fs.readFileSync(0, 'utf8'));
+let adapter;
+try {
+    adapter = require(process.argv[1]);
+} catch {
+    process.exit(2);
+}
+if (typeof adapter?.sendNotify !== 'function') process.exit(2);
+Promise.resolve()
+    .then(() => adapter.sendNotify(payload.title, payload.body))
+    .then(result => process.exit(result === false || result?.success === false ? 1 : 0))
+    .catch(() => process.exit(1));
+"""
+
+
+def send_with_javascript(body):
+    node = shutil.which("node")
+    if not node:
+        return 2
+    for folder in notification_folders():
+        adapter = folder / "sendNotify.js"
+        if not adapter.is_file():
+            continue
+        result = subprocess.run(
+            [node, "-e", JS_NOTIFICATION, str(adapter.resolve())],
+            input=json.dumps({"title": NAME, "body": body}, ensure_ascii=False),
+            encoding="utf-8", timeout=15, check=False,
+        )
+        if result.returncode != 2:
+            return result.returncode
+    return 2
+
+
 def notification_worker():
     dry_flag = os.getenv("LUOGU_DRY_RUN", "").strip().lower()
     if dry_flag not in DISABLED | {""} or not selected_for_notification():
         return 2
-    send, is_api = find_notifier()
-    if send is None:
-        return 2
     try:
-        return send_notification(send, sys.stdin.read(), is_api)
+        send, is_api = find_notifier()
+        body = sys.stdin.read()
+        if send is None:
+            return send_with_javascript(body)
+        return send_notification(send, body, is_api)
     except (Exception, SystemExit):
         return 1
 
@@ -616,7 +772,7 @@ def notify_summary(body, mode):
             pass
         return "failed", "青龙通知入口执行失败"
 
-    credential_names = {"LUOGU_COOKIE", "COOKIE", *LEGACY_COOKIE.values()}
+    credential_names = {"LUOGU_COOKIE", "COOKIE", PAIR_ACCOUNTS, *LEGACY_COOKIE.values()}
     env = {key: value for key, value in os.environ.items()
            if key not in credential_names and not NUMBERED_COOKIE.fullmatch(key)}
     try:
@@ -637,11 +793,12 @@ def notify_summary(body, mode):
 def main():
     started = time.monotonic()
     started_at = datetime.now().astimezone()
-    accounts = collect_accounts()
+    accounts, pair_accounts = collect_accounts()
     dry_flag = os.getenv("LUOGU_DRY_RUN", "").strip().lower()
     bad_flag = bool(dry_flag and dry_flag not in ENABLED | DISABLED)
     dry_run = dry_flag in ENABLED
-    method = os.getenv("LUOGU_PUNCH_METHOD", "").strip().upper() or "POST"
+    default_method = "GET" if pair_accounts else "POST"
+    method = os.getenv("LUOGU_PUNCH_METHOD", "").strip().upper() or default_method
     mode = "invalid" if bad_flag else "dry-run" if dry_run else "live"
     mode_text = {"invalid": "配置错误", "dry-run": "离线预演", "live": "正式运行"}
     log(f"========== {NAME} ==========")
@@ -655,7 +812,13 @@ def main():
     elif method not in {"POST", "GET"}:
         configuration_error = "LUOGU_PUNCH_METHOD 取值无效，请使用 POST 或 GET"
     elif not accounts:
-        configuration_error = "请设置 LUOGU_COOKIE，每行配置一个账号"
+        configuration_error = "请设置 LUOGU_COOKIE 或兼容变量 LUOGU_ACCOUNTS，每行配置一个账号"
+    timeout = None
+    if configuration_error is None:
+        try:
+            timeout = request_timeout(pair_accounts)
+        except TaskError as error:
+            configuration_error = str(error)
 
     exit_code = 0
     if configuration_error:
@@ -668,11 +831,15 @@ def main():
         exit_code = 2
         status, status_text = "configuration-error", "配置错误"
     else:
-        log(f"阶段 0 配置检查 · ✅ 已读取账号配置 · 打卡方式 {method} · 耗时 {elapsed(started):.2f} 秒")
+        method_text = "GET（两字段兼容）" if method == "GET" and pair_accounts else method
+        log(f"阶段 0 配置检查 · ✅ 已读取账号配置 · 打卡方式 {method_text} · 请求超时 {timeout:g} 秒"
+            f" · 耗时 {elapsed(started):.2f} 秒")
         for number, cookie in accounts:
-            result, account_code = run_account(number, cookie, dry_run, method)
+            result, account_code = run_account(number, cookie, dry_run, method, pair_accounts, timeout)
             results.append(result)
             exit_code = max(exit_code, account_code)
+            if pair_accounts and not dry_run and number < len(accounts):
+                time.sleep(1)
         if exit_code:
             if all(result["status"] == "failed" for result in results):
                 status, status_text = "failure", "全部账号失败"
@@ -724,6 +891,8 @@ def main():
     }
     if configuration_error:
         summary["configuration_error"] = configuration_error
+    if dry_run and exit_code == 0:
+        print("DRY_RUN_OK", flush=True)
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
     return exit_code
 

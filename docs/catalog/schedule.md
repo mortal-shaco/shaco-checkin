@@ -2863,14 +2863,6 @@
 <td><a href="../scripts/task_0e52328d.py.md">task_0e52328d.py.md</a>（<code>docs/scripts/task_0e52328d.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>洛谷签到</td>
-<td><code>scripts/task_198bae30.py</code></td>
-<td><code>python3 scripts/task_198bae30.py</code></td>
-<td><code>0 10 * * *</code></td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/task_198bae30.py.md">task_198bae30.py.md</a>（<code>docs/scripts/task_198bae30.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>OpenLayer每日签到</td>
 <td><code>scripts/task_1d90366e.js</code></td>
 <td><code>node scripts/task_1d90366e.js</code></td>
