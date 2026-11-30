@@ -19,23 +19,8 @@ HEYTAP_TASKS 默认 sign,browse；share,push 为显式启用的任务进度上�
 HEYTAP_DRY_RUN=1 完全离线；预演不核验账号有效性，不发送网络通知。
 """
 # qinglong-notification-policy: begin
-import fnmatch as _ql_notify_fnmatch
 import os as _ql_notify_os
-import re as _ql_notify_re
-_ql_notify_raw = _ql_notify_os.environ.get("QINGLONG_NOTIFY")
-if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}:
-    _ql_notify_selection = _ql_notify_os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
-    if _ql_notify_selection is None:
-        _ql_notify_enabled = False
-    else:
-        _ql_notify_selectors = [item.lower() for item in _ql_notify_re.split(r"[,;\s]+", _ql_notify_selection.strip()) if item]
-        _ql_notify_identities = ('0b0caa60f0060df6', 'scripts/task_0b0caa60.py', 'task_0b0caa60.py', 'task_0b0caa60')
-        _ql_notify_enabled = any(
-            _ql_notify_fnmatch.fnmatch(identity, selector)
-            for selector in _ql_notify_selectors
-            for identity in _ql_notify_identities
-        )
-    _ql_notify_os.environ["QINGLONG_NOTIFY"] = "1" if _ql_notify_enabled else "0"
+_ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
 import datetime

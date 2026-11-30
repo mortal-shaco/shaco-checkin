@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/codar_daily.py`
 - 青龙命令：`python3 scripts/codar_daily.py`
 - 建议 Cron：`17 11 * * *`
-- 发布哈希：`0f013ea59aaa2348cdb3bf21f85d207f251603a52038411fd223afd28d7b2fbd`
+- 发布哈希：`ba7c7b7952a3ef5cc24ca4cf0000ee9fd6167c9cf0ff2cdd8b2a87b28c9ea2bb`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -83,15 +83,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：需要覆盖默认通知名单时，在青龙环境变量中设置。
-- 填写格式：可用编目编号 19236dfbb2b7bda1、脚本相对路径、文件名或文件名通配符。用逗号、分号、空格或换行分隔。* 表示全部，空值表示全部禁用。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -110,7 +110,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `0f013ea59aaa2348cdb3bf21f85d207f251603a52038411fd223afd28d7b2fbd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/19236dfbb2b7bda1`。
+SHA-256 `ba7c7b7952a3ef5cc24ca4cf0000ee9fd6167c9cf0ff2cdd8b2a87b28c9ea2bb`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/19236dfbb2b7bda1`。
 
 ## 副作用与风险
 

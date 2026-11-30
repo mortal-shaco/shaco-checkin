@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kurobbs.py`
 - 青龙命令：`python3 scripts/kurobbs.py`
 - 建议 Cron：`43 9 * * *`
-- 发布哈希：`07d4a5f8076ff0112bec1434df62985366b37bf621b1f898699fa2fd79acfa58`
+- 发布哈希：`bb58eb626224a9c0f3b9ef50271998bda8bf0bb07db36e08a8469f1c53bf7264`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -50,15 +50,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：配置需要通知的脚本选择器，替换默认空列表。
-- 填写格式：逗号、分号或空白分隔；支持 d0719f985bead4d5、scripts/kurobbs.py、kurobbs.py、实际文件名与文件名通配符；* 全选，空值禁用全部。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -77,7 +77,7 @@ KURO_TOKEN 每个非空行一个账号，整行保留 Token，不使用字段分
 
 ## 验证与兼容性
 
-SHA-256 `07d4a5f8076ff0112bec1434df62985366b37bf621b1f898699fa2fd79acfa58`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d0719f985bead4d5`。
+SHA-256 `bb58eb626224a9c0f3b9ef50271998bda8bf0bb07db36e08a8469f1c53bf7264`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d0719f985bead4d5`。
 
 ## 副作用与风险
 

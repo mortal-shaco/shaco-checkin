@@ -33,23 +33,8 @@ QINGLONG_NOTIFY 未设置时按上架状态；0/false/no/off 关闭通知。可�
 上游无 cron；本维护版采用每周日 09:00，可在青龙修改。
 """
 # qinglong-notification-policy: begin
-import fnmatch as _ql_notify_fnmatch
 import os as _ql_notify_os
-import re as _ql_notify_re
-_ql_notify_raw = _ql_notify_os.environ.get("QINGLONG_NOTIFY")
-if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}:
-    _ql_notify_selection = _ql_notify_os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
-    if _ql_notify_selection is None:
-        _ql_notify_enabled = False
-    else:
-        _ql_notify_selectors = [item.lower() for item in _ql_notify_re.split(r"[,;\s]+", _ql_notify_selection.strip()) if item]
-        _ql_notify_identities = ('21c2272d2f618e0f', 'scripts/get_yys_imagelinks.py', 'get_yys_imagelinks.py', 'get_yys_imagelinks')
-        _ql_notify_enabled = any(
-            _ql_notify_fnmatch.fnmatch(identity, selector)
-            for selector in _ql_notify_selectors
-            for identity in _ql_notify_identities
-        )
-    _ql_notify_os.environ["QINGLONG_NOTIFY"] = "1" if _ql_notify_enabled else "0"
+_ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
 import hashlib

@@ -22,21 +22,7 @@ QINGLONG_NOTIFY_DIR：可选，青龙 sendNotify.js 所在目录。
 */
 'use strict';
 // qinglong-notification-policy: begin
-(() => {
-  const raw = process.env.QINGLONG_NOTIFY;
-  if (raw !== undefined && String(raw).trim() !== '' && String(raw).trim().toLowerCase() !== 'auto') return;
-  const selection = process.env.QINGLONG_NOTIFY_SCRIPTS;
-  let enabled = false;
-  if (selection !== undefined) {
-    const selectors = selection.trim().toLowerCase().split(/[,;\s]+/).filter(Boolean);
-    const identities = ["4c3629330ab7d6a1", "scripts/task_4c362933.js", "task_4c362933.js", "task_4c362933"];
-    enabled = selectors.some((selector) => {
-      const pattern = '^' + selector.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$';
-      return identities.some((identity) => new RegExp(pattern).test(identity));
-    });
-  }
-  process.env.QINGLONG_NOTIFY = enabled ? '1' : '0';
-})();
+process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
 const https = require('node:https');
 const path = require('node:path');

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kuku_daily.py`
 - 青龙命令：`python3 scripts/kuku_daily.py`
 - 建议 Cron：`0 8 * * *`
-- 发布哈希：`1242f0f64a7870a084e3c1c051ce8aeed56ccae5089a4b514c477746e1ab828d`
+- 发布哈希：`a4842d3e97a68206ef4ef16c70c7c53da4b19ce29070ec112cdac2fdaee64c11`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -86,15 +86,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：需要选择通知脚本时设置，当前目录 ID 为 224698e8fa0ac8f6，规范文件名为 kuku_daily.py。
-- 填写格式：支持目录 ID、脚本相对路径、文件名和文件名通配符；逗号、分号或空白分隔，* 表示全部。设置后替换默认名单；显式空值关闭全部。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -113,7 +113,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `1242f0f64a7870a084e3c1c051ce8aeed56ccae5089a4b514c477746e1ab828d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/224698e8fa0ac8f6`。
+SHA-256 `a4842d3e97a68206ef4ef16c70c7c53da4b19ce29070ec112cdac2fdaee64c11`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/224698e8fa0ac8f6`。
 
 ## 副作用与风险
 

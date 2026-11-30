@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/follow.js`
 - 青龙命令：`node scripts/follow.js`
 - 建议 Cron：`17 10 * * *`
-- 发布哈希：`eac02d3992c7333caf0812155f389f897cfb4f5f2be151900a4a0e39d00cd4f5`
+- 发布哈希：`98a510d78e6746ced1166534becb0e528c655f82c7c609138249909b8f23d9f1`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -56,15 +56,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：使用 auto 时，将本任务目录编号、follow/follow.js、follow.js 或实际文件名加入清单；星号选择全部；未设置或空值不选择任务。
-- 填写格式：逗号、分号或空白分隔；支持文件名星号通配；设置后替换默认空清单。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -83,7 +83,7 @@ FOLLOW_ACCOUNTS 每个非空行一个账号，按第一个竖线拆分 csrfToken
 
 ## 验证与兼容性
 
-SHA-256 `eac02d3992c7333caf0812155f389f897cfb4f5f2be151900a4a0e39d00cd4f5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/76f759b6f1d6f730`。
+SHA-256 `98a510d78e6746ced1166534becb0e528c655f82c7c609138249909b8f23d9f1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/76f759b6f1d6f730`。
 
 ## 副作用与风险
 

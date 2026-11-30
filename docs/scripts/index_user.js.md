@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/index_user.js`
 - 青龙命令：`node scripts/index_user.js`
 - 建议 Cron：`5 11 * * *`
-- 发布哈希：`97e5d05b80a4895bdf1543db0b6dd599321f919779abb47a5bf749de21ecbada`
+- 发布哈希：`126329616fe2599d4404a4a5a04d2ca414f25da3bf32f904b7f459ed51743086`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -56,15 +56,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：在青龙设置通知脚本选择器；可用本脚本文件名、脚本相对路径、catalogId 或 *；未配置时本脚本不在默认名单。
-- 填写格式：用逗号、分号、空白或换行分隔；支持 * 通配符；空值关闭全部；QINGLONG_NOTIFY=0 始终关闭。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -90,7 +90,7 @@ WB_COOKIE 每个非空行一个独立账号；完整 Cookie 属于同一账号�
 
 ## 验证与兼容性
 
-SHA-256 `97e5d05b80a4895bdf1543db0b6dd599321f919779abb47a5bf749de21ecbada`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3e7e9390a09ade1f`。
+SHA-256 `126329616fe2599d4404a4a5a04d2ca414f25da3bf32f904b7f459ed51743086`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3e7e9390a09ade1f`。
 
 ## 副作用与风险
 

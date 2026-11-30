@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_7d46e6b1.js`
 - 青龙命令：`node scripts/task_7d46e6b1.js`
 - 建议 Cron：`59 15 8 * * *`
-- 发布哈希：`66534b4eb71cf69ce490706a7fed80e77ea9808cede5eccb3e8f4060cd6a2f01`
+- 发布哈希：`017715797f2bacf4774a5b39b7dc2ede4bbfc99c4037badc0434c4f5027626b8`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -64,15 +64,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：可设置为本任务目录编号 7d46e6b18960482b、云闪付签到.js、实际文件名或青龙 scripts 下相对路径；设置后替换默认选择，空值禁用全部。
-- 填写格式：逗号、分号或空白分隔；支持文件名中的 * 通配符，单独 * 选择全部任务。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -91,7 +91,7 @@ YSF_ACCOUNTS 每个非空行一个账号，Authorization 与 Cookie 必须属于
 
 ## 验证与兼容性
 
-SHA-256 `66534b4eb71cf69ce490706a7fed80e77ea9808cede5eccb3e8f4060cd6a2f01`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7d46e6b18960482b`。
+SHA-256 `017715797f2bacf4774a5b39b7dc2ede4bbfc99c4037badc0434c4f5027626b8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7d46e6b18960482b`。
 
 ## 副作用与风险
 

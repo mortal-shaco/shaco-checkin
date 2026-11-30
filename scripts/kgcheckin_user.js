@@ -50,21 +50,7 @@ KG_DRY_RUN=1 完全断网，不等待、不读写账号文件、不加载通知�
 */
 'use strict';
 // qinglong-notification-policy: begin
-(() => {
-  const raw = process.env.QINGLONG_NOTIFY;
-  if (raw !== undefined && String(raw).trim() !== '' && String(raw).trim().toLowerCase() !== 'auto') return;
-  const selection = process.env.QINGLONG_NOTIFY_SCRIPTS;
-  let enabled = false;
-  if (selection !== undefined) {
-    const selectors = selection.trim().toLowerCase().split(/[,;\s]+/).filter(Boolean);
-    const identities = ["59cfee057c900f01", "scripts/kgcheckin_user.js", "kgcheckin_user.js", "kgcheckin_user"];
-    enabled = selectors.some((selector) => {
-      const pattern = '^' + selector.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$';
-      return identities.some((identity) => new RegExp(pattern).test(identity));
-    });
-  }
-  process.env.QINGLONG_NOTIFY = enabled ? '1' : '0';
-})();
+process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
 const fs = require('node:fs');
 const path = require('node:path');

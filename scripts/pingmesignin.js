@@ -64,21 +64,7 @@ hostname = api.pingmeapp.net
 */
 'use strict';
 // qinglong-notification-policy: begin
-(() => {
-  const raw = process.env.QINGLONG_NOTIFY;
-  if (raw !== undefined && String(raw).trim() !== '' && String(raw).trim().toLowerCase() !== 'auto') return;
-  const selection = process.env.QINGLONG_NOTIFY_SCRIPTS;
-  let enabled = false;
-  if (selection !== undefined) {
-    const selectors = selection.trim().toLowerCase().split(/[,;\s]+/).filter(Boolean);
-    const identities = ["6807cb14d5312bb8", "scripts/pingmesignin.js", "pingmesignin.js", "pingmesignin"];
-    enabled = selectors.some((selector) => {
-      const pattern = '^' + selector.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$';
-      return identities.some((identity) => new RegExp(pattern).test(identity));
-    });
-  }
-  process.env.QINGLONG_NOTIFY = enabled ? '1' : '0';
-})();
+process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
 const https = require('node:https');
 const { validateHeaderName, validateHeaderValue } = require('node:http');

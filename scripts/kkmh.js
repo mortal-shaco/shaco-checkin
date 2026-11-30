@@ -31,21 +31,7 @@
 'use strict';
 
 // qinglong-notification-policy: begin
-(() => {
-  const raw = process.env.QINGLONG_NOTIFY;
-  if (raw !== undefined && String(raw).trim() !== '' && String(raw).trim().toLowerCase() !== 'auto') return;
-  const selection = process.env.QINGLONG_NOTIFY_SCRIPTS;
-  let enabled = false;
-  if (selection !== undefined) {
-    const selectors = selection.trim().toLowerCase().split(/[,;\s]+/).filter(Boolean);
-    const identities = ["6240bc42b411cdf6", "scripts/kkmh.js", "kkmh.js", "kkmh"];
-    enabled = selectors.some((selector) => {
-      const pattern = '^' + selector.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$';
-      return identities.some((identity) => new RegExp(pattern).test(identity));
-    });
-  }
-  process.env.QINGLONG_NOTIFY = enabled ? '1' : '0';
-})();
+process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
 const https = require('node:https');
 const fs = require('node:fs');
@@ -254,7 +240,7 @@ async function main() {
   const body = `${NAME}\n模式：${dryRun ? '离线预演（非业务成功）' : '正式运行'}\n账号总数 ${lines.length}，成功 ${success}，失败 ${failed}，状态 ${status}`;
   const notification = await notify(body);
   let bark = 'disabled';
-  if (process.env.BARK_KEY) {
+  if (process.env.BARK_KEY && notificationEnabled()) {
     if (dryRun) { bark = 'dry-run'; log('Bark 通知：已离线模拟'); }
     else {
       try {

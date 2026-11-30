@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/raw_requests.py`
 - 青龙命令：`python3 scripts/raw_requests.py`
 - 建议 Cron：`51 8 * * *`
-- 发布哈希：`30cd47212a9ed35f2c766368018e76220d1623beb78e9cb0a9d51bcb3cf6e6ed`
+- 发布哈希：`ba6b6c04947e256f1cb0eaebd1d70fdf30746f9755d3e9f15ab58a108cace2fd`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -92,15 +92,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：可选。设置后仅列表内脚本发送通知；空值表示全部禁用。
-- 填写格式：catalog-id、文件名或 *，可用逗号/分号/空白分隔
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ## 参数获取方法
 
@@ -112,7 +112,7 @@ YM3D_COOKIE 每行一个 Cookie；若改用 YM3D_ACCOUNT，则每行用户名&�
 
 ## 验证与兼容性
 
-SHA-256 `30cd47212a9ed35f2c766368018e76220d1623beb78e9cb0a9d51bcb3cf6e6ed`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7658724a6095b13b`。
+SHA-256 `ba6b6c04947e256f1cb0eaebd1d70fdf30746f9755d3e9f15ab58a108cace2fd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7658724a6095b13b`。
 
 ## 副作用与风险
 

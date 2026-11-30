@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/easonfans_daily.py`
 - 青龙命令：`python3 scripts/easonfans_daily.py`
 - 建议 Cron：`0 20 * * *`
-- 发布哈希：`57162a2a5060eebdca324c8d6b7ca062e2ab8044286cf668b650a1b8cb3f0c6e`
+- 发布哈希：`1cf7b529b850a99685b5cec07b2e409dffca54b5a5cf67a61b0a98f2abaed888`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -91,15 +91,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：仅向名单内脚本发送通知；可写目录标识、文件名或通配符。
-- 填写格式：逗号、分号、空白或换行分隔；* 表示全部；显式空值表示全部关闭。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -118,7 +118,7 @@ EASONFANS_COOKIE 每个非空行一个账号的完整 Cookie；账号之间只�
 
 ## 验证与兼容性
 
-SHA-256 `57162a2a5060eebdca324c8d6b7ca062e2ab8044286cf668b650a1b8cb3f0c6e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/99686155ae0324e2`。
+SHA-256 `1cf7b529b850a99685b5cec07b2e409dffca54b5a5cf67a61b0a98f2abaed888`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/99686155ae0324e2`。
 
 ## 副作用与风险
 

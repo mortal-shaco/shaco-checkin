@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/screen_logger.py`
 - 青龙命令：`python3 scripts/screen_logger.py`
 - 建议 Cron：`49 * * * *`
-- 发布哈希：`1497ba3801f2c6369c536ee17200332e2ee6d61e32030842e91af8e280b7afff`
+- 发布哈希：`a3ed98500215c08adbe327fc79f4013df722ee28626f7714032421ca725a1578`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -108,15 +108,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：填入需要通知的 catalogId、scripts 相对路径、文件名或文件名通配符。
-- 填写格式：逗号、分号或空白分隔；* 表示全部；空值禁用自动通知。识别本文件名及 scripts/screen_logger.py、screen_logger.py、f5dda6d90f455cf3。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -135,7 +135,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `1497ba3801f2c6369c536ee17200332e2ee6d61e32030842e91af8e280b7afff`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f5dda6d90f455cf3`。
+SHA-256 `a3ed98500215c08adbe327fc79f4013df722ee28626f7714032421ca725a1578`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f5dda6d90f455cf3`。
 
 ## 副作用与风险
 

@@ -37,23 +37,8 @@ QINGLONG_NOTIFY_SCRIPTS 如设置则用逗号、分号或空白分隔的选择�
 QINGLONG_NOTIFY_DIR 可指定青龙通知模块目录。通知失败不改变业务退出码。
 """
 # qinglong-notification-policy: begin
-import fnmatch as _ql_notify_fnmatch
 import os as _ql_notify_os
-import re as _ql_notify_re
-_ql_notify_raw = _ql_notify_os.environ.get("QINGLONG_NOTIFY")
-if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}:
-    _ql_notify_selection = _ql_notify_os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
-    if _ql_notify_selection is None:
-        _ql_notify_enabled = False
-    else:
-        _ql_notify_selectors = [item.lower() for item in _ql_notify_re.split(r"[,;\s]+", _ql_notify_selection.strip()) if item]
-        _ql_notify_identities = ('c2801fee6b1b75bf', 'scripts/task_c2801fee.py', 'task_c2801fee.py', 'task_c2801fee')
-        _ql_notify_enabled = any(
-            _ql_notify_fnmatch.fnmatch(identity, selector)
-            for selector in _ql_notify_selectors
-            for identity in _ql_notify_identities
-        )
-    _ql_notify_os.environ["QINGLONG_NOTIFY"] = "1" if _ql_notify_enabled else "0"
+_ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 import datetime
 import fnmatch
@@ -232,7 +217,7 @@ mod.send(title, body)
                     break
         outcomes.append('青龙通知' + ('成功' if delivered else '不可用或失败'))
     key = os.environ.get('SERVER_KEY', '').strip()
-    if key:
+    if enabled and key:
         try:
             if not re.fullmatch(r'[A-Za-z0-9_-]+', key):
                 raise TaskError('SendKey 格式不合法')
@@ -259,12 +244,12 @@ def main():
                'status': 'failure', 'startedAt': started_at}
     log('========== ' + TITLE + ' ==========')
     log('开始时间：{}；模式：{}；账号数：{}'.format(started_at, summary['mode'], len(cookies)))
-    enabled = True
+    enabled = False
     exit_code = 1
     try:
         dry_run = flag('JJ_DRY_RUN')
-        lottery = flag('JJ_LOTTERY')
         enabled = notification_enabled()
+        lottery = flag('JJ_LOTTERY')
         if not cookies:
             raise TaskError('缺少 JJ_COOKIE：每个非空行填写一个账号完整 Cookie')
         # 记录全部秘密片段，身份输出时避免意外反射。

@@ -60,21 +60,7 @@
 'use strict';
 
 // qinglong-notification-policy: begin
-(() => {
-  const raw = process.env.QINGLONG_NOTIFY;
-  if (raw !== undefined && String(raw).trim() !== '' && String(raw).trim().toLowerCase() !== 'auto') return;
-  const selection = process.env.QINGLONG_NOTIFY_SCRIPTS;
-  let enabled = false;
-  if (selection !== undefined) {
-    const selectors = selection.trim().toLowerCase().split(/[,;\s]+/).filter(Boolean);
-    const identities = ["ea3ec6764f1fef21", "scripts/wps_airscript.js", "wps_airscript.js", "wps_airscript"];
-    enabled = selectors.some((selector) => {
-      const pattern = '^' + selector.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$';
-      return identities.some((identity) => new RegExp(pattern).test(identity));
-    });
-  }
-  process.env.QINGLONG_NOTIFY = enabled ? '1' : '0';
-})();
+process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
 
 const https = require('node:https');
@@ -1229,7 +1215,7 @@ async function main() {
   const notifyStarted = Date.now();
   summary.notification = await sendNotify(body, dryRun);
 
-  if (!configurationError && !dryRun) {
+  if (!configurationError && !dryRun && notificationSelected()) {
     const channels = {};
     for (const item of legacyLines) {
       const row = item.account;

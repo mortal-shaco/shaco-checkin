@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ck_baidu.py`
 - 青龙命令：`python3 scripts/ck_baidu.py`
 - 建议 Cron：`6 0 * * *`
-- 发布哈希：`bbbd770c7b07ece7cf4ca95c2ce5232e0e07e996b82884150abb8b9d7f56765d`
+- 发布哈希：`4825f6b7d05ae85cf3b1a22d2ab41ebb84542d9ea621b8353551db843ae90c67`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -54,15 +54,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：无需获取；需要只通知部分脚本时填写本脚本目录、文件名、通配符或目录编号。设置为空值会关闭全部脚本通知。
-- 填写格式：可用逗号、分号、空白或换行分隔；本脚本可用 0acdab575fbc0e9e、candidate.py、ck_baidu.py 或 * 匹配。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ## 参数获取方法
 
@@ -74,7 +74,7 @@ BAIDU_SUBMIT_ACCOUNTS 每个非空行是一组独立账号 JSON；脚本按行�
 
 ## 验证与兼容性
 
-SHA-256 `bbbd770c7b07ece7cf4ca95c2ce5232e0e07e996b82884150abb8b9d7f56765d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0acdab575fbc0e9e`。
+SHA-256 `4825f6b7d05ae85cf3b1a22d2ab41ebb84542d9ea621b8353551db843ae90c67`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0acdab575fbc0e9e`。
 
 ## 副作用与风险
 

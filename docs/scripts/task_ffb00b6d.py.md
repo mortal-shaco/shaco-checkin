@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_ffb00b6d.py`
 - 青龙命令：`python3 scripts/task_ffb00b6d.py`
 - 建议 Cron：`26 21 * * *`
-- 发布哈希：`088270efad97248efca330d758e4a25655e6adfa3c2e4c2dc7c3bec588e0b58e`
+- 发布哈希：`3cc5348eb37bd48ece746e402413473115d73a2befcfcfb2ddce3cd6684bf431`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -50,15 +50,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：可选设置需要通知的脚本选择列表；未设置时本脚本默认入选。
-- 填写格式：以逗号、分号或空白分隔，支持目录编号 ffb00b6d41f1e89f、脚本路径、文件名和文件名通配符；* 选择全部；空值关闭全部；QINGLONG_NOTIFY 显式开关优先。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -77,7 +77,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `088270efad97248efca330d758e4a25655e6adfa3c2e4c2dc7c3bec588e0b58e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ffb00b6d41f1e89f`。
+SHA-256 `3cc5348eb37bd48ece746e402413473115d73a2befcfcfb2ddce3cd6684bf431`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ffb00b6d41f1e89f`。
 
 ## 副作用与风险
 

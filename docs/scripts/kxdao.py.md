@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kxdao.py`
 - 青龙命令：`python3 scripts/kxdao.py`
 - 建议 Cron：`55 6 * * *`
-- 发布哈希：`6769b7c6a159155c7501235a80f3a874289b32d9bdd33dc7984e3be7d1745cde`
+- 发布哈希：`0ab551f1ca98eca1d3a14bf8410bd56e0c27ff3cc69d2b6de47dcc603d2745f7`
 - 许可证：`Apache-2.0`
 
 ## 脚本功能
@@ -41,15 +41,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：填写需要通知的脚本选择器；设置后替代默认列表。
-- 填写格式：支持目录编号 0ad17018f1f68b77、脚本相对路径、文件名 kxdao.py 或 candidate.py、文件名通配符；逗号、分号或空白分隔，* 全选，空值全部关闭。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -68,7 +68,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `6769b7c6a159155c7501235a80f3a874289b32d9bdd33dc7984e3be7d1745cde`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0ad17018f1f68b77`。
+SHA-256 `0ab551f1ca98eca1d3a14bf8410bd56e0c27ff3cc69d2b6de47dcc603d2745f7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0ad17018f1f68b77`。
 
 ## 副作用与风险
 

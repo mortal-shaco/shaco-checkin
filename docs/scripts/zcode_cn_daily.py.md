@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/zcode_cn_daily.py`
 - 青龙命令：`python3 scripts/zcode_cn_daily.py`
 - 建议 Cron：`1 9 * * *`
-- 发布哈希：`fb33fc8203e9d9529f8658e1b1e7d2b59647dcb5404b0144c02cd151dc179f9b`
+- 发布哈希：`064752ad304ddd64ac82ff99e75f40fa01bbef191f53271f2f9a2fdd9e9d85d5`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -103,15 +103,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：设置后替换默认通知名单；可填写 a0a7b04503bfb900、checkin/zcode_cn_daily.py、文件名或文件名通配符。
-- 填写格式：逗号、分号、空白或换行分隔；* 选择全部；显式空值关闭全部，仍服从全局关闭
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -179,7 +179,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `fb33fc8203e9d9529f8658e1b1e7d2b59647dcb5404b0144c02cd151dc179f9b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a0a7b04503bfb900`。
+SHA-256 `064752ad304ddd64ac82ff99e75f40fa01bbef191f53271f2f9a2fdd9e9d85d5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a0a7b04503bfb900`。
 
 ## 副作用与风险
 

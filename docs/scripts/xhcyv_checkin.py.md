@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/xhcyv_checkin.py`
 - 青龙命令：`python3 scripts/xhcyv_checkin.py`
 - 建议 Cron：`5 10 * * *`
-- 发布哈希：`c2327396a6f0bff8bcd4e7eef9a566624de9a2e5b401eaed021dce312e2dea99`
+- 发布哈希：`f0e8017b179ee53b79fc05b63743af0274db764ff15e3c7d2e1bc3434d1e5f31`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -111,15 +111,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：按青龙通知选择需求设置，未设置时默认选中本任务。
-- 填写格式：逗号、分号或空白分隔目录编号、脚本相对路径、文件名或文件名通配符；* 选中全部，空字符串关闭全部。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -138,7 +138,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `c2327396a6f0bff8bcd4e7eef9a566624de9a2e5b401eaed021dce312e2dea99`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/40d0b5035381a2e2`。
+SHA-256 `f0e8017b179ee53b79fc05b63743af0274db764ff15e3c7d2e1bc3434d1e5f31`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/40d0b5035381a2e2`。
 
 ## 副作用与风险
 

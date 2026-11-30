@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/laowangfip_checkin.py`
 - 青龙命令：`python3 scripts/laowangfip_checkin.py`
 - 建议 Cron：`7 10 * * *`
-- 发布哈希：`2f65c336c4ab546b52d9e21557554a25ae92418aaf223c03dd2fde1d36f1d0b3`
+- 发布哈希：`fbf391271a21610fbfbaaa2601a484dfcd4a8e38a38a626f34ef1c882c344327`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -124,15 +124,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：全局开关为 auto 时设置选择列表，替换默认任务通知选择。
-- 填写格式：逗号、分号或空白分隔，支持 catalogId 91d3322eb735e2d2、脚本相对路径、文件名及通配符。* 选择全部，空值关闭全部。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -151,7 +151,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2f65c336c4ab546b52d9e21557554a25ae92418aaf223c03dd2fde1d36f1d0b3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/91d3322eb735e2d2`。
+SHA-256 `fbf391271a21610fbfbaaa2601a484dfcd4a8e38a38a626f34ef1c882c344327`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/91d3322eb735e2d2`。
 
 ## 副作用与风险
 

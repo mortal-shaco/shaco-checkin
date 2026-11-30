@@ -27,23 +27,8 @@ Cookie 和隐藏表单字段，并提交账号查询与签到表单。若站点�
 
 from __future__ import annotations
 # qinglong-notification-policy: begin
-import fnmatch as _ql_notify_fnmatch
 import os as _ql_notify_os
-import re as _ql_notify_re
-_ql_notify_raw = _ql_notify_os.environ.get("QINGLONG_NOTIFY")
-if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}:
-    _ql_notify_selection = _ql_notify_os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
-    if _ql_notify_selection is None:
-        _ql_notify_enabled = False
-    else:
-        _ql_notify_selectors = [item.lower() for item in _ql_notify_re.split(r"[,;\s]+", _ql_notify_selection.strip()) if item]
-        _ql_notify_identities = ('e052c233e8ebcd95', 'scripts/bailanjo_checkin.py', 'bailanjo_checkin.py', 'bailanjo_checkin')
-        _ql_notify_enabled = any(
-            _ql_notify_fnmatch.fnmatch(identity, selector)
-            for selector in _ql_notify_selectors
-            for identity in _ql_notify_identities
-        )
-    _ql_notify_os.environ["QINGLONG_NOTIFY"] = "1" if _ql_notify_enabled else "0"
+_ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
 import argparse
@@ -704,7 +689,7 @@ def push_response_ok(channel: str, result: HttpResult) -> bool:
 
 
 def send_legacy_pushes(title: str, body: str, timeout: float, dry_run: bool) -> Tuple[int, int]:
-    if dry_run:
+    if dry_run or not notification_selected():
         return 0, 0
     configs: List[Tuple[str, str, str, Optional[Dict[str, str]], Optional[Dict[str, Any]]]] = []
     tg_token = os.getenv("TELEGRAM_BOT_TOKEN", "") or os.getenv("TG_BOT_TOKEN", "")

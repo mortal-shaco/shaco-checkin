@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/haodou.py`
 - 青龙命令：`python3 scripts/haodou.py`
 - 建议 Cron：`14 9 * * *`
-- 发布哈希：`f3b1c4a0bde7c3cd6d88ce7b0a3a4916b75470c414e37f434a073ee28d50231e`
+- 发布哈希：`b08ee7e686ce9cef467c93c0cf73413a6f9df9dd4b94c27eef33e2029f0808bb`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -50,15 +50,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：可选脚本选择列表；设置后只为匹配的脚本开启通知。
-- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或通配符；* 表示全部，空值表示全部关闭。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -77,7 +77,7 @@ HAODOU_ACCOUNT 每个非空行一个账号，格式为账号|密码，仅拆首�
 
 ## 验证与兼容性
 
-SHA-256 `f3b1c4a0bde7c3cd6d88ce7b0a3a4916b75470c414e37f434a073ee28d50231e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/bafb80cab6b6c282`。
+SHA-256 `b08ee7e686ce9cef467c93c0cf73413a6f9df9dd4b94c27eef33e2029f0808bb`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/bafb80cab6b6c282`。
 
 ## 副作用与风险
 

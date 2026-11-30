@@ -20,7 +20,7 @@
  * 密码中后续逗号原样保留。可选备注：「备注|用户名,密码」，只在首个 | 处拆分。
  * 不使用 & 或 @ 分隔账号。
  * HAYFRP_API_URL（可选）：HayFrp API 根地址，默认 https://api.hayfrp.com
- * HAYFRP_WEBHOOK_URL（可选）：Discord Webhook；未设置或 disabled 则跳过；预演不请求
+ * HAYFRP_WEBHOOK_URL（可选）：Discord Webhook；遵循青龙通知策略；预演不请求
  * HAYFRP_DRY_RUN=1：完全断网预演，只校验参数并模拟流程与通知摘要（不投递）
  * HAYFRP_TIMEOUT_MS：请求超时毫秒，默认 20000（1000–60000）
  * QINGLONG_NOTIFY / QINGLONG_NOTIFY_SCRIPTS / QINGLONG_NOTIFY_DIR：青龙通知策略
@@ -59,45 +59,7 @@
 'use strict';
 
 // qinglong-notification-policy: begin
-(() => {
-  if (process.env.QINGLONG_NOTIFY !== undefined) return;
-  const selection = process.env.QINGLONG_NOTIFY_SCRIPTS;
-  let enabled = false;
-  if (selection !== undefined) {
-    const selectors = selection
-      .trim()
-      .toLowerCase()
-      .split(/[,;\s]+/)
-      .filter(Boolean);
-    const identities = [
-      '2c89474a11ce9592',
-      '81b701d12d5b39f2',
-      'scripts/task_81b701d1.js',
-      'task_81b701d1.js',
-      'task_81b701d1',
-      'scripts/task_2c89474a.js',
-      'task_2c89474a.js',
-      'task_2c89474a',
-      'hayfrp-auto-sign',
-      'scripts/hayfrp_auto_sign.js',
-      'hayfrp_auto_sign.js',
-      'hayfrp-auto-sign.js',
-      'hayfrp',
-      'candidate.js',
-    ];
-    enabled = selectors.some((selector) => {
-      const pattern =
-        '^' +
-        selector
-          .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-          .replace(/\*/g, '.*')
-          .replace(/\\\?/g, '.') +
-        '$';
-      return identities.some((identity) => new RegExp(pattern).test(identity));
-    });
-  }
-  process.env.QINGLONG_NOTIFY = enabled ? '1' : '0';
-})();
+process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
 
 const https = require('node:https');
@@ -587,6 +549,9 @@ async function processAccount(account, dryRun, summary) {
   } else if (failed) {
     accountStats.skipped += 1;
     log('⏭️ 因签到失败跳过 Discord Webhook');
+  } else if (!notificationSelected()) {
+    accountStats.skipped += 1;
+    log('⏭️ 青龙通知策略已关闭，跳过 Discord Webhook');
   } else if (!webhookConfigured()) {
     accountStats.skipped += 1;
     log('⏭️ 未配置 HAYFRP_WEBHOOK_URL，跳过 Discord Webhook');
@@ -611,8 +576,7 @@ async function processAccount(account, dryRun, summary) {
       log(`✅ ${webhookResult}`);
     } catch (err) {
       accountStats.failure += 1;
-      failed = true;
-      log(`❌ Discord Webhook 失败：${reasonText(err && err.message)}`);
+      log(`⚠️ Discord Webhook 失败：${reasonText(err && err.message)}；保留业务退出码`);
     }
   }
 
@@ -675,11 +639,7 @@ async function main() {
     log(`API 地址：${new URL(apiUrl).origin}（路径及查询已隐藏）`);
   }
 
-  const webhook = webhookConfigured();
-  if (webhook && !isHttpsUrl(webhook)) {
-    configurationError = true;
-    log('❌ 配置错误：HAYFRP_WEBHOOK_URL 必须是合法 HTTPS 地址且不含内嵌用户名密码（或 disabled）');
-  } else if (webhook) {
+  if (notificationSelected() && webhookConfigured()) {
     log('Discord Webhook：已配置（地址已脱敏）');
   }
 

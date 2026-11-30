@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/yiwenjiaoyu.py`
 - 青龙命令：`python3 scripts/yiwenjiaoyu.py`
 - 建议 Cron：`52 8 * * *`
-- 发布哈希：`9ecd1daf80d3262254a1cb4d799c2ce1ff84504db563298fc022d516f06cb025`
+- 发布哈希：`24c7a2d4e79cd94b0df7e91453bb8d3a79308f6f1d1ddf105b02d03533f7b94b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -64,15 +64,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：可选脚本选择列表；设置后替代默认上架列表，只为匹配的脚本开启通知。可填 878c77e4feb4d89e、脚本文件名或 scripts 相对路径。
-- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 表示全部，空值表示全部关闭。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -91,7 +91,7 @@ YIWEN_ACCOUNTS 每个非空行一个账号，格式为手机号|密码，仅拆�
 
 ## 验证与兼容性
 
-SHA-256 `9ecd1daf80d3262254a1cb4d799c2ce1ff84504db563298fc022d516f06cb025`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/878c77e4feb4d89e`。
+SHA-256 `24c7a2d4e79cd94b0df7e91453bb8d3a79308f6f1d1ddf105b02d03533f7b94b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/878c77e4feb4d89e`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/tieba_checkin.py`
 - 青龙命令：`python3 scripts/tieba_checkin.py`
 - 建议 Cron：`52 9 * * *`
-- 发布哈希：`f0e56e197b5731bfba4b2dfc052b5b0a140fccaafc91d5d3bac17f815c75774a`
+- 发布哈希：`c9f6725f00b4bb4323af61be57e30bab65d339a9505bd00a03692abc70d1200c`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -98,15 +98,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：在 auto 模式选择通知脚本；未设置时保留此已发布脚本的通知默认开启行为；设置后替换默认选择。
-- 填写格式：逗号、分号或空白分隔的目录编号、脚本相对路径、文件名或通配符；* 全选；空值禁用全部
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -188,7 +188,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `f0e56e197b5731bfba4b2dfc052b5b0a140fccaafc91d5d3bac17f815c75774a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e608052390d250da`。
+SHA-256 `c9f6725f00b4bb4323af61be57e30bab65d339a9505bd00a03692abc70d1200c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e608052390d250da`。
 
 ## 副作用与风险
 

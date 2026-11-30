@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_7a56bf21.py`
 - 青龙命令：`python3 scripts/task_7a56bf21.py`
 - 建议 Cron：`41 8 * * *`
-- 发布哈希：`e974a3b5b50ee97419c619414d23af576692f6b24b5d8ed4de02f18afdb8ce0b`
+- 发布哈希：`2ee787b4a2ddacebf54fe73fc5d2652bdf773d3c131bdf04f54038d1e625b979`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -64,15 +64,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：可选脚本选择列表；设置后替代默认上架列表，只为匹配的脚本开启通知。可填 7a56bf211c074a00、脚本文件名或 scripts 相对路径。
-- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 表示全部，空值表示全部关闭。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -91,7 +91,7 @@ HAO4K_ACCOUNT 每个非空行一个账号，格式为用户名&密码，仅拆�
 
 ## 验证与兼容性
 
-SHA-256 `e974a3b5b50ee97419c619414d23af576692f6b24b5d8ed4de02f18afdb8ce0b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7a56bf211c074a00`。
+SHA-256 `2ee787b4a2ddacebf54fe73fc5d2652bdf773d3c131bdf04f54038d1e625b979`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7a56bf211c074a00`。
 
 ## 副作用与风险
 

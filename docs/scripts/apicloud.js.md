@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/apicloud.js`
 - 青龙命令：`node scripts/apicloud.js`
 - 建议 Cron：`12 9 * * *`
-- 发布哈希：`e585fc6e562dc77bca9a7871cc7b368fe736c3eb506cd7fab2903ca1d2f02781`
+- 发布哈希：`fcd8d97bf074133e69b095b39b02c69ed4114a8f1d28be8ca4bc7da97813fd25`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -64,15 +64,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：在青龙通知名单中填入 5abd6992fd7b03aa、实际脚本文件名或 scripts 相对路径；未设置时默认对本任务发送通知。
-- 填写格式：逗号、分号、空白或换行分隔的选择器；支持 * 与 ? 通配；* 表示全部；显式空值关闭全部青龙通知。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -91,7 +91,7 @@ APICLOUD_COOKIE（或兼容 COOKIE）每个非空行一个账号 Cookie；可选
 
 ## 验证与兼容性
 
-SHA-256 `e585fc6e562dc77bca9a7871cc7b368fe736c3eb506cd7fab2903ca1d2f02781`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5abd6992fd7b03aa`。
+SHA-256 `fcd8d97bf074133e69b095b39b02c69ed4114a8f1d28be8ca4bc7da97813fd25`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5abd6992fd7b03aa`。
 
 ## 副作用与风险
 

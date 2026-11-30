@@ -205,6 +205,22 @@ async function accountRun(line, index) {
 async function notify(body) {
   if (/^(0|false|no|off)$/i.test(process.env.QINGLONG_NOTIFY || '1')) return '已关闭';
   if (dry) return '预演：通知摘要已生成，禁止外部发送';
+  const api = globalThis.QLAPI;
+  if (typeof api?.systemNotify === 'function') {
+    let timer;
+    try {
+      const delivery = Promise.resolve(api.systemNotify({ title: TITLE, content: body }))
+        .then(result => result?.code === 200 ? '已发送' : '通知失败：请检查青龙面板通知配置');
+      const timeout = new Promise(resolve => {
+        timer = setTimeout(() => resolve('通知超时'), 20000);
+      });
+      return await Promise.race([delivery, timeout]);
+    } catch {
+      return '通知失败：请检查青龙面板通知配置';
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   const paths = [process.env.QINGLONG_NOTIFY_DIR && path.join(process.env.QINGLONG_NOTIFY_DIR, 'sendNotify.js'), '/ql/data/scripts/sendNotify.js', '/ql/scripts/sendNotify.js'].filter(Boolean);
   const modulePath = paths.find(p => fs.existsSync(p));
   if (!modulePath) return '不可用：未找到青龙 sendNotify.js';
@@ -214,7 +230,7 @@ async function notify(body) {
     const finish = value => { if (!settled) { settled = true; clearTimeout(timer); resolve(value); } };
     const timer = setTimeout(() => { child.kill('SIGKILL'); finish('通知超时'); }, 20000);
     child.on('error', () => finish('通知失败'));
-    child.on('exit', code => finish(code === 0 ? '已发送' : '通知失败'));
+    child.on('exit', code => finish(code === 0 ? '已调用青龙通知组件' : '通知失败'));
     child.send({ modulePath, title: TITLE, body }, error => { if (error) { child.kill(); finish('通知失败'); } });
   });
 }

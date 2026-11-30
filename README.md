@@ -2,7 +2,7 @@
 
 通用签到类青龙脚本发布仓库。脚本经来源、许可证和基础检查后自动发布；真实账号人工核验后标记为已检查或上架。公开说明与本地「脚本管理」使用同一套状态：`上架` / `已检查` / `待检查`。
 
-当前公开脚本 **467** 个：上架 **3** · 已检查 **0** · 待检查 **464**。
+当前公开脚本 **469** 个：上架 **3** · 已检查 **0** · 待检查 **466**。
 
 本页保留上架/已检查全表与待检查预览；全部脚本请用 [脚本目录索引](docs/catalog/README.md)（字母 / 分类）浏览，详单在 [`docs/scripts/`](docs/scripts/)。
 待检查脚本尚未验证真实账号业务，基础核验通过不代表业务成功。
@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | 上架 | 3 | 维护者确认保留的当前版本 |
 | 已检查 | 0 | 必填参数齐备且已有当前版本本地运行记录，尚未点击上架 |
-| 待检查 | 464 | 已发布，但尚未完成当前版本的参数配置与本地运行核验 |
+| 待检查 | 466 | 已发布，但尚未完成当前版本的参数配置与本地运行核验 |
 
 ### 上架脚本
 
@@ -42,7 +42,7 @@ _当前无此类脚本。_
 | 吾爱破解每日签到 | `scripts/52pojie.js` | `node scripts/52pojie.js` | `8 0 * * *` | 待检查 | [52pojie.js.md](docs/scripts/52pojie.js.md)（`docs/scripts/52pojie.js.md`） |
 | 吾爱破解每日签到 | `scripts/52pojie.py` | `python3 scripts/52pojie.py` | `25 6 * * *` | 待检查 | [52pojie.py.md](docs/scripts/52pojie.py.md)（`docs/scripts/52pojie.py.md`） |
 
-其余 **456** 个待检查脚本请打开 [脚本目录索引](docs/catalog/README.md)，按字母或分类查看全部。
+其余 **458** 个待检查脚本请打开 [脚本目录索引](docs/catalog/README.md)，按字母或分类查看全部。
 
 ## 青龙面板安装
 
@@ -120,9 +120,9 @@ _当前无此类脚本。_
 
 ## 验证与兼容性
 
-- `scripts/cfmoto_checkin.py`（上架）：SHA-256 `e350fb202a08bcb86852518d8d5c6d4666701008d4b3a1b78fbe270f8472fd29`；含 live 业务证据。详见 [cfmoto_checkin.py.md](docs/scripts/cfmoto_checkin.py.md)。
-- `scripts/kuaishou_reward_status.py`（上架）：SHA-256 `2bc8f9bc1f49b28fc7a60959e1b51ab876f27775ddf85cadc42259e0ce1f512e`；含 live 业务证据。详见 [kuaishou_reward_status.py.md](docs/scripts/kuaishou_reward_status.py.md)。
-- `scripts/sudojia_moto.js`（上架）：SHA-256 `6b85153a3842b9f2758dd79e184597371eabfb6254352cd7b39b067dba3783d8`；基础核验通过，业务待检查。详见 [sudojia_moto.js.md](docs/scripts/sudojia_moto.js.md)。
+- `scripts/cfmoto_checkin.py`（上架）：SHA-256 `48d1e220c0ce5e879085c62a08acd14effdf5066008158311972ea91fa8855bb`；含 live 业务证据。详见 [cfmoto_checkin.py.md](docs/scripts/cfmoto_checkin.py.md)。
+- `scripts/kuaishou_reward_status.py`（上架）：SHA-256 `79b96f401e4dae4e69f3a6aaddb18eb6f7ddaa4658ede7e973eae9aee60c2dbe`；含 live 业务证据。详见 [kuaishou_reward_status.py.md](docs/scripts/kuaishou_reward_status.py.md)。
+- `scripts/sudojia_moto.js`（上架）：SHA-256 `2de23276f43e5b9d177c7188699ce74a0f7b08d1ad8e44999ba71e6d6eb45822`；基础核验通过，业务待检查。详见 [sudojia_moto.js.md](docs/scripts/sudojia_moto.js.md)。
 
 发布清单中的验证只对应所列哈希；脚本、依赖或接口逻辑变化后必须重新进行 live 业务验证。`待检查` 不代表业务失败，只表示维护者尚未完成当前版本人工核验。
 

@@ -21,7 +21,7 @@
  * 密码中后续逗号原样保留。可选备注：「备注|账号,密码」，只在首个 | 处拆分。
  * 不使用 & 或 @ 分隔账号。账号与密码为超星学习通本人登录凭据。
  * CHAOXING_SCHOOLID（可选）：单位账号学校 ID，默认空；个人账号通常不填。
- * CHAOXING_REPORT_URL（可选）：报告推送地址，可用 %s 占位巡视摘要；未设置则不推送。
+ * CHAOXING_REPORT_URL（可选）：报告推送地址，可用 %s 占位巡视摘要；遵循青龙通知策略。
  * CHAOXING_DRY_RUN=1：完全断网预演，只校验参数并模拟流程与通知摘要（不投递）。
  * CHAOXING_TIMEOUT_MS：请求超时毫秒，默认 20000（1000–60000）。
  * QINGLONG_NOTIFY / QINGLONG_NOTIFY_SCRIPTS / QINGLONG_NOTIFY_DIR：青龙通知策略。
@@ -45,21 +45,7 @@
 'use strict';
 
 // qinglong-notification-policy: begin
-(() => {
-  const raw = process.env.QINGLONG_NOTIFY;
-  if (raw !== undefined && String(raw).trim() !== '' && String(raw).trim().toLowerCase() !== 'auto') return;
-  const selection = process.env.QINGLONG_NOTIFY_SCRIPTS;
-  let enabled = false;
-  if (selection !== undefined) {
-    const selectors = selection.trim().toLowerCase().split(/[,;\s]+/).filter(Boolean);
-    const identities = ["413b9423260e2104", "scripts/chaoxing_assistant.js", "chaoxing_assistant.js", "chaoxing_assistant"];
-    enabled = selectors.some((selector) => {
-      const pattern = '^' + selector.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$';
-      return identities.some((identity) => new RegExp(pattern).test(identity));
-    });
-  }
-  process.env.QINGLONG_NOTIFY = enabled ? '1' : '0';
-})();
+process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
 
 const https = require('node:https');
@@ -779,6 +765,9 @@ async function processAccount(account, dryRun, summary) {
   } else if (failed || !session) {
     accountStats.skipped += 1;
     log('⏭️ 因账号失败跳过报告');
+  } else if (!notificationSelected()) {
+    accountStats.skipped += 1;
+    log('⏭️ 青龙通知策略已关闭，跳过报告推送');
   } else if (!String(process.env.CHAOXING_REPORT_URL || '').trim()) {
     accountStats.skipped += 1;
     log('⏭️ 未配置 CHAOXING_REPORT_URL，跳过报告');
@@ -790,8 +779,7 @@ async function processAccount(account, dryRun, summary) {
       log(`✅ ${reportResult}`);
     } catch (err) {
       accountStats.failure += 1;
-      failed = true;
-      log(`❌ 报告失败：${reasonText(err && err.message)}`);
+      log(`⚠️ 报告推送失败：${reasonText(err && err.message)}；保留业务退出码`);
     }
   }
 
@@ -840,11 +828,6 @@ async function main() {
         log(`❌ 配置错误：账号 ${account.index} 格式无效，应为「账号,密码」或「备注|账号,密码」`);
       }
     }
-  }
-  const reportUrl = String(process.env.CHAOXING_REPORT_URL || '').trim();
-  if (reportUrl && !/^https:\/\//i.test(reportUrl)) {
-    configurationError = true;
-    log('❌ 配置错误：CHAOXING_REPORT_URL 必须是 https:// 开头');
   }
   log(
     `阶段 1 完成：${configurationError ? '❌ 配置未通过' : '✅ 账号行已读取'} | 耗时 ${Date.now() - configStarted}ms`

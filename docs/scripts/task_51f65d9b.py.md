@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_51f65d9b.py`
 - 青龙命令：`python3 scripts/task_51f65d9b.py`
 - 建议 Cron：`30 10 * * *`
-- 发布哈希：`aba2b8a7298a0b5732395509df92c145e2ec2cf4155533e15cf1fa4433262c0d`
+- 发布哈希：`e02cde1321e7db5abe2106c1077a7b14dcf1b0f9cb0131003818a5da582bcf29`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -42,15 +42,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：可选；设置后仅列表中的脚本默认发送通知。空值表示全部关闭。
-- 填写格式：可用 catalog-id、脚本路径、文件名或 glob；以逗号、分号、空白或换行分隔；* 表示全部。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -69,7 +69,7 @@ BD_ZHIDAO_COOKIE 每个非空行一个账号 Cookie，逐个独立签到；任�
 
 ## 验证与兼容性
 
-SHA-256 `aba2b8a7298a0b5732395509df92c145e2ec2cf4155533e15cf1fa4433262c0d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/51f65d9bd2e5a68f`。
+SHA-256 `e02cde1321e7db5abe2106c1077a7b14dcf1b0f9cb0131003818a5da582bcf29`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/51f65d9bd2e5a68f`。
 
 ## 副作用与风险
 

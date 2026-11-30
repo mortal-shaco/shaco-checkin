@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/flyertea.js`
 - 青龙命令：`node scripts/flyertea.js`
 - 建议 Cron：`18 10 * * *`
-- 发布哈希：`ee0d3db5d5505cd70ce51829b46b9fd662e5a07351b1d36423bcff3c9855e435`
+- 发布哈希：`2cc23fa6458e103867127fc02d39b645a340aa5b8918be5d8bb155822adac9e6`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -57,15 +57,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：在青龙配置通知脚本选择器。
-- 填写格式：逗号、分号或空白分隔，支持 c48b00b2cb36fe09、flyertea/flyertea.js、checkin/flyertea.js、flyertea.js、当前脚本文件名及含 * 的通配符；* 选择全部，空值禁用全部；显式全局开关优先。默认无选中项。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -84,7 +84,7 @@ FLYERTEA_ACCOUNTS 每个非空行一个账号 JSON，Cookie 与配套参数写�
 
 ## 验证与兼容性
 
-SHA-256 `ee0d3db5d5505cd70ce51829b46b9fd662e5a07351b1d36423bcff3c9855e435`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c48b00b2cb36fe09`。
+SHA-256 `2cc23fa6458e103867127fc02d39b645a340aa5b8918be5d8bb155822adac9e6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c48b00b2cb36fe09`。
 
 ## 副作用与风险
 

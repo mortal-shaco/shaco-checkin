@@ -34,23 +34,8 @@ WTWLH_DRY_RUN=1 完全断网，仅校验配置和展示两阶段计划，不验�
 通知亦仅模拟。签到是原脚本明确用途，不增加消费、兑换、发布等副作用。
 """
 # qinglong-notification-policy: begin
-import fnmatch as _ql_notify_fnmatch
 import os as _ql_notify_os
-import re as _ql_notify_re
-_ql_notify_raw = _ql_notify_os.environ.get("QINGLONG_NOTIFY")
-if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}:
-    _ql_notify_selection = _ql_notify_os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
-    if _ql_notify_selection is None:
-        _ql_notify_enabled = False
-    else:
-        _ql_notify_selectors = [item.lower() for item in _ql_notify_re.split(r"[,;\s]+", _ql_notify_selection.strip()) if item]
-        _ql_notify_identities = ('34d1495efaa008cc', 'scripts/comeonbabyy1_qiandao_jiaob_wentiweilaihui.py', 'comeonbabyy1_qiandao_jiaob_wentiweilaihui.py', 'comeonbabyy1_qiandao_jiaob_wentiweilaihui')
-        _ql_notify_enabled = any(
-            _ql_notify_fnmatch.fnmatch(identity, selector)
-            for selector in _ql_notify_selectors
-            for identity in _ql_notify_identities
-        )
-    _ql_notify_os.environ["QINGLONG_NOTIFY"] = "1" if _ql_notify_enabled else "0"
+_ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 import fnmatch
 import importlib.util

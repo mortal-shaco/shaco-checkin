@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_c04cea4d.py`
 - 青龙命令：`python3 scripts/task_c04cea4d.py`
 - 建议 Cron：`0 21 * * *`
-- 发布哈希：`d0fdc2cb82561c0750608c223d5a31454b38e544f906d2dae60b67c4fbb13db6`
+- 发布哈希：`4109d3ad54beae31b2d85f0b99d7a487db37aa66731511836027e1a89486625b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -132,15 +132,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：自行选择需要推送的脚本；设置后替代默认通知清单。
-- 填写格式：逗号、分号或空白分隔目录编号、脚本相对路径、文件名或文件名通配符；支持 c04cea4deb8400a4、scripts/cpdaily_counselor_sign.py；* 选择全部，空值禁用全部。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -159,7 +159,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `d0fdc2cb82561c0750608c223d5a31454b38e544f906d2dae60b67c4fbb13db6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c04cea4deb8400a4`。
+SHA-256 `4109d3ad54beae31b2d85f0b99d7a487db37aa66731511836027e1a89486625b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c04cea4deb8400a4`。
 
 ## 副作用与风险
 

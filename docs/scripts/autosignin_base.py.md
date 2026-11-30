@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/autosignin_base.py`
 - 青龙命令：`python3 scripts/autosignin_base.py`
 - 建议 Cron：`30 7 * * *`
-- 发布哈希：`a06bd1eef1e36ecce7b0360921982d961af69ce8230a5e2f8c68b87f716fbbef`
+- 发布哈希：`7b20ffb8324f8915effa65576eeae175372ef612e41649012bc26b17b7ef7ec4`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -104,15 +104,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：当 QINGLONG_NOTIFY=auto 时生效；填写目录编号、文件名、相对路径或通配符；* 表示全部；显式空值关闭全部。
-- 填写格式：逗号、分号、空白或换行分隔的选择器列表。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -131,7 +131,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `a06bd1eef1e36ecce7b0360921982d961af69ce8230a5e2f8c68b87f716fbbef`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/36caf0959fcbed55`。
+SHA-256 `7b20ffb8324f8915effa65576eeae175372ef612e41649012bc26b17b7ef7ec4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/36caf0959fcbed55`。
 
 ## 副作用与风险
 

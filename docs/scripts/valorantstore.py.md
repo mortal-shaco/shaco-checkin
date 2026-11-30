@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/valorantstore.py`
 - 青龙命令：`python3 scripts/valorantstore.py`
 - 建议 Cron：`10 0 * * *`
-- 发布哈希：`3dea7c8321a9b5bbd6ef01b8b8a5babe566accfa05132fddd06eb88ea746becc`
+- 发布哈希：`8f954c91049a2f14f8545e11b00a6f48a10cc9f095c6b8a6e79cf89ad34766b0`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -43,8 +43,8 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -78,8 +78,8 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：可选脚本选择列表；设置后替代默认上架列表，只为匹配的脚本开启通知。
-- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 表示全部，空值表示全部关闭。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ## 参数获取方法
 
@@ -91,7 +91,7 @@ VALORANT_COOKIE 每个非空行一个完整账号 Cookie，ct 与该账号其他
 
 ## 验证与兼容性
 
-SHA-256 `3dea7c8321a9b5bbd6ef01b8b8a5babe566accfa05132fddd06eb88ea746becc`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1153449ac9321744`。
+SHA-256 `8f954c91049a2f14f8545e11b00a6f48a10cc9f095c6b8a6e79cf89ad34766b0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1153449ac9321744`。
 
 ## 副作用与风险
 

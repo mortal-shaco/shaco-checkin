@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/69yun_checkin.py`
 - 青龙命令：`python3 scripts/69yun_checkin.py`
 - 建议 Cron：`20 0 * * *`
-- 发布哈希：`a19b57d4891431615199085540edf0588e4dcf4a89d5e1cbed1698c132b1fba9`
+- 发布哈希：`1709c4eaaf1c6b27cc48da573ac907d2203e724c468be9ce009a6b9f1d2319bd`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -64,15 +64,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：可选的通知脚本筛选列表；用于只允许指定任务发送通知。
-- 填写格式：用逗号、分号、空白或换行分隔 catalogId、文件名或通配模式；* 表示全部，显式空值表示全部关闭。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -98,7 +98,7 @@ AIRPORT_ACCOUNTS 每个非空行表示一个独立账号，并以单行 JSON 将
 
 ## 验证与兼容性
 
-SHA-256 `a19b57d4891431615199085540edf0588e4dcf4a89d5e1cbed1698c132b1fba9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1e0938cba7889cb3`。
+SHA-256 `1709c4eaaf1c6b27cc48da573ac907d2203e724c468be9ce009a6b9f1d2319bd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1e0938cba7889cb3`。
 
 ## 副作用与风险
 

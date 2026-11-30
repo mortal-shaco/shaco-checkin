@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/mybt.py`
 - 青龙命令：`python3 scripts/mybt.py`
 - 建议 Cron：`2 8 * * *`
-- 发布哈希：`a408398c1cd44cbe3509c291a0143284def7c2d4ec1af418cddae1afef38f6b0`
+- 发布哈希：`ec69ea60408e5b8263f4cb5b5a98f01ad59f145516675ce8b77b4a22b9e0aa11`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -131,15 +131,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：需要覆盖默认通知清单时设置。
-- 填写格式：通知未被总开关禁用时，按目录编号 3ec01ce8ee76b6c7、脚本相对路径、文件名或文件名通配符匹配；逗号、分号或空白分隔；* 表示全部，显式空值表示全部禁用。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -207,7 +207,7 @@ MYBT_ACCOUNTS 每个非空行一个账号，将同账号登录凭据、备用令
 
 ## 验证与兼容性
 
-SHA-256 `a408398c1cd44cbe3509c291a0143284def7c2d4ec1af418cddae1afef38f6b0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3ec01ce8ee76b6c7`。
+SHA-256 `ec69ea60408e5b8263f4cb5b5a98f01ad59f145516675ce8b77b4a22b9e0aa11`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3ec01ce8ee76b6c7`。
 
 ## 副作用与风险
 

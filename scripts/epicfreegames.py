@@ -32,23 +32,8 @@ EPIC_DRY_RUN=1 完全断网预演，使用本地数据，不实际推送任何�
 QINGLONG_NOTIFY=0 关闭青龙汇总通知；不影响 Telegram 业务提醒。
 """
 # qinglong-notification-policy: begin
-import fnmatch as _ql_notify_fnmatch
 import os as _ql_notify_os
-import re as _ql_notify_re
-_ql_notify_raw = _ql_notify_os.environ.get("QINGLONG_NOTIFY")
-if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}:
-    _ql_notify_selection = _ql_notify_os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
-    if _ql_notify_selection is None:
-        _ql_notify_enabled = False
-    else:
-        _ql_notify_selectors = [item.lower() for item in _ql_notify_re.split(r"[,;\s]+", _ql_notify_selection.strip()) if item]
-        _ql_notify_identities = ('62f8f8c670e36faa', 'scripts/epicfreegames.py', 'epicfreegames.py', 'epicfreegames')
-        _ql_notify_enabled = any(
-            _ql_notify_fnmatch.fnmatch(identity, selector)
-            for selector in _ql_notify_selectors
-            for identity in _ql_notify_identities
-        )
-    _ql_notify_os.environ["QINGLONG_NOTIFY"] = "1" if _ql_notify_enabled else "0"
+_ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 import contextlib
 import importlib.util
@@ -285,8 +270,12 @@ def parse_account(line):
     return token, chat
 
 
+def notification_enabled():
+    return os.getenv('QINGLONG_NOTIFY', '1').strip().lower() not in DISABLED
+
+
 def notify_summary(summary):
-    if os.getenv('QINGLONG_NOTIFY', '1').lower() in DISABLED:
+    if not notification_enabled():
         return '已关闭'
     if DRY:
         log('⏭️ 断网预演：青龙通知仅模拟，不加载通知模块')
@@ -331,6 +320,7 @@ def fixture():
 def main():
     started = time.monotonic()
     lines = read_accounts()
+    delivery_enabled = notification_enabled()
     summary = {'accounts': len(lines), 'success': 0, 'failed': 0, 'current': 0, 'upcoming': 0,
                'mode': 'dry-run' if DRY else 'live', 'status': 'failure'}
     log('===== Epic免费游戏 =====')
@@ -354,14 +344,16 @@ def main():
             data_error = True
             log(f'❌ 阶段 1 查询失败或响应契约异常；耗时 {time.monotonic()-stage:.2f}s；不输出原始响应')
         stage = time.monotonic()
-        if not data_error and not DRY and (current or upcoming):
+        if not data_error and not DRY and delivery_enabled and (current or upcoming):
             try:
                 photo = build_image(current, upcoming)
                 log('✅ 阶段 2 合成图片成功')
             except Exception:
                 log('⚠️ 阶段 2 图片不可用，降级完整文字报告')
         else:
-            log('⏭️ 阶段 2 图片处理跳过（断网预演、空列表或查询失败）')
+            log('⏭️ 阶段 2 图片处理跳过（断网预演、通知关闭、空列表或查询失败）')
+        if not data_error and not DRY and not delivery_enabled:
+            log('通知已关闭，以下为本地查询报告：\n' + build_text_report(current, upcoming))
         log(f'阶段 2 耗时 {time.monotonic()-stage:.2f}s')
     for index, line in enumerate(lines, 1):
         stage = time.monotonic()
@@ -370,12 +362,12 @@ def main():
             token, chat = parse_account(line)
             if data_error:
                 raise ValueError('查询失败')
-            log(f'账号 {index} / 阶段 3：参数格式有效；开始提醒')
+            log(f'账号 {index} / 阶段 3：参数格式有效；处理查询结果')
             if DRY:
                 report = build_text_report(current, upcoming)
                 assert '本地预演游戏' in report and '预演即将免费游戏' in report
                 log(f'✅ 账号 {index} DRY_RUN_OK：解析本周/即将免费、北京时间、原价；模拟图片及文字推送，不联网')
-            else:
+            elif delivery_enabled:
                 delivered = False
                 if photo:
                     try:
@@ -388,6 +380,8 @@ def main():
                     for chunk in split_messages(build_text_report(current, upcoming)):
                         telegram(token, chat, 'sendMessage', chunk)
                     log(f'✅ 账号 {index} Telegram 文字推送已确认')
+            else:
+                log(f'⏭️ 账号 {index} 通知已关闭，保留本地查询报告')
             ok = True
         except Exception:
             log(f'❌ 账号 {index} 阶段 3 失败（参数、查询或 Telegram 确认失败）；凭据与响应已隐藏')

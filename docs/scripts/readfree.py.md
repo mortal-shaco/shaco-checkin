@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/readfree.py`
 - 青龙命令：`python3 scripts/readfree.py`
 - 建议 Cron：`26 10 * * *`
-- 发布哈希：`1e797c93a0120cc3d04de9e3a5ff6df3c2b6f7ee9d87f169754eda16883e0354`
+- 发布哈希：`adb176df850d9a8ff0f30f0e70671d5357f5d0326248964ad4d6f22a5abbbd00`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -48,15 +48,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：需要通知时设置本脚本目录编号 1aac1845bed1f454、Readfree.py、实际文件名或文件名通配符；也支持 scripts/Readfree.py 等相对路径。
-- 填写格式：逗号、分号、空白或换行分隔；* 匹配全部；空值关闭全部；设置后覆盖默认名单。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -75,7 +75,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `1e797c93a0120cc3d04de9e3a5ff6df3c2b6f7ee9d87f169754eda16883e0354`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1aac1845bed1f454`。
+SHA-256 `adb176df850d9a8ff0f30f0e70671d5357f5d0326248964ad4d6f22a5abbbd00`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1aac1845bed1f454`。
 
 ## 副作用与风险
 

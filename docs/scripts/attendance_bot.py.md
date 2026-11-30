@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/attendance_bot.py`
 - 青龙命令：`python3 scripts/attendance_bot.py`
 - 建议 Cron：`0,30 * * * *`
-- 发布哈希：`aa85899b483f64d40777f0eb7a59244ff92055a778a9096a0a208bb9591ddac9`
+- 发布哈希：`ded564bdd87e011a76ed080940687bc3697be18bac2b4a57a589ccd4609f53f6`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -96,15 +96,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：按需填写需要接收通知的目录编号、相对 scripts 的路径、文件名或文件名通配式。可用本任务的目录编号 5913cf8b9b4b763e。
-- 填写格式：可用逗号、分号、空白或换行分隔。星号匹配全部，空值关闭全部。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -123,7 +123,7 @@ HADIRIN_ACCOUNTS 每个非空行对应一个专用机器人及其考勤群，空
 
 ## 验证与兼容性
 
-SHA-256 `aa85899b483f64d40777f0eb7a59244ff92055a778a9096a0a208bb9591ddac9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5913cf8b9b4b763e`。
+SHA-256 `ded564bdd87e011a76ed080940687bc3697be18bac2b4a57a589ccd4609f53f6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5913cf8b9b4b763e`。
 
 ## 副作用与风险
 

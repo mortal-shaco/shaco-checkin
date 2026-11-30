@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/autock3.py`
 - 青龙命令：`python3 scripts/autock3.py`
 - 建议 Cron：`50 10 * * *`
-- 发布哈希：`9a71050a8ab9713fc4c7a38a1488c4888c406d433c4ce1060dbf6889feba3bb9`
+- 发布哈希：`7f362329d880577478eb0cacf64927d14b6cbfed91ec19a8eed0b8725ecc16dc`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -50,15 +50,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：配置允许发送通知的脚本选择器；设置后替代默认选择，空值关闭所有脚本。QINGLONG_NOTIFY 显式关闭时优先关闭。
-- 填写格式：逗号、分号、空白或换行分隔；支持目录相对路径、文件名、文件名通配符、目录编号 d853362aaeebaf00；* 表示全部。支持原文件名 autock3.py 和导入文件名。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -77,7 +77,7 @@ AUTOCK3_ACCOUNTS 每个非空行填写一个邮箱|密码，只在第一个竖�
 
 ## 验证与兼容性
 
-SHA-256 `9a71050a8ab9713fc4c7a38a1488c4888c406d433c4ce1060dbf6889feba3bb9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d853362aaeebaf00`。
+SHA-256 `7f362329d880577478eb0cacf64927d14b6cbfed91ec19a8eed0b8725ecc16dc`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d853362aaeebaf00`。
 
 ## 副作用与风险
 

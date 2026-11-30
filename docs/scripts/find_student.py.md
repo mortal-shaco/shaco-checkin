@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/find_student.py`
 - 青龙命令：`python3 scripts/find_student.py`
 - 建议 Cron：`59 10 * * *`
-- 发布哈希：`3d2fa4714f784ec88b11122f7b9fa741111e82bdfdc16107a4cb868066cd8ccd`
+- 发布哈希：`1ec7507ab41a44e35fb847c800dcdd7c009fc8dfc8a764d07252051e10c010f7`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -70,15 +70,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：指定需要通知的脚本，设置后替换默认订阅；空值关闭全部。可填目录编号 9698197c18a7c2eb、文件名 find_student.py/candidate.py、对应 scripts/ 相对路径或通配符。
-- 填写格式：逗号、分号或空白分隔；* 匹配全部
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -97,7 +97,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `3d2fa4714f784ec88b11122f7b9fa741111e82bdfdc16107a4cb868066cd8ccd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9698197c18a7c2eb`。
+SHA-256 `1ec7507ab41a44e35fb847c800dcdd7c009fc8dfc8a764d07252051e10c010f7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9698197c18a7c2eb`。
 
 ## 副作用与风险
 

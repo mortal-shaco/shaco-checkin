@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sxsy45_checkin.py`
 - 青龙命令：`python3 scripts/sxsy45_checkin.py`
 - 建议 Cron：`4 10 * * *`
-- 发布哈希：`e57473c0e4d5f92afd40edacfca0e27ab1bc87bb7ad4387c7bb20a5b4ab281c6`
+- 发布哈希：`824b6828f1d997d870a7a0e5961e6cb32eb43915974e4bec858a38f734397f16`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -79,15 +79,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：设置需要通知的脚本名单，支持目录路径、文件名及通配符，也可填写本任务目录标识 fccba94cf57739f4；未设置时没有默认命中项。
-- 填写格式：逗号、分号或空白分隔；* 表示全部；显式空值禁用名单中的全部任务
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -106,7 +106,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e57473c0e4d5f92afd40edacfca0e27ab1bc87bb7ad4387c7bb20a5b4ab281c6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fccba94cf57739f4`。
+SHA-256 `824b6828f1d997d870a7a0e5961e6cb32eb43915974e4bec858a38f734397f16`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fccba94cf57739f4`。
 
 ## 副作用与风险
 

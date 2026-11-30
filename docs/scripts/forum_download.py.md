@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/forum_download.py`
 - 青龙命令：`python3 scripts/forum_download.py`
 - 建议 Cron：`29 2 * * *`
-- 发布哈希：`a4ba01f899da2f905b2ec6e75cba73c499d3c0a6c762c32c8cbf4c0af5e0d0aa`
+- 发布哈希：`18f2f8f3053cf8cd794cf0de51b3ebf7afd4734addf5be04df9a4d576ba33212`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -65,8 +65,8 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -79,8 +79,8 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：可选脚本选择列表；设置后替代默认上架列表，只为匹配的脚本开启通知。
-- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 表示全部，空值表示全部关闭。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ## 参数获取方法
 
@@ -92,7 +92,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `a4ba01f899da2f905b2ec6e75cba73c499d3c0a6c762c32c8cbf4c0af5e0d0aa`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e60b615a6554e2b6`。
+SHA-256 `18f2f8f3053cf8cd794cf0de51b3ebf7afd4734addf5be04df9a4d576ba33212`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e60b615a6554e2b6`。
 
 ## 副作用与风险
 

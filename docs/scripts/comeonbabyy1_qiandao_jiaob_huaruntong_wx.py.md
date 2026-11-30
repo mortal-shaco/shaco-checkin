@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py`
 - 青龙命令：`python3 scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py`
 - 建议 Cron：`54 9 * * *`
-- 发布哈希：`7c1bd8708b8bce8904d4bc077b9768dca30a24da8d58c02ba6577c7f6834ba20`
+- 发布哈希：`6448475b12e68fbe0ddfa1e09f88bd1f0954c6bdab07cae9ed42fe2b5853d25d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -42,15 +42,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：填写需要通知的脚本选择器；设置后替换默认选择列表，本脚本没有默认选中项。
-- 填写格式：使用逗号、分号或空白分隔目录编号、脚本相对路径、文件名或文件名通配符；* 表示全部，空值表示不选择。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -69,7 +69,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `7c1bd8708b8bce8904d4bc077b9768dca30a24da8d58c02ba6577c7f6834ba20`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8d1f195e1b3e02a0`。
+SHA-256 `6448475b12e68fbe0ddfa1e09f88bd1f0954c6bdab07cae9ed42fe2b5853d25d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8d1f195e1b3e02a0`。
 
 ## 副作用与风险
 

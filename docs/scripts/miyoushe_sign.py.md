@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/miyoushe_sign.py`
 - 青龙命令：`python3 scripts/miyoushe_sign.py`
 - 建议 Cron：`11 8 * * *`
-- 发布哈希：`bc896f952cb23a3ba490bcae8002995e1fa3a7c8c579f81344e4cd809d3adddd`
+- 发布哈希：`1fbcdf4bcdab64ce85e8f9bf83e793bf49bea1593289c59d26b576cd4961718b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -77,15 +77,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：在青龙中将本任务加入通知名单；存在该变量时替换默认名单。
-- 填写格式：逗号、分号或空白分隔；支持 132658a551b47b61、scripts/miyoushe_sign.py、miyoushe_sign.py、文件名通配符及 *；空值关闭全部名单通知。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -104,7 +104,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `bc896f952cb23a3ba490bcae8002995e1fa3a7c8c579f81344e4cd809d3adddd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132658a551b47b61`。
+SHA-256 `1fbcdf4bcdab64ce85e8f9bf83e793bf49bea1593289c59d26b576cd4961718b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132658a551b47b61`。
 
 ## 副作用与风险
 

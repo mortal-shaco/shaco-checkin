@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/illustar0_sf_autocheckin.py`
 - 青龙命令：`python3 scripts/illustar0_sf_autocheckin.py`
 - 建议 Cron：`16 9 * * *`
-- 发布哈希：`798f07fcd1706b12d4af62f0e8c258b35a8870bf97da62b1c1c102d102f84d7c`
+- 发布哈希：`d9989ee09581c823ee5cb59f6108f3b48d2e3b772a5dfb972ce1c73a12af918b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -62,15 +62,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：可选。限定参与通知的脚本选择器（catalog-id、路径、文件名或通配）。空值表示全部禁用。
-- 填写格式：逗号/分号/空白/换行分隔；* 表示全部
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -89,7 +89,7 @@ SFACG_COOKIE 每个非空行一个账号；同一账号配套 Cookie 与可选 s
 
 ## 验证与兼容性
 
-SHA-256 `798f07fcd1706b12d4af62f0e8c258b35a8870bf97da62b1c1c102d102f84d7c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/11d080ed77bec3d2`。
+SHA-256 `d9989ee09581c823ee5cb59f6108f3b48d2e3b772a5dfb972ce1c73a12af918b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/11d080ed77bec3d2`。
 
 ## 副作用与风险
 

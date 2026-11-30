@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/auto_sign.py`
 - 青龙命令：`python3 scripts/auto_sign.py`
 - 建议 Cron：`31 9 * * *`
-- 发布哈希：`fe0ad54f7094a3e9406363e799b1f2cd66b9ee3811a1f14cb4c13ed31733a534`
+- 发布哈希：`2ed741456d04fcd1611ff0d69f5930031608e43aac6fffd966c1b6073ce0f307`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -98,15 +98,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：需要按脚本白名单启用通知时设置；空值表示全部禁用
-- 填写格式：catalog-id、脚本路径、文件名或 glob，可用逗号/分号/空白/换行分隔；* 表示全部
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -125,7 +125,7 @@ TSDM_COOKIE 中每个非空行是一个独立账号；可选 备注|Cookie（仅
 
 ## 验证与兼容性
 
-SHA-256 `fe0ad54f7094a3e9406363e799b1f2cd66b9ee3811a1f14cb4c13ed31733a534`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ba4842f946bbd44b`。
+SHA-256 `2ed741456d04fcd1611ff0d69f5930031608e43aac6fffd966c1b6073ce0f307`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ba4842f946bbd44b`。
 
 ## 副作用与风险
 

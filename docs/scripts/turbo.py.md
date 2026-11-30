@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/turbo.py`
 - 青龙命令：`python3 scripts/turbo.py`
 - 建议 Cron：`10 8 * * *`
-- 发布哈希：`d9e21f0c12d38cc52c8f730a750c184cd414cd0fecc732e71c7c4bc8cd53d6b9`
+- 发布哈希：`bafcf7ab8fb7a7e1add5c17c4ee8b0479ce9af8334a6560c711899bc232e2f7d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -56,15 +56,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：需要按脚本白名单启用通知时设置；空值表示全部禁用
-- 填写格式：catalog-id、脚本路径、文件名或 glob，可用逗号/分号/空白/换行分隔；* 表示全部
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -83,7 +83,7 @@ TURBOVIEW_ACCOUNTS 中每个非空行是一个独立账号（邮箱|密码）；
 
 ## 验证与兼容性
 
-SHA-256 `d9e21f0c12d38cc52c8f730a750c184cd414cd0fecc732e71c7c4bc8cd53d6b9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/406081527220e412`。
+SHA-256 `bafcf7ab8fb7a7e1add5c17c4ee8b0479ce9af8334a6560c711899bc232e2f7d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/406081527220e412`。
 
 ## 副作用与风险
 

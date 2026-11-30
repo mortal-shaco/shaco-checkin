@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/web3go.js`
 - 青龙命令：`node scripts/web3go.js`
 - 建议 Cron：`48 8 * * *`
-- 发布哈希：`62f6d953f25b776c853c0013d3c653f4e3f941e2d3a1ec1c8640dc47578c8f50`
+- 发布哈希：`c6df6b93319ee0cafc4a0c1f5e1c7cb0ecd8b99beb601af9d6ad2ea89371ee87`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -78,15 +78,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：在青龙通知名单中填入 be421593e7049fc0、实际脚本文件名或 scripts 相对路径；未设置时默认对本任务发送通知。
-- 填写格式：逗号、分号、空白或换行分隔的选择器；支持 * 与 ? 通配；* 表示全部；显式空值关闭全部青龙通知。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -105,7 +105,7 @@ WEB3GO_PRIVATE_KEY（或兼容别名 WEB3GO_PRIVATE_KEYS / WEB3GO_WALLETS）每�
 
 ## 验证与兼容性
 
-SHA-256 `62f6d953f25b776c853c0013d3c653f4e3f941e2d3a1ec1c8640dc47578c8f50`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/be421593e7049fc0`。
+SHA-256 `c6df6b93319ee0cafc4a0c1f5e1c7cb0ecd8b99beb601af9d6ad2ea89371ee87`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/be421593e7049fc0`。
 
 ## 副作用与风险
 

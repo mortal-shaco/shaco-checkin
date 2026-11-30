@@ -39,23 +39,8 @@ QINGLONG_NOTIFY_SCRIPTS 可用目录相对路径、文件名、通配符或目�
 预演只展示通知摘要，禁止通知网络；实跑通知不可用不改变业务退出码。
 """
 # qinglong-notification-policy: begin
-import fnmatch as _ql_notify_fnmatch
 import os as _ql_notify_os
-import re as _ql_notify_re
-_ql_notify_raw = _ql_notify_os.environ.get("QINGLONG_NOTIFY")
-if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}:
-    _ql_notify_selection = _ql_notify_os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
-    if _ql_notify_selection is None:
-        _ql_notify_enabled = False
-    else:
-        _ql_notify_selectors = [item.lower() for item in _ql_notify_re.split(r"[,;\s]+", _ql_notify_selection.strip()) if item]
-        _ql_notify_identities = ('8d1f195e1b3e02a0', 'scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py', 'comeonbabyy1_qiandao_jiaob_huaruntong_wx.py', 'comeonbabyy1_qiandao_jiaob_huaruntong_wx')
-        _ql_notify_enabled = any(
-            _ql_notify_fnmatch.fnmatch(identity, selector)
-            for selector in _ql_notify_selectors
-            for identity in _ql_notify_identities
-        )
-    _ql_notify_os.environ["QINGLONG_NOTIFY"] = "1" if _ql_notify_enabled else "0"
+_ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 import base64
 import fnmatch

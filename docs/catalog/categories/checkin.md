@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **398** 个脚本。返回 [`目录首页`](../README.md)。
+共 **400** 个脚本。返回 [`目录首页`](../README.md)。
 
 | 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
 | --- | --- | --- | --- | --- | --- |
@@ -56,6 +56,7 @@
 | B站每日任务 | `scripts/bilibili.py` | `python3 scripts/bilibili.py` | `6 2 * * *` | 待检查 | [bilibili.py.md](../../scripts/bilibili.py.md)（`docs/scripts/bilibili.py.md`） |
 | Holmes AI 每日签到 | `scripts/bot.py` | `python3 scripts/bot.py` | `14 8 * * *` | 待检查 | [bot.py.md](../../scripts/bot.py.md)（`docs/scripts/bot.py.md`） |
 | BT吧签到 | `scripts/btbar.py` | `python3 scripts/btbar.py` | `46 8 * * *` | 待检查 | [btbar.py.md](../../scripts/btbar.py.md)（`docs/scripts/btbar.py.md`） |
+| Buddy 加油站积分助手 | `scripts/buddy_credits.py` | `python3 scripts/buddy_credits.py` | `21 8,12,16,20 * * *` | 待检查 | [buddy_credits.py.md](../../scripts/buddy_credits.py.md)（`docs/scripts/buddy_credits.py.md`） |
 | 布谷TV每日签到 | `scripts/bugutv.py` | `python3 scripts/bugutv.py` | `12 1 * * *` | 待检查 | [bugutv.py.md](../../scripts/bugutv.py.md)（`docs/scripts/bugutv.py.md`） |
 | 霸王茶姬签到 | `scripts/bwcj.py` | `python3 scripts/bwcj.py` | `31 9,18 * * *` | 待检查 | [bwcj.py.md](../../scripts/bwcj.py.md)（`docs/scripts/bwcj.py.md`） |
 | 菜玩社区每日签到 | `scripts/caigamer.js` | `node scripts/caigamer.js` | `0 20 11 * * *` | 待检查 | [caigamer.js.md](../../scripts/caigamer.js.md)（`docs/scripts/caigamer.js.md`） |
@@ -211,6 +212,7 @@
 | PingMe签到与可选视频奖励 | `scripts/pingmesignin.js` | `node scripts/pingmesignin.js` | `0 16 * * *` | 待检查 | [pingmesignin.js.md](../../scripts/pingmesignin.js.md)（`docs/scripts/pingmesignin.js.md`） |
 | PSNINE 每日祈祷 | `scripts/psnine.py` | `python3 scripts/psnine.py` | `16 0 * * *` | 待检查 | [psnine.py.md](../../scripts/psnine.py.md)（`docs/scripts/psnine.py.md`） |
 | PT 多站签到（SafeLine 兼容维护版） | `scripts/pt_sign_v5.js` | `node scripts/pt_sign_v5.js` | `46 2 * * *` | 待检查 | [pt_sign_v5.js.md](../../scripts/pt_sign_v5.js.md)（`docs/scripts/pt_sign_v5.js.md`） |
+| 足下成长打卡 | `scripts/punch.py` | `python3 scripts/punch.py` | `24 11 * * *` | 待检查 | [punch.py.md](../../scripts/punch.py.md)（`docs/scripts/punch.py.md`） |
 | 佛山职院企微学工签到 | `scripts/python.py` | `python3 scripts/python.py` | `*/5 7-22 * * *` | 待检查 | [python.py.md](../../scripts/python.py.md)（`docs/scripts/python.py.md`） |
 | 青瓷签到与会话保活 | `scripts/qc_sign.js` | `node scripts/qc_sign.js` | `25 * * * *` | 待检查 | [qc_sign.js.md](../../scripts/qc_sign.js.md)（`docs/scripts/qc_sign.js.md`） |
 | 微微免费电话签到 | `scripts/qiandao.py` | `python3 scripts/qiandao.py` | `33 10 * * *` | 待检查 | [qiandao.py.md](../../scripts/qiandao.py.md)（`docs/scripts/qiandao.py.md`） |

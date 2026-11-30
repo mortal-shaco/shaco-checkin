@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_v2ex.js`
 - 青龙命令：`node scripts/sudojia_v2ex.js`
 - 建议 Cron：`57 9 * * *`
-- 发布哈希：`337271b5641505fed5dc4555f31a2476cbf899fab2c7906c3622cdc9d3883fda`
+- 发布哈希：`f33678afe24ce9477b6a10d7cd5f0440a5a7305ad34a7b2462bae03916323158`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -90,15 +90,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：可选，替换默认通知选择列表。支持维护目标及来源 catalogId、scripts/sudojia_v2ex.js、sudojia_v2ex.js、当前文件名及文件名通配符。
-- 填写格式：逗号、分号、空白或换行分隔；* 选择全部，空字符串全部关闭。全局显式开启优先。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -117,7 +117,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `337271b5641505fed5dc4555f31a2476cbf899fab2c7906c3622cdc9d3883fda`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/705cf315f5da6907`。
+SHA-256 `f33678afe24ce9477b6a10d7cd5f0440a5a7305ad34a7b2462bae03916323158`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/705cf315f5da6907`。
 
 ## 副作用与风险
 

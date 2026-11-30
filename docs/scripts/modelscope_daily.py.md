@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/modelscope_daily.py`
 - 青龙命令：`python3 scripts/modelscope_daily.py`
 - 建议 Cron：`0 9 * * *`
-- 发布哈希：`a71d162d131530864fba6a2d2baa567cefa6436da0f3f11bc74dc0fc9eacf359`
+- 发布哈希：`5faaa1c287795c7871af3f84afbe1defd8600e050f154d45d560d2aec5bfcd2d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -93,15 +93,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：自行选择需要推送的脚本；设置后替代默认通知清单。
-- 填写格式：逗号、分号或空白分隔目录编号、脚本相对路径、文件名或文件名通配符；支持 2d3c603c8a58ed00、scripts/modelscope_daily.py；* 选择全部，空值禁用全部。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -155,7 +155,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `a71d162d131530864fba6a2d2baa567cefa6436da0f3f11bc74dc0fc9eacf359`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2d3c603c8a58ed00`。
+SHA-256 `5faaa1c287795c7871af3f84afbe1defd8600e050f154d45d560d2aec5bfcd2d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2d3c603c8a58ed00`。
 
 ## 副作用与风险
 

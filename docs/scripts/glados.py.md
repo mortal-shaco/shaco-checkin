@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/glados.py`
 - 青龙命令：`python3 scripts/glados.py`
 - 建议 Cron：`58 0 * * *`
-- 发布哈希：`ebd428003697661efbaf877c480b83be082579ed1ed59dff3e8ec1b248327fee`
+- 发布哈希：`af6efc91d74e420141970023dc0ecaee110b91f68d476cf03973307700092e43`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -138,15 +138,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：在 auto 模式下需要替换默认通知名单时自行设置。
-- 填写格式：逗号、分号或空白分隔；可匹配 catalogId、脚本路径、文件名或通配符；* 全选，空值全关。 同时兼容归档 ID 6c2dc52b4d88710b、scripts/glados_railgun.py 和 glados_railgun.py。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -200,7 +200,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `ebd428003697661efbaf877c480b83be082579ed1ed59dff3e8ec1b248327fee`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2d633fe3129937b6`。
+SHA-256 `af6efc91d74e420141970023dc0ecaee110b91f68d476cf03973307700092e43`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2d633fe3129937b6`。
 
 ## 副作用与风险
 

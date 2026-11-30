@@ -29,6 +29,7 @@ if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}
     _ql_notify_os.environ["QINGLONG_NOTIFY"] = "1" if _ql_notify_enabled else "0"
 # qinglong-notification-policy: end
 
+import builtins
 import importlib.util
 import json
 import os
@@ -66,7 +67,7 @@ def load_notify_sender():
         from notify import send  # type: ignore
 
         return send
-    except (ImportError, AttributeError):
+    except Exception:
         pass
     candidates: list[Path] = []
     custom_dir = os.environ.get("QINGLONG_NOTIFY_DIR", "").strip()
@@ -94,13 +95,23 @@ def notify_summary(body: str, dry_run: bool) -> str:
         return "⏭️ 已关闭"
     if dry_run:
         return "⏭️ 预演不推送"
+    system_notify = getattr(getattr(builtins, "QLAPI", None), "systemNotify", None)
+    if callable(system_notify):
+        try:
+            result = system_notify({"title": NOTIFY_TITLE, "content": body})
+            if isinstance(result, dict) and result.get("code") == 200:
+                return "✅ 青龙任务总结已推送"
+        except Exception:
+            pass
+        print("青龙面板通知失败，请检查面板通知配置。", file=sys.stderr)
+        return "⚠️ 推送失败"
     sender = load_notify_sender()
     if sender is None:
         print("未找到青龙 notify.py，已跳过任务总结推送", file=sys.stderr)
         return "⚠️ 未找到通知组件"
     try:
         sender(NOTIFY_TITLE, body)
-        return "✅ 青龙任务总结已推送"
+        return "ℹ️ 已调用青龙通知组件"
     except Exception:
         print("青龙任务总结推送失败，不改变任务执行结果", file=sys.stderr)
         return "⚠️ 推送失败"

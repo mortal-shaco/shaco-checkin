@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/teleagent_checkin.py`
 - 青龙命令：`python3 scripts/teleagent_checkin.py`
 - 建议 Cron：`12 10 * * *`
-- 发布哈希：`c576ca806d8e3346e64553794ae4b90e2b0330a7ef157ac53cb31b9c83449850`
+- 发布哈希：`7daed9939f1e5f7dff6cf6a405d1cc020227d585544a934cf56564bdf4acba9b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -56,15 +56,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：在 auto 模式列出需通知脚本；本任务没有默认启用名单，未设置时不发送。
-- 填写格式：逗号、分号、空白或换行分隔；支持 catalogId 956b31e72c16b768、文件名、脚本相对路径和文件名通配符；* 全选，空值全禁用。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -83,7 +83,7 @@ TELEAGENT_TOKEN 每个非空行一个账号，独立执行并汇总；领取路�
 
 ## 验证与兼容性
 
-SHA-256 `c576ca806d8e3346e64553794ae4b90e2b0330a7ef157ac53cb31b9c83449850`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/956b31e72c16b768`。
+SHA-256 `7daed9939f1e5f7dff6cf6a405d1cc020227d585544a934cf56564bdf4acba9b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/956b31e72c16b768`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/oddba_looter.py`
 - 青龙命令：`python3 scripts/oddba_looter.py`
 - 建议 Cron：`21 0,12 * * *`
-- 发布哈希：`491eb0eb69da4ba88fe938937570e896b7eceba8619961b037cd161263ebd5ce`
+- 发布哈希：`ed24e10541eaaa5627d504654ac879359e7690ad35ed943fa2bd889c40320197`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -64,15 +64,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：在 QINGLONG_NOTIFY=auto 时填写要通知的脚本选择器。
-- 填写格式：可用逗号、分号、空白或换行分隔；支持 d4d9e489b3cac0c4、candidate.py、output/candidate.py、oddba_looter.py、通配符或 *。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -91,7 +91,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `491eb0eb69da4ba88fe938937570e896b7eceba8619961b037cd161263ebd5ce`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d4d9e489b3cac0c4`。
+SHA-256 `ed24e10541eaaa5627d504654ac879359e7690ad35ed943fa2bd889c40320197`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d4d9e489b3cac0c4`。
 
 ## 副作用与风险
 

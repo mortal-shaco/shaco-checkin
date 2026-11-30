@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/mfuns_sign.py`
 - 青龙命令：`python3 scripts/mfuns_sign.py`
 - 建议 Cron：`9 9 * * *`
-- 发布哈希：`36dea285b491a7ed3f98a57a0c3f4e657b07a0df2e99b01ddbc4383a83735007`
+- 发布哈希：`6b16c66b54eebf40409e65f54cc057ce8644979febb7beb27684c061886e1a9c`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -43,15 +43,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：自行设置需要通知的脚本名单。
-- 填写格式：逗号、分号、空白或换行分隔；支持目录编号 bacc70efebb57480、文件名 mfuns_sign.py / candidate.py、scripts 相对路径及文件名通配符；* 全选，显式空值全关；未设置且 QINGLONG_NOTIFY=auto 时默认不推送。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -70,7 +70,7 @@ NEKO_MFUNS_COOKIE 每个非空行表示一个账号的 Authorization 值；账�
 
 ## 验证与兼容性
 
-SHA-256 `36dea285b491a7ed3f98a57a0c3f4e657b07a0df2e99b01ddbc4383a83735007`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/bacc70efebb57480`。
+SHA-256 `6b16c66b54eebf40409e65f54cc057ce8644979febb7beb27684c061886e1a9c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/bacc70efebb57480`。
 
 ## 副作用与风险
 

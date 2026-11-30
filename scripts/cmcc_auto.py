@@ -24,23 +24,8 @@ QINGLONG_NOTIFY_DIR 可选：青龙 notify.py 或 sendNotify.js 所在目录。
 签到会改变签到及奖励状态；推送及文件写入均为显式可选操作。
 """
 # qinglong-notification-policy: begin
-import fnmatch as _ql_notify_fnmatch
 import os as _ql_notify_os
-import re as _ql_notify_re
-_ql_notify_raw = _ql_notify_os.environ.get("QINGLONG_NOTIFY")
-if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}:
-    _ql_notify_selection = _ql_notify_os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
-    if _ql_notify_selection is None:
-        _ql_notify_enabled = False
-    else:
-        _ql_notify_selectors = [item.lower() for item in _ql_notify_re.split(r"[,;\s]+", _ql_notify_selection.strip()) if item]
-        _ql_notify_identities = ('c4106d0130339343', 'scripts/cmcc_auto.py', 'cmcc_auto.py', 'cmcc_auto')
-        _ql_notify_enabled = any(
-            _ql_notify_fnmatch.fnmatch(identity, selector)
-            for selector in _ql_notify_selectors
-            for identity in _ql_notify_identities
-        )
-    _ql_notify_os.environ["QINGLONG_NOTIFY"] = "1" if _ql_notify_enabled else "0"
+_ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
 import fnmatch
@@ -302,8 +287,8 @@ def main():
         except (OSError, ValueError):
             log('摘要文件写入失败（保留业务退出码）')
     webhook = os.environ.get('FEISHU_WEBHOOK', '').strip()
-    feishu = '未配置' if not webhook else '演练跳过'
-    if webhook and not dry_run:
+    feishu = '未配置' if not webhook else '演练跳过' if dry_run else '通知已关闭'
+    if webhook and not dry_run and notification_selected():
         try:
             feishu = '发送成功' if push_feishu(webhook, sections, exit_code == 0) else '发送失败'
         except Exception:

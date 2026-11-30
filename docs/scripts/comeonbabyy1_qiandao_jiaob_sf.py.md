@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/comeonbabyy1_qiandao_jiaob_sf.py`
 - 青龙命令：`python3 scripts/comeonbabyy1_qiandao_jiaob_sf.py`
 - 建议 Cron：`56 9 * * *`
-- 发布哈希：`f13ab286e591493833fbdf86b36a3ed7b471d99859730e63fdb588376caf8991`
+- 发布哈希：`e4d16ea71f36c0f8d159c97e768407d9d7c2eeae372c737f4a39552433f0d271`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -51,15 +51,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：需要筛选通知脚本时，在青龙环境变量中配置。
-- 填写格式：auto 模式下设置后替换默认范围；支持目录相对路径 script/sf/main.py、文件名、文件名通配符和目录标识 c1b75e3c541294ce，使用逗号、分号或空白分隔；* 匹配全部，空值禁用全部。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -78,7 +78,7 @@ SF_ACCOUNTS 每个非空行对应一个账号 JSON 对象，同一账号 Cookie�
 
 ## 验证与兼容性
 
-SHA-256 `f13ab286e591493833fbdf86b36a3ed7b471d99859730e63fdb588376caf8991`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c1b75e3c541294ce`。
+SHA-256 `e4d16ea71f36c0f8d159c97e768407d9d7c2eeae372c737f4a39552433f0d271`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c1b75e3c541294ce`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/netease_task.py`
 - 青龙命令：`python3 scripts/netease_task.py`
 - 建议 Cron：`53 1 * * *`
-- 发布哈希：`a81c4d0e3edc8e9d8ee32d57ac06f58ba47d49dcb3a181588839dbd09655abc3`
+- 发布哈希：`772ca7ed77e67a82aaf5f5a52e83a764055b266ee15dab71e8521ed057dae04e`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -82,15 +82,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：需要限制自动通知脚本时填写脚本名、相对路径或目录标识；设置为空表示自动模式下不通知。
-- 填写格式：多个选择器可用逗号、分号或空白分隔，支持星号通配。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -130,7 +130,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `a81c4d0e3edc8e9d8ee32d57ac06f58ba47d49dcb3a181588839dbd09655abc3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a8a311f3f5aaa2e6`。
+SHA-256 `772ca7ed77e67a82aaf5f5a52e83a764055b266ee15dab71e8521ed057dae04e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a8a311f3f5aaa2e6`。
 
 ## 副作用与风险
 

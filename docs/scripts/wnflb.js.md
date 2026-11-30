@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/wnflb.js`
 - 青龙命令：`node scripts/wnflb.js`
 - 建议 Cron：`0 45 11 * * *`
-- 发布哈希：`0c82505a038f89e0fcec191dc1b50fa2258aec5d85f6ede849fa3f123ac9a08e`
+- 发布哈希：`29e36322e886da0ff14b0b101c404d1202a28bcef8fc7a64ae00700f5301ea45`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -41,15 +41,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：需要按脚本选择通知时填写；可使用目录 ID 0958709b5f55078a、文件名 wnflb.js、candidate.js 或通配符 *。
-- 填写格式：多个选择器可用逗号、分号、空白或换行分隔；显式空值表示全部禁用。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -68,7 +68,7 @@ WNFLB_COOKIE_LIST 中每个非空行代表一个账号；账号依次独立执�
 
 ## 验证与兼容性
 
-SHA-256 `0c82505a038f89e0fcec191dc1b50fa2258aec5d85f6ede849fa3f123ac9a08e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0958709b5f55078a`。
+SHA-256 `29e36322e886da0ff14b0b101c404d1202a28bcef8fc7a64ae00700f5301ea45`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0958709b5f55078a`。
 
 ## 副作用与风险
 

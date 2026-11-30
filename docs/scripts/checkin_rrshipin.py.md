@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/checkin_rrshipin.py`
 - 青龙命令：`python3 scripts/checkin_rrshipin.py`
 - 建议 Cron：`14 10 * * *`
-- 发布哈希：`c06676339f15ffd7bb4bb2a38bcddd957f879a604c793275f9f72b0009899465`
+- 发布哈希：`5482af80c8fbf44bb3a3853654936b4824ba0e0307db873b0d62fff2d4e66ddf`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -51,15 +51,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：需要按名单通知时配置本脚本目录编号、脚本相对路径、文件名或文件名通配符。
-- 填写格式：逗号、分号、空白或换行分隔；支持 64eaa3a0cf186a0f、checkin/checkIn_RRShiPin.py、checkIn_RRShiPin.py、candidate.py 或 *；设置后替换默认名单，空值禁用全部。未提供默认名单，auto 未选择时跳过。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -78,7 +78,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `c06676339f15ffd7bb4bb2a38bcddd957f879a604c793275f9f72b0009899465`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/64eaa3a0cf186a0f`。
+SHA-256 `5482af80c8fbf44bb3a3853654936b4824ba0e0307db873b0d62fff2d4e66ddf`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/64eaa3a0cf186a0f`。
 
 ## 副作用与风险
 

@@ -38,6 +38,7 @@ if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}
     _ql_notify_os.environ["QINGLONG_NOTIFY"] = "1" if _ql_notify_enabled else "0"
 # qinglong-notification-policy: end
 
+import builtins
 import json
 import importlib.util
 import os
@@ -220,13 +221,25 @@ def like(ticket: str, post_id: str) -> Result:
     return Result(False, f"点赞失败：{error}") if error else parse_response(payload, "点赞")
 
 
-def notify(summary: str) -> str:
+def notify(summary: str, dry_run: bool = False) -> str:
     if not enabled("QINGLONG_NOTIFY", default=True) or not enabled("CFMOTO_NOTIFY", default=True):
         return "⏭️ 已关闭"
+    if dry_run:
+        return "⏭️ 预演不推送"
+    system_notify = getattr(getattr(builtins, "QLAPI", None), "systemNotify", None)
+    if callable(system_notify):
+        try:
+            result = system_notify({"title": NAME, "content": summary})
+            if isinstance(result, dict) and result.get("code") == 200:
+                return "✅ 青龙任务总结已推送"
+        except Exception:
+            pass
+        print(f"[{NAME}] 青龙面板通知失败，请检查面板通知配置。", file=sys.stderr)
+        return "⚠️ 推送失败"
     sender = None
     try:
         from notify import send as sender  # type: ignore
-    except ImportError:
+    except Exception:
         search_roots = [
             os.getenv("QINGLONG_NOTIFY_DIR", ""),
             "/ql/data/scripts",
@@ -252,7 +265,7 @@ def notify(summary: str) -> str:
         return "⚠️ 未找到通知组件"
     try:
         sender(NAME, summary)
-        return "✅ 青龙任务总结已推送"
+        return "ℹ️ 已调用青龙通知组件"
     except Exception as error:  # Notifications must not change the task result.
         print(f"[{NAME}] 通知发送失败：{type(error).__name__}", file=sys.stderr)
         return "⚠️ 推送失败"
@@ -431,16 +444,16 @@ def run_account(ticket: str, index: int, activity_count: int, action_delay: int)
 
 def main() -> int:
     started = time.monotonic()
+    dry_run = enabled("CFMOTO_DRY_RUN")
     accounts = parse_accounts(os.getenv("CFMOTO_COOKIE", ""))
     if not accounts:
-        log_banner("正式执行", 0)
+        log_banner("预演" if dry_run else "正式执行", 0)
         message = "配置失败：缺少 CFMOTO_COOKIE。请填写 ticket 值或包含 ticket 的完整 Cookie。"
         print(f"[{NAME}] {message}", file=sys.stderr)
-        notification = notify(message)
-        log_task_summary([], notification, started, False, "configuration_error")
+        notification = notify(message, dry_run=dry_run)
+        log_task_summary([], notification, started, dry_run, "configuration_error")
         return 2
 
-    dry_run = enabled("CFMOTO_DRY_RUN")
     try:
         tickets = [ticket_from_account(account) for account in accounts]
         delay = configured_delay()
@@ -452,7 +465,7 @@ def main() -> int:
         log_banner("预演" if dry_run else "正式执行", len(accounts))
         message = f"配置错误：{error}"
         print(f"[{NAME}] {message}", file=sys.stderr)
-        notification = notify(message)
+        notification = notify(message, dry_run=dry_run)
         log_task_summary([], notification, started, dry_run, "configuration_error")
         return 2
 
@@ -495,7 +508,7 @@ def main() -> int:
         f"存在失败 {failed_accounts} 个"
     )
     print(f"[{NAME}] 汇总：{summary}。")
-    notification = notify(summary)
+    notification = notify(summary, dry_run=dry_run)
     log_task_summary(account_results, notification, started, dry_run)
     return 0 if failed_accounts == 0 else 1
 

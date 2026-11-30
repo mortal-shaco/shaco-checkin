@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/naixi_qinglong.py`
 - 青龙命令：`python3 scripts/naixi_qinglong.py`
 - 建议 Cron：`37 10 * * *`
-- 发布哈希：`174d490eefa116fad9ea6e8f1a7565d08bb67c2bf95ada63873bd3b5cf3e3dd5`
+- 发布哈希：`29bad737f7b4400e6e30eb8619d1eaf885d1ed92a456f4bddf94c2551f743119`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -66,15 +66,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。
-- 填写格式：留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。
+- 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
+- 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：按需配置通知任务选择列表，未设置时本任务默认选中。
-- 填写格式：逗号、分号或空白分隔的目录条目编号、脚本相对路径、文件名或通配模式；* 选择全部，显式空值关闭全部，仅对 auto 模式生效。
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -100,7 +100,7 @@ NAIXI_COOKIE 每个非空行一个账号，完整 Cookie 原样保留。兼容�
 
 ## 验证与兼容性
 
-SHA-256 `174d490eefa116fad9ea6e8f1a7565d08bb67c2bf95ada63873bd3b5cf3e3dd5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/53811af369a269c5`。
+SHA-256 `29bad737f7b4400e6e30eb8619d1eaf885d1ed92a456f4bddf94c2551f743119`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/53811af369a269c5`。
 
 ## 副作用与风险
 

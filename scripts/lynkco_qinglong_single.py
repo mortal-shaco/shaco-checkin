@@ -36,23 +36,8 @@ LYNKCO_APP_CODE、LYNKCO_CA_KEY、LYNKCO_CA_SECRET兼容为对应原生配置别
 不自动安装依赖，不运行ADB或交互短信登录/验证码服务器，不缓存或写入凭据。
 """
 # qinglong-notification-policy: begin
-import fnmatch as _ql_notify_fnmatch
 import os as _ql_notify_os
-import re as _ql_notify_re
-_ql_notify_raw = _ql_notify_os.environ.get("QINGLONG_NOTIFY")
-if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}:
-    _ql_notify_selection = _ql_notify_os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
-    if _ql_notify_selection is None:
-        _ql_notify_enabled = False
-    else:
-        _ql_notify_selectors = [item.lower() for item in _ql_notify_re.split(r"[,;\s]+", _ql_notify_selection.strip()) if item]
-        _ql_notify_identities = ('c087eb48daa78349', 'scripts/lynkco_qinglong_single.py', 'lynkco_qinglong_single.py', 'lynkco_qinglong_single')
-        _ql_notify_enabled = any(
-            _ql_notify_fnmatch.fnmatch(identity, selector)
-            for selector in _ql_notify_selectors
-            for identity in _ql_notify_identities
-        )
-    _ql_notify_os.environ["QINGLONG_NOTIFY"] = "1" if _ql_notify_enabled else "0"
+_ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 # MIT License — upstream: zhaosongbing/LynkCoHelper-QingLong
 # Permission is hereby granted, free of charge, to any person obtaining a copy
