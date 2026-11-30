@@ -81,7 +81,8 @@ process.env.QINGLONG_NOTIFY = '0';
 // TIEBA_MAX_ROUNDS=1..5，默认1保持原维护行为；5启用原入口多轮能力。
 // 重试前刷新TBS并休息60..90秒，仅重试网络错误和无明确业务码的响应。
 // SCKEY / PUSHPLUS_TOKEN：可选 PushPlus 控制台令牌，通知受全局开关约束。
-// 兼容 TIEBA_COOKIE/TIE_BA_COOKIE 每行填写完整 Cookie，TIEBA_BDUSS 为 BDUSS 别名。
+// 兼容 TIEBA_COOKIE/TIE_BA_COOKIE 每行填写完整 Cookie 或 BDUSS 原值，TIEBA_BDUSS 为 BDUSS 别名。
+// 旧 Cookie 和现有账号可同时迁移；按完整 BDUSS 去重，只用 Cookie 补同账号缺失字段。
 // TIEBA_FOLLOW_HOT=1 且填写 TIEBA_FOLLOW_FORUMS 才提交指定关注。
 // TIEBA_GROWTH_TASKS=1 且配置同账号 CUID 仅提交成长每日签到。
 
@@ -431,14 +432,17 @@ function readForumList(value, separator = /\r?\n/) {
   return [...new Set(names)];
 }
 
-function accountCredentials(accountLine, standaloneStoken, cuid) {
+function accountCredentials(accountLine) {
   const split = accountLine.indexOf('|');
   const credential = split < 0 ? accountLine : accountLine.slice(0, split).trim();
-  const stoken = split < 0 ? standaloneStoken : accountLine.slice(split + 1).trim();
-  return { credential, stoken, cuid };
+  const stoken = split < 0 ? undefined : accountLine.slice(split + 1).trim();
+  return { credential, stoken };
 }
 
-function cookieCredentials(accountLine, standaloneStoken, standaloneCuid) {
+function cookieCredentials(accountLine) {
+  if (!accountLine.includes(';') && !/^(?:Cookie:|(?:BDUSS|STOKEN|CUID)\s*=)/i.test(accountLine)) {
+    return { credential: accountLine };
+  }
   const fields = new Map();
   for (const segment of accountLine.replace(/^Cookie:\s*/i, '').split(';')) {
     const equals = segment.indexOf('=');
@@ -450,9 +454,32 @@ function cookieCredentials(accountLine, standaloneStoken, standaloneCuid) {
   }
   return {
     credential: fields.get('BDUSS') || '',
-    stoken: fields.get('STOKEN') ?? standaloneStoken,
-    cuid: fields.get('CUID') ?? standaloneCuid,
+    stoken: fields.get('STOKEN'),
+    cuid: fields.get('CUID'),
   };
+}
+
+function readAccountLines(value) {
+  return (value || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+}
+
+function mergeCredentials(accounts) {
+  const merged = [];
+  const known = new Map();
+  for (const account of accounts) {
+    secrets.push(account.credential, account.stoken, account.cuid);
+    // 空凭据需要在各自的账号阶段报告错误。
+    const previous = account.credential && known.get(account.credential);
+    if (previous) {
+      if (!previous.stoken && account.stoken) previous.stoken = account.stoken;
+      if (!previous.cuid && account.cuid) previous.cuid = account.cuid;
+      if (account.push) previous.push = [...new Set([...(previous.push || []), ...account.push])];
+    } else {
+      merged.push(account);
+      if (account.credential) known.set(account.credential, account);
+    }
+  }
+  return merged;
 }
 
 function environmentInteger(name, fallback, min, max) {
@@ -977,16 +1004,14 @@ async function main() {
     if (followEnabled && !followForums.length) throw failure('启用 TIEBA_FOLLOW_HOT 后必须填写 TIEBA_FOLLOW_FORUMS 指定吧名');
     timing = readTiming();
   } catch (error) { configError = safeError(error); }
-  const rawInput = cliBduss ?? [process.env.BDUSS, process.env.TIEBA_BDUSS].find(value => value?.trim());
-  const cookieInput = cliBduss === undefined && !rawInput
+  const rawInput = cliBduss ?? (process.env.BDUSS?.trim() ? process.env.BDUSS : process.env.TIEBA_BDUSS);
+  const legacyRawAlias = cliBduss === undefined && !process.env.BDUSS?.trim();
+  const cookieInput = cliBduss === undefined
     ? [process.env.TIEBA_COOKIE, process.env.TIE_BA_COOKIE].find(value => value?.trim()) : '';
-  const accountLines = (rawInput || cookieInput || '').split(/\r?\n/).map(value => value.trim()).filter(Boolean);
-  let parsedCredentials = [];
-  try {
-    parsedCredentials = accountLines.map(line => cookieInput
-      ? cookieCredentials(line, standaloneStoken, standaloneCuid)
-      : accountCredentials(line, standaloneStoken, standaloneCuid));
-  } catch (error) { configError = safeError(error); }
+  const rawLines = readAccountLines(rawInput);
+  const cookieLines = readAccountLines(cookieInput);
+  let configured = rawLines.map(line => accountCredentials(legacyRawAlias ? line.replace(/^BDUSS\s*=\s*/i, '') : line));
+  const disabled = new Set();
   // 原文件配置通过环境 JSON 迁移；不读取旧绝对路径、工作流模块或 config.json。
   if (process.env.TIEBA_CONFIG) {
     secrets.push(process.env.TIEBA_CONFIG);
@@ -1008,23 +1033,36 @@ async function main() {
       if (new Set(config.push.map(r => r.name)).size !== config.push.length ||
           config.accounts.some(a => a.push?.some(name => !config.push.some(r => r.name === name)))) throw new Error();
       legacyConfig = config;
-      if (accountLines.length) {
+      if (rawLines.length) {
         // 同时给出两套账号容易将通知发给错误分组，显式拒绝歧义。
-        configError = '独立凭据与 TIEBA_CONFIG 账号不能同时配置，请选择一种账号来源';
+        configError = 'BDUSS 或 TIEBA_BDUSS 与 TIEBA_CONFIG 不能同时配置，请选择一种规范账号来源';
       } else {
-        accountConfigs = config.accounts.filter(a => a.enable);
-        parsedCredentials = accountConfigs.map(a => ({
-          credential: a.bduss.trim(), stoken: a.stoken?.trim() || standaloneStoken, cuid: a.cuid?.trim() || standaloneCuid,
+        configured = config.accounts.filter(a => a.enable).map(a => ({
+          credential: a.bduss.trim(), stoken: a.stoken?.trim() || undefined, cuid: a.cuid?.trim() || undefined, push: a.push,
         }));
+        for (const account of config.accounts) {
+          if (!account.enable) disabled.add(account.bduss.trim());
+        }
+        for (const account of configured) disabled.delete(account.credential);
       }
     } catch { configError = 'TIEBA_CONFIG 格式错误，请使用原 accounts/push 结构和有效通知分组'; }
   }
-  secrets.push(...accountLines, standaloneStoken, standaloneCuid, process.env.SCKEY, process.env.PUSHPLUS_TOKEN,
+  secrets.push(...rawLines, ...cookieLines, standaloneStoken, standaloneCuid, process.env.SCKEY, process.env.PUSHPLUS_TOKEN,
     process.env.TIEBA_SERVERCHAN_KEY, process.env.TIEBA_PUSHDEER_KEY, process.env.TIEBA_LARK_WEBHOOK, process.env.TIEBA_WECHAT_KEY);
-  for (const { credential, stoken, cuid } of parsedCredentials) secrets.push(credential, stoken, cuid);
-  const configuredAccounts = accountLines.length || accountConfigs.length;
+  try {
+    const cookieAccounts = cookieLines.map(cookieCredentials);
+    for (const { credential, stoken, cuid } of cookieAccounts) secrets.push(credential, stoken, cuid);
+    configured.push(...cookieAccounts.filter(account => !disabled.has(account.credential)));
+  } catch (error) { configError = safeError(error); }
+  const parsedCredentials = mergeCredentials(configured);
+  accountConfigs = parsedCredentials;
+  const configuredAccounts = parsedCredentials.length;
   if (configuredAccounts > 1 && (standaloneStoken || standaloneCuid)) {
     configError = '多账号必须在各账号凭据中填写对应的 STOKEN 或 CUID，不能共享单账号设置';
+  } else if (configuredAccounts === 1) {
+    const account = parsedCredentials[0];
+    account.stoken ??= standaloneStoken;
+    account.cuid ??= standaloneCuid;
   }
   if (!configuredAccounts && !configError) configError = '请设置 BDUSS 或兼容账号变量，每个非空行一个账号';
   log(`========== ${TITLE} ==========`);

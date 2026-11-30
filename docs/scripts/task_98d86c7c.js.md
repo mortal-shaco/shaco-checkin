@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_98d86c7c.js`
 - 青龙命令：`node scripts/task_98d86c7c.js`
 - 建议 Cron：`48 10 * * *`
-- 发布哈希：`0e2ff527f05d4d5647776a84291d5ae7b65d9deadd559adef1c1ed75d49e5b73`
+- 发布哈希：`2ae8e90c7f0726d191fd5a2adb6c0269e219db64d2ba8349cfb99e05af2a9060`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -31,6 +31,7 @@
 - 开启指定关注后，按明确提供的吧名关注，再按现有范围读取关注列表和签到。
 - 开启后执行成长中心每日签到并显示接口返回的成长值、贴吧币、当前等级与下一级门槛。
 - 支持飞书、Lark 与企业微信群机器人，仍由全局开关和脚本选择器决定是否发送。
+- 迁移时旧 Cookie 与已有账号均可参加签到，相同 BDUSS 只运行一次，并保留规范配置的凭据和通知分组。
 - 从 scripts/tieba_checkin.py 的 09:52 旧任务迁到 scripts/task_98d86c7c.js 的 10:48 任务。若同账号还配置在每日任务聚合的 TIEBA 行中，迁移后移除该行，以免重复执行。
 
 ## 环境变量与参数
@@ -44,7 +45,7 @@
 - 必填：是（也可设置 `TIEBA_COOKIE`、`TIE_BA_COOKIE`、`TIEBA_BDUSS`、`TIEBA_CONFIG`）
 - 敏感：是
 - 获取或设置：在浏览器登录百度贴吧，打开开发者工具，在应用或存储面板的 tieba.baidu.com Cookie 中复制 BDUSS 字段的值，保存到青龙环境变量。失效时重新登录获取。仅填写自己的登录凭据，勿公开或写入日志。
-- 填写格式：每个非空行一个账号，填写 BDUSS 原值或 BDUSS原值|STOKEN原值。只在第一个竖线处分割。可选用 TIEBA_BDUSS、TIEBA_COOKIE、TIE_BA_COOKIE 或 TIEBA_CONFIG 替代。单账号兼容 --bduss、--stoken。账号读取优先级为 --bduss、BDUSS、TIEBA_BDUSS、TIEBA_COOKIE、TIE_BA_COOKIE。TIEBA_CONFIG 必须单独使用。
+- 填写格式：每个非空行一个账号，填写 BDUSS 原值或 BDUSS原值|STOKEN原值，只在第一个竖线处分割。BDUSS 为空时读取 TIEBA_BDUSS。可与 TIEBA_COOKIE 或 TIE_BA_COOKIE 一起使用。完整 BDUSS 相同时只运行一次，保留已有 STOKEN、CUID 和通知分组，仅从同账号补缺失字段。BDUSS 或 TIEBA_BDUSS 与 TIEBA_CONFIG 任选一种。命令行 --bduss 显式覆盖原值和 Cookie 环境来源，并兼容 --stoken。
 
 ### 可选参数
 
@@ -81,7 +82,7 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：在浏览器登录同一个贴吧账号，从开发者工具的 Cookie 存储复制 STOKEN 字段；失效后重新登录获取。
-- 填写格式：仅单账号兼容输入；多账号必须在 BDUSS 每行中组合。命令行 --stoken 优先于此变量。客户端模式失败时用于网页兜底，不替代 BDUSS。
+- 填写格式：单账号使用；多账号必须在各自的 BDUSS 行、完整 Cookie 或 TIEBA_CONFIG 中填写 STOKEN。命令行 --stoken 优先于此变量。客户端模式可使用同账号 STOKEN 网页兜底。
 
 ### `TIEBA_SIGN_MODE`
 
@@ -116,7 +117,7 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：旧配置迁移：将自己原 config.json 的完整 JSON 内容保存到此环境变量，勿公开。BDUSS/STOKEN 从登录后的贴吧开发者工具 Cookie 存储获取。
-- 填写格式：对象含 accounts 与 push 数组，账号字段 enable（布尔）、bduss、可选 stoken、cuid、push（通知分组名数组），通知字段 name、type（serverchan 或 pushdeer）、key。enable=false 的账号跳过。独立凭据已配置时不要同时使用。
+- 填写格式：对象含 accounts 与 push 数组，账号字段 enable（布尔）、bduss、可选 stoken、cuid、push（通知分组名数组），通知字段 name、type（serverchan 或 pushdeer）、key。可与 TIEBA_COOKIE 或 TIE_BA_COOKIE 一起使用。合并同一 BDUSS 时保留 JSON 账号的设置和通知分组，已禁用且无其他启用条目的 JSON 账号不由 Cookie 重新启用。勿与 BDUSS、TIEBA_BDUSS 或 --bduss 同时配置。
 
 ### `TIEBA_SERVERCHAN_KEY`
 
@@ -157,22 +158,22 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：在浏览器登录贴吧后，从开发者工具的同一账号请求复制 Cookie，仅保存到青龙环境变量。
-- 填写格式：每个非空行一个账号，填写完整 Cookie。读取 BDUSS、可选 STOKEN 和 CUID，其他字段忽略。启用成长任务时每行提供同账号 CUID。
+- 获取或设置：在浏览器登录贴吧后，从开发者工具的同一账号请求复制 Cookie 或其中的 BDUSS 值，仅保存到青龙环境变量。
+- 填写格式：每个非空行一个账号，可填写 BDUSS 原值或含 BDUSS、可选 STOKEN 和 CUID 的完整 Cookie。字段仅在首个等号处分割，其他 Cookie 字段忽略。启用成长任务时各账号需要自己的 CUID。不同 BDUSS 均会执行，重复账号仅补充同一账号缺失的字段。
 
 ### `TIE_BA_COOKIE`
 
 - 必填：否
 - 敏感：是
 - 获取或设置：在浏览器登录贴吧后，从开发者工具复制自己账号的完整 Cookie。
-- 填写格式：兼容 TIEBA_COOKIE，格式相同，建议只设置一个。
+- 填写格式：TIEBA_COOKIE 为空时读取此变量，接受相同的 BDUSS 原值和完整 Cookie 格式。
 
 ### `TIEBA_BDUSS`
 
 - 必填：否
 - 敏感：是
 - 获取或设置：从自己已登录的贴吧 Cookie 存储复制 BDUSS 字段的值。
-- 填写格式：兼容 BDUSS，每个非空行填写 BDUSS 原值或 BDUSS原值|STOKEN原值。
+- 填写格式：BDUSS 为空时读取此变量。每个非空行填写 BDUSS 原值、BDUSS原值|STOKEN原值或 BDUSS=值。可和 Cookie 来源一起使用，与 TIEBA_CONFIG 互斥。
 
 ### `TIEBA_CUID`
 
@@ -278,11 +279,11 @@
 
 ## 多账号
 
-每个非空行一个账号。BDUSS 后可用第一个 | 连接该账号的 STOKEN，也可每行使用含 BDUSS、STOKEN、CUID 的浏览器 Cookie。旧配置可为每个账号填写 cuid。多个账号之间不共享 STOKEN 或 CUID，验证码停止当前账号后续操作，其他账号继续。
+每个非空行一个账号。独立 BDUSS 或 JSON 账号可与旧 Cookie 账号并存，完整 BDUSS 相同的条目只运行一次。保留规范账号的设置和通知分组，只有同账号可补足缺失的 STOKEN、CUID。多账号不共享全局凭据，验证码停止当前账号后续操作，其他账号继续。
 
 ## 验证与兼容性
 
-SHA-256 `0e2ff527f05d4d5647776a84291d5ae7b65d9deadd559adef1c1ed75d49e5b73`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/98d86c7c8da22e52`。
+SHA-256 `2ae8e90c7f0726d191fd5a2adb6c0269e219db64d2ba8349cfb99e05af2a9060`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/98d86c7c8da22e52`。
 
 ## 副作用与风险
 
