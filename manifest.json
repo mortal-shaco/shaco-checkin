@@ -85357,8 +85357,6 @@
         ],
         "optionalEnv": [
           "COOKIE",
-          "ABLESCI_ACCOUNTS",
-          "ABLESCI_LOAD_DOTENV",
           "ABLESCI_USER_AGENT",
           "ABLESCI_DRY_RUN",
           "ABLESCI_TIMEOUT_MS",
@@ -85369,23 +85367,25 @@
         "dryRunEnv": {
           "ABLESCI_DRY_RUN": "1"
         },
-        "liveEnv": {},
+        "liveEnv": {
+          "QINGLONG_NOTIFY": "auto"
+        },
         "successPatterns": [
-          "TASK_SUMMARY=.*\"status\":\"success\""
+          "最终状态：success",
+          "\"status\":\"success\""
         ],
         "features": [
-          "使用浏览器登录 Cookie 调用科研通签到接口，区分签到成功、今日已签到、登录失效及请求失败。",
-          "使用邮箱和密码登录科研通，兼容登录页两种令牌位置，签到前后查询首页积分和连续签到天数。",
-          "展示接口返回的奖励积分、积分余额、连续签到天数以及可公开的官方昵称、用户名和用户编号。",
-          "支持两种凭据列表同时运行、兼容 COOKIE 及邮箱密码的两种行内格式，并可开启本地账号文件读取。",
-          "支持自定义浏览器标识和请求超时，提供完全断网预演及逐账号失败隔离。",
-          "按账号输出中文时间轴，汇总各步骤结果并输出单行 TASK_SUMMARY，按青龙开关与名单最多投递一次脱敏通知。",
-          "保留每天 08:09 的已发布任务。可用同一脚本分别运行 Cookie 和邮箱密码账号，按原邮箱密码定时执行。"
+          "使用科研通登录 Cookie 调用官方签到接口，识别签到成功与今日已签到。",
+          "展示接口返回的积分奖励、当前积分、连续签到天数，以及昵称/用户名/公开 UID 等非敏感身份（若返回）。",
+          "支持每行一个 Cookie 多账号；兼容上游 COOKIE 变量名；账号失败隔离并汇总退出状态。",
+          "可选自定义 User-Agent 与请求超时。",
+          "按青龙全局开关与脚本名单发送脱敏通知，通知失败保留业务退出码。",
+          "完全断网预演：校验 Cookie 格式、模拟阶段与通知摘要，不发起业务或通知网络请求。",
+          "提供中文时间轴日志、编号阶段、耗时、逐账号与全局统计，以及唯一单行 TASK_SUMMARY JSON。"
         ],
         "sideEffects": [
-          "正式运行时使用已配置的邮箱密码提交登录请求，为该账号建立独立会话。",
-          "正式运行时提交每日签到，可能增加账号积分和连续签到天数。",
-          "正式运行且通知启用时，通过青龙配置的通知渠道发送一次脱敏任务总结。"
+          "正式运行时向科研通提交每日签到，可能增加账号积分或连续签到天数。",
+          "启用通知且非预演时，通过青龙 notify 发送脱敏账号统计。"
         ]
       },
       "postReview": {
@@ -85394,7 +85394,7 @@
       },
       "displayName": "科研通 AbleSci 每日签到",
       "path": "scripts/worker.js",
-      "sha256": "11306a5ef7f662d8604298b9b1ff7674613dc202a82531a1e4f1f447fffdeb3c",
+      "sha256": "e6efe8b3f495729dc6a4052fb7bb4717a361a0f80e020ef4e37f15e1fcff1546",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -85402,19 +85402,7 @@
         "repository": "youkq95/ablesci",
         "branch": "main",
         "commit": "c580f5092b31b97093d6fe70f40de4f5588068be",
-        "originalPath": "worker.js",
-        "related": [
-          {
-            "repository": "daitcl/ablesciSign",
-            "url": "https://github.com/daitcl/ablesciSign.git",
-            "branch": "main",
-            "commit": "36e886cea27015819bea32f9a1faef8d90eb751b",
-            "originalPath": "ablesci.py",
-            "catalogId": "f19ade85d6e3f2ef",
-            "sha256": "671a5226334eba5d4d05425c899c77685647296572f823a9c17df6838160eda2",
-            "license": "MIT"
-          }
-        ]
+        "originalPath": "worker.js"
       },
       "cron": "9 8 * * *",
       "command": "node scripts/worker.js",
@@ -85423,12 +85411,8 @@
           "name": "ABLESCI_COOKIE",
           "required": true,
           "sensitive": true,
-          "howToGet": "使用本人浏览器登录 https://www.ablesci.com 后，打开开发者工具网络面板，复制对本站请求的完整 Cookie 请求头（通常含 _identity-frontend 等会话字段）。勿填写他人 Cookie 或日志中的敏感信息。 仅用邮箱密码登录时可改填 ABLESCI_ACCOUNTS。",
-          "format": "每个非空行一个账号的完整 Cookie 字符串。不使用 & 或 @ 分隔账号。行内保留 Cookie 原文，不做字段拆分。",
-          "alternatives": [
-            "COOKIE",
-            "ABLESCI_ACCOUNTS"
-          ]
+          "howToGet": "使用本人浏览器登录 https://www.ablesci.com 后，打开开发者工具网络面板，复制对本站请求的完整 Cookie 请求头（通常含 _identity-frontend 等会话字段）。勿填写他人 Cookie 或日志中的敏感信息。",
+          "format": "每个非空行一个账号的完整 Cookie 字符串。不使用 & 或 @ 分隔账号。行内保留 Cookie 原文，不做字段拆分。"
         },
         {
           "name": "COOKIE",
@@ -85436,20 +85420,6 @@
           "sensitive": true,
           "howToGet": "上游 Cloudflare Worker 兼容变量；仅当未设置 ABLESCI_COOKIE 时作为备用输入，获取方式与 ABLESCI_COOKIE 相同。",
           "format": "与 ABLESCI_COOKIE 相同：每行一个 Cookie。正式配置请优先使用 ABLESCI_COOKIE。"
-        },
-        {
-          "name": "ABLESCI_ACCOUNTS",
-          "required": false,
-          "sensitive": true,
-          "howToGet": "填写本人科研通登录邮箱和密码。可单独配置，也可与 Cookie 账号一起运行。遇到验证码或二次确认时，在浏览器完成验证后可改用 Cookie。",
-          "format": "每个非空行一组邮箱:密码或邮箱|密码，以第一个冒号或竖线分隔，后面的密码原样保留。旧版同一行用逗号或分号分隔多个账号的配置请改为每行一组。"
-        },
-        {
-          "name": "ABLESCI_LOAD_DOTENV",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "需要读取原脚本的本地账号文件时，将 .env 放在脚本目录并手动开启。若已设置 ABLESCI_ACCOUNTS，则使用环境变量。",
-          "format": "设为 1、true、yes 或 on 开启。每行可写带变量名的 ABLESCI_ACCOUNTS=邮箱:密码，或直接写邮箱:密码或邮箱|密码，带变量名的行优先。默认关闭。"
         },
         {
           "name": "ABLESCI_USER_AGENT",
@@ -85491,28 +85461,27 @@
           "required": false,
           "sensitive": false,
           "howToGet": "青龙通知工具不在默认目录时，填写本机 sendNotify.js 或 notify.py 所在目录。",
-          "format": "填写本地目录路径。优先使用青龙 QLAPI.systemNotify，接口不可用时才查找指定目录与 /ql/data/scripts、/ql/scripts 中的 sendNotify.js 或 notify.py。通知失败保留业务退出码。"
+          "format": "本地目录路径。依次尝试指定目录与 /ql/data/scripts、/ql/scripts 下的 sendNotify.js，再尝试 notify.py；通知失败只记录脱敏状态。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行一个账号。ABLESCI_COOKIE 优先于兼容 COOKIE，另行配置的 ABLESCI_ACCOUNTS 与 Cookie 列表独立处理。两类凭据缺少可可靠匹配的共同身份时均保留。任一账号失败时继续处理后续账号，整体非零退出。"
+        "rule": "ABLESCI_COOKIE（或兼容 COOKIE）每个非空行一个账号的完整 Cookie。账号逐个独立签到与统计，任一账号失败则整体非零退出，其余账号继续执行。"
       },
       "dependencies": [],
       "features": [
-        "使用浏览器登录 Cookie 调用科研通签到接口，区分签到成功、今日已签到、登录失效及请求失败。",
-        "使用邮箱和密码登录科研通，兼容登录页两种令牌位置，签到前后查询首页积分和连续签到天数。",
-        "展示接口返回的奖励积分、积分余额、连续签到天数以及可公开的官方昵称、用户名和用户编号。",
-        "支持两种凭据列表同时运行、兼容 COOKIE 及邮箱密码的两种行内格式，并可开启本地账号文件读取。",
-        "支持自定义浏览器标识和请求超时，提供完全断网预演及逐账号失败隔离。",
-        "按账号输出中文时间轴，汇总各步骤结果并输出单行 TASK_SUMMARY，按青龙开关与名单最多投递一次脱敏通知。",
-        "保留每天 08:09 的已发布任务。可用同一脚本分别运行 Cookie 和邮箱密码账号，按原邮箱密码定时执行。"
+        "使用科研通登录 Cookie 调用官方签到接口，识别签到成功与今日已签到。",
+        "展示接口返回的积分奖励、当前积分、连续签到天数，以及昵称/用户名/公开 UID 等非敏感身份（若返回）。",
+        "支持每行一个 Cookie 多账号；兼容上游 COOKIE 变量名；账号失败隔离并汇总退出状态。",
+        "可选自定义 User-Agent 与请求超时。",
+        "按青龙全局开关与脚本名单发送脱敏通知，通知失败保留业务退出码。",
+        "完全断网预演：校验 Cookie 格式、模拟阶段与通知摘要，不发起业务或通知网络请求。",
+        "提供中文时间轴日志、编号阶段、耗时、逐账号与全局统计，以及唯一单行 TASK_SUMMARY JSON。"
       ],
       "sideEffects": [
-        "正式运行时使用已配置的邮箱密码提交登录请求，为该账号建立独立会话。",
-        "正式运行时提交每日签到，可能增加账号积分和连续签到天数。",
-        "正式运行且通知启用时，通过青龙配置的通知渠道发送一次脱敏任务总结。"
+        "正式运行时向科研通提交每日签到，可能增加账号积分或连续签到天数。",
+        "启用通知且非预演时，通过青龙 notify 发送脱敏账号统计。"
       ],
       "review": {
         "staticPassed": true,
@@ -85525,20 +85494,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/ac5bf2222e757d4e",
-        "candidateSha256": "d107924e456e5f928fb1ea9927f250f332448775a04414f7fbe65d176395ee73"
+        "candidateSha256": "552c71285c0b3f38da2d06c35e8e3c2e97903242988316dbd188c1b4214197be"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "d107924e456e5f928fb1ea9927f250f332448775a04414f7fbe65d176395ee73",
-        "releaseSha256": "11306a5ef7f662d8604298b9b1ff7674613dc202a82531a1e4f1f447fffdeb3c",
+        "validatedSha256": "552c71285c0b3f38da2d06c35e8e3c2e97903242988316dbd188c1b4214197be",
+        "releaseSha256": "e6efe8b3f495729dc6a4052fb7bb4717a361a0f80e020ef4e37f15e1fcff1546",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T08:39:25.505941+00:00",
+          "approvedAt": "2026-11-05T02:11:23.914859+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "d107924e456e5f928fb1ea9927f250f332448775a04414f7fbe65d176395ee73",
-          "toCandidateSha256": "11306a5ef7f662d8604298b9b1ff7674613dc202a82531a1e4f1f447fffdeb3c",
+          "fromCandidateSha256": "552c71285c0b3f38da2d06c35e8e3c2e97903242988316dbd188c1b4214197be",
+          "toCandidateSha256": "e6efe8b3f495729dc6a4052fb7bb4717a361a0f80e020ef4e37f15e1fcff1546",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
