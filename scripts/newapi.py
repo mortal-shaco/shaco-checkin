@@ -2,17 +2,21 @@
 # -*- coding: utf-8 -*-
 # name: NewAPI 自动签到
 # cron: 18 8 * * *
+# qinglong-notification-tasks: checkin,history
 """独立 NewAPI 签到（Python 3.9+，仅标准库）。
 
 来源：Jasonliu-0/Newapi-checkin，checkin.py；MIT License。
 来源：Night-Days/Newapi-checkin，checkin.py；MIT License。
 来源：L0NE-6/NewAPI-Daily，newapi_daily.py；MIT License。
+参考 Ginkgoooo/newapi-auto-checkin，chrome-extension - backup/background.js 的逐站开关；MIT License。
 参考同仓库 cf_bypass.py 的挑战检测、config_helper.py 的认证字段说明。
 上游文件未附加版权声明；保留来源与许可，完整 MIT 许可见下文。
 
 NEWAPI_ACCOUNTS：每个非空行一个 JSON 对象，url 为 HTTPS 站点根地址；
 session、access_token 至少一个，或同时配置 login_username、login_password。
 可选 user_id、cf_clearance、name。旧 JSON 数组仍兼容，但不使用逗号分隔账号。
+本地 JSON 账号可设布尔字段 enabled，默认 true；false 保留账号位置，跳过目标站点请求。
+--only 仍按原始序号筛选，遵循停用设置。所选账号全部停用时，正式运行非零退出。
 也接受 URL#SESSION 或 URL#SESSION#ACCESS_TOKEN；使用 JSON 可无歧义保存 #。
 在浏览器登录目标站点，从开发者工具 Application/Cookies 取得 session 值，
 从个人设置生成系统访问令牌；user_id 从本人 /api/user/self 的 data.id 或
@@ -67,7 +71,9 @@ _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
 import argparse
+import asyncio
 import base64
+import builtins
 import contextlib
 from decimal import Decimal, InvalidOperation
 import fnmatch
@@ -75,6 +81,7 @@ import hashlib
 import http.cookiejar
 import importlib
 import importlib.util
+import inspect
 import io
 import json
 import math
@@ -93,6 +100,10 @@ TITLE = 'NewAPI 自动签到'
 CATALOG = '241e7ff85e417257'
 TRUE = {'1', 'true', 'yes', 'on'}
 FALSE = {'0', 'false', 'no', 'off'}
+TASK_NAMES = ('checkin', 'history')
+TASK_LABELS = {'checkin': '签到', 'history': '月度查询'}
+OUTCOME_FIELDS = {'success': 'success', 'alreadyComplete': 'already_complete',
+                  'skipped': 'skipped', 'failure': 'failed'}
 SECRETS = set()
 MAX_CONFIG_BYTES = 1048576
 CHALLENGE_MARKERS = ('turnstile', 'captcha', '验证码', '驗證碼', '人机验证', '人機驗證',
@@ -218,7 +229,7 @@ def parse_accounts(raw):
                 label, url, credentials = line.split('|', 2)
                 token, marker, uid = credentials.rpartition('|')
                 values.append({'baseURL': url.strip(), 'accessToken': token if marker else credentials,
-                               'userId': uid.strip(), 'name': label})
+                               'userId': uid.strip() if marker else None, 'name': label})
             else:
                 url, credentials = line.split('#', 1)
                 # 旧三字段格式；只拆开首个字段边界，令牌剩余文本保持原样。
@@ -235,6 +246,11 @@ def parse_accounts(raw):
 def validate_account(account):
     if not isinstance(account, dict):
         raise TaskError('账号行不是有效 JSON 对象或旧式单账号配置')
+    enabled = account.get('enabled', True)
+    if type(enabled) is not bool:
+        raise TaskError('enabled 必须是 JSON 布尔值 true 或 false')
+    if not enabled:
+        return None
     result = dict(account)
     legacy = 'url' not in result
     result['url'] = valid_url(result.get('url', result.get('baseURL') or result.get('base') or result.get('site')))
@@ -322,7 +338,8 @@ def load_accounts(dry, accounts_file):
             if not isinstance(data, list) or not data:
                 raise TaskError('云端配置缺少非空 accounts 数组')
             log('云端配置读取成功；忽略云端通知与执行选项')
-            return data
+            return [{key: value for key, value in account.items() if key != 'enabled'}
+                    if isinstance(account, dict) else account for account in data]
         except TaskError as error:
             log(f'云端配置失败：{error}；尝试本地账号')
     if local.strip():
@@ -582,13 +599,40 @@ def notify_enabled():
                for pattern in re.split(r'[,;\s]+', selected) if pattern for name in names)
 
 
+def injected_notifier():
+    api = globals().get('QLAPI', getattr(builtins, 'QLAPI', None))
+    return getattr(api, 'systemNotify', None)
+
+
+async def await_notification(response):
+    return await asyncio.wait_for(response, timeout=20)
+
+
+def send_system_notification(sender, body):
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        response = sender(TITLE, body)
+        if inspect.isawaitable(response):
+            response = asyncio.run(await_notification(response))
+    return response is not False
+
+
 def notification_worker():
     """独立子进程限制通知时间、捕获第三方输出，失败不影响业务。"""
-    if os.environ.get('NEWAPI_DRY_RUN', '').strip().lower() in TRUE:
+    if os.environ.get('NEWAPI_DRY_RUN', '').strip().lower() in TRUE or not notify_enabled():
         return 1
     try:
         message = json.load(sys.stdin)
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            system_notify = injected_notifier()
+            if not callable(system_notify):
+                try:
+                    api = importlib.import_module('QLAPI')
+                    system_notify = getattr(api, 'systemNotify', None)
+                except ModuleNotFoundError as error:
+                    if error.name != 'QLAPI':
+                        raise
+            if callable(system_notify):
+                return 0 if send_system_notification(system_notify, message['body']) else 1
             try:
                 module = importlib.import_module('notify')
             except ImportError:
@@ -613,22 +657,41 @@ def notification_worker():
         return 1
 
 
-def notify(summary, dry, disabled=False):
-    body = (f"账号总数 {summary['accounts']}，成功 {summary['success']}，"
-            f"失败 {summary['failed']}；状态 {summary['status']}；"
-            f"任务成功 {summary['tasks']['success']}，已完成 {summary['tasks']['alreadyComplete']}，"
-            f"跳过 {summary['tasks']['skipped']}，失败 {summary['tasks']['failure']}")
+def notify(summary, dry, disabled, tasks):
+    lines = [f"账号总数 {summary['accounts']}，成功 {summary['success']}，"
+             f"跳过 {summary['skippedAccounts']}，失败 {summary['failed']}，"
+             f"预演通过 {summary['dryRunAccounts']}。状态 {summary['status']}。"]
+    if summary['configurationError']:
+        lines.append('配置检查失败，请核对账号及运行选项。')
+    for task in dict.fromkeys((*tasks, *TASK_NAMES)):
+        counts = summary['task_details'][task]
+        lines.append(f"{TASK_LABELS[task]}成功 {counts['success']}，已完成 {counts['already_complete']}，"
+                     f"跳过 {counts['skipped']}，失败 {counts['failed']}。")
+        for result in summary['results']:
+            outcome = result['outcomes'].get(task)
+            if outcome and outcome['detail']:
+                lines.append(f"账号 {result['account']} {outcome['detail']}")
+    body = '\n'.join(lines)
+    if not (dry or disabled or not notify_enabled()):
+        return deliver_notification(body)
     if dry:
-        log('脱敏通知预演：' + body)
+        for line in lines:
+            log('脱敏通知预演：' + line)
         return '预演已生成；禁止网络，未投递'
-    if disabled or not notify_enabled():
-        return '已按任务或脚本选择策略关闭'
+    return '已按任务或脚本选择策略关闭'
+
+
+def deliver_notification(body):
     try:
+        system_notify = injected_notifier()
+        if callable(system_notify):
+            success = send_system_notification(system_notify, body)
+            return '已调用青龙通知' if success else '通知不可用或发送失败；保留业务退出码'
         result = subprocess.run([sys.executable, str(Path(__file__).resolve()), '--notify-worker'],
                                 input=json.dumps({'body': body}), text=True, capture_output=True,
                                 timeout=20, check=False)
         return '已调用青龙通知' if result.returncode == 0 else '通知不可用或发送失败；保留业务退出码'
-    except Exception:
+    except (Exception, SystemExit):
         return '通知异常或超时；保留业务退出码'
 
 
@@ -683,11 +746,25 @@ def report_stats(stats, message):
     if type(stats.get('checked_in_today')) is bool:
         safe['checked_in_today'] = stats['checked_in_today']
     log(message + json.dumps(safe, ensure_ascii=False))
+    return safe
+
+
+def history_detail(stats):
+    parts = []
+    if 'checked_in_today' in stats:
+        parts.append('今日已签到' if stats['checked_in_today'] else '今日未签到')
+    count = stats.get('checkin_count', stats.get('total_checkins'))
+    if count is not None:
+        parts.append(f'当月签到 {count} 天')
+    if 'total_quota' in stats:
+        parts.append(f"当月累计额度 {stats['total_quota']}")
+    return parts
 
 
 def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_seconds):
     begin = time.monotonic()
     counts = {'total': len(tasks), 'success': 0, 'alreadyComplete': 0, 'skipped': 0, 'failure': 0}
+    outcomes = {}
     record = {'type': 'account', 'provider': 'newapi', 'index': index, 'label': f'账号 {index}',
               'status': 'DRY_RUN' if dry else 'QUERY', 'message': '预演通过' if dry else '查询完成',
               'http_status': 0, 'reward_amount': None, 'total_count': None, 'total_amount': None,
@@ -698,8 +775,13 @@ def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_
     if isinstance(account, TaskError):
         message = str(account)
         log(f'[1/{stages}] ❌ 参数错误：{message}；耗时 {time.monotonic()-stage:.2f}s')
-        counts['failure'] = len(tasks)
+        outcomes = {task: {'state': 'failure', 'detail': message} for task in tasks}
         record.update(status='CONFIG_ERROR', message=message)
+    elif account is None:
+        message = '已在本地配置中停用，未请求站点'
+        log(f'[1/{stages}] ⏭️ {message}；耗时 {time.monotonic()-stage:.2f}s')
+        outcomes = {task: {'state': 'skipped', 'detail': message} for task in tasks}
+        record.update(status='DISABLED', message=message)
     else:
         log(f'[1/{stages}] ✅ 参数核对通过；耗时 {time.monotonic()-stage:.2f}s')
         stage = time.monotonic()
@@ -717,31 +799,34 @@ def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_
         log(f'[2/{stages}] 阶段 核对官方账号身份 结束；耗时 {time.monotonic()-stage:.2f}s')
         for number, task in enumerate(tasks, 3):
             stage = time.monotonic()
+            detail = []
             log(f'[{number}/{stages}] 阶段 {task} 开始')
             try:
                 if dry:
-                    counts['skipped'] += 1
+                    state = 'skipped'
                     log(f'⏭️ DRY_RUN_OK：已核对 {task} 执行计划；未发送请求')
                 elif task == 'checkin':
                     state, data, stats = client.checkin(verify, wait_seconds)
-                    counts[state] += 1
                     state_code, message = {
                         'success': ('CLAIMED', '✅ 签到业务成功'),
                         'alreadyComplete': ('ALREADY', '☑️ 今日已签到（已核对记录）'),
                         'skipped': ('INACTIVE', '⏭️ 站点未启用签到'),
                     }[state]
-                    if not counts['failure']:
+                    if not any(outcome['state'] == 'failure' for outcome in outcomes.values()):
                         record.update(status=state_code, message=message, http_status=client.last_status)
                     log(message)
+                    detail.append(message)
                     reward = public_amount(data.get('quota_awarded'))
                     if reward is not None:
                         record['reward_amount'] = reward
                         log(f'签到奖励额度：{reward}')
+                        detail.append(f'奖励额度 {reward}')
                     date = data.get('checkin_date')
                     if isinstance(date, str) and date not in SECRETS and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', date):
                         log(f'签到日期：{date}')
+                        detail.append(f'签到日期 {date}')
                     if stats:
-                        report_stats(stats, '已核对签到状态及统计：')
+                        detail.extend(history_detail(report_stats(stats, '已核对签到状态及统计：')))
                 else:
                     enabled = True
                     if query:
@@ -750,12 +835,13 @@ def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_
                     else:
                         stats = history_stats(client.get_checkin_history())
                     if enabled:
-                        counts['success'] += 1
-                        report_stats(stats, '✅ 月度统计读取成功：')
+                        state = 'success'
+                        detail = history_detail(report_stats(stats, '✅ 月度统计读取成功：'))
                     else:
-                        counts['skipped'] += 1
+                        state = 'skipped'
                         record.update(status='INACTIVE', message='站点未启用签到')
                         log('⏭️ 站点未启用签到')
+                        detail.append('站点未启用签到')
                     if record['status'] in ('QUERY', 'INACTIVE'):
                         record['http_status'] = client.last_status
                 if not dry:
@@ -768,24 +854,30 @@ def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_
                     if total_amount is not None:
                         record['total_amount'] = total_amount
             except TaskError as error:
-                counts['failure'] += 1
+                state = 'failure'
+                detail = [str(error)]
                 record.update(status=error.code, message=str(error),
                               http_status=error.status or (client.last_status if client else 0))
                 log(f'❌ {error}')
             except Exception:
-                counts['failure'] += 1
+                state = 'failure'
                 message = '未预期响应或执行异常'
+                detail = [message]
                 record.update(status='API_ERROR', message=message, http_status=0)
                 log(f'❌ {message}')
+            outcomes[task] = {'state': state, 'detail': '，'.join(detail)}
             log(f'[{number}/{stages}] 阶段 {task} 结束；耗时 {time.monotonic()-stage:.2f}s')
         if client:
             record['pow_used'] = client.pow_used
     elapsed = round(time.monotonic() - begin, 2)
+    for outcome in outcomes.values():
+        counts[outcome['state']] += 1
     record['ok'] = counts['failure'] == 0
     log(f"账号 {index} 统计：总任务 {counts['total']}，成功 {counts['success']}，"
         f"已完成 {counts['alreadyComplete']}，跳过 {counts['skipped']}，失败 {counts['failure']}；耗时 {elapsed}s")
     print(json.dumps(record, ensure_ascii=False), flush=True)
-    return {'account': index, 'ok': record['ok'], 'tasks': counts, 'seconds': elapsed}, record['status']
+    return {'account': index, 'ok': record['ok'], 'tasks': counts, 'seconds': elapsed,
+            'outcomes': outcomes}, record['status']
 
 
 def main():
@@ -800,6 +892,7 @@ def main():
     config_error = False
     no_notify = False
     accounts = []
+    tasks = []
     configuration_start = time.monotonic()
     log('[1/1] 全局阶段：读取并核对任务配置')
     try:
@@ -807,7 +900,8 @@ def main():
         no_notify = args.no_notify
         tasks = ['history'] if args.query else list(dict.fromkeys(x.strip() for x in os.environ.get(
             'NEWAPI_TASKS', 'checkin,history').split(',') if x.strip()))
-        if not tasks or any(x not in ('checkin', 'history') for x in tasks):
+        if not tasks or any(x not in TASK_NAMES for x in tasks):
+            tasks = []
             raise TaskError('NEWAPI_TASKS 仅允许 checkin、history，至少选择一项')
         verify = args.wait_seconds is not None or os.environ.get('NEWAPI_VERIFY_CHECKIN', '').strip().lower() in TRUE
         wait_seconds = 0
@@ -835,16 +929,26 @@ def main():
         statuses[state] = statuses.get(state, 0) + 1
 
     failed = sum(not result['ok'] for result in results)
-    code = 1 if config_error or failed else 0
+    disabled_count = statuses.get('DISABLED', 0)
+    all_disabled = not dry and bool(results) and disabled_count == len(results)
+    code = 1 if config_error or failed or all_disabled else 0
     status = ('configuration-error' if config_error else 'partial-failure' if failed and failed < len(results)
-              else 'failure' if failed else 'dry-run' if dry else 'success')
+              else 'failure' if failed else 'dry-run' if dry else 'skipped' if all_disabled else 'success')
     aggregate = {key: sum(result['tasks'][key] for result in results)
                  for key in ('total', 'success', 'alreadyComplete', 'skipped', 'failure')}
+    task_details = {task: dict.fromkeys(OUTCOME_FIELDS.values(), 0) for task in TASK_NAMES}
+    for result in results:
+        for task, outcome in result['outcomes'].items():
+            task_details[task][OUTCOME_FIELDS[outcome['state']]] += 1
+    verified_accounts = sum(result['ok'] and bool(result['tasks']['success'] or
+                            result['tasks']['alreadyComplete']) for result in results)
     summary = {'applicationKey': 'newapi', 'status': status, 'dryRun': dry, 'accounts': len(results),
-               'success': sum(result['ok'] for result in results) if not dry else 0,
-               'failed': failed, 'dryRunAccounts': sum(result['ok'] for result in results) if dry else 0,
-               'tasks': aggregate, 'results': results, 'exitCode': code}
-    summary['notification'] = notify(summary, dry, no_notify)
+               'success': verified_accounts, 'failed': failed,
+               'skippedAccounts': disabled_count if dry else len(results) - failed - verified_accounts,
+               'dryRunAccounts': len(results) - failed - disabled_count if dry else 0,
+               'configurationError': config_error, 'tasks': aggregate, 'task_details': task_details,
+               'results': results, 'exitCode': code}
+    summary['notification'] = notify(summary, dry, no_notify, tasks)
     legacy = {'type': 'SUMMARY', 'provider': 'newapi', 'ok': code == 0, 'accounts': len(results),
               'failed': failed, 'status_counts': statuses}
     for key in ('claimed', 'already', 'query', 'inactive', 'manual_required'):
@@ -855,8 +959,12 @@ def main():
     summary['seconds'] = round(time.monotonic() - started, 2)
     summary['finishTime'] = datetime.now().isoformat(timespec='seconds')
     log('-' * 48)
-    log(f"账号结果：总数 {len(results)}，成功 {summary['success']}，失败 {failed}，预演通过 {summary['dryRunAccounts']}")
+    log(f"账号结果：总数 {len(results)}，成功 {summary['success']}，跳过 {summary['skippedAccounts']}，"
+        f"失败 {failed}，预演通过 {summary['dryRunAccounts']}")
     log('子任务统计：' + json.dumps(aggregate, ensure_ascii=False))
+    for task, counts in task_details.items():
+        log(f"{TASK_LABELS[task]}统计：成功 {counts['success']}，已完成 {counts['already_complete']}，"
+            f"跳过 {counts['skipped']}，失败 {counts['failed']}")
     log(f"通知状态：{summary['notification']}")
     log(f"总耗时 {summary['seconds']}s；完成时间 {summary['finishTime']}；最终状态 {status}")
     print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')), flush=True)
