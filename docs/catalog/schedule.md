@@ -370,6 +370,7 @@
 | 夸克网盘签到 | `scripts/task_352588bd.py` | `python3 scripts/task_352588bd.py` | `58 10 * * *` | 待检查 | [task_352588bd.py.md](../scripts/task_352588bd.py.md)（`docs/scripts/task_352588bd.py.md`） |
 | 蘑菇钉工学云打卡 | `scripts/task_3827d2e0.js` | `node scripts/task_3827d2e0.js` | `3 8,18 * * *` | 待检查 | [task_3827d2e0.js.md](../scripts/task_3827d2e0.js.md)（`docs/scripts/task_3827d2e0.js.md`） |
 | 雨云签到与安全续费 | `scripts/task_3aae8a25.py` | `python3 scripts/task_3aae8a25.py` | `47 0 * * *` | 待检查 | [task_3aae8a25.py.md](../scripts/task_3aae8a25.py.md)（`docs/scripts/task_3aae8a25.py.md`） |
+| 表极客每日签到 | `scripts/task_3dbb9600.py` | `python3 scripts/task_3dbb9600.py` | `28 11 * * *` | 待检查 | [task_3dbb9600.py.md](../scripts/task_3dbb9600.py.md)（`docs/scripts/task_3dbb9600.py.md`） |
 | 赛博鸡蛋中转站签到 | `scripts/task_432db849.js` | `node scripts/task_432db849.js` | `20 11 * * *` | 待检查 | [task_432db849.js.md](../scripts/task_432db849.js.md)（`docs/scripts/task_432db849.js.md`） |
 | 三国杀社区签到 | `scripts/task_4c362933.js` | `node scripts/task_4c362933.js` | `4 * * * *` | 待检查 | [task_4c362933.js.md](../scripts/task_4c362933.js.md)（`docs/scripts/task_4c362933.js.md`） |
 | 昆明医科大疫情健康填报 | `scripts/task_4f815667.py` | `python3 scripts/task_4f815667.py` | `43 8 * * *` | 待检查 | [task_4f815667.py.md](../scripts/task_4f815667.py.md)（`docs/scripts/task_4f815667.py.md`） |
@@ -388,6 +389,7 @@
 | 草榴社区每日签到 | `scripts/task_845c9306.js` | `node scripts/task_845c9306.js` | `31 8 * * *` | 待检查 | [task_845c9306.js.md](../scripts/task_845c9306.js.md)（`docs/scripts/task_845c9306.js.md`） |
 | 棕色尘埃2网页商店签到 | `scripts/task_8591af9a.py` | `python3 scripts/task_8591af9a.py` | `29 9 * * *` | 待检查 | [task_8591af9a.py.md](../scripts/task_8591af9a.py.md)（`docs/scripts/task_8591af9a.py.md`） |
 | PT站点每日签到 | `scripts/task_874a3b5f.py` | `python3 scripts/task_874a3b5f.py` | `35 9 * * *` | 待检查 | [task_874a3b5f.py.md](../scripts/task_874a3b5f.py.md)（`docs/scripts/task_874a3b5f.py.md`） |
+| 校趣多健康打卡 | `scripts/task_8f5c26da.py` | `python3 scripts/task_8f5c26da.py` | `1 6 * * *` | 待检查 | [task_8f5c26da.py.md](../scripts/task_8f5c26da.py.md)（`docs/scripts/task_8f5c26da.py.md`） |
 | 昆医大疫情防控填报 | `scripts/task_8f8ad2c5.py` | `python3 scripts/task_8f8ad2c5.py` | `53 7,15 * * *` | 待检查 | [task_8f8ad2c5.py.md](../scripts/task_8f8ad2c5.py.md)（`docs/scripts/task_8f8ad2c5.py.md`） |
 | 百度贴吧关注吧签到 | `scripts/task_98d86c7c.js` | `node scripts/task_98d86c7c.js` | `48 10 * * *` | 待检查 | [task_98d86c7c.js.md](../scripts/task_98d86c7c.js.md)（`docs/scripts/task_98d86c7c.js.md`） |
 | MT论坛签到 | `scripts/task_9a14e9eb.py` | `python3 scripts/task_9a14e9eb.py` | `39 0 * * *` | 待检查 | [task_9a14e9eb.py.md](../scripts/task_9a14e9eb.py.md)（`docs/scripts/task_9a14e9eb.py.md`） |
@@ -413,6 +415,7 @@
 | 网易云音乐人签到 | `scripts/task_f7e4fa18.py` | `python3 scripts/task_f7e4fa18.py` | `21 9 * * *` | 待检查 | [task_f7e4fa18.py.md](../scripts/task_f7e4fa18.py.md)（`docs/scripts/task_f7e4fa18.py.md`） |
 | 重庆工程职院顶岗实习 | `scripts/task_f8f6237c.py` | `python3 scripts/task_f8f6237c.py` | `49 8 * * *` | 待检查 | [task_f8f6237c.py.md](../scripts/task_f8f6237c.py.md)（`docs/scripts/task_f8f6237c.py.md`） |
 | 起点阅读 App 签到 | `scripts/task_fbfb17a0.py` | `python3 scripts/task_fbfb17a0.py` | `4 1 * * *` | 待检查 | [task_fbfb17a0.py.md](../scripts/task_fbfb17a0.py.md)（`docs/scripts/task_fbfb17a0.py.md`） |
+| 易班打卡 | `scripts/task_ff3e1720.py` | `python3 scripts/task_ff3e1720.py` | `29 11 * * *` | 待检查 | [task_ff3e1720.py.md](../scripts/task_ff3e1720.py.md)（`docs/scripts/task_ff3e1720.py.md`） |
 | 安徽工业大学晚寝考勤 | `scripts/task_ffb00b6d.py` | `python3 scripts/task_ffb00b6d.py` | `26 21 * * *` | 待检查 | [task_ffb00b6d.py.md](../scripts/task_ffb00b6d.py.md)（`docs/scripts/task_ffb00b6d.py.md`） |
 | 塔斯汀每日签到 | `scripts/tastin_checkin.py` | `python3 scripts/tastin_checkin.py` | `4 11 * * *` | 待检查 | [tastin_checkin.py.md](../scripts/tastin_checkin.py.md)（`docs/scripts/tastin_checkin.py.md`） |
 | 塔斯汀每日签到 | `scripts/tastin_sign.py` | `python3 scripts/tastin_sign.py` | `40 9 * * *` | 待检查 | [tastin_sign.py.md](../scripts/tastin_sign.py.md)（`docs/scripts/tastin_sign.py.md`） |

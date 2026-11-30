@@ -48,7 +48,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -61,6 +61,9 @@ COMMENT_URL = "https://c.cfmoto.com/jv/bbs/article/comment-v1/"
 LIKE_URL = "https://c.cfmoto.com/jv/bbs/post/thumbs_up/{post_id}"
 TEXT_API_URL = "https://v1.hitokoto.cn/?encode=json"
 MAX_DAILY_ACTIVITIES = 3
+TASK_NAMES = ("签到", "发帖", "评论", "点赞", "分享")
+OUTCOME_LABELS = {"success": "成功", "already_complete": "已完成", "skipped": "跳过", "failed": "失败"}
+OUTCOME_ICONS = {"success": "✓", "already_complete": "☑", "skipped": "↳", "failed": "✗"}
 DEFAULT_USER_AGENT = (
     "MOBILE|iOS|15.4|KLICEN_APP|5.0.1|iPhone|iPhone|1170*2532|"
     "13C74FB1-4F8C-42FD-BCB7-836DB6AF2FB3"
@@ -83,6 +86,16 @@ class Result:
     message: str
     points: int | float | None = None
     already_done: bool = False
+    task_name: str = ""
+    skipped: bool = False
+
+    @property
+    def outcome(self) -> str:
+        if self.skipped:
+            return "skipped"
+        if self.already_done:
+            return "already_complete"
+        return "success" if self.ok else "failed"
 
 
 def enabled(name: str, default: bool = False) -> bool:
@@ -284,27 +297,53 @@ def timeline(message: str, branch: str = "◆") -> None:
     print(f"{datetime.now().strftime('%H:%M:%S')}  {branch} {message}")
 
 
-def log_task_summary(account_results: list[list[Result]], notification: str, started: float, dry_run: bool, status_override: str | None = None) -> None:
-    total = sum(len(items) for items in account_results)
-    succeeded = sum(result.ok and not result.already_done for items in account_results for result in items)
-    completed = sum(result.already_done for items in account_results for result in items)
-    failed = sum(not result.ok for items in account_results for result in items)
-    account_failed = sum(any(not result.ok for result in items) for items in account_results)
-    elapsed = round(time.monotonic() - started, 1)
-    status = status_override or ("dry_run" if dry_run and not failed else ("success" if not failed else "partial_failure"))
-    label = "配置失败" if status == "configuration_error" else ("预演通过" if status == "dry_run" else ("全部成功" if status == "success" else "部分成功"))
-    payload = {"status": status, "mode": "dry-run" if dry_run else "live", "accounts_total": len(account_results), "accounts_success": len(account_results) - account_failed, "accounts_partial_or_failed": account_failed, "tasks_total": total, "tasks_success": succeeded, "tasks_already_complete": completed, "tasks_skipped": 0, "tasks_failed": failed, "elapsed_seconds": elapsed, "notification": notification}
+def task_counts(results: list[Result]) -> dict[str, int]:
+    counts = dict.fromkeys(OUTCOME_LABELS, 0)
+    for result in results:
+        counts[result.outcome] += 1
+    return counts
+
+
+def format_task_counts(counts: dict[str, int]) -> str:
+    return " │ ".join(f"{label} {counts[outcome]}" for outcome, label in OUTCOME_LABELS.items())
+
+
+def log_task_summary(account_results: list[list[Result]], started: float, dry_run: bool,
+                     configuration_error: str | None = None) -> int:
+    accounts = len(account_results)
+    account_failed = sum(any(result.outcome == "failed" for result in items) for items in account_results)
+    results = [result for items in account_results for result in items]
+    counts = task_counts(results)
+    per_task = {name: task_counts([result for result in results if result.task_name == name]) for name in TASK_NAMES}
+    status = "configuration_error" if configuration_error else ("dry_run" if dry_run and not account_failed else ("success" if not account_failed else "partial_failure"))
+    label = "配置失败" if status == "configuration_error" else ("预演通过" if status == "dry_run" else ("执行完成" if status == "success" else "部分成功"))
+    account_line = f"账号统计  总数 {accounts} │ 无失败 {accounts - account_failed} │ 有失败 {account_failed}"
+    task_line = f"任务统计  总数 {len(results)} │ {format_task_counts(counts)}"
+    task_lines = [f"{name}  {format_task_counts(per_task[name])}" for name in TASK_NAMES]
+    summary_lines = [f"最终状态  {label}"]
+    if configuration_error:
+        summary_lines.append(configuration_error)
+    else:
+        print(f"[{NAME}] 汇总：{accounts} 个账号，无失败 {accounts - account_failed} 个，存在失败 {account_failed} 个。")
+    body = "\n".join([*summary_lines, account_line, task_line, *task_lines])
     timeline("生成任务总结")
+    notification = notify(body, dry_run=dry_run)
+    elapsed = round(time.monotonic() - started, 1)
     timeline(f"通知状态：{notification}", "└─")
+    payload = {"status": status, "mode": "dry-run" if dry_run else "live", "accounts_total": accounts,
+               "accounts_success": accounts - account_failed, "accounts_partial_or_failed": account_failed,
+               "tasks_total": len(results), "tasks_success": counts["success"],
+               "tasks_already_complete": counts["already_complete"], "tasks_skipped": counts["skipped"],
+               "tasks_failed": counts["failed"], "task_details": per_task, "elapsed_seconds": elapsed,
+               "notification": notification}
     print("\n" + "═" * 24 + " 任务统计 " + "═" * 24)
-    print(f"最终状态  {label}")
-    print(f"账号统计  总数 {len(account_results)} │ 成功 {len(account_results) - account_failed} │ 部分/失败 {account_failed}")
-    print(f"任务统计  总数 {total} │ 成功 {succeeded} │ 已完成 {completed} │ 跳过 0 │ 失败 {failed}")
+    print(body)
     print(f"通知状态  {notification}")
     print(f"总耗时    {elapsed:.1f} 秒")
     print(f"完成时间  {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print("═" * 62)
     print("TASK_SUMMARY=" + json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+    return account_failed
 
 
 def configured_delay() -> int:
@@ -390,7 +429,7 @@ def activity_content(fallbacks: list[str], action: str, account_index: int) -> s
 
 
 def show(index: int, result: Result) -> None:
-    icon = "☑" if result.already_done else ("✓" if result.ok else "✗")
+    icon = OUTCOME_ICONS[result.outcome]
     timeline(f"账号 {index:02d}：{icon} {result.message}", "└─")
 
 
@@ -398,11 +437,17 @@ def run_account(ticket: str, index: int, activity_count: int, action_delay: int)
     timeline(f"账号 {index:02d}：[1/4] 参数校验")
     timeline(f"账号 {index:02d}：✓ ticket 字段有效（内容已隐藏）", "└─")
     timeline(f"账号 {index:02d}：[2/4] 每日签到")
-    results = [request_task(ticket, 8, "签到")]
+    results = [replace(request_task(ticket, 8, "签到"), task_name="签到")]
     show(index, results[-1])
     contents = post_contents()
     timeline(f"账号 {index:02d}：[3/4] 社区互动")
     timeline(f"账号 {index:02d}：计划执行 {activity_count} 轮发帖、评论、点赞和分享", "└─")
+
+    if not activity_count:
+        for task_name in TASK_NAMES[1:]:
+            result = Result(False, f"{task_name}未启用，已跳过", task_name=task_name, skipped=True)
+            results.append(result)
+            show(index, result)
 
     for round_index in range(activity_count):
         timeline(f"账号 {index:02d}：第 {round_index + 1}/{activity_count} 轮社区互动")
@@ -410,7 +455,7 @@ def run_account(ticket: str, index: int, activity_count: int, action_delay: int)
             time.sleep(action_delay)
         content = activity_content(contents, "发帖", index)
         publish_result, post_id = publish(ticket, content)
-        results.append(publish_result)
+        results.append(replace(publish_result, task_name="发帖"))
         show(index, publish_result)
 
         if post_id:
@@ -418,23 +463,24 @@ def run_account(ticket: str, index: int, activity_count: int, action_delay: int)
                 time.sleep(action_delay)
             comment_content = activity_content(contents, "评论", index)
             comment_result = comment(ticket, post_id, comment_content)
-            results.append(comment_result)
+            results.append(replace(comment_result, task_name="评论"))
             show(index, comment_result)
 
             if action_delay:
                 time.sleep(action_delay)
             like_result = like(ticket, post_id)
-            results.append(like_result)
+            results.append(replace(like_result, task_name="点赞"))
             show(index, like_result)
-        elif not publish_result.already_done:
-            skipped = Result(False, "发帖失败，已跳过依赖该帖子 ID 的评论和点赞")
-            results.extend((skipped, skipped))
-            show(index, skipped)
+        else:
+            for task_name in ("评论", "点赞"):
+                result = Result(False, f"缺少帖子 ID，已跳过{task_name}", task_name=task_name, skipped=True)
+                results.append(result)
+                show(index, result)
 
         if action_delay:
             time.sleep(action_delay)
         share_result = request_task(ticket, 13, "分享")
-        results.append(share_result)
+        results.append(replace(share_result, task_name="分享"))
         show(index, share_result)
 
     timeline(f"账号 {index:02d}：[4/4] 生成账号结果")
@@ -450,8 +496,7 @@ def main() -> int:
         log_banner("预演" if dry_run else "正式执行", 0)
         message = "配置失败：缺少 CFMOTO_COOKIE。请填写 ticket 值或包含 ticket 的完整 Cookie。"
         print(f"[{NAME}] {message}", file=sys.stderr)
-        notification = notify(message, dry_run=dry_run)
-        log_task_summary([], notification, started, dry_run, "configuration_error")
+        log_task_summary([], started, dry_run, configuration_error=message)
         return 2
 
     try:
@@ -465,8 +510,7 @@ def main() -> int:
         log_banner("预演" if dry_run else "正式执行", len(accounts))
         message = f"配置错误：{error}"
         print(f"[{NAME}] {message}", file=sys.stderr)
-        notification = notify(message, dry_run=dry_run)
-        log_task_summary([], notification, started, dry_run, "configuration_error")
+        log_task_summary([], started, dry_run, configuration_error=message)
         return 2
 
     log_banner("预演" if dry_run else "正式执行", len(tickets))
@@ -489,27 +533,23 @@ def main() -> int:
             timeline(f"账号 {index:02d}：[3/4] 社区互动")
             timeline(f"账号 {index:02d}：↳ 计划 {planned - 1} 个互动请求，未发送", "└─")
             timeline(f"账号 {index:02d}：[4/4] 生成账号结果")
-            results = [Result(True, f"预演完成，计划 {planned} 个请求，未发送任何请求")]
-            show(index, results[0])
+            timeline(f"预演完成，计划 {planned} 个请求，未发送任何请求", "└─")
+            task_names = ("签到",) + TASK_NAMES[1:] * max(1, activity_count)
+            results = [Result(False, "预演未发送请求", task_name=name, skipped=True) for name in task_names]
         else:
             results = run_account(ticket, index, activity_count, action_delay)
         account_results.append(results)
-        failed = sum(not item.ok for item in results)
-        success = sum(item.ok and not item.already_done for item in results)
-        completed = sum(item.already_done for item in results)
-        account_label = "✓ 成功" if not failed else "! 部分成功" if success or completed else "✗ 失败"
+        counts = task_counts(results)
+        if dry_run:
+            account_label = "↳ 预演"
+        elif counts["failed"]:
+            account_label = "! 部分成功" if counts["success"] or counts["already_complete"] else "✗ 失败"
+        else:
+            account_label = "✓ 无失败"
         timeline(f"账号 {index:02d}：{account_label}")
-        timeline(f"总任务 {len(results)} │ 成功 {success} │ 已完成 {completed} │ 跳过 0 │ 失败 {failed} │ 用时 {time.monotonic() - account_started:.1f} 秒", "└─")
+        timeline(f"总任务 {len(results)} │ {format_task_counts(counts)} │ 用时 {time.monotonic() - account_started:.1f} 秒", "└─")
 
-    succeeded_accounts = sum(all(result.ok for result in results) for results in account_results)
-    failed_accounts = len(account_results) - succeeded_accounts
-    summary = (
-        f"{len(account_results)} 个账号，全部任务成功 {succeeded_accounts} 个，"
-        f"存在失败 {failed_accounts} 个"
-    )
-    print(f"[{NAME}] 汇总：{summary}。")
-    notification = notify(summary, dry_run=dry_run)
-    log_task_summary(account_results, notification, started, dry_run)
+    failed_accounts = log_task_summary(account_results, started, dry_run)
     return 0 if failed_accounts == 0 else 1
 
 

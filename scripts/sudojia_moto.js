@@ -150,7 +150,7 @@ function dateCode() {
   const d = new Date();
   return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
 }
-async function accountRun(line, index) {
+async function accountRun(line, index, stepTotals) {
   const t = Date.now();
   const stats = { total: 4, success: 0, alreadyComplete: 0, skipped: 0, failed: 0 };
   let account;
@@ -181,18 +181,20 @@ async function accountRun(line, index) {
   ];
   for (let n = 0; n < steps.length; n++) {
     const [name, action] = steps[n]; const st = Date.now();
+    const step = stepTotals[name] ??= { success: 0, alreadyComplete: 0, skipped: 0, failed: 0 };
     log(`账号 ${index} 阶段 ${n + 1}/4：${name}`);
     if (previousFailed && (n !== 3 || !account || stats.success < 2)) {
-      stats.skipped++; log(`⏭️ 前置步骤失败，跳过；耗时 ${Date.now() - st}ms`); continue;
+      stats.skipped++; step.skipped++;
+      log(`⏭️ 前置步骤失败，跳过；耗时 ${Date.now() - st}ms`); continue;
     }
     try {
       const result = dry && n > 0 ? '预演：已检查流程，未请求接口、未执行签到' : await action();
-      if (dry && n > 0) stats.skipped++;
-      else if (result.already) stats.alreadyComplete++;
-      else stats.success++;
+      const outcome = dry && n > 0 ? 'skipped' : result.already ? 'alreadyComplete' : 'success';
+      stats[outcome]++;
+      step[outcome]++;
       log(`${dry && n > 0 ? '⏭️' : result.already ? '☑️' : '✅'} ${result.text || result}；耗时 ${Date.now() - st}ms`);
     } catch (error) {
-      stats.failed++; previousFailed = true;
+      stats.failed++; step.failed++; previousFailed = true;
       // 错误仅来自本脚本固定文案，不透传 HTTP、依赖或服务端错误内容。
       const allowed = /^(配置格式错误|业务状态未成功|业务数据缺失|响应格式错误|HTTP 状态异常|网络请求失败或超时|响应读取失败|刷新凭据字段异常|签到状态字段异常|签到后状态未确认|能量字段异常)/;
       log(`❌ ${allowed.test(error.message) ? error.message : '步骤失败'}；耗时 ${Date.now() - st}ms`);
@@ -239,16 +241,21 @@ async function main() {
   log(`========== ${TITLE} ==========`);
   log(`开始时间：${new Date(started).toISOString()}；模式：${dry ? '无网络预演' : '正式运行'}；账号数：${lines.length}`);
   const totals = { total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0 };
+  const stepTotals = {};
   let successful = 0; let failed = 0;
   if (!lines.length) log('❌ 配置错误：请设置 MOTO_TOKEN，每行 token#uid');
   for (let i = 0; i < lines.length; i++) {
-    const stats = await accountRun(lines[i], i + 1);
+    const stats = await accountRun(lines[i], i + 1, stepTotals);
     for (const key of Object.keys(totals)) totals[key] += stats[key];
     if (stats.failed) failed++; else successful++;
   }
   const exitCode = failed || !lines.length ? 1 : 0;
   const status = !lines.length ? 'configuration-error' : failed ? (successful ? 'partial-failure' : 'failure') : dry ? 'dry-run' : 'success';
-  const body = `${TITLE}：${status}；账号总数 ${lines.length}，成功数 ${successful}，失败数 ${failed}；子任务成功 ${totals.success}，已完成 ${totals.alreadyComplete}，跳过 ${totals.skipped}，失败 ${totals.failed}`;
+  const overview = `${TITLE}：${status}；账号总数 ${lines.length}，成功数 ${successful}，失败数 ${failed}；子任务成功 ${totals.success}，已完成 ${totals.alreadyComplete}，跳过 ${totals.skipped}，失败 ${totals.failed}`;
+  const breakdown = Object.entries(stepTotals).map(([name, step]) =>
+    `${name}：成功 ${step.success}，已完成 ${step.alreadyComplete}，跳过 ${step.skipped}，失败 ${step.failed}`
+  );
+  const body = [overview, ...breakdown].join('\n');
   let notification;
   try { notification = await notify(body); } catch { notification = '通知失败'; }
   log('----------------------------------------');

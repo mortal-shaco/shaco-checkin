@@ -218,13 +218,15 @@ def main() -> int:
     log_banner("预演" if dry_run else "正式执行", len(values))
     if not values:
         emit("fatal", error="KUAISHOU_COOKIE 未配置；多账号必须每行一个")
-        notification = notify_summary("配置失败：KUAISHOU_COOKIE 未配置", dry_run)
+        notification = notify_summary("配置失败：KUAISHOU_COOKIE 未配置\n奖励状态查询：未执行", dry_run)
         log_task_summary(0, 0, notification, started, mode, "configuration_error")
         return 2
     failed = 0
+    queries = {"success": 0, "skipped": 0, "failed": 0}
     for index, cookie in enumerate(values, start=1):
         account_started = time.monotonic()
         account_ok = False
+        query_attempted = False
         print()
         timeline(f"账号 {index:02d}：[1/3] 参数校验（{index}/{len(values)}）")
         try:
@@ -235,6 +237,7 @@ def main() -> int:
                 timeline(f"账号 {index:02d}：↳ 预演模式，未发送网络请求", "└─")
                 emit("account", account=index, ok=True, result="dry-run-no-network")
             else:
+                query_attempted = True
                 status = query(cookie)
                 timeline(f"账号 {index:02d}：✓ 奖励状态读取成功", "└─")
                 emit("account", account=index, ok=True, result="status-read", status=status)
@@ -245,11 +248,14 @@ def main() -> int:
             failed += 1
             timeline(f"账号 {index:02d}：✗ 查询失败：{error}", "└─")
             emit("account", account=index, ok=False, error=str(error))
+        query_result = ("success" if account_ok else "failed") if query_attempted else "skipped"
+        queries[query_result] += 1
         timeline(f"账号 {index:02d}：{'✓ 成功' if account_ok else '✗ 失败'}")
         timeline(f"总任务 1 │ 成功 {1 if account_ok else 0} │ 已完成 0 │ 跳过 0 │ 失败 {0 if account_ok else 1} │ 用时 {time.monotonic() - account_started:.1f} 秒", "└─")
     emit("summary", mode=mode, total=len(values), failed=failed)
     notification = notify_summary(
-        f"模式：{mode}；账号：{len(values)}；成功：{len(values) - failed}；失败：{failed}",
+        f"模式：{mode}；账号：{len(values)}；成功：{len(values) - failed}；失败：{failed}\n"
+        f"奖励状态查询：成功 {queries['success']}，未查询 {queries['skipped']}，失败 {queries['failed']}",
         dry_run,
     )
     log_task_summary(len(values), failed, notification, started, mode)
