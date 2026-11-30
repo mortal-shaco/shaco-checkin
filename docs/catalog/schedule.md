@@ -2130,7 +2130,7 @@
 <td nowrap>青瓷签到与会话保活</td>
 <td><code>scripts/qc_sign.js</code></td>
 <td><code>node scripts/qc_sign.js</code></td>
-<td><code>25 * * * *</code></td>
+<td><code>53 * * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../scripts/qc_sign.js.md">qc_sign.js.md</a>（<code>docs/scripts/qc_sign.js.md</code>）</td>
 </tr>

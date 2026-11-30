@@ -1,5 +1,6 @@
 // name: 七日杀中文网每日签到
 // cron: * * * * *
+// qinglong-notification-tasks: 每日签到
 // 来源 Crack22/loon-plugins，loon-7risha/7risha_checkin.js、7risha_cookie.js
 // 上游许可 MIT。保留原始署名，原始文件未附其他版权声明。
 /*
@@ -24,6 +25,7 @@ SOFTWARE.
 // RISHA_COOKIE 每个非空行填写一个完整 Cookie，兼容 risha_cookie。
 // 浏览器登录 https://www.7risha.com 后打开 /sign，在开发者工具的网络面板
 // 找到该站请求，复制请求头 Cookie（包含 wordpress_logged_in_ 登录字段）。
+// RISHA_NAME 可填写本地账号备注，兼容 risha_name。按非空 Cookie 行的账号顺序填写，允许留空行。
 // 默认每天本地时间 08:30 起一小时内执行，成功后当天不重复执行。
 // RISHA_TIME_ENABLED=true，RISHA_TIME_MODE=fixed/random，搭配 RISHA_TIME=09:30
 // 或 RISHA_TIME_RANGE=08:00-10:00。兼容同名小写 risha_time_* 变量。
@@ -34,18 +36,26 @@ SOFTWARE.
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
 const https = require('node:https');
+const { validateHeaderValue } = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const TITLE = '七日杀中文网每日签到';
+const TASK = '每日签到';
+const SIGN_URL = 'https://www.7risha.com/wp-content/themes/LightSNS/module/action/sign.php';
+const SIGN_BODY = 'sign=1';
+const NOTIFY_STATES = new Set(['success', 'partial-failure', 'failure', 'configuration-error']);
+const OUTCOME_LABEL = { success: '成功', already_complete: '已完成', skipped: '跳过', failed: '失败' };
+const OUTCOME_ICON = { success: '✅', already_complete: '☑️', skipped: '⏭️', failed: '❌' };
+class TaskError extends Error {}
 const env = process.env;
 const enabled = value => /^(1|true|yes|on)$/i.test(value || '');
 const setting = (name, fallback = '') => env[name] ?? env[name.toLowerCase()] ?? fallback;
 const dryRun = enabled(env.RISHA_DRY_RUN);
 const start = Date.now();
-const stats = { accounts: 0, success: 0, failed: 0, skipped: 0, tasks: { total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0 }, mode: dryRun ? 'dry-run' : 'live' };
-const timestamp = () => new Date().toLocaleTimeString('zh-CN', { hour12: false });
+const mode = dryRun ? 'dry-run' : 'live';
+const timestamp = () => new Date().toLocaleTimeString('zh-CN', { hourCycle: 'h23' });
 const log = message => console.log(`[${timestamp()}] ${message}`);
 const elapsed = since => `${((Date.now() - since) / 1000).toFixed(2)}秒`;
 function localDay() {
@@ -77,103 +87,189 @@ function targetMinute(day) {
   log('时间配置无效，使用默认 08:30');
   return 510;
 }
-function requestSign(cookie) {
+function signOptions(cookie) {
+  try { validateHeaderValue('Cookie', cookie); }
+  catch { throw new TaskError('Cookie 格式无效，请复制完整请求头字段值'); }
+  if (/[\x00-\x1f\x7f]/.test(cookie) || !/(?:^|;\s*)wordpress_logged_in_[^=;\s]+=[^;\s]+/.test(cookie)) {
+    throw new TaskError('Cookie 格式无效，缺少非空的 WordPress 登录字段');
+  }
+  return {
+    method: 'POST',
+    headers: {
+      Cookie: cookie,
+      'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+      Referer: 'https://www.7risha.com/sign',
+      'X-Requested-With': 'XMLHttpRequest',
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'Content-Length': Buffer.byteLength(SIGN_BODY)
+    }
+  };
+}
+function requestSign(options) {
   return new Promise((resolve, reject) => {
-    const request = https.request('https://www.7risha.com/wp-content/themes/LightSNS/module/action/sign.php', {
-      method: 'POST',
-      headers: {
-        Cookie: cookie,
-        'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
-        Referer: 'https://www.7risha.com/sign',
-        'X-Requested-With': 'XMLHttpRequest',
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Content-Length': Buffer.byteLength('sign=1')
-      }
-    }, response => {
+    const request = https.request(SIGN_URL, options, response => {
       let size = 0;
       const chunks = [];
       response.on('data', chunk => {
         size += chunk.length;
-        if (size > 65536) request.destroy(new Error('响应超过大小限制'));
-        else chunks.push(chunk);
+        if (size > 65536) {
+          reject(new TaskError('响应超过大小限制'));
+          request.destroy();
+        } else {
+          chunks.push(chunk);
+        }
       });
-      response.on('error', () => reject(new Error('响应传输失败')));
+      response.on('aborted', () => reject(new TaskError('响应传输失败')));
+      response.on('error', () => reject(new TaskError('响应传输失败')));
       response.on('end', () => {
-        if (response.statusCode !== 200) return reject(new Error('HTTP 状态异常，请检查登录态或稍后重试'));
+        if (response.statusCode !== 200) return reject(new TaskError('HTTP 状态异常，请检查登录态或稍后重试'));
         try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
-        catch { reject(new Error('响应格式异常，请检查登录态')); }
+        catch { reject(new TaskError('响应格式异常，请检查登录态')); }
       });
     });
-    const timer = setTimeout(() => request.destroy(new Error('请求超时')), 15000);
+    const timer = setTimeout(() => {
+      reject(new TaskError('签到请求超时，请稍后重试'));
+      request.destroy();
+    }, 15000);
     request.on('close', () => clearTimeout(timer));
-    request.on('error', () => reject(new Error('网络请求失败或超时')));
-    request.end('sign=1');
+    request.on('error', () => reject(new TaskError('网络请求失败，请稍后重试')));
+    request.end(SIGN_BODY);
   });
 }
-function identity(result, cookie) {
-  for (const field of ['nickname', 'username', 'display_name', 'public_uid', 'uid']) {
-    const value = result[field] ?? result.data?.[field];
-    if (typeof value !== 'string' && typeof value !== 'number') continue;
-    const text = String(value);
-    const secretValues = cookie.split(';').map(part => part.slice(part.indexOf('=') + 1).trim()).filter(Boolean);
-    if (!text || text.length > 200 || /[\r\n\x00-\x1f]|\b\d{11,}\b|@|wordpress_logged_in_|token|session|cookie/i.test(text)) continue;
-    if (secretValues.some(secret => text.includes(secret))) continue;
-    log(`官方账号身份 ${text}`);
-    break;
+function credentialValues(cookies) {
+  const values = new Set();
+  for (const cookie of cookies) {
+    for (const field of cookie.split(';')) {
+      const delimiter = field.indexOf('=');
+      const value = field.slice(delimiter + 1).trim();
+      if (!value) continue;
+      values.add(value);
+      let decoded = value;
+      try { decoded = decodeURIComponent(value); } catch {}
+      values.add(decoded);
+      if (field.trimStart().startsWith('wordpress_logged_in_')) {
+        const segments = decoded.split('|');
+        // WordPress 的首段是用户名。其余字段可用于阻止日志泄露会话片段。
+        const protectedParts = segments.length > 1 ? segments.slice(1) : decoded.split(/[&=@]/);
+        for (const secret of protectedParts) {
+          if (secret) values.add(secret);
+        }
+      }
+    }
   }
+  return [...values];
+}
+function safeIdentity(value, secrets) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const label = String(value);
+  if (!label.trim() || label.length > 200 || /[\x00-\x1f\x7f-\x9f\u200e\u200f\u2028-\u202e\u2066-\u2069]|wordpress_logged_in_|\b(?:cookie|token|session|signature|device[_-]?id)\s*[:=]|[^\s@]+@[^\s@]+\.[^\s@]+/i.test(label)) return '';
+  const compact = label.replace(/[\s().-]+/g, '');
+  if (/(?:^|\D)(?:\+?86)?1[3-9]\d{9}(?!\d)|\+\d{8,15}(?!\d)/.test(compact)) return '';
+  if (secrets.some(secret => label === secret || (secret.length >= 6 && label.includes(secret)))) return '';
+  return label;
+}
+function identity(result, secrets) {
+  for (const field of ['nickname', 'username', 'display_name', 'public_uid', 'uid']) {
+    const label = safeIdentity(result[field] ?? result.data?.[field], secrets);
+    if (label) return label;
+  }
+  return '';
 }
 function notificationSelected() {
-  const mode = (env.QINGLONG_NOTIFY || 'auto').toLowerCase();
-  if (/^(0|false|no|off)$/.test(mode)) return false;
-  if (/^(1|true|yes|on)$/.test(mode)) return true;
-  if (env.QINGLONG_NOTIFY_SCRIPTS === undefined) return false;
-  const names = ['33127dbe2f8bdda2', 'candidate.js', '7risha_checkin.js', 'checkin/7risha_checkin.js'];
+  const setting = (env.QINGLONG_NOTIFY || 'auto').trim().toLowerCase();
+  if (/^(0|false|no|off)$/.test(setting)) return false;
+  if (env.QINGLONG_NOTIFY_SCRIPTS === undefined) return enabled(setting);
+  const names = ['33127dbe2f8bdda2', 'candidate.js', '7risha_checkin.js', 'checkin/7risha_checkin.js', 'scripts/7risha_checkin.js'];
   return env.QINGLONG_NOTIFY_SCRIPTS.split(/[,;\s]+/).filter(Boolean).some(selector => {
     const pattern = selector.split('*').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*');
     return names.some(name => new RegExp(`^${pattern}$`).test(name));
   });
 }
-async function notify(body) {
-  if (dryRun) {
-    log(`通知预演（断网） ${body}`);
-    return 'dry-run';
+async function notify(status, body) {
+  if (dryRun) return 'dry-run';
+  if (!NOTIFY_STATES.has(status) || !notificationSelected()) return 'disabled';
+  if (typeof QLAPI !== 'undefined' && typeof QLAPI?.systemNotify === 'function') {
+    let timer;
+    try {
+      const timeout = new Promise((_, reject) => { timer = setTimeout(reject, 15000); });
+      const result = await Promise.race([QLAPI.systemNotify(TITLE, body), timeout]);
+      const code = result?.code;
+      const rejected = result === false || result?.success === false || (typeof code === 'number' && code !== 0 && (code < 200 || code >= 300));
+      return rejected ? 'failed' : 'sent';
+    } catch {
+      return 'failed';
+    } finally {
+      clearTimeout(timer);
+    }
   }
-  if (!notificationSelected()) return 'disabled';
   const directories = [env.QINGLONG_NOTIFY_DIR, '/ql/data/scripts', '/ql/scripts'].filter(Boolean);
-  const modulePath = directories.map(dir => path.join(dir, 'sendNotify.js')).find(file => fs.existsSync(file));
-  if (!modulePath) { log('⚠️ 未发现 sendNotify.js，保留业务退出码'); return 'unavailable'; }
+  const modulePath = directories.map(dir => path.resolve(dir, 'sendNotify.js')).find(file => fs.existsSync(file));
+  if (!modulePath) return 'unavailable';
+  const notificationEnv = { ...env };
+  for (const name of ['RISHA_COOKIE', 'risha_cookie', 'RISHA_NAME', 'risha_name']) delete notificationEnv[name];
   return new Promise(resolve => {
     // 通过参数传递摘要，不输出通知模块日志或异常，限制通知耗时。
-    const child = spawn(process.execPath, ['-e', 'Promise.resolve().then(() => require(process.argv[1]).sendNotify(process.argv[2], process.argv[3])).catch(() => process.exitCode = 1)', modulePath, TITLE, body], { stdio: 'ignore' });
+    const child = spawn(process.execPath, [
+      '-e', 'Promise.resolve().then(() => require(process.argv[1]).sendNotify(process.argv[2], process.argv[3])).then(value => { if (value === false) process.exitCode = 1; }).catch(() => process.exitCode = 1)',
+      modulePath, TITLE, body
+    ], { stdio: 'ignore', env: notificationEnv });
     const timer = setTimeout(() => child.kill('SIGKILL'), 15000);
     child.on('error', () => { clearTimeout(timer); resolve('failed'); });
     child.on('close', code => { clearTimeout(timer); resolve(code === 0 ? 'sent' : 'failed'); });
   });
 }
+function signResult(result) {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) throw new TaskError('签到响应无效');
+  if (result.code === 8) throw new TaskError('需先在官网绑定手机号');
+  if (result.code === 9) throw new TaskError('需先在官网绑定邮箱');
+  if (result.code !== 1 && result.code !== 2) throw new TaskError('签到业务失败，请检查登录态并重新获取 Cookie');
+  const count = result.sign_c;
+  const days = typeof count === 'number' || (typeof count === 'string' && /^\d+$/.test(count.trim())) ? Number(count) : NaN;
+  const total = Number.isSafeInteger(days) && days >= 0 ? `，累计签到 ${days} 天` : '';
+  return result.code === 1
+    ? { outcome: 'success', marker: 'SIGN_SUCCESS', detail: `签到成功${total}` }
+    : { outcome: 'already_complete', marker: 'ALREADY_COMPLETE', detail: `今日已签到${total}` };
+}
+function saveState(state, key, day, stateFile, lockPath) {
+  const temporary = path.join(lockPath, 'state.json');
+  try {
+    fs.writeFileSync(temporary, JSON.stringify({ ...state, [key]: day }), { flag: 'wx', mode: 0o600 });
+    fs.renameSync(temporary, stateFile);
+    state[key] = day;
+    return true;
+  } catch {
+    return false;
+  } finally {
+    try { fs.unlinkSync(temporary); } catch {}
+  }
+}
 async function main() {
   console.log(`========== ${TITLE} ==========`);
-  log(`开始时间 ${new Date(start).toLocaleString('zh-CN')} | 模式 ${stats.mode}`);
-  const cookies = (env.RISHA_COOKIE || env.risha_cookie || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  stats.accounts = cookies.length;
+  log(`开始时间 ${new Date(start).toLocaleString('zh-CN')} | 模式 ${mode}`);
+  const cookies = (env.RISHA_COOKIE?.trim() || env.risha_cookie || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const aliases = setting('RISHA_NAME').split(/\r?\n/);
+  const secrets = credentialValues(cookies);
+  const results = [];
   log(`账号数量 ${cookies.length}`);
   let lockPath;
   let locked = false;
+  let configurationError;
+  const configurationStart = Date.now();
+  log('阶段 1 参数与调度检查开始');
   try {
-    const configurationStart = Date.now();
-    log('阶段 1 参数与调度检查');
-    if (!cookies.length) throw new Error('配置错误，请设置 RISHA_COOKIE，每个非空行一个账号');
+    if (!cookies.length) throw new TaskError('配置错误，请设置 RISHA_COOKIE，每个非空行一个账号');
     const stateFile = env.RISHA_STATE_FILE || path.join(__dirname, '.7risha-state.json');
-    const state = {};
+    const state = Object.create(null);
     if (!dryRun) {
       lockPath = `${stateFile}.lock`;
       try { fs.mkdirSync(lockPath, { mode: 0o700 }); locked = true; }
-      catch { throw new Error('无法获取状态锁，请检查并发任务或异常退出遗留锁'); }
+      catch { throw new TaskError('无法获取状态锁，请检查并发任务或异常退出遗留锁'); }
       try {
         const stored = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
         if (!stored || typeof stored !== 'object' || Array.isArray(stored)) throw new Error();
         Object.assign(state, stored);
       } catch (error) {
-        if (error.code !== 'ENOENT') throw new Error('无法读取签到状态，请检查状态文件');
+        if (error.code !== 'ENOENT') throw new TaskError('无法读取签到状态，请检查状态文件');
       }
     }
     const day = localDay();
@@ -183,68 +279,83 @@ async function main() {
     const manual = enabled(setting('RISHA_MANUAL_RUN')) || enabled(env.manualRun);
     log(`调度目标 ${String(Math.floor(target / 60)).padStart(2, '0')}:${String(target % 60).padStart(2, '0')}，窗口60分钟，手动模式${manual ? '开启' : '关闭'}`);
     log(`阶段 1 参数与调度检查完成，耗时${elapsed(configurationStart)}`);
+    const inWindow = minute >= target && minute < target + 60;
     for (const [index, cookie] of cookies.entries()) {
       const accountStart = Date.now();
       const key = crypto.createHash('sha256').update(cookie).digest('hex');
-      let outcome = 'failed';
-      stats.tasks.total++;
-      log(`阶段 2.${index + 1} 账号 ${index + 1} 签到开始`);
+      const account = `账号 ${index + 1}`;
+      const alias = safeIdentity(aliases[index]?.trim(), secrets);
+      const stage = `阶段 2.${index + 1} ${account} ${TASK}`;
+      let result;
+      log(`${stage}开始${alias ? `（备注 ${alias}）` : ''}`);
       try {
-        if (/[\x00-\x1f\x7f]/.test(cookie) || !/(?:^|;\s*)wordpress_logged_in_[^=;\s]+=\S+/.test(cookie)) throw new Error('Cookie 格式无效，缺少 WordPress 登录字段');
+        const options = signOptions(cookie);
         if (dryRun) {
-          outcome = 'success';
-          log('✅ DRY_RUN_OK 凭据格式、签到请求和结果分支预演通过，未发起请求或写入状态');
-        } else if (!manual && (state[key] === day || minute < target || minute >= target + 60)) {
-          outcome = 'skipped';
-          log('⏭️ 当天已成功运行或当前处于时间窗口外');
+          result = { outcome: 'success', marker: 'DRY_RUN_OK', detail: '签到请求参数预检通过，未发起请求或读写状态' };
+        } else if (!manual && (state[key] === day || !inWindow)) {
+          result = { outcome: 'skipped', detail: state[key] === day ? '本地已记录今日完成' : '当前处于签到时间窗口外' };
         } else {
-          const result = await requestSign(cookie);
-          if (!result || typeof result !== 'object') throw new Error('签到响应无效');
-          identity(result, cookie);
-          if (result.code === 8) throw new Error('需先在官网绑定手机号');
-          if (result.code === 9) throw new Error('需先在官网绑定邮箱');
-          if (result.code !== 1 && result.code !== 2) throw new Error('签到业务失败，请检查登录态并重新获取 Cookie');
-          const days = Number.isSafeInteger(Number(result.sign_c)) && Number(result.sign_c) >= 0 ? `，累计签到 ${Number(result.sign_c)} 天` : '';
-          log(`${result.code === 1 ? '✅ SIGN_SUCCESS 签到成功' : '☑️ ALREADY_COMPLETE 今日已签到'}${days}`);
-          state[key] = day;
-          const temporary = `${stateFile}.${process.pid}.tmp`;
-          try {
-            fs.writeFileSync(temporary, JSON.stringify(state), { mode: 0o600 });
-            fs.renameSync(temporary, stateFile);
-          } catch { throw new Error('签到已由服务端确认，但本地完成状态保存失败'); }
-          finally { try { fs.unlinkSync(temporary); } catch {} }
-          outcome = result.code === 1 ? 'success' : 'alreadyComplete';
+          log(`${account} 提交签到请求`);
+          const response = await requestSign(options);
+          if (response && typeof response === 'object') {
+            const label = identity(response, secrets);
+            if (label) log(`${account} 官方账号身份 ${label}`);
+          }
+          result = signResult(response);
+          if (!saveState(state, key, day, stateFile, lockPath)) {
+            result = { outcome: 'failed', detail: `${result.detail}，本地完成状态保存失败` };
+          }
         }
       } catch (error) {
-        // 仅允许本脚本定义的固定错误文本进入日志。
-        const message = /^(Cookie 格式无效|需先在官网|签到业务失败|签到响应无效|HTTP 状态异常|响应格式异常|响应传输失败|网络请求失败|签到已由服务端确认)/.test(error.message) ? error.message : '账号执行失败，请检查配置或稍后重试';
-        log(`❌ ${message}`);
+        result = { outcome: 'failed', detail: error instanceof TaskError ? error.message : '账号执行失败，请检查配置或稍后重试' };
       }
-      stats.tasks[outcome]++;
-      if (outcome === 'failed') stats.failed++;
-      else if (outcome === 'skipped') stats.skipped++;
-      else stats.success++;
-      log(`账号 ${index + 1} 统计 总任务1 成功${outcome === 'success' ? 1 : 0} 已完成${outcome === 'alreadyComplete' ? 1 : 0} 跳过${outcome === 'skipped' ? 1 : 0} 失败${outcome === 'failed' ? 1 : 0} 耗时${elapsed(accountStart)}`);
+      results.push(result);
+      const { outcome, marker, detail } = result;
+      log(`${account} ${OUTCOME_ICON[outcome]} ${marker ? `${marker} ` : ''}${detail}`);
+      const counts = Object.entries(OUTCOME_LABEL).map(([status, label]) => `${label}${Number(outcome === status)}`).join(' ');
+      log(`${stage}结束 | 总任务1 ${counts} | 耗时 ${elapsed(accountStart)}`);
     }
   } catch (error) {
-    stats.configurationError = true;
-    log(error.message.startsWith('配置错误') || /^(无法获取状态锁|无法读取签到状态)/.test(error.message) ? `❌ ${error.message}` : '❌ 任务配置或本地状态异常');
+    configurationError = error instanceof TaskError ? error.message : '任务配置或本地状态异常';
+    log(`❌ 阶段 1 参数与调度检查异常，耗时${elapsed(configurationStart)} | ${configurationError}`);
   } finally {
     if (locked) { try { fs.rmdirSync(lockPath); } catch { log('⚠️ 状态锁清理失败'); } }
   }
-  const failed = stats.failed > 0 || !!stats.configurationError;
-  stats.status = stats.configurationError ? 'configuration-error' : failed ? (stats.success ? 'partial-failure' : 'failure') : dryRun ? 'dry-run' : stats.skipped === stats.accounts ? 'skipped' : 'success';
-  const body = `账号总数${stats.accounts}，成功${stats.success}，失败${stats.failed}，跳过${stats.skipped}，状态${stats.status}`;
-  log('阶段 3 汇总与通知');
+  return { accounts: cookies.length, results, configurationError };
+}
+async function finish(accounts, results, configurationError) {
+  const daily = { success: 0, already_complete: 0, skipped: 0, failed: 0 };
+  for (const result of results) daily[result.outcome]++;
+  const stats = {
+    accounts, success: daily.success + daily.already_complete, failed: daily.failed, skipped: daily.skipped,
+    tasks: { total: results.length, success: daily.success, alreadyComplete: daily.already_complete, skipped: daily.skipped, failed: daily.failed },
+    mode,
+    task_details: { [TASK]: daily }
+  };
+  if (configurationError) stats.configurationError = true;
+  const failed = daily.failed > 0 || Boolean(configurationError);
+  stats.status = configurationError ? 'configuration-error' : failed ? (stats.success ? 'partial-failure' : 'failure') : dryRun ? 'dry-run' : stats.skipped === accounts ? 'skipped' : 'success';
+  const unprocessed = accounts - results.length;
+  const lines = [
+    `账号总数${accounts}，成功${stats.success}，失败${stats.failed}，跳过${stats.skipped}${unprocessed ? `，未执行${unprocessed}` : ''}`,
+    `子任务统计 ${TASK} 总数${results.length} 成功${daily.success} 已完成${daily.already_complete} 跳过${daily.skipped} 失败${daily.failed}`
+  ];
+  if (configurationError) lines.push(`配置失败：${configurationError}`);
+  results.forEach(({ outcome, detail }, index) => lines.push(`账号 ${index + 1} ${OUTCOME_LABEL[outcome]}：${detail}`));
+  process.exitCode = failed ? 1 : 0;
   const notificationStart = Date.now();
-  stats.notification = await notify(body);
+  log('阶段 3 汇总与通知开始');
+  try { stats.notification = await notify(stats.status, lines.join('\n')); }
+  catch { stats.notification = 'failed'; }
   if (stats.notification === 'failed') log('⚠️ 通知发送失败，保留业务退出码');
+  if (stats.notification === 'unavailable') log('⚠️ 未发现青龙通知接口或模块，保留业务退出码');
   log(`阶段 3 汇总与通知完成，耗时${elapsed(notificationStart)}`);
   console.log('----------------------------------------');
-  log(body);
-  log(`子任务统计 总数${stats.tasks.total} 成功${stats.tasks.success} 已完成${stats.tasks.alreadyComplete} 跳过${stats.tasks.skipped} 失败${stats.tasks.failed}`);
+  for (const line of lines) log(line);
   log(`完成时间 ${new Date().toLocaleString('zh-CN')} | 总耗时 ${elapsed(start)} | 通知 ${stats.notification} | 最终状态 ${stats.status}`);
   console.log(`TASK_SUMMARY=${JSON.stringify(stats)}`);
-  process.exitCode = failed ? 1 : 0;
 }
-main().catch(() => { log('❌ 未预期的运行错误'); process.exitCode = 1; });
+main().then(
+  ({ accounts, results, configurationError }) => finish(accounts, results, configurationError),
+  () => finish(0, [], '未预期的运行错误')
+);
