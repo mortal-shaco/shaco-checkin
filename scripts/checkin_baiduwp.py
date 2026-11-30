@@ -2,6 +2,7 @@
 # name: 百度网盘签到
 # cron: 1 11 * * *
 # new Env('百度网盘签到')
+# qinglong-notification-tasks: 每日签到, 每日答题, 会员信息查询
 """百度网盘每日签到、每日答题及会员等级和成长值查询。
 
 来源 f1shQAQ/ql-scripts/checkin_baiduwp.py，许可 MIT。
@@ -12,8 +13,12 @@ BAIDUWP_COOKIE 必填，每个非空行一个账号，可填完整 Cookie 或 BD
 登录 https://pan.baidu.com，使用浏览器开发者工具的网络面板，查看本人
 已登录请求的 Cookie 请求头并复制完整值，建议保留 BDUSS 与 STOKEN。
 请勿分享该值。仅 BDUSS 的兼容输入可能因服务端要求 STOKEN 而失败。
-账号之间仅支持换行，旧的 && 分隔需迁移为换行。
-BAIDUWP_DRY_RUN=1 完全离线校验配置并预演，不执行 HTTP 或通知外发。
+账号之间仅支持换行，旧的 && 分隔需迁移为换行。BAIDU_COOKIE 非空时
+优先使用其中的完整 Cookie，两个变量的账号不叠加。
+原 baiduwangpan_checkin.py 的 02:27 任务迁移至本脚本的 11:01 任务。
+BAIDUWP_TASKS 可选签到 sign、答题 question 或会员查询 member，默认均执行。
+BAIDUWP_DRY_RUN 或 BAIDUWANGPAN_DRY_RUN 为真时完全离线预演。
+BAIDUWP_DELAY_MAX 或旧 BAIDUWANGPAN_DELAY_MAX 可设置正式运行前的随机等待上限。
 QINGLONG_NOTIFY=1 强制尝试青龙通知，0 关闭，默认 auto 仅通知选择器命中的脚本。
 QINGLONG_NOTIFY_SCRIPTS 可用目录相对路径、文件名、glob 或目录编号匹配，
 支持逗号、分号和空白分隔，* 代表全部，未配置名单时默认名单为空。
@@ -31,6 +36,7 @@ import fnmatch
 import json
 import os
 from pathlib import Path
+import random
 import re
 import subprocess
 import sys
@@ -45,6 +51,17 @@ COMMON = {"app_id": "250528", "web": "5"}
 TRUE_VALUES = {"1", "true", "yes", "on"}
 FALSE_VALUES = {"0", "false", "no", "off"}
 MAX_RESPONSE = 1024 * 1024
+MAX_SCHEDULE_DELAY = 300
+ACTION_INTERVAL = 3
+TASK_ALIASES = {
+    "sign": "sign", "signin": "sign", "checkin": "sign",
+    "question": "question", "quiz": "question", "answer": "question",
+    "member": "member", "vip": "member", "summary": "member",
+}
+DETAIL_STATES = {
+    "success": "success", "alreadyComplete": "already_complete", "skipped": "skipped", "failure": "failed",
+}
+ICONS = {"success": "✅", "alreadyComplete": "☑️", "skipped": "⏭️", "failure": "❌"}
 
 
 class TaskError(Exception):
@@ -92,10 +109,10 @@ def number(value):
     return str(value)
 
 
-def normalize_cookie(value):
+def normalize_cookie(value, *, allow_bare_bduss=True):
     if "&&" in value:
         raise TaskError("账号请使用换行分隔，请将旧的 && 分隔迁移为换行")
-    if re.fullmatch(r"[A-Za-z0-9~._%+/-]+={0,2}", value):
+    if allow_bare_bduss and not value.startswith("BDUSS=") and re.fullmatch(r"[A-Za-z0-9~._%+/-]+={0,2}", value):
         value = "BDUSS=" + value
     if any(ord(char) < 32 or ord(char) > 255 for char in value):
         raise TaskError("Cookie 含不支持的字符")
@@ -204,15 +221,44 @@ def user_info(client):
     return "success", f"会员等级 {level}，成长值 {value}"
 
 
+STAGES = (
+    ("sign", "每日签到", signin),
+    ("question", "每日答题", answer_question),
+    ("member", "会员信息查询", user_info),
+)
+
+
+def selected_tasks():
+    raw = os.getenv("BAIDUWP_TASKS", "").strip().lower()
+    if not raw:
+        return [name for name, _, _ in STAGES]
+    aliases = {item for item in re.split(r"[,;\s]+", raw) if item}
+    if not aliases or aliases - TASK_ALIASES.keys():
+        raise TaskError("BAIDUWP_TASKS 仅支持签到 sign、答题 question 或会员查询 member 及其文档别名")
+    tasks = {TASK_ALIASES[item] for item in aliases}
+    return [name for name, _, _ in STAGES if name in tasks]
+
+
+def schedule_delay():
+    raw = os.getenv("BAIDUWP_DELAY_MAX", "").strip() or os.getenv("BAIDUWANGPAN_DELAY_MAX", "").strip() or "0"
+    if not re.fullmatch(r"[0-9]{1,3}", raw) or int(raw) > MAX_SCHEDULE_DELAY:
+        raise TaskError(f"BAIDUWP_DELAY_MAX 或 BAIDUWANGPAN_DELAY_MAX 须为 0 至 {MAX_SCHEDULE_DELAY} 秒的整数")
+    return int(raw)
+
+
 def notify_enabled():
     switch = os.getenv("QINGLONG_NOTIFY", "auto").strip().lower()
     if switch in FALSE_VALUES:
         return False
     if switch in TRUE_VALUES:
         return True
-    selectors = re.split(r"[,;\s]+", os.getenv("QINGLONG_NOTIFY_SCRIPTS", "").strip())
-    names = (CATALOG_ID, "candidate.py", "checkin_baiduwp.py", "checkin/candidate.py", "checkin/checkin_baiduwp.py", Path(__file__).name, Path(__file__).as_posix())
-    return any(selector and any(fnmatch.fnmatch(name, selector) for name in names) for selector in selectors)
+    selectors = re.split(r"[,;\s]+", os.getenv("QINGLONG_NOTIFY_SCRIPTS", "").strip().lower())
+    names = (
+        CATALOG_ID, "candidate.py", "checkin_baiduwp.py", "checkin_baiduwp", "scripts/checkin_baiduwp.py",
+        "checkin/candidate.py", "checkin/checkin_baiduwp.py", Path(__file__).name.lower(), Path(__file__).as_posix().lower(),
+        "d9230b69d9462c7c", "scripts/baiduwangpan_checkin.py", "baiduwangpan_checkin.py", "baiduwangpan_checkin",
+    )
+    return any(selector and any(fnmatch.fnmatchcase(name, selector) for name in names) for selector in selectors)
 
 
 def send_notification(body, dry_run):
@@ -257,59 +303,116 @@ module.send(payload['title'], payload['body'])
 
 def main():
     started = time.monotonic()
-    dry_run = os.getenv("BAIDUWP_DRY_RUN", "").strip().lower() in TRUE_VALUES
-    accounts = [line.strip() for line in os.getenv("BAIDUWP_COOKIE", "").splitlines() if line.strip()]
+    dry_switches = {
+        name: os.getenv(name, "").strip().lower()
+        for name in ("BAIDUWP_DRY_RUN", "BAIDUWANGPAN_DRY_RUN")
+    }
+    dry_run = any(value in TRUE_VALUES for value in dry_switches.values())
+    full_cookies = os.getenv("BAIDU_COOKIE", "").strip()
+    raw_accounts = full_cookies or os.getenv("BAIDUWP_COOKIE", "")
+    accounts = [line.strip() for line in raw_accounts.splitlines() if line.strip()]
     log(f"========== {TITLE} ==========")
     log(f"开始时间 {dt.datetime.now():%Y-%m-%d %H:%M:%S}，模式 {'离线预演' if dry_run else '正式执行'}，账号数 {len(accounts)}")
-    totals = {"success": 0, "alreadyComplete": 0, "skipped": 0, "failure": 0}
-    results = []
+    tasks = []
+    settings_error = ""
+    try:
+        for name, value in dry_switches.items():
+            if value and value not in TRUE_VALUES | FALSE_VALUES:
+                raise TaskError(f"{name} 需设置为 1 或 0 等布尔值")
+        tasks = selected_tasks()
+        delay_max = schedule_delay()
+    except TaskError as exc:
+        settings_error = str(exc)
+        log(f"❌ 配置错误，{settings_error}")
     if not accounts:
-        log("❌ 配置错误，请设置 BAIDUWP_COOKIE，每行一个账号")
+        log("❌ 配置错误，请设置 BAIDUWP_COOKIE 或 BAIDU_COOKIE，每行一个账号")
+
+    totals = dict.fromkeys(DETAIL_STATES, 0)
+    task_details = {label: dict.fromkeys(DETAIL_STATES.values(), 0) for _, label, _ in STAGES}
+    results = []
+    configuration_errors = int(bool(settings_error)) + int(not accounts)
+    has_run_action = False
     for index, account in enumerate(accounts, 1):
         account_start = time.monotonic()
-        stats = {key: 0 for key in totals}
+        stats = dict.fromkeys(totals, 0)
+        outcomes = {}
+        client = None
+        account_error = settings_error
         log(f"账号 {index} 开始")
-        try:
-            cookie = normalize_cookie(account)
-        except TaskError as exc:
+        if not account_error:
+            try:
+                cookie = normalize_cookie(account, allow_bare_bduss=not full_cookies)
+            except TaskError as exc:
+                account_error = str(exc)
+                configuration_errors += 1
+        if account_error:
             stats["failure"] = 1
-            stats["skipped"] = 3
-            log(f"❌ 账号 {index} 配置检查失败，{exc}")
-        else:
-            client = None if dry_run else Client(cookie)
-            stages = (("每日签到", signin), ("每日答题", answer_question), ("会员信息查询", user_info))
-            for stage_index, (label, action) in enumerate(stages, 1):
-                stage_start = time.monotonic()
-                log(f"账号 {index} 阶段 {stage_index}/3 {label} 开始")
-                try:
-                    if dry_run:
-                        state, message = "skipped", "DRY_RUN_OK 配置有效，离线预演，未调用接口"
-                    else:
-                        if stage_index == 2:
-                            time.sleep(3)
-                        state, message = action(client)
-                except TaskError as exc:
-                    state, message = "failure", str(exc)
-                except Exception:
-                    state, message = "failure", "执行异常，详细信息已隐藏以保护凭据"
-                stats[state] += 1
-                icon = {"success": "✅", "alreadyComplete": "☑️", "skipped": "⏭️", "failure": "❌"}[state]
-                log(f"{icon} 账号 {index} 阶段 {stage_index}/3 {label}，{message}，耗时 {time.monotonic() - stage_start:.2f} 秒")
+            log(f"❌ 账号 {index} 配置检查失败，{account_error}")
+        for stage_index, (name, label, action) in enumerate(STAGES, 1):
+            stage_start = time.monotonic()
+            log(f"账号 {index} 阶段 {stage_index}/{len(STAGES)} {label} 开始")
+            try:
+                if account_error:
+                    state, message = "skipped", "配置检查失败"
+                elif name not in tasks:
+                    state, message = "skipped", "未选择此任务"
+                elif dry_run:
+                    state, message = "skipped", "DRY_RUN_OK 配置有效，离线预演，未调用接口"
+                else:
+                    if client is None:
+                        client = Client(cookie)
+                    if has_run_action:
+                        time.sleep(ACTION_INTERVAL)
+                    elif delay_max:
+                        delay = random.randint(0, delay_max)
+                        log(f"正式执行前随机等待 {delay} 秒")
+                        time.sleep(delay)
+                    has_run_action = True
+                    state, message = action(client)
+            except TaskError as exc:
+                state, message = "failure", str(exc)
+            except Exception:
+                state, message = "failure", "执行异常，详细信息已隐藏以保护凭据"
+            stats[state] += 1
+            task_details[label][DETAIL_STATES[state]] += 1
+            outcomes[label] = {"status": DETAIL_STATES[state], "message": message}
+            log(f"{ICONS[state]} 账号 {index} 阶段 {stage_index}/{len(STAGES)} {label}，{message}，耗时 {time.monotonic() - stage_start:.2f} 秒")
         for key in totals:
             totals[key] += stats[key]
         passed = stats["failure"] == 0
-        results.append({"account": index, "ok": passed, **stats})
-        log(f"账号 {index} 统计，总任务 {sum(stats.values())}，成功 {stats['success']}，已完成 {stats['alreadyComplete']}，跳过 {stats['skipped']}，失败 {stats['failure']}，耗时 {time.monotonic() - account_start:.2f} 秒")
+        result = {"account": index, "ok": passed, **stats, "tasks": outcomes}
+        if account_error:
+            result["configurationError"] = account_error
+        results.append(result)
+        log(f"账号 {index} 统计，总任务 {len(STAGES)}，成功 {stats['success']}，已完成 {stats['alreadyComplete']}，跳过 {stats['skipped']}，失败 {stats['failure'] - int(bool(account_error))}，耗时 {time.monotonic() - account_start:.2f} 秒")
     succeeded = sum(item["ok"] for item in results)
     failed = len(accounts) - succeeded
     exit_code = 0 if accounts and not failed else 1
-    status = "configuration-error" if not accounts else ("partial-failure" if failed and succeeded else "failure") if failed else "dry-run" if dry_run else "success"
-    summary = {"task": TITLE, "status": status, "mode": "dry-run" if dry_run else "live", "accounts": len(accounts), "success": succeeded, "failure": failed, "configurationErrors": int(not accounts), "steps": totals, "results": results, "exitCode": exit_code}
-    body = f"{TITLE}\n状态 {status}\n账号总数 {len(accounts)}，成功数 {succeeded}，失败数 {failed}\n配置错误 {int(not accounts)}\n子任务成功 {totals['success']}，已完成 {totals['alreadyComplete']}，跳过 {totals['skipped']}，失败 {totals['failure']}"
-    notification = send_notification(body, dry_run)
+    if settings_error or not accounts:
+        status = "configuration-error"
+    elif failed:
+        status = "partial-failure" if succeeded else "failure"
+    else:
+        status = "dry-run" if dry_run else "success"
+    summary = {
+        "task": TITLE, "status": status, "mode": "dry-run" if dry_run else "live", "accounts": len(accounts),
+        "success": succeeded, "failure": failed, "configurationErrors": configuration_errors, "steps": totals,
+        "selectedTasks": tasks, "task_details": task_details, "results": results, "exitCode": exit_code,
+    }
+    body = f"{TITLE}\n状态 {status}\n账号总数 {len(accounts)}，通过 {succeeded}，失败 {failed}\n配置错误 {configuration_errors}"
+    for label, counts in task_details.items():
+        body += f"\n{label}，成功 {counts['success']}，已完成 {counts['already_complete']}，跳过 {counts['skipped']}，失败 {counts['failed']}"
+    for result in results:
+        outcomes = "；".join(f"{label}：{detail['message']}" for label, detail in result["tasks"].items())
+        account_error = result.get("configurationError")
+        if account_error:
+            outcomes = f"配置错误：{account_error}；{outcomes}"
+        body += f"\n账号 {result['account']}：{outcomes}"
+    notification = "运行设置无效，已跳过通知" if settings_error else send_notification(body, dry_run)
     summary["notification"] = notification
     log("----------------------------------------")
-    log(body.replace("\n", "，"))
+    for line in body.splitlines():
+        log(line)
     log(f"通知状态 {notification}")
     log(f"总耗时 {time.monotonic() - started:.2f} 秒，完成时间 {dt.datetime.now():%Y-%m-%d %H:%M:%S}，最终状态 {status}")
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)

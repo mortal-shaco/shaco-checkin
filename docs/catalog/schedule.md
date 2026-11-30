@@ -487,14 +487,6 @@
 <td><a href="../scripts/baidu.py.md">baidu.py.md</a>（<code>docs/scripts/baidu.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>百度网盘签到</td>
-<td><code>scripts/baiduwangpan_checkin.py</code></td>
-<td><code>python3 scripts/baiduwangpan_checkin.py</code></td>
-<td><code>27 2 * * *</code></td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/baiduwangpan_checkin.py.md">baiduwangpan_checkin.py.md</a>（<code>docs/scripts/baiduwangpan_checkin.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>Bailanjo 自动签到</td>
 <td><code>scripts/bailanjo_checkin.py</code></td>
 <td><code>python3 scripts/bailanjo_checkin.py</code></td>

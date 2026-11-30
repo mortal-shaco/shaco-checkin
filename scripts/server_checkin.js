@@ -17,6 +17,8 @@
 // 续期时机与奖励解析参考（MIT）：容器签到主程序、Trae 多账号签到引擎。
 // 每日签到额度与鉴权业务码参考（MIT）：furrynaling-alt/trae-lobster-checkin，trae_checkin.py
 // 上游提交：8169f3029085201383028fe00dff6ff94154089d
+// 网页积分明细、资料、会话到期和钉钉参考（MIT）：xiaoxiao188/trae-auto-check-in，src/index.js
+// 上游提交：3e08ae1db3c8620417d1ccb60d8fe26552e4a80b
 // qinglong-notification-tasks: 账号授权,签到状态查询,签到积分领取,积分余额查询
 /*
  * MIT License
@@ -47,7 +49,7 @@
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
 const { execFile } = require("node:child_process");
-const { randomInt, randomUUID } = require("node:crypto");
+const { createHmac, randomInt, randomUUID } = require("node:crypto");
 const { existsSync } = require("node:fs");
 const { release } = require("node:os");
 const path = require("node:path");
@@ -64,11 +66,15 @@ const STATUS = "/trae/api/v2/ug/checkin_credits/status";
 const CLAIM = "/trae/api/v2/ug/checkin_credits/claim";
 const EXCHANGE = "/cloudide/api/v3/trae/oauth/ExchangeToken";
 const WEB_TOKEN = "/cloudide/api/v3/common/GetUserToken";
+const WEB_PROFILE = "/cloudide/api/v3/trae/GetUserInfo";
+const WEB_USAGE = "/trae/api/v2/pay/web_user_ent_usage";
 const USAGE = "/trae/api/v2/pay/ide_user_ent_usage";
 const ENTITLEMENT = "/trae/api/v2/pay/user_current_entitlement_list";
 const CHECKIN_BODY = { req_source: 1 };
 const CREDIT_RETRY_SECONDS = [5, 10, 20, 30];
 const REFRESH_LEAD_SECONDS = 24 * 60 * 60;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SESSION_TTL_DAYS = 13;
 const TIMEOUT_MS = 15_000;
 const MAX_RESPONSE_BYTES = 65_536;
 const ENABLED = new Set(["1", "true", "yes", "on"]);
@@ -76,6 +82,8 @@ const DISABLED = new Set(["0", "false", "no", "off"]);
 const DRY_RUN = isEnabled(process.env.TRAE_WORK_DRY_RUN) || process.argv.includes("--dry-run");
 const STATUS_ONLY = isEnabled(process.env.TRAE_WORK_STATUS_ONLY) || process.argv.includes("--status-only");
 const SHOW_BALANCE = isEnabled(process.env.TRAE_WORK_BALANCE);
+const SHOW_WEB_PROFILE = isEnabled(process.env.TRAE_WORK_WEB_PROFILE);
+const ALLOW_SPARSE_LEGACY = isEnabled(process.env.TRAE_WORK_LEGACY_SPARSE);
 const ALLOW_REFRESH = isEnabled(process.env.TRAE_WORK_REFRESH_ON_401);
 const REFRESH_ON_AUTH_CODE = isEnabled(process.env.TRAE_WORK_REFRESH_ON_AUTH_CODE);
 const REFRESH_BEFORE_EXPIRY = isEnabled(process.env.TRAE_WORK_REFRESH_BEFORE_EXPIRY);
@@ -105,6 +113,25 @@ function object(value) {
 function now() {
   const date = new Date();
   return `${DATE.format(date)} ${CLOCK.format(date)}（北京时间）`;
+}
+
+function beijingDay() {
+  return new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function sessionDateResult(sessionDate) {
+  const dated = typeof sessionDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sessionDate);
+  const date = new Date(dated ? `${sessionDate}T00:00:00Z` : NaN);
+  const today = beijingDay();
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== sessionDate || sessionDate > today) {
+    return { kind: "warning", message: "网页会话日期无效，已忽略有效期估算" };
+  }
+  const days = SESSION_TTL_DAYS - (Date.parse(today) - date.getTime()) / DAY_MS;
+  if (days <= 0) return { kind: "warning", message: "网页会话可能已到期，请准备更新会话" };
+  return {
+    kind: days <= 3 ? "warning" : "success",
+    message: `网页会话估计剩余 ${days} 天${days <= 3 ? "，请准备更新会话" : ""}`,
+  };
 }
 
 function log(message) {
@@ -160,7 +187,7 @@ function parseAccount(line) {
     if (!/^\d{16}$/.test(deviceId)) {
       throw new TaskError("网页账号的 deviceId 必须是本人真实的 16 位设备号");
     }
-    return { session, deviceId };
+    return { session, deviceId, sessionDate: raw.sessionDate };
   }
   // 兼容原凭据导出的整数编号，拒绝已经被 JSON 解析舍入的编号。
   const userId = Number.isSafeInteger(raw.userId) && raw.userId >= 0
@@ -186,15 +213,32 @@ function parseAccount(line) {
 function configuredAccounts() {
   const lines = (process.env[ACCOUNTS_ENV] || "").split(/\r?\n/).filter(line => line.trim());
   if (lines.length) return lines;
-  for (let index = 1; ; index += 1) {
-    const suffix = index === 1 ? "" : `_${index}`;
+  for (const suffix of legacyAccountSuffixes()) {
     const session = process.env[`TRAE_SESSION${suffix}`]?.trim();
-    if (!session && index > 1) break;
     if (session) {
-      lines.push(JSON.stringify({ session, deviceId: process.env[`TRAE_DEVICE_ID${suffix}`]?.trim() }));
+      lines.push(JSON.stringify({
+        session,
+        deviceId: process.env[`TRAE_DEVICE_ID${suffix}`]?.trim(),
+        sessionDate: process.env[`TRAE_SESSION_DATE${suffix}`]?.trim() || undefined,
+      }));
     }
   }
   return lines;
+}
+
+function* legacyAccountSuffixes() {
+  yield "";
+  if (ALLOW_SPARSE_LEGACY) {
+    const numbered = Object.keys(process.env)
+      .map(name => Number(name.match(/^TRAE_SESSION_([1-9]\d*)$/)?.[1]))
+      .filter(index => Number.isSafeInteger(index) && index >= 2)
+      .sort((a, b) => a - b);
+    for (const index of numbered) yield `_${index}`;
+    return;
+  }
+  for (let index = 2; process.env[`TRAE_SESSION_${index}`]?.trim(); index += 1) {
+    yield `_${index}`;
+  }
 }
 
 function headers(account) {
@@ -353,14 +397,16 @@ async function refresh(account) {
   return { ...account, token, refreshToken: refreshToken ?? account.refreshToken };
 }
 
-function identity(data, account, secrets) {
+function identity(data, account, secrets, webProfile = false) {
   for (const source of [data, data.data, data.user, data.data?.user, data.profile, data.data?.profile,
     data.Result, data.Result?.user, data.Result?.profile]) {
     if (!object(source)) continue;
-    for (const key of ["nickname", "nick_name", "nickName", "username", "user_name",
-      "userName", "display_name", "displayName", "public_uid", "publicUid"]) {
+    const keys = ["nickname", "nick_name", "nickName", "username", "user_name",
+      "userName", "display_name", "displayName", "public_uid", "publicUid", "ScreenName"];
+    if (webProfile && source === data.Result) keys.push("UserID");
+    for (const key of keys) {
       const raw = source[key];
-      const publicUid = key === "public_uid" || key === "publicUid";
+      const publicUid = key === "public_uid" || key === "publicUid" || key === "UserID";
       const value = publicUid && Number.isSafeInteger(raw) ? String(raw) : raw;
       if (typeof value !== "string" || !value.trim() || value.length > 256) continue;
       if (secrets.some(secret => secret && value.includes(secret))) continue;
@@ -373,6 +419,32 @@ function identity(data, account, secrets) {
     }
   }
   return "";
+}
+
+async function readWebProfile(account, secrets) {
+  let response;
+  try {
+    response = await requestJson(ORIGIN + WEB_PROFILE, "", {
+      Authorization: `Cloud-IDE-JWT ${account.token}`,
+      Cookie: `X-Cloudide-Session=${account.session}`,
+      Referer: "https://www.trae.cn/",
+      Origin: "https://www.trae.cn",
+      "Content-Type": "application/json",
+      "User-Agent": "TraeCheckin/1.0",
+    });
+  } catch {
+    return { kind: "warning", message: "未能核验网页账号资料" };
+  }
+  if (response.status === 429 || codeIs(response.data, 9074)) {
+    throw new TaskError("服务限制网页账号资料查询，本轮停止该账号请求");
+  }
+  const data = response.data;
+  const accountIdentity = response.status === 200 && object(data?.Result)
+    && (data.code === undefined || codeIs(data, 0)) && !data.ResponseMetadata?.Error
+    && identity(data, account, secrets, true);
+  return accountIdentity
+    ? { kind: "success", message: `已核验网页账号资料${accountIdentity}` }
+    : { kind: "warning", message: "网页资料未返回可安全展示的身份" };
 }
 
 function checkinFlag(...values) {
@@ -480,6 +552,51 @@ function balanceMessage(value) {
   return `剩余 ${value.left.toFixed(2)}，总额 ${value.total.toFixed(2)}，已用 ${value.used.toFixed(2)}`;
 }
 
+function webBalanceDetails(data, day) {
+  if (!data || (data.code !== undefined && !codeIs(data, 0)) || data.ResponseMetadata?.Error) return "";
+  const packs = data.user_entitlement_pack_list ?? data.data?.user_entitlement_pack_list;
+  if (!Array.isArray(packs)) return "";
+  const dailyPrefix = `checkin_${day.replaceAll("-", "")}_`;
+  let total = 0;
+  let general = 0;
+  let work = 0;
+  let today = 0;
+  let found = false;
+  for (const pack of packs) {
+    const info = pack?.entitlement_base_info;
+    const limit = creditAmount(info?.quota?.credits_limit)
+      ?? creditAmount(info?.product_extra?.package_extra?.quota?.credits_limit)
+      ?? creditAmount(info?.product_extra?.subscription_extra?.quota?.credits_limit);
+    if (limit === undefined) continue;
+    const used = creditAmount(pack.usage?.credits_amount);
+    if (used === undefined) return "";
+    found = true;
+    const remaining = Math.max(limit - used, 0);
+    total += remaining;
+    if (info.available_endpoint === 0) {
+      general += remaining;
+      if (typeof info.entitlement_id === "string" && info.entitlement_id.startsWith(dailyPrefix)) {
+        today += limit;
+      }
+    }
+    if (info.available_endpoint === 1) work += remaining;
+  }
+  if (!found) return "";
+  const allocation = today > 0 ? `，今日签到积分包入账 ${today.toFixed(2)}` : "";
+  return `积分包剩余：通用 ${general.toFixed(2)}，Work 专属 ${work.toFixed(2)}，合计 ${total.toFixed(2)}${allocation}`;
+}
+
+async function readWebBalanceDetails(account, secrets) {
+  try {
+    const response = await post(WEB_USAGE, {}, account);
+    if (response.status !== 200) return {};
+    const detail = webBalanceDetails(response.data, beijingDay());
+    return detail ? { detail, identity: identity(response.data, account, secrets) } : {};
+  } catch {
+    return {};
+  }
+}
+
 async function recordBalance(label, number, account, secrets, before, awarded) {
   return stage(label, number, before ? "核对签到后余额" : "查询当前积分余额", async () => {
     let balance = await fetchBalance(account, secrets);
@@ -493,10 +610,16 @@ async function recordBalance(label, number, account, secrets, before, awarded) {
     }
     const pending = expected !== undefined && balance.value.left < expected;
     const change = before ? `，较签到前变化 ${(balance.value.left - before.left).toFixed(2)}` : "";
-    const detail = balanceMessage(balance.value) + change + (pending ? "，余额尚未反映完整签到奖励" : "");
+    let detail = balanceMessage(balance.value) + change + (pending ? "，余额尚未反映完整签到奖励" : "");
+    let detailIdentity = "";
+    if (account.session) {
+      const breakdown = await readWebBalanceDetails(account, secrets);
+      detail += breakdown.detail ? `；${breakdown.detail}` : "；网页积分包明细未能核验";
+      detailIdentity = breakdown.identity || "";
+    }
     return {
       kind: pending ? "warning" : "success",
-      message: detail + balance.identity,
+      message: detail + (balance.identity || detailIdentity),
       value: detail,
     };
   });
@@ -506,7 +629,7 @@ let startedWebAccount = false;
 
 async function runAccount(line, index) {
   const label = `账号 ${index}`;
-  const tasks = Object.fromEntries(Object.keys(TASK_NAMES).map(key => [key, { kind: "skipped" }]));
+  const tasks = blankTasks();
   let account;
   try {
     account = await stage(label, 1, "检查账号配置", () => ({
@@ -520,6 +643,8 @@ async function runAccount(line, index) {
       kind: "skipped",
       message: "已验证参数；跳过状态查询、令牌续期和签到"
         + (account.session ? "；已验证网页会话和设备格式，跳过令牌换取" : "")
+        + (account.session && SHOW_WEB_PROFILE ? "；已验证网页资料选项，跳过资料查询" : "")
+        + (account.sessionDate === undefined ? "" : `；${sessionDateResult(account.sessionDate).message}`)
         + (REFRESH_BEFORE_EXPIRY && !STATUS_ONLY && account.refreshToken ? "；已跳过到期前续期" : "")
         + (REFRESH_ON_AUTH_CODE && !STATUS_ONLY && account.refreshToken ? "；已跳过鉴权业务码触发的续期" : "")
         + (SHOW_BALANCE ? "；已验证余额核对选项，跳过积分查询" : ""),
@@ -548,6 +673,11 @@ async function runAccount(line, index) {
         });
       }
       startedWebAccount = true;
+      if (account.sessionDate !== undefined) {
+        const validity = sessionDateResult(account.sessionDate);
+        await stage(label, number++, "估算网页会话有效期", () => validity);
+        tasks.auth = { kind: "skipped", detail: validity.message };
+      }
       account = await stage(label, number++, "网页会话换取令牌", async () => {
         const exchange = await exchangeWebSession(account);
         secrets.push(exchange.account.token);
@@ -556,7 +686,11 @@ async function runAccount(line, index) {
           value: exchange.account,
         };
       });
-      tasks.auth = { kind: "success", detail: "已换取本次运行的网页访问令牌" };
+      const validity = tasks.auth.detail ? `；${tasks.auth.detail}` : "";
+      tasks.auth = { kind: "success", detail: `已换取本次运行的网页访问令牌${validity}` };
+      if (SHOW_WEB_PROFILE) {
+        await stage(label, number++, "查询网页账号资料", () => readWebProfile(account, secrets));
+      }
     } else if (!STATUS_ONLY && REFRESH_BEFORE_EXPIRY && account.refreshToken
       && accessTokenIsExpiring(account.token)) {
       await renew("到期前令牌续期", "已按到期时间续期本次运行的访问令牌");
@@ -707,7 +841,9 @@ async function notifyQinglong(title, body) {
   const env = { ...process.env };
   for (const name of Object.keys(env)) {
     if (/^TRAE_(?:WORK_|SESSION(?:_|$)|DEVICE_ID(?:_|$))/.test(name)
-        || ["FEISHU_WEBHOOK", "BARK_URL", "NODE_OPTIONS"].includes(name)) delete env[name];
+        || ["FEISHU_WEBHOOK", "BARK_URL", "DINGTALK_WEBHOOK", "DINGTALK_SECRET", "NODE_OPTIONS"].includes(name)) {
+      delete env[name];
+    }
   }
   const call = `
     const [file, title, body] = process.argv.slice(1);
@@ -765,6 +901,33 @@ async function notifyBark(address, title, body) {
   return { kind: "warning", message: "Bark 通知不可用或投递失败" };
 }
 
+async function notifyDingTalk(webhook, secret, title, text) {
+  try {
+    const url = new URL(webhook);
+    const token = url.searchParams.getAll("access_token");
+    if (url.protocol !== "https:" || url.hostname !== "oapi.dingtalk.com" || url.pathname !== "/robot/send"
+      || url.username || url.password || url.port || url.hash || token.length !== 1
+      || !token[0] || [...url.searchParams.keys()].some(key => key !== "access_token")) {
+      return { kind: "warning", message: "钉钉机器人地址格式无效" };
+    }
+    if (secret) {
+      const timestamp = String(Date.now());
+      const signature = createHmac("sha256", secret).update(`${timestamp}\n${secret}`).digest("base64");
+      url.searchParams.set("timestamp", timestamp);
+      url.searchParams.set("sign", signature);
+    }
+    const markdown = { title, text: `#### **${title}**\n\n---\n\n${text.split("\n").join("\n\n")}` };
+    const body = JSON.stringify({ msgtype: "markdown", markdown });
+    const response = await requestJson(url, body, { "Content-Type": "application/json" });
+    if (response.data?.errcode === 0 || response.data?.errcode === "0") {
+      return { kind: "success", message: "钉钉通知投递成功" };
+    }
+  } catch {
+    // 机器人地址和签名仅用于请求，出错时只输出固定文案。
+  }
+  return { kind: "warning", message: "钉钉通知不可用或投递失败" };
+}
+
 async function notify(title, body) {
   if (!notificationEnabled()) return { kind: "skipped", message: "通知已关闭或当前脚本未入选" };
   if (DRY_RUN) return { kind: "skipped", message: "断网预演，已生成脱敏通知摘要，跳过通知投递" };
@@ -773,10 +936,16 @@ async function notify(title, body) {
   if (webhook) deliveries.push(await notifyFeishu(webhook, `${title}\n${body}`));
   const bark = process.env.BARK_URL?.trim();
   if (bark) deliveries.push(await notifyBark(bark, title, body));
+  const dingtalk = process.env.DINGTALK_WEBHOOK?.trim();
+  if (dingtalk) deliveries.push(await notifyDingTalk(dingtalk, process.env.DINGTALK_SECRET?.trim(), title, body));
   return {
     kind: deliveries.find(result => result.kind !== "success")?.kind ?? "success",
     message: deliveries.map(result => result.message).join("；"),
   };
+}
+
+function blankTasks() {
+  return Object.fromEntries(Object.keys(TASK_NAMES).map(key => [key, { kind: "skipped" }]));
 }
 
 function counters() {
@@ -800,35 +969,42 @@ function countTasks(results) {
 async function main() {
   const started = performance.now();
   const startedAt = now();
-  const mode = DRY_RUN ? "dry-run" : "live";
-  const action = STATUS_ONLY ? "status" : "checkin";
-  const lines = configuredAccounts();
-  const totals = counters();
   const accounts = [];
-  let configurationErrors = 0;
+  let lines = [];
+  let fatalReason = "";
   console.log(`================ ${NAME} ================`);
-  log(`开始时间 ${startedAt}｜运行模式 ${DRY_RUN ? "断网预演" : "正式运行"}`
-    + `｜任务动作 ${STATUS_ONLY ? "只读状态查询" : "每日签到"}｜账号数 ${lines.length}`);
-  await stage("任务", 1, "读取账号列表", () => lines.length
-    ? { kind: "success", message: `读取到 ${lines.length} 个账号配置` }
-    : { kind: "failed", message: `缺少 ${ACCOUNTS_ENV}` });
+  try {
+    lines = configuredAccounts();
+    log(`开始时间 ${startedAt}｜运行模式 ${DRY_RUN ? "断网预演" : "正式运行"}`
+      + `｜任务动作 ${STATUS_ONLY ? "只读状态查询" : "每日签到"}｜账号数 ${lines.length}`);
+    await stage("任务", 1, "读取账号列表", () => lines.length
+      ? { kind: "success", message: `读取到 ${lines.length} 个账号配置` }
+      : { kind: "failed", message: `缺少 ${ACCOUNTS_ENV}` });
 
-  for (const [index, line] of lines.entries()) {
-    const accountStarted = performance.now();
-    const result = await runAccount(line, index + 1);
-    accounts.push(result);
-    configurationErrors += Number(Boolean(result.configurationError));
-    totals.total += 1;
-    totals[result.outcome] += 1;
-    const counts = countTasks(Object.values(result.tasks));
-    log(`账号 ${index + 1} · 结果｜${ICON[result.outcome]} 子任务${stats(counts)}｜${elapsed(accountStarted)} 毫秒`);
+    for (const [index, line] of lines.entries()) {
+      const accountStarted = performance.now();
+      const result = await runAccount(line, index + 1).catch(error => ({
+        outcome: "failed", tasks: blankTasks(), reason: safeError(error),
+      }));
+      accounts.push(result);
+      const counts = countTasks(Object.values(result.tasks));
+      const reason = result.reason ? `｜${result.reason}` : "";
+      log(`账号 ${index + 1} · 结果｜${ICON[result.outcome]} 子任务${stats(counts)}`
+        + `｜${elapsed(accountStarted)} 毫秒${reason}`);
+    }
+  } catch (error) {
+    fatalReason = safeError(error);
+    log(`${ICON.failed} 任务未能完成｜${fatalReason}`);
   }
 
-  const badConfig = !totals.total || configurationErrors === totals.total;
-  const exitCode = badConfig || totals.failed ? 1 : 0;
+  const totals = countTasks(accounts.map(account => ({ kind: account.outcome })));
+  const configurationErrors = accounts.filter(account => account.configurationError).length;
+  const badConfig = !lines.length || configurationErrors === lines.length;
+  const exitCode = fatalReason || badConfig || totals.failed ? 1 : 0;
   let status;
   let statusLabel;
-  if (badConfig) [status, statusLabel] = ["configuration-error", "配置错误"];
+  if (fatalReason) [status, statusLabel] = ["failure", "失败"];
+  else if (badConfig) [status, statusLabel] = ["configuration-error", "配置错误"];
   else if (totals.failed === totals.total) [status, statusLabel] = ["failure", "失败"];
   else if (totals.failed) [status, statusLabel] = ["partial-failure", "部分失败"];
   else if (DRY_RUN) [status, statusLabel] = ["dry-run", "断网预演通过"];
@@ -845,7 +1021,8 @@ async function main() {
     taskLines.push(`${title}｜${stats(counts)}`);
   }
   const notificationLines = [`账号${stats(totals)}`, ...taskLines, `任务状态 ${statusLabel}`];
-  if (!lines.length) notificationLines.push(`缺少 ${ACCOUNTS_ENV}`);
+  if (fatalReason) notificationLines.push(fatalReason);
+  else if (!lines.length) notificationLines.push(`缺少 ${ACCOUNTS_ENV}`);
   for (const [index, account] of accounts.entries()) {
     const details = Object.entries(account.tasks).flatMap(([key, result]) =>
       result.detail ? [`${TASK_NAMES[key]} ${result.detail}`] : []);
@@ -870,7 +1047,8 @@ async function main() {
   log(`最终状态｜${statusLabel}`);
   if (exitCode === 0) console.log(DRY_RUN ? "TRAE_WORK_DRY_RUN_OK" : "TRAE_WORK_TASK_OK");
   console.log(`TASK_SUMMARY=${JSON.stringify({
-    task: NAME, mode, action, status, exitCode, accountCount: totals.total, configurationErrors,
+    task: NAME, mode: DRY_RUN ? "dry-run" : "live", action: STATUS_ONLY ? "status" : "checkin",
+    status, exitCode, accountCount: totals.total, configurationErrors,
     success: totals.success, alreadyComplete: totals.already, skipped: totals.skipped,
     failed: totals.failed, startedAt, finishedAt, durationMs, notification, task_details: taskDetails,
   })}`);

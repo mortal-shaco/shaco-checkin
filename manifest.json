@@ -10991,198 +10991,6 @@
       }
     },
     {
-      "catalogId": "d9230b69d9462c7c",
-      "applicationKey": "baiduwangpan",
-      "checkProfile": {
-        "requiredEnv": [
-          "BAIDU_COOKIE"
-        ],
-        "optionalEnv": [
-          "BAIDUWANGPAN_DRY_RUN",
-          "BAIDUWANGPAN_DELAY_MAX",
-          "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR",
-          "BAIDUWP_COOKIE",
-          "BAIDUWP_TASKS",
-          "BAIDUWP_DRY_RUN",
-          "QINGLONG_NOTIFY_SCRIPTS"
-        ],
-        "dryRunEnv": {
-          "BAIDUWANGPAN_DRY_RUN": "1"
-        },
-        "liveEnv": {
-          "BAIDUWANGPAN_DELAY_MAX": "0",
-          "QINGLONG_NOTIFY": "1"
-        },
-        "successPatterns": [
-          "\"status\":\"success\"",
-          "\"failed\":0",
-          "BAIDUWANGPAN_ALL_ACCOUNTS_OK"
-        ],
-        "features": [
-          "每日百度网盘会员签到，明确验证积分或已完成状态",
-          "获取并提交每日会员成长问题答案",
-          "读取并报告脱敏用户名、会员等级、成长值和会员类型",
-          "逐行多账号独立处理与结构化 JSON 汇总",
-          "完全断网的配置预演",
-          "成功、部分失败、失败、配置错误和预演状态的青龙脱敏汇总通知"
-        ],
-        "sideEffects": [
-          "为每个已配置的百度网盘账号执行每日会员签到",
-          "为每个已配置的百度网盘账号提交每日会员问题答案",
-          "在通知开启且青龙通知模块可用时发送一条脱敏任务汇总通知"
-        ]
-      },
-      "postReview": {
-        "decision": "pending",
-        "businessResult": "not-verified"
-      },
-      "displayName": "百度网盘签到",
-      "path": "scripts/baiduwangpan_checkin.py",
-      "sha256": "6bb99eed5ff6fe84b64c872046d757ef03f960a3f899d3f062bcd5f5e518fbb8",
-      "stage": "released",
-      "license": "MIT",
-      "licenseGate": "allowed-permissive",
-      "source": {
-        "repository": "agluo/ql-script-hub",
-        "branch": "master",
-        "commit": "a8d39b97cb22c3ac657089014df754342b456ff6",
-        "originalPath": "baiduwangpan_checkin.py",
-        "related": [
-          {
-            "repository": "Sitoi/dailycheckin",
-            "url": "https://github.com/Sitoi/dailycheckin.git",
-            "branch": "main",
-            "commit": "135cc236e59ac4f14bcddc44acb3cbb3ed6010b5",
-            "originalPath": "dailycheckin/baiduwp/main.py",
-            "catalogId": "74d362990ff7d2f9",
-            "sha256": "de0327ad62e443cba41246c4ad47cf65e2f8706e5a41f6eec0db537fe0da7f59",
-            "license": "MIT"
-          }
-        ]
-      },
-      "cron": "27 2 * * *",
-      "command": "python3 scripts/baiduwangpan_checkin.py",
-      "environment": [
-        {
-          "name": "BAIDU_COOKIE",
-          "required": true,
-          "sensitive": true,
-          "howToGet": "登录 https://pan.baidu.com/ 后打开浏览器开发者工具的 Network 面板，刷新页面，选择一个 pan.baidu.com 请求，复制 Request Headers 中完整的 Cookie 值。",
-          "format": "每个账号一个非空行；每行是包含 key=value 的完整 Cookie 请求头"
-        },
-        {
-          "name": "BAIDUWANGPAN_DRY_RUN",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "设为 1 可仅验证配置，不访问网络且不改变账号状态。",
-          "format": "1/true/yes/on 启用"
-        },
-        {
-          "name": "BAIDUWANGPAN_DELAY_MAX",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "可选的账号间最大随机等待秒数，默认 0（不等待）。",
-          "format": "非负整数"
-        },
-        {
-          "name": "QINGLONG_NOTIFY",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
-          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY_DIR",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "如青龙 notify.py 不在标准位置，可设为其所在目录。",
-          "format": "包含 notify.py 的目录路径"
-        },
-        {
-          "name": "BAIDUWP_COOKIE",
-          "required": false,
-          "sensitive": true,
-          "howToGet": "与 BAIDU_COOKIE 相同；原 baiduwp.py 的环境变量可直接沿用。",
-          "format": "每个非空行一个完整 Cookie；BAIDU_COOKIE 非空时优先读取新变量。"
-        },
-        {
-          "name": "BAIDUWP_TASKS",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "在青龙环境变量中指定需要执行的会员任务。",
-          "format": "逗号分隔 signin、quiz、info；默认全部执行，重复项只执行一次。"
-        },
-        {
-          "name": "BAIDUWP_DRY_RUN",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "沿用原 baiduwp.py 的断网预演开关。",
-          "format": "1、true、yes 或 on 启用完全断网预演。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY_SCRIPTS",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
-          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
-        }
-      ],
-      "multiAccount": {
-        "supported": true,
-        "separator": "newline",
-        "rule": "BAIDU_COOKIE 中每个非空行是一个独立账号；依次处理，任一账号失败时进程整体非零退出。"
-      },
-      "dependencies": [],
-      "features": [
-        "每日百度网盘会员签到，明确验证积分或已完成状态",
-        "获取并提交每日会员成长问题答案",
-        "读取并报告脱敏用户名、会员等级、成长值和会员类型",
-        "逐行多账号独立处理与结构化 JSON 汇总",
-        "完全断网的配置预演",
-        "成功、部分失败、失败、配置错误和预演状态的青龙脱敏汇总通知",
-        "兼容 BAIDUWP_COOKIE 与 BAIDUWP_DRY_RUN 旧变量；BAIDU_COOKIE 优先",
-        "BAIDUWP_TASKS 可选择 signin、quiz、info，默认全执行，旧账号在签到后保留 3 秒请求间隔",
-        "旧 baiduwp.py 的通知选择器 ID 与路径仍可匹配"
-      ],
-      "sideEffects": [
-        "为每个已配置的百度网盘账号执行每日会员签到",
-        "为每个已配置的百度网盘账号提交每日会员问题答案",
-        "在通知开启且青龙通知模块可用时发送一条脱敏任务汇总通知"
-      ],
-      "review": {
-        "staticPassed": true,
-        "sandboxPassed": false,
-        "humanAccepted": false,
-        "sideEffectsReviewed": true
-      },
-      "validation": {
-        "status": "basic-passed",
-        "businessResult": "not-verified",
-        "mode": "basic",
-        "evidence": "projects/checkin/validation/d9230b69d9462c7c",
-        "candidateSha256": "f1b7c292dc599b69cef12a1ed70091a8403ac0c279ab6a6d04021effe633476c"
-      },
-      "packaging": {
-        "type": "qinglong-release-normalization",
-        "validatedSha256": "f1b7c292dc599b69cef12a1ed70091a8403ac0c279ab6a6d04021effe633476c",
-        "releaseSha256": "6bb99eed5ff6fe84b64c872046d757ef03f960a3f899d3f062bcd5f5e518fbb8",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
-        "reuseAttestation": {
-          "component": "qinglong-notification",
-          "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.784678+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "f1b7c292dc599b69cef12a1ed70091a8403ac0c279ab6a6d04021effe633476c",
-          "toCandidateSha256": "6bb99eed5ff6fe84b64c872046d757ef03f960a3f899d3f062bcd5f5e518fbb8",
-          "businessInterfaceUnchanged": true,
-          "parameterParsingUnchanged": true,
-          "successCriteriaUnchanged": true,
-          "sideEffectsUnchanged": true
-        }
-      }
-    },
-    {
       "catalogId": "e052c233e8ebcd95",
       "applicationKey": "linvireo/bailanjo-auto-check-in::bailanjo",
       "checkProfile": {
@@ -14653,13 +14461,18 @@
     },
     {
       "catalogId": "39580db6919e11a5",
-      "applicationKey": "f1shqaq/ql-scripts::baiduwp",
+      "applicationKey": "baiduwangpan",
       "checkProfile": {
         "requiredEnv": [
           "BAIDUWP_COOKIE"
         ],
         "optionalEnv": [
+          "BAIDU_COOKIE",
+          "BAIDUWP_TASKS",
           "BAIDUWP_DRY_RUN",
+          "BAIDUWANGPAN_DRY_RUN",
+          "BAIDUWP_DELAY_MAX",
+          "BAIDUWANGPAN_DELAY_MAX",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_SCRIPTS",
           "QINGLONG_NOTIFY_DIR"
@@ -14669,12 +14482,7 @@
         },
         "liveEnv": {},
         "successPatterns": [
-          "签到成功，成长值 +",
-          "今日已签到",
-          "答题成功，成长值 +",
-          "今日已答题",
-          "会员等级",
-          "TASK_SUMMARY="
+          "TASK_SUMMARY=\\{[^\\r\\n]*\"status\":\"success\""
         ],
         "features": [
           "每日会员成长值签到",
@@ -14684,7 +14492,11 @@
           "离线配置检查和任务预演",
           "逐阶段脱敏日志、账号统计和单行 TASK_SUMMARY 结构化汇总",
           "按全局开关及脚本名单调用青龙通知，通知故障保留业务退出码",
-          "接口提供非敏感昵称、用户名或公开 UID 时显示账号身份"
+          "接口提供非敏感昵称、用户名或公开 UID 时显示账号身份",
+          "用 BAIDUWP_TASKS 选择签到、答题或会员查询，默认执行全部",
+          "识别旧订阅的 Cookie、预演开关和随机延迟设置",
+          "在通知摘要和 TASK_SUMMARY 中报告每项任务的结果与实际查询值",
+          "旧独立入口 scripts/baiduwangpan_checkin.py 已合并。原 02:27 的任务迁移到 scripts/checkin_baiduwp.py，并只保留一条青龙任务。若使用每日任务聚合的 BAIDUWP 账号行，可取出 Cookie 填入 BAIDUWP_COOKIE，并移除聚合配置中该账号的 BAIDUWP 行，避免重复执行。"
         ],
         "sideEffects": [
           "提交每日签到，可能增加会员成长值",
@@ -14698,14 +14510,14 @@
       },
       "displayName": "百度网盘签到",
       "path": "scripts/checkin_baiduwp.py",
-      "sha256": "481009eb29f1d8df3f06635fb5177e665ed3cdd626b4d0122f396db0a7cdd562",
+      "sha256": "620f9e94227980975fdd1b3da770756abdfd7665aaf670944be66a7af1e2f602",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "f1shQAQ/ql-scripts",
         "branch": "main",
-        "commit": "f3095ecc711f8e35e2576885c371d8ddd0184b3f",
+        "commit": "4da5a00e796875916fa2d1275de8ce812bae0d25",
         "originalPath": "checkin_baiduwp.py"
       },
       "cron": "1 11 * * *",
@@ -14715,15 +14527,53 @@
           "name": "BAIDUWP_COOKIE",
           "required": true,
           "sensitive": true,
+          "alternatives": [
+            "BAIDU_COOKIE"
+          ],
           "howToGet": "在浏览器登录 https://pan.baidu.com，在开发者工具的网络面板选中本人已登录请求，复制完整 Cookie 请求头值，建议保留 BDUSS 和 STOKEN。也兼容仅填 BDUSS 的值，服务端要求额外凭据时需重新获取完整 Cookie。请勿分享凭据。",
-          "format": "每个非空行一个账号，填写完整 Cookie 或单个 BDUSS 值。Cookie 的每项仅在第一个等号处分割，后续等号保留。不使用 &&、&、@ 分隔账号，旧 && 配置需迁移为换行。"
+          "format": "每个非空行一个账号，填完整 Cookie 或单个 BDUSS 值。同一账号的 Cookie 字段置于同一行，凭据中的等号保留。也可设置 BAIDU_COOKIE，两个变量同时有值时使用 BAIDU_COOKIE。旧 && 账号分隔需迁移为换行。"
+        },
+        {
+          "name": "BAIDU_COOKIE",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "原 02:27 任务使用的完整 Cookie 可直接用于新任务。在本人已登录的百度网盘请求中复制 Cookie 请求头，建议包含 BDUSS 和 STOKEN。",
+          "format": "每个非空行一个账号，每行须包含 BDUSS 字段。非空时覆盖 BAIDUWP_COOKIE 的账号列表。"
+        },
+        {
+          "name": "BAIDUWP_TASKS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要限定本轮执行的任务时填写。留空依次执行签到、答题和会员查询。",
+          "format": "逗号、分号或空白分隔，不区分大小写。签到接受 sign、signin、checkin；答题接受 question、quiz、answer；会员查询接受 member、vip、summary。重复任务合并，按原顺序执行；未知选项使配置校验失败。"
         },
         {
           "name": "BAIDUWP_DRY_RUN",
           "required": false,
           "sensitive": false,
           "howToGet": "离线校验时手动设置为 1，正式运行时删除或设置为 0。",
-          "format": "1、true、yes、on 开启完全断网预演，其余值为正式执行。预演仍检查必填凭据格式。"
+          "format": "1、true、yes、on 开启离线预演；0、false、no、off 或留空随旧开关决定是否正式执行。任一预演开关开启时运行保持离线，且不等待。其他值使配置校验失败。"
+        },
+        {
+          "name": "BAIDUWANGPAN_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "兼容旧任务的离线预演开关。",
+          "format": "接受与 BAIDUWP_DRY_RUN 相同的值，任一开关开启即离线预演。"
+        },
+        {
+          "name": "BAIDUWP_DELAY_MAX",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "若需要为正式任务增加启动错峰，填写最大等待秒数。",
+          "format": "0 至 300 的整数，默认 0。首次业务操作前随机等待 0 至该上限的整数秒，预演跳过等待。无有效账号时无需等待。"
+        },
+        {
+          "name": "BAIDUWANGPAN_DELAY_MAX",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "兼容旧任务的最大启动延迟。",
+          "format": "单位为秒，范围与 BAIDUWP_DELAY_MAX 相同。新版变量非空时优先使用新版值。"
         },
         {
           "name": "QINGLONG_NOTIFY",
@@ -14750,7 +14600,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "BAIDUWP_COOKIE 每个非空行一个账号，同一账号的 Cookie 字段保留在同一行，逐账号独立处理。任一账号的配置、签到、答题或信息查询失败时整体非零退出。"
+        "rule": "每个非空行一个账号，同一账号的 Cookie 字段置于同一行。BAIDU_COOKIE 非空时使用其中的完整 Cookie，否则以 BAIDUWP_COOKIE 读取完整 Cookie 或单独的 BDUSS 值。逐账号执行，任一账号失败时整体非零退出。"
       },
       "dependencies": [],
       "features": [
@@ -14761,12 +14611,22 @@
         "离线配置检查和任务预演",
         "逐阶段脱敏日志、账号统计和单行 TASK_SUMMARY 结构化汇总",
         "按全局开关及脚本名单调用青龙通知，通知故障保留业务退出码",
-        "接口提供非敏感昵称、用户名或公开 UID 时显示账号身份"
+        "接口提供非敏感昵称、用户名或公开 UID 时显示账号身份",
+        "用 BAIDUWP_TASKS 选择签到、答题或会员查询，默认执行全部",
+        "识别旧订阅的 Cookie、预演开关和随机延迟设置",
+        "在通知摘要和 TASK_SUMMARY 中报告每项任务的结果与实际查询值",
+        "旧独立入口 scripts/baiduwangpan_checkin.py 已合并。原 02:27 的任务迁移到 scripts/checkin_baiduwp.py，并只保留一条青龙任务。若使用每日任务聚合的 BAIDUWP 账号行，可取出 Cookie 填入 BAIDUWP_COOKIE，并移除聚合配置中该账号的 BAIDUWP 行，避免重复执行。"
       ],
       "sideEffects": [
         "提交每日签到，可能增加会员成长值",
         "提交每日题目答案，可能增加会员成长值",
         "通知开启且处于正式运行时，通过青龙通知模块发送脱敏任务摘要"
+      ],
+      "notificationAliases": [
+        "d9230b69d9462c7c",
+        "scripts/baiduwangpan_checkin.py",
+        "baiduwangpan_checkin.py",
+        "baiduwangpan_checkin"
       ],
       "review": {
         "staticPassed": true,
@@ -14779,20 +14639,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/39580db6919e11a5",
-        "candidateSha256": "70938de5661ee8003128d029f865966e4586c969fdcf537791ea4f0ad19a0196"
+        "candidateSha256": "10cfb86c74124d460a4a088592526803390122eebed6d072af77032a88c97daf"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "70938de5661ee8003128d029f865966e4586c969fdcf537791ea4f0ad19a0196",
-        "releaseSha256": "481009eb29f1d8df3f06635fb5177e665ed3cdd626b4d0122f396db0a7cdd562",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "10cfb86c74124d460a4a088592526803390122eebed6d072af77032a88c97daf",
+        "releaseSha256": "620f9e94227980975fdd1b3da770756abdfd7665aaf670944be66a7af1e2f602",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.798800+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "70938de5661ee8003128d029f865966e4586c969fdcf537791ea4f0ad19a0196",
-          "toCandidateSha256": "481009eb29f1d8df3f06635fb5177e665ed3cdd626b4d0122f396db0a7cdd562",
+          "approvedAt": "2026-11-30T05:38:55.699014+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "10cfb86c74124d460a4a088592526803390122eebed6d072af77032a88c97daf",
+          "toCandidateSha256": "620f9e94227980975fdd1b3da770756abdfd7665aaf670944be66a7af1e2f602",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -53268,10 +53128,15 @@
           "QINGLONG_NOTIFY_DIR",
           "TRAE_WORK_STATUS_ONLY",
           "TRAE_WORK_BALANCE",
+          "TRAE_WORK_WEB_PROFILE",
           "TRAE_SESSION",
           "TRAE_DEVICE_ID",
+          "TRAE_SESSION_DATE",
+          "TRAE_WORK_LEGACY_SPARSE",
           "FEISHU_WEBHOOK",
-          "BARK_URL"
+          "BARK_URL",
+          "DINGTALK_WEBHOOK",
+          "DINGTALK_SECRET"
         ],
         "dryRunEnv": {
           "TRAE_WORK_DRY_RUN": "1"
@@ -53294,7 +53159,11 @@
           "允许配置飞书或 Lark 自定义机器人，按青龙全局开关与名单发送账户计数及任务结果。投递失败不改变业务退出码。",
           "可为桌面签到显式启用到期前续期，依据访问令牌的标准到期字段判断；兼容凭据导出的 accessToken 字段。",
           "桌面签到复查确认后，优先展示领取响应中明确的正数奖励；区分设备已签到和可能的参数错误，两个业务码均需复查账号状态。",
-          "可选 Bark 通知，复用同一份脱敏摘要并遵守青龙开关和脚本名单。通知失败不改变业务退出码。"
+          "可选 Bark 通知，复用同一份脱敏摘要并遵守青龙开关和脚本名单。通知失败不改变业务退出码。",
+          "开启余额核对后可查询官方网页权益包，补充显示通用、Work 专属和总剩余积分。有北京时间当天的可核验签到包时，另显示实际入账。沿用原余额查询、备用接口和奖励复核，网页补查失败时保留既有核验结果。",
+          "可选查询本人官方网页资料，在本地日志显示公开昵称或 UID，通知摘要按账号序号标识。资料查询一般失败时继续处理，服务明确限流时停止该账号。",
+          "网页账号可记录会话取得日期，按北京时间和 13 天有效期估算剩余时间，在剩余不超过 3 天时提示更新会话。可显式启用旧版网页账号跳号兼容，配套设备号和日期按同一编号读取。",
+          "可选钉钉自定义机器人通知，支持加签，遵守青龙全局开关和脚本名单，所有账号执行完毕后发送一次脱敏汇总。断网预演跳过投递，投递失败时保留业务退出码。"
         ],
         "sideEffects": [
           "正式签到时，服务端未报告活动关闭、确认账号未签到且未报告当前设备已操作时提交领取，更新当日签到状态和积分。",
@@ -53303,7 +53172,8 @@
           "配置网页会话的账号正式运行时，会向服务端换取本次使用的新访问令牌。",
           "显式配置飞书机器人且通知策略允许时，正式运行会向机器人投递脱敏汇总。",
           "显式启用到期前续期时，符合到期条件的桌面账号会向官方端点请求续期，服务端可能轮换令牌。",
-          "显式配置 Bark 且通知策略允许时，正式运行会向本人配置的 Bark 地址投递脱敏汇总。"
+          "显式配置 Bark 且通知策略允许时，正式运行会向本人配置的 Bark 地址投递脱敏汇总。",
+          "显式配置钉钉机器人且通知策略允许时，正式运行会在所有账号结束后向该官方机器人投递一次脱敏汇总。"
         ]
       },
       "postReview": {
@@ -53312,7 +53182,7 @@
       },
       "displayName": "Trae Work 每日签到",
       "path": "scripts/server_checkin.js",
-      "sha256": "b0154c3e0e6bd5204670f3cf3c1cfaec1fcb76b31d8581cd7faaaa85b0840b2c",
+      "sha256": "5aec62882d12e653e162d5c6ad7320d8efbf98ab552dce31fdb1c7be6c52a4dd",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -53371,6 +53241,16 @@
             "catalogId": "920c4aab39b6b561",
             "sha256": "767a25ce215e4442292fd3e51b93fa17907fe0c56f872bc8e210a3d8a08dca72",
             "license": "MIT"
+          },
+          {
+            "repository": "xiaoxiao188/trae-auto-check-in",
+            "url": "https://github.com/xiaoxiao188/trae-auto-check-in.git",
+            "branch": "main",
+            "commit": "3e08ae1db3c8620417d1ccb60d8fe26552e4a80b",
+            "originalPath": "src/index.js",
+            "catalogId": "4500446c0536616d",
+            "sha256": "09285a7793cf0d39024b497332c097b1d62a076b2423f6334a83bd88598d7a1e",
+            "license": "MIT"
           }
         ]
       },
@@ -53381,8 +53261,8 @@
           "name": "TRAE_WORK_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "从自己账号已有的、经授权的 Trae Work 凭据导出记录中取得访问令牌、用户编号以及实际授权运行设备的编号。旧版用户可从已有的 creds.json 手动复制对应字段，在青龙环境变量中保存为单行 JSON。若不能取得获授权的凭据及真实设备资料，请向服务方确认接入方式。 网页账号可登录本人 Trae 网页，在浏览器开发者工具的应用或存储面板找到 X-Cloudide-Session，只复制值。从同一账号在开发者工具网络面板中的官方签到请求读取本人真实 x-device-id。",
-          "format": "每个非空行填写一个 JSON 对象。桌面账号必填 token、userId、deviceId 和 machineId，可填 refreshToken。旧版导出的 accessToken 可代替 token，同时填写时以 token 为准。ideVersion 和 ideVersionCode 必须成对填写。字段值为不含空白的字符串，桌面 userId 也可填可安全表示的非负整数，长编号请用字符串。网页账号填写 session 和 16 位数字字符串 deviceId，保留 Cookie 值原有编码。两种凭据可以分行使用，同一行仅填写一种授权方式。"
+          "howToGet": "从自己账号已有的、经授权的 Trae Work 凭据导出记录中取得访问令牌、用户编号以及实际授权运行设备的编号。旧版用户可从已有的 creds.json 手动复制对应字段，在青龙环境变量中保存为单行 JSON。若不能取得获授权的凭据及真实设备资料，请向服务方确认接入方式。 网页账号可登录本人 Trae 网页，在浏览器开发者工具的应用或存储面板找到 X-Cloudide-Session，只复制值。从同一账号在开发者工具网络面板中的官方签到请求读取本人真实 x-device-id。 可记录取得网页会话时的北京时间日期，更新会话时同步更新日期。",
+          "format": "每个非空行填写一个 JSON 对象。桌面账号必填 token、userId、deviceId 和 machineId，可填 refreshToken。旧版导出的 accessToken 可代替 token，同时填写时以 token 为准。ideVersion 和 ideVersionCode 必须成对填写。字段值为不含空白的字符串，桌面 userId 也可填可安全表示的非负整数，长编号请用字符串。网页账号填写 session 和 16 位数字字符串 deviceId，保留 Cookie 值原有编码。两种凭据可以分行使用，同一行仅填写一种授权方式。 网页账号可选填写 sessionDate，格式为 YYYY-MM-DD，只用于估算会话有效期。"
         },
         {
           "name": "TRAE_WORK_REFRESH_ON_401",
@@ -53445,14 +53325,21 @@
           "required": false,
           "sensitive": false,
           "howToGet": "需要同时核对积分余额时，在青龙环境变量中设置，沿用同一账号授权与设备信息。",
-          "format": "填 1、true、yes 或 on 启用。默认关闭。可领取时先查询签到前余额，领取并确认后再核对余额变化，必要时最多补查四次。已签到、当前设备已操作而跳过领取或只读模式仅查询当前余额。余额查询失败计为该账号失败。"
+          "format": "填 1、true、yes 或 on 启用。默认关闭。可领取时先查询签到前余额，领取并确认后再核对余额变化，必要时最多补查四次。已签到、当前设备已操作而跳过领取或只读模式仅查询当前余额。余额查询失败计为该账号失败。 网页账号取得已核验余额后，补查一次官方网页积分用量，显示通用积分、Work 专属积分和总剩余，并在存在当天积分包时显示该包确认的实际签到入账。补查失败保留已核验的余额和业务结果。"
+        },
+        {
+          "name": "TRAE_WORK_WEB_PROFILE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要在本地日志核对本人网页账号的公开昵称或 UID 时，在青龙环境变量中显式启用，沿用该账号的网页会话。",
+          "format": "填 1、true、yes 或 on 启用，默认关闭。已换取网页令牌后，只查询一次官方资料。可核验的公开昵称或 UID 仅显示在本地日志，汇总按账号序号标识。普通查询错误只记录提示，服务明确限流时结束当前账号。断网预演跳过资料查询。"
         },
         {
           "name": "TRAE_SESSION",
           "required": false,
           "sensitive": true,
           "howToGet": "旧版网页账号可在本人登录后的 Trae 网页开发者工具中复制 X-Cloudide-Session 的值，并同时设置真实设备号。建议迁移到 TRAE_WORK_ACCOUNTS。",
-          "format": "仅在 TRAE_WORK_ACCOUNTS 没有非空行时读取。每个变量只填一个 Cookie 值，保留原始编码。第二个及后续账号沿用 TRAE_SESSION_2、TRAE_SESSION_3 等连续编号，缺少某个编号的会话即结束读取。"
+          "format": "仅在 TRAE_WORK_ACCOUNTS 没有非空行时读取。每个变量只填一个 Cookie 值，保留原始编码。先读取无后缀变量，再依次读取 TRAE_SESSION_2、TRAE_SESSION_3 等变量，默认在首个缺少的编号处结束。仅在启用 TRAE_WORK_LEGACY_SPARSE 时允许跳号。"
         },
         {
           "name": "TRAE_DEVICE_ID",
@@ -53460,6 +53347,20 @@
           "sensitive": true,
           "howToGet": "在浏览器开发者工具的网络面板，从本人同一 Trae 网页账号的官方签到请求头复制 x-device-id。",
           "format": "使用对应旧版会话变量时必填。填写本人真实的 16 位数字设备号。TRAE_SESSION_2 对应 TRAE_DEVICE_ID_2，后续编号依此类推。"
+        },
+        {
+          "name": "TRAE_SESSION_DATE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "记录本人在 Trae 网页登录并取得对应 X-Cloudide-Session 时的北京时间日期。每次更换会话时同步更新其日期。",
+          "format": "填 YYYY-MM-DD。旧版 TRAE_SESSION 对应 TRAE_SESSION_DATE，TRAE_SESSION_2 对应 TRAE_SESSION_DATE_2，后续依此类推。仅在使用旧版变量时读取。按 13 天估算，剩余不超过 3 天时提示。无效或未来日期只记录提示并忽略。"
+        },
+        {
+          "name": "TRAE_WORK_LEGACY_SPARSE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "仅当已有旧版网页账号变量且编号有空缺时，在青龙环境变量中显式启用，并为每个会话配好相同编号的真实设备号和可选日期。",
+          "format": "填 1、true、yes 或 on 启用，默认关闭。TRAE_WORK_ACCOUNTS 有非空行时优先使用该变量。启用后，先读取旧版无后缀会话，再按升序查找从 2 起且不带前导零的安全整数后缀，允许编号有空缺。"
         },
         {
           "name": "FEISHU_WEBHOOK",
@@ -53474,12 +53375,26 @@
           "sensitive": true,
           "howToGet": "在本人 Bark 客户端中复制带接收密钥的 HTTPS 推送基础地址，并按青龙通知开关或名单启用脚本通知。",
           "format": "填写包含接收密钥路径的 HTTPS 基础地址。可使用本人已配置的 Bark 服务，保留地址原有路径编码。默认留空，断网预演不投递。"
+        },
+        {
+          "name": "DINGTALK_WEBHOOK",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "在有权管理的钉钉群中添加自定义机器人并复制官方 Webhook 地址，再按青龙全局开关或名单启用脚本通知。",
+          "format": "填写主机为 oapi.dingtalk.com、路径为 /robot/send 且含 access_token 查询参数的完整 HTTPS 地址。机器人开启加签时另填 DINGTALK_SECRET。默认留空，断网预演不投递。"
+        },
+        {
+          "name": "DINGTALK_SECRET",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "从同一个钉钉自定义机器人的加签安全设置复制签名密钥，与其 Webhook 配套保存在青龙环境变量中。",
+          "format": "只填写机器人签名密钥。脚本仅在配置钉钉 Webhook 并发送通知时使用该密钥签名。默认留空。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行填写一个账号的完整 JSON 对象。同账号的配套凭据放在同一行。桌面和网页账号可分行混用。账号独立执行，任一失败则整体退出码非零。"
+        "rule": "每个非空行填写一个账号的完整 JSON 对象。同账号的配套凭据放在同一行。桌面和网页账号可分行混用。账号独立执行，任一失败则整体退出码非零。旧版网页账号按匹配编号读取会话、设备号和可选日期，显式启用跳号兼容后可读取有空缺的编号。"
       },
       "dependencies": [],
       "features": [
@@ -53496,7 +53411,11 @@
         "允许配置飞书或 Lark 自定义机器人，按青龙全局开关与名单发送账户计数及任务结果。投递失败不改变业务退出码。",
         "可为桌面签到显式启用到期前续期，依据访问令牌的标准到期字段判断；兼容凭据导出的 accessToken 字段。",
         "桌面签到复查确认后，优先展示领取响应中明确的正数奖励；区分设备已签到和可能的参数错误，两个业务码均需复查账号状态。",
-        "可选 Bark 通知，复用同一份脱敏摘要并遵守青龙开关和脚本名单。通知失败不改变业务退出码。"
+        "可选 Bark 通知，复用同一份脱敏摘要并遵守青龙开关和脚本名单。通知失败不改变业务退出码。",
+        "开启余额核对后可查询官方网页权益包，补充显示通用、Work 专属和总剩余积分。有北京时间当天的可核验签到包时，另显示实际入账。沿用原余额查询、备用接口和奖励复核，网页补查失败时保留既有核验结果。",
+        "可选查询本人官方网页资料，在本地日志显示公开昵称或 UID，通知摘要按账号序号标识。资料查询一般失败时继续处理，服务明确限流时停止该账号。",
+        "网页账号可记录会话取得日期，按北京时间和 13 天有效期估算剩余时间，在剩余不超过 3 天时提示更新会话。可显式启用旧版网页账号跳号兼容，配套设备号和日期按同一编号读取。",
+        "可选钉钉自定义机器人通知，支持加签，遵守青龙全局开关和脚本名单，所有账号执行完毕后发送一次脱敏汇总。断网预演跳过投递，投递失败时保留业务退出码。"
       ],
       "sideEffects": [
         "正式签到时，服务端未报告活动关闭、确认账号未签到且未报告当前设备已操作时提交领取，更新当日签到状态和积分。",
@@ -53505,7 +53424,8 @@
         "配置网页会话的账号正式运行时，会向服务端换取本次使用的新访问令牌。",
         "显式配置飞书机器人且通知策略允许时，正式运行会向机器人投递脱敏汇总。",
         "显式启用到期前续期时，符合到期条件的桌面账号会向官方端点请求续期，服务端可能轮换令牌。",
-        "显式配置 Bark 且通知策略允许时，正式运行会向本人配置的 Bark 地址投递脱敏汇总。"
+        "显式配置 Bark 且通知策略允许时，正式运行会向本人配置的 Bark 地址投递脱敏汇总。",
+        "显式配置钉钉机器人且通知策略允许时，正式运行会在所有账号结束后向该官方机器人投递一次脱敏汇总。"
       ],
       "review": {
         "staticPassed": true,
@@ -53518,20 +53438,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/14ad185aa4ba68dc",
-        "candidateSha256": "f9006e28b7d7ec9e3bc4e856ab00e1ceb2e9954f49329f96fdd55d129608adea"
+        "candidateSha256": "61286ee6f68532e2d1f2860b62b2885894e803ca9a238ff799a73ad9dad296c1"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "f9006e28b7d7ec9e3bc4e856ab00e1ceb2e9954f49329f96fdd55d129608adea",
-        "releaseSha256": "b0154c3e0e6bd5204670f3cf3c1cfaec1fcb76b31d8581cd7faaaa85b0840b2c",
+        "validatedSha256": "61286ee6f68532e2d1f2860b62b2885894e803ca9a238ff799a73ad9dad296c1",
+        "releaseSha256": "5aec62882d12e653e162d5c6ad7320d8efbf98ab552dce31fdb1c7be6c52a4dd",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T05:20:10.870817+00:00",
+          "approvedAt": "2026-11-30T05:38:26.058004+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "f9006e28b7d7ec9e3bc4e856ab00e1ceb2e9954f49329f96fdd55d129608adea",
-          "toCandidateSha256": "b0154c3e0e6bd5204670f3cf3c1cfaec1fcb76b31d8581cd7faaaa85b0840b2c",
+          "fromCandidateSha256": "61286ee6f68532e2d1f2860b62b2885894e803ca9a238ff799a73ad9dad296c1",
+          "toCandidateSha256": "5aec62882d12e653e162d5c6ad7320d8efbf98ab552dce31fdb1c7be6c52a4dd",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

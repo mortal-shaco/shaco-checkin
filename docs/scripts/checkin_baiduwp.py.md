@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/checkin_baiduwp.py`
 - 青龙命令：`python3 scripts/checkin_baiduwp.py`
 - 建议 Cron：`1 11 * * *`
-- 发布哈希：`481009eb29f1d8df3f06635fb5177e665ed3cdd626b4d0122f396db0a7cdd562`
+- 发布哈希：`620f9e94227980975fdd1b3da770756abdfd7665aaf670944be66a7af1e2f602`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -17,28 +17,67 @@
 - 逐阶段脱敏日志、账号统计和单行 TASK_SUMMARY 结构化汇总
 - 按全局开关及脚本名单调用青龙通知，通知故障保留业务退出码
 - 接口提供非敏感昵称、用户名或公开 UID 时显示账号身份
+- 用 BAIDUWP_TASKS 选择签到、答题或会员查询，默认执行全部
+- 识别旧订阅的 Cookie、预演开关和随机延迟设置
+- 在通知摘要和 TASK_SUMMARY 中报告每项任务的结果与实际查询值
+- 旧独立入口 scripts/baiduwangpan_checkin.py 已合并。原 02:27 的任务迁移到 scripts/checkin_baiduwp.py，并只保留一条青龙任务。若使用每日任务聚合的 BAIDUWP 账号行，可取出 Cookie 填入 BAIDUWP_COOKIE，并移除聚合配置中该账号的 BAIDUWP 行，避免重复执行。
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `BAIDUWP_COOKIE`
 
-- 必填：是
+- 必填：是（也可设置 `BAIDU_COOKIE`）
 - 敏感：是
 - 获取或设置：在浏览器登录 https://pan.baidu.com，在开发者工具的网络面板选中本人已登录请求，复制完整 Cookie 请求头值，建议保留 BDUSS 和 STOKEN。也兼容仅填 BDUSS 的值，服务端要求额外凭据时需重新获取完整 Cookie。请勿分享凭据。
-- 填写格式：每个非空行一个账号，填写完整 Cookie 或单个 BDUSS 值。Cookie 的每项仅在第一个等号处分割，后续等号保留。不使用 &&、&、@ 分隔账号，旧 && 配置需迁移为换行。
+- 填写格式：每个非空行一个账号，填完整 Cookie 或单个 BDUSS 值。同一账号的 Cookie 字段置于同一行，凭据中的等号保留。也可设置 BAIDU_COOKIE，两个变量同时有值时使用 BAIDU_COOKIE。旧 && 账号分隔需迁移为换行。
 
 ### 可选参数
+
+### `BAIDU_COOKIE`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：原 02:27 任务使用的完整 Cookie 可直接用于新任务。在本人已登录的百度网盘请求中复制 Cookie 请求头，建议包含 BDUSS 和 STOKEN。
+- 填写格式：每个非空行一个账号，每行须包含 BDUSS 字段。非空时覆盖 BAIDUWP_COOKIE 的账号列表。
+
+### `BAIDUWP_TASKS`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：需要限定本轮执行的任务时填写。留空依次执行签到、答题和会员查询。
+- 填写格式：逗号、分号或空白分隔，不区分大小写。签到接受 sign、signin、checkin；答题接受 question、quiz、answer；会员查询接受 member、vip、summary。重复任务合并，按原顺序执行；未知选项使配置校验失败。
 
 ### `BAIDUWP_DRY_RUN`
 
 - 必填：否
 - 敏感：否
 - 获取或设置：离线校验时手动设置为 1，正式运行时删除或设置为 0。
-- 填写格式：1、true、yes、on 开启完全断网预演，其余值为正式执行。预演仍检查必填凭据格式。
+- 填写格式：1、true、yes、on 开启离线预演；0、false、no、off 或留空随旧开关决定是否正式执行。任一预演开关开启时运行保持离线，且不等待。其他值使配置校验失败。
+
+### `BAIDUWANGPAN_DRY_RUN`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：兼容旧任务的离线预演开关。
+- 填写格式：接受与 BAIDUWP_DRY_RUN 相同的值，任一开关开启即离线预演。
+
+### `BAIDUWP_DELAY_MAX`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：若需要为正式任务增加启动错峰，填写最大等待秒数。
+- 填写格式：0 至 300 的整数，默认 0。首次业务操作前随机等待 0 至该上限的整数秒，预演跳过等待。无有效账号时无需等待。
+
+### `BAIDUWANGPAN_DELAY_MAX`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：兼容旧任务的最大启动延迟。
+- 填写格式：单位为秒，范围与 BAIDUWP_DELAY_MAX 相同。新版变量非空时优先使用新版值。
 
 ### `QINGLONG_NOTIFY`
 
@@ -67,11 +106,11 @@
 
 ## 多账号
 
-BAIDUWP_COOKIE 每个非空行一个账号，同一账号的 Cookie 字段保留在同一行，逐账号独立处理。任一账号的配置、签到、答题或信息查询失败时整体非零退出。
+每个非空行一个账号，同一账号的 Cookie 字段置于同一行。BAIDU_COOKIE 非空时使用其中的完整 Cookie，否则以 BAIDUWP_COOKIE 读取完整 Cookie 或单独的 BDUSS 值。逐账号执行，任一账号失败时整体非零退出。
 
 ## 验证与兼容性
 
-SHA-256 `481009eb29f1d8df3f06635fb5177e665ed3cdd626b4d0122f396db0a7cdd562`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/39580db6919e11a5`。
+SHA-256 `620f9e94227980975fdd1b3da770756abdfd7665aaf670944be66a7af1e2f602`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/39580db6919e11a5`。
 
 ## 副作用与风险
 
@@ -81,4 +120,4 @@ SHA-256 `481009eb29f1d8df3f06635fb5177e665ed3cdd626b4d0122f396db0a7cdd562`；基
 
 ## 许可证与来源
 
-上游 `f1shQAQ/ql-scripts` / `checkin_baiduwp.py` / `f3095ecc711f8e35e2576885c371d8ddd0184b3f`。
+上游 `f1shQAQ/ql-scripts` / `checkin_baiduwp.py` / `4da5a00e796875916fa2d1275de8ce812bae0d25`。

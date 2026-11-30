@@ -1,6 +1,6 @@
 # 字母索引 · B
 
-共 **15** 个脚本。返回 [`目录首页`](../README.md)。
+共 **14** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -37,14 +37,6 @@
 <td><code>36 2 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/baidu.py.md">baidu.py.md</a>（<code>docs/scripts/baidu.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>百度网盘签到</td>
-<td><code>scripts/baiduwangpan_checkin.py</code></td>
-<td><code>python3 scripts/baiduwangpan_checkin.py</code></td>
-<td><code>27 2 * * *</code></td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/baiduwangpan_checkin.py.md">baiduwangpan_checkin.py.md</a>（<code>docs/scripts/baiduwangpan_checkin.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>Bailanjo 自动签到</td>
