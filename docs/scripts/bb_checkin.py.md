@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/bb_checkin.py`
 - 青龙命令：`python3 scripts/bb_checkin.py`
 - 建议 Cron：`2 11 * * *`
-- 发布哈希：`ce6600b3445ff994c385261f5520eb9956a5049f07d05253e98f3b56294d722f`
+- 发布哈希：`ef787535b4811ddb6a2e6b6fc3ec54fd980799517fb2eaca5d3970fa9193581e`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -16,7 +16,7 @@
 - 支持多账号、独立失败处理及停用开关
 - 提供 run、test、list、status 动作及旧配置只读兼容
 - 完全断网预演、脱敏时间轴日志、账号与子任务统计及单行 TASK_SUMMARY 汇总
-- 按青龙全局开关及脚本名单发送脱敏通知，通知故障保留业务退出码
+- 按青龙全局开关及脚本名单汇总通知，优先使用面板通知接口。每次运行只通知一次，包含各账号各任务结果和安全业务数据，通知故障保留业务退出码
 
 ## 环境变量与参数
 
@@ -28,7 +28,7 @@
 
 - 必填：是
 - 敏感：是
-- 获取或设置：浏览器登录 https://breezeblue.ai，打开开发者工具的网络面板，刷新后选择本站 /api/me 请求，复制请求标头 Cookie 的完整值。也可填写已注册邮箱账号的邮箱和密码；Google 登录账号请使用 Cookie。
+- 获取或设置：浏览器登录 https://breezeblue.ai，打开开发者工具的网络面板，刷新后选择本站 /api/me 请求，复制请求标头 Cookie 的完整值。也可填写已注册邮箱账号的邮箱和密码，Google 登录账号请使用 Cookie。使用单行 cURL 时，请确认来源是本站请求。遇到人机验证，请先在浏览器完成后重新获取 Cookie。
 - 填写格式：每个非空行一个账号。支持原始 Cookie、Cookie: 请求头、单行 Copy as cURL、邮箱|密码（仅按首个 | 分割），或单行 JSON 对象。JSON 字段为 cookie、email、password、enabled（布尔值，默认启用）、reward_tier（留空由服务端定档，或 standard、discord）。同一对象可同时配置 Cookie 与邮箱密码供失效后重登。账号之间只能换行，不使用 & 或 @ 分隔。
 
 ### 可选参数
@@ -72,7 +72,7 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：可选，青龙 notify.py 所在目录；也会尝试 import notify、/ql/data/scripts、/ql/scripts。
+- 获取或设置：可选，青龙 notify.py 所在目录。优先使用 QLAPI.systemNotify，接口不可用时再查找 notify.send、此目录及青龙默认脚本目录。
 - 填写格式：目录路径；通知失败或不可用不改变业务退出码。
 
 ## 参数获取方法
@@ -85,14 +85,14 @@
 
 ## 验证与兼容性
 
-SHA-256 `ce6600b3445ff994c385261f5520eb9956a5049f07d05253e98f3b56294d722f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/42f0a79c5da31311`。
+SHA-256 `ef787535b4811ddb6a2e6b6fc3ec54fd980799517fb2eaca5d3970fa9193581e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/42f0a79c5da31311`。
 
 ## 副作用与风险
 
 - 正式运行 run 动作会为启用的账号领取每日积分
 - 邮箱密码登录或重登会创建服务端登录会话，仅在内存保留
-- 入选通知名单或强制开启通知时通过青龙通知器发送脱敏统计
+- 允许通知的正式运行通过青龙通知器发送一次脱敏统计
 
 ## 许可证与来源
 
-上游 `MeowAndy/auto-breezeblue` / `bb_checkin.py` / `adbd08d10a4ba30114b13571eb715d0024fa92d1`。
+上游 `MeowAndy/auto-breezeblue` / `bb_checkin.py` / `0516e4631fa28759cd8c011e50daf4c7e4ab2ea2`。
