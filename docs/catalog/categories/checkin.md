@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **397** 个脚本。返回 [`目录首页`](../README.md)。
+共 **398** 个脚本。返回 [`目录首页`](../README.md)。
 
 | 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
 | --- | --- | --- | --- | --- | --- |
@@ -330,6 +330,7 @@
 | TJUPT每日签到 | `scripts/task_b80894cb.py` | `python3 scripts/task_b80894cb.py` | `13 9 * * *` | 待检查 | [task_b80894cb.py.md](../../scripts/task_b80894cb.py.md)（`docs/scripts/task_b80894cb.py.md`） |
 | 今日校园辅导员签到 | `scripts/task_c04cea4d.py` | `python3 scripts/task_c04cea4d.py` | `0 21 * * *` | 待检查 | [task_c04cea4d.py.md](../../scripts/task_c04cea4d.py.md)（`docs/scripts/task_c04cea4d.py.md`） |
 | 掘金签到与可选抽奖 | `scripts/task_c2801fee.py` | `python3 scripts/task_c2801fee.py` | `40 10 * * *` | 待检查 | [task_c2801fee.py.md](../../scripts/task_c2801fee.py.md)（`docs/scripts/task_c2801fee.py.md`） |
+| New API 多站点每日签到 | `scripts/task_c8d41d25.py` | `python3 scripts/task_c8d41d25.py` | `23 11 * * *` | 待检查 | [task_c8d41d25.py.md](../../scripts/task_c8d41d25.py.md)（`docs/scripts/task_c8d41d25.py.md`） |
 | 又拍云签到与每日任务 | `scripts/task_d09de588.py` | `python3 scripts/task_d09de588.py` | `45 8 * * *` | 待检查 | [task_d09de588.py.md](../../scripts/task_d09de588.py.md)（`docs/scripts/task_d09de588.py.md`） |
 | 爱桌游每日签到 | `scripts/task_d530fa58.py` | `python3 scripts/task_d530fa58.py` | `0 5 * * *` | 待检查 | [task_d530fa58.py.md](../../scripts/task_d530fa58.py.md)（`docs/scripts/task_d530fa58.py.md`） |
 | 今日校园东北大学秦皇岛分校签到 | `scripts/task_d941771d.py` | `python3 scripts/task_d941771d.py` | `47 10 * * *` | 待检查 | [task_d941771d.py.md](../../scripts/task_d941771d.py.md)（`docs/scripts/task_d941771d.py.md`） |

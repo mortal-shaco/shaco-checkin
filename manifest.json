@@ -72607,6 +72607,196 @@
       }
     },
     {
+      "catalogId": "c8d41d2566a32c77",
+      "applicationKey": "alone8198/stunning-potato::checkin",
+      "checkProfile": {
+        "requiredEnv": [
+          "NEWAPI_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "NEWAPI_URLS",
+          "NEWAPI_USERNAMES",
+          "NEWAPI_PASSWORDS",
+          "NEWAPI_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR",
+          "TELEGRAM_TOKEN",
+          "TELEGRAM_CHAT_ID",
+          "GITHUB_OUTPUT"
+        ],
+        "dryRunEnv": {
+          "NEWAPI_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "TASK_SUMMARY=\\{\"status\":\"success\",\"mode\":\"live\""
+        ],
+        "features": [
+          "用用户名和密码登录一个或多个 New API 站点，兼容原有三个账号变量",
+          "确认今日签到状态，仅对尚未签到的账号提交签到，区分签到成功、今日已签到和失败",
+          "显示接口提供的非敏感账号身份及每个账号的脱敏执行结果",
+          "断网预演配置校验，输出时间轴日志、任务总计和单行结构化汇总",
+          "按青龙全局开关和名单发送脱敏通知，兼容旧 Telegram 通知参数",
+          "在 GitHub Actions 中保留 checkin_result 汇总"
+        ],
+        "sideEffects": [
+          "在配置的站点登录并建立账号会话",
+          "提交每日签到，按站点规则领取签到奖励",
+          "青龙通知启用且可用时发送脱敏任务汇总",
+          "正式执行时向 GitHub Actions 提供的输出文件追加签到汇总"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "New API 多站点每日签到",
+      "path": "scripts/task_c8d41d25.py",
+      "sha256": "22365100a77b965138059ce3d4054485813e553f80db6e7585bf5d477d10f55d",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "alone8198/stunning-potato",
+        "branch": "main",
+        "commit": "20269052c32eb1ea68ba12a6e985363bf4ecb425",
+        "originalPath": "checkin.py"
+      },
+      "cron": "23 11 * * *",
+      "command": "python3 scripts/task_c8d41d25.py",
+      "environment": [
+        {
+          "name": "NEWAPI_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "打开自己有权使用的 New API 站点，复制浏览器地址栏中的站点首页地址，填写能在登录页直接登录的用户名和密码。可在个人设置中确认该站点开放每日签到。需要交互式验证的账号会报告失败。",
+          "format": "每行按“站点地址|用户名|密码”填写。站点地址使用 HTTPS，可包含端口和部署路径。前两个竖线分隔字段，密码内后续的竖线和空格按原值保留。"
+        },
+        {
+          "name": "NEWAPI_URLS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "兼容旧配置。在未填写 NEWAPI_ACCOUNTS 时，复制站点的 HTTPS 首页地址，并和旧版用户名、密码变量按相同行号填写。",
+          "format": "每行一个 HTTPS 站点地址，三个旧变量的账号行一一对应。"
+        },
+        {
+          "name": "NEWAPI_USERNAMES",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "兼容旧配置，填写与 NEWAPI_URLS 对应的站点登录用户名。",
+          "format": "每行一个用户名，与地址和密码按物理行号一一对应。"
+        },
+        {
+          "name": "NEWAPI_PASSWORDS",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "兼容旧配置，填写与 NEWAPI_USERNAMES 同一账号的站点登录密码。",
+          "format": "每行一个密码，与地址和用户名按物理行号一一对应。"
+        },
+        {
+          "name": "NEWAPI_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要在断网状态检查账号配置时，在青龙环境变量中启用。",
+          "format": "设为 1、true、yes 或 on 启用断网预演，留空则正式运行。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关；未设置时仅上架脚本默认推送。显式设置后覆盖脚本选择策略。",
+          "format": "留空按上架状态；1、true、yes、on 全部开启；0、false、no、off 全部关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙全局通知名单中加入本任务的目录编号 c8d41d2566a32c77 或脚本名称。",
+          "format": "支持目录编号、脚本目录内相对路径、文件名和文件名通配符，用逗号、分号或空白分隔。星号匹配全部，空值关闭名单。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知模块安装在自定义目录时，填入 notify.py 或 sendNotify.js 所在的目录。",
+          "format": "一个本地目录路径。"
+        },
+        {
+          "name": "TELEGRAM_TOKEN",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "兼容原 Telegram 通知配置。在 Telegram 的 BotFather 中获取机器人令牌，和会话编号一并配置。青龙通知已启用且未配置青龙的 Telegram 变量时，通知模块使用这对旧值。",
+          "format": "一个 Telegram 机器人令牌。"
+        },
+        {
+          "name": "TELEGRAM_CHAT_ID",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "兼容原 Telegram 通知配置。先向机器人发消息或把它加入目标会话，再从机器人的会话资料中获取接收会话编号，和机器人令牌一并配置。",
+          "format": "一个 Telegram 接收会话编号。"
+        },
+        {
+          "name": "GITHUB_OUTPUT",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "由 GitHub Actions 自动设置，用于接收正式执行的签到汇总。",
+          "format": "一个由 GitHub Actions 提供的输出文件路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行配置一个站点账号，各账号使用独立会话并分别处理。也可使用三项旧变量按物理行号配对。任一账号失败时，全部账号处理结束后以非零状态退出。"
+      },
+      "dependencies": [],
+      "features": [
+        "用用户名和密码登录一个或多个 New API 站点，兼容原有三个账号变量",
+        "确认今日签到状态，仅对尚未签到的账号提交签到，区分签到成功、今日已签到和失败",
+        "显示接口提供的非敏感账号身份及每个账号的脱敏执行结果",
+        "断网预演配置校验，输出时间轴日志、任务总计和单行结构化汇总",
+        "按青龙全局开关和名单发送脱敏通知，兼容旧 Telegram 通知参数",
+        "在 GitHub Actions 中保留 checkin_result 汇总"
+      ],
+      "sideEffects": [
+        "在配置的站点登录并建立账号会话",
+        "提交每日签到，按站点规则领取签到奖励",
+        "青龙通知启用且可用时发送脱敏任务汇总",
+        "正式执行时向 GitHub Actions 提供的输出文件追加签到汇总"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/c8d41d2566a32c77",
+        "candidateSha256": "e3d3b936b442880b3cf8f1d4ab58e0fb36250406bd07157dc414f6b08e0906fb"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "e3d3b936b442880b3cf8f1d4ab58e0fb36250406bd07157dc414f6b08e0906fb",
+        "releaseSha256": "22365100a77b965138059ce3d4054485813e553f80db6e7585bf5d477d10f55d",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-30T02:07:46.562545+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "e3d3b936b442880b3cf8f1d4ab58e0fb36250406bd07157dc414f6b08e0906fb",
+          "toCandidateSha256": "22365100a77b965138059ce3d4054485813e553f80db6e7585bf5d477d10f55d",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "d09de5880a4e46d8",
       "applicationKey": "2331892928/upyun_auto::main",
       "checkProfile": {
