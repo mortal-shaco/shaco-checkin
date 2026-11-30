@@ -1,14 +1,38 @@
 #!/usr/bin/env python3
 # name: 洛谷每日打卡
 # cron: 27 11 * * *
+# qinglong-notification-tasks: 洛谷每日打卡
 # SPDX-License-Identifier: MIT
 # 上游：Vectg/Luogu-Sign，luogu-auto-punch.py
 # https://github.com/Vectg/Luogu-Sign/tree/817c7eace818b9b9ff3409b5e4bb4de86016775c
+# 上游：ZBRprogrammer/Luogu-Punch，https://github.com/ZBRprogrammer/Luogu-Punch
+# 源提交：feea9b61d86196844ca22a3b93efb31e33b1b0f9
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
 """在青龙设置 LUOGU_COOKIE，每行粘贴一个已登录洛谷账号的完整 Cookie。
 
 登录 www.luogu.com.cn 后，在开发者工具的网络面板刷新首页，复制该站请求的
 Cookie 请求头值。LUOGU_DRY_RUN=1 仅检查配置，按账号预演并生成脱敏通知摘要。
-兼容旧变量 COOKIE_0、COOKIE_1 等及 COOKIE。
+兼容旧变量 COOKIE_0、COOKIE_1 等、COOKIE，以及同一账号的 LUOGU_CLIENT_ID、
+LUOGU_UID、LUOGU_C3VK 三项配置。默认先读取首页再提交 POST 打卡。设为
+LUOGU_PUNCH_METHOD=GET 可使用旧版直连方式，每账号的 Cookie 须包含
+__client_id、_uid 和 _C3VK。
 """
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
@@ -28,6 +52,7 @@ import re
 import subprocess
 import sys
 import time
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime
 from html.parser import HTMLParser
 from http.cookiejar import Cookie, CookieJar
@@ -39,7 +64,8 @@ from urllib.request import (
 
 
 NAME = "洛谷每日打卡"
-CATALOG_ID = "8defabeea1bc6845"
+CATALOG_IDS = {"8defabeea1bc6845", "2e26e44a3ee2644c"}
+SCRIPT_NAMES = {"luogu_auto_punch.py", "punch_luogu.py"}
 HOST = "www.luogu.com.cn"
 HOME = f"https://{HOST}"
 PUNCH = HOME + "/index/ajax_punch"
@@ -50,9 +76,25 @@ NUMBERED_COOKIE = re.compile(r"COOKIE_([0-9]+)\Z")
 COOKIE_NAME = re.compile(r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+")
 COOKIE_OCTETS = r"[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]*"
 COOKIE_VALUE = re.compile(rf'(?:{COOKIE_OCTETS}|"{COOKIE_OCTETS}")')
+LEGACY_COOKIE = {
+    "__client_id": "LUOGU_CLIENT_ID", "_uid": "LUOGU_UID", "_C3VK": "LUOGU_C3VK",
+}
 QINGLONG_ROOTS = (Path("/ql/data/scripts"), Path("/ql/scripts"))
 LOGIN_MESSAGES = ("会话超时", "请先登录", "未登录", "请登录", "会话已过期")
 ALREADY_MESSAGES = ("今天已经打卡", "今日已打卡", "已经打卡", "已经签到", "今日已签到")
+LEGACY_ALREADY = {
+    "今天已经打过卡了", "您今天已经打过卡了", "你今天已经打过卡了",
+    "今日已打卡", "今天已打卡", "已经打卡", "已打卡", "您已经打过卡了", "你已经打过卡了",
+    "今天已经签到过了", "您今天已经签到过了", "你今天已经签到过了",
+    "今日已签到", "今天已签到", "已经签到", "已签到",
+}
+LEGACY_PUNCHED = {"打卡成功", "签到成功", "今日打卡成功", "今日签到成功", "您已成功打卡", "你已成功打卡"}
+OUTCOMES = {
+    "success": ("✅", "成功"),
+    "already_complete": ("☑️", "已完成"),
+    "skipped": ("⏭️", "跳过"),
+    "failed": ("❌", "失败"),
+}
 
 
 class TaskError(Exception):
@@ -114,10 +156,20 @@ def collect_accounts():
 
     legacy = os.getenv("COOKIE", "")
     lines = [line.strip() for line in legacy.splitlines() if line.strip()]
-    return list(enumerate(lines, 1))
+    if lines:
+        return list(enumerate(lines, 1))
+
+    fields = {field: os.getenv(variable, "").strip() for field, variable in LEGACY_COOKIE.items()}
+    if not any(fields.values()):
+        return []
+    if not all(value and re.fullmatch(COOKIE_OCTETS, value) for value in fields.values()):
+        return [(1, "")]
+    return [(1, "; ".join(f"{key}={value}" for key, value in fields.items()))]
 
 
-def parse_cookies(raw):
+def parse_cookies(raw, method):
+    if not raw:
+        raise TaskError("INVALID_LEGACY_COOKIE", "请同时设置同一洛谷账号的三项有效旧版凭据", 2)
     cookies = {}
     for field in raw.split(";"):
         field = field.strip(" \t")
@@ -127,9 +179,16 @@ def parse_cookies(raw):
         name, value = name.strip(" \t"), value.strip(" \t")
         if not delimiter or not COOKIE_NAME.fullmatch(name) or not COOKIE_VALUE.fullmatch(value):
             raise TaskError("INVALID_COOKIE", "Cookie 格式无效，请复制洛谷请求的完整 Cookie 请求头值", 2)
+        if method == "GET" and name in LEGACY_COOKIE and name in cookies:
+            raise TaskError("INVALID_COOKIE", "GET 打卡的必要 Cookie 字段重复，请重新复制请求头值", 2)
         cookies[name] = value
     if not any(value.strip('"') for value in cookies.values()):
         raise TaskError("INVALID_COOKIE", "Cookie 缺少有效值", 2)
+    if method == "GET" and not all(
+        value and re.fullmatch(COOKIE_OCTETS, value)
+        for value in (cookies.get(name, "") for name in LEGACY_COOKIE)
+    ):
+        raise TaskError("INVALID_COOKIE", "GET 打卡需要 __client_id、_uid 和 _C3VK 三个有效 Cookie 字段", 2)
     return cookies
 
 
@@ -142,7 +201,7 @@ def make_opener(cookies):
             path="/", path_specified=True, secure=True, expires=None,
             discard=True, comment=None, comment_url=None, rest={}, rfc2109=False,
         ))
-    return build_opener(ProxyHandler({}), RejectRedirect(), HTTPCookieProcessor(jar))
+    return build_opener(ProxyHandler({}), RejectRedirect(), HTTPCookieProcessor(jar)), jar
 
 
 def is_challenge(body):
@@ -151,7 +210,7 @@ def is_challenge(body):
     return any(marker in body for marker in managed) or all(marker in body for marker in lightweight)
 
 
-def request(opener, url, method, headers, max_bytes):
+def request(opener, url, method, headers, max_bytes, allowed_statuses=()):
     req = Request(url, method=method, headers={"Accept-Language": "zh-CN,zh;q=0.9", **headers})
     try:
         response = opener.open(req, timeout=TIMEOUT)
@@ -168,17 +227,18 @@ def request(opener, url, method, headers, max_bytes):
         raise TaskError("LOGIN_REQUIRED", "登录会话无效，请重新获取 Cookie", 3)
     if 300 <= status < 400:
         raise TaskError("UNEXPECTED_REDIRECT", f"洛谷返回意外重定向（HTTP {status}）")
-    if not 200 <= status < 300:
+    if not 200 <= status < 300 and status not in allowed_statuses:
         raise TaskError("HTTP_ERROR", f"洛谷请求失败（HTTP {status}）")
     if len(body) > max_bytes:
         raise TaskError("RESPONSE_TOO_LARGE", "洛谷响应超出读取上限")
-    return body
+    return status, body
 
 
 def fetch_home(opener, label):
     for attempt in range(1, 4):
         try:
-            return request(opener, HOME + "/", "GET", {"Accept": "text/html"}, 4 * 1024 * 1024)
+            _, body = request(opener, HOME + "/", "GET", {"Accept": "text/html"}, 4 * 1024 * 1024)
+            return body
         except (URLError, OSError, http.client.HTTPException):
             if attempt == 3:
                 raise TaskError("NETWORK_ERROR", "读取洛谷首页失败，已达到重试上限") from None
@@ -202,7 +262,7 @@ def decode_home(body):
     return page.csrf, context
 
 
-def public_identity(payload, cookies, csrf):
+def public_identity(payload, secrets):
     if not isinstance(payload, dict):
         return None
     data = payload.get("data")
@@ -210,8 +270,6 @@ def public_identity(payload, cookies, csrf):
     for container in (payload, data):
         if isinstance(container, dict):
             containers.extend(container.get(key) for key in ("currentUser", "user"))
-    secrets = {value.strip('"') for key, value in cookies.items() if key != "_uid"}
-    secrets.add(csrf)
     names = ("nickname", "username", "userName", "displayName")
     for index, container in enumerate(containers):
         if not isinstance(container, dict):
@@ -224,7 +282,9 @@ def public_identity(payload, cookies, csrf):
             value = str(value)
             if not 0 < len(value) <= 120 or not value.strip() or not value.isprintable():
                 continue
-            if re.fullmatch(r"(?:\+?86[\s-]?)?1[3-9][0-9]{9}", value):
+            if re.search(r"(?<!\d)(?:\+?86[ -]?)?1[3-9](?:[ -]?\d){9}(?!\d)", value):
+                continue
+            if re.search(r"(?:cookie|token|session|__client_id|_c3vk|_uid|device[_-]?id)\s*[:=]", value, re.I):
                 continue
             if value in secrets or any(len(secret) >= 8 and secret in value for secret in secrets):
                 continue
@@ -232,9 +292,28 @@ def public_identity(payload, cookies, csrf):
     return None
 
 
+def unique_fields(pairs):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError("duplicate key")
+        fields[key] = value
+    return fields
+
+
+def decode_punch(body):
+    try:
+        payload = json.loads(body, object_pairs_hook=unique_fields)
+    except (ValueError, RecursionError):
+        raise TaskError("INVALID_JSON", "打卡接口未返回有效 JSON，无法确认结果") from None
+    if not isinstance(payload, dict):
+        raise TaskError("INVALID_RESPONSE", "打卡接口响应结构无效")
+    return payload
+
+
 def check_in(opener, csrf):
     try:
-        body = request(opener, PUNCH, "POST", {
+        _, body = request(opener, PUNCH, "POST", {
             "Accept": "application/json, text/javascript, */*; q=0.01",
             "Origin": HOME,
             "Referer": HOME + "/",
@@ -244,12 +323,11 @@ def check_in(opener, csrf):
     except (URLError, OSError, http.client.HTTPException):
         raise TaskError("POST_UNCONFIRMED", "打卡请求遇到网络错误，无法确认结果，未重复提交") from None
 
-    try:
-        payload = json.loads(body)
-    except (ValueError, RecursionError):
-        raise TaskError("INVALID_JSON", "打卡接口未返回有效 JSON，无法确认结果") from None
-    if not isinstance(payload, dict):
-        raise TaskError("INVALID_RESPONSE", "打卡接口响应结构无效")
+    payload = decode_punch(body)
+    return classify_post(payload), payload
+
+
+def classify_post(payload):
     message = payload.get("message")
     if not isinstance(message, str):
         message = payload.get("data")
@@ -261,11 +339,89 @@ def check_in(opener, csrf):
         raise TaskError("LOGIN_REQUIRED", "登录会话无效，请重新获取 Cookie", 3)
     if not (type(code) is int and code == 200) or payload.get("success") is False:
         raise TaskError("BUSINESS_NOT_CONFIRMED", "洛谷未返回已知的打卡成功业务码")
-    state = "alreadyComplete" if any(word in message for word in ALREADY_MESSAGES) else "success"
-    return state, payload
+    already_done = any(word in message for word in ALREADY_MESSAGES) or bool(
+        response_messages(payload) & LEGACY_ALREADY
+    )
+    return "already_complete" if already_done else "success"
 
 
-def run_account(number, raw_cookie, dry_run):
+def response_messages(payload):
+    data = payload.get("data")
+    parts = (payload, data) if isinstance(data, dict) else (payload,)
+    messages = {
+        part[key].strip().rstrip("。！!.")
+        for part in parts for key in ("message", "msg", "errorMessage", "result")
+        if isinstance(part.get(key), str)
+    }
+    if isinstance(data, str):
+        messages.add(data.strip().rstrip("。！!."))
+    return messages
+
+
+def classify_legacy(payload, status):
+    if status not in (200, 400, 409):
+        raise TaskError("BUSINESS_NOT_CONFIRMED", "洛谷未返回可确认的打卡结果")
+    messages = response_messages(payload)
+    codes = [payload[key] for key in ("code", "status") if key in payload]
+    if any(code in (401, 403, "401", "403") for code in codes) or any(
+        word in message for message in messages for word in LOGIN_MESSAGES
+    ):
+        raise TaskError("LOGIN_REQUIRED", "登录会话无效，请重新获取 Cookie", 3)
+
+    already_done = bool(messages & LEGACY_ALREADY)
+    punched = bool(messages & LEGACY_PUNCHED)
+    data = payload.get("data")
+    parts = (payload, data) if isinstance(data, dict) else (payload,)
+    contradictory_error = any(
+        part.get("error") or (
+            part.get("errorMessage") and (
+                not isinstance(part["errorMessage"], str)
+                or part["errorMessage"].strip().rstrip("。！!.") not in LEGACY_ALREADY
+            )
+        )
+        for part in parts
+    )
+    if already_done and not punched and not contradictory_error and all(
+        type(code) is int and code in (200, 400, 409) for code in codes
+    ):
+        return "already_complete"
+
+    denied = any(
+        part.get("success") is False or part.get("result") is False
+        or part.get("error") or part.get("errorMessage") or part.get("errorType")
+        for part in parts
+    )
+    if status == 200 and punched and not already_done and not denied and all(
+        type(code) is int and code == 200 for code in codes
+    ):
+        return "success"
+    raise TaskError("BUSINESS_NOT_CONFIRMED", "洛谷未返回可确认的打卡结果")
+
+
+def legacy_check_in(cookies):
+    opener = build_opener(ProxyHandler({}), RejectRedirect())
+    try:
+        status, body = request(opener, PUNCH, "GET", {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv: 73.0) Gecko/20100101 Firefox/73.0",
+            "Accept": "*/*",
+            "Accept-Language": "zh-CN,zh;q=0.8,zh-TW;q=0.7,zh-HK;q=0.5,en-US;q=0.3,en;q=0.2",
+            "Referer": HOME + "/",
+            "Cache-Control": "no-cache",
+            "Cookie": "".join(f"{name}={cookies[name]};" for name in LEGACY_COOKIE),
+        }, 64 * 1024, allowed_statuses=(400, 403, 409))
+    except (URLError, OSError, http.client.HTTPException):
+        raise TaskError("GET_UNCONFIRMED", "打卡请求遇到网络错误，无法确认结果，未重复提交") from None
+    if status == 403:
+        raise TaskError("LOGIN_REQUIRED", "登录会话无效，请重新获取 Cookie", 3)
+    payload = decode_punch(body)
+    return classify_legacy(payload, status), payload
+
+
+def statistics(counts):
+    return " · ".join(f"{label} {counts[state]}" for state, (_, label) in OUTCOMES.items())
+
+
+def run_account(number, raw_cookie, dry_run, method):
     label = f"账号 {number}"
     started = time.monotonic()
     stages = (
@@ -287,40 +443,57 @@ def run_account(number, raw_cookie, dry_run):
         log(f"{prefix} · ✅ {success_text} · 耗时 {elapsed(begin):.2f} 秒")
         return result
 
+    def skip_steps(indices, reason):
+        for index in indices:
+            _, title = stages[index - 1]
+            log(f"{label} 阶段 {index}/4 {title} · ⏭️ {reason} · 耗时 0.00 秒")
+
     log(f"---------- {label} ----------")
     current_stage = "validate_cookie"
     exit_code = 0
     try:
-        cookies = step(1, lambda: parse_cookies(raw_cookie), "凭据格式有效")
+        cookies = step(1, lambda: parse_cookies(raw_cookie, method), "凭据格式有效")
         if dry_run:
-            for index, (_, title) in enumerate(stages[1:], 2):
-                log(f"{label} 阶段 {index}/4 {title} · ⏭️ 离线预演跳过 · 耗时 0.00 秒")
+            skip_steps(range(2, 5), "离线预演跳过")
             state = "skipped"
+            detail = "离线预演通过，打卡已跳过"
             machine = {"ok": True, "stage": "dry_run", "skipped": True}
             log(f"{label} RESULT: 预演通过")
         else:
-            opener = make_opener(cookies)
-            html = step(2, lambda: fetch_home(opener, label), "已读取首页")
-            csrf, context = step(3, lambda: decode_home(html), "会话校验字段有效")
-            home_identity = public_identity(context, cookies, csrf)
-            if home_identity is not None:
-                log(f"{label} · 洛谷身份 {home_identity}")
-            state, payload = step(4, lambda: check_in(opener, csrf), "已核验业务成功码")
-            identity = public_identity(payload, cookies, csrf)
+            secrets = {value.strip('"') for name, value in cookies.items() if name != "_uid"}
+            home_identity = None
+            if method == "GET":
+                skip_steps((2, 3), "GET 兼容模式跳过")
+                state, payload = step(4, lambda: legacy_check_in(cookies), "已核验 GET 打卡结果")
+                response_summary = {"state": state}
+            else:
+                opener, jar = make_opener(cookies)
+                html = step(2, lambda: fetch_home(opener, label), "已读取首页")
+                csrf, context = step(3, lambda: decode_home(html), "会话校验字段有效")
+                secrets.add(csrf)
+                secrets.update(cookie.value.strip('"') for cookie in jar if cookie.value and cookie.name != "_uid")
+                home_identity = public_identity(context, secrets)
+                if home_identity is not None:
+                    log(f"{label} · 洛谷身份 {home_identity}")
+                state, payload = step(4, lambda: check_in(opener, csrf), "已核验业务成功码")
+                secrets.update(cookie.value.strip('"') for cookie in jar if cookie.value and cookie.name != "_uid")
+                response_summary = {"code": 200}
+            identity = public_identity(payload, secrets)
             if identity is not None and identity != home_identity:
                 log(f"{label} · 打卡响应身份 {identity}")
-            machine = {"ok": True, "stage": "punch", "response": {"code": 200}}
-            icon, message = ("☑️", "今日已打卡") if state == "alreadyComplete" else ("✅", "打卡成功")
-            log(f"{label} {icon} RESULT: {message}")
+            machine = {"ok": True, "stage": "punch", "response": response_summary}
+            detail = "今日已打卡" if state == "already_complete" else "打卡成功"
+            log(f"{label} {OUTCOMES[state][0]} RESULT: {detail}")
     except TaskError as error:
         exit_code = error.exit_code
         state = "failed"
+        detail = str(error)
         machine = {"ok": False, "stage": current_stage, "error": f"{error.code}: {error}"}
         log(f"{label} ❌ PUNCH FAILED: {error.code}")
     print(json.dumps(machine, ensure_ascii=False), flush=True)
-    log(f"{label} 统计 · 总任务 1 · 成功 {int(state == 'success')} · 已完成 {int(state == 'alreadyComplete')}"
-        f" · 跳过 {int(state == 'skipped')} · 失败 {int(state == 'failed')} · 耗时 {elapsed(started):.2f} 秒")
-    return state, exit_code
+    counts = {outcome: int(state == outcome) for outcome in OUTCOMES}
+    log(f"{label} 统计 · 总任务 1 · {statistics(counts)} · 耗时 {elapsed(started):.2f} 秒")
+    return {"index": number, "status": state, "detail": detail}, exit_code
 
 
 def selected_for_notification():
@@ -331,23 +504,42 @@ def selected_for_notification():
     if selected is None:
         return True
     path = Path(__file__).absolute()
-    relative_paths = {path.relative_to(root).as_posix() for root in QINGLONG_ROOTS if root in path.parents}
-    for selector in re.split(r"[,;\s]+", selected.strip()):
-        selector = selector.removeprefix("./")
-        if selector in relative_paths or selector == CATALOG_ID or fnmatch.fnmatchcase(path.name, selector):
+    names = SCRIPT_NAMES | {path.name}
+    paths = {f"scripts/{name}" for name in SCRIPT_NAMES}
+    paths.update(path.relative_to(root).as_posix() for root in (*QINGLONG_ROOTS, Path.cwd()) if root in path.parents)
+    for entry in re.split(r"[,;\s]+", selected.strip()):
+        selector = entry[2:] if entry.startswith("./") else entry
+        if selector in CATALOG_IDS | paths or any(fnmatch.fnmatchcase(name, selector) for name in names):
             return True
     return False
 
 
+def api_sender(api):
+    for owner in (api, getattr(api, "QLAPI", None)):
+        send = getattr(owner, "systemNotify", None)
+        if callable(send):
+            return send
+    return None
+
+
+def injected_sender():
+    return api_sender(globals().get("QLAPI", getattr(builtins, "QLAPI", None)))
+
+
 def find_notifier():
-    qlapi = globals().get("QLAPI", getattr(builtins, "QLAPI", None))
-    send = getattr(qlapi, "systemNotify", None)
-    if callable(send):
-        return send
+    send = injected_sender()
+    if send:
+        return send, True
+    try:
+        send = api_sender(importlib.import_module("QLAPI"))
+        if send:
+            return send, True
+    except Exception:
+        pass
     try:
         send = getattr(importlib.import_module("notify"), "send", None)
         if callable(send):
-            return send
+            return send, False
     except Exception:
         pass
 
@@ -364,31 +556,69 @@ def find_notifier():
             spec.loader.exec_module(module)
             send = getattr(module, "send", None)
             if callable(send):
-                return send
+                return send, False
         except Exception:
             continue
-    return None
+    return None, False
+
+
+def send_notification(send, body, is_api):
+    arguments = (NAME, body)
+    if is_api:
+        payload = {"title": NAME, "content": body}
+        try:
+            signature = inspect.signature(send)
+        except (TypeError, ValueError):
+            arguments = (payload,)
+        else:
+            try:
+                signature.bind(payload)
+            except TypeError:
+                pass
+            else:
+                arguments = (payload,)
+    result = send(*arguments)
+    if inspect.isawaitable(result):
+        result = asyncio.run(result)
+    return int(result is False or (isinstance(result, dict) and result.get("success") is False))
 
 
 def notification_worker():
-    send = find_notifier()
+    dry_flag = os.getenv("LUOGU_DRY_RUN", "").strip().lower()
+    if dry_flag not in DISABLED | {""} or not selected_for_notification():
+        return 2
+    send, is_api = find_notifier()
     if send is None:
         return 2
-    result = send(NAME, sys.stdin.read(500))
-    if inspect.isawaitable(result):
-        result = asyncio.run(result)
-    return int(result is False)
+    try:
+        return send_notification(send, sys.stdin.read(), is_api)
+    except (Exception, SystemExit):
+        return 1
 
 
-def notify_summary(body, dry_run):
+def notify_summary(body, mode):
     if not selected_for_notification():
         return "disabled", "已停用或未匹配通知名单"
-    if dry_run:
-        log(f"通知预演 · {body}")
+    if mode == "dry-run":
+        for line in body.splitlines():
+            log(f"通知预演 · {line}")
         return "preview", "已生成离线通知预演"
+    if mode != "live":
+        return "disabled", "预演开关无效，已停用通知"
 
+    send = injected_sender()
+    if send:
+        try:
+            with open(os.devnull, "w") as quiet, redirect_stdout(quiet), redirect_stderr(quiet):
+                if send_notification(send, body, True) == 0:
+                    return "dispatched", "已调用青龙通知入口"
+        except (Exception, SystemExit):
+            pass
+        return "failed", "青龙通知入口执行失败"
+
+    credential_names = {"LUOGU_COOKIE", "COOKIE", *LEGACY_COOKIE.values()}
     env = {key: value for key, value in os.environ.items()
-           if key not in {"LUOGU_COOKIE", "COOKIE"} and not NUMBERED_COOKIE.fullmatch(key)}
+           if key not in credential_names and not NUMBERED_COOKIE.fullmatch(key)}
     try:
         result = subprocess.run(
             [sys.executable, "-B", str(Path(__file__).resolve()), "--qinglong-notify"],
@@ -411,64 +641,89 @@ def main():
     dry_flag = os.getenv("LUOGU_DRY_RUN", "").strip().lower()
     bad_flag = bool(dry_flag and dry_flag not in ENABLED | DISABLED)
     dry_run = dry_flag in ENABLED
+    method = os.getenv("LUOGU_PUNCH_METHOD", "").strip().upper() or "POST"
     mode = "invalid" if bad_flag else "dry-run" if dry_run else "live"
     mode_text = {"invalid": "配置错误", "dry-run": "离线预演", "live": "正式运行"}
     log(f"========== {NAME} ==========")
     log(f"开始时间 {started_at:%Y-%m-%d %H:%M:%S %z} · 模式 {mode_text[mode]} · 账号数 {len(accounts)}")
     log("阶段 0 配置检查 · 开始")
 
-    totals = dict.fromkeys(("success", "alreadyComplete", "skipped", "failed"), 0)
+    results = []
+    configuration_error = None
+    if bad_flag:
+        configuration_error = "LUOGU_DRY_RUN 取值无效，请使用 1 或 0"
+    elif method not in {"POST", "GET"}:
+        configuration_error = "LUOGU_PUNCH_METHOD 取值无效，请使用 POST 或 GET"
+    elif not accounts:
+        configuration_error = "请设置 LUOGU_COOKIE，每行配置一个账号"
+
     exit_code = 0
-    if bad_flag or not accounts:
-        if bad_flag:
-            message = "LUOGU_DRY_RUN 取值无效，请使用 1 或 0"
-        else:
-            message = "请设置 LUOGU_COOKIE，每行配置一个账号"
-        log(f"阶段 0 配置检查 · ❌ {message} · 耗时 {elapsed(started):.2f} 秒")
+    if configuration_error:
+        log(f"阶段 0 配置检查 · ❌ {configuration_error} · 耗时 {elapsed(started):.2f} 秒")
+        for number, _ in accounts:
+            log(f"账号 {number} · ⏭️ 配置错误，未开始任务 · 耗时 0.00 秒")
+            counts = {state: int(state == "skipped") for state in OUTCOMES}
+            log(f"账号 {number} 统计 · 总任务 1 · {statistics(counts)} · 耗时 0.00 秒")
+            results.append({"index": number, "status": "skipped", "detail": "配置错误，未开始打卡"})
         exit_code = 2
         status, status_text = "configuration-error", "配置错误"
     else:
-        log(f"阶段 0 配置检查 · ✅ 已读取账号配置 · 耗时 {elapsed(started):.2f} 秒")
+        log(f"阶段 0 配置检查 · ✅ 已读取账号配置 · 打卡方式 {method} · 耗时 {elapsed(started):.2f} 秒")
         for number, cookie in accounts:
-            state, account_code = run_account(number, cookie, dry_run)
-            totals[state] += 1
+            result, account_code = run_account(number, cookie, dry_run, method)
+            results.append(result)
             exit_code = max(exit_code, account_code)
         if exit_code:
-            if totals["failed"] < len(accounts):
-                status, status_text = "partial-failure", "部分账号失败"
-            else:
+            if all(result["status"] == "failed" for result in results):
                 status, status_text = "failure", "全部账号失败"
+            else:
+                status, status_text = "partial-failure", "部分账号失败"
         elif dry_run:
             status, status_text = "dry-run", "预演通过"
         else:
             status, status_text = "success", "打卡已核验"
 
-    failed = len(accounts) if bad_flag else totals["failed"]
-    succeeded = totals["success"] + totals["alreadyComplete"] + totals["skipped"]
-    body = f"{status_text}。账号总数 {len(accounts)}，成功 {succeeded}，失败 {failed}。"
-    if dry_run and totals["skipped"]:
-        body += f"离线预演通过 {totals['skipped']} 个账号，打卡动作已跳过。"
+    totals = {state: sum(result["status"] == state for result in results) for state in OUTCOMES}
+    account_line = f"账号总数 {len(accounts)} · {statistics(totals)}"
+    task_line = f"{NAME} · 总任务 {sum(totals.values())} · {statistics(totals)}"
+    body_lines = [account_line, task_line, f"结果 {status_text}"]
+    if configuration_error:
+        body_lines.append(configuration_error)
+    for result in results:
+        state_label = OUTCOMES[result["status"]][1]
+        body_lines.append(f"账号 {result['index']} · {state_label} · {result['detail']}")
+    body = "\n".join(body_lines)
     log("阶段 5 Qinglong 通知 · 开始")
     notify_start = time.monotonic()
-    notice, notice_text = notify_summary(body, dry_run)
+    try:
+        notice, notice_text = notify_summary(body, mode)
+    except (Exception, SystemExit):
+        notice, notice_text = "failed", "青龙通知入口执行失败"
     notice_icon = {"dispatched": "✅", "preview": "⏭️", "disabled": "⏭️"}.get(notice, "⚠️")
     log(f"阶段 5 Qinglong 通知 · {notice_icon} {notice_text} · 耗时 {elapsed(notify_start):.2f} 秒")
     finished_at = datetime.now().astimezone()
     duration = round(elapsed(started), 2)
     log("----------------------------------------")
-    log(f"任务统计 · {body}")
-    log(f"子任务统计 · 总数 {sum(totals.values())} · 成功 {totals['success']} · 已完成 {totals['alreadyComplete']}"
-        f" · 跳过 {totals['skipped']} · 失败 {totals['failed']}")
+    log(f"任务统计 · {account_line}")
+    log(f"子任务统计 · {task_line}")
     log(f"完成时间 {finished_at:%Y-%m-%d %H:%M:%S %z} · 总耗时 {duration:.2f} 秒 · 通知 {notice_text}")
-    log(f"{'❌' if exit_code else '✅'} 最终状态 {status_text} · 退出码 {exit_code}")
+    final_icon = "❌" if exit_code else OUTCOMES["skipped" if dry_run else "success"][0]
+    log(f"{final_icon} 最终状态 {status_text} · 退出码 {exit_code}")
     summary = {
         "task": NAME, "mode": mode, "status": status, "exitCode": exit_code,
-        "accounts": {"total": len(accounts), "success": succeeded, "failed": failed},
-        "tasks": {"total": sum(totals.values()), **totals},
+        "exit_code": exit_code, "dry_run": dry_run,
+        "accounts": {"total": len(accounts), **totals},
+        "tasks": {
+            "total": sum(totals.values()), "success": totals["success"],
+            "alreadyComplete": totals["already_complete"], "skipped": totals["skipped"], "failed": totals["failed"],
+        },
+        "task_details": {NAME: totals}, "account_results": results,
         "startedAt": started_at.isoformat(timespec="seconds"),
         "finishedAt": finished_at.isoformat(timespec="seconds"),
         "durationSeconds": duration, "notification": notice,
     }
+    if configuration_error:
+        summary["configuration_error"] = configuration_error
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
     return exit_code
 

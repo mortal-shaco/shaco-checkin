@@ -2103,14 +2103,6 @@
 <td><a href="../scripts/punch.py.md">punch.py.md</a>（<code>docs/scripts/punch.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>洛谷签到</td>
-<td><code>scripts/punch_luogu.py</code></td>
-<td><code>python3 scripts/punch_luogu.py</code></td>
-<td><code>32 11 * * *</code></td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/punch_luogu.py.md">punch_luogu.py.md</a>（<code>docs/scripts/punch_luogu.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>佛山职院企微学工签到</td>
 <td><code>scripts/python.py</code></td>
 <td><code>python3 scripts/python.py</code></td>
@@ -2887,14 +2879,6 @@
 <td><a href="../scripts/task_1007059b.js.md">task_1007059b.js.md</a>（<code>docs/scripts/task_1007059b.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>NSSCTF 自动登录签到</td>
-<td><code>scripts/task_13284d0d.py</code></td>
-<td><code>python3 scripts/task_13284d0d.py</code></td>
-<td><code>39 10 * * *</code></td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/task_13284d0d.py.md">task_13284d0d.py.md</a>（<code>docs/scripts/task_13284d0d.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>洛谷签到</td>
 <td><code>scripts/task_198bae30.py</code></td>
 <td><code>python3 scripts/task_198bae30.py</code></td>
@@ -2933,14 +2917,6 @@
 <td><code>38 10 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../scripts/task_2a402fce.py.md">task_2a402fce.py.md</a>（<code>docs/scripts/task_2a402fce.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>NewAPI 自动签到</td>
-<td><code>scripts/task_2b8f0895.py</code></td>
-<td><code>python3 scripts/task_2b8f0895.py</code></td>
-<td><code>55 10 * * *</code></td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/task_2b8f0895.py.md">task_2b8f0895.py.md</a>（<code>docs/scripts/task_2b8f0895.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>HayFrp每日签到</td>

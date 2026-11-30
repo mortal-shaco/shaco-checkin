@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/newapi.py`
 - 青龙命令：`python3 scripts/newapi.py`
 - 建议 Cron：`18 8 * * *`
-- 发布哈希：`eb2cc49447d4c17dba80c78e8223ec72fe1ddf063836b56563f31c96082df9f6`
+- 发布哈希：`cde8c421fcd86a066244f3aa2a33e9fe3015587c7714b376657ed1fb1c2f26ac`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -22,8 +22,12 @@
 - 可显式只读导入旧版 .env 中的账号配置。青龙环境变量和既有账号来源优先。
 - 兼容接口以整数或十进制整数字符串返回的 PoW 难度，沿用有限时计算及难度上限。
 - 本地 JSON 账号可用布尔值 enabled 持久设置启停，缺省为 true。停用时在凭据校验和账号网络访问前跳过，读取配置时保留原始序号。--only 按原始账号位置筛选且仍遵循停用设置。
-- 全部所选账号显式停用时，正式运行以非零退出并记录跳过，表示本轮无业务结果可验证。断网预演允许验证全停用配置。
+- 所选账号均未执行可核验的业务任务时，正式运行记录跳过并以非零退出。断网预演允许核对全部停用的配置。
 - 青龙通知按脚本名单选择，优先使用 QLAPI.systemNotify，账号统计在前，再按执行顺序列出业务统计。结构化汇总的 task_details 对应 checkin、history，并汇总已取得的安全业务结果。
+- 使用 --month 指定年月，只读查询该月签到统计。--query 和 --status 仍查询当前签到状态。
+- 展示签到奖励和当月累计额度时提供 K 或 M 缩写及完整数值。
+- 支持会话简写只按首个井号拆分，并保留旧三字段格式和逐行 JSON 配置。
+- 正式通知通过青龙通知门控，青龙通知接口和模块均不可用时可使用钉钉机器人，支持加签。
 
 ## 环境变量与参数
 
@@ -36,7 +40,7 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：登录各自 NewAPI 站点，从开发者工具的 Application → Cookies 取得 session 值，或在个人设置生成系统访问令牌。user_id 从本人 /api/user/self 的 data.id 或请求头 new-api-user 获取。可填写本人登录用户名及密码来续期。如站点要求 cf_clearance，从本站 Cookie 取得，并配合取得它时的出口及 User-Agent。
-- 填写格式：每个非空行一个 JSON 对象。url 为 HTTPS 站点根地址。填 session 或 access_token，或同时填 login_username 与 login_password。可选 user_id、cf_clearance、name。兼容旧 JSON 数组、含 accounts 数组的对象及每行 URL#SESSION 或 URL#SESSION#ACCESS_TOKEN。session 填单个 Cookie 值，access_token 保留站点要求的原始格式。含字段分隔符时使用 JSON。兼容 baseURL、base 或 site 与 accessToken、token 或 key 的旧格式，并按旧规则使用 Bearer 认证。 本地 JSON 对象可选填布尔值 enabled，省略时为 true。填入 false 后可保留原位置和账号信息，跳过凭据校验和该账号的所有站点请求。
+- 填写格式：每个非空行一个 JSON 对象。url 填 HTTPS 站点根地址。填 session 或 access_token，或同时填 login_username 与 login_password。可选 user_id、cf_clearance、name。本地 JSON 对象的 enabled 为布尔值，缺省为 true。设为 false 时保留序号并跳过该账号的校验与请求。兼容旧 JSON 数组、含 accounts 数组的对象、每行站点#会话或站点#会话#令牌。会话含井号时用 JSON，或启用 NEWAPI_SHORTHAND_FORMAT=session 以保留首个井号之后的全部会话文本。session 仅填单个 Cookie 值，access_token 保留站点要求的原始格式。兼容 baseURL、base、site 与 accessToken、token、key 的旧字段及 Bearer 认证。
 
 ### 可选参数
 
@@ -45,7 +49,7 @@
 - 必填：否
 - 敏感：否
 - 获取或设置：在青龙环境变量中设置，预演不发送业务、云配置或通知请求。
-- 填写格式：1 启用断网预演。默认正式运行。
+- 填写格式：1/true/yes/on 启用断网预演，0/false/no/off 为正式运行。未设置时正式运行，无效值停止所有请求。
 
 ### `NEWAPI_TASKS`
 
@@ -145,6 +149,27 @@
 - 获取或设置：保留原脚本的 .env 账号文件，在青龙填写其可读路径。已有账号来源优先。只读取 NEWAPI_ACCOUNTS，不执行文件内容，也不回写凭据。
 - 填写格式：UTF-8 文件路径。文件中首个非空 NEWAPI_ACCOUNTS 赋值必须写在同一物理行，值为账号 JSON 数组、单个 JSON 对象或受支持的单账号旧格式。 账号使用 JSON 时可设置布尔值 enabled。
 
+### `NEWAPI_SHORTHAND_FORMAT`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：只有使用带有井号的会话简写时，才需要在青龙设置此选项。配套凭据推荐每行一个 JSON 对象。
+- 填写格式：默认 legacy，兼容站点#会话及站点#会话#令牌。session 模式只按首个井号拆分，后续全部文本保留为会话值。
+
+### `DINGTALK_WEBHOOK`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：可选。在本人管理的钉钉群创建自定义机器人并复制 Webhook 地址。仍须启用青龙通知开关或选中本脚本，且青龙通知接口与模块均不可用时才向钉钉投递。
+- 填写格式：官方 https://oapi.dingtalk.com/robot/send 地址，含机器人 access_token 参数。普通地址原样填写，加签密钥由 DINGTALK_SECRET 提供。
+
+### `DINGTALK_SECRET`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：仅用于设置了加签的钉钉机器人。从本人机器人安全设置复制加签密钥，与 Webhook 地址配套。
+- 填写格式：完整的原始加签密钥。日志与摘要均不展示。
+
 ## 参数获取方法
 
 完整获取说明已写在上方各变量条目中。禁止使用来源不明的第三方提取页，或把凭据粘贴到聊天、Issue 与公开日志。
@@ -155,13 +180,13 @@
 
 ## 验证与兼容性
 
-SHA-256 `eb2cc49447d4c17dba80c78e8223ec72fe1ddf063836b56563f31c96082df9f6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/241e7ff85e417257`。
+SHA-256 `cde8c421fcd86a066244f3aa2a33e9fe3015587c7714b376657ed1fb1c2f26ac`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/241e7ff85e417257`。
 
 ## 副作用与风险
 
 - checkin 任务为启用账号向目标站点提交每日签到并领取站点额度。站点明确要求 PoW 时提交对应挑战结果。
 - 启用账号配置了配套密码且需要登录或续期时，在目标站点创建登录会话。会话仅保存在当前进程。
-- 正式运行且通知策略选中时，通过青龙配置的渠道发送一次脱敏任务汇总。
+- 正式运行且启用本脚本通知时，向配置的青龙渠道投递一次脱敏摘要。青龙通知接口和模块均不可用时，使用已配置的钉钉机器人投递。
 
 ## 许可证与来源
 
