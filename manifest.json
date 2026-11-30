@@ -67010,8 +67010,11 @@
         "optionalEnv": [
           "JUEJIN_DRY_RUN",
           "JUEJIN_FREE_DRAW",
+          "JUEJIN_FREE_DRAW_LIMIT",
           "JUEJIN_LUCKY_HISTORY_ID",
+          "JUEJIN_LUCKY_AUTO",
           "JUEJIN_BUGFIX",
+          "JUEJIN_QUERY_STATS",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_SCRIPTS",
           "QINGLONG_NOTIFY_DIR"
@@ -67025,17 +67028,19 @@
         ],
         "features": [
           "执行掘金账号签到。接口提供时显示签到所得矿石和矿石余额。",
-          "可选查询免费次数并执行一次抽奖。",
-          "可选使用指定的活动记录沾喜气。",
+          "显式启用后查询并使用免费抽奖次数。默认每账号最多抽一次，可配置抽奖上限。每次追加前核验免费次数确已减少，并记录接口返回的可安全展示奖品和幸运值。",
+          "可使用手动指定的活动记录沾喜气，也可显式开启自动选取掘金公开中奖记录。",
           "可选查询并领取待收集的 Bug。",
-          "支持多账号、断网配置预演、分阶段日志、结构化任务统计和青龙脱敏通知。"
+          "可选在业务动作结束后从掘金接口分别读取矿石余额与累计幸运值。",
+          "支持多账号、断网配置预演、分阶段日志和结构化任务统计。日志展示掘金接口返回的非敏感昵称、用户名、显示名或公开 UID，青龙脱敏通知按账号序号和业务阶段汇总。",
+          "保留 signIn 模块调用入口。"
         ],
         "sideEffects": [
           "提交掘金签到，签到成功时可能增加矿石。",
-          "显式开启抽奖且免费次数为正时，提交一次抽奖，可能消耗一次免费机会并获得奖励。免费次数和抽奖由两次接口请求处理。",
-          "配置活动记录编号时，提交一次沾喜气，可能增加幸运值。",
+          "显式开启并确认有免费次数后，向掘金提交一次或多次抽奖，可能消耗免费机会并获得奖励。免费次数查询与抽奖分别提交，并发抽奖可能消耗矿石。",
+          "手动配置记录编号或显式启用自动查询且取得有效记录后，提交沾喜气，可能增加幸运值。",
           "显式开启 Bug 收集时，提交待领项目的领取记录并可能获得奖励。",
-          "正式运行时按青龙通知开关与脚本名单发送脱敏任务总结。"
+          "正式运行时按青龙通知开关与脚本名单发送一份脱敏任务总结。"
         ]
       },
       "postReview": {
@@ -67044,7 +67049,7 @@
       },
       "displayName": "掘金每日签到",
       "path": "scripts/task_05d13c6c.js",
-      "sha256": "a6b812649034b708145fb24da6e07853633fd5d4e399145d1a02277ca63d8dc7",
+      "sha256": "02f58b5d0e876249eccb021c583e9535d36f26afe82bfe82cbe1eb0b55c456dd",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -67052,7 +67057,19 @@
         "repository": "qq284590533/jujin_auto_sign",
         "branch": "main",
         "commit": "84f5c920e6d595451a19ae6cce510ab797898f95",
-        "originalPath": "app.js"
+        "originalPath": "app.js",
+        "related": [
+          {
+            "repository": "Lxuo/juejin-auto",
+            "url": "https://github.com/Lxuo/juejin-auto",
+            "branch": "main",
+            "commit": "4be184fa038dee9953fa6b33262e7f1814e43b6e",
+            "originalPath": "scripts/juejin-console-script.js",
+            "catalogId": "092a1714399bed06",
+            "sha256": "32b8c02a5a08e0320ddbcebc219ef050783c2e6ee8d18bd8701b72e299f9ff50",
+            "license": "MIT"
+          }
+        ]
       },
       "cron": "25 11 * * *",
       "command": "node scripts/task_05d13c6c.js",
@@ -67069,21 +67086,35 @@
           "required": false,
           "sensitive": false,
           "howToGet": "在青龙环境变量中自行设置，用于核对账号格式和已启用的动作。",
-          "format": "填 1 启用断网预演，填 0 或留空则正式运行。预演生成脱敏通知摘要并显示在日志中。"
+          "format": "填 1 启用断网预演，填 0 或留空则正式运行。预演在日志中显示脱敏摘要，包括关闭通知时。"
         },
         {
           "name": "JUEJIN_FREE_DRAW",
           "required": false,
           "sensitive": false,
-          "howToGet": "确实需要自动抽奖时自行启用。免费次数由掘金返回，查询和抽奖是两次调用，启用后应避免同时手动或并发抽奖。",
-          "format": "填 1 启用，填 0 或留空则跳过。每个账号仅在接口确认有免费次数时抽奖一次。"
+          "howToGet": "需要自动抽奖时自行启用。免费次数由掘金返回，查询与抽奖分开提交，启用后应避免同时手动或并发抽奖。",
+          "format": "填 1 启用，填 0 或留空则跳过。确认有免费次数后默认每账号最多抽一次，可用 JUEJIN_FREE_DRAW_LIMIT 调整。"
+        },
+        {
+          "name": "JUEJIN_FREE_DRAW_LIMIT",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "启用免费抽奖后，自行设置每个账号本轮最多可抽的次数。",
+          "format": "填 1 至 10 的整数，留空为 1。最多抽初次查询确认的免费次数。每次追加前再次查询，只有剩余次数大于零且较上次减少时才继续。剩余为零时结束，次数未减少时记录阶段失败和已确认的奖励。"
         },
         {
           "name": "JUEJIN_LUCKY_HISTORY_ID",
           "required": false,
           "sensitive": false,
           "howToGet": "在掘金抽奖页面手动执行一次沾喜气，从浏览器开发者工具的网络面板找到 growth_api/v1/lottery_lucky/dip_lucky 请求，在请求载荷中复制你要使用的 lottery_history_id。",
-          "format": "填有效的十进制正整数记录编号来启用，留空则跳过。配置的记录编号适用于本次运行的全部账号。"
+          "format": "填写首位非零、最长 24 位的十进制正整数，使用同一记录编号为本次运行的全部账号沾喜气。填写的编号优先于自动选择。留空时由 JUEJIN_LUCKY_AUTO 决定是否启用。"
+        },
+        {
+          "name": "JUEJIN_LUCKY_AUTO",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "希望使用掘金公开中奖记录自动沾喜气时，在青龙环境变量中自行启用。",
+          "format": "填 1 启用，填 0 或留空则关闭自动选取。手动编号留空时，从掘金返回的公开中奖记录中选取首个有效编号。"
         },
         {
           "name": "JUEJIN_BUGFIX",
@@ -67091,6 +67122,13 @@
           "sensitive": false,
           "howToGet": "需要自动领取掘金的待收集 Bug 时，自行在青龙配置。",
           "format": "填 1 启用，填 0 或留空则跳过。每个账号本轮至多查询 10 次、领取 50 项。遇到重复待领项即停止。"
+        },
+        {
+          "name": "JUEJIN_QUERY_STATS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "希望在运行结束时查询掘金矿石余额和累计幸运值，可在青龙环境变量中自行启用。",
+          "format": "填 1 启用，填 0 或留空则跳过。业务动作结束后分别查询。账号配置有效时，签到失败仍执行这两项查询。"
         },
         {
           "name": "QINGLONG_NOTIFY",
@@ -67122,17 +67160,19 @@
       "dependencies": [],
       "features": [
         "执行掘金账号签到。接口提供时显示签到所得矿石和矿石余额。",
-        "可选查询免费次数并执行一次抽奖。",
-        "可选使用指定的活动记录沾喜气。",
+        "显式启用后查询并使用免费抽奖次数。默认每账号最多抽一次，可配置抽奖上限。每次追加前核验免费次数确已减少，并记录接口返回的可安全展示奖品和幸运值。",
+        "可使用手动指定的活动记录沾喜气，也可显式开启自动选取掘金公开中奖记录。",
         "可选查询并领取待收集的 Bug。",
-        "支持多账号、断网配置预演、分阶段日志、结构化任务统计和青龙脱敏通知。"
+        "可选在业务动作结束后从掘金接口分别读取矿石余额与累计幸运值。",
+        "支持多账号、断网配置预演、分阶段日志和结构化任务统计。日志展示掘金接口返回的非敏感昵称、用户名、显示名或公开 UID，青龙脱敏通知按账号序号和业务阶段汇总。",
+        "保留 signIn 模块调用入口。"
       ],
       "sideEffects": [
         "提交掘金签到，签到成功时可能增加矿石。",
-        "显式开启抽奖且免费次数为正时，提交一次抽奖，可能消耗一次免费机会并获得奖励。免费次数和抽奖由两次接口请求处理。",
-        "配置活动记录编号时，提交一次沾喜气，可能增加幸运值。",
+        "显式开启并确认有免费次数后，向掘金提交一次或多次抽奖，可能消耗免费机会并获得奖励。免费次数查询与抽奖分别提交，并发抽奖可能消耗矿石。",
+        "手动配置记录编号或显式启用自动查询且取得有效记录后，提交沾喜气，可能增加幸运值。",
         "显式开启 Bug 收集时，提交待领项目的领取记录并可能获得奖励。",
-        "正式运行时按青龙通知开关与脚本名单发送脱敏任务总结。"
+        "正式运行时按青龙通知开关与脚本名单发送一份脱敏任务总结。"
       ],
       "review": {
         "staticPassed": true,
@@ -67145,20 +67185,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/05d13c6c34361c4d",
-        "candidateSha256": "5a601906f1c319badc1518d22e546fe60a88e5c842a40a212c9c8c347845e242"
+        "candidateSha256": "a37fc6a52898f1aca14eaddb2723378ae367154e11d4d5a6786f5ecbeeeb8c99"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "5a601906f1c319badc1518d22e546fe60a88e5c842a40a212c9c8c347845e242",
-        "releaseSha256": "a6b812649034b708145fb24da6e07853633fd5d4e399145d1a02277ca63d8dc7",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "a37fc6a52898f1aca14eaddb2723378ae367154e11d4d5a6786f5ecbeeeb8c99",
+        "releaseSha256": "02f58b5d0e876249eccb021c583e9535d36f26afe82bfe82cbe1eb0b55c456dd",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:32:17.715152+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "5a601906f1c319badc1518d22e546fe60a88e5c842a40a212c9c8c347845e242",
-          "toCandidateSha256": "a6b812649034b708145fb24da6e07853633fd5d4e399145d1a02277ca63d8dc7",
+          "approvedAt": "2026-11-30T04:42:04.176827+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "a37fc6a52898f1aca14eaddb2723378ae367154e11d4d5a6786f5ecbeeeb8c99",
+          "toCandidateSha256": "02f58b5d0e876249eccb021c583e9535d36f26afe82bfe82cbe1eb0b55c456dd",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

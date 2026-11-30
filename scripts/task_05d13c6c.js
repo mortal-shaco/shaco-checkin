@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 // name: 掘金每日签到
 // cron: 25 11 * * *
+// qinglong-notification-tasks: 检查参数,签到,免费抽奖,沾喜气,收集 Bug,查询矿石余额,查询幸运值
 // SPDX-License-Identifier: MIT
 // 上游：qq284590533/jujin_auto_sign，app.js（84f5c920e6d595451a19ae6cce510ab797898f95）
+// 合并来源：Lxuo/juejin-auto，scripts/juejin-console-script.js（4be184fa038dee9953fa6b33262e7f1814e43b6e）
+// 接口参考：任务目录 428b6cfe6c4ed62e 的 MIT 许可 app.js。
 'use strict';
 
 // qinglong-notification-policy: begin
@@ -24,6 +27,8 @@ const MAX_RESPONSE_BYTES = 256 * 1024;
 const TRUE_VALUES = new Set(['1', 'true', 'yes', 'on']);
 const FALSE_VALUES = new Set(['0', 'false', 'no', 'off']);
 const STATUS_ICON = { success: '✅', alreadyComplete: '☑️', skipped: '⏭️', failure: '❌' };
+const TASK_NAMES = ['检查参数', '签到', '免费抽奖', '沾喜气', '收集 Bug', '查询矿石余额', '查询幸运值'];
+const TASK_STATUS_KEY = { success: 'success', alreadyComplete: 'already_complete', skipped: 'skipped', failure: 'failed' };
 const FINAL_STATUS = {
   success: '成功',
   'dry-run': '预演通过',
@@ -43,6 +48,13 @@ function toggle(name) {
   if (TRUE_VALUES.has(value)) return true;
   if (!value || FALSE_VALUES.has(value)) return false;
   throw new TaskError(`${name} 必须设置为 1 或 0`);
+}
+
+function drawLimit() {
+  const value = (process.env.JUEJIN_FREE_DRAW_LIMIT || '').trim();
+  if (!value) return 1;
+  if (!/^(?:[1-9]|10)$/.test(value)) throw new TaskError('JUEJIN_FREE_DRAW_LIMIT 必须是 1 至 10 的整数');
+  return Number(value);
 }
 
 function readAccount(line) {
@@ -84,8 +96,9 @@ function requestJson(account, method, endpoint, { signed = false, body } = {}) {
 
   return new Promise((resolve, reject) => {
     const request = https.request(url, { method, headers }, (response) => {
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        fail(`HTTP 状态 ${response.statusCode}`);
+      const { statusCode } = response;
+      if (!Number.isInteger(statusCode) || statusCode < 200 || statusCode >= 300) {
+        fail(Number.isInteger(statusCode) ? `HTTP 状态 ${statusCode}` : '响应缺少 HTTP 状态');
         return;
       }
       const chunks = [];
@@ -95,6 +108,7 @@ function requestJson(account, method, endpoint, { signed = false, body } = {}) {
         if (received > MAX_RESPONSE_BYTES) fail('响应超出长度限制');
         else chunks.push(chunk);
       });
+      response.on('aborted', () => fail('响应传输中断'));
       response.on('error', () => fail('响应传输失败'));
       response.on('end', () => {
         clearTimeout(timer);
@@ -119,29 +133,39 @@ function requestJson(account, method, endpoint, { signed = false, body } = {}) {
 async function growthRequest(account, method, endpoint, options) {
   const response = await requestJson(account, method, endpoint, options);
   const code = response?.err_no;
+  const verified = code === 0 || code === '0';
   if (endpoint === '/user_api/v1/bugfix/collect') {
     // 上游用领取接口的 success 消息确认单次领取结果。
-    if (response?.err_msg === 'success' && (code === undefined || code === 0 || code === '0')) return response.data;
-    if (code === 0 || code === '0') throw new TaskError('领取接口未确认成功');
+    if (response?.err_msg === 'success' && (code === undefined || verified)) {
+      account.reportIdentity(response);
+      return response.data;
+    }
+    if (verified) throw new TaskError('领取接口未确认成功');
   }
-  if (code === 0 || code === '0') return response.data;
+  if (verified) {
+    if (endpoint !== '/growth_api/v1/lottery_history/global_big') account.reportIdentity(response);
+    return response.data;
+  }
   if ((typeof code === 'number' || typeof code === 'string') && /^-?[1-9][0-9]{0,8}$/.test(String(code))) {
     throw new TaskError(`接口返回业务错误码 ${code}`);
   }
   throw new TaskError('接口响应缺少可验证的成功状态');
 }
 
-function officialIdentity(data, account) {
+function safeResponseText(value, account) {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  if (/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(value) || /(?:^|\D)(?:\+?86[ -]?)?1[3-9]\d{9}(?!\d)/.test(value)) return false;
   const cookieValues = account.cookie.split(';').map((field) => field.slice(field.indexOf('=') + 1).trim());
   const secrets = [account.uuid, account.signature, account.cookie, ...cookieValues].filter(Boolean);
+  return !secrets.some((secret) => value === secret || (secret.length >= 8 && value.includes(secret)));
+}
+
+function officialIdentity(data, account) {
   for (const user of [data, data?.user_info, data?.user]) {
     for (const key of ['nickname', 'nick_name', 'nickName', 'user_name', 'username', 'userName', 'display_name', 'displayName', 'public_uid', 'publicUid', 'user_id']) {
       const value = user?.[key];
       const identity = Number.isSafeInteger(value) ? String(value) : value;
-      if (typeof identity !== 'string' || !identity.trim()) continue;
-      if (/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(identity) || /(?:^|\D)(?:\+?86[ -]?)?1[3-9]\d{9}(?!\d)/.test(identity)) continue;
-      if (secrets.some((secret) => identity === secret || (secret.length >= 8 && identity.includes(secret)))) continue;
-      return identity;
+      if (safeResponseText(identity, account)) return identity;
     }
   }
   return '';
@@ -152,31 +176,105 @@ function countValue(value) {
   return Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
-async function checkIn(account, label) {
+async function checkIn(account) {
   const data = await growthRequest(account, 'POST', '/growth_api/v1/check_in', { signed: true });
-  const identity = officialIdentity(data, account);
-  if (identity) log(`${label}｜官方账号 ${identity}`);
   const earned = countValue(data?.incr_point);
   const balance = countValue(data?.sum_point);
   const details = [earned === null ? '' : `获得矿石 ${earned}`, balance === null ? '' : `矿石余额 ${balance}`];
   return { status: 'success', detail: ['签到成功', ...details.filter(Boolean)].join('，') };
 }
 
-async function freeDraw(account, label) {
+async function freeCount(account) {
   const data = await growthRequest(account, 'GET', '/growth_api/v1/lottery_config/get');
-  const freeCount = countValue(data?.free_count);
-  if (freeCount === null) throw new TaskError('接口未提供可验证的免费次数');
-  log(`${label}｜已查询免费抽奖次数 ${freeCount}`);
-  if (freeCount === 0) return { status: 'skipped', detail: '免费次数为零' };
-  await growthRequest(account, 'POST', '/growth_api/v1/lottery/draw', { signed: true });
-  return { status: 'success', detail: '已抽奖一次' };
+  const count = countValue(data?.free_count);
+  if (count === null) throw new TaskError('接口未提供可验证的免费次数');
+  return count;
 }
 
-async function dipLucky(account, historyId) {
-  await growthRequest(account, 'POST', '/growth_api/v1/lottery_lucky/dip_lucky', {
+async function freeDraw(account, label, limit) {
+  const initialCount = await freeCount(account);
+  log(`${label}｜已查询免费抽奖次数 ${initialCount}`);
+  if (initialCount === 0) return { status: 'skipped', detail: '免费次数为零' };
+
+  const draws = [];
+  const maxDraws = Math.min(initialCount, limit);
+  let lastVerifiedCount = initialCount;
+  let exhausted = false;
+  try {
+    for (let index = 0; index < maxDraws; index += 1) {
+      if (index > 0) {
+        const remaining = await freeCount(account);
+        log(`${label}｜第 ${index + 1} 次抽奖前确认免费次数 ${remaining}`);
+        if (remaining === 0) {
+          exhausted = true;
+          break;
+        }
+        if (remaining >= lastVerifiedCount) throw new TaskError('未确认免费次数减少，已停止追加抽奖');
+        lastVerifiedCount = remaining;
+      }
+      const data = await growthRequest(account, 'POST', '/growth_api/v1/lottery/draw', { signed: true });
+      const prize = data?.lottery_name;
+      const lucky = countValue(data?.draw_lucky_value);
+      const reward = [];
+      if (typeof prize === 'string' && prize.length <= 100 && safeResponseText(prize, account)) reward.push(`奖品 ${prize}`);
+      if (lucky !== null) reward.push(`增加幸运值 ${lucky}`);
+      const detail = [`第 ${index + 1} 抽`, ...reward].join(' ');
+      draws.push(detail);
+      log(`${label}｜${detail}，接口已确认`);
+    }
+  } catch (error) {
+    if (draws.length === 0) throw error;
+    const reason = error instanceof TaskError ? error.message : '处理未完成';
+    throw new TaskError(`${reason}，已确认 ${draws.length} 抽（${draws.join('；')}）`);
+  }
+
+  const countDetail = draws.length === 1 ? '已抽奖一次' : `已抽奖 ${draws.length} 次`;
+  const remainingDetail = exhausted ? '免费次数已用完' : '';
+  return { status: 'success', detail: [countDetail, `起始免费次数 ${initialCount}`, remainingDetail, ...draws].filter(Boolean).join('，') };
+}
+
+function validHistoryId(value) {
+  return typeof value === 'string' && /^[1-9][0-9]{0,23}$/.test(value);
+}
+
+async function selectHistoryId(account, label) {
+  const data = await growthRequest(account, 'POST', '/growth_api/v1/lottery_history/global_big', {
+    body: { page_no: 1, page_size: 5 },
+  });
+  if (!Array.isArray(data?.lotteries)) throw new TaskError('中奖记录列表格式无效');
+  log(`${label}｜已查询公开中奖记录 ${data.lotteries.length} 项`);
+  if (data.lotteries.length === 0) return '';
+  for (const entry of data.lotteries) {
+    const id = entry?.history_id;
+    const value = Number.isSafeInteger(id) ? String(id) : id;
+    if (validHistoryId(value)) return value;
+  }
+  throw new TaskError('中奖记录缺少有效的活动记录编号');
+}
+
+async function dipLucky(account, historyId, label) {
+  historyId ||= await selectHistoryId(account, label);
+  if (!historyId) return { status: 'skipped', detail: '没有可用的公开中奖记录' };
+  const data = await growthRequest(account, 'POST', '/growth_api/v1/lottery_lucky/dip_lucky', {
     body: { lottery_history_id: historyId },
   });
-  return { status: 'success', detail: '沾喜气成功' };
+  if ([true, 1, '1'].includes(data?.has_dip)) return { status: 'alreadyComplete', detail: '今天已沾过喜气' };
+  const lucky = countValue(data?.dip_value);
+  return { status: 'success', detail: lucky === null ? '沾喜气成功' : `沾喜气成功，增加幸运值 ${lucky}` };
+}
+
+async function queryBalance(account) {
+  const data = await growthRequest(account, 'GET', '/growth_api/v1/get_cur_point');
+  const balance = countValue(data) ?? countValue(data?.sum_point);
+  if (balance === null) throw new TaskError('接口未提供可验证的矿石余额');
+  return { status: 'success', detail: `矿石余额 ${balance}` };
+}
+
+async function queryLucky(account) {
+  const data = await growthRequest(account, 'POST', '/growth_api/v1/lottery_lucky/my_lucky');
+  const lucky = countValue(data?.total_value);
+  if (lucky === null) throw new TaskError('接口未提供可验证的累计幸运值');
+  return { status: 'success', detail: `当前幸运值 ${lucky}` };
 }
 
 function bugField(value) {
@@ -229,6 +327,7 @@ async function runAccount(line, index, settings, taskSteps, configurationError) 
   const label = `账号 ${index + 1}`;
   const started = Date.now();
   const steps = emptySteps();
+  const outcomes = [];
   let account;
   log(`—— ${label} ——`);
   async function stage(name, action) {
@@ -243,6 +342,7 @@ async function runAccount(line, index, settings, taskSteps, configurationError) 
     }
     steps.total += 1;
     steps[result.status] += 1;
+    outcomes.push({ name, ...result });
     log(`${stageLabel}｜${STATUS_ICON[result.status]} ${result.detail}｜耗时 ${Date.now() - stageStarted} 毫秒`);
     return result.status === 'success';
   }
@@ -250,39 +350,54 @@ async function runAccount(line, index, settings, taskSteps, configurationError) 
   const valid = await stage('检查参数', () => {
     if (configurationError) throw configurationError;
     account = readAccount(line);
+    const identities = new Set();
+    account.reportIdentity = (response) => {
+      const identity = officialIdentity(response?.data, account) || officialIdentity(response, account);
+      if (identity && !identities.has(identity)) {
+        identities.add(identity);
+        log(`${label}｜官方账号 ${identity}`);
+      }
+    };
     return { status: 'success', detail: '账号字段格式有效' };
   });
   const skip = (detail) => ({ status: 'skipped', detail });
   const signed = await stage('签到', () => {
     if (!valid) return skip('账号配置无效');
     if (settings.dryRun) return skip('预演中不请求签到接口');
-    return checkIn(account, label);
+    return checkIn(account);
   });
-  async function optionalStage(name, enabled, action) {
+  async function optionalStage(name, enabled, action, { requiresSignIn = true, plan = '已启用' } = {}) {
     await stage(name, (stageLabel) => {
       if (!valid) return skip('账号配置无效');
       if (!enabled) return skip('未启用');
-      if (settings.dryRun) return skip('已启用，预演中不发请求');
-      if (!signed) return skip('签到尚未确认');
+      if (settings.dryRun) return skip(`${plan}，预演中不发请求`);
+      if (requiresSignIn && !signed) return skip('签到尚未确认');
       return action(stageLabel);
     });
   }
-  await optionalStage('免费抽奖', settings.freeDraw, (stageLabel) => freeDraw(account, stageLabel));
-  await optionalStage('沾喜气', Boolean(settings.historyId), () => dipLucky(account, settings.historyId));
+  await optionalStage('免费抽奖', settings.freeDraw, (stageLabel) => freeDraw(account, stageLabel, settings.drawLimit), {
+    plan: `已启用，免费抽奖上限 ${settings.drawLimit} 次`,
+  });
+  await optionalStage('沾喜气', Boolean(settings.historyId || settings.luckyAuto),
+    (stageLabel) => dipLucky(account, settings.historyId, stageLabel), {
+      plan: settings.historyId ? '已启用指定活动记录' : '已启用自动查询公开中奖记录',
+    });
   await optionalStage('收集 Bug', settings.bugfix, (stageLabel) => collectBugs(account, stageLabel));
+  await optionalStage('查询矿石余额', settings.queryStats, () => queryBalance(account), { requiresSignIn: false });
+  await optionalStage('查询幸运值', settings.queryStats, () => queryLucky(account), { requiresSignIn: false });
 
   for (const key of Object.keys(steps)) taskSteps[key] += steps[key];
   const ok = steps.failure === 0;
   const status = ok ? (settings.dryRun ? '预演通过' : '成功') : '失败';
   log(`${label} 结果｜${status}｜${stepCounts(steps)}｜耗时 ${Date.now() - started} 毫秒`);
-  return { ok, valid };
+  return { ok, valid, outcomes };
 }
 
 function selectedForNotification() {
   const filter = process.env.QINGLONG_NOTIFY_SCRIPTS;
   if (filter === undefined) return true;
   const filename = path.basename(__filename);
-  const selectors = new Set([CATALOG_ID, filename]);
+  const selectors = new Set([CATALOG_ID, filename, 'task_05d13c6c.js', 'scripts/task_05d13c6c.js']);
   for (const root of [process.cwd(), '/ql/data/scripts', '/ql/scripts']) {
     const relative = path.relative(root, __filename).split(path.sep).join('/');
     if (relative && relative !== '..' && !relative.startsWith('../') && !path.isAbsolute(relative)) {
@@ -315,16 +430,12 @@ const NOTIFY_RUNNER = `
   })().catch(() => { process.exitCode = 1; });
 `;
 
-async function notify(summary) {
+async function notify(summary, body) {
   const mode = (process.env.QINGLONG_NOTIFY || 'auto').trim().toLowerCase() || 'auto';
   if (FALSE_VALUES.has(mode)) return '已关闭';
   if (mode !== 'auto' && !TRUE_VALUES.has(mode)) return '⚠️ 全局通知开关无效';
   if (!selectedForNotification()) return '未列入通知范围';
-  const body = `${FINAL_STATUS[summary.status]}｜账号总数 ${summary.accountTotal}｜成功 ${summary.accountSuccess}｜失败 ${summary.accountFailed}`;
-  if (summary.mode === 'dry-run') {
-    log(`通知预演｜${body}`);
-    return '已生成预演摘要，未外发';
-  }
+  if (summary.mode === 'dry-run') return '已生成预演摘要，未外发';
 
   const qlApi = globalThis.QLAPI;
   if (typeof qlApi?.systemNotify === 'function') {
@@ -358,10 +469,30 @@ async function notify(summary) {
   return '⚠️ 青龙通知入口不可用';
 }
 
+function formatTaskCounts(counts) {
+  return `成功 ${counts.success}｜已完成 ${counts.already_complete}｜跳过 ${counts.skipped}｜失败 ${counts.failed}`;
+}
+
+function notificationBody(summary, configurationError) {
+  const lines = [
+    `${FINAL_STATUS[summary.status]}｜账号总数 ${summary.accountTotal}｜成功 ${summary.accountSuccess}｜失败 ${summary.accountFailed}`,
+  ];
+  for (const [name, counts] of Object.entries(summary.task_details)) lines.push(`${name}｜${formatTaskCounts(counts)}`);
+  if (configurationError) lines.push(`全局配置｜${configurationError.message}`);
+  for (const { index, tasks } of summary.account_results) {
+    for (const { name, status, detail } of tasks) {
+      if (name === '检查参数' && status === 'success') continue;
+      if (detail === '未启用' || detail === '账号配置无效') continue;
+      lines.push(`账号 ${index}｜${name}｜${detail}`);
+    }
+  }
+  return lines.join('\n');
+}
+
 async function main() {
   const started = new Date();
   const lines = (process.env.JUEJIN_ACCOUNTS || '').split(/\r?\n/).filter((line) => line.trim());
-  const settings = { dryRun: false, freeDraw: false, historyId: '', bugfix: false };
+  const settings = { dryRun: false, freeDraw: false, drawLimit: 1, historyId: '', luckyAuto: false, bugfix: false, queryStats: false };
   let configurationError;
   try {
     // 无效的预演开关也按无网络模式结束，避免配置笔误触发正式请求。
@@ -371,9 +502,12 @@ async function main() {
     settings.freeDraw = toggle('JUEJIN_FREE_DRAW');
     settings.bugfix = toggle('JUEJIN_BUGFIX');
     settings.historyId = (process.env.JUEJIN_LUCKY_HISTORY_ID || '').trim();
-    if (settings.historyId && !/^[1-9][0-9]{0,23}$/.test(settings.historyId)) {
+    if (settings.historyId && !validHistoryId(settings.historyId)) {
       throw new TaskError('JUEJIN_LUCKY_HISTORY_ID 必须是正整数形式的活动记录编号');
     }
+    settings.drawLimit = settings.freeDraw ? drawLimit() : 1;
+    settings.luckyAuto = !settings.historyId && toggle('JUEJIN_LUCKY_AUTO');
+    settings.queryStats = toggle('JUEJIN_QUERY_STATS');
     if (lines.length === 0) throw new TaskError('缺少 JUEJIN_ACCOUNTS');
   } catch (error) {
     configurationError = error instanceof TaskError ? error : new TaskError('读取配置失败');
@@ -387,8 +521,13 @@ async function main() {
 
   const steps = emptySteps();
   const results = [];
+  const taskDetails = Object.fromEntries(TASK_NAMES.map((name) => [name, {
+    success: 0, already_complete: 0, skipped: 0, failed: 0,
+  }]));
   for (const [index, line] of lines.entries()) {
-    results.push(await runAccount(line, index, settings, steps, configurationError));
+    const result = await runAccount(line, index, settings, steps, configurationError);
+    results.push(result);
+    for (const { name, status } of result.outcomes) taskDetails[name][TASK_STATUS_KEY[status]] += 1;
   }
   const accountSuccess = results.filter(({ ok }) => ok).length;
   const accountFailed = results.length - accountSuccess;
@@ -399,9 +538,16 @@ async function main() {
   const summary = {
     task: TASK_NAME, status, mode: settings.dryRun ? 'dry-run' : 'live',
     accountTotal: lines.length, accountSuccess, accountFailed, steps, startTime: started.toISOString(),
+    task_details: taskDetails,
+    account_results: results.map(({ outcomes }, index) => ({
+      index: index + 1,
+      tasks: outcomes.map(({ name, status, detail }) => ({ name, status: TASK_STATUS_KEY[status], detail })),
+    })),
   };
   try {
-    summary.notification = await notify(summary);
+    const body = notificationBody(summary, configurationError);
+    if (settings.dryRun) log(`通知预演\n${body}`);
+    summary.notification = await notify(summary, body);
   } catch {
     summary.notification = '⚠️ 青龙通知失败';
   }
@@ -412,6 +558,7 @@ async function main() {
   console.log('----------------------------------------');
   log(`账号统计｜总计 ${lines.length}｜成功 ${accountSuccess}｜失败 ${accountFailed}`);
   log(`子任务统计｜${stepCounts(steps)}`);
+  for (const [name, counts] of Object.entries(taskDetails)) log(`${name}｜${formatTaskCounts(counts)}`);
   log(`通知状态｜${summary.notification}`);
   log(`完成时间｜${summary.finishTime}｜总耗时 ${summary.durationMs} 毫秒`);
   log(`最终状态｜${FINAL_STATUS[status]}`);
