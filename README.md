@@ -17,11 +17,44 @@
 
 ### 上架脚本
 
-| 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
-| --- | --- | --- | --- | --- | --- |
-| 春风动力签到 | `scripts/cfmoto_checkin.py` | `task scripts/cfmoto_checkin.py` | `5 0 * * *` | 上架 | [cfmoto_checkin.py.md](docs/scripts/cfmoto_checkin.py.md)（`docs/scripts/cfmoto_checkin.py.md`） |
-| 快手奖励任务 | `scripts/kuaishou_reward_status.py` | `python3 scripts/kuaishou_reward_status.py` | `22 8,14,20 * * *` | 上架 | [kuaishou_reward_status.py.md](docs/scripts/kuaishou_reward_status.py.md)（`docs/scripts/kuaishou_reward_status.py.md`） |
-| 摩托范每日签到 | `scripts/sudojia_moto.js` | `node scripts/sudojia_moto.js` | `26 0 * * *` | 上架 | [sudojia_moto.js.md](docs/scripts/sudojia_moto.js.md)（`docs/scripts/sudojia_moto.js.md`） |
+<table>
+<thead>
+<tr>
+<th nowrap>任务名称</th>
+<th>脚本</th>
+<th>青龙命令</th>
+<th>建议 Cron</th>
+<th nowrap>管理状态</th>
+<th>详单</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td nowrap>春风动力签到</td>
+<td><code>scripts/cfmoto_checkin.py</code></td>
+<td><code>task scripts/cfmoto_checkin.py</code></td>
+<td><code>5 0 * * *</code></td>
+<td nowrap>上架</td>
+<td><a href="docs/scripts/cfmoto_checkin.py.md">cfmoto_checkin.py.md</a>（<code>docs/scripts/cfmoto_checkin.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>快手奖励任务</td>
+<td><code>scripts/kuaishou_reward_status.py</code></td>
+<td><code>python3 scripts/kuaishou_reward_status.py</code></td>
+<td><code>22 8,14,20 * * *</code></td>
+<td nowrap>上架</td>
+<td><a href="docs/scripts/kuaishou_reward_status.py.md">kuaishou_reward_status.py.md</a>（<code>docs/scripts/kuaishou_reward_status.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>摩托范每日签到</td>
+<td><code>scripts/sudojia_moto.js</code></td>
+<td><code>node scripts/sudojia_moto.js</code></td>
+<td><code>26 0 * * *</code></td>
+<td nowrap>上架</td>
+<td><a href="docs/scripts/sudojia_moto.js.md">sudojia_moto.js.md</a>（<code>docs/scripts/sudojia_moto.js.md</code>）</td>
+</tr>
+</tbody>
+</table>
 
 ### 已检查脚本
 
@@ -31,16 +64,84 @@ _当前无此类脚本。_
 
 以下脚本可订阅，但维护者尚未完成人工核验；使用前请自行确认参数与风险。本页仅预览前 8 条。
 
-| 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
-| --- | --- | --- | --- | --- | --- |
-| 中国电信签到与金币查询 | `scripts/10000.js` | `node scripts/10000.js` | `10 10 * * *` | 待检查 | [10000.js.md](docs/scripts/10000.js.md)（`docs/scripts/10000.js.md`） |
-| 139云盘云朵任务 | `scripts/139_yunduo.py` | `python3 scripts/139_yunduo.py` | `11 0 * * *` | 待检查 | [139_yunduo.py.md](docs/scripts/139_yunduo.py.md)（`docs/scripts/139_yunduo.py.md`） |
-| 天翼云盘每日签到及抽奖 | `scripts/189.py` | `python3 scripts/189.py` | `44 10 * * *` | 待检查 | [189.py.md](docs/scripts/189.py.md)（`docs/scripts/189.py.md`） |
-| 2cycd 论坛自动签到 | `scripts/2cycd.py` | `python3 scripts/2cycd.py` | `0 0 * * *` | 待检查 | [2cycd.py.md](docs/scripts/2cycd.py.md)（`docs/scripts/2cycd.py.md`） |
-| 2cycdx自动签到 | `scripts/2cycdx.py` | `python3 scripts/2cycdx.py` | `45 0 * * *` | 待检查 | [2cycdx.py.md](docs/scripts/2cycdx.py.md)（`docs/scripts/2cycdx.py.md`） |
-| 51CTO博客每日签到 | `scripts/51cto_sign.js` | `node scripts/51cto_sign.js` | `17 2 * * *` | 待检查 | [51cto_sign.js.md](docs/scripts/51cto_sign.js.md)（`docs/scripts/51cto_sign.js.md`） |
-| 吾爱破解每日签到 | `scripts/52pojie.js` | `node scripts/52pojie.js` | `8 0 * * *` | 待检查 | [52pojie.js.md](docs/scripts/52pojie.js.md)（`docs/scripts/52pojie.js.md`） |
-| 吾爱破解每日签到 | `scripts/52pojie.py` | `python3 scripts/52pojie.py` | `25 6 * * *` | 待检查 | [52pojie.py.md](docs/scripts/52pojie.py.md)（`docs/scripts/52pojie.py.md`） |
+<table>
+<thead>
+<tr>
+<th nowrap>任务名称</th>
+<th>脚本</th>
+<th>青龙命令</th>
+<th>建议 Cron</th>
+<th nowrap>管理状态</th>
+<th>详单</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td nowrap>中国电信签到与金币查询</td>
+<td><code>scripts/10000.js</code></td>
+<td><code>node scripts/10000.js</code></td>
+<td><code>10 10 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="docs/scripts/10000.js.md">10000.js.md</a>（<code>docs/scripts/10000.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>139云盘云朵任务</td>
+<td><code>scripts/139_yunduo.py</code></td>
+<td><code>python3 scripts/139_yunduo.py</code></td>
+<td><code>11 0 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="docs/scripts/139_yunduo.py.md">139_yunduo.py.md</a>（<code>docs/scripts/139_yunduo.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>天翼云盘每日签到及抽奖</td>
+<td><code>scripts/189.py</code></td>
+<td><code>python3 scripts/189.py</code></td>
+<td><code>44 10 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="docs/scripts/189.py.md">189.py.md</a>（<code>docs/scripts/189.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>2cycd 论坛自动签到</td>
+<td><code>scripts/2cycd.py</code></td>
+<td><code>python3 scripts/2cycd.py</code></td>
+<td><code>0 0 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="docs/scripts/2cycd.py.md">2cycd.py.md</a>（<code>docs/scripts/2cycd.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>2cycdx自动签到</td>
+<td><code>scripts/2cycdx.py</code></td>
+<td><code>python3 scripts/2cycdx.py</code></td>
+<td><code>45 0 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="docs/scripts/2cycdx.py.md">2cycdx.py.md</a>（<code>docs/scripts/2cycdx.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>51CTO博客每日签到</td>
+<td><code>scripts/51cto_sign.js</code></td>
+<td><code>node scripts/51cto_sign.js</code></td>
+<td><code>17 2 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="docs/scripts/51cto_sign.js.md">51cto_sign.js.md</a>（<code>docs/scripts/51cto_sign.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>吾爱破解每日签到</td>
+<td><code>scripts/52pojie.js</code></td>
+<td><code>node scripts/52pojie.js</code></td>
+<td><code>8 0 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="docs/scripts/52pojie.js.md">52pojie.js.md</a>（<code>docs/scripts/52pojie.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>吾爱破解每日签到</td>
+<td><code>scripts/52pojie.py</code></td>
+<td><code>python3 scripts/52pojie.py</code></td>
+<td><code>25 6 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="docs/scripts/52pojie.py.md">52pojie.py.md</a>（<code>docs/scripts/52pojie.py.md</code>）</td>
+</tr>
+</tbody>
+</table>
 
 其余 **468** 个待检查脚本请打开 [脚本目录索引](docs/catalog/README.md)，按字母或分类查看全部。
 
@@ -82,9 +183,28 @@ _当前无此类脚本。_
 
 业务 Cron 已错峰排布，尽量避免整点扎堆。依赖安装任务固定每周一 04:23。
 
-| 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
-| --- | --- | --- | --- | --- | --- |
-| 依赖安装 | `scripts/install_dependencies.sh` | `task scripts/install_dependencies.sh` | `23 4 * * 1` | 维护任务 | — |
+<table>
+<thead>
+<tr>
+<th nowrap>任务名称</th>
+<th>脚本</th>
+<th>青龙命令</th>
+<th>建议 Cron</th>
+<th nowrap>管理状态</th>
+<th>详单</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td nowrap>依赖安装</td>
+<td><code>scripts/install_dependencies.sh</code></td>
+<td><code>task scripts/install_dependencies.sh</code></td>
+<td><code>23 4 * * 1</code></td>
+<td nowrap>维护任务</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
 
 完整业务任务时间表见 [`docs/catalog/schedule.md`](docs/catalog/schedule.md)；也可按字母/分类从 [脚本目录索引](docs/catalog/README.md) 进入。
 

@@ -2,11 +2,65 @@
 
 共 **6** 个脚本。返回 [`目录首页`](../README.md)。
 
-| 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
-| --- | --- | --- | --- | --- | --- |
-| 小浣熊每日积分 | `scripts/raccoon_daily.py` | `python3 scripts/raccoon_daily.py` | `2 9 * * *` | 待检查 | [raccoon_daily.py.md](../../scripts/raccoon_daily.py.md)（`docs/scripts/raccoon_daily.py.md`） |
-| 一亩三分地每日签到答题 | `scripts/raw_requests.py` | `python3 scripts/raw_requests.py` | `51 8 * * *` | 待检查 | [raw_requests.py.md](../../scripts/raw_requests.py.md)（`docs/scripts/raw_requests.py.md`） |
-| Readfree 每日签到 | `scripts/readfree.py` | `python3 scripts/readfree.py` | `26 10 * * *` | 待检查 | [readfree.py.md](../../scripts/readfree.py.md)（`docs/scripts/readfree.py.md`） |
-| Relay 中转站每日签到 | `scripts/relay_checkin.py` | `python3 scripts/relay_checkin.py` | `38 9 * * *` | 待检查 | [relay_checkin.py.md](../../scripts/relay_checkin.py.md)（`docs/scripts/relay_checkin.py.md`） |
-| Rousi 签到 | `scripts/rousi_checkin.js` | `node scripts/rousi_checkin.js` | `42 0 * * *` | 待检查 | [rousi_checkin.js.md](../../scripts/rousi_checkin.js.md)（`docs/scripts/rousi_checkin.js.md`） |
-| 橙光每日任务 | `scripts/rpg66.js` | `node scripts/rpg66.js` | `20 10 * * *` | 待检查 | [rpg66.js.md](../../scripts/rpg66.js.md)（`docs/scripts/rpg66.js.md`） |
+<table>
+<thead>
+<tr>
+<th nowrap>任务名称</th>
+<th>脚本</th>
+<th>青龙命令</th>
+<th>建议 Cron</th>
+<th nowrap>管理状态</th>
+<th>详单</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td nowrap>小浣熊每日积分</td>
+<td><code>scripts/raccoon_daily.py</code></td>
+<td><code>python3 scripts/raccoon_daily.py</code></td>
+<td><code>2 9 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/raccoon_daily.py.md">raccoon_daily.py.md</a>（<code>docs/scripts/raccoon_daily.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>一亩三分地每日签到答题</td>
+<td><code>scripts/raw_requests.py</code></td>
+<td><code>python3 scripts/raw_requests.py</code></td>
+<td><code>51 8 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/raw_requests.py.md">raw_requests.py.md</a>（<code>docs/scripts/raw_requests.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>Readfree 每日签到</td>
+<td><code>scripts/readfree.py</code></td>
+<td><code>python3 scripts/readfree.py</code></td>
+<td><code>26 10 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/readfree.py.md">readfree.py.md</a>（<code>docs/scripts/readfree.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>Relay 中转站每日签到</td>
+<td><code>scripts/relay_checkin.py</code></td>
+<td><code>python3 scripts/relay_checkin.py</code></td>
+<td><code>38 9 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/relay_checkin.py.md">relay_checkin.py.md</a>（<code>docs/scripts/relay_checkin.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>Rousi 签到</td>
+<td><code>scripts/rousi_checkin.js</code></td>
+<td><code>node scripts/rousi_checkin.js</code></td>
+<td><code>42 0 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/rousi_checkin.js.md">rousi_checkin.js.md</a>（<code>docs/scripts/rousi_checkin.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>橙光每日任务</td>
+<td><code>scripts/rpg66.js</code></td>
+<td><code>node scripts/rpg66.js</code></td>
+<td><code>20 10 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/rpg66.js.md">rpg66.js.md</a>（<code>docs/scripts/rpg66.js.md</code>）</td>
+</tr>
+</tbody>
+</table>

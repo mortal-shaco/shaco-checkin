@@ -2,26 +2,185 @@
 
 共 **21** 个脚本。返回 [`目录首页`](../README.md)。
 
-| 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
-| --- | --- | --- | --- | --- | --- |
-| 大潮App签到阅读 | `scripts/dachao.py` | `python3 scripts/dachao.py` | `22 10,14,18 * * *` | 待检查 | [dachao.py.md](../../scripts/dachao.py.md)（`docs/scripts/dachao.py.md`） |
-| 大海资源站每日签到 | `scripts/dahai.js` | `node scripts/dahai.js` | `0 30 11 * * *` | 待检查 | [dahai.js.md](../../scripts/dahai.js.md)（`docs/scripts/dahai.js.md`） |
-| WPS天天领福利（可选任务中心） | `scripts/daily_benefits.py` | `python3 scripts/daily_benefits.py` | `47 1 1 1 1` | 待检查 | [daily_benefits.py.md](../../scripts/daily_benefits.py.md)（`docs/scripts/daily_benefits.py.md`） |
-| 每日积分签到 | `scripts/daily_checkin.js` | `node scripts/daily_checkin.js` | `30 11 * * *` | 待检查 | [daily_checkin.js.md](../../scripts/daily_checkin.js.md)（`docs/scripts/daily_checkin.js.md`） |
-| PSY 每日签到 | `scripts/daily_checkin.py` | `python3 scripts/daily_checkin.py` | `21 8 * * *` | 待检查 | [daily_checkin.py.md](../../scripts/daily_checkin.py.md)（`docs/scripts/daily_checkin.py.md`） |
-| 京东每日签到领京豆 | `scripts/daily_sign.py` | `python3 scripts/daily_sign.py` | `40 8 * * *` | 待检查 | [daily_sign.py.md](../../scripts/daily_sign.py.md)（`docs/scripts/daily_sign.py.md`） |
-| 二重螺旋皎皎角每日任务 | `scripts/daily_tasks.py` | `python3 scripts/daily_tasks.py` | `3 8 * * *` | 待检查 | [daily_tasks.py.md](../../scripts/daily_tasks.py.md)（`docs/scripts/daily_tasks.py.md`） |
-| 电子科大返校疫情健康打卡 | `scripts/dailycheck.py` | `python3 scripts/dailycheck.py` | `33 9 * * *` | 待检查 | [dailycheck.py.md](../../scripts/dailycheck.py.md)（`docs/scripts/dailycheck.py.md`） |
-| 今日校园信息收集 | `scripts/dailycp.py` | `python3 scripts/dailycp.py` | `57 8 * * *` | 待检查 | [dailycp.py.md](../../scripts/dailycp.py.md)（`docs/scripts/dailycp.py.md`） |
-| 中国日报 | `scripts/dailynewscn.js` | `node scripts/dailynewscn.js` | `0 15 9 * * *` | 待检查 | [dailynewscn.js.md](../../scripts/dailynewscn.js.md)（`docs/scripts/dailynewscn.js.md`） |
-| 大物是也签到 | `scripts/dawushiye.py` | `python3 scripts/dawushiye.py` | `7 8 * * *` | 待检查 | [dawushiye.py.md](../../scripts/dawushiye.py.md)（`docs/scripts/dawushiye.py.md`） |
-| PHPWind论坛每日任务 | `scripts/day.py` | `python3 scripts/day.py` | `58 8 * * *` | 待检查 | [day.py.md](../../scripts/day.py.md)（`docs/scripts/day.py.md`） |
-| DDNSTO七天免费续费 | `scripts/ddnsto.py` | `python3 scripts/ddnsto.py` | `32 2 * * *` | 待检查 | [ddnsto.py.md](../../scripts/ddnsto.py.md)（`docs/scripts/ddnsto.py.md`） |
-| DeepAI Code 每日 Theos 额度 | `scripts/deepaicode_daily.py` | `python3 scripts/deepaicode_daily.py` | `15 13 * * *` | 待检查 | [deepaicode_daily.py.md](../../scripts/deepaicode_daily.py.md)（`docs/scripts/deepaicode_daily.py.md`） |
-| DeepFlood 签到 | `scripts/deepflood_checkin.py` | `python3 scripts/deepflood_checkin.py` | `0 0 * * *` | 待检查 | [deepflood_checkin.py.md](../../scripts/deepflood_checkin.py.md)（`docs/scripts/deepflood_checkin.py.md`） |
-| 豆包天天领额度签到 | `scripts/doubao_daily.py` | `python3 scripts/doubao_daily.py` | `23 9 * * *` | 待检查 | [doubao_daily.py.md](../../scripts/doubao_daily.py.md)（`docs/scripts/doubao_daily.py.md`） |
-| 豆包工作每日奖励 | `scripts/doubaowork_daily.py` | `python3 scripts/doubaowork_daily.py` | `7 11 * * *` | 待检查 | [doubaowork_daily.py.md](../../scripts/doubaowork_daily.py.md)（`docs/scripts/doubaowork_daily.py.md`） |
-| Doyoudo每日签到发言 | `scripts/doyoudo_auto_sign.py` | `python3 scripts/doyoudo_auto_sign.py` | `59 8 * * *` | 待检查 | [doyoudo_auto_sign.py.md](../../scripts/doyoudo_auto_sign.py.md)（`docs/scripts/doyoudo_auto_sign.py.md`） |
-| 百度 DuMate 每日奖励 | `scripts/dumate_daily.py` | `python3 scripts/dumate_daily.py` | `6 11 * * *` | 待检查 | [dumate_daily.py.md](../../scripts/dumate_daily.py.md)（`docs/scripts/dumate_daily.py.md`） |
-| 百度搭子每日签到 | `scripts/dumate_signin.py` | `python3 scripts/dumate_signin.py` | `24 9 * * *` | 待检查 | [dumate_signin.py.md](../../scripts/dumate_signin.py.md)（`docs/scripts/dumate_signin.py.md`） |
-| 杜蕾斯会员中心 | `scripts/durex.py` | `python3 scripts/durex.py` | `52 0 * * *` | 待检查 | [durex.py.md](../../scripts/durex.py.md)（`docs/scripts/durex.py.md`） |
+<table>
+<thead>
+<tr>
+<th nowrap>任务名称</th>
+<th>脚本</th>
+<th>青龙命令</th>
+<th>建议 Cron</th>
+<th nowrap>管理状态</th>
+<th>详单</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td nowrap>大潮App签到阅读</td>
+<td><code>scripts/dachao.py</code></td>
+<td><code>python3 scripts/dachao.py</code></td>
+<td><code>22 10,14,18 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/dachao.py.md">dachao.py.md</a>（<code>docs/scripts/dachao.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>大海资源站每日签到</td>
+<td><code>scripts/dahai.js</code></td>
+<td><code>node scripts/dahai.js</code></td>
+<td><code>0 30 11 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/dahai.js.md">dahai.js.md</a>（<code>docs/scripts/dahai.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>WPS天天领福利（可选任务中心）</td>
+<td><code>scripts/daily_benefits.py</code></td>
+<td><code>python3 scripts/daily_benefits.py</code></td>
+<td><code>47 1 1 1 1</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/daily_benefits.py.md">daily_benefits.py.md</a>（<code>docs/scripts/daily_benefits.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>每日积分签到</td>
+<td><code>scripts/daily_checkin.js</code></td>
+<td><code>node scripts/daily_checkin.js</code></td>
+<td><code>30 11 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/daily_checkin.js.md">daily_checkin.js.md</a>（<code>docs/scripts/daily_checkin.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>PSY 每日签到</td>
+<td><code>scripts/daily_checkin.py</code></td>
+<td><code>python3 scripts/daily_checkin.py</code></td>
+<td><code>21 8 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/daily_checkin.py.md">daily_checkin.py.md</a>（<code>docs/scripts/daily_checkin.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>京东每日签到领京豆</td>
+<td><code>scripts/daily_sign.py</code></td>
+<td><code>python3 scripts/daily_sign.py</code></td>
+<td><code>40 8 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/daily_sign.py.md">daily_sign.py.md</a>（<code>docs/scripts/daily_sign.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>二重螺旋皎皎角每日任务</td>
+<td><code>scripts/daily_tasks.py</code></td>
+<td><code>python3 scripts/daily_tasks.py</code></td>
+<td><code>3 8 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/daily_tasks.py.md">daily_tasks.py.md</a>（<code>docs/scripts/daily_tasks.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>电子科大返校疫情健康打卡</td>
+<td><code>scripts/dailycheck.py</code></td>
+<td><code>python3 scripts/dailycheck.py</code></td>
+<td><code>33 9 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/dailycheck.py.md">dailycheck.py.md</a>（<code>docs/scripts/dailycheck.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>今日校园信息收集</td>
+<td><code>scripts/dailycp.py</code></td>
+<td><code>python3 scripts/dailycp.py</code></td>
+<td><code>57 8 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/dailycp.py.md">dailycp.py.md</a>（<code>docs/scripts/dailycp.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>中国日报</td>
+<td><code>scripts/dailynewscn.js</code></td>
+<td><code>node scripts/dailynewscn.js</code></td>
+<td><code>0 15 9 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/dailynewscn.js.md">dailynewscn.js.md</a>（<code>docs/scripts/dailynewscn.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>大物是也签到</td>
+<td><code>scripts/dawushiye.py</code></td>
+<td><code>python3 scripts/dawushiye.py</code></td>
+<td><code>7 8 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/dawushiye.py.md">dawushiye.py.md</a>（<code>docs/scripts/dawushiye.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>PHPWind论坛每日任务</td>
+<td><code>scripts/day.py</code></td>
+<td><code>python3 scripts/day.py</code></td>
+<td><code>58 8 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/day.py.md">day.py.md</a>（<code>docs/scripts/day.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>DDNSTO七天免费续费</td>
+<td><code>scripts/ddnsto.py</code></td>
+<td><code>python3 scripts/ddnsto.py</code></td>
+<td><code>32 2 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/ddnsto.py.md">ddnsto.py.md</a>（<code>docs/scripts/ddnsto.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>DeepAI Code 每日 Theos 额度</td>
+<td><code>scripts/deepaicode_daily.py</code></td>
+<td><code>python3 scripts/deepaicode_daily.py</code></td>
+<td><code>15 13 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/deepaicode_daily.py.md">deepaicode_daily.py.md</a>（<code>docs/scripts/deepaicode_daily.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>DeepFlood 签到</td>
+<td><code>scripts/deepflood_checkin.py</code></td>
+<td><code>python3 scripts/deepflood_checkin.py</code></td>
+<td><code>0 0 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/deepflood_checkin.py.md">deepflood_checkin.py.md</a>（<code>docs/scripts/deepflood_checkin.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>豆包天天领额度签到</td>
+<td><code>scripts/doubao_daily.py</code></td>
+<td><code>python3 scripts/doubao_daily.py</code></td>
+<td><code>23 9 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/doubao_daily.py.md">doubao_daily.py.md</a>（<code>docs/scripts/doubao_daily.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>豆包工作每日奖励</td>
+<td><code>scripts/doubaowork_daily.py</code></td>
+<td><code>python3 scripts/doubaowork_daily.py</code></td>
+<td><code>7 11 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/doubaowork_daily.py.md">doubaowork_daily.py.md</a>（<code>docs/scripts/doubaowork_daily.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>Doyoudo每日签到发言</td>
+<td><code>scripts/doyoudo_auto_sign.py</code></td>
+<td><code>python3 scripts/doyoudo_auto_sign.py</code></td>
+<td><code>59 8 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/doyoudo_auto_sign.py.md">doyoudo_auto_sign.py.md</a>（<code>docs/scripts/doyoudo_auto_sign.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>百度 DuMate 每日奖励</td>
+<td><code>scripts/dumate_daily.py</code></td>
+<td><code>python3 scripts/dumate_daily.py</code></td>
+<td><code>6 11 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/dumate_daily.py.md">dumate_daily.py.md</a>（<code>docs/scripts/dumate_daily.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>百度搭子每日签到</td>
+<td><code>scripts/dumate_signin.py</code></td>
+<td><code>python3 scripts/dumate_signin.py</code></td>
+<td><code>24 9 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/dumate_signin.py.md">dumate_signin.py.md</a>（<code>docs/scripts/dumate_signin.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>杜蕾斯会员中心</td>
+<td><code>scripts/durex.py</code></td>
+<td><code>python3 scripts/durex.py</code></td>
+<td><code>52 0 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/durex.py.md">durex.py.md</a>（<code>docs/scripts/durex.py.md</code>）</td>
+</tr>
+</tbody>
+</table>

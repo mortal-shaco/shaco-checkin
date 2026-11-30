@@ -2,36 +2,265 @@
 
 共 **31** 个脚本。返回 [`目录首页`](../README.md)。
 
-| 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
-| --- | --- | --- | --- | --- | --- |
-| 华润通999答题 | `scripts/999.py` | `python3 scripts/999.py` | `49 1 1 1 1` | 待检查 | [999.py.md](../../scripts/999.py.md)（`docs/scripts/999.py.md`） |
-| Hax 与 Woiden 可开通区域监控 | `scripts/api_hax.py` | `python3 scripts/api_hax.py` | `44 */6 * * *` | 待检查 | [api_hax.py.md](../../scripts/api_hax.py.md)（`docs/scripts/api_hax.py.md`） |
-| 明日方舟寻访公告 | `scripts/arknightsbanner.py` | `python3 scripts/arknightsbanner.py` | `29 1 * * *` | 待检查 | [arknightsbanner.py.md](../../scripts/arknightsbanner.py.md)（`docs/scripts/arknightsbanner.py.md`） |
-| hadirIn 群考勤提醒 | `scripts/attendance_bot.py` | `python3 scripts/attendance_bot.py` | `0,30 * * * *` | 待检查 | [attendance_bot.py.md](../../scripts/attendance_bot.py.md)（`docs/scripts/attendance_bot.py.md`） |
-| 百事乐元抽奖 | `scripts/bsly_draw.py` | `python3 scripts/bsly_draw.py` | `23 0 * * *` | 待检查 | [bsly_draw.py.md](../../scripts/bsly_draw.py.md)（`docs/scripts/bsly_draw.py.md`） |
-| 词霸每日一句 | `scripts/ciba.js` | `node scripts/ciba.js` | `0 25 11 * * *` | 待检查 | [ciba.js.md](../../scripts/ciba.js.md)（`docs/scripts/ciba.js.md`） |
-| FreeNom 域名续期维护 | `scripts/ck_freenom.py` | `python3 scripts/ck_freenom.py` | `30 7 */10 * *` | 待检查 | [ck_freenom.py.md](../../scripts/ck_freenom.py.md)（`docs/scripts/ck_freenom.py.md`） |
-| 小米运动 | `scripts/ck_mimotion.py` | `python3 scripts/ck_mimotion.py` | `1 0 * * *` | 待检查 | [ck_mimotion.py.md](../../scripts/ck_mimotion.py.md)（`docs/scripts/ck_mimotion.py.md`） |
-| 智谱清言每日领分与余额 | `scripts/content.js` | `node scripts/content.js` | `37 9 * * *` | 待检查 | [content.js.md](../../scripts/content.js.md)（`docs/scripts/content.js.md`） |
-| 加密货币 INR 报价监控 | `scripts/cryptocurrency.py` | `python3 scripts/cryptocurrency.py` | `*/5 * * * *` | 待检查 | [cryptocurrency.py.md](../../scripts/cryptocurrency.py.md)（`docs/scripts/cryptocurrency.py.md`） |
-| DDNSTO七天免费续费 | `scripts/ddnsto.py` | `python3 scripts/ddnsto.py` | `32 2 * * *` | 待检查 | [ddnsto.py.md](../../scripts/ddnsto.py.md)（`docs/scripts/ddnsto.py.md`） |
-| Epic免费游戏 | `scripts/epicfreegames.py` | `python3 scripts/epicfreegames.py` | `11 8 * * 6` | 待检查 | [epicfreegames.py.md](../../scripts/epicfreegames.py.md)（`docs/scripts/epicfreegames.py.md`） |
-| 今日校园同学列表 | `scripts/find_student.py` | `python3 scripts/find_student.py` | `59 10 * * *` | 待检查 | [find_student.py.md](../../scripts/find_student.py.md)（`docs/scripts/find_student.py.md`） |
-| HelloGitHub月刊提醒 | `scripts/hellogithub.py` | `python3 scripts/hellogithub.py` | `31 8 1 * *` | 待检查 | [hellogithub.py.md](../../scripts/hellogithub.py.md)（`docs/scripts/hellogithub.py.md`） |
-| Pixiv 收藏图片下载 | `scripts/index.js` | `node scripts/index.js` | `48 1 * * *` | 待检查 | [index.js.md](../../scripts/index.js.md)（`docs/scripts/index.js.md`） |
-| LINUX DO 登录与浏览统计 | `scripts/l.py` | `python3 scripts/l.py` | `37 */5 * * *` | 待检查 | [l.py.md](../../scripts/l.py.md)（`docs/scripts/l.py.md`） |
-| 小米运动账号验证与步数上传 | `scripts/mimotion.py` | `python3 scripts/mimotion.py` | `46 0 * * *` | 待检查 | [mimotion.py.md](../../scripts/mimotion.py.md)（`docs/scripts/mimotion.py.md`） |
-| ActivityWatch 屏幕时长记录 | `scripts/screen_logger.py` | `python3 scripts/screen_logger.py` | `49 * * * *` | 待检查 | [screen_logger.py.md](../../scripts/screen_logger.py.md)（`docs/scripts/screen_logger.py.md`） |
-| 成都大学ISP每日登记 | `scripts/services.js` | `node scripts/services.js` | `1 7 * * *` | 待检查 | [services.js.md](../../scripts/services.js.md)（`docs/scripts/services.js.md`） |
-| SSL证书检查 | `scripts/ssl_cert_check.py` | `python3 scripts/ssl_cert_check.py` | `10 2 * * *` | 待检查 | [ssl_cert_check.py.md](../../scripts/ssl_cert_check.py.md)（`docs/scripts/ssl_cert_check.py.md`） |
-| 雀巢会员 | `scripts/sudojia_nestle.js` | `node scripts/sudojia_nestle.js` | `30 2 * * *` | 待检查 | [sudojia_nestle.js.md](../../scripts/sudojia_nestle.js.md)（`docs/scripts/sudojia_nestle.js.md`） |
-| Taker每日挖矿 | `scripts/taker.js` | `node scripts/taker.js` | `26 8 * * *` | 待检查 | [taker.js.md](../../scripts/taker.js.md)（`docs/scripts/taker.js.md`） |
-| 昆明医科大疫情健康填报 | `scripts/task_4f815667.py` | `python3 scripts/task_4f815667.py` | `43 8 * * *` | 待检查 | [task_4f815667.py.md](../../scripts/task_4f815667.py.md)（`docs/scripts/task_4f815667.py.md`） |
-| 工软校园健康填报 | `scripts/task_64f5e3fd.py` | `python3 scripts/task_64f5e3fd.py` | `47 8 * * *` | 待检查 | [task_64f5e3fd.py.md](../../scripts/task_64f5e3fd.py.md)（`docs/scripts/task_64f5e3fd.py.md`） |
-| 奥波莱大学Moodle作业监控 | `scripts/task_6bed5fef.py` | `python3 scripts/task_6bed5fef.py` | `*/5 * * * *` | 待检查 | [task_6bed5fef.py.md](../../scripts/task_6bed5fef.py.md)（`docs/scripts/task_6bed5fef.py.md`） |
-| 昆医大疫情防控填报 | `scripts/task_8f8ad2c5.py` | `python3 scripts/task_8f8ad2c5.py` | `53 7,15 * * *` | 待检查 | [task_8f8ad2c5.py.md](../../scripts/task_8f8ad2c5.py.md)（`docs/scripts/task_8f8ad2c5.py.md`） |
-| 昆明医科大学健康登记 | `scripts/task_eddc6997.py` | `python3 scripts/task_eddc6997.py` | `49 10 * * *` | 待检查 | [task_eddc6997.py.md](../../scripts/task_eddc6997.py.md)（`docs/scripts/task_eddc6997.py.md`） |
-| 统一茄皇集市抽奖 | `scripts/tyqhdraw.py` | `python3 scripts/tyqhdraw.py` | `0 0 0 * * *` | 待检查 | [tyqhdraw.py.md](../../scripts/tyqhdraw.py.md)（`docs/scripts/tyqhdraw.py.md`） |
-| 掌瓦每日商店推送 | `scripts/valorantstore.py` | `python3 scripts/valorantstore.py` | `10 0 * * *` | 待检查 | [valorantstore.py.md](../../scripts/valorantstore.py.md)（`docs/scripts/valorantstore.py.md`） |
-| 望潮阅读有礼 | `scripts/wangchao.py` | `python3 scripts/wangchao.py` | `11 2 * * *` | 待检查 | [wangchao.py.md](../../scripts/wangchao.py.md)（`docs/scripts/wangchao.py.md`） |
-| 阴阳师绘卷时间获取 | `scripts/yyshuijuantime.py` | `python3 scripts/yyshuijuantime.py` | `39 2 * * *` | 待检查 | [yyshuijuantime.py.md](../../scripts/yyshuijuantime.py.md)（`docs/scripts/yyshuijuantime.py.md`） |
+<table>
+<thead>
+<tr>
+<th nowrap>任务名称</th>
+<th>脚本</th>
+<th>青龙命令</th>
+<th>建议 Cron</th>
+<th nowrap>管理状态</th>
+<th>详单</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td nowrap>华润通999答题</td>
+<td><code>scripts/999.py</code></td>
+<td><code>python3 scripts/999.py</code></td>
+<td><code>49 1 1 1 1</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/999.py.md">999.py.md</a>（<code>docs/scripts/999.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>Hax 与 Woiden 可开通区域监控</td>
+<td><code>scripts/api_hax.py</code></td>
+<td><code>python3 scripts/api_hax.py</code></td>
+<td><code>44 */6 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/api_hax.py.md">api_hax.py.md</a>（<code>docs/scripts/api_hax.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>明日方舟寻访公告</td>
+<td><code>scripts/arknightsbanner.py</code></td>
+<td><code>python3 scripts/arknightsbanner.py</code></td>
+<td><code>29 1 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/arknightsbanner.py.md">arknightsbanner.py.md</a>（<code>docs/scripts/arknightsbanner.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>hadirIn 群考勤提醒</td>
+<td><code>scripts/attendance_bot.py</code></td>
+<td><code>python3 scripts/attendance_bot.py</code></td>
+<td><code>0,30 * * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/attendance_bot.py.md">attendance_bot.py.md</a>（<code>docs/scripts/attendance_bot.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>百事乐元抽奖</td>
+<td><code>scripts/bsly_draw.py</code></td>
+<td><code>python3 scripts/bsly_draw.py</code></td>
+<td><code>23 0 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/bsly_draw.py.md">bsly_draw.py.md</a>（<code>docs/scripts/bsly_draw.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>词霸每日一句</td>
+<td><code>scripts/ciba.js</code></td>
+<td><code>node scripts/ciba.js</code></td>
+<td><code>0 25 11 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/ciba.js.md">ciba.js.md</a>（<code>docs/scripts/ciba.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>FreeNom 域名续期维护</td>
+<td><code>scripts/ck_freenom.py</code></td>
+<td><code>python3 scripts/ck_freenom.py</code></td>
+<td><code>30 7 */10 * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/ck_freenom.py.md">ck_freenom.py.md</a>（<code>docs/scripts/ck_freenom.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>小米运动</td>
+<td><code>scripts/ck_mimotion.py</code></td>
+<td><code>python3 scripts/ck_mimotion.py</code></td>
+<td><code>1 0 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/ck_mimotion.py.md">ck_mimotion.py.md</a>（<code>docs/scripts/ck_mimotion.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>智谱清言每日领分与余额</td>
+<td><code>scripts/content.js</code></td>
+<td><code>node scripts/content.js</code></td>
+<td><code>37 9 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/content.js.md">content.js.md</a>（<code>docs/scripts/content.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>加密货币 INR 报价监控</td>
+<td><code>scripts/cryptocurrency.py</code></td>
+<td><code>python3 scripts/cryptocurrency.py</code></td>
+<td><code>*/5 * * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/cryptocurrency.py.md">cryptocurrency.py.md</a>（<code>docs/scripts/cryptocurrency.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>DDNSTO七天免费续费</td>
+<td><code>scripts/ddnsto.py</code></td>
+<td><code>python3 scripts/ddnsto.py</code></td>
+<td><code>32 2 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/ddnsto.py.md">ddnsto.py.md</a>（<code>docs/scripts/ddnsto.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>Epic免费游戏</td>
+<td><code>scripts/epicfreegames.py</code></td>
+<td><code>python3 scripts/epicfreegames.py</code></td>
+<td><code>11 8 * * 6</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/epicfreegames.py.md">epicfreegames.py.md</a>（<code>docs/scripts/epicfreegames.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>今日校园同学列表</td>
+<td><code>scripts/find_student.py</code></td>
+<td><code>python3 scripts/find_student.py</code></td>
+<td><code>59 10 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/find_student.py.md">find_student.py.md</a>（<code>docs/scripts/find_student.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>HelloGitHub月刊提醒</td>
+<td><code>scripts/hellogithub.py</code></td>
+<td><code>python3 scripts/hellogithub.py</code></td>
+<td><code>31 8 1 * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/hellogithub.py.md">hellogithub.py.md</a>（<code>docs/scripts/hellogithub.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>Pixiv 收藏图片下载</td>
+<td><code>scripts/index.js</code></td>
+<td><code>node scripts/index.js</code></td>
+<td><code>48 1 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/index.js.md">index.js.md</a>（<code>docs/scripts/index.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>LINUX DO 登录与浏览统计</td>
+<td><code>scripts/l.py</code></td>
+<td><code>python3 scripts/l.py</code></td>
+<td><code>37 */5 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/l.py.md">l.py.md</a>（<code>docs/scripts/l.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>小米运动账号验证与步数上传</td>
+<td><code>scripts/mimotion.py</code></td>
+<td><code>python3 scripts/mimotion.py</code></td>
+<td><code>46 0 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/mimotion.py.md">mimotion.py.md</a>（<code>docs/scripts/mimotion.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>ActivityWatch 屏幕时长记录</td>
+<td><code>scripts/screen_logger.py</code></td>
+<td><code>python3 scripts/screen_logger.py</code></td>
+<td><code>49 * * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/screen_logger.py.md">screen_logger.py.md</a>（<code>docs/scripts/screen_logger.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>成都大学ISP每日登记</td>
+<td><code>scripts/services.js</code></td>
+<td><code>node scripts/services.js</code></td>
+<td><code>1 7 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/services.js.md">services.js.md</a>（<code>docs/scripts/services.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>SSL证书检查</td>
+<td><code>scripts/ssl_cert_check.py</code></td>
+<td><code>python3 scripts/ssl_cert_check.py</code></td>
+<td><code>10 2 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/ssl_cert_check.py.md">ssl_cert_check.py.md</a>（<code>docs/scripts/ssl_cert_check.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>雀巢会员</td>
+<td><code>scripts/sudojia_nestle.js</code></td>
+<td><code>node scripts/sudojia_nestle.js</code></td>
+<td><code>30 2 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/sudojia_nestle.js.md">sudojia_nestle.js.md</a>（<code>docs/scripts/sudojia_nestle.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>Taker每日挖矿</td>
+<td><code>scripts/taker.js</code></td>
+<td><code>node scripts/taker.js</code></td>
+<td><code>26 8 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/taker.js.md">taker.js.md</a>（<code>docs/scripts/taker.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>昆明医科大疫情健康填报</td>
+<td><code>scripts/task_4f815667.py</code></td>
+<td><code>python3 scripts/task_4f815667.py</code></td>
+<td><code>43 8 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/task_4f815667.py.md">task_4f815667.py.md</a>（<code>docs/scripts/task_4f815667.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>工软校园健康填报</td>
+<td><code>scripts/task_64f5e3fd.py</code></td>
+<td><code>python3 scripts/task_64f5e3fd.py</code></td>
+<td><code>47 8 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/task_64f5e3fd.py.md">task_64f5e3fd.py.md</a>（<code>docs/scripts/task_64f5e3fd.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>奥波莱大学Moodle作业监控</td>
+<td><code>scripts/task_6bed5fef.py</code></td>
+<td><code>python3 scripts/task_6bed5fef.py</code></td>
+<td><code>*/5 * * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/task_6bed5fef.py.md">task_6bed5fef.py.md</a>（<code>docs/scripts/task_6bed5fef.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>昆医大疫情防控填报</td>
+<td><code>scripts/task_8f8ad2c5.py</code></td>
+<td><code>python3 scripts/task_8f8ad2c5.py</code></td>
+<td><code>53 7,15 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/task_8f8ad2c5.py.md">task_8f8ad2c5.py.md</a>（<code>docs/scripts/task_8f8ad2c5.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>昆明医科大学健康登记</td>
+<td><code>scripts/task_eddc6997.py</code></td>
+<td><code>python3 scripts/task_eddc6997.py</code></td>
+<td><code>49 10 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/task_eddc6997.py.md">task_eddc6997.py.md</a>（<code>docs/scripts/task_eddc6997.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>统一茄皇集市抽奖</td>
+<td><code>scripts/tyqhdraw.py</code></td>
+<td><code>python3 scripts/tyqhdraw.py</code></td>
+<td><code>0 0 0 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/tyqhdraw.py.md">tyqhdraw.py.md</a>（<code>docs/scripts/tyqhdraw.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>掌瓦每日商店推送</td>
+<td><code>scripts/valorantstore.py</code></td>
+<td><code>python3 scripts/valorantstore.py</code></td>
+<td><code>10 0 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/valorantstore.py.md">valorantstore.py.md</a>（<code>docs/scripts/valorantstore.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>望潮阅读有礼</td>
+<td><code>scripts/wangchao.py</code></td>
+<td><code>python3 scripts/wangchao.py</code></td>
+<td><code>11 2 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/wangchao.py.md">wangchao.py.md</a>（<code>docs/scripts/wangchao.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>阴阳师绘卷时间获取</td>
+<td><code>scripts/yyshuijuantime.py</code></td>
+<td><code>python3 scripts/yyshuijuantime.py</code></td>
+<td><code>39 2 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/yyshuijuantime.py.md">yyshuijuantime.py.md</a>（<code>docs/scripts/yyshuijuantime.py.md</code>）</td>
+</tr>
+</tbody>
+</table>
