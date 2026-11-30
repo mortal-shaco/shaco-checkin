@@ -1,5 +1,6 @@
 // name: 摩托范每日签到
 // cron: 26 0 * * *
+// qinglong-notification-tasks: 参数检查,账号信息,每日签到,能量查询
 /**
  * name: 摩托范每日签到
  * cron: 33 3 * * *
@@ -41,6 +42,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { fork } = require('node:child_process');
 const TITLE = '摩托范每日签到';
+const TASK_NAMES = ['参数检查', '账号信息', '每日签到', '能量查询'];
 const dry = process.env.MOTO_DRY_RUN === '1';
 const started = Date.now();
 const stamp = () => new Date().toLocaleTimeString('zh-CN', { hour12: false });
@@ -154,10 +156,11 @@ async function accountRun(line, index, stepTotals) {
   const t = Date.now();
   const stats = { total: 4, success: 0, alreadyComplete: 0, skipped: 0, failed: 0 };
   let account;
+  let energy;
   let previousFailed = false;
   const steps = [
-    ['参数检查', async () => { account = parse(line); return '参数结构有效'; }],
-    ['账号信息', async () => {
+    async () => { account = parse(line); return '参数结构有效'; },
+    async () => {
       const data = await request(account, '/user/center/info/v2/principal', 'POST', { uid: account.uid });
       if (typeof data.nickname === 'string' && data.nickname.trim()) {
         // 仅输出接口明确标记为昵称的身份字段，不输出手机号或原始响应。
@@ -166,29 +169,31 @@ async function accountRun(line, index, stepTotals) {
       if (typeof data.token !== 'string' || !data.token || /[\s\x00-\x1f\x7f]/.test(data.token)) fail('刷新凭据字段异常');
       account.token = data.token;
       return '账号信息及会话刷新成功';
-    }],
-    ['每日签到', async () => {
+    },
+    async () => {
       // 按任务明确要求停用签到状态查询。成功依据沿用上游 dailyCheckIn 的数字 code === 0。
       // 不重试有副作用的提交；非零业务码（包括未经证实的重复签到码）仍按失败处理。
       await request(account, '/coins/task/dailyCheckIn', 'POST', { uid: account.uid, weekDate: dateCode() }, false);
       return '签到成功（签到提交业务码 0；按要求未查询签到状态）';
-    }],
-    ['能量查询', async () => {
+    },
+    async () => {
       const data = await request(account, `/coins/account/energy?${new URLSearchParams({ uid: account.uid })}`);
       if (!['number', 'string'].includes(typeof data.available) || !/^\d+(\.\d+)?$/.test(String(data.available))) fail('能量字段异常');
-      return `当前能量：${data.available}`;
-    }]
+      energy = String(data.available);
+      return `当前能量：${energy}`;
+    }
   ];
   for (let n = 0; n < steps.length; n++) {
-    const [name, action] = steps[n]; const st = Date.now();
-    const step = stepTotals[name] ??= { success: 0, alreadyComplete: 0, skipped: 0, failed: 0 };
+    const name = TASK_NAMES[n];
+    const st = Date.now();
+    const step = stepTotals[name];
     log(`账号 ${index} 阶段 ${n + 1}/4：${name}`);
     if (previousFailed && (n !== 3 || !account || stats.success < 2)) {
       stats.skipped++; step.skipped++;
       log(`⏭️ 前置步骤失败，跳过；耗时 ${Date.now() - st}ms`); continue;
     }
     try {
-      const result = dry && n > 0 ? '预演：已检查流程，未请求接口、未执行签到' : await action();
+      const result = dry && n > 0 ? '预演：已检查流程，未请求接口、未执行签到' : await steps[n]();
       const outcome = dry && n > 0 ? 'skipped' : result.already ? 'alreadyComplete' : 'success';
       stats[outcome]++;
       step[outcome]++;
@@ -202,7 +207,7 @@ async function accountRun(line, index, stepTotals) {
     if (!dry && n > 0 && n < 3) await pause(1000);
   }
   log(`账号 ${index} 统计：总任务 ${stats.total}，成功 ${stats.success}，已完成 ${stats.alreadyComplete}，跳过 ${stats.skipped}，失败 ${stats.failed}；耗时 ${Date.now() - t}ms`);
-  return stats;
+  return { stats, energy };
 }
 async function notify(body) {
   if (/^(0|false|no|off)$/i.test(process.env.QINGLONG_NOTIFY || '1')) return '已关闭';
@@ -241,11 +246,16 @@ async function main() {
   log(`========== ${TITLE} ==========`);
   log(`开始时间：${new Date(started).toISOString()}；模式：${dry ? '无网络预演' : '正式运行'}；账号数：${lines.length}`);
   const totals = { total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0 };
-  const stepTotals = {};
+  const stepTotals = Object.fromEntries(TASK_NAMES.map(name => [name, { success: 0, alreadyComplete: 0, skipped: 0, failed: 0 }]));
+  const energyDetails = [];
   let successful = 0; let failed = 0;
   if (!lines.length) log('❌ 配置错误：请设置 MOTO_TOKEN，每行 token#uid');
   for (let i = 0; i < lines.length; i++) {
-    const stats = await accountRun(lines[i], i + 1, stepTotals);
+    const { stats, energy } = await accountRun(lines[i], i + 1, stepTotals);
+    if (energy !== undefined) {
+      const display = energy.length <= 24 ? energy : '查询成功，数值超出展示范围';
+      energyDetails.push(`账号 ${String(i + 1).padStart(2, '0')} · 当前能量 ${display}`);
+    }
     for (const key of Object.keys(totals)) totals[key] += stats[key];
     if (stats.failed) failed++; else successful++;
   }
@@ -255,12 +265,20 @@ async function main() {
   const breakdown = Object.entries(stepTotals).map(([name, step]) =>
     `${name}：成功 ${step.success}，已完成 ${step.alreadyComplete}，跳过 ${step.skipped}，失败 ${step.failed}`
   );
-  const body = [overview, ...breakdown].join('\n');
+  const body = [overview, ...breakdown, ...energyDetails].join('\n');
   let notification;
   try { notification = await notify(body); } catch { notification = '通知失败'; }
   log('----------------------------------------');
   log(body);
   log(`通知状态：${notification}；总耗时 ${Date.now() - started}ms；完成时间：${new Date().toISOString()}；最终状态：${status}`);
-  console.log(`TASK_SUMMARY=${JSON.stringify({ task: TITLE, mode: dry ? 'dry-run' : 'live', status, accounts: { total: lines.length, success: successful, failed }, tasks: totals, notification, durationMs: Date.now() - started, exitCode })}`);
+  const taskDetails = Object.fromEntries(Object.entries(stepTotals).map(
+    ([name, { success, alreadyComplete, skipped, failed }]) => [name, { success, already_complete: alreadyComplete, skipped, failed }]
+  ));
+  const summary = {
+    task: TITLE, mode: dry ? 'dry-run' : 'live', status,
+    accounts: { total: lines.length, success: successful, failed },
+    tasks: totals, task_details: taskDetails, notification, durationMs: Date.now() - started, exitCode
+  };
+  console.log(`TASK_SUMMARY=${JSON.stringify(summary)}`);
   process.exitCode = exitCode;
 }

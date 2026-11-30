@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# qinglong-notification-tasks: 签到,发帖,评论,点赞,分享
 # name: 春风动力签到
 # cron: 5 0 * * *
 """CFMOTO daily points tasks for Qinglong.

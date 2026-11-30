@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/cfmoto_checkin.py`
 - 青龙命令：`task scripts/cfmoto_checkin.py`
 - 建议 Cron：`5 0 * * *`
-- 发布哈希：`3a212ddd678f7ad71c247f000ed5532dbbc8f9d422fb50186a24522c9b702fbe`
+- 发布哈希：`f07997caca62402d12f10d311f58a2b60d5fe2417e794ef5d125cb7cc8a679aa`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -104,7 +104,7 @@ CFMOTO_COOKIE 每行一个账号
 
 ## 验证与兼容性
 
-SHA-256 `3a212ddd678f7ad71c247f000ed5532dbbc8f9d422fb50186a24522c9b702fbe`；live 业务成功证据位于 `projects/checkin/validation/0ba7bb41fd4c339c`。
+SHA-256 `f07997caca62402d12f10d311f58a2b60d5fe2417e794ef5d125cb7cc8a679aa`；live 业务成功证据位于 `projects/checkin/validation/0ba7bb41fd4c339c`。
 
 ## 副作用与风险
 

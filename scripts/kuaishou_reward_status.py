@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# qinglong-notification-tasks: 奖励状态查询
 # name: 快手奖励任务
 # cron: 22 8,14,20 * * *
 """Read-only Kuaishou reward status for Qinglong.
@@ -33,6 +34,7 @@ import builtins
 import importlib.util
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -130,17 +132,28 @@ def timeline(message: str, branch: str = "◆") -> None:
     print(f"{datetime.now().strftime('%H:%M:%S')}  {branch} {message}")
 
 
-def log_task_summary(total: int, failed: int, notification: str, started: float, mode: str, status_override: str | None = None) -> None:
+def log_task_summary(
+    total: int, failed: int, notification: str, started: float, mode: str,
+    queries: dict[str, int], status_override: str | None = None,
+) -> None:
     elapsed = round(time.monotonic() - started, 1)
     status = status_override or ("dry_run" if mode == "dry-run" and not failed else ("success" if not failed else "partial_failure"))
     label = "配置失败" if status == "configuration_error" else ("预演通过" if status == "dry_run" else ("全部成功" if status == "success" else "部分失败"))
-    payload = {"status": status, "mode": mode, "accounts_total": total, "accounts_success": total - failed, "accounts_failed": failed, "elapsed_seconds": elapsed, "notification": notification}
+    payload = {
+        "status": status, "mode": mode, "accounts_total": total,
+        "accounts_success": total - failed, "accounts_failed": failed,
+        "elapsed_seconds": elapsed, "notification": notification,
+        "task_details": {"奖励状态查询": queries},
+    }
     timeline("生成任务总结")
     timeline(f"通知状态：{notification}", "└─")
     print("\n" + "═" * 24 + " 任务统计 " + "═" * 24)
     print(f"最终状态  {label}")
     print(f"账号统计  总数 {total} │ 成功 {total - failed} │ 失败 {failed}")
-    print(f"任务统计  总数 {total} │ 成功 {total - failed} │ 已完成 0 │ 跳过 0 │ 失败 {failed}")
+    print(
+        f"任务统计  总数 {total} │ 成功 {queries['success']} │ 已完成 {queries['already_complete']}"
+        f" │ 跳过 {queries['skipped']} │ 失败 {queries['failed']}"
+    )
     print(f"通知状态  {notification}")
     print(f"总耗时    {elapsed:.1f} 秒")
     print(f"完成时间  {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
@@ -173,6 +186,41 @@ def visible_status(value: object) -> dict[str, object]:
 
     visit(value)
     return result
+
+
+def format_reward_status(status: dict[str, object]) -> str:
+    detail = []
+    state_labels = {
+        "signed": "签到标记", "signStatus": "签到状态", "taskStatus": "任务状态",
+    }
+    known_states = {
+        "true": "是", "false": "否", "signed": "已签到", "unsigned": "未签到",
+        "completed": "已完成", "pending": "待处理", "success": "成功", "failed": "失败",
+        "已签到": "已签到", "未签到": "未签到", "已完成": "已完成", "未完成": "未完成",
+        "进行中": "进行中", "待领取": "待领取", "已领取": "已领取",
+        "成功": "成功", "失败": "失败",
+    }
+    for key, label in state_labels.items():
+        value = status.get(key)
+        if key == "signed" and type(value) is bool:
+            state = "已签到" if value else "未签到"
+        else:
+            text = str(value).strip().lower()
+            state = known_states.get(text)
+            if state is None and re.fullmatch(r"-?[0-9]{1,3}", text):
+                state = f"状态码 {text}"
+        if state is not None:
+            detail.append(f"{label} {state}")
+
+    metric_labels = {
+        "todayCoin": "今日金币", "totalCoin": "累计金币", "totalCash": "累计现金",
+        "cash": "现金", "coin": "金币", "coins": "金币数", "balance": "余额",
+    }
+    for key, label in metric_labels.items():
+        text = str(status.get(key)).strip()
+        if re.fullmatch(r"-?[0-9]{1,16}(?:\.[0-9]{1,8})?", text):
+            detail.append(f"{label} {text}")
+    return "；".join(detail) or "接口未返回可展示的奖励状态"
 
 
 def business_error(payload: object) -> str | None:
@@ -215,18 +263,20 @@ def main() -> int:
     values = accounts()
     dry_run = enabled(os.environ.get("KUAISHOU_DRY_RUN"))
     mode = "dry-run" if dry_run else "live"
+    queries = {"success": 0, "already_complete": 0, "skipped": 0, "failed": 0}
     log_banner("预演" if dry_run else "正式执行", len(values))
     if not values:
         emit("fatal", error="KUAISHOU_COOKIE 未配置；多账号必须每行一个")
         notification = notify_summary("配置失败：KUAISHOU_COOKIE 未配置\n奖励状态查询：未执行", dry_run)
-        log_task_summary(0, 0, notification, started, mode, "configuration_error")
+        log_task_summary(0, 0, notification, started, mode, queries, "configuration_error")
         return 2
     failed = 0
-    queries = {"success": 0, "skipped": 0, "failed": 0}
+    account_details = []
     for index, cookie in enumerate(values, start=1):
         account_started = time.monotonic()
         account_ok = False
         query_attempted = False
+        detail = "参数校验失败，未查询"
         print()
         timeline(f"账号 {index:02d}：[1/3] 参数校验（{index}/{len(values)}）")
         try:
@@ -234,11 +284,14 @@ def main() -> int:
             timeline(f"账号 {index:02d}：✓ Cookie 必要字段完整（内容已隐藏）", "└─")
             timeline(f"账号 {index:02d}：[2/3] 查询奖励状态")
             if dry_run:
+                detail = "预演检验了参数，未查询"
                 timeline(f"账号 {index:02d}：↳ 预演模式，未发送网络请求", "└─")
                 emit("account", account=index, ok=True, result="dry-run-no-network")
             else:
                 query_attempted = True
+                detail = "奖励状态查询失败"
                 status = query(cookie)
+                detail = f"查询成功；{format_reward_status(status)}"
                 timeline(f"账号 {index:02d}：✓ 奖励状态读取成功", "└─")
                 emit("account", account=index, ok=True, result="status-read", status=status)
             timeline(f"账号 {index:02d}：[3/3] 生成账号结果")
@@ -250,15 +303,21 @@ def main() -> int:
             emit("account", account=index, ok=False, error=str(error))
         query_result = ("success" if account_ok else "failed") if query_attempted else "skipped"
         queries[query_result] += 1
+        account_details.append(f"账号 {index:02d} · {detail}")
         timeline(f"账号 {index:02d}：{'✓ 成功' if account_ok else '✗ 失败'}")
-        timeline(f"总任务 1 │ 成功 {1 if account_ok else 0} │ 已完成 0 │ 跳过 0 │ 失败 {0 if account_ok else 1} │ 用时 {time.monotonic() - account_started:.1f} 秒", "└─")
+        timeline(
+            f"总任务 1 │ 成功 {int(query_result == 'success')} │ 已完成 0 "
+            f"│ 跳过 {int(query_result == 'skipped')} │ 失败 {int(query_result == 'failed')} "
+            f"│ 用时 {time.monotonic() - account_started:.1f} 秒", "└─",
+        )
     emit("summary", mode=mode, total=len(values), failed=failed)
-    notification = notify_summary(
-        f"模式：{mode}；账号：{len(values)}；成功：{len(values) - failed}；失败：{failed}\n"
+    body = "\n".join([
+        f"模式：{mode}；账号：{len(values)}；成功：{len(values) - failed}；失败：{failed}",
         f"奖励状态查询：成功 {queries['success']}，未查询 {queries['skipped']}，失败 {queries['failed']}",
-        dry_run,
-    )
-    log_task_summary(len(values), failed, notification, started, mode)
+        *account_details,
+    ])
+    notification = notify_summary(body, dry_run)
+    log_task_summary(len(values), failed, notification, started, mode, queries)
     return 1 if failed else 0
 
 

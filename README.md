@@ -73,7 +73,7 @@ _当前无此类脚本。_
 
 只有“上架”脚本可以调用青龙通知渠道，默认开启。“已检查”和“待检查”脚本照常执行业务，通知始终关闭。支持面板接口的脚本使用青龙「系统设置」里的通知配置，旧版环境可使用内置通知文件。通知内容保持脱敏，通知失败不改变业务退出码。
 
-一轮脚本运行完成全部账号和连续任务后推送一条汇总，包含账号统计和各项任务的成功、已完成、跳过及失败结果。
+一轮脚本运行完成全部账号和连续任务后推送一条汇总，包含账号统计、各项任务的成功、已完成、跳过及失败结果，以及实际取得且可安全展示的查询结果。上架前使用当前版本的实跑记录核对逐项汇总。
 
 - `QINGLONG_NOTIFY_SCRIPTS`：可选的上架脚本选择列表。用逗号、分号、空格或换行分隔 catalog ID、`scripts/` 相对路径、文件名或通配符；例如 `kuaishou_reward_status.py,scripts/cfmoto_*.py`。`*` 匹配全部上架脚本，空值表示全部关闭。
 - `QINGLONG_NOTIFY=1` 开启全部上架脚本的通知，`QINGLONG_NOTIFY=0` 关闭全部。显式总开关优先于选择列表。
@@ -122,9 +122,9 @@ _当前无此类脚本。_
 
 ## 验证与兼容性
 
-- `scripts/cfmoto_checkin.py`（上架）：SHA-256 `3a212ddd678f7ad71c247f000ed5532dbbc8f9d422fb50186a24522c9b702fbe`；含 live 业务证据。详见 [cfmoto_checkin.py.md](docs/scripts/cfmoto_checkin.py.md)。
-- `scripts/kuaishou_reward_status.py`（上架）：SHA-256 `8062943dca28984d98e119a22cb7f5fc999d44123002f9fb55d1c5dbaffd2c8a`；含 live 业务证据。详见 [kuaishou_reward_status.py.md](docs/scripts/kuaishou_reward_status.py.md)。
-- `scripts/sudojia_moto.js`（上架）：SHA-256 `fbbf308467a8cc6a49bd5d12211dd70e6bd043e2d2107db5c4bc5243fe377f87`；基础核验通过，业务待检查。详见 [sudojia_moto.js.md](docs/scripts/sudojia_moto.js.md)。
+- `scripts/cfmoto_checkin.py`（上架）：SHA-256 `f07997caca62402d12f10d311f58a2b60d5fe2417e794ef5d125cb7cc8a679aa`；含 live 业务证据。详见 [cfmoto_checkin.py.md](docs/scripts/cfmoto_checkin.py.md)。
+- `scripts/kuaishou_reward_status.py`（上架）：SHA-256 `2cba8db4a3d1257c1ebc83e8928285588b5cca81e7d9a88876fea439b40543cb`；含 live 业务证据。详见 [kuaishou_reward_status.py.md](docs/scripts/kuaishou_reward_status.py.md)。
+- `scripts/sudojia_moto.js`（上架）：SHA-256 `9c857549753c20a80ba938f51f01cfe5c403aedf7408e8cce07b40efd3399c66`；基础核验通过，业务待检查。详见 [sudojia_moto.js.md](docs/scripts/sudojia_moto.js.md)。
 
 发布清单中的验证只对应所列哈希；脚本、依赖或接口逻辑变化后必须重新进行 live 业务验证。`待检查` 不代表业务失败，只表示维护者尚未完成当前版本人工核验。
 
