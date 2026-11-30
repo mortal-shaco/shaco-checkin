@@ -1111,14 +1111,6 @@
 <td><a href="../scripts/dumate_daily.py.md">dumate_daily.py.md</a>（<code>docs/scripts/dumate_daily.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>百度搭子每日签到</td>
-<td><code>scripts/dumate_signin.py</code></td>
-<td><code>python3 scripts/dumate_signin.py</code></td>
-<td nowrap>24 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/dumate_signin.py.md">dumate_signin.py.md</a>（<code>docs/scripts/dumate_signin.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>杜蕾斯会员中心</td>
 <td><code>scripts/durex.py</code></td>
 <td><code>python3 scripts/durex.py</code></td>

@@ -3,6 +3,12 @@
 # cron: 6 11 * * *
 # SPDX-License-Identifier: MIT
 # 上游来源: L0NE-6/DuMate-Daily, 7ab85522abd223e465265c404af373a8773a69d9
+# 合入来源: wang448721577/agent-auto-signin, 99c5ad9a3e6a8e20659892ca8c4c6d645fe8a18c
+# 合入来源: Minatoxiaohu/agent-auto-signin, 38bc8a2ece49585340b462629a76d54e87ac4152
+# Copyright (c) 2026 L0NE-6
+# Copyright (c) 2026 agent-auto-signin contributors
+# Copyright (c) wang448721577 / agent-auto-signin contributors
+# Copyright (c) 2026 Minatoxiaohu
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -21,7 +27,7 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-"""从登录后的百度 DuMate 控制台请求获取 Cookie，每个账号写一行 DUMATE_COOKIES。"""
+"""从登录后的百度 DuMate 控制台获取 Cookie，每个账号写一行。"""
 
 from __future__ import annotations
 # qinglong-notification-policy: begin
@@ -41,6 +47,7 @@ import re
 import subprocess
 import sys
 import time
+from typing import NamedTuple
 from urllib import error, request
 import uuid
 
@@ -48,6 +55,7 @@ import uuid
 NAME = "百度 DuMate 每日奖励"
 PROVIDER = "dumate"
 CATALOG_ID = "3fee9b684944d22e"
+LEGACY_CATALOG_ID = "6a8f3b3e39d831f5"
 ORIGIN = "https://console.bce.baidu.com"
 API = "/api/dumate"
 BONUS_INFO = API + "/points/loginBonusInfo"
@@ -59,6 +67,10 @@ VERSION = "1.0.82"
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) DuMate/1.0.82 Chrome/130.0.0.0 Electron/33.0.0 Safari/537.36"
+)
+LEGACY_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 )
 ON = {"1", "true", "yes", "on"}
 OFF = {"0", "false", "no", "off"}
@@ -75,11 +87,18 @@ STOP_MUTATIONS = {
     "ACTIVITY_UNCONFIRMED", "TASKS_UNCONFIRMED", "DRAW_STATUS_UNCONFIRMED",
     "TASK_UNCONFIRMED", "DRAW_UNCONFIRMED", "CLAIM_UNCONFIRMED",
 }
+ACCOUNT_RESTRICTIONS = {"AUTH_EXPIRED", "RISK_BLOCKED", "RATE_LIMITED", "REDIRECT"}
 ICONS = {"success": "✅", "already": "☑️", "skipped": "⏭️", "failed": "❌"}
 
 
 class ConfigError(ValueError):
     pass
+
+
+class AccountLine(NamedTuple):
+    value: str
+    canonical: bool
+    use_legacy_timeout: bool
 
 
 class APIError(RuntimeError):
@@ -146,14 +165,15 @@ def safe_text(value, secrets):
     return value
 
 
-def parse_account(line):
+def parse_account(line, *, preserve_header=False, require_session=True):
     label = ""
     head, delimiter, rest = line.partition("|")
     if delimiter and "=" not in head and not head.strip().lower().startswith("cookie:"):
         label, line = head.strip(), rest.strip()
     if line.lower().startswith("cookie:"):
         line = line.split(":", 1)[1].strip()
-    if re.search(r"[\x00-\x1f\x7f]", line):
+    controls = r"[\x00-\x1f\x7f-\x9f]" if preserve_header else r"[\x00-\x1f\x7f]"
+    if re.search(controls, line):
         raise ConfigError("Cookie 含有非法控制字符")
     try:
         line.encode("latin-1")
@@ -187,8 +207,10 @@ def parse_account(line):
             cookies[name] = value
     if quoted:
         raise ConfigError("Cookie 含有未闭合引号")
-    if not cookies.get("bce-sessionid"):
+    if require_session and not cookies.get("bce-sessionid"):
         raise ConfigError("Cookie 缺少有效的 bce-sessionid")
+    if preserve_header:
+        return label, line, cookies
 
     rendered = []
     for name, value in cookies.items():
@@ -200,9 +222,10 @@ def parse_account(line):
 
 
 def account_lines(env):
-    raw = str(env.get("DUMATE_COOKIES") or "").strip()
-    if not raw:
-        raw = str(env.get("DUMATE_COOKIE") or "").strip()
+    canonical = str(env.get("DUMATE_COOKIES") or "").strip()
+    shared = str(env.get("DUMATE_COOKIE") or "").strip()
+    shared_is_canonical = bool(shared and not canonical)
+    raw = canonical or shared
     if not raw and env.get("DUMATE_COOKIE_FILE"):
         try:
             with open(env["DUMATE_COOKIE_FILE"], encoding="utf-8") as handle:
@@ -213,10 +236,31 @@ def account_lines(env):
             raise ConfigError("DUMATE_COOKIE_FILE 超过大小限制")
     if raw.upper().startswith("DUMATE_COOKIES="):
         raw = raw.split("=", 1)[1]
-    lines = [line.strip() for line in re.split(r"[\r\n]+", raw) if line.strip()]
+    legacy = (shared or str(env.get("COOKIE_DUMATE") or "").strip()
+              or str(env.get("BAIDU_DUMATE_COOKIE") or "").strip())
+    if shared_is_canonical:
+        # DUMATE_COOKIE 本身是原活动脚本的备用账号列表。
+        legacy = ""
+    lines = [AccountLine(line, True, shared_is_canonical) for line in split_accounts(raw)]
+    lines.extend(AccountLine(line, False, True) for line in split_accounts(legacy))
     if not lines:
-        raise ConfigError("请设置 DUMATE_COOKIES，每个非空行填写一个账号")
+        raise ConfigError("请设置 DUMATE_COOKIES 或旧版 Cookie 变量，每个非空行填写一个账号")
     return lines
+
+
+def split_accounts(raw):
+    return [line for part in re.split(r"[\r\n]+", raw)
+            if (line := part.strip()) and not line.startswith("#")]
+
+
+def legacy_timeout(setting):
+    try:
+        timeout = int(str(setting or "").strip() or REQUEST_TIMEOUT)
+    except ValueError:
+        raise ConfigError("DUMATE_TIMEOUT 须为整数秒") from None
+    if not 5 <= timeout <= 90:
+        raise ConfigError("DUMATE_TIMEOUT 须在 5 到 90 秒之间")
+    return timeout
 
 
 def pick(body, *keys):
@@ -251,6 +295,12 @@ def flag(value):
 
 def business_error(body, status, accepted_codes):
     code = body.get("code")
+    if code in ("Unauthorized", "AUTH_EXPIRED", 401, "401"):
+        raise APIError("AUTH_EXPIRED", "会话失效，请更新 Cookie", status)
+    if code in ("RISK_BLOCKED", "Forbidden", 403, "403"):
+        raise APIError("RISK_BLOCKED", "服务端触发限制，停止本账号后续写操作", status)
+    if code in ("RATE_LIMITED", 429, "429"):
+        raise APIError("RATE_LIMITED", "请求触发限流", status)
     if (code is None or type(code) in (int, str) and code in accepted_codes) and (
         "success" not in body or flag(body["success"]) is True
     ):
@@ -264,10 +314,12 @@ def business_error(body, status, accepted_codes):
 
 
 class DuMate:
-    def __init__(self, cookie, csrf, log, opener_factory=None):
+    def __init__(self, cookie, csrf, log, opener_factory=None, *, legacy=False, timeout=REQUEST_TIMEOUT):
         self.cookie = cookie
         self.csrf = csrf
         self.log = log
+        self.legacy = legacy
+        self.timeout = timeout
         self.opener = (opener_factory() if opener_factory else
                        request.build_opener(request.ProxyHandler({}), NoRedirect()))
 
@@ -284,26 +336,33 @@ class DuMate:
 
     def _call(self, path, body):
         headers = {
-            "Accept": "application/json", "User-Agent": USER_AGENT,
+            "Accept": "application/json", "User-Agent": LEGACY_USER_AGENT if self.legacy else USER_AGENT,
             "Cookie": self.cookie, "Referer": ORIGIN + "/",
         }
+        if self.legacy and self.csrf:
+            headers["csrftoken"] = self.csrf
+        if self.legacy:
+            headers.update({"X-Requested-With": "XMLHttpRequest", "Origin": ORIGIN, "Connection": "close"})
         data = None
         if body is not None:
-            if not self.csrf:
+            if not self.csrf and not self.legacy:
                 raise APIError("CREDENTIAL_INCOMPLETE", "Cookie 缺少 bce-user-info")
             headers.update({
                 "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest",
-                "Origin": ORIGIN, "csrftoken": self.csrf,
+                "Origin": ORIGIN,
             })
+            if self.csrf:
+                headers["csrftoken"] = self.csrf
             if path == ACTIVITY + "/draw":
                 headers["X-Bce-Request-Id"] = str(uuid.uuid4())
             data = json.dumps(body, ensure_ascii=False).encode("utf-8")
         req = request.Request(ORIGIN + path, headers=headers, data=data)
+        limit = 256 * 1024 if self.legacy else MAX_RESPONSE_BYTES
         try:
-            with self.opener.open(req, timeout=REQUEST_TIMEOUT) as response:
+            with self.opener.open(req, timeout=self.timeout) as response:
                 status = response.status
                 content_type = response.headers.get("Content-Type", "").lower()
-                raw = response.read(MAX_RESPONSE_BYTES + 1)
+                raw = response.read(limit + 1)
         except error.HTTPError as exc:
             try:
                 status = exc.code
@@ -320,7 +379,7 @@ class DuMate:
         except (OSError, ValueError):
             raise APIError("NETWORK_ERROR", "请求失败或超时") from None
 
-        if not 200 <= status < 300 or len(raw) > MAX_RESPONSE_BYTES:
+        if not 200 <= status < 300 or len(raw) > limit:
             raise APIError("INVALID_RESPONSE", "响应状态或大小超出预期", status)
         if "text/html" in content_type or raw.lstrip().startswith(b"<"):
             raise APIError("AUTH_EXPIRED", "接口返回网页，会话可能失效", status)
@@ -331,9 +390,13 @@ class DuMate:
         if not isinstance(payload, dict):
             raise APIError("INVALID_RESPONSE", "响应缺少业务对象", status)
         business_error(payload, status, (0, "0"))
+        success = payload.get("success")
         code = payload.get("code")
-        if not (type(code) in (int, str) and code in (0, "0") or
-                flag(payload.get("success")) is True):
+        if self.legacy:
+            verified = status == 200 and (success is True or type(success) is int and success == 1)
+        else:
+            verified = type(code) in (int, str) and code in (0, "0") or flag(success) is True
+        if not verified:
             raise APIError("INVALID_RESPONSE", "响应缺少明确的业务成功标记", status)
         result = payload.get("result")
         if isinstance(result, dict):
@@ -343,37 +406,51 @@ class DuMate:
         return result, status
 
 
-def identity(client, secrets):
+def identity(client, secrets, *, mutating=False):
     try:
         body, _ = client.call("读取账号身份", PROFILE)
-    except APIError:
+    except APIError as exc:
+        if mutating and exc.code in ACCOUNT_RESTRICTIONS:
+            raise
         return None
+    return public_identity(body, secrets)
+
+
+def public_identity(body, secrets, *, legacy=False):
     if not isinstance(body, dict):
         return None
     for fields in (body, body.get("userInfo"), body.get("user"), body.get("profile")):
         if isinstance(fields, dict):
-            for key in ("nickname", "nickName", "username", "userName", "displayName",
-                        "display_name", "publicUid", "public_uid"):
+            keys = ("nickname", "nickName", "username", "userName", "displayName",
+                    "display_name", "publicUid", "public_uid")
+            if legacy:
+                keys += ("nick_name", "user_name", "publicUID", "uid", "UID")
+            for key in keys:
                 value = fields.get(key)
-                if key in {"publicUid", "public_uid"} and type(value) is int:
+                if key in {"publicUid", "public_uid", "publicUID", "uid", "UID"} and type(value) is int:
                     value = str(value)
                 if safe_text(value, secrets):
                     return value
     return None
 
 
-def bonus_state(client, name):
+def bonus_state(client, name, *, secrets=()):
     body, status = client.call(name, BONUS_INFO)
     if isinstance(body, dict):
-        issued = flag(body.get("hasIssued"))
+        issued = body.get("hasIssued")
+        if client.legacy:
+            issued = bool(issued) if type(issued) in (bool, int) and issued in (0, 1) else None
+        else:
+            issued = flag(issued)
         points = number(body.get("totalPoints"))
         times = number(body.get("totalTimes"))
-        if issued is not None and points is not None and points >= 0:
-            return {"has_issued": issued, "bonus_points": points, "total_times": times}, status
+        if issued is not None and (client.legacy or points is not None and points >= 0):
+            return {"has_issued": issued, "bonus_points": points, "total_times": times,
+                    "identity": public_identity(body, secrets, legacy=True) if client.legacy else None}, status
     raise APIError("STATUS_UNRECOGNIZED", "奖励状态缺少有效的领取标记或积分", status)
 
 
-def read_quota(client, result):
+def read_quota(client, result, *, mutating=False):
     try:
         body, status = client.call("读取积分额度", QUOTA)
         total = number(body.get("totalPoints")) if isinstance(body, dict) else None
@@ -384,9 +461,13 @@ def read_quota(client, result):
         result.update(quota_total=total, quota_used=used, quota_remaining=total - used)
         client.log.line(f"积分额度总计 {total}，已用 {used}，剩余 {total - used}")
     except APIError as exc:
+        if mutating and exc.code in ACCOUNT_RESTRICTIONS:
+            raise
         # 额度属于附加信息；已确认的领取结果仍以奖励接口回读为准。
         result["quota_error"] = str(exc)
         client.log.line(f"⚠️ 积分额度未确认（{exc.code}）")
+        return exc
+    return None
 
 
 def result_record(index, code="CONFIG_ERROR", ok=False, message="配置无效"):
@@ -398,32 +479,48 @@ def result_record(index, code="CONFIG_ERROR", ok=False, message="配置无效"):
     }
 
 
-def sign_in(client, result, claim):
-    before, status = bonus_state(client, "读取每日奖励")
+def sign_in(client, result, claim, *, secrets=(), mutating=False):
+    before, status = bonus_state(client, "读取每日奖励", secrets=secrets)
     result.update(http_status=status, before_has_issued=before["has_issued"],
                   bonus_points_before=before["bonus_points"], total_times=before["total_times"])
-    read_quota(client, result)
+    if before["identity"]:
+        result["identity"] = before["identity"]
+        client.log.line(f"官方账号身份 {before['identity']}")
+    if not client.legacy:
+        read_quota(client, result, mutating=mutating)
     after = before
     if before["has_issued"]:
         code, state, message = "ALREADY_CLAIMED", "already", "今日奖励已领取"
     elif not claim:
         code, state, message = "AVAILABLE", "success", "今日奖励可领取，已完成状态查询"
     else:
-        client.call("提交每日奖励领取", BONUS_CLAIM, {})
-        after, status = bonus_state(client, "回读每日奖励")
+        receipt, _ = client.call("提交每日奖励领取", BONUS_CLAIM, {})
+        after, status = bonus_state(client, "回读每日奖励", secrets=secrets)
         result.update(http_status=status, after_has_issued=after["has_issued"],
                       bonus_points_after=after["bonus_points"], total_times=after["total_times"])
         if not after["has_issued"]:
             raise APIError("CLAIM_NOT_APPLIED", "回读显示奖励仍未发放", status)
-        credit = after["bonus_points"] - before["bonus_points"]
-        if not math.isfinite(credit) or credit <= 0:
-            raise APIError("CREDIT_UNCONFIRMED", "回读未确认积分增加", status)
+        if client.legacy and (before["bonus_points"] is None or after["bonus_points"] is None):
+            credit = number(receipt)
+            if credit is None or credit <= 0:
+                raise APIError("CREDIT_UNCONFIRMED", "回读未确认积分增加且领取回执缺少有效积分", status)
+        else:
+            credit = after["bonus_points"] - before["bonus_points"]
+            if not math.isfinite(credit) or credit <= 0:
+                raise APIError("CREDIT_UNCONFIRMED", "回读未确认积分增加", status)
         result["credit"] = credit
-        read_quota(client, result)
-        code, state, message = "CLAIMED", "success", f"已确认领取，积分增加 {credit}"
+        message = f"已确认领取，积分增加 {credit}"
+        code, state = "CLAIMED", "success"
     result.update(result=code, ok=True, message=message, after_has_issued=after["has_issued"],
                   bonus_points_after=after["bonus_points"], claimed=after["has_issued"])
     client.log.record(state, message)
+    if code == "CLAIMED" and not client.legacy:
+        quota_error = read_quota(client, result)
+        if quota_error and quota_error.code in ACCOUNT_RESTRICTIONS:
+            result["optional_restriction"] = {
+                "code": quota_error.code, "http_status": quota_error.http_status,
+                "message": str(quota_error),
+            }
 
 
 def activity_body(value):
@@ -608,22 +705,45 @@ def run_booster(client, args, contact, secrets):
     return outcome
 
 
-def run_account(index, line, args, mode, dry_run, contact, opener_factory):
+def run_account(index, account, args, mode, dry_run, contact, opener_factory, *,
+                timeout_setting, seen_sessions):
     log = AccountLog(index)
     result = result_record(index)
+    canonical = account.canonical
+    shared_fallback = canonical and account.use_legacy_timeout
     try:
         with log.stage(1, "检查账号与身份"):
-            label, cookie, cookies = parse_account(line)
+            compatibility = not canonical or shared_fallback
+            label, cookie, cookies = parse_account(
+                account.value, preserve_header=compatibility, require_session=not compatibility or mode == "claim"
+            )
+            csrf = cookies.get("bce-user-info")
+            session = cookies.get("bce-sessionid")
+            if session and session in seen_sessions:
+                message = "该会话已列入本轮，已跳过重复账号"
+                result.update(result="DUPLICATE_SKIPPED", message=message)
+                log.record("skipped", message)
+                return result, log.stats
+            if session:
+                seen_sessions.add(session)
+            if shared_fallback:
+                canonical = bool(session and (csrf or mode == "query"))
+                if canonical:
+                    _, cookie, _ = parse_account(account.value)
+                elif contact:
+                    raise ConfigError("实物领奖需要每日奖励账号的完整 Cookie")
+            booster = canonical and args.booster
+            mutating = mode == "claim" or booster and (args.report_completed or args.draw)
+            timeout = legacy_timeout(timeout_setting) if account.use_legacy_timeout else REQUEST_TIMEOUT
             secrets = [cookie, contact, *cookies.values()]
             if safe_text(label, secrets):
                 result["account"] = label
-            csrf = cookies.get("bce-user-info")
-            if (mode == "claim" or args.booster) and not csrf:
+            if canonical and (mode == "claim" or booster) and not csrf:
                 raise ConfigError("领取奖励或读取活动任务需要 Cookie 包含 bce-user-info")
             log.line("✅ Cookie 结构已核验")
             if not dry_run:
-                client = DuMate(cookie, csrf, log, opener_factory)
-                display = identity(client, secrets)
+                client = DuMate(cookie, csrf, log, opener_factory, legacy=not canonical, timeout=timeout)
+                display = identity(client, secrets, mutating=mutating) if canonical else None
                 if display:
                     result["identity"] = display
                     log.line(f"官方账号身份 {display}")
@@ -632,9 +752,13 @@ def run_account(index, line, args, mode, dry_run, contact, opener_factory):
                 result.update(result="DRY_RUN", ok=True, message="账号配置已通过断网预演")
                 log.record("skipped", "断网预演，跳过每日奖励查询和领取")
             else:
-                sign_in(client, result, claim=mode == "claim")
+                sign_in(client, result, claim=mode == "claim", secrets=secrets, mutating=mutating)
         with log.stage(3, "充能活动"):
-            if dry_run or not args.booster:
+            if booster and result.get("optional_restriction"):
+                log.record("skipped", "服务端限制已生效，保留已确认的每日奖励并跳过后续活动")
+            elif args.booster and not canonical:
+                log.record("skipped", "活动仅使用原每日奖励脚本的账号列表")
+            elif dry_run or not booster:
                 log.record("skipped", "断网预演，跳过全部活动请求" if dry_run else "充能活动未开启")
             else:
                 booster = run_booster(client, args, contact, secrets)
@@ -658,9 +782,10 @@ def run_account(index, line, args, mode, dry_run, contact, opener_factory):
 def build_summary(results):
     boosters = [result["booster"] for result in results if "booster" in result]
     success = sum(result["ok"] for result in results)
+    skipped = sum(result["result"] == "DUPLICATE_SKIPPED" for result in results)
     return {
         "provider": PROVIDER, "accounts": len(results), "success": success,
-        "failed": len(results) - success,
+        "failed": len(results) - success - skipped, "skipped": skipped,
         "claimed_now": sum(result["result"] == "CLAIMED" for result in results),
         "already_claimed": sum(result["result"] == "ALREADY_CLAIMED" for result in results),
         "booster": {
@@ -686,8 +811,10 @@ def selected_for_notify(env):
         Path(*script.parts[index + 1:]).as_posix()
         for index, part in enumerate(script.parts[:-1]) if part == "scripts"
     }
-    return any(selector == CATALOG_ID or selector in relative_paths
-               or fnmatchcase(script.name, selector) for selector in selectors if selector)
+    identities = relative_paths | {CATALOG_ID, script.name, LEGACY_CATALOG_ID,
+                                   "scripts/dumate_signin.py", "dumate_signin.py", "dumate", "百度搭子每日签到"}
+    return any(fnmatchcase(identity.casefold(), selector.casefold())
+               for identity in identities for selector in selectors if selector)
 
 
 PY_NOTIFY = """
@@ -732,7 +859,8 @@ def notify(env, disabled, dry_run, status, accounts, success, failed):
         return "preview"
     # 独立进程隔离通知输出及超时，且通知模块不接收业务环境变量。
     notify_env = {key: value for key, value in env.items()
-                  if not key.startswith("DUMATE_") and key not in {"PYTHONINSPECT", "NODE_OPTIONS"}}
+                  if not key.startswith("DUMATE_")
+                  and key not in {"COOKIE_DUMATE", "BAIDU_DUMATE_COOKIE", "PYTHONINSPECT", "NODE_OPTIONS"}}
     roots = [Path("/ql/data/scripts"), Path("/ql/scripts")]
     if env.get("QINGLONG_NOTIFY_DIR"):
         roots.insert(0, Path(env["QINGLONG_NOTIFY_DIR"]))
@@ -794,13 +922,13 @@ def parse_args(argv):
     draws.add_argument("--draw", action="store_true", help="使用一次服务端确认的抽奖机会")
     parser.add_argument("--max-draw", type=int, default=0, help="配合 --draw 指定次数上限")
     parser.add_argument("--contact", default="", help="仅为单个账号提交实物领奖联系方式")
-    parser.add_argument("action", nargs="?", choices=("status",), help=argparse.SUPPRESS)
+    parser.add_argument("action", nargs="?", choices=("auto", "status", "claim"), help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.booster_only or args.booster_dry_run:
         args.booster = True
     if args.report_completed and (not args.booster or not args.task):
         raise ConfigError("上报需要开启活动并通过 --task 指定实际完成的任务")
-    if (args.report_completed or args.draw) and (args.query or args.action or args.booster_dry_run):
+    if (args.report_completed or args.draw) and (args.query or args.action == "status" or args.booster_dry_run):
         raise ConfigError("只读模式不允许活动写操作")
     if args.draw and not args.booster:
         raise ConfigError("抽奖需要开启活动")
@@ -829,7 +957,8 @@ def main(argv=None, *, env=None, opener_factory=None):
         if dry_run and dry_run_setting not in ON:
             raise ConfigError("DUMATE_DRY_RUN 仅接受 1、0 或等价开关值")
         args = parse_args(argv)
-        mode = "query" if args.query or args.action or args.booster_only or args.booster_dry_run else "claim"
+        query = args.query or args.action == "status" or args.booster_only or args.booster_dry_run
+        mode = "query" if query else "claim"
         configured_origin = str(env.get("DUMATE_BASE_URL") or ORIGIN).strip().rstrip("/")
         if configured_origin != ORIGIN:
             raise ConfigError("DUMATE_BASE_URL 仅支持百度 DuMate 官方 HTTPS 地址")
@@ -840,12 +969,17 @@ def main(argv=None, *, env=None, opener_factory=None):
             accounts = [accounts[args.only - 1]]
         account_count = len(accounts)
         contact = args.contact or str(env.get("DUMATE_PRIZE_CONTACT") or "").strip()
-        if contact and args.draw and account_count != 1:
-            raise ConfigError("实物领奖仅支持一次处理一个账号，请使用 --only 选择")
+        if contact and args.draw and sum(account.canonical for _, account in accounts) != 1:
+            raise ConfigError("实物领奖仅支持一次处理一个每日奖励账号，请使用 --only 选择")
         contact = contact if args.draw else ""
         timeline(f"模式 {'断网预演' if dry_run else '正式运行'} / {'查询' if mode == 'query' else '领取'}，账号总数 {account_count}")
-        for index, line in accounts:
-            result, counts = run_account(index, line, args, mode, dry_run, contact, opener_factory)
+        seen_sessions = set()
+        for index, account in accounts:
+            result, counts = run_account(
+                index, account, args, mode, dry_run, contact if account.canonical else "", opener_factory,
+                timeout_setting=env.get("DUMATE_TIMEOUT"),
+                seen_sessions=seen_sessions,
+            )
             results.append(result)
             emit(result)
             for key, count in counts.items():
@@ -863,7 +997,8 @@ def main(argv=None, *, env=None, opener_factory=None):
     emit(legacy)
     success = legacy["success"]
     failed = legacy["failed"] if not config_error else account_count
-    if config_error or results and all(result["result"] == "CONFIG_ERROR" for result in results):
+    attempted = [result for result in results if result["result"] != "DUPLICATE_SKIPPED"]
+    if config_error or attempted and all(result["result"] == "CONFIG_ERROR" for result in attempted):
         status, exit_code = "configuration-error", 2
     elif failed:
         status, exit_code = ("partial-failure" if success else "failure"), 1
@@ -883,7 +1018,7 @@ def main(argv=None, *, env=None, opener_factory=None):
     timeline(f"最终状态 {STATUS_TEXT[status]}")
     report = {
         "provider": PROVIDER, "mode": "dry-run" if dry_run else mode, "status": status,
-        "accounts": account_count, "success": success, "failed": failed,
+        "accounts": account_count, "success": success, "failed": failed, "skipped": legacy["skipped"],
         "tasks": {"total": sum(stats.values()), **stats}, "notification": notification,
         "started_at": start_time, "finished_at": finish_time, "elapsed_seconds": elapsed,
         "exit_code": exit_code,

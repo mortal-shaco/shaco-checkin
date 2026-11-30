@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **402** 个脚本。返回 [`目录首页`](../README.md)。
+共 **401** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -877,14 +877,6 @@
 <td nowrap>6 11 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/dumate_daily.py.md">dumate_daily.py.md</a>（<code>docs/scripts/dumate_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>百度搭子每日签到</td>
-<td><code>scripts/dumate_signin.py</code></td>
-<td><code>python3 scripts/dumate_signin.py</code></td>
-<td nowrap>24 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/dumate_signin.py.md">dumate_signin.py.md</a>（<code>docs/scripts/dumate_signin.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>杜蕾斯会员中心</td>
