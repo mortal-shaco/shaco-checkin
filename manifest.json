@@ -43052,6 +43052,179 @@
       }
     },
     {
+      "catalogId": "2674135f3eeefd51",
+      "applicationKey": "mogu",
+      "checkProfile": {
+        "requiredEnv": [
+          "MOGU_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "MOGU_OPTIONS",
+          "MOGU_TASKS",
+          "MOGU_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "MOGU_DRY_RUN": "1",
+          "MOGU_ACCOUNTS": "offline-demo-account|offline-placeholder|suffix",
+          "MOGU_TASKS": "clock,weekly",
+          "MOGU_OPTIONS": "{\"province\":\"离线示例\",\"city\":\"离线示例\",\"address\":\"离线示例\",\"longitude\":0,\"latitude\":0,\"startDate\":\"20000101\",\"weeklyContent\":\"离线预演示例\"}",
+          "QINGLONG_NOTIFY": "auto",
+          "QINGLONG_NOTIFY_SCRIPTS": "2674135f3eeefd51"
+        },
+        "liveEnv": {
+          "MOGU_DRY_RUN": "0",
+          "MOGU_TASKS": "clock",
+          "QINGLONG_NOTIFY": "auto"
+        },
+        "successPatterns": [
+          "(?:^|\\n)\\[[0-9]{2}:[0-9]{2}:[0-9]{2}\\] 最终状态 · 业务执行成功(?:\\r?\\n|$)"
+        ],
+        "features": [
+          "使用本人蘑菇钉账号登录并查询首个实习计划，按账号配置执行上班或下班打卡。",
+          "可选执行北京时间周日的实习周报提交，通过实习开始日期计算周次，填写本人编写的实际内容。周报可以独立运行。",
+          "按账号隔离配置与登录会话，记录带北京时间时间戳与耗时的阶段日志，输出单行 TASK_SUMMARY= JSON 汇总。",
+          "离线预演校验账号、任务与参数，输出脱敏汇总并预演已选通知。任务失败时退出码非零。"
+        ],
+        "sideEffects": [
+          "实况启用打卡时向蘑菇钉提交本人上班或下班出勤记录，包括地址和坐标。",
+          "实况启用周报且到北京时间周日时向蘑菇钉提交本人周报内容。",
+          "实况根据青龙通知开关和名单发送脱敏结论及账号总数、成功数和失败数，使用面板配置的通知渠道。通知组件异常只记录脱敏状态，既定业务退出码照常返回。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "蘑菇钉实习打卡",
+      "path": "scripts/mogu_2_0.py",
+      "sha256": "6e7dc1a28de7d324f5707ed7dc05207ae97ea9b6b126dec30d6d16aafd39e869",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "xczing/MoguCheckin",
+        "branch": "Biu",
+        "commit": "6b64fd1dc6d656c9a7af56bef85dcc16144fd282",
+        "originalPath": "mogu-2.0.py",
+        "related": [
+          {
+            "catalogId": "f5b29388c1abebf4",
+            "sha256": "8169b9bfeddc1dd602e728346271d64d75fd1aab70d8f24f97402a844067cb0c",
+            "repository": "xczing/MoguCheckin",
+            "url": "https://github.com/xczing/MoguCheckin",
+            "branch": "Biu",
+            "commit": "6b64fd1dc6d656c9a7af56bef85dcc16144fd282",
+            "originalPath": "mogu.py",
+            "license": "MIT"
+          }
+        ]
+      },
+      "cron": "1 18 * * *",
+      "command": "python3 scripts/mogu_2_0.py",
+      "environment": [
+        {
+          "name": "MOGU_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "填写本人用于蘑菇钉客户端登录的手机号和密码。忘记密码时通过客户端找回。通过青龙环境变量保存账号配置。",
+          "format": "每个非空行一个账号，写为 手机号|密码；只按该行第一个 | 分隔，忽略空行。"
+        },
+        {
+          "name": "MOGU_OPTIONS",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "打卡时，从客户端确认获准的真实出勤地点，填写其省份、城市和详细地址，并用高德地图坐标拾取器（https://lbs.amap.com/tools/picker）查询同一地点的经纬度。device、loginType 和可选的 userAgent 按本人客户端平台填写。启用周报时，从客户端的实习计划获取开始日期，并填写本人当周的实际实习总结。",
+          "format": "JSON 对象表示所有账号共用配置，或使用与非空账号行等长、顺序一致的 JSON 对象数组。device 支持 Android（默认）或 iOS。loginType 支持 android 或 ios，默认随 device；userAgent 为可选的非空单行 ASCII 文本，默认随 device；clockType 支持 END（下班，默认）或 START（上班）。旧配置键 ltype、ua 或 UA、stype 可分别用于 loginType、userAgent、clockType。选 clock 时必填 province、city、address、longitude 和 latitude，坐标可用十进制数字或字符串。选 weekly 时必填 YYYYMMDD 格式的 startDate 和非空文本 weeklyContent。"
+        },
+        {
+          "name": "MOGU_TASKS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "从青龙环境变量选择实习打卡或周报。默认每天执行下班打卡；可以另建周报任务，或在运行时间重合时合并。",
+          "format": "clock（默认）、weekly 或 clock,weekly。周报仅在北京时间周日提交，同时启用两项时先确认打卡成功。"
+        },
+        {
+          "name": "MOGU_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙或终端将此开关设为 1，离线校验账号与任务配置，输出日志与通知预演状态。预演在本地运行，省去加载通知模块和发送步骤。",
+          "format": "1、true、yes、on 启用离线预演；0、false、no、off 执行实况，默认 0。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙面板使用自定义 Python 通知模块时，从面板的脚本部署路径获取 notify.py 所在目录。",
+          "format": "指向包含 notify.py 的目录。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "在 MOGU_ACCOUNTS 中逐行填写手机号和密码，第一个 | 分隔两项。忽略空行，配置或执行失败的账号独立统计并继续处理其他账号，任一账号失败时整体退出码非零。"
+      },
+      "dependencies": [],
+      "features": [
+        "使用本人蘑菇钉账号登录并查询首个实习计划，按账号配置执行上班或下班打卡。",
+        "可选执行北京时间周日的实习周报提交，通过实习开始日期计算周次，填写本人编写的实际内容。周报可以独立运行。",
+        "按账号隔离配置与登录会话，记录带北京时间时间戳与耗时的阶段日志，输出单行 TASK_SUMMARY= JSON 汇总。",
+        "离线预演校验账号、任务与参数，输出脱敏汇总并预演已选通知。任务失败时退出码非零。"
+      ],
+      "sideEffects": [
+        "实况启用打卡时向蘑菇钉提交本人上班或下班出勤记录，包括地址和坐标。",
+        "实况启用周报且到北京时间周日时向蘑菇钉提交本人周报内容。",
+        "实况根据青龙通知开关和名单发送脱敏结论及账号总数、成功数和失败数，使用面板配置的通知渠道。通知组件异常只记录脱敏状态，既定业务退出码照常返回。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/2674135f3eeefd51",
+        "candidateSha256": "9f6d3e5ac223e9eb042558dedc044d24825ee6f3e5aba3104b1d685fadd637c0"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "9f6d3e5ac223e9eb042558dedc044d24825ee6f3e5aba3104b1d685fadd637c0",
+        "releaseSha256": "6e7dc1a28de7d324f5707ed7dc05207ae97ea9b6b126dec30d6d16aafd39e869",
+        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-30T02:50:39.813654+00:00",
+          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
+          "fromCandidateSha256": "9f6d3e5ac223e9eb042558dedc044d24825ee6f3e5aba3104b1d685fadd637c0",
+          "toCandidateSha256": "6e7dc1a28de7d324f5707ed7dc05207ae97ea9b6b126dec30d6d16aafd39e869",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "b3d8cfb5eb973a1d",
       "applicationKey": "monkeycode",
       "checkProfile": {

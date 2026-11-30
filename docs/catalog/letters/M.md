@@ -1,6 +1,6 @@
 # 字母索引 · M
 
-共 **14** 个脚本。返回 [`目录首页`](../README.md)。
+共 **15** 个脚本。返回 [`目录首页`](../README.md)。
 
 | 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
 | --- | --- | --- | --- | --- | --- |
@@ -16,5 +16,6 @@
 | 米游社游戏签到 | `scripts/miyoushe_sign.py` | `python3 scripts/miyoushe_sign.py` | `11 8 * * *` | 待检查 | [miyoushe_sign.py.md](../../scripts/miyoushe_sign.py.md)（`docs/scripts/miyoushe_sign.py.md`） |
 | MobileClaw 每日额度福利 | `scripts/mobileclaw_daily.py` | `python3 scripts/mobileclaw_daily.py` | `43 10 * * *` | 待检查 | [mobileclaw_daily.py.md](../../scripts/mobileclaw_daily.py.md)（`docs/scripts/mobileclaw_daily.py.md`） |
 | ModelScope 魔搭每日签到 | `scripts/modelscope_daily.py` | `python3 scripts/modelscope_daily.py` | `0 9 * * *` | 待检查 | [modelscope_daily.py.md](../../scripts/modelscope_daily.py.md)（`docs/scripts/modelscope_daily.py.md`） |
+| 蘑菇钉实习打卡 | `scripts/mogu_2_0.py` | `python3 scripts/mogu_2_0.py` | `1 18 * * *` | 待检查 | [mogu_2_0.py.md](../../scripts/mogu_2_0.py.md)（`docs/scripts/mogu_2_0.py.md`） |
 | MonkeyCode 每日签到 | `scripts/monkeycode_daily.py` | `python3 scripts/monkeycode_daily.py` | `12 11 * * *` | 待检查 | [monkeycode_daily.py.md](../../scripts/monkeycode_daily.py.md)（`docs/scripts/monkeycode_daily.py.md`） |
 | mybt 每日签到与访问积分 | `scripts/mybt.py` | `python3 scripts/mybt.py` | `2 8 * * *` | 待检查 | [mybt.py.md](../../scripts/mybt.py.md)（`docs/scripts/mybt.py.md`） |
