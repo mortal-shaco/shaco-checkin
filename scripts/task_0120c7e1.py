@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 # name: WorkBuddy 与 Trae 每日签到
 # cron: 22 11 * * *
+# qinglong-notification-tasks: 读取账号,检查会话,查询签到状态,签到或领取,查询积分,活动到期提醒,积分到期台账
 # SPDX-License-Identifier: MIT
 # 上游：pangshiqi00/- 的 checkin.py（18a1f67971fb9b3ffc1392b603691d301dc464aa）。
 # 上游 Trae 设备标识格式参考：baokun-l/trae-work-checkin。
+# 到期台账与提醒参考：SIMON-WORLD/workbuddy-daily-credit 的 wb_daily_credit.py
+# （b3b49dbf86aeda775cafbb1bce7573e92f7fb79e，MIT）。
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -29,12 +32,16 @@ _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
 import argparse
+import asyncio
 import base64
+import builtins
 from contextlib import ExitStack, contextmanager
+from datetime import datetime, timedelta, timezone
 from fnmatch import fnmatchcase
 import hashlib
 import importlib
 import importlib.util
+import inspect
 import json
 import os
 from pathlib import Path
@@ -43,6 +50,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -53,10 +61,14 @@ CATALOG_ID = "0120c7e102d3266a"
 ACCOUNTS_ENV = "CHECKIN_ACCOUNTS"
 DRY_RUN_ENV = "CHECKIN_DRY_RUN"
 REFRESH_DIR_ENV = "CHECKIN_REFRESH_DIR"
+STATE_DIR_ENV = "WORKBUDDY_STATE_DIR"
 TRUE_VALUES = {"1", "true", "yes", "on"}
 FALSE_VALUES = {"0", "false", "no", "off"}
 PRODUCTS = {"workbuddy": "WorkBuddy", "trae": "Trae"}
 STAGES = ("读取账号", "检查会话", "查询签到状态", "签到或领取", "查询积分")
+CAMPAIGN_STAGE = "活动到期提醒"
+LEDGER_STAGE = "积分到期台账"
+NOTIFICATION_TASKS = (*STAGES, CAMPAIGN_STAGE, LEDGER_STAGE)
 ICONS = {"success": "✅", "already": "☑️", "skipped": "⏭️", "failed": "❌"}
 LABELS = {"success": "成功", "already": "已完成", "skipped": "跳过", "failed": "失败"}
 IDENTITY_FIELDS = (
@@ -64,6 +76,8 @@ IDENTITY_FIELDS = (
     "screenName", "screen_name", "publicUid", "publicUID", "public_uid", "uid",
 )
 MAX_RESPONSE_BYTES = 1024 * 1024
+MAX_LEDGER_BYTES = 256 * 1024
+BEIJING = timezone(timedelta(hours=8))
 REFRESH_MARGIN = 24 * 3600
 DEBUG = False
 
@@ -243,6 +257,180 @@ def safe_identity(response, secrets):
     return None
 
 
+def expiry_date(value):
+    if not isinstance(value, str) or not re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})?)?", value
+    ):
+        return None
+    if value.endswith("Z"):
+        value = value[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(value)
+        return parsed.astimezone(BEIJING).date() if parsed.tzinfo else parsed.date()
+    except (OverflowError, ValueError):
+        return None
+
+
+def ledger_root():
+    directory = os.environ.get(STATE_DIR_ENV)
+    if not directory:
+        raise StepError(f"请为台账显式配置 {STATE_DIR_ENV}")
+    root = Path(directory).expanduser()
+    try:
+        info = root.lstat()
+    except OSError:
+        raise StepError("台账目录不存在或无法访问") from None
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise StepError("台账目录须为当前用户拥有且权限为 0700 的实际目录")
+    return root
+
+
+@contextmanager
+def open_ledger_file(path, flags):
+    descriptor = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with os.fdopen(descriptor, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise StepError("台账或锁文件权限不安全")
+        yield stream
+
+
+def read_ledger(path):
+    try:
+        with open_ledger_file(path, os.O_RDONLY) as stream:
+            raw = stream.read(MAX_LEDGER_BYTES + 1)
+    except FileNotFoundError:
+        return []
+    if len(raw) > MAX_LEDGER_BYTES:
+        raise StepError("台账超过大小限制")
+    try:
+        entries = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise StepError("台账无法解析") from None
+    if not isinstance(entries, list):
+        raise StepError("台账格式无效")
+    ids = set()
+    for entry in entries:
+        if (not isinstance(entry, dict) or type(entry.get("id")) is not int
+                or not 0 < entry["id"] < 10**15 or entry["id"] in ids
+                or type(entry.get("amount")) is not int or not 0 <= entry["amount"] < 10**15
+                or expiry_date(entry.get("expire_date")) is None):
+            raise StepError("台账条目格式无效或编号重复")
+        ids.add(entry["id"])
+    return entries
+
+
+def save_ledger(path, entries):
+    payload = json.dumps(entries, ensure_ascii=True, indent=2).encode("utf-8")
+    if len(payload) > MAX_LEDGER_BYTES:
+        raise StepError("台账超过大小限制")
+    descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=".credits-")
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
+def beijing_today():
+    return datetime.now(BEIJING).date()
+
+
+def due_detail(entries):
+    today = beijing_today()
+    due = [entry for entry in entries if 0 <= (expiry_date(entry["expire_date"]) - today).days <= 7]
+    detail = f"近 7 天内到期 {len(due)} 笔，合计 {sum(entry['amount'] for entry in due)} 积分"
+    if due:
+        due.sort(key=lambda entry: expiry_date(entry["expire_date"]))
+        details = [f"#{entry['id']} {entry['amount']} 积分于 {expiry_date(entry['expire_date'])} 到期"
+                   for entry in due[:5]]
+        detail += "（" + "，".join(details) + ("，其余见台账" if len(due) > 5 else "") + "）"
+    return detail
+
+
+def public_ledger_text(text, secrets):
+    if (not isinstance(text, str) or len(text) > 80
+            or not re.fullmatch(r"[\w .·（）()\-]*", text)
+            or re.search(r"[A-Za-z0-9_-]{20,}|(?:\d[ -]?){8,}|eyJ|token|cookie|session|bearer|device", text, re.I)
+            or any(secret and secret in text for secret in secrets)):
+        return ""
+    return text
+
+
+def ledger_listing(entries, as_json):
+    rows, _ = account_rows()
+    secrets = [entry.get(key) for _, entry, _ in rows for key in ("accessToken", "refreshToken", "deviceId")]
+    safe = []
+    for entry in entries:
+        item = {key: entry[key] for key in ("id", "amount", "expire_date")}
+        item["type"] = public_ledger_text(entry.get("type"), secrets)
+        item["source"] = public_ledger_text(entry.get("source"), secrets)
+        created = expiry_date(entry.get("created"))
+        if created:
+            item["created"] = created.isoformat()
+        safe.append(item)
+    if as_json:
+        print(json.dumps(safe, ensure_ascii=False, separators=(",", ":")))
+    else:
+        today = beijing_today()
+        for item in safe:
+            remaining = (expiry_date(item["expire_date"]) - today).days
+            suffix = f"，{remaining} 天后到期" if remaining >= 0 else "，已到期"
+            log(f"  #{item['id']} {item['type']} {item['amount']} 积分，{item['expire_date']}{suffix}")
+
+
+def run_ledger(args, dry_run):
+    if not os.environ.get(STATE_DIR_ENV):
+        raise StepError(f"请为台账显式配置 {STATE_DIR_ENV}")
+    if dry_run:
+        return "skipped", "断网预演，台账命令参数已校验，未读取或写入文件"
+    path = ledger_root() / "credits_expiry.json"
+    if args.credits == "list":
+        entries = read_ledger(path)
+        ledger_listing(entries, args.json)
+        return "success", f"已查询 {len(entries)} 条手工记录，{due_detail(entries)}"
+    import fcntl
+
+    with open_ledger_file(path.parent / "credits_expiry.lock", os.O_CREAT | os.O_RDWR) as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise StepError("台账正在由另一进程修改") from None
+        entries = read_ledger(path)
+        if args.credits == "add":
+            entry_id = max((entry["id"] for entry in entries), default=0) + 1
+            if entry_id >= 10**15:
+                raise StepError("台账编号已达上限")
+            entry = {"id": entry_id, "type": args.type, "amount": args.amount,
+                     "expire_date": args.expire, "source": args.source or "", "created": beijing_today().isoformat()}
+            entries.append(entry)
+            detail = f"已添加编号 {entry_id}，{args.amount} 积分于 {args.expire} 到期"
+        else:
+            remaining = [entry for entry in entries if entry["id"] != args.id]
+            if len(remaining) == len(entries):
+                raise StepError("未找到指定台账条目")
+            entries = remaining
+            detail = f"已删除编号 {args.id}"
+        save_ledger(path, entries)
+    if args.json and args.credits == "add":
+        ledger_listing([entry], True)
+    return "success", detail
+
+
+def campaign_reminder(account):
+    if not account or account.campaign_end is None:
+        return "skipped", "本次查询未取得明确的活动截止日期"
+    remaining = (account.campaign_end - beijing_today()).days
+    detail = f"加油站活动截止日期 {account.campaign_end.isoformat()}"
+    if 0 <= remaining <= 3:
+        detail += f"，还剩 {remaining} 天"
+        return "success", detail
+    return "skipped", detail + "，未到 3 天提醒窗口"
+
+
 @contextmanager
 def refresh_cache(directory, product, entry):
     """锁定账号缓存。目录必须由操作者显式选择且对其他用户不可访问。"""
@@ -302,13 +490,15 @@ def refresh_cache(directory, product, entry):
 
 
 class Account:
-    def __init__(self, product, entry, save):
+    def __init__(self, product, entry, save, remind=False):
         self.product = product
         self.entry = entry
         self.save = save
         self.refreshed = False
         self.refresh_attempted = False
         self.identity = None
+        self.remind = remind
+        self.campaign_end = None
         self.secrets = [entry.get(key) for key in ("accessToken", "refreshToken", "deviceId")]
 
     def observe(self, response):
@@ -391,6 +581,11 @@ class Account:
                 flags = [data[field] for field in fields if field in data]
                 if not flags or any(type(flag) is not bool for flag in flags):
                     raise StepError("状态响应缺少明确的今日签到标记")
+                if self.product == "workbuddy" and self.remind:
+                    if data.get("active") is False:
+                        self.campaign_end = None
+                    else:
+                        self.campaign_end = expiry_date(data.get("end_time")) or self.campaign_end
                 self.observe(response)
                 return any(flags)
             except StepError as error:
@@ -516,23 +711,31 @@ def show_stats(counts):
     return f"总计 {sum(counts.values())}，" + "，".join(f"{LABELS[key]} {count}" for key, count in counts.items())
 
 
-def run_account(index, row, selected, dry_run):
+def record_task(results, name, operation, index=None):
+    start = time.monotonic()
+    try:
+        result, detail = operation()
+    except StepError as error:
+        result, detail = "failed", str(error)
+    except Exception:
+        result, detail = "failed", "任务遇到未预期的本地或接口错误"
+    results[name].append((index, result, detail))
+    log(f"  {ICONS[result]} {detail}（{elapsed(start)}）")
+    return result
+
+
+def run_account(index, row, selected, dry_run, results, remind):
     start = time.monotonic()
     product, entry, config_error = row
     counts = empty_stats()
+    phases = (*STAGES, CAMPAIGN_STAGE) if remind and product == "workbuddy" else STAGES
     log(f"账号 {index} · {PRODUCTS.get(product, '待校验')}")
 
     def stage(number, operation):
-        phase_start = time.monotonic()
-        log(f"  阶段 {number}/{len(STAGES)} · {STAGES[number - 1]}")
-        try:
-            result, detail = operation()
-        except StepError as error:
-            result, detail = "failed", str(error)
-        except Exception:
-            result, detail = "failed", "任务遇到未预期的本地或接口错误"
+        name = phases[number - 1]
+        log(f"  阶段 {number}/{len(phases)} · {name}")
+        result = record_task(results, name, operation, index)
         counts[result] += 1
-        log(f"  {ICONS[result]} {detail}（{elapsed(phase_start)}）")
         return result != "failed"
 
     def check_config():
@@ -542,8 +745,8 @@ def run_account(index, row, selected, dry_run):
             return "skipped", "重复账号，保留有效期较晚的配置"
         return "success", "账号配置有效"
 
-    def skip(detail):
-        while sum(counts.values()) < len(STAGES):
+    def skip(detail, through=len(phases)):
+        while sum(counts.values()) < through:
             stage(sum(counts.values()) + 1, lambda: ("skipped", detail))
 
     if not stage(1, check_config):
@@ -566,7 +769,7 @@ def run_account(index, row, selected, dry_run):
                 saved, save = entry, None
                 if directory and entry.get("refreshToken"):
                     saved, save = stack.enter_context(refresh_cache(directory, product, entry))
-                account = Account(product, saved, save)
+                account = Account(product, saved, save, remind)
                 account.secrets.extend(entry.get(key) for key in ("accessToken", "refreshToken"))
                 return account.prepare()
 
@@ -578,11 +781,13 @@ def run_account(index, row, selected, dry_run):
             if stage(2, prepare) and stage(3, query_status) and stage(4, lambda: account.claim(checked)):
                 stage(5, account.points)
             else:
-                skip("前置阶段未成功")
+                skip("前置阶段未成功", len(STAGES))
+            if len(phases) > len(STAGES):
+                stage(len(phases), lambda: campaign_reminder(account))
         outcome = "failed" if counts["failed"] else "success"
 
     log(f"账号 {index} · {ICONS[outcome]}{LABELS[outcome]} · {show_stats(counts)} · 耗时 {elapsed(start)}")
-    return outcome, counts
+    return outcome
 
 
 def notification_selected():
@@ -600,15 +805,42 @@ def notification_selected():
                for selector in re.split(r"[,;\s]+", selection) if selector)
 
 
+def panel_notifier(api):
+    method = getattr(api, "systemNotify", None)
+    return method if callable(method) else None
+
+
+def send_summary(sender, body):
+    try:
+        result = sender(TITLE, body)
+        if inspect.isawaitable(result):
+            async def wait_for_result():
+                return await result
+
+            result = asyncio.run(wait_for_result())
+        return result is not False
+    except (Exception, SystemExit):
+        return False
+
+
 def notify_helper():
     if is_dry_run():
         return 0
-    enabled = None
+    if not notification_selected():
+        return 3
+    body = sys.stdin.read(4096)
+    sender = None
     try:
-        enabled = getattr(importlib.import_module("notify"), "send", None)
+        sender = panel_notifier(importlib.import_module("QLAPI"))
     except (Exception, SystemExit):
         pass
-    if not callable(enabled):
+    if sender is not None:
+        return 0 if send_summary(sender, body) else 4
+    try:
+        sender = getattr(importlib.import_module("notify"), "send", None)
+    except (Exception, SystemExit):
+        pass
+    if not callable(sender):
         custom_dir = os.environ.get("QINGLONG_NOTIFY_DIR")
         directories = [Path("/ql/data/scripts"), Path("/ql/scripts")]
         if custom_dir:
@@ -621,18 +853,14 @@ def notify_helper():
                 spec = importlib.util.spec_from_file_location("qinglong_notify", path)
                 module = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(module)
-                enabled = getattr(module, "send", None)
+                sender = getattr(module, "send", None)
             except (Exception, SystemExit):
                 continue
-            if callable(enabled):
+            if callable(sender):
                 break
-    if not callable(enabled):
+    if not callable(sender):
         return 3
-    try:
-        body = sys.stdin.read(4096)
-        return 4 if enabled(TITLE, body) is False else 0
-    except (Exception, SystemExit):
-        return 4
+    return 0 if send_summary(sender, body) else 4
 
 
 def notify(summary, dry_run):
@@ -641,70 +869,171 @@ def notify(summary, dry_run):
     try:
         if not notification_selected():
             return "未启用"
+        sender = panel_notifier(globals().get("QLAPI") or getattr(builtins, "QLAPI", None))
+        if sender is not None:
+            sent = []
+            worker = threading.Thread(target=lambda: sent.append(send_summary(sender, summary)), daemon=True)
+            worker.start()
+            worker.join(timeout=20)
+            if worker.is_alive():
+                return "⚠️ 青龙接口通知超时"
+            return "通知调用成功" if sent == [True] else "⚠️ 青龙接口通知失败"
         env = os.environ.copy()
         env.pop(ACCOUNTS_ENV, None)
         env.pop(REFRESH_DIR_ENV, None)
+        env.pop(STATE_DIR_ENV, None)
         env["PYTHONIOENCODING"] = "utf-8"
         result = subprocess.run(
             [sys.executable, str(Path(__file__).resolve()), "--internal-notify"],
             input=summary, encoding="utf-8", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             env=env, timeout=20, check=False,
         )
-    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired):
+    except (Exception, SystemExit):
         return "⚠️ 通知执行失败或超时"
-    return {0: "通知调用成功", 3: "⚠️ 未找到 Qinglong notify.py"}.get(result.returncode, "⚠️ 通知发送失败")
+    return {0: "通知调用成功", 3: "⚠️ 未找到青龙通知渠道"}.get(result.returncode, "⚠️ 通知发送失败")
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description=TITLE, allow_abbrev=False, exit_on_error=False)
+    parser.add_argument("--debug", action="store_true", help="额外显示脱敏 HTTP 状态")
+    remind = parser.add_mutually_exclusive_group()
+    remind.add_argument("--remind", action="store_true", help="检查 WorkBuddy 活动和手工积分台账的到期日")
+    remind.add_argument("--no-remind", action="store_false", dest="remind", help="不检查到期提醒（默认）")
+    parser.set_defaults(remind=False)
+    parser.add_argument("--credits", choices=("list", "add", "remove"), help="查询、添加或删除本地积分台账条目")
+    parser.add_argument("--type", help="台账积分类型")
+    parser.add_argument("--amount", type=int, help="台账积分数")
+    parser.add_argument("--expire", help="台账到期日期，格式为 YYYY-MM-DD")
+    parser.add_argument("--source", help="台账来源备注")
+    parser.add_argument("--id", type=int, help="要删除的台账编号")
+    parser.add_argument("--json", action="store_true", help="输出手工台账的脱敏 JSON")
+    try:
+        args, unknown = parser.parse_known_args()
+    except argparse.ArgumentError:
+        return None
+    add_values = (args.type, args.amount, args.expire, args.source)
+    if unknown or (args.credits and args.remind) or (args.json and not args.credits):
+        return None
+    if args.credits == "add":
+        if (args.id is not None or not args.type or args.amount is None or not 0 <= args.amount < 10**15
+                or args.expire is None or len(args.expire) != 10 or expiry_date(args.expire) is None
+                or any(text is not None and (len(text) > 80 or not text.isprintable())
+                       for text in (args.type, args.source) if text != "")):
+            return None
+    elif any(value is not None for value in add_values):
+        return None
+    if args.credits == "remove":
+        if args.id is None or not 0 < args.id < 10**15:
+            return None
+    elif args.id is not None:
+        return None
+    return args
+
+
+def check_ledger(dry_run):
+    if not os.environ.get(STATE_DIR_ENV):
+        return "skipped", "未配置手工台账目录"
+    if dry_run:
+        return "skipped", "断网预演，未读取台账"
+    return "success", due_detail(read_ledger(ledger_root() / "credits_expiry.json"))
+
+
+def summarize_tasks(results):
+    totals = empty_stats()
+    details = {}
+    for name, records in results.items():
+        counts = empty_stats()
+        for _, result, _ in records:
+            counts[result] += 1
+        if name in STAGES:
+            for key, count in counts.items():
+                totals[key] += count
+        details[name] = {"success": counts["success"], "already_complete": counts["already"],
+                         "skipped": counts["skipped"], "failed": counts["failed"]}
+    return totals, details
+
+
+def build_notification(counts, label, configuration_note, task_details, results):
+    lines = [counts, f"最终状态：{label}"]
+    if configuration_note:
+        lines.append(configuration_note)
+    for name, detail in task_details.items():
+        lines.append(f"{name}：成功 {detail['success']}，已完成 {detail['already_complete']}，"
+                     f"跳过 {detail['skipped']}，失败 {detail['failed']}")
+    size = sum(len(line) + 1 for line in lines)
+    for name, records in results.items():
+        for index, result, detail in records:
+            if result == "skipped" or (name in STAGES[:2] and result == "success"):
+                continue
+            prefix = f"账号 {index} · " if index is not None else ""
+            line = f"{prefix}{name}：{detail}"
+            size += len(line) + 1
+            if size > 4000:
+                lines.append("其余结果见任务日志。")
+                return "\n".join(lines)
+            lines.append(line)
+    return "\n".join(lines)
 
 
 def main():
     global DEBUG
-    parser = argparse.ArgumentParser(description=TITLE, allow_abbrev=False, exit_on_error=False)
-    parser.add_argument("--debug", action="store_true", help="额外显示脱敏 HTTP 状态")
-    invalid_args = False
-    try:
-        args, unknown = parser.parse_known_args()
-        DEBUG = args.debug
-        invalid_args = bool(unknown)
-    except argparse.ArgumentError:
-        invalid_args = True
+    args = parse_args()
+    DEBUG = bool(args and args.debug)
     start = time.monotonic()
     dry_run = is_dry_run()
-    rows, selected = ([], set()) if invalid_args else account_rows()
+    local = bool(args and args.credits)
+    rows, selected = account_rows() if args and not local else ([], set())
     print(f"=== {TITLE} ===")
     log(f"开始时间：{full_time()}")
-    log(f"运行模式：{'断网预演' if dry_run else '正式运行'}")
+    log(f"运行模式：{'断网预演' if dry_run else '正式运行'}" + (" · 本地台账" if local else ""))
     log(f"账号总数：{len(rows)}")
     accounts = {"success": 0, "failed": 0, "skipped": 0}
-    stages = empty_stats()
+    results = {name: [] for name in NOTIFICATION_TASKS}
     for i, row in enumerate(rows):
-        outcome, counts = run_account(i + 1, row, i in selected, dry_run)
+        outcome = run_account(i + 1, row, i in selected, dry_run, results, args.remind)
         accounts[outcome] += 1
-        for key in stages:
-            stages[key] += counts[key]
-    if invalid_args:
-        log("❌ 命令行选项无效")
-    elif not rows:
-        log(f"❌ 未配置 {ACCOUNTS_ENV}")
-    if not selected:
+    ledger_failed = False
+    if local or (args and args.remind and any(rows[i][0] == "workbuddy" for i in selected)):
+        log(f"阶段 1/1 · {LEDGER_STAGE}")
+        operation = (lambda: run_ledger(args, dry_run)) if local else (lambda: check_ledger(dry_run))
+        ledger_failed = record_task(results, LEDGER_STAGE, operation) == "failed"
+    configuration_note = ""
+    if args is None:
+        configuration_note = "命令行选项无效，可用 --help 查看用法"
+    elif not local and not rows:
+        configuration_note = f"未配置 {ACCOUNTS_ENV}"
+    if configuration_note:
+        log(f"❌ {configuration_note}")
+    if not local and not selected:
         status, exit_code, label = "configuration-error", 1, "配置错误"
-    elif accounts["failed"]:
+    elif accounts["failed"] or ledger_failed:
         partial = bool(accounts["success"])
         status = "partial-failure" if partial else "failure"
-        exit_code, label = 2, "部分账号失败" if partial else "任务失败"
+        exit_code, label = 2, "任务失败"
+        if partial:
+            label = "部分账号失败" if accounts["failed"] else "部分任务失败"
     else:
         status = "dry-run" if dry_run else "success"
         exit_code, label = 0, "断网预演成功" if dry_run else "任务成功"
     totals = {"total": len(rows), **accounts}
     counts = f"账号总数 {len(rows)}，成功 {accounts['success']}，失败 {accounts['failed']}，跳过 {accounts['skipped']}"
-    delivery = notify(f"{label}\n{counts}\n子任务：{show_stats(stages)}", dry_run)
+    stages, details = summarize_tasks(results)
+    body = build_notification(counts, label, configuration_note, details, results)
+    delivery = notify(body, dry_run)
     print("----------------------------------------")
     log(f"任务统计：{counts}")
     log(f"子任务统计：{show_stats(stages)}")
+    for name in (CAMPAIGN_STAGE, LEDGER_STAGE):
+        if results[name]:
+            detail = details[name]
+            log(f"{name}：成功 {detail['success']}，已完成 {detail['already_complete']}，"
+                f"跳过 {detail['skipped']}，失败 {detail['failed']}")
     log(f"总耗时：{elapsed(start)}")
     log(f"完成时间：{full_time()}")
     log(f"通知状态：{delivery}")
     log(f"最终状态：{label}")
     summary = {"status": status, "mode": "dry-run" if dry_run else "live", "exitCode": exit_code,
-               "accounts": totals, "tasks": {"total": sum(stages.values()), **stages}}
+               "accounts": totals, "tasks": {"total": sum(stages.values()), **stages}, "task_details": details}
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
     return exit_code
 

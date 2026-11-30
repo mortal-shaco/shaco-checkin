@@ -66864,7 +66864,8 @@
           "CHECKIN_REFRESH_DIR",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_SCRIPTS",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "WORKBUDDY_STATE_DIR"
         ],
         "dryRunEnv": {
           "CHECKIN_DRY_RUN": "1"
@@ -66878,13 +66879,17 @@
           "按配置分别查询 Trae 每日积分领取状态并领取，已领取时跳过写入，遇到业务限流时复查状态后有限重试。",
           "查询 WorkBuddy 当前积分和 Trae 权益包积分，并显示接口返回的非敏感账号身份。",
           "按需刷新账号会话并保存本地刷新结果，支持换发的刷新凭据。",
-          "支持逐行配置多个账号、断网预演、脱敏阶段日志、结构化汇总和青龙通知。"
+          "支持逐行配置多个账号、断网预演、脱敏阶段日志、结构化汇总和青龙通知。",
+          "使用 --remind 在日常任务中检查 WorkBuddy 加油站活动截止日期。在北京时间的截止前 3 天内（含当天）提醒，无需新增服务端请求。配置手工台账目录后，同轮检查未来 7 天内（含当天）到期的手工记录。",
+          "使用 --credits list 查看手工积分台账，并可加 --json 输出脱敏明细。使用 --credits add --type 类型 --amount 积分数 --expire 到期日 添加条目，可选 --source 记录来源。使用 --credits remove --id 编号 删除条目。",
+          "按固定任务顺序汇总成功、已完成、跳过和失败，以及经核验的积分和提醒结果。启用通知后优先使用青龙系统通知接口，仅在接口不可用时使用 notify.py。"
         ],
         "sideEffects": [
           "提交尚未签到的 WorkBuddy 账号的每日签到。",
           "提交尚未领取的 Trae 账号的每日积分领取。",
           "启用刷新缓存后，刷新会话并写入本地受限缓存。",
-          "通过青龙通知配置发送脱敏任务总结。"
+          "通过青龙通知配置发送脱敏任务总结。",
+          "仅显式执行台账添加或删除命令时，写入本人配置目录下的本地台账和并发锁文件。"
         ]
       },
       "postReview": {
@@ -66893,7 +66898,7 @@
       },
       "displayName": "WorkBuddy 与 Trae 每日签到",
       "path": "scripts/task_0120c7e1.py",
-      "sha256": "d2ea06d033989f174a072f999501e33539213b2008ba0d013714ec2c05c59f48",
+      "sha256": "037e308524ed2b3b39606da885f388de90ff72e5c55b594600c60b80fba1a208",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -66901,7 +66906,19 @@
         "repository": "pangshiqi00/-",
         "branch": "main",
         "commit": "18a1f67971fb9b3ffc1392b603691d301dc464aa",
-        "originalPath": "checkin.py"
+        "originalPath": "checkin.py",
+        "related": [
+          {
+            "repository": "SIMON-WORLD/workbuddy-daily-credit",
+            "url": "https://github.com/SIMON-WORLD/workbuddy-daily-credit",
+            "branch": "main",
+            "commit": "b3b49dbf86aeda775cafbb1bce7573e92f7fb79e",
+            "originalPath": "wb_daily_credit.py",
+            "catalogId": "4c3757b2d06a9f3d",
+            "sha256": "a32e7dff90ea3488f5bd5bdfa86ec1b4a3a0b293a39f957c1e05cd5720ec7710",
+            "license": "MIT"
+          }
+        ]
       },
       "cron": "22 11 * * *",
       "command": "python3 scripts/task_0120c7e1.py",
@@ -66947,6 +66964,13 @@
           "sensitive": false,
           "howToGet": "使用自定义青龙通知模块时，填写 notify.py 所在目录。",
           "format": "本地目录路径。"
+        },
+        {
+          "name": "WORKBUDDY_STATE_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "使用手工积分台账时，由青龙运行用户创建仅本人可访问的目录，并把路径填入此变量。迁移旧台账时可将本人的 credits_expiry.json 放入该目录，文件权限设为 0600。",
+          "format": "权限为 0700 的本地真实目录路径。留空时日常任务无需台账目录。"
         }
       ],
       "multiAccount": {
@@ -66960,13 +66984,17 @@
         "按配置分别查询 Trae 每日积分领取状态并领取，已领取时跳过写入，遇到业务限流时复查状态后有限重试。",
         "查询 WorkBuddy 当前积分和 Trae 权益包积分，并显示接口返回的非敏感账号身份。",
         "按需刷新账号会话并保存本地刷新结果，支持换发的刷新凭据。",
-        "支持逐行配置多个账号、断网预演、脱敏阶段日志、结构化汇总和青龙通知。"
+        "支持逐行配置多个账号、断网预演、脱敏阶段日志、结构化汇总和青龙通知。",
+        "使用 --remind 在日常任务中检查 WorkBuddy 加油站活动截止日期。在北京时间的截止前 3 天内（含当天）提醒，无需新增服务端请求。配置手工台账目录后，同轮检查未来 7 天内（含当天）到期的手工记录。",
+        "使用 --credits list 查看手工积分台账，并可加 --json 输出脱敏明细。使用 --credits add --type 类型 --amount 积分数 --expire 到期日 添加条目，可选 --source 记录来源。使用 --credits remove --id 编号 删除条目。",
+        "按固定任务顺序汇总成功、已完成、跳过和失败，以及经核验的积分和提醒结果。启用通知后优先使用青龙系统通知接口，仅在接口不可用时使用 notify.py。"
       ],
       "sideEffects": [
         "提交尚未签到的 WorkBuddy 账号的每日签到。",
         "提交尚未领取的 Trae 账号的每日积分领取。",
         "启用刷新缓存后，刷新会话并写入本地受限缓存。",
-        "通过青龙通知配置发送脱敏任务总结。"
+        "通过青龙通知配置发送脱敏任务总结。",
+        "仅显式执行台账添加或删除命令时，写入本人配置目录下的本地台账和并发锁文件。"
       ],
       "review": {
         "staticPassed": true,
@@ -66979,20 +67007,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/0120c7e102d3266a",
-        "candidateSha256": "7944a0cb5f643942062b17ad8983c59ae75ce893d21286aeff05d18098bdf3be"
+        "candidateSha256": "c0d03f0202626ecc34dbda5b07f772060aecc74414078a75a754de2faecbfb71"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "7944a0cb5f643942062b17ad8983c59ae75ce893d21286aeff05d18098bdf3be",
-        "releaseSha256": "d2ea06d033989f174a072f999501e33539213b2008ba0d013714ec2c05c59f48",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "c0d03f0202626ecc34dbda5b07f772060aecc74414078a75a754de2faecbfb71",
+        "releaseSha256": "037e308524ed2b3b39606da885f388de90ff72e5c55b594600c60b80fba1a208",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.984993+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "7944a0cb5f643942062b17ad8983c59ae75ce893d21286aeff05d18098bdf3be",
-          "toCandidateSha256": "d2ea06d033989f174a072f999501e33539213b2008ba0d013714ec2c05c59f48",
+          "approvedAt": "2026-11-30T04:39:11.006951+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "c0d03f0202626ecc34dbda5b07f772060aecc74414078a75a754de2faecbfb71",
+          "toCandidateSha256": "037e308524ed2b3b39606da885f388de90ff72e5c55b594600c60b80fba1a208",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
