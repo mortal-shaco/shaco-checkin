@@ -2,6 +2,7 @@
 # coding: utf-8
 # name: 雨云签到与安全续费
 # cron: 47 0 * * *
+# qinglong-notification-tasks: 登录,每日签到,查询积分,检查并续费服务器,退出登录
 # SPDX-License-Identifier: GPL-3.0-only
 # 上游: LMTXQ/Rainyun-QingLong main.py
 # 上游提交: c589e71cebb4c15fc6b0e3087a2bff4aaf032be1
@@ -10,6 +11,10 @@
 # 合并来源: Zhouyi2013/Rainyun-Qiandao rainyun.py（MIT）
 # 重试配置参考: acmsz/Rainyun-Qiandao-Docker rainyun.py（GPL-3.0）
 # 参考提交: be7da455252164643e3260b659af5a3d65fe9753
+# 签到历史记录来源: xiaoxiang66/scripts 1/rainyun.py
+#    Author:        tianluanchen
+#    date:          2021/10/3
+#    description:   Automatically sign in to receive points on rainyun
 """雨云每日签到与可选服务器积分续费。
 
 使用 RAINYUN_ACCOUNT（兼容旧变量 rainyun_ck），每个非空行代表一个账号。推荐每行填写一个
@@ -28,6 +33,8 @@ RAINYUN_CONFIG 的到期阈值、续费天数和最低积分保留值执行续�
 RAINYUN_CONFIG 的 read_retries 设置只读查询的额外尝试次数（0 至 5，默认 0）。
 未设置该字段时兼容 CHECKIN_MAX_RETRIES。登录、签到、续费和退出均只发起一次。
 RAINYUN_DRY_RUN=1 启用完全断网预演；QINGLONG_NOTIFY=0 可关闭通知。
+按需设置 RAINYUN_LOG_PATH，将本轮签到状态追加到本地 CSV。
+默认关闭；仅正式运行时写入，字段为时间、匿名账号序号和签到状态。
 
 MIT License
 
@@ -60,15 +67,20 @@ import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
+import asyncio
+from contextlib import redirect_stderr, redirect_stdout
+import csv
 import fnmatch
 import http.client
 import http.cookiejar
+import inspect
 import json
 import math
 import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -89,6 +101,17 @@ MAX_RESPONSE_BYTES = 256 * 1024
 DEFAULT_TIMEOUT = 20
 TRUE_VALUES = {"1", "true", "yes", "on"}
 FALSE_VALUES = {"0", "false", "no", "off"}
+TASK_NAMES = ("登录", "每日签到", "查询积分", "检查并续费服务器", "退出登录")
+OUTCOME_LABELS = {
+    "success": "成功",
+    "already_complete": "已完成",
+    "skipped": "跳过",
+    "failed": "失败",
+}
+try:
+    PANEL_API = QLAPI
+except NameError:
+    PANEL_API = None
 
 
 class TaskError(Exception):
@@ -551,7 +574,7 @@ def run_auto_renew(client, settings):
             )
             current_points -= cost
             counts["renewed"] += 1
-        except TaskError:
+        except (TaskError, UnicodeError):
             counts["failed"] += 1
     return counts
 
@@ -560,8 +583,6 @@ def notification_selected():
     switch = os.environ.get("QINGLONG_NOTIFY", "auto").strip().lower()
     if switch in FALSE_VALUES or switch == "":
         return False, "QINGLONG_NOTIFY 已关闭"
-    if switch in TRUE_VALUES:
-        return True, "QINGLONG_NOTIFY 已开启"
     if switch not in TRUE_VALUES | {"auto"}:
         log("⚠️ QINGLONG_NOTIFY 值无法识别，按 auto 处理")
 
@@ -615,30 +636,71 @@ def notifier_paths(filename):
 
 
 def notification_body(summary):
-    points_details = "".join(
-        f"\n账号 {item['account']}：积分 {item['points']}，约 {item['approximateCny']} 元"
-        for item in summary["accountResults"] if "points" in item
-    )
-    return (
-        f"状态：{summary['status']}；账号总数：{summary['accounts']}；"
-        f"成功：{summary['success']}；失败：{summary['failed']}；"
-        f"配置错误：{summary['configurationErrors']}；"
-        f"子任务成功：{summary['steps']['success']}；"
-        f"子任务失败：{summary['steps']['failed']}"
-        + points_details
-    )
+    dry_run = summary["mode"] == "dry-run"
+    mode = "断网预演" if dry_run else "正式运行"
+    success_label = "预演通过" if dry_run else "成功"
+    lines = [
+        f"{mode}；账号总数 {summary['accounts']}，"
+        f"{success_label} {summary['success']}，失败 {summary['failed']}，"
+        f"配置错误 {summary['configurationErrors']}",
+    ]
+    for name, counts in summary["task_details"].items():
+        outcomes = "，".join(f"{label} {counts[key]}" for key, label in OUTCOME_LABELS.items())
+        lines.append(f"{name}：{outcomes}")
+    for item in summary["accountResults"]:
+        details = [f"签到{OUTCOME_LABELS[item['taskStates']['每日签到']]}"]
+        if "points" in item:
+            details.append(f"积分 {item['points']}，约 {item['approximateCny']} 元")
+        if "renewal" in item:
+            counts = item["renewal"]
+            details.append(
+                f"续费服务器 {counts['renewed']} 台，安全跳过 {counts['skipped']} 台，"
+                f"失败 {counts['failed']} 台"
+            )
+        details.extend(f"{name}失败（{detail}）" for name, detail in item["taskFailures"].items())
+        lines.append(f"账号 {item['account']}：{'；'.join(details)}")
+    lines.extend(f"配置错误：{error}" for error in summary["configurationMessages"])
+    return "\n".join(lines)
+
+
+def notify_via_panel(body):
+    message = {"title": TITLE, "content": body}
+    try:
+        with open(os.devnull, "w") as sink, redirect_stdout(sink), redirect_stderr(sink):
+            sender = getattr(PANEL_API, "systemNotify", None)
+            if not callable(sender):
+                return "unavailable"
+            try:
+                inspect.signature(sender).bind(**message)
+            except (TypeError, ValueError):
+                result = sender(message)
+            else:
+                result = sender(**message)
+            if inspect.isawaitable(result):
+                async def await_delivery():
+                    return await asyncio.wait_for(result, timeout=30)
+
+                result = asyncio.run(await_delivery())
+            return "failed" if result is False else "sent"
+    except BaseException:
+        return "failed"
 
 
 def send_notification(summary, dry_run):
+    body = notification_body(summary)
     selected, reason = notification_selected()
     if not selected:
         log(f"⏭️ 通知已跳过：{reason}")
         return "disabled"
-    body = notification_body(summary)
     if dry_run:
         log("⏭️ 断网预演：已生成脱敏通知摘要，未调用可能联网的通知渠道")
         return "dry-run-skipped"
-    # 隔离通知模块的日志和异常，限制每个通知入口的执行时间。
+    panel_status = notify_via_panel(body)
+    if panel_status != "unavailable":
+        log_notification_result(panel_status, "QLAPI.systemNotify")
+        return panel_status
+
+    # 只有通知入口不可用时才尝试下一个；一旦调用过发送器，不重复发送。
     python_wrapper = """
 import importlib
 import importlib.util
@@ -646,45 +708,64 @@ import sys
 
 search_path, path, title, body = sys.argv[1:]
 sys.path.insert(0, search_path)
-if path:
-    spec = importlib.util.spec_from_file_location("qinglong_notify", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-else:
-    module = importlib.import_module("notify")
-sender = getattr(module, "send", None)
+try:
+    if path:
+        spec = importlib.util.spec_from_file_location("qinglong_notify", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    else:
+        module = importlib.import_module("notify")
+    sender = getattr(module, "send", None)
+except Exception:
+    raise SystemExit(2) from None
 if not callable(sender):
     raise SystemExit(2)
 try:
-    sender(title, body)
+    if sender(title, body) is False:
+        raise SystemExit(3)
 except BaseException:
     raise SystemExit(3) from None
 """
     for path in ("", *notifier_paths("notify.py")):
         command = [sys.executable, "-B", "-c", python_wrapper, sys.path[0], path, TITLE, body]
-        if run_notifier(command, "Python"):
-            return "sent"
+        status = run_notifier(command)
+        if status != "unavailable":
+            log_notification_result(status, "Python")
+            return status
 
     node = shutil.which("node")
     if node:
         wrapper = (
-            "const m=require(process.argv[1]);"
+            "let m;try{m=require(process.argv[1]);}catch{process.exit(2);}"
             "const f=typeof m==='function'?m:(m.sendNotify||m.send);"
             "if(typeof f!=='function')process.exit(2);"
-            "Promise.resolve(f(process.argv[2],process.argv[3]))"
-            ".then(()=>process.exit(0)).catch(()=>process.exit(3));"
+            "Promise.resolve().then(()=>f(process.argv[2],process.argv[3]))"
+            ".then(result=>process.exit(result===false?3:0)).catch(()=>process.exit(3));"
         )
         for path in notifier_paths("sendNotify.js"):
-            if run_notifier([node, "-e", wrapper, path, TITLE, body], "JavaScript"):
-                return "sent"
+            status = run_notifier([node, "-e", wrapper, path, TITLE, body])
+            if status != "unavailable":
+                log_notification_result(status, "JavaScript")
+                return status
     log("⚠️ 通知不可用；业务退出码保持不变")
     return "unavailable"
 
 
-def run_notifier(command, runtime):
+def log_notification_result(status, channel):
+    if status == "sent":
+        log(f"✅ {channel} 通知调用完成")
+    else:
+        log(f"⚠️ {channel} 通知调用失败；业务退出码保持不变")
+
+
+def run_notifier(command):
+    env = os.environ.copy()
+    for name in ("RAINYUN_ACCOUNT", "rainyun_ck", "RAINYUN_USER", "RAINYUN_PASS"):
+        env.pop(name, None)
     try:
         result = subprocess.run(
             command,
+            env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -692,12 +773,55 @@ def run_notifier(command, runtime):
             check=False,
         )
         if result.returncode == 0:
-            log(f"✅ {runtime} 通知调用完成")
-            return True
-    except (OSError, ValueError, subprocess.SubprocessError):
-        pass
-    log(f"⚠️ {runtime} 通知不可用或调用失败（详情已脱敏）")
-    return False
+            return "sent"
+        return "unavailable" if result.returncode == 2 else "failed"
+    except (OSError, ValueError):
+        return "unavailable"
+    except subprocess.SubprocessError:
+        return "failed"
+
+
+def record_csv_history(results, dry_run):
+    path = os.environ.get("RAINYUN_LOG_PATH")
+    if not path or not path.strip():
+        return "disabled"
+    if dry_run:
+        log("⏭️ 断网预演：跳过本地签到历史写入")
+        return "dry-run-skipped"
+    if not results:
+        log("⏭️ 本轮没有账号签到阶段可写入历史")
+        return "skipped"
+
+    header = ("date", "account", "status")
+    try:
+        import fcntl
+
+        flags = os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NONBLOCK | os.O_NOFOLLOW
+        with open(path, "a+", encoding="utf-8", newline="",
+                  opener=lambda name, _: os.open(name, flags, 0o600)) as output:
+            if not stat.S_ISREG(os.fstat(output.fileno()).st_mode):
+                raise ValueError("not a regular file")
+            fcntl.flock(output, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            output.seek(0)
+            first_line = output.readline(128)
+            if first_line and first_line not in (",".join(header) + "\n", ",".join(header) + "\r\n"):
+                raise ValueError("unexpected CSV header")
+            writer = csv.writer(output)
+            if not first_line:
+                writer.writerow(header)
+            else:
+                size = os.fstat(output.fileno()).st_size
+                if os.pread(output.fileno(), 1, size - 1) != b"\n":
+                    output.write("\r\n")
+            now = stamp()
+            writer.writerows(
+                (now, item["account"], item["taskStates"]["每日签到"]) for item in results
+            )
+    except (ImportError, OSError, ValueError):
+        log("⚠️ 签到历史写入失败，请检查配置的文件路径、权限和表头；业务退出码保持不变")
+        return "failed"
+    log(f"✅ 本地签到历史已追加 {len(results)} 条")
+    return "written"
 
 
 def empty_stats(total):
@@ -727,14 +851,14 @@ def record_step(stats, account_index, number, total, name, state, detail, starte
 
 def run_account(index, account, settings, dry_run):
     account_started = time.monotonic()
-    actions = ["登录", "每日签到", "查询积分"]
-    if account.auto_renew:
-        actions.append("检查并续费服务器")
-    actions.append("退出登录")
+    actions = TASK_NAMES if account.auto_renew else TASK_NAMES[:3] + TASK_NAMES[4:]
     stats = empty_stats(len(actions))
+    task_states = dict.fromkeys(TASK_NAMES, "skipped")
+    task_failures = {}
     client = None if dry_run else RainyunHTTP(account, settings.timeout, settings.read_retries)
     logged_in = False
     points_result = None
+    renewal_result = None
     workflow_ok = True
     log(f"--- 账号 {index} ---")
 
@@ -797,6 +921,7 @@ def run_account(index, account, settings, dry_run):
         elif action == "检查并续费服务器":
             try:
                 counts = run_auto_renew(client, settings)
+                renewal_result = counts
                 if counts["failed"]:
                     state = "failed"
                     workflow_ok = False
@@ -816,6 +941,9 @@ def run_account(index, account, settings, dry_run):
         record_step(
             stats, index, number, len(actions), action, state, detail, step_started
         )
+        task_states[action] = "already_complete" if state == "alreadyComplete" else state
+        if state == "failed":
+            task_failures[action] = detail
 
     ok = stats["failed"] == 0
     status = "dry-run" if dry_run and ok else "success" if ok else "failure"
@@ -824,11 +952,15 @@ def run_account(index, account, settings, dry_run):
         "status": status,
         "autoRenew": account.auto_renew,
         "steps": stats,
+        "taskStates": task_states,
+        "taskFailures": task_failures,
         "durationSeconds": round(time.monotonic() - account_started, 3),
     }
     if points_result is not None:
         result["points"] = points_result
         result["approximateCny"] = f"{points_result / 2000:.2f}"
+    if renewal_result is not None:
+        result["renewal"] = renewal_result
     log(
         f"账号 {index} 统计：总任务 {stats['total']}，成功 {stats['success']}，"
         f"已完成 {stats['alreadyComplete']}，跳过 {stats['skipped']}，"
@@ -862,7 +994,9 @@ def main():
         "success": 0,
         "failed": invalid_account_count,
         "configurationErrors": len(account_errors) + (1 if settings_error else 0),
+        "configurationMessages": account_errors + ([settings_error] if settings_error else []),
         "steps": empty_stats(0),
+        "task_details": {name: dict.fromkeys(OUTCOME_LABELS, 0) for name in TASK_NAMES},
         "accountResults": [],
     }
     log(f"===== {TITLE} =====")
@@ -882,9 +1016,12 @@ def main():
             summary["accountResults"].append(result)
             for key in summary["steps"]:
                 summary["steps"][key] += result["steps"][key]
+            for name, state in result["taskStates"].items():
+                summary["task_details"][name][state] += 1
     elif accounts:
         summary["failed"] += len(accounts)
 
+    summary["csvLog"] = record_csv_history(summary["accountResults"], dry_run)
     failed = bool(summary["failed"] or summary["configurationErrors"])
     if summary["configurationErrors"]:
         summary["status"] = "configuration-error"
@@ -901,11 +1038,15 @@ def main():
     summary["finishedAt"] = stamp()
     summary["durationSeconds"] = round(time.monotonic() - started, 3)
     log("----------------------------------------")
+    success_label = "预演通过" if dry_run else "成功"
     log(
-        f"任务统计：账号总数 {summary['accounts']}，成功 {summary['success']}，"
+        f"任务统计：账号总数 {summary['accounts']}，{success_label} {summary['success']}，"
         f"失败 {summary['failed']}，配置错误 {summary['configurationErrors']}；"
         f"子任务 {summary['steps']}"
     )
+    for name, counts in summary["task_details"].items():
+        outcomes = "，".join(f"{label} {counts[key]}" for key, label in OUTCOME_LABELS.items())
+        log(f"{name}：{outcomes}")
     log(
         f"完成时间：{summary['finishedAt']}；总耗时 {summary['durationSeconds']} 秒；"
         f"通知：{summary['notification']}；最终状态：{summary['status']}"
