@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **403** 个脚本。返回 [`目录首页`](../README.md)。
+共 **402** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -1189,14 +1189,6 @@
 <td nowrap>16 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/illustar0_sf_autocheckin.py.md">illustar0_sf_autocheckin.py.md</a>（<code>docs/scripts/illustar0_sf_autocheckin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>微博超话自动签到</td>
-<td><code>scripts/index_user.js</code></td>
-<td><code>node scripts/index_user.js</code></td>
-<td nowrap>5 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/index_user.js.md">index_user.js.md</a>（<code>docs/scripts/index_user.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>爱奇艺签到</td>

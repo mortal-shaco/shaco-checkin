@@ -1487,14 +1487,6 @@
 <td><a href="../scripts/index.js.md">index.js.md</a>（<code>docs/scripts/index.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>微博超话自动签到</td>
-<td><code>scripts/index_user.js</code></td>
-<td><code>node scripts/index_user.js</code></td>
-<td nowrap>5 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/index_user.js.md">index_user.js.md</a>（<code>docs/scripts/index_user.js.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>Inkstone 每月免费墨点</td>
 <td><code>scripts/inkstone_daily.py</code></td>
 <td><code>python3 scripts/inkstone_daily.py</code></td>
