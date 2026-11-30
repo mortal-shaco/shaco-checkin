@@ -927,6 +927,14 @@
 <td><a href="../scripts/content.js.md">content.js.md</a>（<code>docs/scripts/content.js.md</code>）</td>
 </tr>
 <tr>
+<td nowrap>创想云签到</td>
+<td><code>scripts/creality_checkin.py</code></td>
+<td><code>python3 scripts/creality_checkin.py</code></td>
+<td><code>33 11 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/creality_checkin.py.md">creality_checkin.py.md</a>（<code>docs/scripts/creality_checkin.py.md</code>）</td>
+</tr>
+<tr>
 <td nowrap>创想云国内站签到</td>
 <td><code>scripts/crealitycloud_checkin.py</code></td>
 <td><code>python3 scripts/crealitycloud_checkin.py</code></td>

@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **412** 个脚本。返回 [`目录首页`](../README.md)。
+共 **413** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -717,6 +717,14 @@
 <td><code>26 9 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/config.py.md">config.py.md</a>（<code>docs/scripts/config.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>创想云签到</td>
+<td><code>scripts/creality_checkin.py</code></td>
+<td><code>python3 scripts/creality_checkin.py</code></td>
+<td><code>33 11 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/creality_checkin.py.md">creality_checkin.py.md</a>（<code>docs/scripts/creality_checkin.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>创想云国内站签到</td>
