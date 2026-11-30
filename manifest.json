@@ -14523,7 +14523,8 @@
           "用 BAIDUWP_TASKS 选择签到、答题或会员查询，默认执行全部",
           "识别旧订阅的 Cookie、预演开关和随机延迟设置",
           "在通知摘要和 TASK_SUMMARY 中报告每项任务的结果与实际查询值",
-          "旧独立入口 scripts/baiduwangpan_checkin.py 已合并。原 02:27 的任务迁移到 scripts/checkin_baiduwp.py，并只保留一条青龙任务。若使用每日任务聚合的 BAIDUWP 账号行，可取出 Cookie 填入 BAIDUWP_COOKIE，并移除聚合配置中该账号的 BAIDUWP 行，避免重复执行。"
+          "旧独立入口 scripts/baiduwangpan_checkin.py 已合并。原 02:27 的任务迁移到 scripts/checkin_baiduwp.py，并只保留一条青龙任务。若使用每日任务聚合的 BAIDUWP 账号行，可取出 Cookie 填入 BAIDUWP_COOKIE，并移除聚合配置中该账号的 BAIDUWP 行，避免重复执行。",
+          "两套 Cookie 环境变量同时配置时合并不同账号，按解析出的 BDUSS 值去重。相同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同时优先使用旧环境变量。"
         ],
         "sideEffects": [
           "提交每日签到，可能增加会员成长值",
@@ -14537,7 +14538,7 @@
       },
       "displayName": "百度网盘签到",
       "path": "scripts/checkin_baiduwp.py",
-      "sha256": "620f9e94227980975fdd1b3da770756abdfd7665aaf670944be66a7af1e2f602",
+      "sha256": "3f060bdde837d509d698fc09fafabb82fb1f160c56e6088fcf8f50163d61b272",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -14558,14 +14559,14 @@
             "BAIDU_COOKIE"
           ],
           "howToGet": "在浏览器登录 https://pan.baidu.com，在开发者工具的网络面板选中本人已登录请求，复制完整 Cookie 请求头值，建议保留 BDUSS 和 STOKEN。也兼容仅填 BDUSS 的值，服务端要求额外凭据时需重新获取完整 Cookie。请勿分享凭据。",
-          "format": "每个非空行一个账号，填完整 Cookie 或单个 BDUSS 值。同一账号的 Cookie 字段置于同一行，凭据中的等号保留。也可设置 BAIDU_COOKIE，两个变量同时有值时使用 BAIDU_COOKIE。旧 && 账号分隔需迁移为换行。"
+          "format": "每个非空行一个账号，填完整 Cookie 或单个 BDUSS 值。凭据中的等号保留。也可同时设置 BAIDU_COOKIE，两处账号按准确的 BDUSS 值去重。旧 && 账号分隔需迁移为换行。"
         },
         {
           "name": "BAIDU_COOKIE",
           "required": false,
           "sensitive": true,
           "howToGet": "原 02:27 任务使用的完整 Cookie 可直接用于新任务。在本人已登录的百度网盘请求中复制 Cookie 请求头，建议包含 BDUSS 和 STOKEN。",
-          "format": "每个非空行一个账号，每行须包含 BDUSS 字段。非空时覆盖 BAIDUWP_COOKIE 的账号列表。"
+          "format": "每个非空行一个账号，每行须包含 BDUSS 字段。与 BAIDUWP_COOKIE 同时使用时保留两处的不同账号；同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同则使用 BAIDU_COOKIE。"
         },
         {
           "name": "BAIDUWP_TASKS",
@@ -14627,7 +14628,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行一个账号，同一账号的 Cookie 字段置于同一行。BAIDU_COOKIE 非空时使用其中的完整 Cookie，否则以 BAIDUWP_COOKIE 读取完整 Cookie 或单独的 BDUSS 值。逐账号执行，任一账号失败时整体非零退出。"
+        "rule": "每个非空行一个账号，同一账号的 Cookie 字段置于同一行。BAIDUWP_COOKIE 接受完整 Cookie 或单个 BDUSS 值，BAIDU_COOKIE 填完整 Cookie。两处同时配置时按 BDUSS 合并重复账号，优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同则使用 BAIDU_COOKIE。无效行单独报错，其他账号继续执行。"
       },
       "dependencies": [],
       "features": [
@@ -14642,7 +14643,8 @@
         "用 BAIDUWP_TASKS 选择签到、答题或会员查询，默认执行全部",
         "识别旧订阅的 Cookie、预演开关和随机延迟设置",
         "在通知摘要和 TASK_SUMMARY 中报告每项任务的结果与实际查询值",
-        "旧独立入口 scripts/baiduwangpan_checkin.py 已合并。原 02:27 的任务迁移到 scripts/checkin_baiduwp.py，并只保留一条青龙任务。若使用每日任务聚合的 BAIDUWP 账号行，可取出 Cookie 填入 BAIDUWP_COOKIE，并移除聚合配置中该账号的 BAIDUWP 行，避免重复执行。"
+        "旧独立入口 scripts/baiduwangpan_checkin.py 已合并。原 02:27 的任务迁移到 scripts/checkin_baiduwp.py，并只保留一条青龙任务。若使用每日任务聚合的 BAIDUWP 账号行，可取出 Cookie 填入 BAIDUWP_COOKIE，并移除聚合配置中该账号的 BAIDUWP 行，避免重复执行。",
+        "两套 Cookie 环境变量同时配置时合并不同账号，按解析出的 BDUSS 值去重。相同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同时优先使用旧环境变量。"
       ],
       "sideEffects": [
         "提交每日签到，可能增加会员成长值",
@@ -14666,20 +14668,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/39580db6919e11a5",
-        "candidateSha256": "10cfb86c74124d460a4a088592526803390122eebed6d072af77032a88c97daf"
+        "candidateSha256": "2ea2083fd24cd40e9e03945f27b1c5542626e6e676be26a880b394261001d4c6"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "10cfb86c74124d460a4a088592526803390122eebed6d072af77032a88c97daf",
-        "releaseSha256": "620f9e94227980975fdd1b3da770756abdfd7665aaf670944be66a7af1e2f602",
+        "validatedSha256": "2ea2083fd24cd40e9e03945f27b1c5542626e6e676be26a880b394261001d4c6",
+        "releaseSha256": "3f060bdde837d509d698fc09fafabb82fb1f160c56e6088fcf8f50163d61b272",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T05:38:55.699014+00:00",
+          "approvedAt": "2026-11-30T06:24:41.914256+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "10cfb86c74124d460a4a088592526803390122eebed6d072af77032a88c97daf",
-          "toCandidateSha256": "620f9e94227980975fdd1b3da770756abdfd7665aaf670944be66a7af1e2f602",
+          "fromCandidateSha256": "2ea2083fd24cd40e9e03945f27b1c5542626e6e676be26a880b394261001d4c6",
+          "toCandidateSha256": "3f060bdde837d509d698fc09fafabb82fb1f160c56e6088fcf8f50163d61b272",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

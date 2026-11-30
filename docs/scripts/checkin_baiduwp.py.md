@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/checkin_baiduwp.py`
 - 青龙命令：`python3 scripts/checkin_baiduwp.py`
 - 建议 Cron：`1 11 * * *`
-- 发布哈希：`620f9e94227980975fdd1b3da770756abdfd7665aaf670944be66a7af1e2f602`
+- 发布哈希：`3f060bdde837d509d698fc09fafabb82fb1f160c56e6088fcf8f50163d61b272`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -21,6 +21,7 @@
 - 识别旧订阅的 Cookie、预演开关和随机延迟设置
 - 在通知摘要和 TASK_SUMMARY 中报告每项任务的结果与实际查询值
 - 旧独立入口 scripts/baiduwangpan_checkin.py 已合并。原 02:27 的任务迁移到 scripts/checkin_baiduwp.py，并只保留一条青龙任务。若使用每日任务聚合的 BAIDUWP 账号行，可取出 Cookie 填入 BAIDUWP_COOKIE，并移除聚合配置中该账号的 BAIDUWP 行，避免重复执行。
+- 两套 Cookie 环境变量同时配置时合并不同账号，按解析出的 BDUSS 值去重。相同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同时优先使用旧环境变量。
 
 ## 环境变量与参数
 
@@ -33,7 +34,7 @@
 - 必填：是（也可设置 `BAIDU_COOKIE`）
 - 敏感：是
 - 获取或设置：在浏览器登录 https://pan.baidu.com，在开发者工具的网络面板选中本人已登录请求，复制完整 Cookie 请求头值，建议保留 BDUSS 和 STOKEN。也兼容仅填 BDUSS 的值，服务端要求额外凭据时需重新获取完整 Cookie。请勿分享凭据。
-- 填写格式：每个非空行一个账号，填完整 Cookie 或单个 BDUSS 值。同一账号的 Cookie 字段置于同一行，凭据中的等号保留。也可设置 BAIDU_COOKIE，两个变量同时有值时使用 BAIDU_COOKIE。旧 && 账号分隔需迁移为换行。
+- 填写格式：每个非空行一个账号，填完整 Cookie 或单个 BDUSS 值。凭据中的等号保留。也可同时设置 BAIDU_COOKIE，两处账号按准确的 BDUSS 值去重。旧 && 账号分隔需迁移为换行。
 
 ### 可选参数
 
@@ -42,7 +43,7 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：原 02:27 任务使用的完整 Cookie 可直接用于新任务。在本人已登录的百度网盘请求中复制 Cookie 请求头，建议包含 BDUSS 和 STOKEN。
-- 填写格式：每个非空行一个账号，每行须包含 BDUSS 字段。非空时覆盖 BAIDUWP_COOKIE 的账号列表。
+- 填写格式：每个非空行一个账号，每行须包含 BDUSS 字段。与 BAIDUWP_COOKIE 同时使用时保留两处的不同账号；同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同则使用 BAIDU_COOKIE。
 
 ### `BAIDUWP_TASKS`
 
@@ -106,11 +107,11 @@
 
 ## 多账号
 
-每个非空行一个账号，同一账号的 Cookie 字段置于同一行。BAIDU_COOKIE 非空时使用其中的完整 Cookie，否则以 BAIDUWP_COOKIE 读取完整 Cookie 或单独的 BDUSS 值。逐账号执行，任一账号失败时整体非零退出。
+每个非空行一个账号，同一账号的 Cookie 字段置于同一行。BAIDUWP_COOKIE 接受完整 Cookie 或单个 BDUSS 值，BAIDU_COOKIE 填完整 Cookie。两处同时配置时按 BDUSS 合并重复账号，优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同则使用 BAIDU_COOKIE。无效行单独报错，其他账号继续执行。
 
 ## 验证与兼容性
 
-SHA-256 `620f9e94227980975fdd1b3da770756abdfd7665aaf670944be66a7af1e2f602`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/39580db6919e11a5`。
+SHA-256 `3f060bdde837d509d698fc09fafabb82fb1f160c56e6088fcf8f50163d61b272`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/39580db6919e11a5`。
 
 ## 副作用与风险
 

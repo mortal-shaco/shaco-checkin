@@ -13,8 +13,10 @@ BAIDUWP_COOKIE 必填，每个非空行一个账号，可填完整 Cookie 或 BD
 登录 https://pan.baidu.com，使用浏览器开发者工具的网络面板，查看本人
 已登录请求的 Cookie 请求头并复制完整值，建议保留 BDUSS 与 STOKEN。
 请勿分享该值。仅 BDUSS 的兼容输入可能因服务端要求 STOKEN 而失败。
-账号之间仅支持换行，旧的 && 分隔需迁移为换行。BAIDU_COOKIE 非空时
-优先使用其中的完整 Cookie，两个变量的账号不叠加。
+账号之间仅支持换行，旧的 && 分隔需迁移为换行。同时配置 BAIDUWP_COOKIE
+和旧 BAIDU_COOKIE 时，两处的不同账号都会执行，同一 BDUSS 只执行一次。
+重复账号优先使用含 STOKEN 或其他 Cookie 字段的凭据，完整程度相同时使用
+BAIDU_COOKIE。无效行单独报错，其他账号继续执行。
 原 baiduwangpan_checkin.py 的 02:27 任务迁移至本脚本的 11:01 任务。
 BAIDUWP_TASKS 可选签到 sign、答题 question 或会员查询 member，默认均执行。
 BAIDUWP_DRY_RUN 或 BAIDUWANGPAN_DRY_RUN 为真时完全离线预演。
@@ -109,7 +111,7 @@ def number(value):
     return str(value)
 
 
-def normalize_cookie(value, *, allow_bare_bduss=True):
+def parse_cookie(value, *, allow_bare_bduss=True, require_unambiguous_bduss=False):
     if "&&" in value:
         raise TaskError("账号请使用换行分隔，请将旧的 && 分隔迁移为换行")
     if allow_bare_bduss and not value.startswith("BDUSS=") and re.fullmatch(r"[A-Za-z0-9~._%+/-]+={0,2}", value):
@@ -123,10 +125,43 @@ def normalize_cookie(value, *, allow_bare_bduss=True):
         key, delimiter, credential = item.strip().partition("=")
         if not delimiter or not key or not credential:
             raise TaskError("Cookie 格式错误")
+        if require_unambiguous_bduss and key == "BDUSS" and key in fields and fields[key] != credential:
+            raise TaskError("Cookie 包含冲突的 BDUSS 字段")
         fields[key] = credential
     if not fields.get("BDUSS"):
         raise TaskError("Cookie 缺少 BDUSS")
-    return value
+    return value, fields
+
+
+def load_accounts():
+    legacy = [line.strip() for line in os.getenv("BAIDU_COOKIE", "").splitlines() if line.strip()]
+    primary = [line.strip() for line in os.getenv("BAIDUWP_COOKIE", "").splitlines() if line.strip()]
+    mixed = bool(legacy and primary)
+    accounts = []
+    identities = {}
+    for lines, is_legacy in ((legacy, True), (primary, False)):
+        for line in lines:
+            try:
+                cookie, fields = parse_cookie(
+                    line, allow_bare_bduss=not is_legacy, require_unambiguous_bduss=mixed,
+                )
+            except TaskError as exc:
+                accounts.append((None, str(exc)))
+                continue
+            if not mixed:
+                accounts.append((cookie, ""))
+                continue
+            bduss = fields["BDUSS"]
+            rank = (bool(fields.get("STOKEN")), len(fields) > 1, is_legacy)
+            if bduss not in identities:
+                identities[bduss] = (len(accounts), rank)
+                accounts.append((cookie, ""))
+                continue
+            index, previous_rank = identities[bduss]
+            if rank > previous_rank:
+                identities[bduss] = (index, rank)
+                accounts[index] = (cookie, "")
+    return accounts
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -308,9 +343,7 @@ def main():
         for name in ("BAIDUWP_DRY_RUN", "BAIDUWANGPAN_DRY_RUN")
     }
     dry_run = any(value in TRUE_VALUES for value in dry_switches.values())
-    full_cookies = os.getenv("BAIDU_COOKIE", "").strip()
-    raw_accounts = full_cookies or os.getenv("BAIDUWP_COOKIE", "")
-    accounts = [line.strip() for line in raw_accounts.splitlines() if line.strip()]
+    accounts = load_accounts()
     log(f"========== {TITLE} ==========")
     log(f"开始时间 {dt.datetime.now():%Y-%m-%d %H:%M:%S}，模式 {'离线预演' if dry_run else '正式执行'}，账号数 {len(accounts)}")
     tasks = []
@@ -332,19 +365,15 @@ def main():
     results = []
     configuration_errors = int(bool(settings_error)) + int(not accounts)
     has_run_action = False
-    for index, account in enumerate(accounts, 1):
+    for index, (cookie, input_error) in enumerate(accounts, 1):
         account_start = time.monotonic()
         stats = dict.fromkeys(totals, 0)
         outcomes = {}
         client = None
-        account_error = settings_error
+        account_error = settings_error or input_error
         log(f"账号 {index} 开始")
-        if not account_error:
-            try:
-                cookie = normalize_cookie(account, allow_bare_bduss=not full_cookies)
-            except TaskError as exc:
-                account_error = str(exc)
-                configuration_errors += 1
+        if input_error and not settings_error:
+            configuration_errors += 1
         if account_error:
             stats["failure"] = 1
             log(f"❌ 账号 {index} 配置检查失败，{account_error}")
