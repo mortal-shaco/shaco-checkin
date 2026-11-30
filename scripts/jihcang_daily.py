@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 # name: ikuuu 每日签到
 # cron: 45 9 * * *
+# qinglong-notification-tasks: 登录,签到,会话退出
 # Upstream: Yun-Xn/jihcang_dailycheckin, main.py
 # Source commit: 5fb092f554b4153116f63678d51facaea5ded112
+# Session cleanup: liudl-hub/ikuuu_checkIn, main.py, 04f9abc493ed573bf8e136a63210c38b1e44a20e
+# Session validity reference: supplied checkin.py (catalog 16659a6b86127fbe).
 # License: MIT (effectiveLicense supplied by source catalog).
 # The upstream input contains no additional copyright/license notices.
 #
@@ -32,18 +35,23 @@ push.sckey/token；info 保留兼容但与上游一致不请求资料页。
 IKUUU_LOGIN_URL / IKUUU_CHECKIN_URL 可覆盖旧网址；仅接受同源 HTTPS，
 请从本人已核实的官方站点登录和签到请求取得，禁止跟随重定向泄漏凭据。
 默认仍为 https://ikuuu.de/auth/login 与 /user/checkin，未联网验证域名现状。
-IKUUU_DRY_RUN=1 仅校验配置和演练两个阶段，不调用任何网络或通知后端。
+IKUUU_LOGOUT=1 在签到尝试后尝试退出本次登录会话，默认关闭。
+IKUUU_DRY_RUN=1 仅校验配置和演练阶段，不调用任何网络或通知后端。
 QINGLONG_NOTIFY 默认 auto，仅名单选中时推送；显式 1 强制开启，0 关闭。
 名单 QINGLONG_NOTIFY_SCRIPTS 支持目录相对路径、文件名、glob、目录 ID 或 *。
 旧推送配置仅在实跑且 QINGLONG_NOTIFY 未关闭时使用，Server酱优先。
-每天 08:00 是新增建议排期；上游未指定 cron。签到是唯一账户业务写操作。
+按发布排期每天 09:45 运行。
 """
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
+import asyncio
+import builtins
+from contextlib import redirect_stderr, redirect_stdout, suppress
 import fnmatch
 import importlib.util
+import inspect
 import json
 import math
 import os
@@ -52,7 +60,7 @@ import re
 import subprocess
 import sys
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 TITLE = 'ikuuu 每日签到'
 CATALOG = 'ae5775497353fb56'
@@ -60,6 +68,19 @@ YES = {'1', 'true', 'yes', 'on'}
 NO = {'0', 'false', 'no', 'off'}
 DEFAULT_LOGIN = 'https://ikuuu.de/auth/login'
 DEFAULT_CHECK = 'https://ikuuu.de/user/checkin'
+TASKS = ('登录', '签到', '会话退出')
+STEP_STATUS = {
+    'success': ('✅', 'success'),
+    'already_complete': ('☑️', 'alreadyComplete'),
+    'skipped': ('⏭️', 'skipped'),
+    'failed': ('❌', 'failed'),
+}
+REDIRECT_STATUS = {301, 302, 303, 307, 308}
+TRAFFIC_REWARD = re.compile(
+    r'(?<![未不])(?:获[得赠]|獲[得贈]|领取|領取|奖励(?:流量)?|獎勵(?:流量)?)'
+    r'\s*(?:了\s*)?[:：]?\s*([0-9]{1,9}(?:\.[0-9]{1,3})?)\s*([KMGT]B)(?![A-Z0-9])',
+    re.IGNORECASE,
+)
 
 
 class TaskError(Exception):
@@ -73,7 +94,7 @@ def log(message):
 def secure_url(value):
     try:
         p = urlsplit(value)
-        if (p.scheme != 'https' or not p.hostname or p.username or p.password
+        if (p.scheme != 'https' or not p.hostname or p.username is not None or p.password is not None
                 or p.query or p.fragment or p.port not in (None, 443)):
             raise ValueError
     except (ValueError, TypeError):
@@ -177,6 +198,14 @@ def already_done(data):
             and bool(re.fullmatch(r'\s*(?:您)?(?:今天|今日)?(?:已经|已)签到(?:过)?(?:了)?[！!。.]?\s*', msg)))
 
 
+def checkin_reward(data):
+    message = data.get('msg')
+    match = TRAFFIC_REWARD.search(message[:1024]) if isinstance(message, str) else None
+    if match:
+        return '%s %s' % (match[1], match[2].upper())
+    return ''
+
+
 def print_identity(data, secrets):
     containers = [data]
     for key in ('data', 'user'):
@@ -197,66 +226,107 @@ def print_identity(data, secrets):
             return
 
 
-def run_account(index, credentials, settings, dry):
+def redirect_path(response, origin):
+    location = response.headers.get('Location')
+    if not location or response.status_code not in REDIRECT_STATUS:
+        return None
+    try:
+        target = urlsplit(urljoin(response.url, location))
+        if target.scheme == 'https' and target.netloc.lower() == urlsplit(origin).netloc.lower():
+            return target.path
+    except ValueError:
+        pass
+    return None
+
+
+def logout_session(session, origin, login, timeout, headers):
+    from requests import Request
+
+    # 用退出前已建立的会话复核服务端登录状态，避免把清空本地 Cookie 当成退出成功。
+    probe = session.prepare_request(Request('GET', origin + '/user', headers=headers))
+    if not probe.headers.get('Cookie'):
+        raise TaskError('没有可复核的本次登录会话，未发送退出请求')
+    with session.get(origin + '/user/logout', headers=headers, timeout=timeout,
+                     allow_redirects=False, stream=True) as response:
+        if not (200 <= response.status_code < 300 or redirect_path(response, origin) is not None):
+            raise TaskError('退出请求未返回同源有效状态')
+    with session.send(probe, timeout=timeout, allow_redirects=False, stream=True) as response:
+        if redirect_path(response, origin) not in (urlsplit(login).path, '/auth/login'):
+            raise TaskError('退出后未能确认服务端要求重新登录')
+
+
+def run_account(index, credentials, settings, dry, logout):
     started = time.monotonic()
-    result = {'account': index, 'total': 2, 'success': 0, 'alreadyComplete': 0,
-              'skipped': 0, 'failed': 0, 'status': 'failure'}
+    result = {'account': index, 'total': len(TASKS), 'success': 0, 'alreadyComplete': 0,
+              'skipped': 0, 'failed': 0, 'steps': {}}
     email, password = credentials
+    _, login, check, timeout, agent, proxy, _ = settings
+    origin = 'https://' + urlsplit(login).netloc
+    headers = {'origin': origin, 'user-agent': agent}
     log('--- 账号 %d ---' % index)
     session = None
-    stage = 1
-    tick = time.monotonic()
-    try:
-        log('阶段 1/2 登录：开始')
-        if (not isinstance(email, str) or not isinstance(password, str)
-                or not re.fullmatch(r'[^\s@|]+@[^\s@|]+', email) or not password):
-            raise TaskError('账号配置不完整；每行须为 邮箱|密码')
-        if dry:
-            log('阶段 1/2 登录：DRY_RUN 配置通过，未发送请求（%.2f 秒）' % (time.monotonic() - tick))
-            stage = 2
-            tick = time.monotonic()
-            log('阶段 2/2 签到：DRY_RUN 跳过写操作（%.2f 秒）' % (time.monotonic() - tick))
-            result.update(skipped=2, status='dry-run')
-        else:
-            import requests
-            _, login, check, timeout, agent, proxy, _ = settings
-            session = requests.Session()
-            session.trust_env = False
-            if proxy.get('enabled', False):
-                session.proxies.update({k: proxy.get(k, 'http://127.0.0.1:7890') for k in ('http', 'https')})
-                log('代理模式：启用（地址已隐藏）')
+    for stage, task in enumerate(TASKS, 1):
+        tick = time.monotonic()
+        label = '阶段 %d/%d %s' % (stage, len(TASKS), task)
+        log(label + '：开始')
+        status, message, reward = 'skipped', '', ''
+        try:
+            if task == '登录':
+                if (not isinstance(email, str) or not isinstance(password, str)
+                        or not re.fullmatch(r'[^\s@|]+@[^\s@|]+', email) or not password):
+                    raise TaskError('账号配置不完整；每行须为 邮箱|密码')
+                if dry:
+                    message = 'DRY_RUN 配置通过，未发送请求'
+                else:
+                    import requests
+                    session = requests.Session()
+                    session.trust_env = False
+                    if proxy.get('enabled', False):
+                        session.proxies.update({k: proxy.get(k, 'http://127.0.0.1:7890') for k in ('http', 'https')})
+                        log('代理模式：启用（地址已隐藏）')
+                    else:
+                        log('代理模式：直连')
+                    data = http_json(session, login, timeout, headers=headers, data={'email': email, 'passwd': password})
+                    if not business_ok(data):
+                        raise TaskError('登录业务未成功或响应契约未知；未发送签到请求')
+                    print_identity(data, (email, password, *(cookie.value for cookie in session.cookies)))
+                    status, message = 'success', '业务验证通过'
+            elif task == '会话退出' and not logout:
+                message = '未启用 IKUUU_LOGOUT'
+            elif result['steps']['登录']['status'] == 'failed':
+                message = '未通过登录验证'
+            elif dry:
+                message = ('DRY_RUN 跳过写操作' if task == '签到'
+                           else 'DRY_RUN 已规划会话退出和复核，未发送请求')
+            elif task == '签到':
+                data = http_json(session, check, timeout, headers=headers)
+                print_identity(data, (email, password, *(cookie.value for cookie in session.cookies)))
+                if business_ok(data):
+                    reward = checkin_reward(data)
+                    status, message = 'success', 'ret=1，签到成功'
+                    if reward:
+                        message += '，流量奖励 ' + reward
+                elif already_done(data):
+                    status, message = 'already_complete', '官方明确返回已经签到'
+                else:
+                    raise TaskError('签到业务未成功或响应契约未知')
             else:
-                log('代理模式：直连')
-            origin = 'https://' + urlsplit(login).netloc
-            headers = {'origin': origin, 'user-agent': agent}
-            data = http_json(session, login, timeout, headers=headers, data={'email': email, 'passwd': password})
-            if not business_ok(data):
-                raise TaskError('登录业务未成功或响应契约未知；未发送签到请求')
-            print_identity(data, (email, password))
-            result['success'] += 1
-            log('阶段 1/2 登录：✅ 业务验证通过（%.2f 秒）' % (time.monotonic() - tick))
-            stage = 2
-            tick = time.monotonic()
-            log('阶段 2/2 签到：开始')
-            data = http_json(session, check, timeout, headers=headers)
-            print_identity(data, (email, password))
-            if business_ok(data):
-                result['success'] += 1
-                log('阶段 2/2 签到：✅ ret=1，签到成功（%.2f 秒）' % (time.monotonic() - tick))
-            elif already_done(data):
-                result['alreadyComplete'] += 1
-                log('阶段 2/2 签到：☑️ 官方明确返回已经签到（%.2f 秒）' % (time.monotonic() - tick))
-            else:
-                raise TaskError('签到业务未成功或响应契约未知')
-            result['status'] = 'success'
-    except Exception as exc:
-        result['failed'] = 1
-        result['skipped'] = 2 - result['success'] - result['alreadyComplete'] - 1
-        message = str(exc) if isinstance(exc, TaskError) else '运行错误，请检查依赖及配置'
-        log('阶段 %d/2：❌ %s（%.2f 秒）' % (stage, message, time.monotonic() - tick))
-    finally:
-        if session is not None:
+                logout_session(session, origin, login, timeout, headers)
+                status, message = 'success', '受保护页面已要求重新登录'
+        except Exception as exc:
+            status = 'failed'
+            message = str(exc) if isinstance(exc, TaskError) else '运行错误，请检查依赖、网络及配置'
+        icon, counter = STEP_STATUS[status]
+        elapsed = time.monotonic() - tick
+        result[counter] += 1
+        result['steps'][task] = {'status': status, 'message': message}
+        if reward:
+            result['steps'][task]['reward'] = reward
+        log('%s：%s %s（%.2f 秒）' % (label, icon, message, elapsed))
+    if session is not None:
+        with suppress(Exception):
             session.close()
+    result['status'] = 'failure' if result['failed'] else 'dry-run' if dry else 'success'
     result['seconds'] = round(time.monotonic() - started, 3)
     log('账号 %(account)d 统计：总任务 %(total)d，成功 %(success)d，已完成 %(alreadyComplete)d，跳过 %(skipped)d，失败 %(failed)d，耗时 %(seconds).3f 秒' % result)
     return result
@@ -270,21 +340,88 @@ def selected_for_notification():
         return True
     selectors = re.split(r'[,;\s]+', os.environ.get('QINGLONG_NOTIFY_SCRIPTS', '').strip())
     path = Path(__file__)
-    names = [CATALOG, path.name]
+    names = [CATALOG, path.name, 'jihcang_daily.py', 'scripts/jihcang_daily.py']
     for parent in path.parents:
         if parent.name == 'scripts':
             names.append(path.relative_to(parent).as_posix())
     return any(s and any(fnmatch.fnmatchcase(n, s) for n in names) for s in selectors)
 
 
-def notify(summary, dry, push):
-    body = ('账号总数 {accounts}，成功 {success}，失败 {failed}；状态 {status}。'
-            '子任务成功 {stepsSuccess}，已完成 {stepsAlreadyComplete}，跳过 {stepsSkipped}，失败 {stepsFailed}。').format(**summary)
+def task_details(results):
+    return {
+        task: {status: sum(row['steps'][task]['status'] == status for row in results)
+               for status in STEP_STATUS}
+        for task in TASKS
+    }
+
+
+def notification_body(summary):
+    statuses = {'success': '成功', 'partial-failure': '部分失败', 'failure': '失败',
+                'configuration-error': '配置错误', 'dry-run': '断网预演'}
+    lines = ['账号总数 {accounts}，成功 {success}，失败 {failed}，预演 {dryRunAccounts}。'.format(**summary),
+             '任务状态：' + statuses[summary['status']]]
+    if summary.get('configurationError'):
+        lines.append(summary['configurationError'])
+    for task, counts in summary['task_details'].items():
+        lines.append((task + '：成功 {success}，已完成 {already_complete}，跳过 {skipped}，失败 {failed}').format(**counts))
+        for account in summary['results']:
+            detail = account['steps'][task]
+            lines.append('  账号 %d %s %s' % (account['account'], STEP_STATUS[detail['status']][0], detail['message']))
+    return '\n'.join(lines)
+
+
+async def wait_for_notify(result):
+    return await asyncio.wait_for(result, 30)
+
+
+def panel_api_notify(body):
+    payload = {'title': TITLE, 'content': body}
+    with open(os.devnull, 'w') as sink, redirect_stdout(sink), redirect_stderr(sink):
+        api = globals().get('QLAPI') or getattr(builtins, 'QLAPI', None)
+        if api is None:
+            try:
+                api = importlib.import_module('QLAPI')
+            except ModuleNotFoundError as exc:
+                if exc.name != 'QLAPI':
+                    raise
+                return None
+        send = getattr(api, 'systemNotify', None)
+        if not callable(send):
+            return None
+        try:
+            params = inspect.signature(send)
+        except (TypeError, ValueError):
+            response = send(payload)
+        else:
+            for args, kwargs in (((), payload), ((payload,), {}), ((TITLE, body), {})):
+                try:
+                    params.bind(*args, **kwargs)
+                except TypeError:
+                    continue
+                response = send(*args, **kwargs)
+                break
+            else:
+                return 'failed'
+        if inspect.isawaitable(response):
+            response = asyncio.run(wait_for_notify(response))
+    return 'failed' if response is False else 'sent'
+
+
+def notify(body, dry, push):
+    log('通知摘要（脱敏）：\n' + body)
     if dry:
-        log('通知：断网预演，已生成脱敏摘要，不调用推送后端；' + body)
+        log('通知：断网预演，未调用推送后端')
         return 'dry-run-no-network'
     states = []
-    if selected_for_notification():
+    selected = selected_for_notification()
+    if selected:
+        try:
+            panel_status = panel_api_notify(body)
+        except Exception:
+            panel_status = 'failed'
+        if panel_status is not None:
+            states.append(panel_status)
+    if selected and not states:
         directories = [Path(__file__).parent]
         if os.environ.get('QINGLONG_NOTIFY_DIR'):
             directories.append(Path(os.environ['QINGLONG_NOTIFY_DIR']))
@@ -350,18 +487,19 @@ def main():
     log('开始时间：' + time.strftime('%Y-%m-%d %H:%M:%S %z'))
     log('运行模式：' + ('DRY_RUN（完全断网）' if dry else '实跑'))
     results, push = [], {}
-    config_error = False
+    config_error = ''
     try:
         settings = load_settings()
         accounts, *_, push = settings
         log('账号数量：%d' % len(accounts))
         if not accounts:
             raise TaskError('未配置账号；请设置 IKUUU_ACCOUNTS 或旧 config.json 的 accounts')
+        logout = os.environ.get('IKUUU_LOGOUT', '').strip().lower() in YES
         for index, account in enumerate(accounts, 1):
-            results.append(run_account(index, account, settings, dry))
+            results.append(run_account(index, account, settings, dry, logout))
     except Exception as exc:
-        config_error = True
-        log('配置错误：' + (str(exc) if isinstance(exc, TaskError) else '无法解析配置'))
+        config_error = str(exc) if isinstance(exc, TaskError) else '无法解析配置'
+        log('配置错误：' + config_error)
         log('账号数量：0（配置未通过）')
     failed = sum(r['status'] == 'failure' for r in results)
     succeeded = sum(r['status'] == 'success' for r in results)
@@ -372,10 +510,13 @@ def main():
                'stepsSuccess': sum(r['success'] for r in results),
                'stepsAlreadyComplete': sum(r['alreadyComplete'] for r in results),
                'stepsSkipped': sum(r['skipped'] for r in results),
-               'stepsFailed': sum(r['failed'] for r in results), 'results': results}
+               'stepsFailed': sum(r['failed'] for r in results), 'results': results,
+               'task_details': task_details(results)}
+    if config_error:
+        summary['configurationError'] = config_error
     exit_code = 1 if config_error or failed else 0
     try:
-        summary['notification'] = notify(summary, dry, push)
+        summary['notification'] = notify(notification_body(summary), dry, push)
     except Exception:
         summary['notification'] = 'failed'
         log('通知失败，保留业务退出码')

@@ -35629,6 +35629,7 @@
         "optionalEnv": [
           "IKUUU_LOGIN_URL",
           "IKUUU_CHECKIN_URL",
+          "IKUUU_LOGOUT",
           "IKUUU_DRY_RUN",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_SCRIPTS",
@@ -35639,26 +35640,24 @@
         },
         "liveEnv": {},
         "successPatterns": [
-          "签到成功",
-          "官方明确返回已经签到",
-          "\"status\":\"success\""
+          "最终状态：success"
         ],
         "features": [
-          "使用本人邮箱密码登录并保留每账号独立会话",
-          "每日签到与明确已签到结果识别；登录和签到均检查业务标志，未知响应失败闭合",
-          "每行一个账号，多账号独立处理及整体失败退出码",
-          "兼容原 config.json 的账号、登录及签到地址、代理、超时、浏览器标识与可选推送设置",
-          "保留默认直连和可选 HTTP/HTTPS 代理，保护代理凭据",
-          "保留 Server酱优先、PushPlus 次之的旧通知选择，改为 HTTPS 和有超时请求",
-          "输出脱敏的连接、代理、TLS、HTTP 和响应格式错误诊断及排查提示",
-          "显示官方返回的非敏感昵称、用户名、显示名或公开 UID",
-          "完全断网预演、分阶段计时日志、账号与任务统计及单行结构化汇总",
-          "按全局通知开关和脚本名单发送青龙脱敏摘要，推送失败保留业务退出码"
+          "使用本人邮箱密码登录，每个账号使用独立会话。",
+          "每日签到并识别官方明确的已签到结果。保留发布版业务标志校验，从成功消息中提取可识别的流量奖励。",
+          "按非空行处理多个账号，保留密码中后续的分隔符。独立处理各账号，聚合失败退出码。",
+          "保留已发布的默认接口、同源 HTTPS 地址覆盖，以及旧 config.json 的账号、接口、代理、超时、浏览器标识和推送设置。",
+          "默认直连，保留显式 HTTP 或 HTTPS 代理和脱敏的连接、代理、TLS、HTTP 与响应格式诊断。",
+          "可选在签到尝试后退出本次登录会话，检查同源受保护页面是否要求重新登录。默认关闭。",
+          "显示官方返回的安全昵称、用户名、显示名或公开 UID。",
+          "提供断网预演、分阶段日志、账号与任务统计、通知摘要和唯一单行 TASK_SUMMARY 记录。",
+          "优先使用 QLAPI.systemNotify，保留青龙通知名单与全局开关，兼容 Server酱优先、PushPlus 次之的旧推送选择。"
         ],
         "sideEffects": [
-          "实跑登录创建服务端登录会话",
-          "实跑执行签到并可能领取服务端当日签到奖励",
-          "启用通知时通过青龙或显式旧推送设置发送脱敏任务摘要"
+          "实跑用邮箱密码登录并建立服务端会话。",
+          "实跑提交每日签到，可能领取当日流量奖励。",
+          "显式启用会话退出时，实跑在签到尝试后请求退出脚本建立的会话。",
+          "实跑启用通知时，通过青龙或显式配置的旧推送渠道发送统一的脱敏摘要。"
         ]
       },
       "postReview": {
@@ -35667,7 +35666,7 @@
       },
       "displayName": "ikuuu 每日签到",
       "path": "scripts/jihcang_daily.py",
-      "sha256": "ff549cb3c6f817e38a46f733bbe724021be239e1043a0d4cbda78a302b4451ba",
+      "sha256": "053ec20caaa892daafac626b066077864a80389e8d0eabe60be3a1619d230a18",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -35675,7 +35674,19 @@
         "repository": "Yun-Xn/jihcang_dailycheckin",
         "branch": "main",
         "commit": "5fb092f554b4153116f63678d51facaea5ded112",
-        "originalPath": "main.py"
+        "originalPath": "main.py",
+        "related": [
+          {
+            "repository": "liudl-hub/ikuuu_checkIn",
+            "url": "https://github.com/liudl-hub/ikuuu_checkIn.git",
+            "branch": "main",
+            "commit": "04f9abc493ed573bf8e136a63210c38b1e44a20e",
+            "originalPath": "main.py",
+            "catalogId": "a240ecc651230096",
+            "sha256": "8778ccb74f185a06d8524116a5fa7be57db99295fe86d5c08055b467b1b65464",
+            "license": "MIT"
+          }
+        ]
       },
       "cron": "45 9 * * *",
       "command": "python3 scripts/jihcang_daily.py",
@@ -35684,22 +35695,29 @@
           "name": "IKUUU_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "在本人 ikuuu 官方站点注册或登录时使用的邮箱和密码；在青龙环境变量中粘贴，每行一个账号。不要将真实值写入订阅脚本或日志。旧 config.json 的 accounts 数组仅作兼容输入。",
+          "howToGet": "使用本人 ikuuu 官方站点的登录邮箱和密码。在青龙中按行录入，也可沿用脚本同目录旧 config.json 的 accounts 数组。若从 INFO 迁移，请把每个账号的邮箱和密码单独整理成一行，推送设置放入旧配置的 push 分组。",
           "format": "每行 邮箱|密码，只在第一个 | 处分隔，密码后续的 | 原样保留；不使用 & 或 @ 分隔账号。"
         },
         {
           "name": "IKUUU_LOGIN_URL",
           "required": false,
           "sensitive": false,
-          "howToGet": "可选；从本人核实的官方站点登录请求获取。未联网验证默认域名是否仍有效。默认 https://ikuuu.de/auth/login；覆盖旧 urls.login。",
+          "howToGet": "可选，从本人核实的官方登录请求获取，默认 https://ikuuu.de/auth/login，覆盖旧 urls.login。从 URL 迁移时填写完整登录地址。",
           "format": "同签到接口同源的 HTTPS 地址，禁止查询参数、片段、用户信息及非标准端口。"
         },
         {
           "name": "IKUUU_CHECKIN_URL",
           "required": false,
           "sensitive": false,
-          "howToGet": "可选；从本人核实的官方站点签到请求获取。默认 https://ikuuu.de/user/checkin；覆盖旧 urls.checkin。",
+          "howToGet": "可选，从本人核实的官方签到请求获取，默认 https://ikuuu.de/user/checkin，覆盖旧 urls.checkin。从 URL 迁移时填写完整签到地址。",
           "format": "同登录接口同源的 HTTPS 地址，禁止查询参数、片段、用户信息及非标准端口。"
+        },
+        {
+          "name": "IKUUU_LOGOUT",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选。如要在签到尝试后退出脚本建立的会话，在青龙中将其设为 1。退出后访问同源受保护页面复核，无法确认退出时该账号判失败。",
+          "format": "1、true、yes、on 启用，默认关闭。"
         },
         {
           "name": "IKUUU_DRY_RUN",
@@ -35726,7 +35744,7 @@
           "name": "QINGLONG_NOTIFY_DIR",
           "required": false,
           "sensitive": false,
-          "howToGet": "可选，填写青龙已有 notify.py 或 sendNotify.js 所在目录；也自动寻找脚本目录、Python 搜索路径和标准青龙脚本目录。缺失或推送失败不改变业务退出码。",
+          "howToGet": "可选，填写青龙已有 notify.py 或 sendNotify.js 的目录。实跑优先使用 QLAPI.systemNotify，接口不可用时查找本地通知适配器。通知失败保留业务退出码。",
           "format": "本地目录路径，仅通知适配使用，业务请求不依赖此目录。"
         }
       ],
@@ -35739,21 +35757,21 @@
         "requests"
       ],
       "features": [
-        "使用本人邮箱密码登录并保留每账号独立会话",
-        "每日签到与明确已签到结果识别；登录和签到均检查业务标志，未知响应失败闭合",
-        "每行一个账号，多账号独立处理及整体失败退出码",
-        "兼容原 config.json 的账号、登录及签到地址、代理、超时、浏览器标识与可选推送设置",
-        "保留默认直连和可选 HTTP/HTTPS 代理，保护代理凭据",
-        "保留 Server酱优先、PushPlus 次之的旧通知选择，改为 HTTPS 和有超时请求",
-        "输出脱敏的连接、代理、TLS、HTTP 和响应格式错误诊断及排查提示",
-        "显示官方返回的非敏感昵称、用户名、显示名或公开 UID",
-        "完全断网预演、分阶段计时日志、账号与任务统计及单行结构化汇总",
-        "按全局通知开关和脚本名单发送青龙脱敏摘要，推送失败保留业务退出码"
+        "使用本人邮箱密码登录，每个账号使用独立会话。",
+        "每日签到并识别官方明确的已签到结果。保留发布版业务标志校验，从成功消息中提取可识别的流量奖励。",
+        "按非空行处理多个账号，保留密码中后续的分隔符。独立处理各账号，聚合失败退出码。",
+        "保留已发布的默认接口、同源 HTTPS 地址覆盖，以及旧 config.json 的账号、接口、代理、超时、浏览器标识和推送设置。",
+        "默认直连，保留显式 HTTP 或 HTTPS 代理和脱敏的连接、代理、TLS、HTTP 与响应格式诊断。",
+        "可选在签到尝试后退出本次登录会话，检查同源受保护页面是否要求重新登录。默认关闭。",
+        "显示官方返回的安全昵称、用户名、显示名或公开 UID。",
+        "提供断网预演、分阶段日志、账号与任务统计、通知摘要和唯一单行 TASK_SUMMARY 记录。",
+        "优先使用 QLAPI.systemNotify，保留青龙通知名单与全局开关，兼容 Server酱优先、PushPlus 次之的旧推送选择。"
       ],
       "sideEffects": [
-        "实跑登录创建服务端登录会话",
-        "实跑执行签到并可能领取服务端当日签到奖励",
-        "启用通知时通过青龙或显式旧推送设置发送脱敏任务摘要"
+        "实跑用邮箱密码登录并建立服务端会话。",
+        "实跑提交每日签到，可能领取当日流量奖励。",
+        "显式启用会话退出时，实跑在签到尝试后请求退出脚本建立的会话。",
+        "实跑启用通知时，通过青龙或显式配置的旧推送渠道发送统一的脱敏摘要。"
       ],
       "review": {
         "staticPassed": true,
@@ -35766,20 +35784,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/ae5775497353fb56",
-        "candidateSha256": "976f957be6ef43ceb785ea030b4ece794ee358191b2df7338dceff22739b348a"
+        "candidateSha256": "a79fb997eb8170a8f9e2ada0b57b17773760fb7f003c030fde67a392dc38ef62"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "976f957be6ef43ceb785ea030b4ece794ee358191b2df7338dceff22739b348a",
-        "releaseSha256": "ff549cb3c6f817e38a46f733bbe724021be239e1043a0d4cbda78a302b4451ba",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "a79fb997eb8170a8f9e2ada0b57b17773760fb7f003c030fde67a392dc38ef62",
+        "releaseSha256": "053ec20caaa892daafac626b066077864a80389e8d0eabe60be3a1619d230a18",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.874768+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "976f957be6ef43ceb785ea030b4ece794ee358191b2df7338dceff22739b348a",
-          "toCandidateSha256": "ff549cb3c6f817e38a46f733bbe724021be239e1043a0d4cbda78a302b4451ba",
+          "approvedAt": "2026-11-30T04:34:25.172857+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "a79fb997eb8170a8f9e2ada0b57b17773760fb7f003c030fde67a392dc38ef62",
+          "toCandidateSha256": "053ec20caaa892daafac626b066077864a80389e8d0eabe60be3a1619d230a18",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -69578,7 +69596,8 @@
           "RAINYUN_USER",
           "RAINYUN_PASS",
           "CHECKIN_MAX_RETRIES",
-          "RAINYUN_LOG_PATH"
+          "RAINYUN_LOG_PATH",
+          "NOTIFY_ONLY_FAILURE"
         ],
         "dryRunEnv": {
           "RAINYUN_DRY_RUN": "1"
@@ -69598,7 +69617,8 @@
           "支持完全断网预演、带时间戳的分阶段日志、逐账号统计和单行 TASK_SUMMARY 汇总。",
           "按全局开关和脚本选择器调用青龙通知发送脱敏汇总，通知异常时保留业务退出码；断网预演只生成通知摘要。",
           "规范任务每日 00:47；迁移旧定时任务时可保留原 Cron 并将命令指向此脚本。",
-          "可选将各账号签到状态追加到本地 CSV，记录时间与匿名账号序号，便于查阅跨次签到历史。"
+          "可选将各账号签到状态追加到本地 CSV，记录时间与匿名账号序号，便于查阅跨次签到历史。",
+          "支持沿用 NOTIFY_ONLY_FAILURE，仅在本轮有业务失败或配置错误时发送脱敏汇总。默认保留成功和失败汇总。"
         ],
         "sideEffects": [
           "正式运行时登录并创建雨云账号会话。",
@@ -69615,7 +69635,7 @@
       },
       "displayName": "雨云签到与安全续费",
       "path": "scripts/task_3aae8a25.py",
-      "sha256": "31143713d31023df27e5f81375c04c02065150fe252af2ff2e0effc73e969fc6",
+      "sha256": "138f9360ed060e834efa5a2555a0fdcf08c472a58bbf46c86ff36ee5b124b7bb",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -69684,6 +69704,16 @@
             "catalogId": "54a822948d28b3bc",
             "sha256": "8cce1275d5c04b4c268edebc014ebe14c45939d9cd517fc15101244005dbbd96",
             "license": "MIT"
+          },
+          {
+            "repository": "chizw/Rainyun-Qiandao",
+            "url": "https://github.com/chizw/Rainyun-Qiandao.git",
+            "branch": "main",
+            "commit": "af4f3a9c87a24c88893288c0f2e6bbc765df7eb6",
+            "originalPath": "rainyun.py",
+            "catalogId": "fa4a8e6e6bee493d",
+            "sha256": "9ebb0484f168556696838e8b80c6776f54193245877fa71f4e6b7f959ea55a67",
+            "license": "GPL-3.0"
           }
         ]
       },
@@ -69770,6 +69800,13 @@
           "sensitive": false,
           "howToGet": "需要保留签到历史时，选择青龙容器内有写权限的本地 CSV 路径。推荐使用持久化目录下的新文件。默认关闭；断网预演不写入。",
           "format": "文件路径。可使用新文件或表头为 date,account,status 的既有文件；每行只保存时间、匿名账号序号和签到状态。"
+        },
+        {
+          "name": "NOTIFY_ONLY_FAILURE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "沿用上游变量。只希望收到账号失败或配置错误汇总时设置为 true。青龙全局通知开关和脚本选择器继续生效。",
+          "format": "设置为 true 启用，大小写均可。默认关闭。"
         }
       ],
       "multiAccount": {
@@ -69789,7 +69826,8 @@
         "支持完全断网预演、带时间戳的分阶段日志、逐账号统计和单行 TASK_SUMMARY 汇总。",
         "按全局开关和脚本选择器调用青龙通知发送脱敏汇总，通知异常时保留业务退出码；断网预演只生成通知摘要。",
         "规范任务每日 00:47；迁移旧定时任务时可保留原 Cron 并将命令指向此脚本。",
-        "可选将各账号签到状态追加到本地 CSV，记录时间与匿名账号序号，便于查阅跨次签到历史。"
+        "可选将各账号签到状态追加到本地 CSV，记录时间与匿名账号序号，便于查阅跨次签到历史。",
+        "支持沿用 NOTIFY_ONLY_FAILURE，仅在本轮有业务失败或配置错误时发送脱敏汇总。默认保留成功和失败汇总。"
       ],
       "sideEffects": [
         "正式运行时登录并创建雨云账号会话。",
@@ -69810,20 +69848,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/3aae8a254cd15cdd",
-        "candidateSha256": "07c28bdeec1602d028f2569da05c25593c33f26c730e54a359946dfec0841790"
+        "candidateSha256": "bca61bd1cdf61d1dfb545df8baa97d654c4b6f843262e3423b12b10c42a08c7c"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "07c28bdeec1602d028f2569da05c25593c33f26c730e54a359946dfec0841790",
-        "releaseSha256": "31143713d31023df27e5f81375c04c02065150fe252af2ff2e0effc73e969fc6",
+        "validatedSha256": "bca61bd1cdf61d1dfb545df8baa97d654c4b6f843262e3423b12b10c42a08c7c",
+        "releaseSha256": "138f9360ed060e834efa5a2555a0fdcf08c472a58bbf46c86ff36ee5b124b7bb",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T04:27:33.371769+00:00",
+          "approvedAt": "2026-11-30T04:34:27.126215+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "07c28bdeec1602d028f2569da05c25593c33f26c730e54a359946dfec0841790",
-          "toCandidateSha256": "31143713d31023df27e5f81375c04c02065150fe252af2ff2e0effc73e969fc6",
+          "fromCandidateSha256": "bca61bd1cdf61d1dfb545df8baa97d654c4b6f843262e3423b12b10c42a08c7c",
+          "toCandidateSha256": "138f9360ed060e834efa5a2555a0fdcf08c472a58bbf46c86ff36ee5b124b7bb",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

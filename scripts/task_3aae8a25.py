@@ -18,6 +18,8 @@
 #    Author:        tianluanchen
 #    date:          2021/10/3
 #    description:   Automatically sign in to receive points on rainyun
+# 仅失败时通知的配置来源: chizw/Rainyun-Qiandao rainyun.py（GPL-3.0）
+# 上游提交: af4f3a9c87a24c88893288c0f2e6bbc765df7eb6
 """雨云每日签到与可选服务器积分续费。
 
 使用 RAINYUN_ACCOUNT（兼容旧变量 rainyun_ck），每个非空行代表一个账号。推荐每行填写一个
@@ -40,6 +42,8 @@ RAINYUN_CONFIG 的 read_retries 设置只读查询的额外尝试次数（0 至 
 已完成时直接记录，待领取时只提交一次并复查。状态无法确认时按失败处理。默认关闭。
 如雨云要求浏览器验证，请在雨云官网完成，脚本会保留脱敏的失败结果。
 RAINYUN_DRY_RUN=1 启用完全断网预演；QINGLONG_NOTIFY=0 可关闭通知。
+NOTIFY_ONLY_FAILURE=true 可仅在整轮运行出现业务失败或配置错误时发送通知。
+该开关默认关闭，通知仍遵循青龙全局开关与脚本选择器。
 按需设置 RAINYUN_LOG_PATH，将本轮签到状态追加到本地 CSV。
 默认关闭；仅正式运行时写入，字段为时间、匿名账号序号和签到状态。
 
@@ -631,12 +635,15 @@ def run_auto_renew(client, settings):
     return counts
 
 
-def notification_selected():
+def notification_selected(status):
     switch = os.environ.get("QINGLONG_NOTIFY", "auto").strip().lower()
     if switch in FALSE_VALUES or switch == "":
         return False, "QINGLONG_NOTIFY 已关闭"
     if switch not in TRUE_VALUES | {"auto"}:
         log("⚠️ QINGLONG_NOTIFY 值无法识别，按 auto 处理")
+
+    if status == "success" and os.environ.get("NOTIFY_ONLY_FAILURE", "").strip().lower() == "true":
+        return False, "本轮全部账号成功，NOTIFY_ONLY_FAILURE 已启用"
 
     if "QINGLONG_NOTIFY_SCRIPTS" not in os.environ:
         return True, "默认通知范围"
@@ -742,7 +749,7 @@ def notify_via_panel(body):
 
 def send_notification(summary, dry_run):
     body = notification_body(summary)
-    selected, reason = notification_selected()
+    selected, reason = notification_selected(summary["status"])
     if not selected:
         log(f"⏭️ 通知已跳过：{reason}")
         return "disabled"
