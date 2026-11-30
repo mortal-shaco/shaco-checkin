@@ -3103,6 +3103,14 @@
 <td><a href="../scripts/task_7d46e6b1.js.md">task_7d46e6b1.js.md</a>（<code>docs/scripts/task_7d46e6b1.js.md</code>）</td>
 </tr>
 <tr>
+<td nowrap>MiniMax Code 每日签到</td>
+<td><code>scripts/task_8282652a.py</code></td>
+<td><code>python3 scripts/task_8282652a.py</code></td>
+<td><code>1 2 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/task_8282652a.py.md">task_8282652a.py.md</a>（<code>docs/scripts/task_8282652a.py.md</code>）</td>
+</tr>
+<tr>
 <td nowrap>草榴社区每日签到</td>
 <td><code>scripts/task_845c9306.js</code></td>
 <td><code>node scripts/task_845c9306.js</code></td>
