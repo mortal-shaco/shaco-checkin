@@ -53107,6 +53107,9 @@
           "TRAE_SESSION",
           "TRAE_DEVICE_ID",
           "TRAE_SESSION_DATE",
+          "TRAE_SESSION_1",
+          "TRAE_DEVICE_ID_1",
+          "TRAE_SESSION_DATE_1",
           "TRAE_WORK_LEGACY_SPARSE",
           "FEISHU_WEBHOOK",
           "BARK_URL",
@@ -53140,7 +53143,9 @@
           "网页账号可记录会话取得日期，按北京时间和 13 天有效期估算剩余时间，在剩余不超过 3 天时提示更新会话。可显式启用旧版网页账号跳号兼容，配套设备号和日期按同一编号读取。",
           "可选钉钉自定义机器人通知，支持加签，遵守青龙全局开关和脚本名单，所有账号执行完毕后发送一次脱敏汇总。断网预演跳过投递，投递失败时保留业务退出码。",
           "可显式启用桌面账号的领取鉴权恢复。明确收到 HTTP 401 或鉴权业务码 1001、1002、且该账号本轮未续期时，尝试续期一次。用同一设备复查账号和活动状态，确认仍可领取才再次提交一次，并复核最终签到状态。",
-          "桌面账号可显式启用领取后的延迟复查。领取获受理但状态仍显示未签到时，以同一设备最多额外查询两次。仅在官方状态确认账号已签到时判定签到成功，遇到鉴权失败或服务限制时停止该账号。"
+          "桌面账号可显式启用领取后的延迟复查。领取获受理但状态仍显示未签到时，以同一设备最多额外查询两次。仅在官方状态确认账号已签到时判定签到成功，遇到鉴权失败或服务限制时停止该账号。",
+          "兼容上游首号会话变量 TRAE_SESSION_1，并按相同编号读取本人真实设备号和可选会话日期。旧版无后缀首号优先，后续编号和跳号开关沿用原规则。",
+          "显式开启网页资料查询时，现有请求收到 HTTP 401，可向同一官方接口以访问令牌补查一次，无需重新换取令牌。遇到服务明确限流时停止该账号。"
         ],
         "sideEffects": [
           "正式签到时，服务端未报告活动关闭、确认账号未签到且未报告当前设备已操作时提交领取，更新当日签到状态和积分。",
@@ -53160,7 +53165,7 @@
       },
       "displayName": "Trae Work 每日签到",
       "path": "scripts/server_checkin.js",
-      "sha256": "fd7fd1ece059dc75d45c90f7cff50b9547bb65ca722b07d9dcef0086e492227d",
+      "sha256": "3babdeb11a76dabc7321f9f29cbb99f9d8f266c5521edfc9e34438a99565256f",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -53239,6 +53244,16 @@
             "catalogId": "a62aae61f0bae8a4",
             "sha256": "a38a8a7ec0bfb27f112717d9d03076356ca11772179a700885bb232a60814c96",
             "license": "MIT"
+          },
+          {
+            "repository": "a1092569461-eng/checkin-assistant",
+            "url": "https://github.com/a1092569461-eng/checkin-assistant.git",
+            "branch": "main",
+            "commit": "91557dde9cc5a2fe5b9bf2882ba03528742b8ad2",
+            "originalPath": "engines/trae/checkin.py",
+            "catalogId": "92b1109384587091",
+            "sha256": "a8a0cee4297e80f3f8f59366fe4951ba0c2e1b1ef7f048cbcf58e3f7218dfa47",
+            "license": "GPL-3.0"
           }
         ]
       },
@@ -53334,14 +53349,14 @@
           "required": false,
           "sensitive": false,
           "howToGet": "需要在本地日志核对本人网页账号的公开昵称或 UID 时，在青龙环境变量中显式启用，沿用该账号的网页会话。",
-          "format": "填 1、true、yes 或 on 启用，默认关闭。已换取网页令牌后，只查询一次官方资料。可核验的公开昵称或 UID 仅显示在本地日志，汇总按账号序号标识。普通查询错误只记录提示，服务明确限流时结束当前账号。断网预演跳过资料查询。"
+          "format": "填 1、true、yes 或 on 启用，默认关闭。先使用现有网页鉴权请求查询。仅当接口返回 HTTP 401 时，使用本次已换取的网页访问令牌按上游鉴权方式补查一次，补查不发送会话。公开昵称或 UID 仅显示在本地日志，汇总按账号序号标识。普通查询错误只记录提示，服务明确限流时结束当前账号。断网预演跳过资料查询。"
         },
         {
           "name": "TRAE_SESSION",
           "required": false,
           "sensitive": true,
           "howToGet": "旧版网页账号可在本人登录后的 Trae 网页开发者工具中复制 X-Cloudide-Session 的值，并同时设置真实设备号。建议迁移到 TRAE_WORK_ACCOUNTS。",
-          "format": "仅在 TRAE_WORK_ACCOUNTS 没有非空行时读取。每个变量只填一个 Cookie 值，保留原始编码。先读取无后缀变量，再依次读取 TRAE_SESSION_2、TRAE_SESSION_3 等变量，默认在首个缺少的编号处结束。仅在启用 TRAE_WORK_LEGACY_SPARSE 时允许跳号。"
+          "format": "仅在 TRAE_WORK_ACCOUNTS 没有非空行时读取。每个变量只填一个 Cookie 值，保留原始编码。首个账号优先读取无后缀变量，未设置时兼容 TRAE_SESSION_1，再依次读取 TRAE_SESSION_2、TRAE_SESSION_3 等变量，默认在首个缺少的编号处结束。仅在启用 TRAE_WORK_LEGACY_SPARSE 时允许跳号。"
         },
         {
           "name": "TRAE_DEVICE_ID",
@@ -53358,11 +53373,32 @@
           "format": "填 YYYY-MM-DD。旧版 TRAE_SESSION 对应 TRAE_SESSION_DATE，TRAE_SESSION_2 对应 TRAE_SESSION_DATE_2，后续依此类推。仅在使用旧版变量时读取。按 13 天估算，剩余不超过 3 天时提示。无效或未来日期只记录提示并忽略。"
         },
         {
+          "name": "TRAE_SESSION_1",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "从本人已登录的 Trae 网页开发者工具中复制 X-Cloudide-Session 的值，与同账号真实设备号一并配置。",
+          "format": "仅在 TRAE_WORK_ACCOUNTS 没有非空行且 TRAE_SESSION 留空时，用作旧版首个账号。只填会话值并保留原有编码，必须配套填写 TRAE_DEVICE_ID_1。"
+        },
+        {
+          "name": "TRAE_DEVICE_ID_1",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "在浏览器开发者工具的网络面板，从同一 Trae 网页账号的官方签到请求头复制 x-device-id。",
+          "format": "使用 TRAE_SESSION_1 时必填本人真实的 16 位数字设备号。仅从同后缀变量读取。"
+        },
+        {
+          "name": "TRAE_SESSION_DATE_1",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "记录本人登录 Trae 网页并取得 TRAE_SESSION_1 对应会话时的北京时间日期，更新会话时同步更新日期。",
+          "format": "填 YYYY-MM-DD，只用于估算该会话有效期。按 13 天估算，剩余不超过 3 天时提示。无效或未来日期只记录提示并忽略。"
+        },
+        {
           "name": "TRAE_WORK_LEGACY_SPARSE",
           "required": false,
           "sensitive": false,
           "howToGet": "仅当已有旧版网页账号变量且编号有空缺时，在青龙环境变量中显式启用，并为每个会话配好相同编号的真实设备号和可选日期。",
-          "format": "填 1、true、yes 或 on 启用，默认关闭。TRAE_WORK_ACCOUNTS 有非空行时优先使用该变量。启用后，先读取旧版无后缀会话，再按升序查找从 2 起且不带前导零的安全整数后缀，允许编号有空缺。"
+          "format": "填 1、true、yes 或 on 启用，默认关闭。TRAE_WORK_ACCOUNTS 有非空行时优先使用该变量。启用后，先读取首个旧版账号，再按升序查找从 2 起且不带前导零的安全整数后缀，允许编号有空缺。"
         },
         {
           "name": "FEISHU_WEBHOOK",
@@ -53396,7 +53432,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行填写一个账号的完整 JSON 对象。同账号的配套凭据放在同一行。桌面和网页账号可分行混用。账号独立执行，任一失败则整体退出码非零。旧版网页账号按匹配编号读取会话、设备号和可选日期，显式启用跳号兼容后可读取有空缺的编号。"
+        "rule": "每个非空行填写一个账号的完整 JSON 对象。同账号的配套凭据放在同一行。桌面和网页账号可分行混用。账号独立执行，任一失败则整体退出码非零。旧版网页账号按匹配编号读取会话、设备号和可选日期，显式启用跳号兼容后可读取有空缺的编号。旧版首个账号可使用无后缀变量或编号为 1 的整组变量，两组都设置时使用无后缀组。"
       },
       "dependencies": [],
       "features": [
@@ -53419,7 +53455,9 @@
         "网页账号可记录会话取得日期，按北京时间和 13 天有效期估算剩余时间，在剩余不超过 3 天时提示更新会话。可显式启用旧版网页账号跳号兼容，配套设备号和日期按同一编号读取。",
         "可选钉钉自定义机器人通知，支持加签，遵守青龙全局开关和脚本名单，所有账号执行完毕后发送一次脱敏汇总。断网预演跳过投递，投递失败时保留业务退出码。",
         "可显式启用桌面账号的领取鉴权恢复。明确收到 HTTP 401 或鉴权业务码 1001、1002、且该账号本轮未续期时，尝试续期一次。用同一设备复查账号和活动状态，确认仍可领取才再次提交一次，并复核最终签到状态。",
-        "桌面账号可显式启用领取后的延迟复查。领取获受理但状态仍显示未签到时，以同一设备最多额外查询两次。仅在官方状态确认账号已签到时判定签到成功，遇到鉴权失败或服务限制时停止该账号。"
+        "桌面账号可显式启用领取后的延迟复查。领取获受理但状态仍显示未签到时，以同一设备最多额外查询两次。仅在官方状态确认账号已签到时判定签到成功，遇到鉴权失败或服务限制时停止该账号。",
+        "兼容上游首号会话变量 TRAE_SESSION_1，并按相同编号读取本人真实设备号和可选会话日期。旧版无后缀首号优先，后续编号和跳号开关沿用原规则。",
+        "显式开启网页资料查询时，现有请求收到 HTTP 401，可向同一官方接口以访问令牌补查一次，无需重新换取令牌。遇到服务明确限流时停止该账号。"
       ],
       "sideEffects": [
         "正式签到时，服务端未报告活动关闭、确认账号未签到且未报告当前设备已操作时提交领取，更新当日签到状态和积分。",
@@ -53443,20 +53481,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/14ad185aa4ba68dc",
-        "candidateSha256": "ffaa93b1356cb17e591d2723860e6e4918a6b1b2e2ec95aa45538031a4d86144"
+        "candidateSha256": "136fc3c911a40997df4403c06bd926bfe63e8235cd0acc0e0db2d8716ae2675f"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "ffaa93b1356cb17e591d2723860e6e4918a6b1b2e2ec95aa45538031a4d86144",
-        "releaseSha256": "fd7fd1ece059dc75d45c90f7cff50b9547bb65ca722b07d9dcef0086e492227d",
+        "validatedSha256": "136fc3c911a40997df4403c06bd926bfe63e8235cd0acc0e0db2d8716ae2675f",
+        "releaseSha256": "3babdeb11a76dabc7321f9f29cbb99f9d8f266c5521edfc9e34438a99565256f",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T05:52:52.999434+00:00",
+          "approvedAt": "2026-11-30T06:11:44.280115+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "ffaa93b1356cb17e591d2723860e6e4918a6b1b2e2ec95aa45538031a4d86144",
-          "toCandidateSha256": "fd7fd1ece059dc75d45c90f7cff50b9547bb65ca722b07d9dcef0086e492227d",
+          "fromCandidateSha256": "136fc3c911a40997df4403c06bd926bfe63e8235cd0acc0e0db2d8716ae2675f",
+          "toCandidateSha256": "3babdeb11a76dabc7321f9f29cbb99f9d8f266c5521edfc9e34438a99565256f",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -67053,7 +67091,7 @@
         ],
         "features": [
           "按配置分别查询 WorkBuddy 国内版签到状态并进行每日签到，已签到时跳过写入。",
-          "WorkBuddy 官方状态明确显示活动未开放时跳过签到写入。按官方业务码 1002、1003 分别记录无参与资格、活动已结束并跳过；收到 10001 后回读今日签到状态，确认已签才记为已完成。",
+          "WorkBuddy 官方状态明确显示活动未开放时跳过签到写入。按官方业务码 1002、1003 分别记录无参与资格、活动已结束并跳过。收到 10001（包括 HTTP 400）或领取接口返回 JSON 空值时，回读今日签到状态，确认已签才记为已完成。",
           "显示 WorkBuddy 接口提供的每日额度、今日积分、活动累计积分和连续签到天数，保留有效的零值；领取回执确认触发连签奖励时展示提示。",
           "按配置分别查询 Trae 每日积分领取状态并领取，已领取时跳过写入，遇到业务限流时复查状态后有限重试。",
           "查询 WorkBuddy 当前积分和 Trae 权益包积分，并显示接口返回的非敏感账号身份。",
@@ -67077,7 +67115,7 @@
       },
       "displayName": "WorkBuddy 与 Trae 每日签到",
       "path": "scripts/task_0120c7e1.py",
-      "sha256": "affc502337b770f256c223019481261ca5a584db37bf5546c62fc25d02b6d882",
+      "sha256": "b9b6518f0850dbd36aa6f54b5094ff06a3e6bf08a4a973aac12a93701a4c7a7f",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -67105,6 +67143,16 @@
             "originalPath": "scripts/workbuddy_daily_checkin.py",
             "catalogId": "4de960735fb908c0",
             "sha256": "57d7b07eed000cb75959cd2368949f07a804576b84706b2c394d8afe0dd01d11",
+            "license": "MIT"
+          },
+          {
+            "repository": "yudaily-18/workbuddy-multi-signin",
+            "url": "https://github.com/yudaily-18/workbuddy-multi-signin.git",
+            "branch": "main",
+            "commit": "6db4c8996d95ab4a9baefc6122484ec48ad1c52c",
+            "originalPath": "signin.py",
+            "catalogId": "e2396d2f3599aa0e",
+            "sha256": "2f14e0fad63a2caa0653a1589edaa2e7972e9217c63ca0ccd0d0fc4a8dc317bb",
             "license": "MIT"
           }
         ]
@@ -67170,7 +67218,7 @@
       "dependencies": [],
       "features": [
         "按配置分别查询 WorkBuddy 国内版签到状态并进行每日签到，已签到时跳过写入。",
-        "WorkBuddy 官方状态明确显示活动未开放时跳过签到写入。按官方业务码 1002、1003 分别记录无参与资格、活动已结束并跳过；收到 10001 后回读今日签到状态，确认已签才记为已完成。",
+        "WorkBuddy 官方状态明确显示活动未开放时跳过签到写入。按官方业务码 1002、1003 分别记录无参与资格、活动已结束并跳过。收到 10001（包括 HTTP 400）或领取接口返回 JSON 空值时，回读今日签到状态，确认已签才记为已完成。",
         "显示 WorkBuddy 接口提供的每日额度、今日积分、活动累计积分和连续签到天数，保留有效的零值；领取回执确认触发连签奖励时展示提示。",
         "按配置分别查询 Trae 每日积分领取状态并领取，已领取时跳过写入，遇到业务限流时复查状态后有限重试。",
         "查询 WorkBuddy 当前积分和 Trae 权益包积分，并显示接口返回的非敏感账号身份。",
@@ -67198,20 +67246,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/0120c7e102d3266a",
-        "candidateSha256": "e6b666285058bd52c674ad1be87c2f4d141f4fb186af7680be2e06666a010271"
+        "candidateSha256": "43118b79f23437c55c5a2345191ba554c80f4cb4452e1d47f8e55314cc5171f7"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "e6b666285058bd52c674ad1be87c2f4d141f4fb186af7680be2e06666a010271",
-        "releaseSha256": "affc502337b770f256c223019481261ca5a584db37bf5546c62fc25d02b6d882",
+        "validatedSha256": "43118b79f23437c55c5a2345191ba554c80f4cb4452e1d47f8e55314cc5171f7",
+        "releaseSha256": "b9b6518f0850dbd36aa6f54b5094ff06a3e6bf08a4a973aac12a93701a4c7a7f",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T05:46:37.076405+00:00",
+          "approvedAt": "2026-11-30T06:12:01.827096+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "e6b666285058bd52c674ad1be87c2f4d141f4fb186af7680be2e06666a010271",
-          "toCandidateSha256": "affc502337b770f256c223019481261ca5a584db37bf5546c62fc25d02b6d882",
+          "fromCandidateSha256": "43118b79f23437c55c5a2345191ba554c80f4cb4452e1d47f8e55314cc5171f7",
+          "toCandidateSha256": "b9b6518f0850dbd36aa6f54b5094ff06a3e6bf08a4a973aac12a93701a4c7a7f",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

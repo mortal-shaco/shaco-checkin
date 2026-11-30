@@ -9,6 +9,9 @@
 # （b3b49dbf86aeda775cafbb1bce7573e92f7fb79e，MIT）。
 # 加油站状态、积分字段与业务码参考：ccccplus/workbuddy-daily-checkin
 # 的 scripts/workbuddy_daily_checkin.py（de6fde099bbfde677d1a6eb1a85bb192bda59f89，MIT）。
+# WorkBuddy 已签到回执参考：yudaily-18/workbuddy-multi-signin 的 signin.py
+# （6db4c8996d95ab4a9baefc6122484ec48ad1c52c，MIT）。原作者：88lin。
+# 原仓库：https://github.com/88lin/workbuddy-auto-signin
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -165,7 +168,7 @@ def parse_account(line):
     return product, entry
 
 
-def http_json(label, url, headers, body=None):
+def http_json(label, url, headers, body=None, *, workbuddy_claim=False):
     request = urllib.request.Request(
         url, method="POST", data=json.dumps({} if body is None else body).encode("utf-8"),
         headers={"Content-Type": "application/json", **headers},
@@ -177,7 +180,17 @@ def http_json(label, url, headers, body=None):
             if DEBUG:
                 log(f"{label} · HTTP {response.status}")
     except urllib.error.HTTPError as error:
-        error.close()
+        with error:
+            if workbuddy_claim and error.code == 400:
+                # WorkBuddy 领取时可能用 HTTP 400 返回已签到业务码。
+                try:
+                    raw = error.read(MAX_RESPONSE_BYTES + 1)
+                    receipt = json.loads(raw) if len(raw) <= MAX_RESPONSE_BYTES else None
+                except (OSError, ValueError, RecursionError):
+                    receipt = None
+                code = as_object(receipt).get("code")
+                if type(code) in (int, str) and str(code) == "10001":
+                    return {"code": code}
         raise StepError(f"{label}返回 HTTP {error.code}",
                         auth=error.code in (401, 403)) from None
     except (OSError, ValueError):
@@ -188,6 +201,8 @@ def http_json(label, url, headers, body=None):
         result = json.loads(raw)
     except (ValueError, RecursionError):
         raise StepError(f"{label}响应无法解析") from None
+    if result is None and workbuddy_claim:
+        return None
     if not isinstance(result, dict):
         raise StepError(f"{label}响应结构不符")
     return result
@@ -583,7 +598,8 @@ class Account:
             path = {"status": "checkin-activity-status", "claim": "daily-checkin", "points": "get-user-resource"}
             return http_json(label, "https://www.workbuddy.cn/v2/billing/meter/" + path[action],
                              {"Authorization": "Bearer " + self.entry["accessToken"],
-                              "User-Agent": "CLI/2.63.2 CodeBuddy/2.63.2"})
+                              "User-Agent": "CLI/2.63.2 CodeBuddy/2.63.2"},
+                             workbuddy_claim=action == "claim")
         path = {"status": "ug/checkin_credits/status", "claim": "ug/checkin_credits/claim",
                 "points": "pay/ide_user_ent_usage"}
         return http_json(label, "https://api.trae.cn/trae/api/v2/" + path[action],
@@ -642,6 +658,10 @@ class Account:
                 failure = error
                 response = {}
             else:
+                if response is None:
+                    if self.status()[0] == "already":
+                        return "already", "领取回执为空，状态接口确认今日已完成"
+                    raise StepError("领取回执为空，状态接口未确认今日已完成")
                 failure = response_error(response, self.product)
 
             code = str(response.get("code"))

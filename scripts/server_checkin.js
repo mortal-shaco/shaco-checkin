@@ -24,6 +24,8 @@
 // 上游提交：8169f3029085201383028fe00dff6ff94154089d
 // 网页积分明细、资料、会话到期和钉钉参考（MIT）：xiaoxiao188/trae-auto-check-in，src/index.js
 // 上游提交：3e08ae1db3c8620417d1ccb60d8fe26552e4a80b
+// 网页会话首号兼容和资料查询备用鉴权参考（GPL-3.0）：a1092569461-eng/checkin-assistant，engines/trae/checkin.py
+// 上游提交：91557dde9cc5a2fe5b9bf2882ba03528742b8ad2；该引擎移植自 star620/TRAE-Automatic-sign-in 的 checkin.py。
 // qinglong-notification-tasks: 账号授权,签到状态查询,签到积分领取,积分余额查询
 /*
  * MIT License
@@ -221,6 +223,21 @@ function parseAccount(line) {
 function configuredAccounts() {
   const lines = (process.env[ACCOUNTS_ENV] || "").split(/\r?\n/).filter(line => line.trim());
   if (lines.length) return lines;
+  const firstSession = process.env.TRAE_SESSION?.trim();
+  const numberedSession = process.env.TRAE_SESSION_1?.trim();
+  if (firstSession) {
+    lines.push(JSON.stringify({
+      session: firstSession,
+      deviceId: process.env.TRAE_DEVICE_ID?.trim(),
+      sessionDate: process.env.TRAE_SESSION_DATE?.trim() || undefined,
+    }));
+  } else if (numberedSession) {
+    lines.push(JSON.stringify({
+      session: numberedSession,
+      deviceId: process.env.TRAE_DEVICE_ID_1?.trim(),
+      sessionDate: process.env.TRAE_SESSION_DATE_1?.trim() || undefined,
+    }));
+  }
   for (const suffix of legacyAccountSuffixes()) {
     const session = process.env[`TRAE_SESSION${suffix}`]?.trim();
     if (session) {
@@ -235,7 +252,6 @@ function configuredAccounts() {
 }
 
 function* legacyAccountSuffixes() {
-  yield "";
   if (ALLOW_SPARSE_LEGACY) {
     const numbered = Object.keys(process.env)
       .map(name => Number(name.match(/^TRAE_SESSION_([1-9]\d*)$/)?.[1]))
@@ -438,29 +454,47 @@ function identity(data, account, secrets, webProfile = false) {
 }
 
 async function readWebProfile(account, secrets) {
-  let response;
-  try {
-    response = await requestJson(ORIGIN + WEB_PROFILE, "", {
-      Authorization: `Cloud-IDE-JWT ${account.token}`,
-      Cookie: `X-Cloudide-Session=${account.session}`,
-      Referer: "https://www.trae.cn/",
-      Origin: "https://www.trae.cn",
-      "Content-Type": "application/json",
-      "User-Agent": "TraeCheckin/1.0",
-    });
-  } catch {
-    return { kind: "warning", message: "未能核验网页账号资料" };
+  const commonHeaders = {
+    Referer: "https://www.trae.cn/",
+    "Content-Type": "application/json",
+    "User-Agent": "TraeCheckin/1.0",
+  };
+  const variants = [
+    {
+      body: "",
+      headers: {
+        Authorization: `Cloud-IDE-JWT ${account.token}`,
+        Cookie: `X-Cloudide-Session=${account.session}`,
+        Origin: "https://www.trae.cn",
+      },
+    },
+    {
+      body: "{}",
+      headers: {
+        "X-Cloudide-Token": account.token,
+        "X-User-Region": "cn",
+      },
+    },
+  ];
+  for (const { body, headers } of variants) {
+    let response;
+    try {
+      response = await requestJson(ORIGIN + WEB_PROFILE, body, { ...commonHeaders, ...headers });
+    } catch {
+      return { kind: "warning", message: "未能核验网页账号资料" };
+    }
+    if (response.status === 429 || codeIs(response.data, 9074)) {
+      throw new TaskError("服务限制网页账号资料查询，本轮停止该账号请求");
+    }
+    if (response.status === 401) continue;
+    if (response.status !== 200) break;
+    const data = response.data;
+    const accountIdentity = object(data?.Result) && (data.code === undefined || codeIs(data, 0))
+      && !data.ResponseMetadata?.Error && identity(data, account, secrets, true);
+    if (accountIdentity) return { kind: "success", message: `已核验网页账号资料${accountIdentity}` };
+    break;
   }
-  if (response.status === 429 || codeIs(response.data, 9074)) {
-    throw new TaskError("服务限制网页账号资料查询，本轮停止该账号请求");
-  }
-  const data = response.data;
-  const accountIdentity = response.status === 200 && object(data?.Result)
-    && (data.code === undefined || codeIs(data, 0)) && !data.ResponseMetadata?.Error
-    && identity(data, account, secrets, true);
-  return accountIdentity
-    ? { kind: "success", message: `已核验网页账号资料${accountIdentity}` }
-    : { kind: "warning", message: "网页资料未返回可安全展示的身份" };
+  return { kind: "warning", message: "网页资料未返回可安全展示的身份" };
 }
 
 function checkinFlag(...values) {
