@@ -85,6 +85,12 @@ process.env.QINGLONG_NOTIFY = '0';
 // 旧 Cookie 和现有账号可同时迁移；按完整 BDUSS 去重，只用 Cookie 补同账号缺失字段。
 // TIEBA_FOLLOW_HOT=1 且填写 TIEBA_FOLLOW_FORUMS 才提交指定关注。
 // TIEBA_GROWTH_TASKS=1 且配置同账号 CUID 仅提交成长每日签到。
+// 迁移参考：gitlab.com/hui-shao/tieba_sign 的 tieba_sign.py（MIT），
+// 提交 e6e60215085d070deef975b2e05f6698db793557，保留 hui-shao/tieba_sign 贡献者归属。
+// 旧 .用户名 缓存里的 Cookie JSON 可压成单行填入 TIEBA_COOKIE。
+// 凭据失效时在百度贴吧官方浏览器登录页重新扫码，再从 Cookie 存储更新对应账号。
+// 客户端平铺列表参考 src/tasks/tieba_checkin.py（MIT，目录编号 1d5800bbe2020e36）。
+// 屏蔽业务码参考 scripts/forum/tieba_checkin.py（MIT，目录编号 d81e8c484e9d6115）。
 
 const https = require('node:https');
 const path = require('node:path');
@@ -151,7 +157,7 @@ function hasRisk(data) {
   const codes = [data.error_code, data.error_no, data.no];
   const texts = [data.error, data.error_msg, data.error?.error_msg, data._info, data.msg];
   return codes.some(code => ['2150040', '1990029', '3250001', '429'].includes(String(code))) ||
-    texts.some(value => typeof value === 'string' && /验证码|captcha|限流|频繁|稍后再试|操作过快|签得太快/i.test(value));
+    texts.some(value => typeof value === 'string' && /验证码|captcha|\bneed\s+vcode\b|限流|频繁|稍后再试|操作过快|签得太快/i.test(value));
 }
 
 function safeError(error) {
@@ -291,7 +297,9 @@ async function getTbs(credential) {
   if (typeof data.tbs === 'string') secrets.push(data.tbs);
   if (hasRisk(data)) throw riskFailure('操作');
   if (String(data.is_login) !== '1' || typeof data.tbs !== 'string' || !data.tbs.trim()) {
-    const error = failure('登录校验失败，请重新获取 BDUSS'); error.retryable = false; throw error;
+    const error = failure('登录校验失败，请在百度贴吧官方页面重新登录并更新对应账号的凭据');
+    error.retryable = false;
+    throw error;
   }
   publicIdentity(data);
   return data.tbs;
@@ -307,13 +315,15 @@ async function clientForums(credential) {
       timestamp: String(Math.floor(Date.now() / 1000)), vcode_tag: '11',
     }), { hostname: 'c.tieba.baidu.com' });
     if (hasRisk(data)) throw riskFailure('操作');
-    // 关联源码未要求列表成功码必须存在；有返回时必须明确成功。
+    // 两种回包均要求分页状态明确，避免将不完整列表当作全部关注。
     if ((data.error_code !== undefined && String(data.error_code) !== '0') ||
-        !data.forum_list || typeof data.forum_list !== 'object' || Array.isArray(data.forum_list) ||
+        !data.forum_list || typeof data.forum_list !== 'object' ||
         !['0', '1'].includes(String(data.has_more))) throw failure('客户端关注列表业务失败或响应结构变化');
+    const groups = Array.isArray(data.forum_list)
+      ? [data.forum_list]
+      : [data.forum_list['non-gconforum'], data.forum_list.gconforum];
     let added = 0;
-    for (const type of ['non-gconforum', 'gconforum']) {
-      const group = data.forum_list[type];
+    for (const group of groups) {
       if (group === undefined) continue;
       const items = Array.isArray(group) ? group : [group];
       for (const item of items) {
@@ -357,6 +367,11 @@ function signResult(data, client) {
   if (code === (client ? '160002' : '1101')) {
     publicIdentity(data);
     return { outcome: 'alreadyComplete', message: '已经签到过了' };
+  }
+  if (client && code === '340006') {
+    const error = failure('客户端报告贴吧已被屏蔽（状态码 340006）');
+    error.retryable = false;
+    throw error;
   }
   const error = failure(`签到业务失败（状态码 ${/^\d{1,10}$/.test(code) ? code : '缺失或无效'}）`);
   error.retryable = !/^\d{1,10}$/.test(code);
@@ -440,17 +455,32 @@ function accountCredentials(accountLine) {
 }
 
 function cookieCredentials(accountLine) {
-  if (!accountLine.includes(';') && !/^(?:Cookie:|(?:BDUSS|STOKEN|CUID)\s*=)/i.test(accountLine)) {
+  const isCache = accountLine.startsWith('{');
+  if (!isCache && !accountLine.includes(';') && !/^(?:Cookie:|(?:BDUSS|STOKEN|CUID)\s*=)/i.test(accountLine)) {
     return { credential: accountLine };
   }
+  let entries;
+  if (isCache) {
+    try {
+      entries = Object.entries(JSON.parse(accountLine));
+    } catch {
+      throw failure('旧 Cookie 缓存必须是单行 JSON 对象');
+    }
+  } else {
+    entries = accountLine.replace(/^Cookie:\s*/i, '').split(';').flatMap(segment => {
+      const equals = segment.indexOf('=');
+      return equals < 0 ? [] : [[segment.slice(0, equals), segment.slice(equals + 1)]];
+    });
+  }
   const fields = new Map();
-  for (const segment of accountLine.replace(/^Cookie:\s*/i, '').split(';')) {
-    const equals = segment.indexOf('=');
-    if (equals === -1) continue;
-    const key = segment.slice(0, equals).trim().toUpperCase();
+  for (const [name, value] of entries) {
+    const key = name.trim().toUpperCase();
     if (!['BDUSS', 'STOKEN', 'CUID'].includes(key)) continue;
-    if (fields.has(key)) throw failure('完整 Cookie 每行只能包含一个 BDUSS、STOKEN 或 CUID 字段');
-    fields.set(key, segment.slice(equals + 1).trim());
+    if (fields.has(key)) throw failure('完整 Cookie 或旧缓存每行只能包含一个 BDUSS、STOKEN 或 CUID 字段');
+    if (typeof value !== 'string' || /[\x00-\x1f\x7f]/.test(value.trim())) {
+      throw failure('Cookie 凭据必须是同一行内的文本值');
+    }
+    fields.set(key, value.trim());
   }
   return {
     credential: fields.get('BDUSS') || '',
@@ -516,6 +546,7 @@ async function getShortTbs({ credential, stoken, cuid }) {
       typeof data.data.tbs !== 'string' || !data.data.tbs.trim()) {
     throw failure('关注校验值未确认，请检查账号登录状态');
   }
+  publicIdentity(data);
   return data.data.tbs;
 }
 
@@ -559,6 +590,7 @@ async function getGrowthDetails({ credential, cuid }) {
   if (String(data.no) !== '0' || !data.data || typeof data.data !== 'object' || Array.isArray(data.data)) {
     throw failure('成长列表业务失败或响应结构变化');
   }
+  publicIdentity(data);
   return data.data;
 }
 
@@ -577,6 +609,7 @@ async function growthStatus({ credential, cuid }, details) {
   if (String(widget.error_code) !== '0' || ![true, 1, '1'].includes(widget.data?.is_login) || !widget.data.user_info) {
     throw failure('成长状态业务失败或响应结构变化');
   }
+  publicIdentity(widget);
   const current = Array.isArray(details.level_info) && details.level_info.find(level => String(level?.is_current) === '1');
   return {
     growthValue: numericMetric(widget.data.user_info.growth_value),
@@ -637,6 +670,7 @@ async function runAccount(account, credentials) {
   log(`账号 ${account.index} 开始`);
   try {
     await stage(account, '凭据检查', async () => {
+      if (credentials.parseError) throw failure(credentials.parseError);
       if (!/^[A-Za-z0-9._~+/=-]+$/.test(credential) || (stoken && !/^[A-Za-z0-9._~+/=|%-]+$/.test(stoken)) ||
           (cuid && !/^[A-Za-z0-9._~+/=|%-]+$/.test(cuid))) {
         throw failure('账号凭据缺失或格式错误，请检查 BDUSS、STOKEN、CUID 并用换行分隔账号');
@@ -734,6 +768,9 @@ async function runAccount(account, credentials) {
   } catch {
     account.failed = true;
     account.status = 'failure';
+    for (const task of TASKS) {
+      if (Object.values(account.task_details[task]).every(count => count === 0)) record(account, task, 'skipped');
+    }
   } finally {
     delete account.clientAttempts;
     account.elapsedMs = Date.now() - accountStarted;
@@ -762,7 +799,8 @@ function runNotifier(command, args, payload) {
     let child;
     try {
       const env = { ...process.env };
-      for (const name of ['BDUSS', 'STOKEN', 'TIEBA_CONFIG']) delete env[name];
+      for (const name of ['BDUSS', 'STOKEN', 'TIEBA_BDUSS', 'TIEBA_COOKIE', 'TIE_BA_COOKIE',
+        'TIEBA_CONFIG', 'TIEBA_CUID']) delete env[name];
       child = spawn(command, args, { env, stdio: ['pipe', 'ignore', 'ignore'] });
     } catch {
       resolve('unavailable');
@@ -832,7 +870,7 @@ function notificationBody(summary) {
     lines.push(`账号 ${account.index}：签到成功 ${sign.success}，已完成 ${sign.already_complete}，跳过 ${sign.skipped}，失败 ${sign.failed}${account.failureReasons.length ? '，' + account.failureReasons.join('；') : ''}`);
     if (account.growth) lines.push(`账号 ${account.index} · ${describeGrowth(account.growth)}`);
   }
-  return lines.join('\n');
+  return lines.map(line => clean(line)).join('\n');
 }
 
 function groupNotificationText(body, limit) {
@@ -1049,11 +1087,15 @@ async function main() {
   }
   secrets.push(...rawLines, ...cookieLines, standaloneStoken, standaloneCuid, process.env.SCKEY, process.env.PUSHPLUS_TOKEN,
     process.env.TIEBA_SERVERCHAN_KEY, process.env.TIEBA_PUSHDEER_KEY, process.env.TIEBA_LARK_WEBHOOK, process.env.TIEBA_WECHAT_KEY);
-  try {
-    const cookieAccounts = cookieLines.map(cookieCredentials);
-    for (const { credential, stoken, cuid } of cookieAccounts) secrets.push(credential, stoken, cuid);
-    configured.push(...cookieAccounts.filter(account => !disabled.has(account.credential)));
-  } catch (error) { configError = safeError(error); }
+  for (const line of cookieLines) {
+    try {
+      const account = cookieCredentials(line);
+      secrets.push(account.credential, account.stoken, account.cuid);
+      if (!disabled.has(account.credential)) configured.push(account);
+    } catch (error) {
+      configured.push({ credential: '', parseError: safeError(error) });
+    }
+  }
   const parsedCredentials = mergeCredentials(configured);
   accountConfigs = parsedCredentials;
   const configuredAccounts = parsedCredentials.length;

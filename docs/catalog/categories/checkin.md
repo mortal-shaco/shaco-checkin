@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **400** 个脚本。返回 [`目录首页`](../README.md)。
+共 **401** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -2429,6 +2429,14 @@
 <td nowrap>23 8,20 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/task_1d90366e.js.md">task_1d90366e.js.md</a>（<code>docs/scripts/task_1d90366e.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>网易云音乐每日签到</td>
+<td><code>scripts/task_2066e906.py</code></td>
+<td><code>python3 scripts/task_2066e906.py</code></td>
+<td nowrap>41 8 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/task_2066e906.py.md">task_2066e906.py.md</a>（<code>docs/scripts/task_2066e906.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>联想商城每日签到</td>

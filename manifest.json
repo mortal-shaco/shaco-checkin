@@ -68349,6 +68349,144 @@
       }
     },
     {
+      "catalogId": "2066e906a13b0cdc",
+      "applicationKey": "gitlab.com/fforeverand/wyy-action::checkin",
+      "checkProfile": {
+        "requiredEnv": [
+          "WYY_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "WYY_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "WYY_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "最终状态：成功"
+        ],
+        "features": [
+          "使用中国大陆手机号和密码登录网易云音乐，按账号执行每日签到。",
+          "显示服务返回的公开账号身份、已签到状态和本次获得的签到经验。",
+          "支持多账号离线预演、逐阶段日志和结构化结果汇总。",
+          "开启面板通知后，在实跑结束时发送一次脱敏结果。"
+        ],
+        "sideEffects": [
+          "登录网易云音乐并建立账号会话。",
+          "为尚未签到的账号写入当天的签到记录，并可能发放签到经验。",
+          "启用通知时通过已配置的青龙渠道发送一次任务结果。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "网易云音乐每日签到",
+      "path": "scripts/task_2066e906.py",
+      "sha256": "393353036680cc849c2b7b572359c0ec51ec4f0c9c132958763d40fd64ec2cc0",
+      "stage": "released",
+      "license": "Apache-2.0",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "gitlab.com/FForeverand/wyy-action",
+        "branch": "master",
+        "commit": "77d645cc64bca643d5aea77e0777b99ed2f598a7",
+        "originalPath": "checkin.py"
+      },
+      "cron": "41 8 * * *",
+      "command": "python3 scripts/task_2066e906.py",
+      "environment": [
+        {
+          "name": "WYY_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "使用本人绑定网易云音乐的中国大陆手机号和现有账号登录密码。忘记密码时可通过网易云音乐应用的手机号登录页找回或重设。将凭据填入青龙的私有环境变量。",
+          "format": "每个非空行填写一个账号，格式为手机号|密码。手机号使用 11 位半角数字，省略国家区号。第一个半角竖线后的内容是完整密码。"
+        },
+        {
+          "name": "WYY_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要离线检查账号格式和请求构造时在青龙环境变量中开启。",
+          "format": "填 1、true、yes 或 on 开启。定时实跑时留空。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "面板通知接口不可用且已有青龙 Python 通知脚本时，可填写其所在目录。",
+          "format": "填写包含 notify.py 的本机目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "在 WYY_ACCOUNTS 中逐行填写手机号和对应密码。每个账号使用独立的登录会话，逐一签到。有任一账号失败时整次任务以非零状态退出。"
+      },
+      "dependencies": [
+        "pycryptodome"
+      ],
+      "features": [
+        "使用中国大陆手机号和密码登录网易云音乐，按账号执行每日签到。",
+        "显示服务返回的公开账号身份、已签到状态和本次获得的签到经验。",
+        "支持多账号离线预演、逐阶段日志和结构化结果汇总。",
+        "开启面板通知后，在实跑结束时发送一次脱敏结果。"
+      ],
+      "sideEffects": [
+        "登录网易云音乐并建立账号会话。",
+        "为尚未签到的账号写入当天的签到记录，并可能发放签到经验。",
+        "启用通知时通过已配置的青龙渠道发送一次任务结果。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/2066e906a13b0cdc",
+        "candidateSha256": "e8ac8f75fb2817f96488495e4f91430b7df3b7b768fa806e7ab715583077ba09"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "e8ac8f75fb2817f96488495e4f91430b7df3b7b768fa806e7ab715583077ba09",
+        "releaseSha256": "393353036680cc849c2b7b572359c0ec51ec4f0c9c132958763d40fd64ec2cc0",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-30T09:16:35.153028+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "e8ac8f75fb2817f96488495e4f91430b7df3b7b768fa806e7ab715583077ba09",
+          "toCandidateSha256": "393353036680cc849c2b7b572359c0ec51ec4f0c9c132958763d40fd64ec2cc0",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "293255e8d83b79db",
       "applicationKey": "fukfsa/lenovo_auto_signin_zyc::main",
       "checkProfile": {
@@ -73147,7 +73285,10 @@
           "开启后执行成长中心每日签到并显示接口返回的成长值、贴吧币、当前等级与下一级门槛。",
           "支持飞书、Lark 与企业微信群机器人，仍由全局开关和脚本选择器决定是否发送。",
           "迁移时旧 Cookie 与已有账号均可参加签到，相同 BDUSS 只运行一次，并保留规范配置的凭据和通知分组。",
-          "从 scripts/tieba_checkin.py 的 09:52 旧任务迁到 scripts/task_98d86c7c.js 的 10:48 任务。若同账号还配置在每日任务聚合的 TIEBA 行中，迁移后移除该行，以免重复执行。"
+          "从 scripts/tieba_checkin.py 的 09:52 旧任务迁到 scripts/task_98d86c7c.js 的 10:48 任务。若同账号还配置在每日任务聚合的 TIEBA 行中，迁移后移除该行，以免重复执行。",
+          "支持迁移原脚本的单行 Cookie 缓存 JSON，可与已配置的账号同时运行，并以完整 BDUSS 匹配同一账号。",
+          "客户端模式兼容分组和扁平的关注列表，两种结构均校验分页状态和贴吧编号。",
+          "识别原脚本的英文验证码提示并停止当前账号后续操作。明确展示客户端返回的屏蔽状态，保留同账号 STOKEN 网页兜底。"
         ],
         "sideEffects": [
           "正式运行时对签到范围内的贴吧提交每日签到，更新对应账号的签到记录并可能获得经验值。",
@@ -73162,7 +73303,7 @@
       },
       "displayName": "百度贴吧关注吧签到",
       "path": "scripts/task_98d86c7c.js",
-      "sha256": "2ae8e90c7f0726d191fd5a2adb6c0269e219db64d2ba8349cfb99e05af2a9060",
+      "sha256": "8482ca6028d8e48a7ffc2f08aad01dd1ab3f363c84790e50b5f0bccbf1cffd34",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -73172,6 +73313,42 @@
         "commit": "fec5a92235b2e12799ea539808851c83cfce634f",
         "originalPath": "index.js",
         "related": [
+          {
+            "repository": "BANKA2017/tbsign_go",
+            "branch": "master",
+            "commit": "b0f28e21dceff814f2b181af4ee4eee3839010fd",
+            "path": "plugins/s_forum_like.go",
+            "originalPath": "plugins/s_forum_like.go",
+            "sha256": "af09603ecd7192c364f8222226fbcfe0a0b5c45e8b6fa0331610459c6fcca886",
+            "license": "GPL-3.0"
+          },
+          {
+            "repository": "BANKA2017/tbsign_go",
+            "branch": "master",
+            "commit": "b0f28e21dceff814f2b181af4ee4eee3839010fd",
+            "path": "plugins/s_user_growth_tasks.go",
+            "originalPath": "plugins/s_user_growth_tasks.go",
+            "sha256": "f0ab58c69a4f573777c5643873cfa92d8ac16d8ef2e55ee7473c039c5dde5849",
+            "license": "GPL-3.0"
+          },
+          {
+            "repository": "BANKA2017/tbsign_go",
+            "branch": "master",
+            "commit": "b0f28e21dceff814f2b181af4ee4eee3839010fd",
+            "path": "functions/fetch.go",
+            "originalPath": "functions/fetch.go",
+            "sha256": "4dbab4acb121935a5d5265ef7a9ae56efe8058a343cba28d4d2f21026c496fd5",
+            "license": "GPL-3.0"
+          },
+          {
+            "repository": "BANKA2017/tbsign_go",
+            "branch": "master",
+            "commit": "b0f28e21dceff814f2b181af4ee4eee3839010fd",
+            "path": "functions/globals.go",
+            "originalPath": "functions/globals.go",
+            "sha256": "93b0f41ed635fe9e4c5b7bab06193782147d2dd345ba676cb50019fa402e9f3d",
+            "license": "GPL-3.0"
+          },
           {
             "repository": "asc00001/TiebaSignIn-Auto",
             "url": "https://github.com/asc00001/TiebaSignIn-Auto.git",
@@ -73213,40 +73390,14 @@
             "license": "GPL-3.0"
           },
           {
-            "repository": "BANKA2017/tbsign_go",
+            "repository": "gitlab.com/hui-shao/tieba_sign",
+            "url": "https://gitlab.com/hui-shao/tieba_sign.git",
             "branch": "master",
-            "commit": "b0f28e21dceff814f2b181af4ee4eee3839010fd",
-            "path": "plugins/s_forum_like.go",
-            "originalPath": "plugins/s_forum_like.go",
-            "sha256": "af09603ecd7192c364f8222226fbcfe0a0b5c45e8b6fa0331610459c6fcca886",
-            "license": "GPL-3.0"
-          },
-          {
-            "repository": "BANKA2017/tbsign_go",
-            "branch": "master",
-            "commit": "b0f28e21dceff814f2b181af4ee4eee3839010fd",
-            "path": "plugins/s_user_growth_tasks.go",
-            "originalPath": "plugins/s_user_growth_tasks.go",
-            "sha256": "f0ab58c69a4f573777c5643873cfa92d8ac16d8ef2e55ee7473c039c5dde5849",
-            "license": "GPL-3.0"
-          },
-          {
-            "repository": "BANKA2017/tbsign_go",
-            "branch": "master",
-            "commit": "b0f28e21dceff814f2b181af4ee4eee3839010fd",
-            "path": "functions/fetch.go",
-            "originalPath": "functions/fetch.go",
-            "sha256": "4dbab4acb121935a5d5265ef7a9ae56efe8058a343cba28d4d2f21026c496fd5",
-            "license": "GPL-3.0"
-          },
-          {
-            "repository": "BANKA2017/tbsign_go",
-            "branch": "master",
-            "commit": "b0f28e21dceff814f2b181af4ee4eee3839010fd",
-            "path": "functions/globals.go",
-            "originalPath": "functions/globals.go",
-            "sha256": "93b0f41ed635fe9e4c5b7bab06193782147d2dd345ba676cb50019fa402e9f3d",
-            "license": "GPL-3.0"
+            "commit": "e6e60215085d070deef975b2e05f6698db793557",
+            "originalPath": "tieba_sign.py",
+            "catalogId": "3f6a1353dc5a2ef5",
+            "sha256": "c47c5bf00713828c3cad60a537cb1b674831760fa72b9d8ca75955c24e83021e",
+            "license": "MIT"
           }
         ]
       },
@@ -73257,7 +73408,7 @@
           "name": "BDUSS",
           "required": true,
           "sensitive": true,
-          "howToGet": "在浏览器登录百度贴吧，打开开发者工具，在应用或存储面板的 tieba.baidu.com Cookie 中复制 BDUSS 字段的值，保存到青龙环境变量。失效时重新登录获取。仅填写自己的登录凭据，勿公开或写入日志。",
+          "howToGet": "在浏览器打开百度贴吧官方页面，可使用百度贴吧或百度客户端扫描官方登录二维码。登录后打开开发者工具，在应用或存储面板的 tieba.baidu.com Cookie 中复制 BDUSS 字段的值，保存到青龙环境变量。凭据失效时在官方页面重新登录并更新对应账号。仅填写自己的登录凭据，勿公开或写入日志。",
           "format": "每个非空行一个账号，填写 BDUSS 原值或 BDUSS原值|STOKEN原值，只在第一个竖线处分割。BDUSS 为空时读取 TIEBA_BDUSS。可与 TIEBA_COOKIE 或 TIE_BA_COOKIE 一起使用。完整 BDUSS 相同时只运行一次，保留已有 STOKEN、CUID 和通知分组，仅从同账号补缺失字段。BDUSS 或 TIEBA_BDUSS 与 TIEBA_CONFIG 任选一种。命令行 --bduss 显式覆盖原值和 Cookie 环境来源，并兼容 --stoken。",
           "alternatives": [
             "TIEBA_COOKIE",
@@ -73271,7 +73422,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "在青龙环境变量或运行环境中设置。",
-          "format": "1、true、yes 或 on 启用完全断网演练。演练验证账号、签到范围、指定关注与成长配置，并在本地输出任务及通知摘要。"
+          "format": "设为 1、true、yes 或 on 启用完全断网演练。校验账号格式、签到范围、指定关注与成长配置，并生成任务及通知摘要。"
         },
         {
           "name": "QINGLONG_NOTIFY",
@@ -73340,7 +73491,7 @@
           "name": "TIEBA_SERVERCHAN_KEY",
           "required": false,
           "sensitive": true,
-          "howToGet": "登录 Server酱官方控制台获取自己的 SendKey，保存在青龙环境变量。",
+          "howToGet": "登录 Server酱官方控制台获取当前有效的 SendKey。迁移原脚本的 Server酱设置时，将此密钥保存到 TIEBA_SERVERCHAN_KEY。",
           "format": "可选全局 Server酱通知密钥，受通知总开关和脚本选择器约束；使用 HTTPS，明确受理后才报告通知成功。"
         },
         {
@@ -73375,15 +73526,15 @@
           "name": "TIEBA_COOKIE",
           "required": false,
           "sensitive": true,
-          "howToGet": "在浏览器登录贴吧后，从开发者工具的同一账号请求复制 Cookie 或其中的 BDUSS 值，仅保存到青龙环境变量。",
-          "format": "每个非空行一个账号，可填写 BDUSS 原值或含 BDUSS、可选 STOKEN 和 CUID 的完整 Cookie。字段仅在首个等号处分割，其他 Cookie 字段忽略。启用成长任务时各账号需要自己的 CUID。不同 BDUSS 均会执行，重复账号仅补充同一账号缺失的字段。"
+          "howToGet": "在浏览器登录贴吧，从开发者工具的同一账号请求复制 Cookie 或其中的 BDUSS 值。也可将 hui-shao/tieba_sign 为自己账号保存的旧 Cookie 缓存中的 JSON 对象压成单行后复制到青龙环境变量。凭据失效时在百度贴吧官方页面重新登录后更新。勿公开凭据或写入日志。",
+          "format": "每个非空行一个账号，填写 BDUSS 原值、含 BDUSS 的完整 Cookie，或原脚本保存的单行 Cookie JSON 对象。只读取 BDUSS、STOKEN 和 CUID，完整 Cookie 的字段仅在首个等号处分割。启用成长任务时各账号需要自己的 CUID。不同 BDUSS 均会执行，重复账号只补同账号缺失的字段。缓存格式错误仅使对应账号失败，其他账号继续。"
         },
         {
           "name": "TIE_BA_COOKIE",
           "required": false,
           "sensitive": true,
           "howToGet": "在浏览器登录贴吧后，从开发者工具复制自己账号的完整 Cookie。",
-          "format": "TIEBA_COOKIE 为空时读取此变量，接受相同的 BDUSS 原值和完整 Cookie 格式。"
+          "format": "TIEBA_COOKIE 为空时读取此变量。接受相同的 BDUSS 原值、完整 Cookie 和单行旧 Cookie 缓存 JSON 格式。"
         },
         {
           "name": "TIEBA_BDUSS",
@@ -73494,7 +73645,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行一个账号。独立 BDUSS 或 JSON 账号可与旧 Cookie 账号并存，完整 BDUSS 相同的条目只运行一次。保留规范账号的设置和通知分组，只有同账号可补足缺失的 STOKEN、CUID。多账号不共享全局凭据，验证码停止当前账号后续操作，其他账号继续。"
+        "rule": "每个非空行一个账号。分别配置的 BDUSS 或旧配置 JSON 账号可和 Cookie 账号并存，包括单行旧缓存。完整 BDUSS 相同时合并，保留现有通知分组并仅补足同账号缺失的 STOKEN 或 CUID。多账号各自携带所需凭据。凭据失败或验证码仅影响当前账号，任一账号失败时进程非零退出。"
       },
       "dependencies": [],
       "features": [
@@ -73521,7 +73672,10 @@
         "开启后执行成长中心每日签到并显示接口返回的成长值、贴吧币、当前等级与下一级门槛。",
         "支持飞书、Lark 与企业微信群机器人，仍由全局开关和脚本选择器决定是否发送。",
         "迁移时旧 Cookie 与已有账号均可参加签到，相同 BDUSS 只运行一次，并保留规范配置的凭据和通知分组。",
-        "从 scripts/tieba_checkin.py 的 09:52 旧任务迁到 scripts/task_98d86c7c.js 的 10:48 任务。若同账号还配置在每日任务聚合的 TIEBA 行中，迁移后移除该行，以免重复执行。"
+        "从 scripts/tieba_checkin.py 的 09:52 旧任务迁到 scripts/task_98d86c7c.js 的 10:48 任务。若同账号还配置在每日任务聚合的 TIEBA 行中，迁移后移除该行，以免重复执行。",
+        "支持迁移原脚本的单行 Cookie 缓存 JSON，可与已配置的账号同时运行，并以完整 BDUSS 匹配同一账号。",
+        "客户端模式兼容分组和扁平的关注列表，两种结构均校验分页状态和贴吧编号。",
+        "识别原脚本的英文验证码提示并停止当前账号后续操作。明确展示客户端返回的屏蔽状态，保留同账号 STOKEN 网页兜底。"
       ],
       "sideEffects": [
         "正式运行时对签到范围内的贴吧提交每日签到，更新对应账号的签到记录并可能获得经验值。",
@@ -73546,20 +73700,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/98d86c7c8da22e52",
-        "candidateSha256": "2013bac470a4bb719b7e509b318373267d7f2bf304cf2390c156b71e7a24d4d5"
+        "candidateSha256": "8774b37c4d6e3e20c80e9672f1c9c6808b93a5712ca59abd44020ca8fd6bb2b7"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "2013bac470a4bb719b7e509b318373267d7f2bf304cf2390c156b71e7a24d4d5",
-        "releaseSha256": "2ae8e90c7f0726d191fd5a2adb6c0269e219db64d2ba8349cfb99e05af2a9060",
+        "validatedSha256": "8774b37c4d6e3e20c80e9672f1c9c6808b93a5712ca59abd44020ca8fd6bb2b7",
+        "releaseSha256": "8482ca6028d8e48a7ffc2f08aad01dd1ab3f363c84790e50b5f0bccbf1cffd34",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T06:30:05.930342+00:00",
+          "approvedAt": "2026-11-30T09:16:28.072017+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "2013bac470a4bb719b7e509b318373267d7f2bf304cf2390c156b71e7a24d4d5",
-          "toCandidateSha256": "2ae8e90c7f0726d191fd5a2adb6c0269e219db64d2ba8349cfb99e05af2a9060",
+          "fromCandidateSha256": "8774b37c4d6e3e20c80e9672f1c9c6808b93a5712ca59abd44020ca8fd6bb2b7",
+          "toCandidateSha256": "8482ca6028d8e48a7ffc2f08aad01dd1ab3f363c84790e50b5f0bccbf1cffd34",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
