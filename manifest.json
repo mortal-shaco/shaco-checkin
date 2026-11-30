@@ -47141,6 +47141,150 @@
       }
     },
     {
+      "catalogId": "93d3ca97bb69ed5f",
+      "applicationKey": "deepseek-v4-pro/group-chat-automatically-opens::plugin",
+      "checkProfile": {
+        "requiredEnv": [
+          "QQ_GROUP_SIGN_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "QQ_GROUP_SIGN_DRY_RUN",
+          "QQ_GROUP_SIGN_TIMEOUT",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "QQ_GROUP_SIGN_DRY_RUN": "1"
+        },
+        "liveEnv": {
+          "QQ_GROUP_SIGN_TIMEOUT": "10"
+        },
+        "successPatterns": [
+          "最终状态 打卡成功"
+        ],
+        "features": [
+          "按青龙时区每天 09:00 对配置的 QQ 群执行打卡，也可在青龙手动运行。",
+          "多个网关账号独立运行，每个账号可以配置多个打卡群。",
+          "断网预演可校验账号配置和列出计划执行的群打卡步骤。",
+          "提供脱敏的账号和任务统计、机器可读汇总以及正式运行时的青龙通知。"
+        ],
+        "sideEffects": [
+          "使用所配置的网关账号为指定 QQ 群提交打卡，成功时可能产生群内可见的打卡记录。",
+          "正式运行时，启用的青龙通知渠道可能收到脱敏任务汇总。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "QQ 群聊每日打卡",
+      "path": "scripts/plugin.py",
+      "sha256": "9ec0c9e1fe72e1958334fc7871a3ee8f8c8a3a5e33e8f7c9dc6df7d298220886",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "DeepSeek-V4-Pro/Group-chat-automatically-opens",
+        "branch": "main",
+        "commit": "761d00cd63d571ba6f606309283820977e0d4e94",
+        "originalPath": "plugin.py"
+      },
+      "cron": "26 11 * * *",
+      "command": "python3 scripts/plugin.py",
+      "environment": [
+        {
+          "name": "QQ_GROUP_SIGN_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "向你管理或获授权使用的群聊打卡网关管理员确认支持 set_group_sign，并取得服务地址及对应的访问令牌。在 QQ 群资料中查看该网关账号已加入并获准打卡的群号。已有插件配置的用户可从 API 配置迁移主机、端口和令牌，从打卡配置迁移群列表。网关按原协议从查询参数接收令牌，应在网关及其代理的访问日志中隐藏该参数。",
+          "format": "每行填写网关地址,群号[,群号...]|访问令牌。群号为 5 至 11 位且首位非零的数字。网关地址须使用 HTTPS，只填写协议、主机和可选端口。显式填写 127.0.0.1 或 IPv6 回环地址时可以使用 HTTP。首个竖线后的全部字符属于令牌。"
+        },
+        {
+          "name": "QQ_GROUP_SIGN_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "预演时在青龙环境变量中设为 1，以检查账号配置和计划内的群打卡步骤。",
+          "format": "使用 1、true、yes 或 on 启用，使用 0、false、no 或 off 关闭。未设置时正式执行。"
+        },
+        {
+          "name": "QQ_GROUP_SIGN_TIMEOUT",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "根据网关连接和响应速度，可在青龙环境变量中调整连接和套接字读写超时。",
+          "format": "以秒为单位，填写 1 至 300 的整数，默认为 10。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "若青龙通知模块保存在自定义目录，填写 notify.py 所在目录。",
+          "format": "青龙运行环境可读的本地目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个网关账号填写一个非空行，将该账号的网关地址、群列表和令牌放在同一行。群号用逗号分隔，同一账号内重复群号只处理一次。账号独立执行，任一账号失败时任务以非零状态退出。"
+      },
+      "dependencies": [],
+      "features": [
+        "按青龙时区每天 09:00 对配置的 QQ 群执行打卡，也可在青龙手动运行。",
+        "多个网关账号独立运行，每个账号可以配置多个打卡群。",
+        "断网预演可校验账号配置和列出计划执行的群打卡步骤。",
+        "提供脱敏的账号和任务统计、机器可读汇总以及正式运行时的青龙通知。"
+      ],
+      "sideEffects": [
+        "使用所配置的网关账号为指定 QQ 群提交打卡，成功时可能产生群内可见的打卡记录。",
+        "正式运行时，启用的青龙通知渠道可能收到脱敏任务汇总。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/93d3ca97bb69ed5f",
+        "candidateSha256": "1cd24a7456666cff23016ff34c903020a97031a7cfca24870ccf15d56c0fc6b2"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "1cd24a7456666cff23016ff34c903020a97031a7cfca24870ccf15d56c0fc6b2",
+        "releaseSha256": "9ec0c9e1fe72e1958334fc7871a3ee8f8c8a3a5e33e8f7c9dc6df7d298220886",
+        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-30T02:32:17.705189+00:00",
+          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
+          "fromCandidateSha256": "1cd24a7456666cff23016ff34c903020a97031a7cfca24870ccf15d56c0fc6b2",
+          "toCandidateSha256": "9ec0c9e1fe72e1958334fc7871a3ee8f8c8a3a5e33e8f7c9dc6df7d298220886",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "356ce64d45cd5e6e",
       "applicationKey": "poboll/wps_script::polymerization",
       "checkProfile": {
@@ -65562,6 +65706,172 @@
           "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
           "fromCandidateSha256": "7944a0cb5f643942062b17ad8983c59ae75ce893d21286aeff05d18098bdf3be",
           "toCandidateSha256": "d2ea06d033989f174a072f999501e33539213b2008ba0d013714ec2c05c59f48",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
+      "catalogId": "05d13c6c34361c4d",
+      "applicationKey": "qq284590533/jujin_auto_sign::app",
+      "checkProfile": {
+        "requiredEnv": [
+          "JUEJIN_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "JUEJIN_DRY_RUN",
+          "JUEJIN_FREE_DRAW",
+          "JUEJIN_LUCKY_HISTORY_ID",
+          "JUEJIN_BUGFIX",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "JUEJIN_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "最终状态｜成功"
+        ],
+        "features": [
+          "执行掘金账号签到。接口提供时显示签到所得矿石和矿石余额。",
+          "可选查询免费次数并执行一次抽奖。",
+          "可选使用指定的活动记录沾喜气。",
+          "可选查询并领取待收集的 Bug。",
+          "支持多账号、断网配置预演、分阶段日志、结构化任务统计和青龙脱敏通知。"
+        ],
+        "sideEffects": [
+          "提交掘金签到，签到成功时可能增加矿石。",
+          "显式开启抽奖且免费次数为正时，提交一次抽奖，可能消耗一次免费机会并获得奖励。免费次数和抽奖由两次接口请求处理。",
+          "配置活动记录编号时，提交一次沾喜气，可能增加幸运值。",
+          "显式开启 Bug 收集时，提交待领项目的领取记录并可能获得奖励。",
+          "正式运行时按青龙通知开关与脚本名单发送脱敏任务总结。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "掘金每日签到",
+      "path": "scripts/task_05d13c6c.js",
+      "sha256": "a6b812649034b708145fb24da6e07853633fd5d4e399145d1a02277ca63d8dc7",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "qq284590533/jujin_auto_sign",
+        "branch": "main",
+        "commit": "84f5c920e6d595451a19ae6cce510ab797898f95",
+        "originalPath": "app.js"
+      },
+      "cron": "25 11 * * *",
+      "command": "node scripts/task_05d13c6c.js",
+      "environment": [
+        {
+          "name": "JUEJIN_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "登录掘金网页版，打开浏览器开发者工具的网络面板并保留请求记录。在矿石页面手动签到，找到发往 api.juejin.cn 的 growth_api/v1/check_in 请求。从请求网址复制含 aid、uuid、_signature 的原始查询参数，从请求头复制同一请求的 Cookie 值。已有上游配置时，可从中取这四项。账号切换后分别获取，所有字段均来自同一账号。",
+          "format": "每行一个账号。左边按浏览器网址的原始编码填写 aid、uuid、_signature，右边粘贴完整 Cookie 值，两边用一个半角竖线连接。左边各查询字段仍以 & 相连。仅第一个竖线用于分隔，后续竖线、等号和分号都是 Cookie 原文的一部分。"
+        },
+        {
+          "name": "JUEJIN_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙环境变量中自行设置，用于核对账号格式和已启用的动作。",
+          "format": "填 1 启用断网预演，填 0 或留空则正式运行。预演生成脱敏通知摘要并显示在日志中。"
+        },
+        {
+          "name": "JUEJIN_FREE_DRAW",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "确实需要自动抽奖时自行启用。免费次数由掘金返回，查询和抽奖是两次调用，启用后应避免同时手动或并发抽奖。",
+          "format": "填 1 启用，填 0 或留空则跳过。每个账号仅在接口确认有免费次数时抽奖一次。"
+        },
+        {
+          "name": "JUEJIN_LUCKY_HISTORY_ID",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在掘金抽奖页面手动执行一次沾喜气，从浏览器开发者工具的网络面板找到 growth_api/v1/lottery_lucky/dip_lucky 请求，在请求载荷中复制你要使用的 lottery_history_id。",
+          "format": "填有效的十进制正整数记录编号来启用，留空则跳过。配置的记录编号适用于本次运行的全部账号。"
+        },
+        {
+          "name": "JUEJIN_BUGFIX",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要自动领取掘金的待收集 Bug 时，自行在青龙配置。",
+          "format": "填 1 启用，填 0 或留空则跳过。每个账号本轮至多查询 10 次、领取 50 项。遇到重复待领项即停止。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知文件位于自定义路径时，填写受信任的 sendNotify.js 所在目录。默认可直接使用面板通知。",
+          "format": "填目录路径，留空使用青龙默认通知位置。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行填写一个账号及其配套参数，账号之间使用换行。每行只在第一个半角竖线处分隔查询参数和 Cookie。账号顺序独立执行，任一账号失败则整次任务以非零状态退出。"
+      },
+      "dependencies": [],
+      "features": [
+        "执行掘金账号签到。接口提供时显示签到所得矿石和矿石余额。",
+        "可选查询免费次数并执行一次抽奖。",
+        "可选使用指定的活动记录沾喜气。",
+        "可选查询并领取待收集的 Bug。",
+        "支持多账号、断网配置预演、分阶段日志、结构化任务统计和青龙脱敏通知。"
+      ],
+      "sideEffects": [
+        "提交掘金签到，签到成功时可能增加矿石。",
+        "显式开启抽奖且免费次数为正时，提交一次抽奖，可能消耗一次免费机会并获得奖励。免费次数和抽奖由两次接口请求处理。",
+        "配置活动记录编号时，提交一次沾喜气，可能增加幸运值。",
+        "显式开启 Bug 收集时，提交待领项目的领取记录并可能获得奖励。",
+        "正式运行时按青龙通知开关与脚本名单发送脱敏任务总结。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/05d13c6c34361c4d",
+        "candidateSha256": "5a601906f1c319badc1518d22e546fe60a88e5c842a40a212c9c8c347845e242"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "5a601906f1c319badc1518d22e546fe60a88e5c842a40a212c9c8c347845e242",
+        "releaseSha256": "a6b812649034b708145fb24da6e07853633fd5d4e399145d1a02277ca63d8dc7",
+        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-30T02:32:17.715152+00:00",
+          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
+          "fromCandidateSha256": "5a601906f1c319badc1518d22e546fe60a88e5c842a40a212c9c8c347845e242",
+          "toCandidateSha256": "a6b812649034b708145fb24da6e07853633fd5d4e399145d1a02277ca63d8dc7",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

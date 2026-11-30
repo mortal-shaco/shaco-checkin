@@ -254,6 +254,7 @@
 | PassNAT 签到 | `scripts/passnat_checkin.py` | `python3 scripts/passnat_checkin.py` | `13 1 * * *` | 待检查 | [passnat_checkin.py.md](../scripts/passnat_checkin.py.md)（`docs/scripts/passnat_checkin.py.md`） |
 | 哔咔漫画每日打卡 | `scripts/pica_punch.py` | `python3 scripts/pica_punch.py` | `45 5 * * *` | 待检查 | [pica_punch.py.md](../scripts/pica_punch.py.md)（`docs/scripts/pica_punch.py.md`） |
 | PingMe签到与可选视频奖励 | `scripts/pingmesignin.js` | `node scripts/pingmesignin.js` | `0 16 * * *` | 待检查 | [pingmesignin.js.md](../scripts/pingmesignin.js.md)（`docs/scripts/pingmesignin.js.md`） |
+| QQ 群聊每日打卡 | `scripts/plugin.py` | `python3 scripts/plugin.py` | `26 11 * * *` | 待检查 | [plugin.py.md](../scripts/plugin.py.md)（`docs/scripts/plugin.py.md`） |
 | 每日任务聚合 | `scripts/polymerization.js` | `node scripts/polymerization.js` | `41 9 * * *` | 待检查 | [polymerization.js.md](../scripts/polymerization.js.md)（`docs/scripts/polymerization.js.md`） |
 | PSNINE 每日祈祷 | `scripts/psnine.py` | `python3 scripts/psnine.py` | `16 0 * * *` | 待检查 | [psnine.py.md](../scripts/psnine.py.md)（`docs/scripts/psnine.py.md`） |
 | PT 多站签到（SafeLine 兼容维护版） | `scripts/pt_sign_v5.js` | `node scripts/pt_sign_v5.js` | `46 2 * * *` | 待检查 | [pt_sign_v5.js.md](../scripts/pt_sign_v5.js.md)（`docs/scripts/pt_sign_v5.js.md`） |
@@ -350,6 +351,7 @@
 | Tabbit 国内版每日签到 | `scripts/tabbit_cn_daily.py` | `python3 scripts/tabbit_cn_daily.py` | `18 9 * * *` | 待检查 | [tabbit_cn_daily.py.md](../scripts/tabbit_cn_daily.py.md)（`docs/scripts/tabbit_cn_daily.py.md`） |
 | Taker每日挖矿 | `scripts/taker.js` | `node scripts/taker.js` | `26 8 * * *` | 待检查 | [taker.js.md](../scripts/taker.js.md)（`docs/scripts/taker.js.md`） |
 | WorkBuddy 与 Trae 每日签到 | `scripts/task_0120c7e1.py` | `python3 scripts/task_0120c7e1.py` | `22 11 * * *` | 待检查 | [task_0120c7e1.py.md](../scripts/task_0120c7e1.py.md)（`docs/scripts/task_0120c7e1.py.md`） |
+| 掘金每日签到 | `scripts/task_05d13c6c.js` | `node scripts/task_05d13c6c.js` | `25 11 * * *` | 待检查 | [task_05d13c6c.js.md](../scripts/task_05d13c6c.js.md)（`docs/scripts/task_05d13c6c.js.md`） |
 | 欢太商城每日任务 | `scripts/task_0b0caa60.py` | `python3 scripts/task_0b0caa60.py` | `46 10 * * *` | 待检查 | [task_0b0caa60.py.md](../scripts/task_0b0caa60.py.md)（`docs/scripts/task_0b0caa60.py.md`） |
 | 每日打卡签到 | `scripts/task_0c4949f3.py` | `python3 scripts/task_0c4949f3.py` | `34 10 * * *` | 待检查 | [task_0c4949f3.py.md](../scripts/task_0c4949f3.py.md)（`docs/scripts/task_0c4949f3.py.md`） |
 | 掘金好好生活计划打卡 | `scripts/task_0e52328d.py` | `python3 scripts/task_0e52328d.py` | `2 1 * * *` | 待检查 | [task_0e52328d.py.md](../scripts/task_0e52328d.py.md)（`docs/scripts/task_0e52328d.py.md`） |
