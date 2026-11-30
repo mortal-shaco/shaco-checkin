@@ -14695,6 +14695,161 @@
       }
     },
     {
+      "catalogId": "7b58807b884d24c3",
+      "applicationKey": "cccc-owo/checkinapp::workers",
+      "checkProfile": {
+        "requiredEnv": [
+          "JIELONG_CHECKIN_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "JIELONG_CHECKIN_SUBMIT",
+          "JIELONG_CHECKIN_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "JIELONG_CHECKIN_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "打卡成功",
+          "已经打卡"
+        ],
+        "features": [
+          "使用本人官方请求凭据向指定接龙表单提交打卡记录",
+          "区分提交成功、已经打卡、超出打卡时间和授权失效",
+          "按账号独立处理，支持断网预演和脱敏汇总",
+          "真实任务结束后按青龙通知名单发送一次汇总"
+        ],
+        "sideEffects": [
+          "启用真实提交后，向账号对应表单写入打卡记录",
+          "启用名单通知后，通过青龙通知渠道发送一次脱敏汇总"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "接龙管家打卡",
+      "path": "scripts/check_in_worker.py",
+      "sha256": "9bec4f593befa15092bd5b1b48bdc2dfc6410c1d014c081cbdb9e507cd065f11",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "Cccc-owo/CheckInApp",
+        "branch": "main",
+        "commit": "04d546760005406e2e935548a7164d88dc1288a5",
+        "originalPath": "apps/backend/workers/check_in_worker.py",
+        "related": [
+          {
+            "catalogId": "e3274cffbb8b7f35",
+            "sha256": "5be300592c7236058b582518abbb2beea819d8678b9bb6c3101e4dc8dc3d8374",
+            "repository": "Cccc-owo/CheckInApp",
+            "url": "https://github.com/Cccc-owo/CheckInApp",
+            "branch": "main",
+            "commit": "04d546760005406e2e935548a7164d88dc1288a5",
+            "originalPath": "apps/backend/workers/token_refresher.py",
+            "license": "MIT"
+          }
+        ]
+      },
+      "cron": "37 9 * * *",
+      "command": "python3 scripts/check_in_worker.py",
+      "environment": [
+        {
+          "name": "JIELONG_CHECKIN_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "使用本人 QQ 账号登录接龙管家网页，在浏览器开发者工具中查看该站点的 token Cookie，或从本人官方请求的 Authorization 头复制令牌。打开本人表单列表，从同次登录的官方接口请求中复制新鲜的 x-api-request-payload 请求头原值。将本人目标表单的官方打卡请求 JSON 正文复制到 payload，确认包含正确的 ThreadId。三个值必须对应同一账号及目标表单。凭据过期后重新获取，保存在青龙环境变量中。",
+          "format": "每行填写 令牌|账号配置JSON。令牌可带 Bearer 前缀。账号配置为单行 JSON 对象，requestPayload 填请求头字符串，payload 填包含 ThreadId 的请求体对象。也可将原始 JSON 正文作为 payload 的 JSON 字符串保留原始格式。仅第一个竖线分隔字段。"
+        },
+        {
+          "name": "JIELONG_CHECKIN_SUBMIT",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "核对每个账号和对应表单后，在青龙环境变量中填 1，启用真实打卡提交。默认关闭。",
+          "format": "填 1 开启，填 0 关闭。关闭时只校验配置并报告跳过。"
+        },
+        {
+          "name": "JIELONG_CHECKIN_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙环境变量中填 1，使用占位凭据或本人的配置进行断网预演。",
+          "format": "填 1 预演，填 0 退出预演。预演只校验配置并输出汇总。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "面板通知接口不可用且通知模块放在自定义位置时，填入面板上已有的通知模块目录。",
+          "format": "填写包含 notify.py 的目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "在 JIELONG_CHECKIN_ACCOUNTS 中每个非空行配置一个账号，按顺序独立处理。任一账号失败时整体以非零状态退出。"
+      },
+      "dependencies": [],
+      "features": [
+        "使用本人官方请求凭据向指定接龙表单提交打卡记录",
+        "区分提交成功、已经打卡、超出打卡时间和授权失效",
+        "按账号独立处理，支持断网预演和脱敏汇总",
+        "真实任务结束后按青龙通知名单发送一次汇总"
+      ],
+      "sideEffects": [
+        "启用真实提交后，向账号对应表单写入打卡记录",
+        "启用名单通知后，通过青龙通知渠道发送一次脱敏汇总"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/7b58807b884d24c3",
+        "candidateSha256": "49639174fa0605f4938a84d81af629c99bc3f83fe819e16eb65f2dcaaf58068d"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "49639174fa0605f4938a84d81af629c99bc3f83fe819e16eb65f2dcaaf58068d",
+        "releaseSha256": "9bec4f593befa15092bd5b1b48bdc2dfc6410c1d014c081cbdb9e507cd065f11",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-30T09:37:46.246678+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "49639174fa0605f4938a84d81af629c99bc3f83fe819e16eb65f2dcaaf58068d",
+          "toCandidateSha256": "9bec4f593befa15092bd5b1b48bdc2dfc6410c1d014c081cbdb9e507cd065f11",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "39580db6919e11a5",
       "applicationKey": "baiduwangpan",
       "checkProfile": {
@@ -25542,21 +25697,19 @@
           "DUMATE_TIMEOUT": "20"
         },
         "successPatterns": [
-          "成功领取",
-          "今日已签过",
-          "TASK_SUMMARY="
+          "最终状态: ✅ 成功"
         ],
         "features": [
-          "查询百度搭子登录积分状态（累计积分、已签天数、今日是否已发放）",
-          "未领取时调用领取接口完成每日登录积分签到，并核验业务成功或今日已签",
-          "展示累计积分等非凭据状态信息，隐藏 Cookie、csrftoken 与原始响应",
-          "多账号逐行配置、独立执行及任一失败非零退出",
-          "完全断网预演、编号阶段与耗时、账号及子任务统计、单行 TASK_SUMMARY",
-          "按青龙通知策略发送脱敏汇总，通知不可用不改变业务退出码"
+          "查询百度搭子登录积分状态，展示累计积分、已签天数和今日是否已发放。",
+          "默认查询后仅在今日未发放时领取登录积分，并核验领取或已完成状态。",
+          "支持使用 status 命令只读查询，使用 auto 或 claim 命令执行先查后领。",
+          "逐行配置多个账号并独立处理，任一账号失败则整体非零退出。",
+          "提供断网预演、编号阶段及耗时、脱敏账号统计、原有单行结果和结构化任务汇总。",
+          "显示官方返回的可公开账号身份，隐藏凭据，按配置通过青龙通知发送一次脱敏汇总。"
         ],
         "sideEffects": [
-          "正式运行时向百度智能云控制台提交登录积分领取，改变账号当日签到状态并可能发放积分",
-          "启用通知且匹配策略时，通过青龙 notify 发送脱敏账号统计"
+          "正式运行在核验今日仍未发放后提交积分领取，更新账号当日签到状态并可能发放积分。",
+          "正式运行启用通知且匹配筛选时，向青龙已配置的通知渠道发送一次脱敏汇总。"
         ]
       },
       "postReview": {
@@ -25565,7 +25718,7 @@
       },
       "displayName": "百度搭子每日签到",
       "path": "scripts/dumate_signin.py",
-      "sha256": "312ac057f5a7026a24ea0b80a1116065b7be6e0fda04620d0933edfa74689e81",
+      "sha256": "c16c9cab98fd46e9b4ae39b187f63394c430a80f07cd2910a6924d09628fa261",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -25573,7 +25726,19 @@
         "repository": "wang448721577/agent-auto-signin",
         "branch": "main",
         "commit": "99c5ad9a3e6a8e20659892ca8c4c6d645fe8a18c",
-        "originalPath": "scripts/dumate_signin.py"
+        "originalPath": "scripts/dumate_signin.py",
+        "related": [
+          {
+            "repository": "Minatoxiaohu/agent-auto-signin",
+            "url": "https://github.com/Minatoxiaohu/agent-auto-signin",
+            "branch": "main",
+            "commit": "38bc8a2ece49585340b462629a76d54e87ac4152",
+            "originalPath": "scripts/dumate_signin.py",
+            "catalogId": "3db50fa8a18f43d1",
+            "sha256": "c4eebe8ab06f03f8e7d2f0c7efdb7b1ff53b7adee28fe5a4543a36719805ba08",
+            "license": "MIT"
+          }
+        ]
       },
       "cron": "24 9 * * *",
       "command": "python3 scripts/dumate_signin.py",
@@ -25582,36 +25747,40 @@
           "name": "DUMATE_COOKIE",
           "required": true,
           "sensitive": true,
-          "howToGet": "登录百度智能云控制台或百度搭子（千帆桌面端）后，打开浏览器开发者工具，在发往 console.bce.baidu.com 的请求中复制完整 Cookie（建议包含 bce-user-info），写入青龙环境变量。不要把 Cookie 发给他人或写入公开仓库、日志、通知。",
-          "format": "每个非空行一个账号的 Cookie 字符串。账号之间只用换行分隔，不使用 &、@ 或 &&。"
+          "alternatives": [
+            "COOKIE_DUMATE",
+            "BAIDU_DUMATE_COOKIE"
+          ],
+          "howToGet": "登录百度智能云控制台或百度搭子（千帆桌面端），在浏览器开发者工具的网络面板中找到发往 console.bce.baidu.com 的请求，复制请求头中的完整 Cookie 并写入青龙环境变量。建议包含 bce-user-info，脚本会用它生成请求所需的 csrftoken。登录失效后重新复制。",
+          "format": "每个非空行填写一个账号的完整 Cookie，只用换行分隔账号。Cookie 内保留原有分号、等号和其他字符。以井号开头的注释行会被忽略。"
         },
         {
           "name": "COOKIE_DUMATE",
           "required": false,
           "sensitive": true,
-          "howToGet": "可选兼容别名；未设置 DUMATE_COOKIE 时可读此变量。优先使用规范变量 DUMATE_COOKIE。",
-          "format": "与 DUMATE_COOKIE 相同：每行一个账号 Cookie。"
+          "howToGet": "兼容旧配置。DUMATE_COOKIE 为空时读取此变量，凭据获取方式相同。",
+          "format": "每个非空行填写一个账号的完整 Cookie。"
         },
         {
           "name": "BAIDU_DUMATE_COOKIE",
           "required": false,
           "sensitive": true,
-          "howToGet": "可选兼容别名；未设置 DUMATE_COOKIE 与 COOKIE_DUMATE 时可读此变量。优先使用规范变量 DUMATE_COOKIE。",
-          "format": "与 DUMATE_COOKIE 相同：每行一个账号 Cookie。"
+          "howToGet": "兼容旧配置。DUMATE_COOKIE 和 COOKIE_DUMATE 都为空时读取此变量，凭据获取方式相同。",
+          "format": "每个非空行填写一个账号的完整 Cookie。"
         },
         {
           "name": "DUMATE_TIMEOUT",
           "required": false,
           "sensitive": false,
-          "howToGet": "按网络情况调整单次 HTTP 超时秒数。",
-          "format": "5 至 90 的整数秒；默认 20。"
+          "howToGet": "按运行环境的网络情况设置单次请求超时。",
+          "format": "5 至 90 的整数秒，默认 20。"
         },
         {
           "name": "DUMATE_DRY_RUN",
           "required": false,
           "sensitive": false,
-          "howToGet": "需要验证配置与执行路径但禁止联网时启用。",
-          "format": "设为 1、true、yes 或 on 时启用完全断网预演。"
+          "howToGet": "需要完全离线核对账号配置和执行步骤时启用。",
+          "format": "设为 1、true、yes 或 on 启用断网预演。"
         },
         {
           "name": "QINGLONG_NOTIFY",
@@ -25631,27 +25800,27 @@
           "name": "QINGLONG_NOTIFY_DIR",
           "required": false,
           "sensitive": false,
-          "howToGet": "可选指定本地青龙 notify.py 所在目录；也支持导入 notify.send 和青龙标准目录。",
-          "format": "已存在的本地通知组件目录，不会下载或安装组件。"
+          "howToGet": "面板通知接口不可用且通知模块不在标准目录时，可指定已安装的 notify.py 所在目录。",
+          "format": "已存在的本地通知组件目录。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "DUMATE_COOKIE 每个非空行一个账号 Cookie。账号逐个独立查询签到状态并领取登录积分；任一账号失败则整体非零退出。不使用 &、@ 或 && 分隔账号。"
+        "rule": "在采用的凭据变量中每个非空行填写一个账号。账号逐个独立执行，任一账号失败则整体非零退出。两个兼容别名仅用于替代规范变量。"
       },
       "dependencies": [],
       "features": [
-        "查询百度搭子登录积分状态（累计积分、已签天数、今日是否已发放）",
-        "未领取时调用领取接口完成每日登录积分签到，并核验业务成功或今日已签",
-        "展示累计积分等非凭据状态信息，隐藏 Cookie、csrftoken 与原始响应",
-        "多账号逐行配置、独立执行及任一失败非零退出",
-        "完全断网预演、编号阶段与耗时、账号及子任务统计、单行 TASK_SUMMARY",
-        "按青龙通知策略发送脱敏汇总，通知不可用不改变业务退出码"
+        "查询百度搭子登录积分状态，展示累计积分、已签天数和今日是否已发放。",
+        "默认查询后仅在今日未发放时领取登录积分，并核验领取或已完成状态。",
+        "支持使用 status 命令只读查询，使用 auto 或 claim 命令执行先查后领。",
+        "逐行配置多个账号并独立处理，任一账号失败则整体非零退出。",
+        "提供断网预演、编号阶段及耗时、脱敏账号统计、原有单行结果和结构化任务汇总。",
+        "显示官方返回的可公开账号身份，隐藏凭据，按配置通过青龙通知发送一次脱敏汇总。"
       ],
       "sideEffects": [
-        "正式运行时向百度智能云控制台提交登录积分领取，改变账号当日签到状态并可能发放积分",
-        "启用通知且匹配策略时，通过青龙 notify 发送脱敏账号统计"
+        "正式运行在核验今日仍未发放后提交积分领取，更新账号当日签到状态并可能发放积分。",
+        "正式运行启用通知且匹配筛选时，向青龙已配置的通知渠道发送一次脱敏汇总。"
       ],
       "review": {
         "staticPassed": true,
@@ -25664,20 +25833,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/6a8f3b3e39d831f5",
-        "candidateSha256": "f54f70f9e250972b747741457f50df43b5d1b957d8281de7d01415283a6cd0d9"
+        "candidateSha256": "58946e93b1708e3d3984f641003e8c3f1be61ac0d1da8bc3ba55273d64a34194"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "f54f70f9e250972b747741457f50df43b5d1b957d8281de7d01415283a6cd0d9",
-        "releaseSha256": "312ac057f5a7026a24ea0b80a1116065b7be6e0fda04620d0933edfa74689e81",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "58946e93b1708e3d3984f641003e8c3f1be61ac0d1da8bc3ba55273d64a34194",
+        "releaseSha256": "c16c9cab98fd46e9b4ae39b187f63394c430a80f07cd2910a6924d09628fa261",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.838141+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "f54f70f9e250972b747741457f50df43b5d1b957d8281de7d01415283a6cd0d9",
-          "toCandidateSha256": "312ac057f5a7026a24ea0b80a1116065b7be6e0fda04620d0933edfa74689e81",
+          "approvedAt": "2026-11-30T09:38:42.431921+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "58946e93b1708e3d3984f641003e8c3f1be61ac0d1da8bc3ba55273d64a34194",
+          "toCandidateSha256": "c16c9cab98fd46e9b4ae39b187f63394c430a80f07cd2910a6924d09628fa261",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

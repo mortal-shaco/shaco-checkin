@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 # name: 百度搭子每日签到
 # cron: 24 9 * * *
+# qinglong-notification-tasks: 查询签到状态,领取登录积分
 #
 # 来源：wang448721577/agent-auto-signin scripts/dumate_signin.py（MIT）
 # https://github.com/wang448721577/agent-auto-signin
@@ -13,38 +14,40 @@
 # Copyright (c) wang448721577 / agent-auto-signin contributors
 # 本维护版沿用上游 MIT 许可，保留原作者版权与归属声明。
 #
-"""百度搭子（DuMate / 千帆桌面端）每日登录积分签到（青龙维护版）。
+# 合入来源：Minatoxiaohu/agent-auto-signin scripts/dumate_signin.py（MIT）
+# https://github.com/Minatoxiaohu/agent-auto-signin
+# 分支：main
+# 提交：38bc8a2ece49585340b462629a76d54e87ac4152
+"""百度搭子每日登录积分签到。
 
-功能清点（相对上游 dumate_signin.py）：
-- 查询登录积分状态（累计积分、已签天数、今日是否已发放）
-- 未领取时调用领取接口（每日约 500 积分，业务幂等）
-- 上游依赖桌面端 auth.json/.cookie-key AES 解密：维护版改为环境变量 Cookie，
-  不再要求预装桌面端、私有路径或 cryptography
-- 多账号：DUMATE_COOKIE 每个非空行一份 Cookie（账号之间只用换行）
-- DUMATE_DRY_RUN 完全断网预演、时间轴日志、青龙通知、TASK_SUMMARY
-- 标准库 urllib 实现 HTTP；超时与业务 success 核验；任一账号失败非零退出
+登录百度智能云控制台后，在浏览器开发者工具的网络面板中复制发往
+console.bce.baidu.com 的完整 Cookie，写入 DUMATE_COOKIE，每个非空行一个账号。
+建议包含 bce-user-info，用于正式请求的 csrftoken。可用原有两个环境变量别名。
 
-建议 Cron：15 8 * * *。不打印 Cookie、csrftoken、会话值或原始响应。
-本脚本不发布帖子、评论或分享文字。
+命令默认为 auto，查询后仅在当日未发放时领取。claim 同样先核验当日状态。
+status 仅查询。DUMATE_DRY_RUN=1 可完全离线验证配置与所选命令。
 """
 
 from __future__ import annotations
-
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
-import importlib.util
+import asyncio
+from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import dataclass
+from datetime import datetime
+from fnmatch import fnmatchcase
+from importlib import import_module, util
+import inspect
 import json
 import os
 import re
 import sys
-import traceback
-from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from time import monotonic
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 SCRIPT_NAME = "百度搭子每日签到"
 CATALOG_ID = "6a8f3b3e39d831f5"
@@ -60,220 +63,116 @@ UA = (
 )
 HTTP_TIMEOUT = 20
 MAX_RESPONSE_BYTES = 256 * 1024
-DRY_RUN_ENV = "DUMATE_DRY_RUN"
 CRED_ENV = "DUMATE_COOKIE"
+CRED_ALIASES = ("COOKIE_DUMATE", "BAIDU_DUMATE_COOKIE")
+DRY_RUN_ENV = "DUMATE_DRY_RUN"
 TIMEOUT_ENV = "DUMATE_TIMEOUT"
+ENABLED = {"1", "true", "yes", "on"}
+DISABLED = {"0", "false", "no", "off"}
 
-ICON_OK = "✅"
-ICON_DONE = "☑️"
-ICON_SKIP = "⏭️"
-ICON_WARN = "⚠️"
-ICON_FAIL = "❌"
+QUERY_TASK = "查询签到状态"
+CLAIM_TASK = "领取登录积分"
+TASKS = (QUERY_TASK, CLAIM_TASK)
+OUTCOMES = {
+    "success": ("✅", "成功"),
+    "already_complete": ("☑️", "已完成"),
+    "skipped": ("⏭️", "跳过"),
+    "failed": ("❌", "失败"),
+}
+UNSAFE_CHAR = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+PHONE_NUMBER = re.compile(r"(?<!\d)(?:\+?86[ -]?)?1[3-9]\d(?:[ -]?\d{4}){2}(?!\d)")
+SIGN_IN_DATE = re.compile(r"(?:(?:[0-9]{4}[-/])?[0-9]{1,2}[-/][0-9]{1,2}|[0-9]{8})")
+PUBLIC_UID_FIELDS = ("publicUid", "publicUID", "public_uid", "uid", "UID")
+IDENTITY_FIELDS = (
+    "nickname", "nickName", "nick_name", "username", "userName", "user_name", "displayName",
+    "display_name", *PUBLIC_UID_FIELDS,
+)
 
 
 class SafeError(Exception):
-    """仅携带可安全打印的说明。"""
+    """携带已脱敏的本地说明。"""
 
 
-def _now() -> datetime:
-    return datetime.now()
+class NoRedirect(HTTPRedirectHandler):
+    """禁止携带账号 Cookie 跟随重定向。"""
 
-
-def _ts(dt: Optional[datetime] = None) -> str:
-    return (dt or _now()).strftime("%H:%M:%S")
-
-
-def _iso(dt: Optional[datetime] = None) -> str:
-    return (dt or _now()).strftime("%Y-%m-%d %H:%M:%S")
-
-
-def log(msg: str) -> None:
-    print(f"[{_ts()}] {msg}", flush=True)
-
-
-def log_stage(index: int, title: str, detail: str = "") -> None:
-    suffix = f" — {detail}" if detail else ""
-    log(f"阶段{index} {title}{suffix}")
-
-
-def _env_truthy(name: str) -> bool:
-    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
-
-
-def _is_dry_run() -> bool:
-    return _env_truthy(DRY_RUN_ENV)
-
-
-def _http_timeout() -> int:
-    raw = os.getenv(TIMEOUT_ENV, "").strip()
-    if not raw:
-        return HTTP_TIMEOUT
-    try:
-        value = int(raw)
-    except ValueError as exc:
-        raise SafeError(f"{TIMEOUT_ENV} 须为整数秒") from exc
-    if value < 5 or value > 90:
-        raise SafeError(f"{TIMEOUT_ENV} 须在 5 到 90 秒之间")
-    return value
-
-
-def parse_accounts(raw: str) -> List[str]:
-    """每个非空行一份 Cookie；账号之间只用换行分隔。"""
-    accounts: List[str] = []
-    for line_no, line in enumerate(raw.splitlines(), start=1):
-        text = line.strip()
-        if not text or text.startswith("#"):
-            continue
-        if any(ord(ch) < 32 for ch in text):
-            raise ValueError(f"第 {line_no} 行 Cookie 含非法控制字符")
-        accounts.append(text)
-    return accounts
-
-
-def _read_credential_raw() -> Tuple[str, str]:
-    primary = os.getenv(CRED_ENV)
-    if primary is not None and primary.strip() != "":
-        return primary, CRED_ENV
-    # 兼容旧别名（仅文档为可选；canonical 仍是 DUMATE_COOKIE）
-    for alias in ("COOKIE_DUMATE", "BAIDU_DUMATE_COOKIE"):
-        value = os.getenv(alias)
-        if value is not None and value.strip() != "":
-            return value, alias
-    return "", ""
-
-
-def extract_csrf(cookie_str: str) -> Optional[str]:
-    """从 Cookie 中提取 bce-user-info 作为 csrftoken（与上游一致）。"""
-    for part in cookie_str.split(";"):
-        piece = part.strip()
-        if not piece or "=" not in piece:
-            continue
-        name, value = piece.split("=", 1)
-        if name.strip() == CSRF_COOKIE:
-            csrf = value.strip().strip("\"'")
-            return csrf or None
-    return None
-
-
-def _num(v: Any) -> Optional[int]:
-    """只把真正的数字当数值用（排除 bool）。"""
-    return v if isinstance(v, int) and not isinstance(v, bool) else None
-
-
-def _notify_global_mode() -> str:
-    raw = os.getenv("QINGLONG_NOTIFY", "auto").strip().lower()
-    if raw in {"", "auto"}:
-        return "auto"
-    if raw in {"1", "true", "yes", "on"}:
-        return "enabled"
-    if raw in {"0", "false", "no", "off"}:
-        return "disabled"
-    return "auto"
-
-
-def _script_selectors() -> Optional[List[str]]:
-    raw = os.getenv("QINGLONG_NOTIFY_SCRIPTS")
-    if raw is None:
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
-    if raw.strip() == "":
-        return []
-    parts = re.split(r"[\s,;]+", raw.strip())
-    return [p for p in parts if p]
 
 
-def _selector_match(selector: str) -> bool:
-    sel = selector.strip()
-    if not sel:
-        return False
-    if sel == "*":
-        return True
-    candidates = {
-        CATALOG_ID,
-        SCRIPT_FILENAME,
-        f"scripts/{SCRIPT_FILENAME}",
-        "scripts/dumate_signin.py",
-        "dumate_signin.py",
-        SCRIPT_NAME,
-        "dumate",
-    }
-    sel_l = sel.lower()
-    if sel in candidates or sel_l in {c.lower() for c in candidates}:
-        return True
-    if sel.endswith("*") and SCRIPT_FILENAME.startswith(sel[:-1]):
-        return True
-    return False
+@dataclass
+class TaskResult:
+    outcome: str
+    message: str
 
 
-def _should_notify() -> bool:
-    mode = _notify_global_mode()
-    if mode == "disabled":
-        return False
-    if mode == "enabled":
-        return True
-    selectors = _script_selectors()
-    if selectors is None:
-        return True
-    if not selectors:
-        return False
-    return any(_selector_match(s) for s in selectors)
+@dataclass
+class AccountResult:
+    index: int
+    outcome: str
+    tasks: dict[str, TaskResult]
 
 
-def _load_notify_send():
+@dataclass
+class SignInStatus:
+    issued: bool
+    total_points: int | None
+    days: list | None
+    identity: str | None
+
+    def statistics(self) -> str:
+        parts = []
+        if self.total_points is not None:
+            parts.append(f"累计 {self.total_points} 积分")
+        if self.days is not None:
+            parts.append(f"已签 {len(self.days)} 天")
+        return f"（{'，'.join(parts)}）" if parts else ""
+
+
+def log(message: str) -> None:
+    print(f"[{datetime.now():%H:%M:%S}] {message}", flush=True)
+
+
+def elapsed_ms(start: float) -> int:
+    return int((monotonic() - start) * 1000)
+
+
+def emit_machine(record: dict) -> None:
+    print(json.dumps(record, ensure_ascii=False), flush=True)
+
+
+def read_settings(args: list[str]) -> tuple[str, int, list[str]]:
+    if len(args) > 1 or (args and args[0] not in {"auto", "status", "claim"}):
+        raise SafeError("命令须为 auto、status 或 claim")
+    action = args[0] if args else "auto"
+    timeout_raw = os.getenv(TIMEOUT_ENV, "").strip()
     try:
-        from notify import send as notify_send  # type: ignore
+        timeout = int(timeout_raw) if timeout_raw else HTTP_TIMEOUT
+    except ValueError:
+        raise SafeError(f"{TIMEOUT_ENV} 须为整数秒") from None
+    if not 5 <= timeout <= 90:
+        raise SafeError(f"{TIMEOUT_ENV} 须在 5 到 90 秒之间")
 
-        return notify_send
-    except Exception:
-        pass
-    search_dirs = []
-    custom = os.getenv("QINGLONG_NOTIFY_DIR", "").strip()
-    if custom:
-        search_dirs.append(custom)
-    search_dirs.extend(["/ql/data/scripts", "/ql/scripts"])
-    for directory in search_dirs:
-        path = os.path.join(directory, "notify.py")
-        if not os.path.isfile(path):
-            continue
-        try:
-            spec = importlib.util.spec_from_file_location("ql_notify", path)
-            if spec is None or spec.loader is None:
-                continue
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            send = getattr(mod, "send", None)
-            if callable(send):
-                return send
-        except Exception:
-            continue
+    for name in (CRED_ENV, *CRED_ALIASES):
+        raw = os.getenv(name, "")
+        if raw.strip():
+            log(f"凭据来源 {name}（内容已脱敏）")
+            lines = (line.strip() for line in raw.split("\n"))
+            return action, timeout, [line for line in lines if line and not line.startswith("#")]
+    return action, timeout, []
+
+
+def extract_csrf(cookie: str) -> str | None:
+    for part in cookie.split(";"):
+        name, separator, value = part.partition("=")
+        if separator and name.strip() == CSRF_COOKIE:
+            return value.strip().strip("\"'") or None
     return None
-
-
-def send_notification(title: str, body: str) -> str:
-    """发送脱敏通知；失败仅记录，不影响业务退出码。"""
-    if not _should_notify():
-        log("通知: 已跳过（全局开关或脚本选择未启用）")
-        return "skipped"
-    sender = _load_notify_send()
-    if sender is None:
-        log(f"{ICON_WARN} 通知: 未找到 notify.py，已跳过发送")
-        return "unavailable"
-    try:
-        sender(title, body)
-        log(f"{ICON_OK} 通知: 已发送")
-        return "sent"
-    except Exception as exc:
-        log(f"{ICON_WARN} 通知发送失败: {type(exc).__name__}")
-        return "failed"
 
 
 def api_request(
-    path: str,
-    cookie_str: str,
-    csrf: Optional[str],
-    method: str = "GET",
-    body: Optional[Dict[str, Any]] = None,
-    timeout: int = HTTP_TIMEOUT,
-) -> Tuple[int, Dict[str, Any]]:
+    path: str, cookie: str, csrf: str | None, timeout: int, method: str = "GET"
+) -> tuple[int, dict]:
     headers = {
         "Accept": "application/json, text/plain, */*",
         "Content-Type": "application/json",
@@ -281,471 +180,450 @@ def api_request(
         "Origin": API_BASE,
         "Referer": API_BASE + "/",
         "User-Agent": UA,
-        "Cookie": cookie_str,
+        "Cookie": cookie,
         "Connection": "close",
     }
     if csrf:
         headers["csrftoken"] = csrf
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    if method.upper() == "POST" and data is None:
-        data = b"{}"
-    url = API_BASE + path
-    req = Request(url, data=data, headers=headers, method=method.upper())
+    request = Request(
+        API_BASE + path, data=b"{}" if method == "POST" else None, headers=headers, method=method
+    )
     try:
-        with urlopen(req, timeout=timeout) as resp:
-            raw = resp.read(MAX_RESPONSE_BYTES + 1)
-            if len(raw) > MAX_RESPONSE_BYTES:
-                raise RuntimeError("响应过大，已中止读取")
-            charset = resp.headers.get_content_charset() or "utf-8"
-            text = raw.decode(charset, errors="replace")
-            status = getattr(resp, "status", 200) or 200
-            try:
-                payload = json.loads(text) if text.strip() else {}
-            except Exception as exc:
-                raise RuntimeError("接口返回无法解析为 JSON") from exc
-            if not isinstance(payload, dict):
-                raise RuntimeError("接口返回结构异常")
-            return int(status), payload
+        with build_opener(NoRedirect()).open(request, timeout=timeout) as response:
+            code = response.status
+            if code != 200:
+                return code, {}
+            raw = response.read(MAX_RESPONSE_BYTES + 1)
+            charset = response.headers.get_content_charset() or "utf-8"
     except HTTPError as exc:
-        try:
-            raw = exc.read(MAX_RESPONSE_BYTES + 1)
-            text = raw.decode("utf-8", errors="replace") if raw else ""
-            payload = json.loads(text) if text.strip() else {}
-            if not isinstance(payload, dict):
-                payload = {}
-        except Exception:
-            payload = {}
-        return int(exc.code), payload
+        exc.close()
+        return exc.code, {}
+    except TimeoutError:
+        raise SafeError("请求超时") from None
     except URLError as exc:
-        reason = getattr(exc, "reason", None)
-        name = type(reason).__name__ if reason is not None else type(exc).__name__
-        raise RuntimeError(f"网络错误: {name}") from exc
-    except TimeoutError as exc:
-        raise RuntimeError("请求超时") from exc
-    except Exception as exc:
-        if isinstance(exc, RuntimeError):
-            raise
-        raise RuntimeError(f"请求失败: {type(exc).__name__}") from exc
-
-
-def emit_machine(out: Dict[str, Any]) -> None:
-    """保留上游单行 JSON 机器可读输出（不包含凭据）。"""
-    safe = {k: v for k, v in out.items() if k not in {"cookie", "csrf", "raw"}}
-    print(json.dumps(safe, ensure_ascii=False, default=str), flush=True)
-
-
-def run_account_dry(index: int, total: int, cookie: str) -> Dict[str, Any]:
-    started = _now()
-    label = f"账号{index}"
-    log(f"—— {label}/{total} 开始（预演）——")
-    stats = {
-        "total": 3,
-        "success": 0,
-        "alreadyComplete": 0,
-        "skipped": 0,
-        "failed": 0,
-    }
-    result: Dict[str, Any] = {
-        "index": index,
-        "identity": label,
-        "ok": True,
-        "status": "success",
-        "message": "预演通过",
-        "resultCode": "DRY_RUN",
-        "elapsedMs": 0,
-    }
-
-    log_stage(1, "校验 Cookie", "已提供非空凭据")
-    if not cookie:
-        stats["failed"] += 1
-        result["ok"] = False
-        result["status"] = "failure"
-        result["message"] = "Cookie 为空"
-        result["resultCode"] = "NO_AUTH"
-        log(f"  {ICON_FAIL} {result['message']}")
-    else:
-        csrf = extract_csrf(cookie)
-        stats["success"] += 1
-        if csrf:
-            log(f"  {ICON_OK} 格式有效，已检测到 {CSRF_COOKIE}（不输出值）")
-        else:
-            log(f"  {ICON_WARN} 未检测到 {CSRF_COOKIE}，正式请求可能被拒绝")
-
-        log_stage(2, "预演查询签到状态", "跳过真实网络请求")
-        stats["skipped"] += 1
-        log(f"  {ICON_SKIP} 断网预演：将 GET {API_BASE}{STATUS_PATH}")
-
-        log_stage(3, "预演领取登录积分", "跳过真实网络请求")
-        stats["skipped"] += 1
-        log(f"  {ICON_SKIP} 断网预演：将 POST {API_BASE}{CLAIM_PATH}")
-
-    elapsed = int((_now() - started).total_seconds() * 1000)
-    result["elapsedMs"] = elapsed
-    result["stats"] = stats
-    emit_machine(
-        {
-            "result": result["resultCode"],
-            "report": result["message"],
-            "account": index,
-            "dry_run": True,
-        }
-    )
-    log(
-        f"{label} 统计: 总任务={stats['total']} 成功={stats['success']} "
-        f"已完成={stats['alreadyComplete']} 跳过={stats['skipped']} "
-        f"失败={stats['failed']} 耗时={elapsed}ms"
-    )
-    return result
-
-
-def run_account_live(
-    index: int, total: int, cookie: str, timeout: int
-) -> Dict[str, Any]:
-    started = _now()
-    label = f"账号{index}"
-    log(f"—— {label}/{total} 开始 ——")
-    stats = {
-        "total": 3,
-        "success": 0,
-        "alreadyComplete": 0,
-        "skipped": 0,
-        "failed": 0,
-    }
-    result: Dict[str, Any] = {
-        "index": index,
-        "identity": label,
-        "ok": False,
-        "status": "failure",
-        "message": "",
-        "resultCode": "ERROR",
-        "elapsedMs": 0,
-        "stats": stats,
-    }
-    machine: Dict[str, Any] = {"result": "ERROR", "report": "", "account": index}
-
+        message = "请求超时" if isinstance(exc.reason, TimeoutError) else "网络连接失败"
+        raise SafeError(message) from None
+    except (OSError, ValueError):
+        raise SafeError("HTTP 请求失败") from None
+    if len(raw) > MAX_RESPONSE_BYTES:
+        raise SafeError("接口响应超过大小限制")
     try:
-        log_stage(1, "校验 Cookie")
-        if not cookie:
-            raise RuntimeError("Cookie 为空")
-        csrf = extract_csrf(cookie)
-        stats["success"] += 1
-        if csrf:
-            log(f"  {ICON_OK} 参数就绪，已提取 csrftoken（不输出）")
-        else:
-            log(f"  {ICON_WARN} 未找到 {CSRF_COOKIE}，仍尝试请求")
-
-        stage2_start = _now()
-        log_stage(2, "查询签到状态")
-        scode, sbody = api_request(
-            STATUS_PATH, cookie, csrf, method="GET", timeout=timeout
-        )
-        stage2_ms = int((_now() - stage2_start).total_seconds() * 1000)
-
-        if scode in (401, 403) or sbody.get("code") == "Unauthorized":
-            raise RuntimeError(f"登录态已失效（HTTP {scode}），请重新获取 Cookie")
-        if scode != 200 or not sbody.get("success"):
-            msg = sbody.get("message") or sbody.get("code") or ""
-            raise RuntimeError(f"状态接口异常（HTTP {scode}）" + (f"：{msg}" if msg else ""))
-
-        payload = sbody.get("result") or {}
-        if not isinstance(payload, dict):
-            payload = {}
-        days = payload.get("signInDays") or []
-        if not isinstance(days, list):
-            days = []
-        total_points = _num(payload.get("totalPoints"))
-        has_issued = bool(payload.get("hasIssued"))
-        # 官方状态接口未返回昵称/UID；用累计积分作为可核对的非凭据信息
-        identity = label
-        if total_points is not None:
-            identity = f"{label}(积分{total_points})"
-        result["identity"] = identity
-        tail = ""
-        if total_points is not None:
-            tail = f"（累计 {total_points} 积分，已签 {len(days)} 天）"
-        log(
-            f"  {ICON_OK} 状态已取得{tail}；今日已发放="
-            f"{'是' if has_issued else '否'}（耗时 {stage2_ms}ms）"
-        )
-        stats["success"] += 1
-
-        stage3_start = _now()
-        log_stage(3, "领取登录积分")
-        if has_issued:
-            stats["alreadyComplete"] += 1
-            stage3_ms = int((_now() - stage3_start).total_seconds() * 1000)
-            msg = f"今日已签过{tail}"
-            log(f"  {ICON_DONE} {msg}（耗时 {stage3_ms}ms）")
-            result["ok"] = True
-            result["status"] = "success"
-            result["message"] = msg
-            result["resultCode"] = "ALREADY"
-            machine = {
-                "result": "ALREADY",
-                "report": msg,
-                "account": index,
-                "total_points": total_points,
-                "sign_in_days": days,
-            }
-        else:
-            ccode, cbody = api_request(
-                CLAIM_PATH, cookie, csrf, method="POST", body={}, timeout=timeout
-            )
-            stage3_ms = int((_now() - stage3_start).total_seconds() * 1000)
-            if ccode in (401, 403):
-                raise RuntimeError(f"登录态已失效（HTTP {ccode}），请重新获取 Cookie")
-            if ccode == 200 and cbody.get("success"):
-                got = _num(cbody.get("result"))
-                show = (f"成功领取 {got} 积分" if got is not None else "签到成功") + tail
-                stats["success"] += 1
-                log(f"  {ICON_OK} {show}（耗时 {stage3_ms}ms）")
-                result["ok"] = True
-                result["status"] = "success"
-                result["message"] = show
-                result["resultCode"] = "CLAIMED"
-                machine = {
-                    "result": "CLAIMED",
-                    "report": show,
-                    "account": index,
-                    "total_points": total_points,
-                }
-            else:
-                # 业务幂等：重查一次状态
-                scode2, sbody2 = api_request(
-                    STATUS_PATH, cookie, csrf, method="GET", timeout=timeout
-                )
-                result2 = (sbody2.get("result") or {}) if isinstance(sbody2, dict) else {}
-                if (
-                    scode2 == 200
-                    and sbody2.get("success")
-                    and isinstance(result2, dict)
-                    and result2.get("hasIssued")
-                ):
-                    tp2 = _num(result2.get("totalPoints"))
-                    msg = f"今日已签过（累计 {tp2} 积分）" if tp2 is not None else "今日已签过"
-                    stats["alreadyComplete"] += 1
-                    log(f"  {ICON_DONE} {msg}（领取接口幂等）")
-                    result["ok"] = True
-                    result["status"] = "success"
-                    result["message"] = msg
-                    result["resultCode"] = "ALREADY"
-                    machine = {
-                        "result": "ALREADY",
-                        "report": msg,
-                        "account": index,
-                        "total_points": tp2,
-                    }
-                else:
-                    err = cbody.get("message") or cbody.get("code") or f"HTTP {ccode}"
-                    raise RuntimeError(f"领取失败：{err}")
-    except Exception as exc:
-        stats["failed"] += 1
-        result["ok"] = False
-        result["status"] = "failure"
-        result["message"] = str(exc)[:200]
-        result["resultCode"] = "ERROR"
-        machine = {
-            "result": "ERROR",
-            "report": result["message"],
-            "account": index,
-        }
-        log(f"  {ICON_FAIL} {result['message']}")
-
-    elapsed = int((_now() - started).total_seconds() * 1000)
-    result["elapsedMs"] = elapsed
-    emit_machine(machine)
-    log(
-        f"{result['identity']} 统计: 总任务={stats['total']} "
-        f"成功={stats['success']} 已完成={stats['alreadyComplete']} "
-        f"跳过={stats['skipped']} 失败={stats['failed']} 耗时={elapsed}ms"
-    )
-    return result
+        payload = json.loads(raw.decode(charset))
+    except (UnicodeError, LookupError, ValueError, RecursionError):
+        raise SafeError("接口响应无法解析为 JSON") from None
+    if not isinstance(payload, dict):
+        raise SafeError("接口响应结构异常")
+    return code, payload
 
 
-def main() -> int:
-    task_start = _now()
-    dry = _is_dry_run()
-    mode = "dry-run" if dry else "live"
+def number(value) -> int | None:
+    return value if type(value) is int else None
 
-    print("=" * 56)
-    print(f"  {SCRIPT_NAME}")
-    print("=" * 56)
-    log(f"开始时间: {_iso(task_start)}")
-    log(f"运行模式: {mode}")
-    log(f"目录 ID: {CATALOG_ID}")
 
-    notify_status = "pending"
-    exit_code = 0
-    account_results: List[Dict[str, Any]] = []
-    config_error = False
-    summary_status = "success"
+def business_success(code: int, payload: dict) -> bool:
+    return code == 200 and (payload.get("success") is True or number(payload.get("success")) == 1)
 
-    try:
-        timeout = _http_timeout()
-        raw, source_name = _read_credential_raw()
-        if not raw:
-            config_error = True
-            exit_code = 2
-            summary_status = "configuration-error"
-            log(f"{ICON_FAIL} 未配置必填环境变量 {CRED_ENV}")
-            log(
-                "获取方式: 登录百度智能云控制台 / 百度搭子（千帆桌面端）后，"
-                f"在浏览器开发者工具网络请求中复制发往 {API_BASE} 的 Cookie，"
-                f"写入青龙环境变量 {CRED_ENV}；建议包含 {CSRF_COOKIE}；每行一个账号"
-            )
-            log("账号数量: 0")
-            emit_machine(
-                {
-                    "result": "NO_AUTH",
-                    "report": f"未配置必填环境变量 {CRED_ENV}",
-                }
-            )
-        else:
-            log(f"凭据来源: {source_name}（内容已脱敏）")
-            try:
-                accounts = parse_accounts(raw)
-            except ValueError as exc:
-                config_error = True
-                exit_code = 2
-                summary_status = "configuration-error"
-                log(f"{ICON_FAIL} 账号解析失败: {exc}")
-                accounts = []
-                emit_machine({"result": "ERROR", "report": str(exc)})
 
-            log(f"账号数量: {len(accounts)}")
-            if not config_error and not accounts:
-                config_error = True
-                exit_code = 2
-                summary_status = "configuration-error"
-                log(f"{ICON_FAIL} 未解析到任何有效账号")
-                emit_machine({"result": "NO_AUTH", "report": "未解析到任何有效账号"})
+def check_login(code: int, payload: dict) -> None:
+    if code in (401, 403) or payload.get("code") == "Unauthorized":
+        raise SafeError("登录态已失效，请重新获取 Cookie")
 
-            if not config_error:
-                total = len(accounts)
-                for idx, cookie in enumerate(accounts, start=1):
-                    if dry:
-                        ar = run_account_dry(idx, total, cookie)
-                    else:
-                        ar = run_account_live(idx, total, cookie, timeout=timeout)
-                    account_results.append(ar)
 
-                failed = [a for a in account_results if not a.get("ok")]
-                succeeded = [a for a in account_results if a.get("ok")]
-                if failed and succeeded:
-                    summary_status = "partial-failure"
-                    exit_code = 1
-                elif failed:
-                    summary_status = "failure"
-                    exit_code = 1
-                else:
-                    summary_status = "dry-run" if dry else "success"
-                    exit_code = 0
-    except SafeError as exc:
-        config_error = True
-        exit_code = 2
-        summary_status = "configuration-error"
-        log(f"{ICON_FAIL} 配置错误: {exc}")
-        emit_machine({"result": "ERROR", "report": str(exc)})
-    except Exception as exc:
-        config_error = True
-        exit_code = 2
-        summary_status = "configuration-error"
-        log(f"{ICON_FAIL} 未处理异常: {type(exc).__name__}: {exc}")
-        traceback.print_exc()
-        emit_machine(
-            {
-                "result": "ERROR",
-                "report": f"脚本运行异常（{type(exc).__name__}）",
-            }
-        )
+def identity_from(payload: dict, cookie: str) -> str | None:
+    # 仅识别账号身份字段。通知继续只使用匿名账号序号。
+    result = payload.get("result")
+    containers = [result, payload] if isinstance(result, dict) else [payload]
+    for container in list(containers):
+        for key in ("userInfo", "user"):
+            if isinstance(container.get(key), dict):
+                containers.append(container[key])
 
-    task_end = _now()
-    elapsed_ms = int((task_end - task_start).total_seconds() * 1000)
-    ok_count = sum(1 for a in account_results if a.get("ok"))
-    fail_count = sum(1 for a in account_results if not a.get("ok"))
-    total_accounts = len(account_results)
+    secrets = {cookie}
+    for part in cookie.split(";"):
+        _, sep, value = part.partition("=")
+        value = value.strip().strip("\"'")
+        if sep and value:
+            secrets.add(value)
 
-    print("-" * 56)
-    log("任务统计")
-    log(f"  账号结果: 总数={total_accounts} 成功={ok_count} 失败={fail_count}")
-    sub_success = sum(
-        int((a.get("stats") or {}).get("success") or 0) for a in account_results
-    )
-    sub_fail = sum(
-        int((a.get("stats") or {}).get("failed") or 0) for a in account_results
-    )
-    sub_skip = sum(
-        int((a.get("stats") or {}).get("skipped") or 0) for a in account_results
-    )
-    sub_done = sum(
-        int((a.get("stats") or {}).get("alreadyComplete") or 0)
-        for a in account_results
-    )
-    log(
-        f"  子任务结果: 成功={sub_success} 已完成={sub_done} "
-        f"跳过={sub_skip} 失败={sub_fail}"
-    )
-    log(f"  总耗时: {elapsed_ms}ms")
-    log(f"  完成时间: {_iso(task_end)}")
+    for container in containers:
+        for key in IDENTITY_FIELDS:
+            value = container.get(key)
+            if number(value) is not None and key in PUBLIC_UID_FIELDS:
+                value = str(value)
+            if not isinstance(value, str) or not value.strip():
+                continue
+            if UNSAFE_CHAR.search(value) or PHONE_NUMBER.search(value):
+                continue
+            if any(value.strip() == secret or (len(secret) >= 8 and secret in value) for secret in secrets):
+                continue
+            return value
+    return None
 
-    if dry and not config_error:
-        event = "dry-run"
-    elif config_error:
-        event = "configuration-error"
-    elif fail_count and ok_count:
-        event = "partial-failure"
-    elif fail_count:
-        event = "failure"
-    else:
-        event = "success"
 
-    lines = [
-        f"任务: {SCRIPT_NAME}",
-        f"模式: {mode}",
-        f"事件: {event}",
-        f"账号总数: {total_accounts if not config_error else 0}",
-        f"成功: {ok_count}",
-        f"失败: {fail_count}",
-        f"状态: {summary_status}",
+def parse_status(code: int, payload: dict, cookie: str) -> SignInStatus:
+    check_login(code, payload)
+    if not business_success(code, payload):
+        raise SafeError(f"状态接口未确认成功（HTTP {code}）")
+    result = payload.get("result")
+    if not isinstance(result, dict):
+        raise SafeError("状态接口未返回签到信息")
+    issued = result.get("hasIssued")
+    if type(issued) is not bool and number(issued) not in (0, 1):
+        raise SafeError("状态接口未返回可核验的当日发放状态")
+    days = result.get("signInDays")
+    if not isinstance(days, list):
+        days = None
+    return SignInStatus(bool(issued), number(result.get("totalPoints")), days, identity_from(payload, cookie))
+
+
+def safe_sign_in_days(days: list | None) -> list:
+    # 保留机器输出中的日期，并排除响应列表中的任意文本或嵌套对象。
+    return [
+        day for day in days or []
+        if type(day) in (str, int)
+        and (SIGN_IN_DATE.fullmatch(str(day)) or (type(day) is int and 1 <= day <= 31))
     ]
-    for a in account_results:
-        lines.append(
-            f"- {a.get('identity')}: {a.get('status')} / {a.get('message', '')[:120]}"
-        )
-    body = "\n".join(lines)
-    notify_status = send_notification(SCRIPT_NAME, body)
-    log(f"通知状态: {notify_status}")
 
-    final_status = summary_status
-    if exit_code == 0 and dry and not config_error:
-        print("DRY_RUN_OK", flush=True)
-        final_status = "dry-run-success"
-    elif exit_code == 0:
-        log(f"{ICON_OK} 最终状态: 成功")
-    elif config_error:
-        log(f"{ICON_FAIL} 最终状态: 配置错误")
+
+def claim_points(
+    cookie: str, csrf: str | None, timeout: int, status: SignInStatus
+) -> tuple[TaskResult, dict, str | None]:
+    if status.issued:
+        message = f"今日已签过{status.statistics()}"
+        return TaskResult("already_complete", message), {
+            "result": "ALREADY", "report": message, "total_points": status.total_points,
+            "sign_in_days": safe_sign_in_days(status.days),
+        }, None
+
+    code, payload = api_request(CLAIM_PATH, cookie, csrf, timeout, method="POST")
+    check_login(code, payload)
+    if business_success(code, payload) and payload.get("result") is not False:
+        reward = number(payload.get("result"))
+        message = "签到成功" if reward is None else f"成功领取 {reward} 积分"
+        if status.total_points is not None:
+            message += f"（查询时累计 {status.total_points} 积分）"
+        return TaskResult("success", message), {
+            "result": "CLAIMED", "report": message, "total_points": status.total_points,
+        }, identity_from(payload, cookie)
+
+    log(f"  ⚠️ 领取接口未确认成功（HTTP {code}），重新查询发放状态")
+    check_code, check_payload = api_request(STATUS_PATH, cookie, csrf, timeout)
+    checked = parse_status(check_code, check_payload, cookie)
+    if not checked.issued:
+        raise SafeError(f"领取未获业务确认且今日仍未发放（HTTP {code}）")
+    message = f"复查确认今日已签过{checked.statistics()}"
+    return TaskResult("already_complete", message), {
+        "result": "ALREADY", "report": message, "total_points": checked.total_points,
+    }, checked.identity
+
+
+def log_task(result: TaskResult, start: float) -> None:
+    icon, _ = OUTCOMES[result.outcome]
+    log(f"  {icon} {result.message}（耗时 {elapsed_ms(start)}ms）")
+
+
+def count_outcomes(outcomes) -> dict[str, int]:
+    counts = dict.fromkeys(OUTCOMES, 0)
+    for outcome in outcomes:
+        counts[outcome] += 1
+    return counts
+
+
+def format_counts(counts: dict[str, int]) -> str:
+    return " ".join(f"{label}={counts[outcome]}" for outcome, (_, label) in OUTCOMES.items())
+
+
+def run_account(index: int, total: int, cookie: str, action: str, dry: bool, timeout: int) -> AccountResult:
+    start = monotonic()
+    log(f"—— 账号{index}/{total} 开始 ——")
+    stage_start = monotonic()
+    log("阶段1 校验 Cookie")
+    try:
+        cookie.encode("latin-1")
+        cookie_valid = not UNSAFE_CHAR.search(cookie)
+    except UnicodeEncodeError:
+        cookie_valid = False
+    if cookie_valid:
+        csrf = extract_csrf(cookie)
+        note = f"已检测到 {CSRF_COOKIE}" if csrf else f"⚠️ 未检测到 {CSRF_COOKIE}，正式请求可能被拒绝"
+        log(f"  已读取凭据，{note}（耗时 {elapsed_ms(stage_start)}ms）")
     else:
-        log(f"{ICON_FAIL} 最终状态: 失败")
+        csrf = None
+        log(f"  ❌ Cookie 含不支持的字符（耗时 {elapsed_ms(stage_start)}ms）")
 
-    task_summary = {
+    status = None
+    machine = {}
+    stage_start = monotonic()
+    log(f"阶段2 {QUERY_TASK}")
+    if not cookie_valid:
+        query = TaskResult("skipped", "Cookie 含不支持的字符，未查询")
+    elif dry:
+        query = TaskResult("skipped", f"断网预演：将 GET {API_BASE}{STATUS_PATH}")
+    else:
+        try:
+            code, payload = api_request(STATUS_PATH, cookie, csrf, timeout)
+            status = parse_status(code, payload, cookie)
+            if status.identity is not None:
+                log(f"  官方账号身份 {status.identity}")
+            today = "是" if status.issued else "否"
+            query = TaskResult("success", f"状态已取得{status.statistics()}，今日已发放={today}")
+        except SafeError as exc:
+            query = TaskResult("failed", str(exc))
+        except Exception:
+            query = TaskResult("failed", "查询时发生未处理的运行异常")
+    log_task(query, stage_start)
+
+    stage_start = monotonic()
+    log(f"阶段3 {CLAIM_TASK}")
+    if action == "status":
+        claim = TaskResult("skipped", "只读模式，未提交领取请求")
+        if status is not None:
+            code = "ALREADY" if status.issued else "PENDING"
+            message = "今日已签过" if status.issued else "今日未签到"
+            machine = {
+                "result": code, "report": message + status.statistics(),
+                "total_points": status.total_points,
+            }
+            if status.issued:
+                machine["sign_in_days"] = safe_sign_in_days(status.days)
+    elif dry and cookie_valid:
+        claim = TaskResult("skipped", f"断网预演：仅当今日未发放才会 POST {API_BASE}{CLAIM_PATH}")
+    elif status is None:
+        claim = TaskResult("skipped", "未核验当日发放状态，未提交领取请求")
+    else:
+        try:
+            claim, machine, identity = claim_points(cookie, csrf, timeout, status)
+            if identity is not None and identity != status.identity:
+                log(f"  官方账号身份 {identity}")
+        except SafeError as exc:
+            claim = TaskResult("failed", str(exc))
+        except Exception:
+            claim = TaskResult("failed", "领取时发生未处理的运行异常")
+    log_task(claim, stage_start)
+
+    tasks = {QUERY_TASK: query, CLAIM_TASK: claim}
+    failed = not cookie_valid or any(result.outcome == "failed" for result in tasks.values())
+    if failed:
+        reason = next((result.message for result in tasks.values() if result.outcome == "failed"), query.message)
+        machine = {"result": "ERROR", "report": reason}
+        outcome = "failed"
+    elif dry:
+        machine = {"result": "DRY_RUN", "report": "预演通过", "dry_run": True}
+        outcome = "skipped"
+    else:
+        outcome = "success"
+    machine["account"] = index
+    emit_machine(machine)
+    counts = count_outcomes(result.outcome for result in tasks.values())
+    log(f"账号{index} 统计  总任务={len(tasks)} {format_counts(counts)} 耗时={elapsed_ms(start)}ms")
+    return AccountResult(index, outcome, tasks)
+
+
+def notifications_enabled() -> bool:
+    mode = os.getenv("QINGLONG_NOTIFY", "auto").strip().lower()
+    if mode in DISABLED:
+        return False
+    selection = os.getenv("QINGLONG_NOTIFY_SCRIPTS")
+    if selection is None:
+        return mode in ENABLED
+    identities = (
+        CATALOG_ID, SCRIPT_FILENAME, f"scripts/{SCRIPT_FILENAME}", "scripts/dumate_signin.py",
+        "dumate_signin.py", "dumate", SCRIPT_NAME,
+    )
+    selectors = re.split(r"[,;\s]+", selection.strip().lower())
+    return any(
+        fnmatchcase(identity.lower(), pattern)
+        for pattern in selectors if pattern
+        for identity in identities
+    )
+
+
+def load_panel_notify():
+    sender = getattr(globals().get("QLAPI"), "systemNotify", None)
+    if callable(sender):
+        return sender
+    try:
+        module = import_module("QLAPI")
+    except (Exception, SystemExit):
+        return None
+    for source in (module, getattr(module, "QLAPI", None)):
+        sender = getattr(source, "systemNotify", None)
+        if callable(sender):
+            return sender
+    return None
+
+
+def load_notify_send():
+    try:
+        send = getattr(import_module("notify"), "send", None)
+        if callable(send):
+            return send
+    except (Exception, SystemExit):
+        pass
+    directories = (os.getenv("QINGLONG_NOTIFY_DIR", "").strip(), "/ql/data/scripts", "/ql/scripts")
+    for directory in directories:
+        if not directory:
+            continue
+        path = os.path.join(directory, "notify.py")
+        if not os.path.isfile(path):
+            continue
+        try:
+            spec = util.spec_from_file_location("ql_notify", path)
+            if spec is None or spec.loader is None:
+                continue
+            module = util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            send = getattr(module, "send", None)
+            if callable(send):
+                return send
+        except (Exception, SystemExit):
+            continue
+    return None
+
+
+def call_panel_notify(send, message: str):
+    arguments = {"title": SCRIPT_NAME, "content": message}
+    try:
+        signature = inspect.signature(send)
+    except (TypeError, ValueError):
+        return send(arguments)
+    try:
+        signature.bind(SCRIPT_NAME, message)
+    except TypeError:
+        try:
+            signature.bind(**arguments)
+        except TypeError:
+            return send(arguments)
+        return send(**arguments)
+    return send(SCRIPT_NAME, message)
+
+
+async def await_notification(result):
+    return await result
+
+
+def send_notification(body: str, dry: bool) -> str:
+    if dry:
+        return "skipped"
+    try:
+        if not notifications_enabled():
+            return "skipped"
+        with open(os.devnull, "w", encoding="utf-8") as quiet, redirect_stdout(quiet), redirect_stderr(quiet):
+            panel_send = load_panel_notify()
+            if panel_send is not None:
+                result = call_panel_notify(panel_send, body)
+            else:
+                send = load_notify_send()
+                if send is None:
+                    return "unavailable"
+                result = send(SCRIPT_NAME, body)
+            if inspect.isawaitable(result):
+                result = asyncio.run(await_notification(result))
+        if result is False or (
+            isinstance(result, dict)
+            and (result.get("success") is False or result.get("code") not in (None, 0, 200, "0", "200"))
+        ):
+            return "failed"
+    except (Exception, SystemExit):
+        return "failed"
+    return "sent"
+
+
+def main(args: list[str] | None = None) -> int:
+    started_at = datetime.now()
+    started = monotonic()
+    dry = os.getenv(DRY_RUN_ENV, "").strip().lower() in ENABLED
+    mode = "dry-run" if dry else "live"
+    print(f"{'=' * 56}\n  {SCRIPT_NAME}\n{'=' * 56}", flush=True)
+    log(f"开始时间 {started_at:%Y-%m-%d %H:%M:%S}")
+    log(f"运行模式 {mode}")
+    log(f"目录 ID {CATALOG_ID}")
+
+    reports = []
+    config_error = None
+    try:
+        action, timeout, accounts = read_settings(sys.argv[1:] if args is None else args)
+    except SafeError as exc:
+        config_error = str(exc)
+        accounts = []
+        emit_machine({"result": "ERROR", "report": config_error})
+    else:
+        log(f"执行命令 {action}")
+        if not accounts:
+            config_error = (
+                f"请配置 {CRED_ENV}。在百度智能云控制台的浏览器开发者工具中复制"
+                "发往 console.bce.baidu.com 的完整 Cookie，每个非空行一个账号"
+            )
+            emit_machine({"result": "NO_AUTH", "report": config_error})
+    log(f"账号数量 {len(accounts)}")
+    if config_error:
+        log(f"❌ {config_error}")
+    else:
+        reports = [
+            run_account(index, len(accounts), cookie, action, dry, timeout)
+            for index, cookie in enumerate(accounts, 1)
+        ]
+
+    account_counts = count_outcomes(report.outcome for report in reports)
+    succeeded = account_counts["success"]
+    failed = account_counts["failed"]
+    skipped = account_counts["skipped"]
+    if config_error:
+        status, exit_code = "configuration-error", 2
+    elif failed:
+        status, exit_code = ("partial-failure" if succeeded or skipped else "failure"), 1
+    else:
+        status, exit_code = ("dry-run-success" if dry else "success"), 0
+
+    task_details = {
+        task: count_outcomes(report.tasks[task].outcome for report in reports)
+        for task in TASKS
+    }
+    account_line = f"账号结果 总数={len(reports)} 成功={succeeded} 跳过={skipped} 失败={failed}"
+    summary_lines = [account_line]
+    for task, counts in task_details.items():
+        summary_lines.append(f"{task} {format_counts(counts)}")
+        for report in reports:
+            result = report.tasks[task]
+            summary_lines.append(f"  账号{report.index} {OUTCOMES[result.outcome][1]}，{result.message}")
+    if config_error:
+        summary_lines.append(f"配置错误，{config_error}")
+
+    print("-" * 56, flush=True)
+    log("任务统计")
+    for line in summary_lines:
+        log(line)
+    notify_status = send_notification("\n".join(summary_lines), dry)
+    notify_label = {"sent": "已发送", "skipped": "已跳过", "unavailable": "通知组件不可用", "failed": "发送失败"}
+    log(f"通知状态 {notify_label[notify_status]}")
+    finished_at = datetime.now()
+    duration = elapsed_ms(started)
+    log(f"总耗时 {duration}ms")
+    log(f"完成时间 {finished_at:%Y-%m-%d %H:%M:%S}")
+    status_label = {
+        "success": "✅ 成功", "dry-run-success": "✅ 预演通过", "partial-failure": "❌ 部分账号失败",
+        "failure": "❌ 失败", "configuration-error": "❌ 配置错误",
+    }
+    log(f"最终状态: {status_label[status]}")
+    if dry and exit_code == 0:
+        print("DRY_RUN_OK", flush=True)
+    summary = {
         "catalogId": CATALOG_ID,
         "script": SCRIPT_FILENAME,
         "task": SCRIPT_NAME,
         "mode": mode,
-        "status": final_status if exit_code == 0 else summary_status,
+        "status": status,
         "exitCode": exit_code,
-        "accountsTotal": total_accounts if not config_error else 0,
-        "accountsSucceeded": ok_count,
-        "accountsFailed": fail_count,
-        "elapsedMs": elapsed_ms,
+        "accountsTotal": len(reports),
+        "accountsSucceeded": succeeded,
+        "accountsFailed": failed,
+        "accountsSkipped": skipped,
+        "elapsedMs": duration,
         "notifyStatus": notify_status,
-        "finishedAt": _iso(task_end),
+        "finishedAt": finished_at.strftime("%Y-%m-%d %H:%M:%S"),
+        "task_details": task_details,
     }
-    print(
-        "TASK_SUMMARY="
-        + json.dumps(task_summary, ensure_ascii=False, separators=(",", ":")),
-        flush=True,
-    )
+    print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
     return exit_code
 
 

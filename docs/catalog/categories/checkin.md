@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **401** 个脚本。返回 [`目录首页`](../README.md)。
+共 **402** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -517,6 +517,14 @@
 <td nowrap>23 8 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/check_in.py.md">check_in.py.md</a>（<code>docs/scripts/check_in.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>接龙管家打卡</td>
+<td><code>scripts/check_in_worker.py</code></td>
+<td><code>python3 scripts/check_in_worker.py</code></td>
+<td nowrap>37 9 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/check_in_worker.py.md">check_in_worker.py.md</a>（<code>docs/scripts/check_in_worker.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>LaTeX工作室签到</td>
