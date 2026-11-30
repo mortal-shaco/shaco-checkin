@@ -1,6 +1,6 @@
 # 字母索引 · C
 
-共 **48** 个脚本。返回 [`目录首页`](../README.md)。
+共 **47** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -357,14 +357,6 @@
 <td nowrap>26 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/config.py.md">config.py.md</a>（<code>docs/scripts/config.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>智谱清言每日领分与余额</td>
-<td><code>scripts/content.js</code></td>
-<td><code>node scripts/content.js</code></td>
-<td nowrap>37 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/content.js.md">content.js.md</a>（<code>docs/scripts/content.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>创想云国内站签到</td>

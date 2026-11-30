@@ -1,6 +1,6 @@
 # 分类索引 · 其他
 
-共 **33** 个脚本。返回 [`目录首页`](../README.md)。
+共 **32** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -85,14 +85,6 @@
 <td nowrap>1 0 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/ck_mimotion.py.md">ck_mimotion.py.md</a>（<code>docs/scripts/ck_mimotion.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>智谱清言每日领分与余额</td>
-<td><code>scripts/content.js</code></td>
-<td><code>node scripts/content.js</code></td>
-<td nowrap>37 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/content.js.md">content.js.md</a>（<code>docs/scripts/content.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>加密货币 INR 报价监控</td>

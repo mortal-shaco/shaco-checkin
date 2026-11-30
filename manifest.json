@@ -14136,34 +14136,35 @@
           "CHATGLM_DRY_RUN",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_SCRIPTS",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "ZHIPU_ACCOUNTS",
+          "ZHIPU_TASKS",
+          "ZHIPU_ALLOW_REFRESH",
+          "ZHIPU_DRY_RUN"
         ],
         "dryRunEnv": {
           "CHATGLM_DRY_RUN": "1"
         },
-        "liveEnv": {
-          "CHATGLM_TIMEOUT": "30",
-          "QINGLONG_NOTIFY": "auto"
-        },
+        "liveEnv": {},
         "successPatterns": [
-          "每日登录积分",
-          "最终状态：SUCCESS",
-          "TASK_SUMMARY="
+          "TASK_SUMMARY=.*\"status\":\"success\""
         ],
         "features": [
-          "每日登录积分自动领取，并结合积分活动开启状态识别已领取或活动未开启",
-          "会员积分活动与季节活动自动领取，活动未开启时跳过",
-          "每日任务中心自动登记并结算任务奖励",
-          "新手任务中心自动结算，完成后记录状态避免重复处理",
-          "积分余额与每日/新手任务进度回读展示",
-          "refresh_token 自动续期并持久化新令牌到本地状态文件",
-          "多账号独立处理，任一账号失败时整体非零退出",
-          "完全断网预演、脱敏时间轴日志、机器可读汇总和青龙通知"
+          "按每日调度领取登录积分，核对积分活动开启状态并识别今日已领取。",
+          "领取会员积分活动与季节活动奖励，识别已领取、未开启和当前无奖励。",
+          "自动登记并结算每日任务，统计完成数量与奖励积分。",
+          "自动结算新手任务，回读进度并记录已完成状态，可用 --skip-newbie 跳过。",
+          "展示官方返回的账号身份和积分余额，可用 --query 查询余额及每日、新手任务进度。",
+          "支持网页兼容账号和任务选择，领分前核验身份及余额，确认已领后复查余额，也可只查询。",
+          "维护版续期沿用 Bearer 并保存轮换状态。网页兼容账号默认关闭续期，显式启用后支持令牌原值与 Bearer，仅在本轮内存中使用新令牌。",
+          "按行管理多个账号，可按序号选择，支持断网预演、脱敏统计、结构化摘要及青龙通知。",
+          "维护版与网页兼容账号可同时使用，各自保留任务选择和请求设置。两组完全相同的访问令牌只执行维护版。"
         ],
         "sideEffects": [
-          "实时模式会向智谱清言提交每日签到与任务结算，可能增加账号积分或消耗任务奖励",
-          "登录态自动续期会调用令牌刷新接口并更新本地状态文件",
-          "启用通知且发现青龙通知组件时，会发送脱敏任务结果通知"
+          "正式领取每日登录积分、会员积分或季节奖励可能增加账号积分。",
+          "正式登记和结算每日及新手任务可能更新任务完成状态并发放奖励。",
+          "自动续期可能轮换服务端令牌；维护版会写入本地续期状态，并在核验新手任务完成时保存进度。",
+          "正式执行启用通知且脚本被选中时，向青龙配置的通知渠道投递一次脱敏汇总。"
         ]
       },
       "postReview": {
@@ -14172,7 +14173,7 @@
       },
       "displayName": "智谱清言每日签到",
       "path": "scripts/chatglm_daily.py",
-      "sha256": "091d5ad6665e07fd1ede163f22162a35476d437111cce3a7a875d5090b3f0a67",
+      "sha256": "32142d6103d32d5b4ef4e1a06949a91b457a98ba06309134d9fc6d12000658e0",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -14191,6 +14192,16 @@
             "commit": "9d5e80757fe1a78f48bf46dc954d04c94c704bc1",
             "originalPath": "chatglm_login.py",
             "license": "MIT"
+          },
+          {
+            "repository": "apmengzi/zhipu-switch",
+            "url": "https://github.com/apmengzi/zhipu-switch.git",
+            "branch": "main",
+            "commit": "0509211ce6af7196367099f9386d919d11a16b3a",
+            "originalPath": "edge-ext/content.js",
+            "catalogId": "293d29f23c4b62a2",
+            "sha256": "3c52156a6167aed65b3c34b8d48beaadd9ee23c57048f63ad71473eafd2ea068",
+            "license": "MIT"
           }
         ]
       },
@@ -14201,49 +14212,54 @@
           "name": "CHATGLM_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "登录智谱清言网页或客户端后，从请求头 Authorization 提取 access_token；如有续期需求一并保存 refresh_token。Windows 客户端可用同仓库 chatglm_login.py 读取本地 Cookie 并生成环境变量值。不要把令牌发给他人或写入公开仓库。",
-          "format": "每行一个账号，格式：备注|access_token|refresh_token|device_id；refresh_token 与 device_id 可省略；账号之间仅用换行分隔，不使用 & 或 @"
+          "howToGet": "本人登录智谱清言，在浏览器开发者工具的网络面板查看本站 /chatglm/user-api/user/info 请求。从 Authorization 取访问令牌，从 X-Device-Id 取设备标识。需要续期时，可从同一登录态的 chatglm_refresh_token Cookie 取刷新令牌。凭据仅填入青龙私密变量。",
+          "format": "每个非空行一个账号。兼容原格式 备注|access_token|refresh_token|device_id，后两项可省略，保留空字段的位置；也可填一行 JSON 对象，使用 access、refresh、device_id 和可选 name 字段。令牌字段支持 Bearer 前缀。仅用换行分隔账号。",
+          "alternatives": [
+            "CHATGLM_TOKEN",
+            "CHATGLM_REFRESH_TOKEN",
+            "ZHIPU_ACCOUNTS"
+          ]
         },
         {
           "name": "CHATGLM_TOKEN",
           "required": false,
           "sensitive": true,
-          "howToGet": "单账号兼容别名：未配置 CHATGLM_ACCOUNTS 时，可直接填写 access_token。已配置 CHATGLM_ACCOUNTS 时忽略本变量。",
+          "howToGet": "单账号旧配置兼容。未设置 CHATGLM_ACCOUNTS 时，从本人登录后的官方请求 Authorization 取访问令牌。",
           "format": "纯文本 access_token，可带 Bearer 前缀"
         },
         {
           "name": "CHATGLM_REFRESH_TOKEN",
           "required": false,
           "sensitive": true,
-          "howToGet": "单账号兼容别名：与 CHATGLM_TOKEN 配套填写 refresh_token，用于登录态自动续期。",
+          "howToGet": "单账号旧配置兼容。从本人登录态的 chatglm_refresh_token Cookie 取值，可与 CHATGLM_TOKEN 配套；仅提供本变量时会先续期再运行。",
           "format": "纯文本 refresh_token，可带 Bearer 前缀"
         },
         {
           "name": "CHATGLM_DEVICE_ID",
           "required": false,
           "sensitive": true,
-          "howToGet": "单账号兼容别名：填写设备标识；留空时脚本自动生成并写入本地状态文件。",
-          "format": "任意设备标识字符串"
+          "howToGet": "单账号旧配置兼容。从同账号请求头 X-Device-Id 取值。留空时优先使用已保存或令牌绑定的标识，否则生成标识；成功续期时随令牌保存。",
+          "format": "可用于请求头的文本。"
         },
         {
           "name": "CHATGLM_STATE_FILE",
           "required": false,
           "sensitive": false,
-          "howToGet": "可选：指定续期令牌与新手任务进度的本地状态文件路径；留空使用脚本目录下的 chatglm_state.json。",
+          "howToGet": "可选，指定存放续期令牌与新手任务完成记录的私有文件。默认使用脚本同目录下的 chatglm_state.json，续期或核验新手任务完成时写入。",
           "format": "可写文件的绝对路径"
         },
         {
           "name": "CHATGLM_BASE_URL",
           "required": false,
           "sensitive": false,
-          "howToGet": "可选：覆盖接口基址；默认使用官方 https://chatglm.cn，一般无需修改。",
-          "format": "以 http(s) 开头的完整网址，不带末尾斜杠"
+          "howToGet": "可选，仅用于维护版账号。默认使用智谱清言官方 HTTPS 接口地址。仅在维护且信任目标时覆盖，指定目标会接收认证请求。",
+          "format": "不含凭据、查询参数或片段的 HTTPS 地址；本机调试地址另支持 HTTP。"
         },
         {
           "name": "CHATGLM_PROXY",
           "required": false,
-          "sensitive": false,
-          "howToGet": "可选：为全部接口请求设置 http(s) 代理；标准库实现不支持 socks 代理。",
+          "sensitive": true,
+          "howToGet": "可选，仅用于维护版账号。填入自己信任的 HTTP 或 HTTPS 代理地址；若网址包含代理认证，保存为私密变量。",
           "format": "http://主机:端口 或 https://主机:端口"
         },
         {
@@ -14264,7 +14280,7 @@
           "name": "CHATGLM_DRY_RUN",
           "required": false,
           "sensitive": false,
-          "howToGet": "可选：设为 1 进入完全断网预演，校验配置与请求构造但不发起任何网络请求，用于验证脚本与参数。",
+          "howToGet": "设为 1 验证配置、请求头构造与执行计划，不发送 HTTP 请求、不读取或写入令牌状态、不投递通知。",
           "format": "1、true、yes、on 表示开启预演"
         },
         {
@@ -14285,30 +14301,69 @@
           "name": "QINGLONG_NOTIFY_DIR",
           "required": false,
           "sensitive": false,
-          "howToGet": "可选指定青龙 notify.py 或 sendNotify.js 所在目录。",
-          "format": "目录路径；失败后继续尝试 /ql/data/scripts 与 /ql/scripts；通知失败不改变业务退出码"
+          "howToGet": "可选，指定青龙兼容通知模块的目录。优先使用 QLAPI.systemNotify；接口不可用时才查找 notify.py 或 sendNotify.js。",
+          "format": "存放青龙通知模块的目录路径。"
+        },
+        {
+          "name": "ZHIPU_ACCOUNTS",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "网页兼容账号，可单独使用或与维护版账号同时配置。本人登录智谱清言，在浏览器网络面板查看本站 /chatglm/user-api/user/info 请求。从 Authorization 取访问令牌，从 X-Device-Id 取设备标识。可选的刷新令牌来自该站同一登录态的 chatglm_refresh_token Cookie。凭据仅填入私密变量。",
+          "format": "每个非空行一个 JSON 对象，包含字符串 access、device_id 和可选 refresh。令牌不带 Bearer 前缀；设备标识为 32 位十六进制，访问令牌中的绑定标识优先。仅用换行分隔账号。 与维护版使用完全相同访问令牌的账号只执行维护版，其余网页账号分别执行网页任务。"
+        },
+        {
+          "name": "ZHIPU_TASKS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "仅用于网页兼容账号。默认先验证身份与余额、再领分并回读余额；只查询时设为 balance。也可用命令行 --query 只查询。",
+          "format": "checkin,balance（默认）；checkin；balance。checkin 始终包含领取前身份核验和领取后余额核对。"
+        },
+        {
+          "name": "ZHIPU_ALLOW_REFRESH",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "仅在理解令牌轮换影响且已提供同账号 refresh 时开启。续期令牌只保存在本轮内存，后续运行需从本人登录态重新获取，不打印或导出新令牌。",
+          "format": "1 开启；0 默认关闭；也支持 true/yes/on 与 false/no/off。"
+        },
+        {
+          "name": "ZHIPU_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "网页版预演开关的兼容名称。与 CHATGLM_DRY_RUN 任一开关开启即完全断网。",
+          "format": "1、true、yes、on 表示开启；0、false、no、off 表示关闭此开关。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每行一个账号，行内用竖线分隔字段：备注|access_token|refresh_token|device_id；账号独立处理，任一账号失败时整体以非零退出码结束"
+        "rule": "每个非空行填写同一账号的全部凭据。维护版优先读取 CHATGLM_ACCOUNTS，未配置时使用其单账号兼容变量；ZHIPU_ACCOUNTS 可以单独配置，也可以同时运行。跨两组完全相同的访问令牌只执行维护版，其他账号按维护版在前、网页兼容版在后的各组原顺序执行。--only 按去重后的账号序号运行；任一被执行账号失败时整体非零退出。"
       },
       "dependencies": [],
       "features": [
-        "每日登录积分自动领取，并结合积分活动开启状态识别已领取或活动未开启",
-        "会员积分活动与季节活动自动领取，活动未开启时跳过",
-        "每日任务中心自动登记并结算任务奖励",
-        "新手任务中心自动结算，完成后记录状态避免重复处理",
-        "积分余额与每日/新手任务进度回读展示",
-        "refresh_token 自动续期并持久化新令牌到本地状态文件",
-        "多账号独立处理，任一账号失败时整体非零退出",
-        "完全断网预演、脱敏时间轴日志、机器可读汇总和青龙通知"
+        "按每日调度领取登录积分，核对积分活动开启状态并识别今日已领取。",
+        "领取会员积分活动与季节活动奖励，识别已领取、未开启和当前无奖励。",
+        "自动登记并结算每日任务，统计完成数量与奖励积分。",
+        "自动结算新手任务，回读进度并记录已完成状态，可用 --skip-newbie 跳过。",
+        "展示官方返回的账号身份和积分余额，可用 --query 查询余额及每日、新手任务进度。",
+        "支持网页兼容账号和任务选择，领分前核验身份及余额，确认已领后复查余额，也可只查询。",
+        "维护版续期沿用 Bearer 并保存轮换状态。网页兼容账号默认关闭续期，显式启用后支持令牌原值与 Bearer，仅在本轮内存中使用新令牌。",
+        "按行管理多个账号，可按序号选择，支持断网预演、脱敏统计、结构化摘要及青龙通知。",
+        "维护版与网页兼容账号可同时使用，各自保留任务选择和请求设置。两组完全相同的访问令牌只执行维护版。"
       ],
       "sideEffects": [
-        "实时模式会向智谱清言提交每日签到与任务结算，可能增加账号积分或消耗任务奖励",
-        "登录态自动续期会调用令牌刷新接口并更新本地状态文件",
-        "启用通知且发现青龙通知组件时，会发送脱敏任务结果通知"
+        "正式领取每日登录积分、会员积分或季节奖励可能增加账号积分。",
+        "正式登记和结算每日及新手任务可能更新任务完成状态并发放奖励。",
+        "自动续期可能轮换服务端令牌；维护版会写入本地续期状态，并在核验新手任务完成时保存进度。",
+        "正式执行启用通知且脚本被选中时，向青龙配置的通知渠道投递一次脱敏汇总。"
+      ],
+      "notificationAliases": [
+        "293d29f23c4b62a2",
+        "scripts/content.js",
+        "content.js",
+        "candidate.js",
+        "scripts/candidate.js",
+        "edge-ext/content.js",
+        "content"
       ],
       "review": {
         "staticPassed": true,
@@ -14321,20 +14376,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/75a199c398e3576c",
-        "candidateSha256": "bb8f73bbcbcfd4c583da08f7b76bc5e605892a17f2364111815eedaf428bf3f9"
+        "candidateSha256": "0adb6fcd94b97ad3c74cfd121098f13d572bf8267fd75b3db6b0dda807755902"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "bb8f73bbcbcfd4c583da08f7b76bc5e605892a17f2364111815eedaf428bf3f9",
-        "releaseSha256": "091d5ad6665e07fd1ede163f22162a35476d437111cce3a7a875d5090b3f0a67",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "0adb6fcd94b97ad3c74cfd121098f13d572bf8267fd75b3db6b0dda807755902",
+        "releaseSha256": "32142d6103d32d5b4ef4e1a06949a91b457a98ba06309134d9fc6d12000658e0",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.797235+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "bb8f73bbcbcfd4c583da08f7b76bc5e605892a17f2364111815eedaf428bf3f9",
-          "toCandidateSha256": "091d5ad6665e07fd1ede163f22162a35476d437111cce3a7a875d5090b3f0a67",
+          "approvedAt": "2026-11-30T06:59:52.309436+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "0adb6fcd94b97ad3c74cfd121098f13d572bf8267fd75b3db6b0dda807755902",
+          "toCandidateSha256": "32142d6103d32d5b4ef4e1a06949a91b457a98ba06309134d9fc6d12000658e0",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -20354,165 +20409,6 @@
           "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
           "fromCandidateSha256": "f82bfcafacb93c895903b30595513e958bdd33e97588054d9a499946e3191c7d",
           "toCandidateSha256": "af7ae048afb9af6c61af1302a7be5e43af93f8f1c753f0e8648865e638cd38b3",
-          "businessInterfaceUnchanged": true,
-          "parameterParsingUnchanged": true,
-          "successCriteriaUnchanged": true,
-          "sideEffectsUnchanged": true
-        }
-      }
-    },
-    {
-      "catalogId": "293d29f23c4b62a2",
-      "applicationKey": "apmengzi/zhipu-switch::edge-ext",
-      "checkProfile": {
-        "requiredEnv": [
-          "ZHIPU_ACCOUNTS"
-        ],
-        "optionalEnv": [
-          "ZHIPU_TASKS",
-          "ZHIPU_ALLOW_REFRESH",
-          "ZHIPU_DRY_RUN",
-          "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_SCRIPTS",
-          "QINGLONG_NOTIFY_DIR"
-        ],
-        "dryRunEnv": {
-          "ZHIPU_DRY_RUN": "1"
-        },
-        "liveEnv": {
-          "ZHIPU_TASKS": "checkin,balance",
-          "ZHIPU_ALLOW_REFRESH": "0",
-          "QINGLONG_NOTIFY": "auto"
-        },
-        "successPatterns": [
-          "最终状态：success",
-          "\"status\":\"success\""
-        ],
-        "features": [
-          "领取智谱清言每日积分，明确识别成功与今日已领取",
-          "查询官方账号身份及积分余额，领取后再次核对余额",
-          "每行一个账号独立运行，失败账号不阻断其他账号，任一失败整体非零退出",
-          "显式开启后支持 401 令牌续期，兼容原值与 Bearer 认证并重新尝试原请求",
-          "可选择仅查询余额，提供完全断网预演、脱敏分阶段日志、结构化汇总及青龙通知"
-        ],
-        "sideEffects": [
-          "正式领分时增加账号每日积分（今日已领取则不重复增加）",
-          "显式开启续期时可能轮换账号访问令牌和刷新令牌",
-          "通知开启时向青龙配置的通知渠道发送脱敏任务摘要"
-        ]
-      },
-      "postReview": {
-        "decision": "pending",
-        "businessResult": "not-verified"
-      },
-      "displayName": "智谱清言每日领分与余额",
-      "path": "scripts/content.js",
-      "sha256": "735cbddf1430e9b729c590ddb82a7d58429e5bd056f1b40642a5e28eeb78a2f9",
-      "stage": "released",
-      "license": "MIT",
-      "licenseGate": "allowed-permissive",
-      "source": {
-        "repository": "apmengzi/zhipu-switch",
-        "branch": "main",
-        "commit": "0509211ce6af7196367099f9386d919d11a16b3a",
-        "originalPath": "edge-ext/content.js"
-      },
-      "cron": "37 9 * * *",
-      "command": "node scripts/content.js",
-      "environment": [
-        {
-          "name": "ZHIPU_ACCOUNTS",
-          "required": true,
-          "sensitive": true,
-          "howToGet": "本人登录智谱清言 https://chatglm.cn 后，在浏览器开发者工具 Network 查看 /chatglm/user-api/user/info 请求；复制 Authorization 去掉 Bearer 前缀作为 access，复制 X-Device-Id 作为 device_id。同一账号可选 refresh 来自本站 Cookie chatglm_refresh_token。仅填入青龙私密变量，不分享令牌或截图。",
-          "format": "每个非空行一个 JSON 对象，包含字符串 access、device_id，可选字符串 refresh；账号之间只用换行。device_id 为 32 位十六进制；若 access 的 JWT 携带绑定设备标识则优先使用绑定值。"
-        },
-        {
-          "name": "ZHIPU_TASKS",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "按需要选择任务；默认每日领分并查询余额，只查询时设 balance。",
-          "format": "checkin,balance（默认）；checkin；balance。checkin 始终包含领取前身份核验和领取后余额核对。"
-        },
-        {
-          "name": "ZHIPU_ALLOW_REFRESH",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "仅在理解令牌轮换影响且已提供同账号 refresh 时开启。续期令牌只保存在本轮内存，后续运行需从本人登录态重新获取，不打印或导出新令牌。",
-          "format": "1 开启；0 默认关闭；也支持 true/yes/on 与 false/no/off。"
-        },
-        {
-          "name": "ZHIPU_DRY_RUN",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "无网络配置预演设为 1；不调用业务接口、文案提供方或通知接口，不宣称真实领分成功。",
-          "format": "1 开启；0 默认关闭；也支持 true/yes/on 与 false/no/off。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
-          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY_SCRIPTS",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
-          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY_DIR",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "自定义青龙通知模块所在目录；不设置时查找 /ql/data/scripts/sendNotify.js、/ql/scripts/sendNotify.js。",
-          "format": "包含 sendNotify.js 的本地目录路径。"
-        }
-      ],
-      "multiAccount": {
-        "supported": true,
-        "separator": "newline",
-        "rule": "每行一个账号 JSON 对象，将同账号 access、device_id 和可选 refresh 合并；忽略空行，不使用 & 或 @ 分隔。每个账号独立执行，任一账号失败则整体非零退出。"
-      },
-      "dependencies": [],
-      "features": [
-        "领取智谱清言每日积分，明确识别成功与今日已领取",
-        "查询官方账号身份及积分余额，领取后再次核对余额",
-        "每行一个账号独立运行，失败账号不阻断其他账号，任一失败整体非零退出",
-        "显式开启后支持 401 令牌续期，兼容原值与 Bearer 认证并重新尝试原请求",
-        "可选择仅查询余额，提供完全断网预演、脱敏分阶段日志、结构化汇总及青龙通知"
-      ],
-      "sideEffects": [
-        "正式领分时增加账号每日积分（今日已领取则不重复增加）",
-        "显式开启续期时可能轮换账号访问令牌和刷新令牌",
-        "通知开启时向青龙配置的通知渠道发送脱敏任务摘要"
-      ],
-      "review": {
-        "staticPassed": true,
-        "sandboxPassed": false,
-        "humanAccepted": false,
-        "sideEffectsReviewed": true
-      },
-      "validation": {
-        "status": "basic-passed",
-        "businessResult": "not-verified",
-        "mode": "basic",
-        "evidence": "projects/checkin/validation/293d29f23c4b62a2",
-        "candidateSha256": "eb355f4dadd972213671060ae24c616012592f71a05f5097fad0e5442bf5ee44"
-      },
-      "packaging": {
-        "type": "qinglong-release-normalization",
-        "validatedSha256": "eb355f4dadd972213671060ae24c616012592f71a05f5097fad0e5442bf5ee44",
-        "releaseSha256": "735cbddf1430e9b729c590ddb82a7d58429e5bd056f1b40642a5e28eeb78a2f9",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
-        "reuseAttestation": {
-          "component": "qinglong-notification",
-          "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.821780+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "eb355f4dadd972213671060ae24c616012592f71a05f5097fad0e5442bf5ee44",
-          "toCandidateSha256": "735cbddf1430e9b729c590ddb82a7d58429e5bd056f1b40642a5e28eeb78a2f9",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

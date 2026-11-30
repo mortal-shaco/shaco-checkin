@@ -3,45 +3,78 @@
 # name: 智谱清言每日签到
 # cron: 23 1 * * *
 # SPDX-License-Identifier: MIT
+# qinglong-notification-tasks: 网页身份与余额核验,每日登录积分,领取后余额核验,会员积分活动,季节活动,每日任务,新手任务,积分余额与进度
 
-"""
-智谱清言每日签到 - 青龙维护版
+# 基于 L0NE-6/ChatGLM-Daily（MIT）维护。
+# @name         zhipu-switch · 智谱清言多账号积分助手
+# @author       apmengzi
+# @license      MIT
+# 来源：apmengzi/zhipu-switch，edge-ext/content.js，版本 0.3.4。
+# MIT License
+# Copyright (c) apmengzi
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
 
-基于 L0NE-6/ChatGLM-Daily（MIT）维护，保留原作者全部用户可见能力：
-每日登录积分、积分活动开启状态查询、会员积分活动与季节活动领取、
-每日任务中心、新手任务中心、积分余额与任务进度回读、
-refresh_token 续期与本地状态记忆。
+"""智谱清言每日签到。使用 Python 标准库，完全断网预演由 CHATGLM_DRY_RUN=1 开启。
 
-维护改动：改用 Python 标准库实现带超时与响应大小限制的独立 HTTP 请求；
-账号统一为每行一个（备注|access_token|refresh_token|device_id），不再使用
-& 分隔账号；新增完全断网预演（CHATGLM_DRY_RUN）、脱敏时间轴日志、
-单行 TASK_SUMMARY 汇总与青龙通知策略（notify.py / sendNotify.js）。
-登录态获取可参考同仓库 chatglm_login.py（Windows 客户端 Cookie 读取工具，
-非定时任务，不并入本脚本）。
+CHATGLM_ACCOUNTS 每行填 备注|access_token|refresh_token|device_id。
+也可每行填同账号 JSON 对象，包含 name、access、refresh、device_id。
+登录 chatglm.cn 后在开发者工具的网络面板查看本站 /chatglm/user-api/user/info
+请求，从 Authorization 和 X-Device-Id 获取访问令牌与设备标识。可选刷新令牌
+来自同一会话的 chatglm_refresh_token Cookie。仅保存到面板私密变量。
+ZHIPU_ACCOUNTS 的网页兼容账号可以单独使用，也可与维护版账号同时配置。
+两组使用完全相同的访问令牌时只执行维护版账号，其他账号分别执行各自的任务。
+从 scripts/content.js（09:37）迁移后，仅保留 scripts/chatglm_daily.py（01:23）的定时任务。
 """
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
+import argparse
+import asyncio
 import base64
 import fnmatch
 import hashlib
 import importlib
 import importlib.util
+import inspect
 import json
+import math
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
 import uuid
-from datetime import datetime, timedelta, timezone
+from contextlib import redirect_stderr
+from datetime import datetime
+from io import StringIO
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
+from urllib.parse import urlsplit
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 
 CATALOG_ID = "75a199c398e3576c"
 TASK_NAME = "智谱清言每日签到"
@@ -59,6 +92,7 @@ MAX_RESPONSE_BYTES = 1024 * 1024
 TRUE_VALUES = {"1", "true", "yes", "on"}
 FALSE_VALUES = {"0", "false", "no", "off"}
 
+PATH_USER_INFO = "/chatglm/user-api/user/info"
 PATH_REFRESH = "/chatglm/user-api/user/refresh"
 PATH_MEMBER_INFO = "/chatglm/member-api/member/member_info"
 PATH_SCORE_ACTIVITY_OPEN = "/chatglm/member-api/member/score_activity_open"
@@ -70,7 +104,6 @@ PATH_TASK_CENTER = "/chatglm/agent-api/task/center"
 PATH_TASK_CLICK = "/chatglm/agent-api/task/click"
 PATH_TASK_COMPLETE = "/chatglm/agent-api/task/complete"
 
-BEIJING = timezone(timedelta(hours=8))
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -96,14 +129,9 @@ def parse_timeout() -> float:
         value = float(raw)
     except ValueError:
         raise ValueError("CHATGLM_TIMEOUT 必须是数字秒数")
-    if value < 1 or value > 60:
+    if not math.isfinite(value) or not 1 <= value <= 60:
         raise ValueError("CHATGLM_TIMEOUT 必须在 1 到 60 秒之间")
     return value
-
-
-def safe_business_text(value: Any, limit: int = 160) -> str:
-    text = re.sub(r"\s+", " ", str(value or "")).strip()
-    return text[:limit] if text else "未提供业务消息"
 
 
 def strip_bearer(token: Any) -> str:
@@ -147,15 +175,20 @@ def save_json(path: str, value: Any) -> None:
     folder = os.path.dirname(path)
     if folder:
         os.makedirs(folder, exist_ok=True)
-    temp = path + ".tmp"
-    with open(temp, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(value, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
-    os.replace(temp, path)
-    try:
-        os.chmod(path, 0o600)
-    except Exception:
-        pass
+    # 临时文件从创建起即只允许当前账号读写，同目录替换保证原子性。
+    # 每次写入使用独立文件，避免并行运行互相截断临时文件。
+    with tempfile.NamedTemporaryFile(
+        dir=folder or ".", mode="w", encoding="utf-8", newline="\n", delete=False
+    ) as handle:
+        temp = handle.name
+        try:
+            json.dump(value, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+            handle.close()
+            os.replace(temp, path)
+        finally:
+            if os.path.exists(temp):
+                os.unlink(temp)
 
 
 def state_file() -> str:
@@ -168,9 +201,25 @@ def load_state() -> Dict[str, Any]:
     value = load_json(state_file(), {})
     if not isinstance(value, dict):
         value = {}
-    value.setdefault("accounts", {})
-    value.setdefault("onboarding", {})
+    for key in ("accounts", "onboarding"):
+        if not isinstance(value.get(key), dict):
+            value[key] = {}
     return value
+
+
+def save_state_entry(section: str, key: str, value: Dict[str, Any]) -> None:
+    path = state_file()
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    if fcntl is None:
+        state = load_state()
+        state[section][key] = value
+        save_json(path, state)
+        return
+    with os.fdopen(os.open(path + ".lock", os.O_CREAT | os.O_RDWR, 0o600), "rb+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        state = load_state()
+        state[section][key] = value
+        save_json(path, state)
 
 
 def x_timestamp(millis: Optional[int] = None) -> str:
@@ -191,7 +240,9 @@ def sign_secret(base_url: str) -> str:
     return SIGN_SECRET_TEST
 
 
-def build_headers(base_url: str, token: str, device_id: str) -> Dict[str, str]:
+def build_headers(
+    base_url: str, token: str, device_id: str, web: bool = False, raw_auth: bool = False
+) -> Dict[str, str]:
     timestamp = x_timestamp()
     nonce = uuid.uuid4().hex
     sign = hashlib.md5(
@@ -203,7 +254,7 @@ def build_headers(base_url: str, token: str, device_id: str) -> Dict[str, str]:
         "App-Name": APP_NAME,
         "X-Device-Id": device_id,
         "X-App-Platform": APP_PLATFORM,
-        "X-App-Version": APP_VERSION,
+        "X-App-Version": "0.0.1" if web else APP_VERSION,
         "X-Timestamp": timestamp,
         "X-Nonce": nonce,
         "X-Sign": sign,
@@ -213,20 +264,46 @@ def build_headers(base_url: str, token: str, device_id: str) -> Dict[str, str]:
     }
     cleaned = strip_bearer(token)
     if cleaned:
-        headers["Authorization"] = "Bearer " + cleaned
+        headers["Authorization"] = cleaned if raw_auth else "Bearer " + cleaned
+    if web:
+        headers.update({"X-Lang": "zh", "X-Request-Id": str(uuid.uuid4())})
     return headers
 
 
-def build_opener(proxy: str) -> urllib.request.OpenerDirector:
-    handlers: List[Any] = []
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def build_opener(proxy: str, web: bool) -> urllib.request.OpenerDirector:
+    handlers: List[Any] = [NoRedirect()]
     if proxy:
         lowered = proxy.lower()
-        if lowered.startswith("socks"):
+        if not lowered.startswith(("http://", "https://")):
             raise ValueError(
                 "CHATGLM_PROXY 当前仅支持 http(s) 代理；socks 代理请改用标准库兼容的 http 隧道"
             )
         handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+    elif web:
+        handlers.append(urllib.request.ProxyHandler({}))
     return urllib.request.build_opener(*handlers)
+
+
+def configured_base_url() -> str:
+    base = os.getenv("CHATGLM_BASE_URL", "").strip().rstrip("/") or BASE_URL_DEFAULT
+    try:
+        parsed = urlsplit(base)
+        valid = parsed.hostname and not (
+            parsed.username is not None or parsed.password is not None
+            or parsed.query or parsed.fragment or re.search(r"\s", base)
+        )
+        if valid and (parsed.scheme == "https" or (
+            parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        )):
+            return base
+    except ValueError:
+        pass
+    raise ValueError("CHATGLM_BASE_URL 必须是无凭据的 HTTPS 地址，HTTP 仅支持本机地址")
 
 
 def request_json(
@@ -238,9 +315,12 @@ def request_json(
     timeout: float,
     opener: urllib.request.OpenerDirector,
     body: Optional[Dict[str, Any]] = None,
+    *,
+    web: bool = False,
+    raw_auth: bool = False,
 ) -> Tuple[int, Dict[str, Any]]:
     url = base_url + path
-    headers = build_headers(base_url, token, device_id)
+    headers = build_headers(base_url, token, device_id, web, raw_auth)
     data = None
     if body is not None:
         data = json.dumps(body, ensure_ascii=False).encode("utf-8")
@@ -252,845 +332,967 @@ def request_json(
             status = getattr(response, "status", 200)
             payload_bytes = response.read(MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as exc:
-        try:
-            payload = json.loads(exc.read(MAX_RESPONSE_BYTES + 1).decode("utf-8"))
-        except Exception:
-            payload = {"status": -1, "message": "HTTP %s" % exc.code}
-        if not isinstance(payload, dict):
-            payload = {"status": -1, "message": "HTTP %s" % exc.code}
-        return exc.code, payload
-    except urllib.error.URLError as exc:
-        reason = getattr(exc, "reason", None)
-        raise RuntimeError("网络请求失败（{}）".format(type(reason).__name__))
+        with exc:
+            return exc.code, {}
     except TimeoutError:
-        raise RuntimeError("网络请求超时")
+        raise ChatGLMError("网络请求超时") from None
+    except (urllib.error.URLError, OSError):
+        raise ChatGLMError("网络请求失败") from None
     if len(payload_bytes) > MAX_RESPONSE_BYTES:
-        raise RuntimeError("接口响应超过 1 MiB 安全上限")
+        raise ChatGLMError("接口响应超过 1 MiB 安全上限")
     try:
         payload = json.loads(payload_bytes.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
-        raise RuntimeError("接口未返回有效 JSON")
+        raise ChatGLMError("接口未返回有效 JSON") from None
     if not isinstance(payload, dict):
-        raise RuntimeError("接口 JSON 顶层结构无效")
+        raise ChatGLMError("接口 JSON 顶层结构无效")
     return status, payload
 
 
 class ChatGLMError(Exception):
-    pass
+    """含义固定、可直接展示的业务错误。"""
 
 
-def envelope(payload: Dict[str, Any], what: str) -> Any:
-    status = payload.get("status")
-    if status is None:
+class Outcome(NamedTuple):
+    status: str
+    message: str
+
+
+def status_code(payload: Dict[str, Any]) -> Optional[int]:
+    raw = payload.get("status")
+    if type(raw) is int or isinstance(raw, str) and re.fullmatch(r"-?\d{1,9}", raw):
+        return int(raw)
+    return None
+
+
+def failure_message(payload: Dict[str, Any], what: str) -> str:
+    code = status_code(payload)
+    return "{}失败（业务码 {}）".format(what, code if code is not None else "缺失或无效")
+
+
+def envelope(payload: Dict[str, Any], what: str, *, read_only: bool = False) -> Any:
+    if status_code(payload) in (0, 200) or (
+        read_only and "status" not in payload and "result" in payload
+    ):
         return payload.get("result")
+    raise ChatGLMError(failure_message(payload, what))
+
+
+def message_contains(payload: Dict[str, Any], phrases: Tuple[str, ...]) -> bool:
+    # 只在本地识别已知业务状态，不把接口消息写入任何输出。
+    return any(
+        phrase in value.lower()
+        for key in ("message", "msg")
+        for value in [payload.get(key)]
+        if isinstance(value, str)
+        for phrase in phrases
+    )
+
+
+ALREADY_CLAIMED = ("已领取", "已领过", "already claimed", "already received")
+ACTIVITY_CLOSED = ("活动未开启", "活动未开放", "活动未开始", "活动已结束")
+
+
+def amount(raw: Any, *, web: bool = False) -> Any:
+    if not isinstance(raw, (int, float) if web else (int, float, str)) or isinstance(raw, bool):
+        raise ChatGLMError("积分字段缺失或无效")
     try:
-        status = int(status)
-    except Exception:
-        status = -1
-    if status in (0, 200):
-        return payload.get("result")
-    message = str(payload.get("message") or payload.get("msg") or "上游返回失败")
-    raise ChatGLMError("{}失败（status={}）：{}".format(what, status, message))
+        value = float(raw)
+    except (ValueError, OverflowError):
+        raise ChatGLMError("积分字段无效") from None
+    if not math.isfinite(value) or value < 0:
+        raise ChatGLMError("积分字段无效")
+    return raw if web else value
 
 
 def parse_activity_open(payload: Dict[str, Any]) -> Optional[bool]:
-    try:
-        result = envelope(payload, "积分活动状态查询")
-    except ChatGLMError:
-        return None
+    result = envelope(payload, "积分活动状态查询", read_only=True)
     if isinstance(result, bool):
         return result
     if isinstance(result, dict):
         for key in ("open", "is_open"):
-            value = result.get(key)
-            if isinstance(value, bool):
-                return value
+            if isinstance(result.get(key), bool):
+                return result[key]
     return None
 
 
-def daily_login_result(
-    payload: Dict[str, Any], activity_open: Optional[bool] = None
-) -> Tuple[bool, str]:
-    status = payload.get("status")
-    if str(status) == "10001":
-        return True, "今日登录积分已领取"
-    result = envelope(payload, "每日登录积分领取")
-    if isinstance(result, dict):
-        raw = result.get("score")
-    elif isinstance(result, (int, float)) and not isinstance(result, bool):
-        raw = result
+def daily_login_result(payload: Dict[str, Any], activity_open: Optional[bool], web: bool) -> Outcome:
+    if status_code(payload) == 10001 or (not web and message_contains(payload, ALREADY_CLAIMED)):
+        return Outcome("already_complete", "今日登录积分已领取")
+    if not web and message_contains(payload, ACTIVITY_CLOSED):
+        return Outcome("skipped", "积分活动未开启，无登录积分可领")
+    if web:
+        if payload.get("status") != 0 or type(payload.get("status")) is not int:
+            raise ChatGLMError(failure_message(payload, "每日登录积分领取"))
+        result = payload.get("result")
     else:
-        raw = None
-    if raw is None:
-        return False, "每日登录积分响应缺少积分读数，未确认签到完成"
-    try:
-        score = round(float(raw) / 100.0, 2)
-    except Exception:
-        return False, "每日登录积分响应积分读数无法解析，未确认签到完成"
+        result = envelope(payload, "每日登录积分领取")
+    score = amount(result.get("score") if isinstance(result, dict) else (None if web else result), web=web)
+    if web:
+        return Outcome("success", "每日登录积分 +{} 分".format(score))
     if score > 0:
-        return True, "每日登录积分 +{}".format(score)
+        return Outcome("success", "每日登录积分 +{}".format(round(score / 100, 2)))
     if activity_open is False:
-        return True, "积分活动未开启，无登录积分可领"
+        return Outcome("skipped", "积分活动未开启，无登录积分可领")
     if activity_open is True:
-        return True, "今日登录积分已领取"
-    return False, "本次没有登录积分入账，活动状态尚未确认"
+        return Outcome("already_complete", "今日登录积分已领取")
+    raise ChatGLMError("本次没有登录积分入账，活动状态尚未确认")
+
+
+def valid_header_field(value: str) -> bool:
+    return not value or all(32 <= ord(char) <= 126 for char in value)
+
+
+def web_device(claims: Dict[str, Any], configured: str) -> str:
+    device = claims.get("device_id") or configured
+    if not isinstance(device, str) or not re.fullmatch(r"[a-fA-F0-9]{32}", device):
+        raise ChatGLMError("device_id 必须为同账号的 32 位十六进制设备标识")
+    return device
+
+
+def remember_sensitive(secrets: set, *values: Any) -> None:
+    secrets.update(value for value in values if isinstance(value, str) and value)
+
+
+def show_identity(value: Any, secrets: set) -> bool:
+    if type(value) not in (str, int) or value == "":
+        return False
+    text = str(value)
+    if text in secrets or any(secret in text for secret in secrets if len(secret) >= 8):
+        return False
+    if re.search(r"(?<!\d)1[3-9]\d{9}(?!\d)|(?i:bearer\s)|eyJ[\w-]+\.[\w-]+\.[\w-]+", text):
+        return False
+    if re.search(r"[\x00-\x1f\x7f]", text):
+        return False
+    log("官方账号身份：{}".format(text))
+    return True
+
+
+def official_identity(profile: Dict[str, Any], secrets: set) -> None:
+    names = ("nickname", "username", "display_name", "displayName")
+    profiles = (profile, profile.get("user_info"), profile.get("user"))
+    for keys in (names, ("public_uid", "uid", "_id", "user_id")):
+        for item in profiles:
+            if isinstance(item, dict):
+                for key in keys:
+                    value = item.get(key)
+                    if show_identity(value, secrets):
+                        return
 
 
 class ChatGLMClient:
-    def __init__(self, account: Dict[str, Any], state: Dict[str, Any], timeout: float):
-        self.name = account.get("name") or "账号"
-        self.key = account.get("_key") or self.name
+    def __init__(
+        self, account: Dict[str, Any], state: Dict[str, Any], timeout: float,
+        secrets: set, allow_web_refresh: bool, dry_run: bool
+    ):
+        self.name = account["name"]
+        self.key = account["_key"]
         self.state = state
-        saved = (state.get("accounts") or {}).get(self.key, {})
-        self.base_url = os.getenv("CHATGLM_BASE_URL", "").strip().rstrip("/") or BASE_URL_DEFAULT
-        proxy = os.getenv("CHATGLM_PROXY", "").strip()
-        self.opener = build_opener(proxy)
-        self.access_token = strip_bearer(
-            saved.get("access_token") or account.get("access_token")
-        )
-        self.refresh_token = strip_bearer(
-            saved.get("refresh_token") or account.get("refresh_token")
-        )
+        self.web = account["web"]
+        self.secrets = secrets
+        self.dry_run = dry_run
+        self.timeout = timeout
+        self.allow_refresh = allow_web_refresh if self.web else True
+        saved = {} if self.web else self.state["accounts"].get(self.key, {})
+        if not isinstance(saved, dict):
+            saved = {}
+        input_access, input_refresh = account["access_token"], account["refresh_token"]
+        self.input_fingerprint = hashlib.sha256(
+            json.dumps([input_access, input_refresh, account["device_id"]]).encode("utf-8")
+        ).hexdigest()
+        saved_fingerprint = saved.get("input_fingerprint")
+        if saved_fingerprint and saved_fingerprint != self.input_fingerprint:
+            saved = {}
+        elif account.get("_ambiguous_key") and not saved_fingerprint:
+            # 旧状态只按备注保存，多个同名账号无法可靠共用该状态。
+            saved = {}
+        self.access_token = strip_bearer(saved.get("access_token") or input_access)
+        self.refresh_token = strip_bearer(saved.get("refresh_token") or input_refresh)
         claims = decode_jwt_claims(self.access_token)
         self.uid = claim_text(claims, ("uid", "user_id", "sub"))
         self.is_guest = bool(claims.get("is_guest"))
         self.device_id = (
-            str(saved.get("device_id") or account.get("device_id") or "").strip()
-            or claim_text(claims, ("device_id",))
-            or str(uuid.uuid4())
+            web_device(claims, account["device_id"])
+            if self.web else
+            str(saved.get("device_id") or account["device_id"]).strip()
+            or claim_text(claims, ("device_id",)) or str(uuid.uuid4())
         )
-        self.timeout = timeout
+        remember_sensitive(self.secrets, self.access_token, self.refresh_token, self.device_id)
+        self.validate_credentials()
+        self.base_url = BASE_URL_DEFAULT if self.web else configured_base_url()
+        self.opener = build_opener("" if self.web else os.getenv("CHATGLM_PROXY", "").strip(), self.web)
+        if dry_run:
+            build_headers(self.base_url, self.access_token, self.device_id, web=self.web)
+
+    def validate_credentials(self) -> None:
+        fields = (self.access_token, self.refresh_token, self.device_id)
+        if any(not valid_header_field(value) for value in fields):
+            raise ChatGLMError("凭据含无效请求头字符")
+        if any(" " in value for value in fields[:2]):
+            raise ChatGLMError("令牌不能含空白")
+        if self.web and (not self.access_token or self.is_guest):
+            raise ChatGLMError("网页模式需要本人登录的非访客访问令牌")
 
     def save_tokens(self) -> None:
-        self.state.setdefault("accounts", {})[self.key] = {
+        entry = {
             "name": self.name,
             "uid": self.uid,
             "access_token": self.access_token,
             "refresh_token": self.refresh_token,
             "device_id": self.device_id,
+            "input_fingerprint": self.input_fingerprint,
             "updated_at": int(time.time()),
         }
+        self.state["accounts"][self.key] = entry
         try:
-            save_json(state_file(), self.state)
-        except Exception as exc:
-            log("令牌状态保存失败：{}".format(exc))
+            save_state_entry("accounts", self.key, entry)
+        except OSError:
+            log("⚠️ 本地续期状态保存失败，本轮继续使用已更新的令牌")
+
+    def http(self, method, path, token, body=None, *, raw_auth=False):
+        if self.dry_run:
+            raise ChatGLMError("断网预演禁止发送 HTTP 请求")
+        return request_json(
+            method, path, self.base_url, token, self.device_id,
+            self.timeout, self.opener, body, web=self.web, raw_auth=raw_auth,
+        )
 
     def refresh(self) -> None:
-        if not self.refresh_token:
-            raise ChatGLMError("登录态已失效，且没有 refresh_token")
-        status, payload = request_json(
-            "POST",
-            PATH_REFRESH,
-            self.base_url,
-            self.refresh_token,
-            self.device_id,
-            self.timeout,
-            self.opener,
-            {},
-        )
-        if status in (401, 403):
-            raise ChatGLMError("refresh_token 已失效，请重新登录")
-        result = envelope(payload, "令牌续期") or {}
-        access = strip_bearer(result.get("access_token"))
-        if not access:
-            raise ChatGLMError("令牌续期未返回 access_token")
-        self.access_token = access
-        rotated = strip_bearer(result.get("refresh_token"))
-        if rotated:
-            self.refresh_token = rotated
-        uid = str(result.get("user_id") or "").strip()
-        if uid:
-            self.uid = uid
-        claims = decode_jwt_claims(self.access_token)
-        self.is_guest = bool(claims.get("is_guest"))
-        claim_device = claim_text(claims, ("device_id",))
-        if claim_device:
-            self.device_id = claim_device
-        self.save_tokens()
-
-    def request(self, method: str, path: str, body: Optional[Dict[str, Any]] = None, what: str = "上游请求") -> Dict[str, Any]:
-        if not self.access_token and self.refresh_token:
-            self.refresh()
-        if not self.access_token:
-            raise ChatGLMError("缺少 access_token")
-
-        status, payload = request_json(
-            method, path, self.base_url, self.access_token, self.device_id,
-            self.timeout, self.opener, body,
-        )
-        payload_status = payload.get("status")
-        needs_refresh = status in (401, 403) or str(payload_status) == "40103"
-        if needs_refresh and self.refresh_token:
-            self.refresh()
-            status, payload = request_json(
-                method, path, self.base_url, self.access_token, self.device_id,
-                self.timeout, self.opener, body,
+        if not self.allow_refresh or not self.refresh_token:
+            raise ChatGLMError("登录态已失效，请重新获取令牌或检查续期设置")
+        # 维护版沿用 Bearer。网页仅在明确拒绝原值认证时回退到 Bearer。
+        for raw_auth in ((True, False) if self.web else (False,)):
+            status, payload = self.http("POST", PATH_REFRESH, self.refresh_token, {}, raw_auth=raw_auth)
+            if status in (401, 403) or status_code(payload) in (401, 403, 40103):
+                continue
+            if status != 200 and (self.web or not 200 <= status < 300):
+                raise ChatGLMError("令牌续期失败（HTTP {}）".format(status))
+            if self.web and (type(payload.get("status")) is not int or payload["status"] != 0):
+                raise ChatGLMError(failure_message(payload, "令牌续期"))
+            result = envelope(payload, "令牌续期")
+            access = (result.get("access_token") or result.get("token")) if isinstance(result, dict) else None
+            rotated = result.get("refresh_token") if isinstance(result, dict) else None
+            if not isinstance(access, str) or rotated is not None and not isinstance(rotated, str):
+                raise ChatGLMError("续期未返回有效令牌")
+            access = strip_bearer(access)
+            if not access:
+                raise ChatGLMError("续期未返回有效访问令牌")
+            self.access_token = access
+            self.refresh_token = strip_bearer(rotated) or self.refresh_token
+            claims = decode_jwt_claims(access)
+            self.uid = str(result.get("user_id") or claim_text(claims, ("uid", "user_id", "sub")) or self.uid)
+            self.is_guest = bool(claims.get("is_guest"))
+            self.device_id = (
+                web_device(claims, self.device_id) if self.web else
+                claim_text(claims, ("device_id",)) or self.device_id
             )
-        if status in (401, 403):
-            raise ChatGLMError("{}登录态已失效（HTTP {}）".format(what, status))
-        if status < 200 or status >= 300:
-            message = payload.get("message") or payload.get("msg") or payload
-            raise ChatGLMError("{}失败（HTTP {}）：{}".format(what, status, message))
+            remember_sensitive(self.secrets, self.access_token, self.refresh_token, self.device_id)
+            self.validate_credentials()
+            if self.is_guest:
+                raise ChatGLMError("续期返回访客登录态")
+            if not self.web:
+                self.save_tokens()
+            log("令牌续期成功，{}".format("新令牌仅本轮有效" if self.web else "已保存本地状态"))
+            return
+        raise ChatGLMError("刷新令牌认证失败，请重新登录")
+
+    def request(self, method, path, body=None, what="上游请求"):
+        refreshed = False
+        if not self.access_token:
+            self.refresh()
+            refreshed = True
+        status, payload = self.http(method, path, self.access_token, body)
+        code = status_code(payload)
+        needs_refresh = (status == 401 or code == 401) if self.web else (
+            status in (401, 403) or code == 40103
+        )
+        if needs_refresh and not refreshed and self.allow_refresh and self.refresh_token:
+            self.refresh()
+            status, payload = self.http(method, path, self.access_token, body)
+        if not 200 <= status < 300 or self.web and status != 200:
+            raise ChatGLMError("{}失败（HTTP {}）".format(what, status))
+        if self.web and type(payload.get("status")) is not int:
+            raise ChatGLMError("{}未返回有效业务状态".format(what))
         return payload
 
-    def get(self, path: str, what: str = "查询") -> Dict[str, Any]:
+    def get(self, path, what="查询"):
         return self.request("GET", path, what=what)
 
-    def post(self, path: str, body: Optional[Dict[str, Any]] = None, what: str = "提交") -> Dict[str, Any]:
+    def post(self, path, body=None, what="提交"):
         return self.request("POST", path, body=body or {}, what=what)
 
     def task_center(self) -> Dict[str, Any]:
-        return envelope(self.get(PATH_TASK_CENTER, "任务中心查询"), "任务中心查询") or {}
+        result = envelope(self.get(PATH_TASK_CENTER, "任务中心查询"), "任务中心查询", read_only=True)
+        if not isinstance(result, dict) or not isinstance(result.get("categories"), list):
+            raise ChatGLMError("任务中心未返回有效分类")
+        if any(not isinstance(item, dict) or not isinstance(item.get("code"), str) for item in result["categories"]):
+            raise ChatGLMError("任务中心分类结构无效")
+        return result
 
-    def query_balance(self) -> Tuple[Optional[float], Dict[str, Any]]:
-        member = envelope(self.get(PATH_MEMBER_INFO, "积分查询"), "积分查询") or {}
-        raw = member.get("left_score", member.get("true_left_score", 0))
-        try:
-            balance = round(float(raw) / 100.0, 2)
-        except Exception:
-            balance = None
-        return balance, member
+    def query_balance(self) -> float:
+        member = envelope(self.get(PATH_MEMBER_INFO, "积分查询"), "积分查询", read_only=True)
+        if not isinstance(member, dict):
+            raise ChatGLMError("积分查询未返回有效会员数据")
+        official_identity(member, self.secrets)
+        return round(amount(member.get("left_score", member.get("true_left_score"))) / 100, 2)
 
-    def query_activity_open(self) -> Optional[bool]:
-        try:
-            payload = self.get(PATH_SCORE_ACTIVITY_OPEN, "积分活动状态查询")
-        except Exception:
+    def web_balance(self) -> Outcome:
+        payload = self.get(PATH_USER_INFO, "网页身份与余额查询")
+        if payload.get("status") != 0:
+            raise ChatGLMError(failure_message(payload, "网页身份与余额查询"))
+        info = payload.get("result")
+        if not isinstance(info, dict):
+            raise ChatGLMError("网页账号查询未返回有效账号数据")
+        official_identity(info, self.secrets)
+        member = info.get("member_info")
+        balance = amount(member.get("left_score") if isinstance(member, dict) else None, web=True)
+        return Outcome("success", "当前余额 {} 分".format(balance))
+
+    def claim_login(self) -> Outcome:
+        activity_open = None
+        if not self.web:
+            try:
+                activity_open = parse_activity_open(self.get(PATH_SCORE_ACTIVITY_OPEN, "积分活动状态查询"))
+            except ChatGLMError:
+                log("⚠️ 积分活动开启状态未取得，将根据领分业务结果核验")
+        payload = self.post(PATH_DAILY_LOGIN_SCORE, what="每日登录积分领取")
+        return daily_login_result(payload, activity_open, self.web)
+
+    def claim_member_activity(self) -> Outcome:
+        payload = self.post(PATH_SCORE_ACTIVITY_DRAW, what="会员积分活动领取")
+        if message_contains(payload, ALREADY_CLAIMED):
+            return Outcome("already_complete", "会员积分活动奖励已领取")
+        if message_contains(payload, ACTIVITY_CLOSED):
+            return Outcome("skipped", "会员积分活动未开启")
+        if status_code(payload) != 0:
+            raise ChatGLMError(failure_message(payload, "会员积分活动领取"))
+        result = payload.get("result")
+        if not isinstance(result, dict):
+            raise ChatGLMError("会员积分活动未返回有效奖励数据")
+        score = amount(result.get("score", result.get("reward")))
+        if score:
+            return Outcome("success", "会员积分活动 +{}".format(round(score / 100, 2)))
+        return Outcome("skipped", "会员积分活动当前无可领取积分")
+
+    def claim_seasonal_activity(self) -> Outcome:
+        payload = self.get(PATH_SUMMER_DAY_CLAIM_STATUS, "季节活动状态查询")
+        if message_contains(payload, ACTIVITY_CLOSED):
+            return Outcome("skipped", "季节活动未开启")
+        state = envelope(payload, "季节活动状态查询", read_only=True)
+        if not isinstance(state, dict):
+            raise ChatGLMError("季节活动未返回有效领取状态")
+        def flag(key):
+            value = state.get(key)
+            if type(value) in (bool, int) and value in (0, 1):
+                return bool(value)
+            if key in state and value is not None:
+                raise ChatGLMError("季节活动未返回有效领取状态")
             return None
-        return parse_activity_open(payload)
 
-    def claim_login(self) -> Tuple[bool, str]:
-        activity_open = self.query_activity_open()
-        try:
-            payload = self.post(PATH_DAILY_LOGIN_SCORE, {}, "每日登录积分领取")
-        except ChatGLMError as exc:
-            message = str(exc)
-            if any(word in message for word in ("10001", "已领", "already")):
-                return True, "今日登录积分已领取"
-            raise
-        return daily_login_result(payload, activity_open)
-
-    def claim_bonus(self) -> Tuple[bool, str]:
-        messages: List[str] = []
-        gained = 0.0
-        try:
-            payload = self.post(PATH_SCORE_ACTIVITY_DRAW, {}, "积分活动领取")
-            status = payload.get("status")
-            if str(status) == "0":
-                result = envelope(payload, "积分活动领取") or {}
-                raw = result.get("score", result.get("reward", 0)) if isinstance(result, dict) else 0
-                try:
-                    amount = round(float(raw) / 100.0, 2)
-                except Exception:
-                    amount = 0.0
-                if amount > 0:
-                    gained += amount
-                    messages.append("积分活动 +{}".format(amount))
-                else:
-                    messages.append("积分活动无可领取")
-            else:
-                messages.append("积分活动：{}".format(str(payload.get("message") or "活动未开启")[:80]))
-        except ChatGLMError as exc:
-            messages.append("积分活动：{}".format(str(exc)[:80]))
-
-        try:
-            state_payload = self.get(PATH_SUMMER_DAY_CLAIM_STATUS, "季节活动状态查询")
-            state = envelope(state_payload, "季节活动状态查询") or {}
-            claimable = state.get("claimable")
-            if claimable is None and "claimed" in state:
-                claimable = not bool(state.get("claimed"))
-            if claimable:
-                claimed = self.post(PATH_SUMMER_DAY_GIVE_SCORE, {}, "季节活动领取")
-                envelope(claimed, "季节活动领取")
-                messages.append("季节活动已领取")
-            else:
-                messages.append("季节活动无可领取")
-        except ChatGLMError as exc:
-            messages.append("季节活动：{}".format(str(exc)[:80]))
-
-        if not messages:
-            messages.append("当前没有可领取的活动")
-        return gained > 0, "；".join(messages)
+        claimed, claimable = flag("claimed"), flag("claimable")
+        if claimed is True:
+            return Outcome("already_complete", "季节活动奖励已领取")
+        if claimable is False:
+            return Outcome("skipped", "季节活动当前无可领取奖励")
+        if claimable is not True and not (claimable is None and claimed is False):
+            raise ChatGLMError("季节活动未返回有效领取状态")
+        payload = self.post(PATH_SUMMER_DAY_GIVE_SCORE, what="季节活动领取")
+        if message_contains(payload, ALREADY_CLAIMED):
+            return Outcome("already_complete", "季节活动奖励已领取")
+        if message_contains(payload, ACTIVITY_CLOSED):
+            return Outcome("skipped", "季节活动未开启")
+        envelope(payload, "季节活动领取")
+        return Outcome("success", "季节活动奖励已领取")
 
     @staticmethod
     def category(center: Dict[str, Any], code: str) -> Optional[Dict[str, Any]]:
-        categories = center.get("categories")
-        if not isinstance(categories, list):
-            return None
-        for item in categories:
-            if isinstance(item, dict) and item.get("code") == code:
-                return item
-        return None
+        return next((item for item in center["categories"] if item["code"] == code), None)
 
-    def settle_tasks(self, category: Optional[Dict[str, Any]], label: str) -> Tuple[int, int, str]:
-        tasks = category.get("tasks") if isinstance(category, dict) else []
-        if not isinstance(tasks, list) or not tasks:
-            return 0, 0, "{}：没有任务".format(label)
+    @staticmethod
+    def progress(category: Optional[Dict[str, Any]]) -> Tuple[Optional[int], Optional[int]]:
+        progress = (category or {}).get("progress")
+        if not isinstance(progress, dict):
+            return None, None
 
-        claimed = 0
-        points = 0
-        failures: List[str] = []
-        for task in tasks:
-            if not isinstance(task, dict):
-                continue
+        def count(value):
+            if type(value) is int and value >= 0:
+                return value
+            return int(value) if isinstance(value, str) and re.fullmatch(r"\d{1,9}", value) else None
+
+        return count(progress.get("done")), count(progress.get("total"))
+
+    def settle_tasks(self, category: Optional[Dict[str, Any]], label: str) -> Outcome:
+        tasks = [] if category is None else category.get("tasks")
+        if tasks is None and self.progress(category)[1] == 0:
+            tasks = []
+        if not isinstance(tasks, list):
+            raise ChatGLMError("{}未返回有效任务列表".format(label))
+        if not tasks:
+            return Outcome("skipped", "{}：当前没有任务".format(label))
+        claimed = points = completed = 0
+        failures = []
+        for index, task in enumerate(tasks, 1):
             try:
-                status = int(task.get("status") or 0)
-            except Exception:
-                status = 0
-            if status >= 3:
-                continue
-            task_id = str(task.get("task_id") or "").strip()
-            title = str(task.get("title") or task_id or "未命名任务")
-            if not task_id:
-                failures.append("{}缺少 task_id".format(title))
-                continue
-            try:
-                self.post(PATH_TASK_CLICK, {"task_id": task_id}, "任务登记")
-                payload = self.post(PATH_TASK_COMPLETE, {"task_id": task_id}, "任务结算")
-                result = envelope(payload, "任务结算") or {}
-                reward = 0
-                if isinstance(result, dict):
-                    reward = int(((result.get("reward") or {}).get("points_awarded") or 0))
+                if not isinstance(task, dict):
+                    raise ChatGLMError("任务结构无效")
+                raw_status = task.get("status", 0)
+                if type(raw_status) is not int and not (
+                    isinstance(raw_status, str) and re.fullmatch(r"\d{1,9}", raw_status)
+                ):
+                    raise ChatGLMError("任务状态无效")
+                if int(raw_status) >= 3:
+                    completed += 1
+                    continue
+                task_id = task.get("task_id")
+                if type(task_id) not in (int, str) or not str(task_id).strip():
+                    raise ChatGLMError("缺少任务标识")
+                request_body = {"task_id": str(task_id).strip()}
+                clicked = self.post(PATH_TASK_CLICK, request_body, "任务登记")
+                if not message_contains(clicked, ("已登记", "already registered", "已完成")):
+                    envelope(clicked, "任务登记")
+                payload = self.post(PATH_TASK_COMPLETE, request_body, "任务结算")
+                if message_contains(payload, ("已完成",) + ALREADY_CLAIMED):
+                    completed += 1
+                    continue
+                result = envelope(payload, "任务结算")
+                reward = result.get("reward") if isinstance(result, dict) else None
+                if reward is not None:
+                    if not isinstance(reward, dict):
+                        raise ChatGLMError("任务奖励字段无效")
+                    points += int(amount(reward.get("points_awarded", 0)))
                 claimed += 1
-                points += reward
             except ChatGLMError as exc:
-                if "登录态已失效" in str(exc):
-                    raise
-                failures.append("{}：{}".format(title, str(exc)[:80]))
+                failures.append("第 {} 项{}".format(index, exc))
+        message = "{}：完成 {} 个，已完成 {} 个，+{} 积分".format(label, claimed, completed, points)
         if failures:
-            message = "{}：完成 {} 个，+{} 积分；失败 {}".format(
-                label, claimed, points, "；".join(failures[:3])
-            )
-        else:
-            message = "{}：完成 {} 个，+{} 积分".format(label, claimed, points)
-        return claimed, points, message
+            return Outcome("failed", "{}；失败 {} 个（{}）".format(
+                message, len(failures), "；".join(failures[:3])
+            ))
+        return Outcome("success" if claimed else "already_complete", message)
 
-    def query_snapshot(self) -> str:
-        balance, _member = self.query_balance()
+    def settle_newbie(self) -> Outcome:
+        marker = self.state["onboarding"].get(self.key)
+        if isinstance(marker, dict) and marker.get("input_fingerprint", self.input_fingerprint) == self.input_fingerprint:
+            return Outcome("already_complete", "新手任务：此前已完成")
+        category = self.category(self.task_center(), "newbie")
+        outcome = self.settle_tasks(category, "新手任务")
+        if category is None:
+            return outcome
+        done, total = self.progress(self.category(self.task_center(), "newbie"))
+        if done is not None and total and done >= total:
+            marker = {"settled_at": int(time.time()), "input_fingerprint": self.input_fingerprint}
+            try:
+                save_state_entry("onboarding", self.key, marker)
+            except OSError:
+                return Outcome("failed", outcome.message + "；新手任务本地进度保存失败")
+            self.state["onboarding"][self.key] = marker
+        if done is not None and total is not None:
+            return Outcome(outcome.status, outcome.message + "；回读进度 {}/{}".format(done, total))
+        return outcome
+
+    def query_snapshot(self) -> Outcome:
+        balance = self.query_balance()
         center = self.task_center()
-        daily = self.category(center, "daily") or {}
-        newbie = self.category(center, "newbie") or {}
-        return (
-            "余额 {} | 每日任务 {}/{} | 新手任务 {}/{}".format(
-                balance if balance is not None else "?",
-                (daily.get("progress") or {}).get("done", "?"),
-                (daily.get("progress") or {}).get("total", "?"),
-                (newbie.get("progress") or {}).get("done", "?"),
-                (newbie.get("progress") or {}).get("total", "?"),
-            )
-        )
+        counts = [
+            count if count is not None else "?"
+            for code in ("daily", "newbie") for count in self.progress(self.category(center, code))
+        ]
+        return Outcome("success", "余额 {} | 每日任务 {}/{} | 新手任务 {}/{}".format(balance, *counts))
 
 
-def notification_selected() -> bool:
-    if "QINGLONG_NOTIFY_SCRIPTS" not in os.environ:
-        return True
-    raw = os.environ.get("QINGLONG_NOTIFY_SCRIPTS", "")
-    if not raw.strip():
-        return False
-    selectors = [part for part in re.split(r"[,;\s]+", raw.strip()) if part]
-    script_path = str(Path(__file__).as_posix())
-    names = {CATALOG_ID, Path(__file__).name, "candidate.py", "chatglm_daily.py", script_path}
-    for selector in selectors:
-        if selector == "*":
-            return True
-        if any(fnmatch.fnmatch(name, selector) for name in names):
-            return True
-    return False
+def account_lines(raw: str) -> List[str]:
+    return [line.strip() for line in raw.splitlines() if line.strip()]
+
+
+def split_account(line: str, index: int, web: bool, secrets: set) -> Dict[str, Any]:
+    name = "账号{}".format(index)
+    if web or line.startswith("{"):
+        try:
+            value = json.loads(line)
+        except (ValueError, RecursionError):
+            raise ChatGLMError("账号行必须是有效 JSON 对象") from None
+        if not isinstance(value, dict):
+            raise ChatGLMError("账号行必须是 JSON 对象")
+        access, refresh = value.get("access", ""), value.get("refresh", "")
+        device = value.get("device_id", "")
+        remember_sensitive(secrets, access, refresh, device)
+        if any(not isinstance(field, str) for field in (access, refresh, device)):
+            raise ChatGLMError("账号凭据字段必须是文本")
+        if web and (not access or re.search(r"\s", access) or (
+            "refresh" in value and (not refresh or re.search(r"\s", refresh))
+        )):
+            raise ChatGLMError("网页账号需要访问令牌，凭据不能含 Bearer 前缀或空白")
+        if not web and isinstance(value.get("name"), str) and value["name"].strip():
+            name = value["name"].strip()
+    else:
+        label, separator, credentials = line.partition("|")
+        if not separator:
+            raise ChatGLMError("账号行缺少凭据字段")
+        name = label.strip() or name
+        access, _, rest = credentials.partition("|")
+        refresh, _, device = rest.partition("|")
+    access, refresh, device = strip_bearer(access), strip_bearer(refresh), device.strip()
+    remember_sensitive(secrets, access, refresh, device)
+    if not (access or refresh):
+        raise ChatGLMError("缺少访问令牌和刷新令牌")
+    return {"name": name, "access_token": access, "refresh_token": refresh, "device_id": device, "web": web}
+
+
+def load_accounts(secrets: set) -> List[Dict[str, Any]]:
+    canonical = account_lines(os.getenv("CHATGLM_ACCOUNTS", ""))
+    legacy = [os.getenv(name, "") for name in ("CHATGLM_TOKEN", "CHATGLM_REFRESH_TOKEN", "CHATGLM_DEVICE_ID")]
+    web_lines = account_lines(os.getenv("ZHIPU_ACCOUNTS", ""))
+    accounts = []
+    if not canonical and any(legacy[:2]):
+        token, refresh, device = legacy
+        remember_sensitive(secrets, token, refresh, device, strip_bearer(token), strip_bearer(refresh))
+        accounts.append({
+            "name": "账号1", "access_token": strip_bearer(token),
+            "refresh_token": strip_bearer(refresh), "device_id": device.strip(), "web": False,
+        })
+        if not (accounts[0]["access_token"] or accounts[0]["refresh_token"]):
+            accounts[0]["error"] = "缺少访问令牌和刷新令牌"
+    canonical_tokens = {account["access_token"] for account in accounts if account["access_token"]}
+    for lines, web in ((canonical, False), (web_lines, True)):
+        for line in lines:
+            remember_sensitive(secrets, line)
+            try:
+                account = split_account(line, len(accounts) + 1, web, secrets)
+            except ChatGLMError as exc:
+                accounts.append({"error": str(exc), "web": web})
+                continue
+            access = account["access_token"]
+            if web and access in canonical_tokens:
+                continue
+            if not web and access:
+                canonical_tokens.add(access)
+            accounts.append(account)
+
+    keys_by_mode = {False: {}, True: {}}
+    for index, account in enumerate(accounts, 1):
+        if "error" in account:
+            continue
+        keys = keys_by_mode[account["web"]]
+        claims = decode_jwt_claims(account["access_token"] or account["refresh_token"])
+        base_key = claim_text(claims, ("uid", "user_id", "sub")) or account["name"]
+        previous = keys.get(base_key)
+        key = base_key
+        while key in keys:
+            key += "-{}".format(index)
+        account["_key"] = key
+        keys[key] = account
+        if previous is not None:
+            account["_ambiguous_key"] = previous["_ambiguous_key"] = True
+    return accounts
+
+
+def web_options() -> Tuple[bool, bool]:
+    tasks = {name.strip() for name in (os.getenv("ZHIPU_TASKS") or "checkin,balance").split(",")}
+    if not tasks <= {"checkin", "balance"}:
+        raise ValueError("ZHIPU_TASKS 仅支持 checkin、balance")
+    refresh = os.getenv("ZHIPU_ALLOW_REFRESH", "").strip().lower()
+    if refresh and refresh not in TRUE_VALUES | FALSE_VALUES:
+        raise ValueError("ZHIPU_ALLOW_REFRESH 只能使用布尔开关值")
+    return "checkin" in tasks, refresh in TRUE_VALUES
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description=TASK_NAME, allow_abbrev=False)
+    parser.add_argument("--only", help="仅运行指定的账号序号")
+    parser.add_argument("--query", action="store_true", help="仅查询余额及任务进度")
+    parser.add_argument("--skip-newbie", action="store_true", help="跳过新手任务")
+    parser.add_argument("--no-notify", action="store_true", help="关闭青龙结果通知")
+    # 避免 argparse 错误输出回显未知的命令行内容。
+    try:
+        with redirect_stderr(StringIO()):
+            return parser.parse_args()
+    except SystemExit as exc:
+        if exc.code == 0:
+            raise
+        raise ValueError("命令行参数无效，可用 --help 查看选项") from None
+
+
+WEB_BALANCE = "网页身份与余额核验"
+DAILY_LOGIN = "每日登录积分"
+AFTER_BALANCE = "领取后余额核验"
+MEMBER_ACTIVITY = "会员积分活动"
+SEASONAL_ACTIVITY = "季节活动"
+DAILY_TASKS = "每日任务"
+NEWBIE_TASKS = "新手任务"
+BALANCE = "积分余额与进度"
+TASK_NAMES = (WEB_BALANCE, DAILY_LOGIN, AFTER_BALANCE, MEMBER_ACTIVITY, SEASONAL_ACTIVITY, DAILY_TASKS, NEWBIE_TASKS, BALANCE)
+STAT_NAMES = ("success", "already_complete", "skipped", "failed")
+STATUS_CN = {"success": "成功", "already_complete": "已完成", "skipped": "跳过", "failed": "失败"}
+ICON = {"success": "✅", "already_complete": "☑️", "skipped": "⏭️", "failed": "❌"}
+
+
+def plan(web: bool, query_only: bool, web_checkin: bool) -> Tuple[str, ...]:
+    if web:
+        return (WEB_BALANCE, DAILY_LOGIN, AFTER_BALANCE) if web_checkin and not query_only else (WEB_BALANCE,)
+    if query_only:
+        return (BALANCE,)
+    return (DAILY_LOGIN, MEMBER_ACTIVITY, SEASONAL_ACTIVITY, DAILY_TASKS, NEWBIE_TASKS, BALANCE)
+
+
+def safe_error(exc: Exception) -> str:
+    return str(exc) if isinstance(exc, ChatGLMError) else "任务执行异常"
+
+
+def run_account(index, account, state, timeout, secrets, args, dry_run, allow_web_refresh, web_checkin):
+    stages = plan(account["web"], args.query, web_checkin)
+    started = time.monotonic()
+    label = "账号 {}".format(index)
+    log("[{}][0/{}] 校验账号配置".format(label, len(stages)))
+    if "error" in account:
+        config_error = account["error"]
+        client = None
+    else:
+        try:
+            client = ChatGLMClient(account, state, timeout, secrets, allow_web_refresh, dry_run)
+            config_error = ""
+        except (ChatGLMError, ValueError) as exc:
+            # ValueError 只展示固定配置错误，避免信任底层 HTTP 库的异常文本。
+            config_error = safe_error(exc) if isinstance(exc, ChatGLMError) else "接口地址或代理配置无效"
+            client = None
+        except Exception:
+            config_error = "账号初始化异常"
+            client = None
+    if config_error:
+        log("[{}] ❌ {}（{:.2f}秒）".format(label, config_error, time.monotonic() - started))
+    else:
+        log("[{}] ✅ 账号配置有效（{:.2f}秒）".format(label, time.monotonic() - started))
+
+    outcomes = {}
+    for step, name in enumerate(stages, 1):
+        stage_started = time.monotonic()
+        marker = "[{}][{}/{}]".format(label, step, len(stages))
+        log("{} {}开始".format(marker, name))
+        try:
+            if config_error:
+                result = Outcome("skipped", "账号配置无效，未执行")
+            elif client.is_guest:
+                result = Outcome("skipped", "访客账号没有积分体系")
+            elif name == NEWBIE_TASKS and args.skip_newbie:
+                result = Outcome("skipped", "已按 --skip-newbie 跳过")
+            elif dry_run:
+                result = Outcome("skipped", "断网预演，未发送请求、未修改账号")
+            elif name == DAILY_LOGIN:
+                result = (
+                    Outcome("skipped", "领取前身份与余额核验未通过")
+                    if client.web and outcomes[WEB_BALANCE].status != "success" else client.claim_login()
+                )
+            elif name == AFTER_BALANCE:
+                result = (
+                    client.web_balance() if outcomes[DAILY_LOGIN].status in ("success", "already_complete")
+                    else Outcome("skipped", "领分尚未核验，未复查余额")
+                )
+            elif name == WEB_BALANCE:
+                result = client.web_balance()
+            elif name == MEMBER_ACTIVITY:
+                result = client.claim_member_activity()
+            elif name == SEASONAL_ACTIVITY:
+                result = client.claim_seasonal_activity()
+            elif name == DAILY_TASKS:
+                result = client.settle_tasks(client.category(client.task_center(), "daily"), "每日任务")
+            elif name == NEWBIE_TASKS:
+                result = client.settle_newbie()
+            elif args.query:
+                result = client.query_snapshot()
+            else:
+                result = Outcome("success", "当前积分 {}".format(client.query_balance()))
+        except Exception as exc:
+            result = Outcome("failed", safe_error(exc))
+        outcomes[name] = result
+        log("{} {} {}（{:.2f}秒）".format(marker, ICON[result.status], result.message, time.monotonic() - stage_started))
+
+    counts = {key: sum(result.status == key for result in outcomes.values()) for key in STAT_NAMES}
+    elapsed = time.monotonic() - started
+    log("[{}] 总任务 {}，{}，耗时 {:.2f}秒".format(label, len(outcomes), counts_text(counts), elapsed))
+    return {"index": index, "outcomes": outcomes, "error": config_error, "counts": counts}
+
+
+def counts_text(counts: Dict[str, int]) -> str:
+    return "，".join("{} {}".format(STATUS_CN[key], counts[key]) for key in STAT_NAMES)
 
 
 def notification_enabled() -> bool:
-    value = os.getenv("QINGLONG_NOTIFY", "auto").strip().lower()
-    if value in FALSE_VALUES:
+    switch = os.getenv("QINGLONG_NOTIFY", "auto").strip().lower()
+    if switch in FALSE_VALUES or os.getenv("CHATGLM_NO_NOTIFY", "").strip() == "1":
         return False
-    if value not in TRUE_VALUES and value != "auto":
+    if switch not in TRUE_VALUES and switch != "auto":
         log("⚠️ QINGLONG_NOTIFY 值无效，按 auto 处理")
-    return notification_selected()
+    selected = os.getenv("QINGLONG_NOTIFY_SCRIPTS")
+    if selected is None:
+        return True
+    names = {
+        CATALOG_ID, Path(__file__).name, Path(__file__).as_posix(), "candidate.py",
+        "chatglm_daily.py", "scripts/chatglm_daily.py",
+        "293d29f23c4b62a2", "scripts/content.js", "content.js", "candidate.js",
+        "edge-ext/content.js", "scripts/candidate.js",
+    }
+    return any(
+        fnmatch.fnmatchcase(name, selector)
+        for selector in re.split(r"[,;\s]+", selected.strip()) if selector
+        for name in names
+    )
 
 
-def python_notifier_paths() -> List[Path]:
-    paths: List[Path] = []
+def call_notifier(sender, title: str, body: str):
+    result = sender(title, body)
+    if inspect.isawaitable(result):
+        result = asyncio.run(result)
+    if result is False or isinstance(result, dict) and (
+        result.get("success") is False or result.get("code") not in (None, 0, 200, "0", "200")
+    ):
+        raise RuntimeError("通知未送达")
+
+
+def notifier_worker() -> int:
+    if truthy("CHATGLM_DRY_RUN") or truthy("ZHIPU_DRY_RUN") or not notification_enabled():
+        return 3
+    data = json.load(sys.stdin)
+    title, body = data["title"], data["body"]
+    api = globals().get("QLAPI")
+    for module_name in ("QLAPI", "qlapi"):
+        if callable(getattr(api, "systemNotify", None)):
+            break
+        try:
+            module = importlib.import_module(module_name)
+        except Exception:
+            continue
+        api = module if callable(getattr(module, "systemNotify", None)) else getattr(module, "QLAPI", None)
+    sender = getattr(api, "systemNotify", None)
+    if callable(sender):
+        call_notifier(sender, title, body)
+        return 0
+
     notify_dir = os.getenv("QINGLONG_NOTIFY_DIR", "").strip()
-    if notify_dir:
-        paths.append(Path(notify_dir) / "notify.py")
-    paths.extend([Path("/ql/data/scripts/notify.py"), Path("/ql/scripts/notify.py")])
-    return paths
-
-
-def js_notifier_paths() -> List[Path]:
-    paths: List[Path] = []
-    notify_dir = os.getenv("QINGLONG_NOTIFY_DIR", "").strip()
-    if notify_dir:
-        paths.append(Path(notify_dir) / "sendNotify.js")
-    paths.extend([Path("/ql/data/scripts/sendNotify.js"), Path("/ql/scripts/sendNotify.js")])
-    return paths
-
-
-def send_notification(title: str, body: str, dry_run: bool) -> str:
-    if os.getenv("CHATGLM_NO_NOTIFY", "").strip() == "1":
-        log("通知状态：已按 CHATGLM_NO_NOTIFY 关闭")
-        return "disabled"
-    if not notification_enabled():
-        log("通知状态：已按 QINGLONG_NOTIFY 或脚本选择规则关闭")
-        return "disabled"
-    if dry_run:
-        log("通知状态：断网预演中仅生成脱敏通知摘要，不调用通知网络")
-        return "dry-run"
-
+    paths = [Path(notify_dir)] if notify_dir else []
+    paths.extend((Path("/ql/data/scripts"), Path("/ql/scripts")))
     try:
         module = importlib.import_module("notify")
-        sender = getattr(module, "send", None)
-        if callable(sender):
-            sender(title, body)
-            log("通知状态：notify.send 已调用")
-            return "sent"
     except Exception:
-        pass
-
-    for path in python_notifier_paths():
+        module = None
+    sender = getattr(module, "send", None)
+    if callable(sender):
+        call_notifier(sender, title, body)
+        return 0
+    for location in paths:
+        path = location / "notify.py"
         if not path.is_file():
             continue
         try:
-            spec = importlib.util.spec_from_file_location("qinglong_notify", str(path))
+            spec = importlib.util.spec_from_file_location("qinglong_notify", path)
             if spec is None or spec.loader is None:
                 continue
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
-            sender = getattr(module, "send", None)
-            if callable(sender):
-                sender(title, body)
-                log("通知状态：notify.py 已调用")
-                return "sent"
         except Exception:
             continue
+        sender = getattr(module, "send", None)
+        if callable(sender):
+            call_notifier(sender, title, body)
+            return 0
 
     node = shutil.which("node")
     if node:
-        js_runner = (
-            "const n=require(process.argv[1]);"
-            "Promise.resolve(n.sendNotify(process.argv[2],process.argv[3]))"
-            ".then(()=>process.exit(0)).catch(()=>process.exit(1));"
+        runner = (
+            "const fs=require('node:fs');"
+            "let m;try{m=require(process.argv[1]);}catch{process.exit(3);}"
+            "if(typeof m.sendNotify!=='function')process.exit(3);"
+            "const d=JSON.parse(fs.readFileSync(0,'utf8'));"
+            "Promise.resolve().then(()=>m.sendNotify(d.title,d.body))"
+            ".then(x=>process.exit(x===false?1:0),()=>process.exit(1));"
         )
-        for path in js_notifier_paths():
+        for location in paths:
+            path = location / "sendNotify.js"
             if not path.is_file():
                 continue
-            try:
-                result = subprocess.run(
-                    [node, "-e", js_runner, str(path), title, body],
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=30,
-                    check=False,
-                )
-                if result.returncode == 0:
-                    log("通知状态：sendNotify.js 已调用")
-                    return "sent"
-            except Exception:
-                continue
-
-    log("⚠️ 通知状态：未找到可用通知器或通知发送失败，不改变业务退出码")
-    return "unavailable"
-
-
-def print_summary(summary: Dict[str, Any]) -> None:
-    print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
-
-
-def load_accounts() -> List[Dict[str, Any]]:
-    accounts: List[Dict[str, Any]] = []
-    raw = os.getenv("CHATGLM_ACCOUNTS", "").strip()
-    if raw:
-        for line in raw.splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            # 仅按第一个字段分隔符拆分账号字段，后续凭据文本完整保留
-            parts = [part.strip() for part in line.split("|", 3)]
-            if len(parts) < 2:
-                log("⚠️ 配置：跳过格式不正确的账号条目")
-                continue
-            name = parts[0] or "账号{}".format(len(accounts) + 1)
-            access = strip_bearer(parts[1]) if len(parts) > 1 else ""
-            refresh = strip_bearer(parts[2]) if len(parts) > 2 else ""
-            device = parts[3] if len(parts) > 3 else ""
-            if not access and not refresh:
-                log("⚠️ 配置：跳过缺少令牌的账号条目")
-                continue
-            accounts.append({
-                "name": name,
-                "access_token": access,
-                "refresh_token": refresh,
-                "device_id": device,
-            })
-    if not accounts:
-        token = strip_bearer(os.getenv("CHATGLM_TOKEN", ""))
-        refresh = strip_bearer(os.getenv("CHATGLM_REFRESH_TOKEN", ""))
-        device = os.getenv("CHATGLM_DEVICE_ID", "").strip()
-        if token or refresh:
-            accounts.append({
-                "name": "账号1",
-                "access_token": token,
-                "refresh_token": refresh,
-                "device_id": device,
-            })
-    deduped: List[Dict[str, Any]] = []
-    seen = set()
-    for account in accounts:
-        claims = decode_jwt_claims(account.get("access_token") or account.get("refresh_token"))
-        uid = claim_text(claims, ("uid", "user_id", "sub"))
-        key = uid or account.get("name")
-        if key in seen:
-            key = "{}-{}".format(key, len(deduped) + 1)
-        seen.add(key)
-        account["_key"] = key
-        deduped.append(account)
-    return deduped
-
-
-def parse_args() -> Tuple[str, bool, bool, bool]:
-    only = ""
-    query_only = False
-    skip_newbie = False
-    no_notify = os.getenv("CHATGLM_NO_NOTIFY", "").strip() == "1"
-    args = sys.argv[1:]
-    for index, arg in enumerate(args):
-        if arg == "--only" and index + 1 < len(args):
-            only = args[index + 1]
-        elif arg == "--query":
-            query_only = True
-        elif arg == "--skip-newbie":
-            skip_newbie = True
-        elif arg == "--no-notify":
-            no_notify = True
-    return only, query_only, skip_newbie, no_notify
-
-
-def run_account(client: ChatGLMClient, query_only: bool, skip_newbie: bool, dry_run: bool) -> Tuple[bool, Dict[str, Any]]:
-    stats = {"total": 5, "success": 0, "skipped": 0, "failed": 0}
-    errors: List[str] = []
-    label = "账号{}".format(client.name)
-    if client.uid:
-        label = "账号{}（uid {}）".format(client.name, client.uid)
-    started = time.monotonic()
-
-    if client.is_guest:
-        log("[{}] ⏭️ 访客账号没有积分体系，跳过".format(label))
-        stats["skipped"] += 5
-        return True, {"label": label, "ok": True, "stats": stats, "errors": errors, "elapsed": time.monotonic() - started, "messages": ["访客账号没有积分体系，跳过"]}
-
-    if query_only and not dry_run:
-        stage_started = time.monotonic()
-        log("[{}][1/1] 余额与任务进度回读开始".format(label))
-        try:
-            snapshot = client.query_snapshot()
-            stats["success"] += 1
-            log("[{}][1/1] ✅ {}（{:.2f}秒）".format(label, snapshot, time.monotonic() - stage_started))
-            return True, {"label": label, "ok": True, "stats": stats, "errors": errors, "elapsed": time.monotonic() - started, "messages": [snapshot]}
-        except Exception as exc:
-            stats["failed"] += 1
-            errors.append(str(exc))
-            log("[{}][1/1] ❌ {}（{:.2f}秒）".format(label, safe_business_text(exc), time.monotonic() - stage_started))
-            return False, {"label": label, "ok": False, "stats": stats, "errors": errors, "elapsed": time.monotonic() - started, "messages": []}
-
-    messages: List[str] = []
-    # 每日登录积分
-    stage_started = time.monotonic()
-    log("[{}][1/5] 每日登录积分领取开始".format(label))
-    if dry_run:
-        stats["skipped"] += 1
-        log("[{}][1/5] ⏭️ 断网预演：已校验签到请求配置，未发起网络请求（{:.2f}秒）".format(label, time.monotonic() - stage_started))
-    else:
-        try:
-            ok, message = client.claim_login()
-            messages.append(message)
-            if ok:
-                stats["success"] += 1
-                icon = "✅" if "已领取" not in message and "未开启" not in message else "☑️"
-                log("[{}][1/5] {} {}（{:.2f}秒）".format(label, icon, message, time.monotonic() - stage_started))
-            else:
-                stats["failed"] += 1
-                errors.append(message)
-                log("[{}][1/5] ❌ {}（{:.2f}秒）".format(label, message, time.monotonic() - stage_started))
-        except Exception as exc:
-            stats["failed"] += 1
-            errors.append(str(exc))
-            messages.append("每日登录积分领取失败")
-            log("[{}][1/5] ❌ {}（{:.2f}秒）".format(label, safe_business_text(exc), time.monotonic() - stage_started))
-
-    # 积分活动与季节活动
-    stage_started = time.monotonic()
-    log("[{}][2/5] 积分活动与季节活动领取开始".format(label))
-    if dry_run:
-        stats["skipped"] += 1
-        log("[{}][2/5] ⏭️ 断网预演：已校验活动领取请求配置，未发起网络请求（{:.2f}秒）".format(label, time.monotonic() - stage_started))
-    else:
-        try:
-            _ok, message = client.claim_bonus()
-            stats["success"] += 1
-            messages.append(message)
-            log("[{}][2/5] ✅ {}（{:.2f}秒）".format(label, message, time.monotonic() - stage_started))
-        except Exception as exc:
-            stats["failed"] += 1
-            errors.append(str(exc))
-            messages.append("积分活动领取失败")
-            log("[{}][2/5] ❌ {}（{:.2f}秒）".format(label, safe_business_text(exc), time.monotonic() - stage_started))
-
-    # 每日任务中心
-    stage_started = time.monotonic()
-    log("[{}][3/5] 每日任务中心结算开始".format(label))
-    if dry_run:
-        stats["skipped"] += 1
-        log("[{}][3/5] ⏭️ 断网预演：已校验任务中心请求配置，未发起网络请求（{:.2f}秒）".format(label, time.monotonic() - stage_started))
-    else:
-        try:
-            center = client.task_center()
-            daily = client.category(center, "daily")
-            if daily:
-                _c, _p, message = client.settle_tasks(daily, "每日任务")
-                messages.append(message)
-                stats["success"] += 1
-                log("[{}][3/5] ✅ {}（{:.2f}秒）".format(label, message, time.monotonic() - stage_started))
-            else:
-                messages.append("每日任务：当前没有任务")
-                stats["success"] += 1
-                log("[{}][3/5] ☑️ 每日任务：当前没有任务（{:.2f}秒）".format(label, time.monotonic() - stage_started))
-        except Exception as exc:
-            stats["failed"] += 1
-            errors.append(str(exc))
-            messages.append("每日任务结算失败")
-            log("[{}][3/5] ❌ {}（{:.2f}秒）".format(label, safe_business_text(exc), time.monotonic() - stage_started))
-
-    # 新手任务中心
-    stage_started = time.monotonic()
-    log("[{}][4/5] 新手任务中心结算开始".format(label))
-    if skip_newbie:
-        stats["skipped"] += 1
-        log("[{}][4/5] ⏭️ 已按 --skip-newbie 跳过（{:.2f}秒）".format(label, time.monotonic() - stage_started))
-    elif dry_run:
-        stats["skipped"] += 1
-        log("[{}][4/5] ⏭️ 断网预演：已校验新手任务请求配置，未发起网络请求（{:.2f}秒）".format(label, time.monotonic() - stage_started))
-    else:
-        try:
-            onboarding = client.state.setdefault("onboarding", {})
-            if not onboarding.get(client.key):
-                center = client.task_center()
-                newbie = client.category(center, "newbie")
-                if newbie:
-                    _c, _p, message = client.settle_tasks(newbie, "新手任务")
-                    messages.append(message)
-                    refresh = client.task_center()
-                    after = client.category(refresh, "newbie") or {}
-                    progress = after.get("progress") or {}
-                    try:
-                        done = int(progress.get("done") or 0)
-                        total = int(progress.get("total") or 0)
-                    except Exception:
-                        done, total = 0, 0
-                    if total > 0 and done >= total:
-                        onboarding[client.key] = {"settled_at": int(time.time())}
-                        save_json(state_file(), client.state)
-                    stats["success"] += 1
-                    log("[{}][4/5] ✅ {}（{:.2f}秒）".format(label, message, time.monotonic() - stage_started))
-                else:
-                    messages.append("新手任务：当前没有任务")
-                    stats["success"] += 1
-                    log("[{}][4/5] ☑️ 新手任务：当前没有任务（{:.2f}秒）".format(label, time.monotonic() - stage_started))
-            else:
-                messages.append("新手任务：此前已完成")
-                stats["success"] += 1
-                log("[{}][4/5] ☑️ 新手任务：此前已完成（{:.2f}秒）".format(label, time.monotonic() - stage_started))
-        except Exception as exc:
-            stats["failed"] += 1
-            errors.append(str(exc))
-            messages.append("新手任务结算失败")
-            log("[{}][4/5] ❌ {}（{:.2f}秒）".format(label, safe_business_text(exc), time.monotonic() - stage_started))
-
-    # 余额回读
-    stage_started = time.monotonic()
-    log("[{}][5/5] 积分余额回读开始".format(label))
-    if dry_run:
-        stats["skipped"] += 1
-        log("[{}][5/5] ⏭️ 断网预演：已校验余额回读请求配置，未发起网络请求（{:.2f}秒）".format(label, time.monotonic() - stage_started))
-    else:
-        try:
-            balance, _member = client.query_balance()
-            if balance is not None:
-                message = "当前积分 {}".format(balance)
-            else:
-                message = "当前积分：接口未返回有效余额"
-            messages.append(message)
-            stats["success"] += 1
-            log("[{}][5/5] ✅ {}（{:.2f}秒）".format(label, message, time.monotonic() - stage_started))
-        except Exception as exc:
-            stats["failed"] += 1
-            errors.append(str(exc))
-            messages.append("余额回读失败")
-            log("[{}][5/5] ❌ {}（{:.2f}秒）".format(label, safe_business_text(exc), time.monotonic() - stage_started))
-
-    elapsed = time.monotonic() - started
-    ok = dry_run or stats["failed"] == 0
-    log(
-        "[{}] 结果={}；总任务={}，成功={}，跳过={}，失败={}，耗时={:.2f}秒".format(
-            label,
-            "DRY_RUN" if dry_run else ("SUCCESS" if ok else "FAILED"),
-            stats["total"],
-            stats["success"],
-            stats["skipped"],
-            stats["failed"],
-            elapsed,
-        )
-    )
-    return ok, {"label": label, "ok": ok, "stats": stats, "errors": errors, "elapsed": elapsed, "messages": messages}
-
-
-def main() -> int:
-    overall_started = time.monotonic()
-    started_at = now_text()
-    dry_run = truthy("CHATGLM_DRY_RUN")
-    only, query_only, skip_newbie, no_notify = parse_args()
-    print("=" * 56)
-    print("{} | 独立维护版".format(TASK_NAME))
-    print("开始时间：{}".format(started_at))
-    print("运行模式：{}".format("DRY_RUN（完全断网）" if dry_run else "LIVE"))
-    print("=" * 56, flush=True)
-
-    try:
-        timeout = parse_timeout()
-        accounts = load_accounts()
-        if not accounts:
-            raise ValueError("未配置 CHATGLM_ACCOUNTS 或 CHATGLM_TOKEN")
-    except ValueError as exc:
-        log("账号数量：0")
-        log("❌ 配置错误：{}".format(exc))
-        body = "账号总数：0；成功：0；失败：1；状态：配置错误"
-        notify_state = send_notification(TASK_NAME, body, dry_run)
-        finished_at = now_text()
-        print("-" * 56)
-        print("账号结果：总数 0，成功 0，失败 1")
-        print("子任务结果：总数 0，成功 0，跳过 0，失败 0")
-        print("总耗时：{:.2f}秒".format(time.monotonic() - overall_started))
-        print("完成时间：{}".format(finished_at))
-        print("通知状态：{}".format(notify_state))
-        print("最终状态：CONFIG_ERROR")
-        print_summary({
-            "status": "configuration-error",
-            "mode": "dry-run" if dry_run else "live",
-            "accounts": {"total": 0, "success": 0, "failed": 1},
-            "tasks": {"total": 0, "success": 0, "skipped": 0, "failed": 0},
-            "notification": notify_state,
-            "startedAt": started_at,
-            "finishedAt": finished_at,
-        })
-        return 2
-
-    selected_accounts = []
-    for index, account in enumerate(accounts, 1):
-        if only and str(index) != str(only):
-            continue
-        selected_accounts.append(account)
-    log("账号数量：{}".format(len(selected_accounts)))
-    if query_only:
-        log("附加模式：仅查询余额与任务进度（--query）")
-    if skip_newbie:
-        log("附加模式：跳过新手任务（--skip-newbie）")
-
-    if not selected_accounts:
-        log("❌ 没有匹配的账号")
-        body = "账号总数：0；成功：0；失败：1；状态：配置错误"
-        notify_state = send_notification(TASK_NAME, body, dry_run)
-        finished_at = now_text()
-        print("-" * 56)
-        print("账号结果：总数 0，成功 0，失败 1")
-        print("子任务结果：总数 0，成功 0，跳过 0，失败 0")
-        print("总耗时：{:.2f}秒".format(time.monotonic() - overall_started))
-        print("完成时间：{}".format(finished_at))
-        print("通知状态：{}".format(notify_state))
-        print("最终状态：CONFIG_ERROR")
-        print_summary({
-            "status": "configuration-error",
-            "mode": "dry-run" if dry_run else "live",
-            "accounts": {"total": 0, "success": 0, "failed": 1},
-            "tasks": {"total": 0, "success": 0, "skipped": 0, "failed": 0},
-            "notification": notify_state,
-            "startedAt": started_at,
-            "finishedAt": finished_at,
-        })
-        return 1
-
-    state = load_state()
-    account_results = []
-    for index, account in enumerate(selected_accounts, 1):
-        client = ChatGLMClient(account, state, timeout)
-        try:
-            _ok, result = run_account(
-                client, query_only=query_only, skip_newbie=skip_newbie, dry_run=dry_run
+            result = subprocess.run(
+                [node, "-e", runner, str(path.resolve())],
+                input=json.dumps(data), text=True, timeout=12, check=False,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
-            account_results.append(result)
-        except Exception as exc:
-            log("[账号{}] ❌ 初始化失败：{}".format(account.get("name") or index, safe_business_text(exc)))
-            account_results.append({
-                "label": "账号{}".format(account.get("name") or index),
-                "ok": False,
-                "stats": {"total": 5, "success": 0, "skipped": 0, "failed": 5},
-                "errors": [str(exc)],
-                "elapsed": 0.0,
-                "messages": [],
-            })
-        if index < len(selected_accounts) and not dry_run:
-            time.sleep(1.0)
+            if result.returncode != 3:
+                return result.returncode
+    return 3
 
-    account_success = sum(1 for item in account_results if item["ok"])
-    account_failed = len(account_results) - account_success
-    task_stats = {
-        key: sum(item["stats"][key] for item in account_results)
-        for key in ("total", "success", "skipped", "failed")
-    }
+
+def send_notification(body: str, dry_run: bool, no_notify: bool) -> str:
+    if no_notify or not notification_enabled():
+        return "disabled"
     if dry_run:
-        status = "dry-run"
-        exit_code = 0
-    elif account_failed == 0:
-        status = "success"
-        exit_code = 0
-    elif account_success:
-        status = "partial-failure"
-        exit_code = 1
-    else:
-        status = "failure"
-        exit_code = 1
-
-    body = "账号总数：{}；成功：{}；失败：{}；状态：{}".format(
-        len(account_results), account_success, account_failed, status
-    )
-    notify_state = "disabled" if no_notify else send_notification(TASK_NAME, body, dry_run)
-    finished_at = now_text()
-    elapsed = time.monotonic() - overall_started
-    print("\n" + "-" * 56)
-    print("账号结果：总数 {}，成功 {}，失败 {}".format(len(account_results), account_success, account_failed))
-    print(
-        "子任务结果：总数 {total}，成功 {success}，跳过 {skipped}，失败 {failed}".format(
-            **task_stats
+        return "dry-run"
+    notify_env = os.environ.copy()
+    for name in (
+        "CHATGLM_ACCOUNTS", "CHATGLM_TOKEN", "CHATGLM_REFRESH_TOKEN", "CHATGLM_DEVICE_ID",
+        "CHATGLM_STATE_FILE", "CHATGLM_PROXY", "ZHIPU_ACCOUNTS",
+    ):
+        notify_env.pop(name, None)
+    try:
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve()), "--notification-worker"],
+            input=json.dumps({"title": TASK_NAME, "body": body}), text=True,
+            env=notify_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=15, check=False,
         )
+        return {0: "sent", 3: "unavailable"}.get(result.returncode, "failed")
+    except (OSError, subprocess.SubprocessError):
+        return "failed"
+
+
+def summarize(results, account_count, error, started, started_at, dry_run, no_notify, config_exit):
+    task_details = {name: {key: 0 for key in STAT_NAMES} for name in TASK_NAMES}
+    for item in results:
+        for name, outcome in item["outcomes"].items():
+            task_details[name][outcome.status] += 1
+    task_stats = {key: sum(stats[key] for stats in task_details.values()) for key in STAT_NAMES}
+    task_stats["total"] = sum(task_stats.values())
+    failed = sum(bool(item["error"] or item["counts"]["failed"]) for item in results)
+    success = sum(
+        not item["error"] and not item["counts"]["failed"]
+        and bool(item["counts"]["success"] or item["counts"]["already_complete"])
+        for item in results
     )
-    print("总耗时：{:.2f}秒".format(elapsed))
-    print("完成时间：{}".format(finished_at))
-    print("通知状态：{}".format(notify_state))
-    print("最终状态：{}".format(status.upper()))
-    print_summary({
-        "status": status,
-        "mode": "dry-run" if dry_run else "live",
-        "accounts": {"total": len(account_results), "success": account_success, "failed": account_failed},
-        "tasks": {
-            "total": task_stats["total"],
-            "success": task_stats["success"],
-            "skipped": task_stats["skipped"],
-            "failed": task_stats["failed"],
-        },
-        "notification": notify_state,
-        "elapsedSeconds": round(elapsed, 3),
-        "startedAt": started_at,
-        "finishedAt": finished_at,
-    })
+    skipped = sum(not item["error"] and item["counts"]["skipped"] == len(item["outcomes"]) for item in results)
+    accounts = {"total": account_count, "success": success, "failed": failed, "skipped": skipped}
+    if error:
+        status, exit_code = "configuration-error", config_exit
+    elif failed:
+        status, exit_code = ("partial-failure" if failed < account_count else "failure"), 1
+    elif dry_run:
+        status, exit_code = "dry-run", 0
+    elif success:
+        status, exit_code = "success", 0
+    else:
+        status, exit_code = "failure", 1
+        error = "没有取得可核验的正式业务结果"
+
+    state_text = {
+        "success": "成功", "partial-failure": "部分失败", "failure": "失败",
+        "configuration-error": "配置错误", "dry-run": "断网预演完成",
+    }[status]
+    headline = "账号总数 {total}，成功 {success}，跳过 {skipped}，失败 {failed}".format(**accounts)
+    body = [headline, "运行结果：{}".format(state_text)]
+    if error:
+        body.append(error)
+    for item in results:
+        if item["error"]:
+            body.append("账号 {}：{}".format(item["index"], item["error"]))
+    for name, counts in task_details.items():
+        body.append("{}：{}".format(name, counts_text(counts)))
+        for item in results:
+            outcome = item["outcomes"].get(name)
+            if outcome and (not dry_run or outcome.status == "failed"):
+                body.append("  账号 {} {}：{}".format(item["index"], STATUS_CN[outcome.status], outcome.message))
+    notification = send_notification("\n".join(body), dry_run, no_notify)
+    finished_at = now_text()
+    elapsed = time.monotonic() - started
+
+    print("-" * 56)
+    log(headline)
+    log("子任务总数 {}，{}".format(task_stats["total"], counts_text(task_stats)))
+    for name, counts in task_details.items():
+        log("{}：{}".format(name, counts_text(counts)))
+    notify_status = {"disabled": "关闭", "dry-run": "预演未投递", "sent": "已投递",
+                     "unavailable": "通知器不可用", "failed": "投递失败"}
+    notify_icon = "⚠️ " if notification in {"failed", "unavailable"} else ""
+    log("{}通知状态：{}".format(notify_icon, notify_status[notification]))
+    log("完成时间：{}；总耗时 {:.2f}秒；最终状态：{}（{}）".format(
+        finished_at, elapsed, status.upper(), state_text
+    ))
+    summary = {
+        "status": status, "mode": "dry-run" if dry_run else "live",
+        "accounts": accounts, "tasks": task_stats, "task_details": task_details,
+        "notification": notification, "elapsedSeconds": round(elapsed, 3),
+        "startedAt": started_at, "finishedAt": finished_at,
+    }
+    if error:
+        summary["error"] = error
+    print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
     return exit_code
 
 
+def main() -> int:
+    started = time.monotonic()
+    started_at = now_text()
+    dry_switches = ("CHATGLM_DRY_RUN", "ZHIPU_DRY_RUN")
+    # 拼错预演开关时失败闭合，连配置错误通知也保持断网。
+    dry_run = any(os.getenv(name, "").strip().lower() not in FALSE_VALUES | {""} for name in dry_switches)
+    print("=" * 56)
+    print("{} | 独立维护版".format(TASK_NAME))
+    log("开始时间：{}".format(started_at))
+    log("运行模式：{}".format("DRY_RUN（完全断网）" if dry_run else "LIVE"))
+    print("=" * 56, flush=True)
+    secrets = set()
+    results, selected = [], []
+    error = ""
+    no_notify = "--no-notify" in sys.argv[1:]
+    config_exit = 2
+    try:
+        accounts = load_accounts(secrets)
+        args = parse_args()
+        no_notify = args.no_notify
+        selected = [(index, account) for index, account in enumerate(accounts, 1) if not args.only or str(index) == args.only]
+        if not accounts:
+            raise ValueError("未配置 CHATGLM_ACCOUNTS、单账号兼容凭据或 ZHIPU_ACCOUNTS")
+        if not selected:
+            config_exit = 1
+            raise ValueError("没有匹配的账号")
+        modes = {account["web"] for _, account in selected}
+        for switch in dry_switches:
+            value = os.getenv(switch, "").strip().lower()
+            if value and value not in TRUE_VALUES | FALSE_VALUES:
+                raise ValueError("{} 只能使用布尔开关值".format(switch))
+        timeouts = {False: 30.0, True: 12.0}
+        web_checkin, allow_web_refresh = False, False
+        mode_errors = {}
+        if False in modes:
+            try:
+                timeouts[False] = parse_timeout()
+            except ValueError as exc:
+                mode_errors[False] = str(exc)
+        if True in modes:
+            try:
+                web_checkin, allow_web_refresh = web_options()
+            except ValueError as exc:
+                mode_errors[True] = str(exc)
+        if len(modes) == 1 and mode_errors:
+            raise ValueError(next(iter(mode_errors.values())))
+    except ValueError as exc:
+        error = str(exc)
+
+    log("账号数量：{}".format(len(selected)))
+    if error:
+        log("❌ 配置错误：{}".format(error))
+    else:
+        mode_label = "网页兼容" if True in modes else "每日签到维护版"
+        if len(modes) == 2:
+            mode_label = "维护版与网页兼容"
+        log("任务模式：{}".format(mode_label))
+        state = {"accounts": {}, "onboarding": {}}
+        if not dry_run and False in modes and False not in mode_errors:
+            state = load_state()
+        for saved in state["accounts"].values():
+            if isinstance(saved, dict):
+                remember_sensitive(secrets, saved.get("access_token"), saved.get("refresh_token"), saved.get("device_id"))
+        for position, (index, account) in enumerate(selected, 1):
+            web = account["web"]
+            if web in mode_errors:
+                account.setdefault("error", mode_errors[web])
+            results.append(run_account(
+                index, account, state, timeouts[web], secrets, args, dry_run, allow_web_refresh, web_checkin
+            ))
+            if position < len(selected) and not dry_run and not web:
+                time.sleep(1.0)
+
+    return summarize(results, len(selected), error, started, started_at, dry_run, no_notify, config_exit)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--notification-worker"]:
+        try:
+            sys.exit(notifier_worker())
+        except Exception:
+            sys.exit(1)
     sys.exit(main())
