@@ -7926,7 +7926,7 @@
       },
       "displayName": "hadirIn 群考勤提醒",
       "path": "scripts/attendance_bot.py",
-      "sha256": "ded564bdd87e011a76ed080940687bc3697be18bac2b4a57a589ccd4609f53f6",
+      "sha256": "00a1c9c355cf482d522add46a2e5e5972fb4ba62e0cde2c6b104ba53bb9115dd",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -8006,7 +8006,7 @@
           "name": "FORCE",
           "required": false,
           "sensitive": false,
-          "howToGet": "需要手动实跑时填写 1。强制运行可在时段外轮询，并可在同一时段再次发送提醒。",
+          "howToGet": "需要在时段外手动轮询时填写 1。上架且开启通知时可在同一时段再次提醒。",
           "format": "填写 1、true、yes 或 on 启用，默认关闭。"
         },
         {
@@ -8039,12 +8039,12 @@
       "dependencies": [],
       "features": [
         "在雅加达工作日处理 Telegram 群考勤，按当天 16:30 之后的群消息及编辑消息确认 Ilham 和 Nia 的回复，Nia 主账号或备用账号的回复均有效。",
-        "首轮向未回复成员发送提醒，后续每半小时追提醒。两位成员均回复后发送一次群内致谢。",
+        "上架且开启通知时向待回复成员发提醒，两人回复后发送一次群内致谢。",
         "保持每个机器人的本地回复进度、更新游标及发送去重状态，保留旧版单账号变量和手动强制运行开关。",
         "支持多账号、离线预演、可读的分阶段日志、结构化任务汇总及青龙通知。"
       ],
       "sideEffects": [
-        "在配置的 Telegram 目标群发送考勤提醒或致谢消息。",
+        "上架且开启通知时，在配置的 Telegram 目标群发送考勤提醒或致谢。",
         "轮询时使用已保存的偏移量向 Telegram 确认已处理的更新。",
         "在本地持久化目录写入考勤进度、更新游标和发送结果。",
         "启用且符合通知名单时，通过青龙通知渠道发送脱敏实跑汇总。"
@@ -8059,21 +8059,21 @@
         "status": "basic-passed",
         "businessResult": "not-verified",
         "mode": "basic",
-        "evidence": "projects/checkin/validation/5913cf8b9b4b763e",
-        "candidateSha256": "c1f8780edc04c92ad6a0e11b9757388cf8c57f5de82e57c40cf3cb1161599e39"
+        "evidence": "evidence/basic/5913cf8b9b4b763e/0ff6f29c1e34392e8d37eb19462768efa1e8a909cb64ae01ea44710ce12b5a49",
+        "candidateSha256": "0ff6f29c1e34392e8d37eb19462768efa1e8a909cb64ae01ea44710ce12b5a49"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "c1f8780edc04c92ad6a0e11b9757388cf8c57f5de82e57c40cf3cb1161599e39",
-        "releaseSha256": "ded564bdd87e011a76ed080940687bc3697be18bac2b4a57a589ccd4609f53f6",
+        "validatedSha256": "0ff6f29c1e34392e8d37eb19462768efa1e8a909cb64ae01ea44710ce12b5a49",
+        "releaseSha256": "00a1c9c355cf482d522add46a2e5e5972fb4ba62e0cde2c6b104ba53bb9115dd",
         "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.774387+00:00",
+          "approvedAt": "2026-11-30T02:40:05.607604+00:00",
           "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "c1f8780edc04c92ad6a0e11b9757388cf8c57f5de82e57c40cf3cb1161599e39",
-          "toCandidateSha256": "ded564bdd87e011a76ed080940687bc3697be18bac2b4a57a589ccd4609f53f6",
+          "fromCandidateSha256": "0ff6f29c1e34392e8d37eb19462768efa1e8a909cb64ae01ea44710ce12b5a49",
+          "toCandidateSha256": "00a1c9c355cf482d522add46a2e5e5972fb4ba62e0cde2c6b104ba53bb9115dd",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -40261,6 +40261,157 @@
           "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
           "fromCandidateSha256": "31903376bb554862f5d23f99b67975b4d159ee6de93bb8b280b3fc329d451ce9",
           "toCandidateSha256": "68b11af3b1b01ced9fe5f7968b7d51390e0001882e36cbdecfae353d95cf6e52",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
+      "catalogId": "8defabeea1bc6845",
+      "applicationKey": "vectg/luogu-sign::luogu",
+      "checkProfile": {
+        "requiredEnv": [
+          "LUOGU_COOKIE"
+        ],
+        "optionalEnv": [
+          "COOKIE_1",
+          "COOKIE",
+          "LUOGU_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "LUOGU_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "RESULT: 打卡成功",
+          "RESULT: 今日已打卡"
+        ],
+        "features": [
+          "使用已登录的洛谷网页会话执行每日打卡，并核验接口明确返回的业务成功码。",
+          "支持按行配置多账号，并兼容旧 Cookie 变量。",
+          "提供离线配置预演、逐账号结果和脱敏任务汇总，可显示官方响应提供的公开账号身份。",
+          "按青龙全局开关和脚本名单发送脱敏运行通知。"
+        ],
+        "sideEffects": [
+          "正式运行向洛谷提交每日打卡，可能更新账号的当日打卡状态。",
+          "通知开启且入口可用时，正式运行通过青龙发送脱敏任务通知。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "洛谷每日打卡",
+      "path": "scripts/luogu_auto_punch.py",
+      "sha256": "bf4a416d2e5dc07d77da509ddff8f70c4d40809724885722c6ae7c7c2b0e9b2a",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "Vectg/Luogu-Sign",
+        "branch": "master",
+        "commit": "817c7eace818b9b9ff3409b5e4bb4de86016775c",
+        "originalPath": "luogu-auto-punch.py"
+      },
+      "cron": "27 11 * * *",
+      "command": "python3 scripts/luogu_auto_punch.py",
+      "environment": [
+        {
+          "name": "LUOGU_COOKIE",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "在浏览器登录自己的洛谷账号。打开开发者工具的网络面板，刷新洛谷首页，选择发往 www.luogu.com.cn 的首页请求，在请求标头中复制 Cookie 的完整值，粘贴到青龙的环境变量中。会话过期时重新登录并更新该值。",
+          "format": "每个非空行填写一个账号的完整 Cookie 请求头值，不含 Cookie 标头名。键值对之间使用半角分号，同一键值对只按第一个等号拆分。多账号使用实际换行。"
+        },
+        {
+          "name": "COOKIE_1",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "使用与 LUOGU_COOKIE 相同的网页取值方法。兼容已有的带编号变量，包括 COOKIE_0 和其他数字编号。仅在 LUOGU_COOKIE 未提供账号时读取。",
+          "format": "每个带编号的变量填写一个账号的完整 Cookie 请求头值。跳过空值，按编号升序执行，编号可以不连续。"
+        },
+        {
+          "name": "COOKIE",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "使用与 LUOGU_COOKIE 相同的网页取值方法。用于兼容旧变量，仅在前两种配置均未提供账号时读取。",
+          "format": "每个非空行填写一个账号的完整 Cookie 请求头值。"
+        },
+        {
+          "name": "LUOGU_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙中按需启用离线预演。预演检查各行凭据格式，并在通知许可时输出脱敏通知预览。",
+          "format": "填 1 启用离线预演，填 0 或留空按计划正式运行。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "使用自定义青龙通知模块时，填写本机已有 notify.py 的目录。",
+          "format": "填写包含 notify.py 的目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行对应一个账号，账号会话相互隔离。任一账号失败时继续处理其他账号，最终以非零退出码报告失败。"
+      },
+      "dependencies": [],
+      "features": [
+        "使用已登录的洛谷网页会话执行每日打卡，并核验接口明确返回的业务成功码。",
+        "支持按行配置多账号，并兼容旧 Cookie 变量。",
+        "提供离线配置预演、逐账号结果和脱敏任务汇总，可显示官方响应提供的公开账号身份。",
+        "按青龙全局开关和脚本名单发送脱敏运行通知。"
+      ],
+      "sideEffects": [
+        "正式运行向洛谷提交每日打卡，可能更新账号的当日打卡状态。",
+        "通知开启且入口可用时，正式运行通过青龙发送脱敏任务通知。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/8defabeea1bc6845",
+        "candidateSha256": "6dc68f3283ffdfaef4c2d995c61d42f0d7483c2b2161ec788d61ec33a7642c53"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "6dc68f3283ffdfaef4c2d995c61d42f0d7483c2b2161ec788d61ec33a7642c53",
+        "releaseSha256": "bf4a416d2e5dc07d77da509ddff8f70c4d40809724885722c6ae7c7c2b0e9b2a",
+        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-30T02:40:05.628552+00:00",
+          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
+          "fromCandidateSha256": "6dc68f3283ffdfaef4c2d995c61d42f0d7483c2b2161ec788d61ec33a7642c53",
+          "toCandidateSha256": "bf4a416d2e5dc07d77da509ddff8f70c4d40809724885722c6ae7c7c2b0e9b2a",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

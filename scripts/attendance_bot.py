@@ -435,6 +435,8 @@ def live_account(account, counts, now, force):
             nonlocal sent
             if not force and dt.datetime.now(WIB).time() >= END:
                 return "skipped", "已超过本日考勤时段"
+            if not notification_enabled():
+                return "skipped", "通知已关闭，未发送群提醒或致谢"
             status, detail, sent = send_attendance(api, account, state, now, first_run, force, save, True)
             return status, detail
 
