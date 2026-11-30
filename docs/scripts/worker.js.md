@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/worker.js`
 - 青龙命令：`node scripts/worker.js`
 - 建议 Cron：`9 8 * * *`
-- 发布哈希：`bdaba59c0ff520d7a0ddebac3783ef38e4911bf44af506a0ac42457399d378aa`
+- 发布哈希：`f99b9a74342981596232bbd0674575af0842806e4add5afe10ee0fb7aa85276c`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -19,13 +19,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `ABLESCI_COOKIE`
 
-- 必填：是
+- 必填：是（也可设置 `COOKIE`）
 - 敏感：是
 - 获取或设置：使用本人浏览器登录 https://www.ablesci.com 后，打开开发者工具网络面板，复制对本站请求的完整 Cookie 请求头（通常含 _identity-frontend 等会话字段）。勿填写他人 Cookie 或日志中的敏感信息。
 - 填写格式：每个非空行一个账号的完整 Cookie 字符串。不使用 & 或 @ 分隔账号。行内保留 Cookie 原文，不做字段拆分。
@@ -91,7 +91,7 @@ ABLESCI_COOKIE（或兼容 COOKIE）每个非空行一个账号的完整 Cookie�
 
 ## 验证与兼容性
 
-SHA-256 `bdaba59c0ff520d7a0ddebac3783ef38e4911bf44af506a0ac42457399d378aa`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ac5bf2222e757d4e`。
+SHA-256 `f99b9a74342981596232bbd0674575af0842806e4add5afe10ee0fb7aa85276c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ac5bf2222e757d4e`。
 
 ## 副作用与风险
 

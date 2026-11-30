@@ -401,7 +401,7 @@ function classifySignResponse(response) {
       identity,
     };
   }
-  if (Number(payload.code) === 0) {
+  if (payload.code === 0 || payload.code === '0') {
     return {
       ok: true,
       state: 'success',
