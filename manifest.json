@@ -42736,10 +42736,17 @@
           "MINIMAX_ACCESS_TOKEN"
         ],
         "optionalEnv": [
+          "MINIMAX_CODE_TOKEN",
+          "MINIMAX_MCODE_TOKEN",
+          "MINIMAX_SIGNIN_TRANSPORT",
           "MINIMAX_SITE",
           "MINIMAX_REAL_USER_ID",
           "MINIMAX_DESKTOP_VERSION",
+          "MINIMAX_CODE_REGION",
+          "MINIMAX_CODE_TIMEZONE",
+          "MINIMAX_CODE_TIMEOUT_MS",
           "MINIMAX_DRY_RUN",
+          "MINIMAX_CODE_DRY_RUN",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_SCRIPTS",
           "QINGLONG_NOTIFY_DIR"
@@ -42747,18 +42754,17 @@
         "dryRunEnv": {
           "MINIMAX_DRY_RUN": "1"
         },
-        "liveEnv": {
-          "MINIMAX_SITE": "cn"
-        },
+        "liveEnv": {},
         "successPatterns": [
-          "\"result\"\\s*:\\s*\"(?:CLAIMED|ALREADY)\""
+          "TASK_SUMMARY=.*\"status\":\"success\".*\"mode\":\"live\""
         ],
         "features": [
-          "支持 MiniMax Code 国内版和国际版，兼容 OAuth 访问令牌和旧版 JWT。",
-          "查询签到状态、连续签到天数和积分，默认仅在当日可领取时执行领取。",
-          "使用 status 命令仅查询，识别今日已签到并跳过重复领取。",
-          "按行独立处理多个账号，显示接口提供的公开账号身份和脱敏统计。",
-          "提供断网预演、单行结构化任务汇总和可选青龙通知。"
+          "支持 MiniMax Code 国内版与国际版，保留签名请求、OAuth 访问令牌、旧版 JWT 和已发布的账号配置。",
+          "兼容同一签到网关的 Bearer 请求、旧版令牌变量、逐账号地区、时区和可选本地备注。",
+          "先查七日签到面板，再自动领取当日可用积分。识别已签到、不可领及领取回执，展示确认的积分和可计算的连签天数。",
+          "使用 status 命令只查询签到状态。签名模式保留账号资料查询，显示接口提供的公开账号身份。",
+          "支持换行多账号、完全断网预演、脱敏时间轴和结构化任务汇总。",
+          "旧 scripts/task_7b47bad6.js 每天北京时间 09:27 的任务并入 scripts/minimax_daily.py 每天 10:45 的任务。保留旧账号变量，订阅更新后移除旧定时，避免同一账号并行签到。"
         ],
         "sideEffects": [
           "正式自动签到时，向 MiniMax 提交当日签到积分领取，更新对应账号的签到记录和积分。",
@@ -42771,7 +42777,7 @@
       },
       "displayName": "MiniMax Code 每日签到",
       "path": "scripts/minimax_daily.py",
-      "sha256": "7b0f07997c5d0bf32b99087216a5840b5b2476554b2f37df3330a25dbdf379de",
+      "sha256": "8b8c48d00c828033205cd37ff584d3c54b2c19c2279613a66ba4ff7496219e65",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -42790,6 +42796,16 @@
             "commit": "3aaf090123ea433fe1794a40c5aff47ead750738",
             "originalPath": "tests/test_minimax_daily.py",
             "license": "MIT"
+          },
+          {
+            "repository": "jk-uzi/minimax-proxy",
+            "url": "https://github.com/jk-uzi/minimax-proxy",
+            "branch": "main",
+            "commit": "7be1e3c5f585c2ad962813fd2cde2961cd2aef26",
+            "originalPath": "src/signin.ts",
+            "catalogId": "7b47bad620ba7931",
+            "sha256": "286dc7f22e0da4db9e4d6c5abe018d9a7d48c0445c9290576a7f4da5e27a46c8",
+            "license": "MIT"
           }
         ]
       },
@@ -42800,21 +42816,46 @@
           "name": "MINIMAX_ACCESS_TOKEN",
           "required": true,
           "sensitive": true,
-          "howToGet": "登录对应站点的 MiniMax Code 桌面端，手动读取客户端 OAuth 授权记录中对应账号的 accessToken。上游记录位于用户目录下的 .minimax/auth/<构建环境>/<地区>/mcode-public/auth.json，通常使用 prod 构建环境，国内版地区为 cn，国际版为 en。在 records 中选择自己的账号，仅复制 accessToken。旧版客户端可填入本人当前有效的 JWT。仅保存到青龙敏感环境变量，凭据过期后重新登录并更新。",
-          "format": "每个非空行填一个访问令牌，或填写「用户 ID|访问令牌」。OAuth 令牌以 mmoat_ 开头，旧版兼容三段 JWT。脚本只按第一个竖线分割。令牌本身含竖线时，请在前面加上「用户 ID|」或单独的「|」。"
+          "howToGet": "登录对应站点的 MiniMax Code 桌面端，在用户目录下的 .minimax/auth/<构建环境>/<地区>/mcode-public/auth.json 中找到 records 内自己的 OAuth 记录。构建环境通常为 prod，国内版地区为 cn，国际版地区为 en。手动复制 accessToken 到青龙敏感环境变量。旧版客户端可填写自己的有效 JWT。令牌过期后重新登录并更新。",
+          "format": "每个非空行一个账号。默认裸令牌或「用户ID|访问令牌」使用签名接口，「cn|访问令牌」「en|访问令牌」或一行 JSON 使用 Bearer 接口。签名模式支持 mmoat_ 开头的 OAuth 令牌和旧版三段 JWT。只按第一个竖线分隔，令牌本身含竖线时使用明确的前缀。签名用户 ID 恰为 cn 或 en 时，将 MINIMAX_SIGNIN_TRANSPORT 设为 signed。",
+          "alternatives": [
+            "MINIMAX_CODE_TOKEN",
+            "MINIMAX_MCODE_TOKEN"
+          ]
+        },
+        {
+          "name": "MINIMAX_CODE_TOKEN",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "旧版 Bearer 账号兼容变量。访问令牌获取方式与 MINIMAX_ACCESS_TOKEN 相同。已配置的不同账号可与规范变量中的账号同时运行。",
+          "format": "每个非空行一个账号。可填写裸令牌、「cn|访问令牌」、「en|访问令牌」，或包含 region、accessToken 及可选 timezone、label 的单行 JSON。只按第一个竖线分隔。以井号开头的行作为备注忽略。"
+        },
+        {
+          "name": "MINIMAX_MCODE_TOKEN",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "旧版 Bearer 账号兼容别名。当 MINIMAX_CODE_TOKEN 为空时读取。访问令牌获取方式与规范变量相同。",
+          "format": "每个非空行一个账号。可填写裸令牌、「cn|访问令牌」、「en|访问令牌」，或包含 region、accessToken 及可选 timezone、label 的单行 JSON。只按第一个竖线分隔。以井号开头的行作为备注忽略。"
+        },
+        {
+          "name": "MINIMAX_SIGNIN_TRANSPORT",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "通常保留默认自动识别。同一账号行可按需要用签名模式或 Bearer 模式解释，两个旧版变量始终使用 Bearer 接口。",
+          "format": "auto 为默认，按规范变量每行的格式识别。signed 将规范变量解释为签名格式，bearer 将其解释为 Bearer 格式。"
         },
         {
           "name": "MINIMAX_SITE",
           "required": false,
           "sensitive": false,
-          "howToGet": "根据客户端登录的地区选择，同一次运行的账号须使用同一站点。",
+          "howToGet": "根据 MiniMax Code 客户端的登录地区选择签名账号使用的站点。同次运行的签名账号使用同一站点。",
           "format": "国内版填 cn，默认使用国内版。国际版填 global，兼容 intl、international、en、io。"
         },
         {
           "name": "MINIMAX_REAL_USER_ID",
           "required": false,
           "sensitive": true,
-          "howToGet": "单账号可兼容旧版配置中的 user.realUserID。多账号请将对应 ID 与令牌放在同一行。省略时尝试从账号资料接口获取。",
+          "howToGet": "单账号签名模式可兼容旧配置中的 user.realUserID。多账号请将对应用户 ID 与令牌放在同一行。省略时尝试从账号资料接口获取。",
           "format": "用户 ID 使用字母、数字、连字符或下划线。逐行显式配置优先。"
         },
         {
@@ -42825,11 +42866,39 @@
           "format": "使用点分数字版本，默认 3.1.6。"
         },
         {
+          "name": "MINIMAX_CODE_REGION",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "设置 Bearer 账号未在账号行指定地区时使用的地区。",
+          "format": "国内版填写 cn，国际版填写 en，默认 cn。"
+        },
+        {
+          "name": "MINIMAX_CODE_TIMEZONE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "按签到活动时区设置 Bearer 账号的默认时区。账号行 JSON 中可单独设置 timezone。",
+          "format": "填写 IANA 时区名，例如 Asia/Shanghai。默认使用可识别的运行环境时区，缺省时使用 Asia/Shanghai。"
+        },
+        {
+          "name": "MINIMAX_CODE_TIMEOUT_MS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要调整 Bearer 接口单次请求的等待时间时设置。签名模式沿用 20 秒超时，不受此变量影响。",
+          "format": "填写 1000 至 120000 的整数毫秒，缺省或无效时使用 20000。"
+        },
+        {
           "name": "MINIMAX_DRY_RUN",
           "required": false,
           "sensitive": false,
           "howToGet": "在青龙环境变量中开启，检查站点、凭据格式和账号拆分。",
           "format": "设为 1 开启断网预演，默认关闭。"
+        },
+        {
+          "name": "MINIMAX_CODE_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "旧版断网预演兼容开关。与 MINIMAX_DRY_RUN 任一开启即进入断网预演。",
+          "format": "填写 1、true、yes 或 on 开启，填写 0、false、no 或 off 关闭。"
         },
         {
           "name": "QINGLONG_NOTIFY",
@@ -42856,19 +42925,31 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行代表一个独立账号。同一账号的可选用户 ID 与访问令牌以第一个竖线分隔。同次运行使用同一站点，任一账号失败都返回非零退出码。"
+        "rule": "每个非空账号行代表一个独立账号。签名账号使用同一站点，可在令牌前填写配套用户 ID。Bearer 账号可逐行配置地区和时区。先读取首个有值的旧版别名，再读取规范变量，只合并站点和完整令牌均相同的账号。任一账号失败时整体返回非零退出码。"
       },
       "dependencies": [],
       "features": [
-        "支持 MiniMax Code 国内版和国际版，兼容 OAuth 访问令牌和旧版 JWT。",
-        "查询签到状态、连续签到天数和积分，默认仅在当日可领取时执行领取。",
-        "使用 status 命令仅查询，识别今日已签到并跳过重复领取。",
-        "按行独立处理多个账号，显示接口提供的公开账号身份和脱敏统计。",
-        "提供断网预演、单行结构化任务汇总和可选青龙通知。"
+        "支持 MiniMax Code 国内版与国际版，保留签名请求、OAuth 访问令牌、旧版 JWT 和已发布的账号配置。",
+        "兼容同一签到网关的 Bearer 请求、旧版令牌变量、逐账号地区、时区和可选本地备注。",
+        "先查七日签到面板，再自动领取当日可用积分。识别已签到、不可领及领取回执，展示确认的积分和可计算的连签天数。",
+        "使用 status 命令只查询签到状态。签名模式保留账号资料查询，显示接口提供的公开账号身份。",
+        "支持换行多账号、完全断网预演、脱敏时间轴和结构化任务汇总。",
+        "旧 scripts/task_7b47bad6.js 每天北京时间 09:27 的任务并入 scripts/minimax_daily.py 每天 10:45 的任务。保留旧账号变量，订阅更新后移除旧定时，避免同一账号并行签到。"
       ],
       "sideEffects": [
         "正式自动签到时，向 MiniMax 提交当日签到积分领取，更新对应账号的签到记录和积分。",
         "启用青龙通知时，向已配置的通知渠道发送脱敏运行摘要。"
+      ],
+      "notificationAliases": [
+        "7b47bad620ba7931",
+        "scripts/task_7b47bad6.js",
+        "task_7b47bad6.js",
+        "task_7b47bad6",
+        "minimax_code_signin.js",
+        "scripts/minimax_code_signin.js",
+        "signin.ts",
+        "signin",
+        "candidate.js"
       ],
       "review": {
         "staticPassed": true,
@@ -42881,20 +42962,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/9edd1c7fd0a8f1fa",
-        "candidateSha256": "3bbd18f00a152b23460329597e9354ff32e374448c71ef33005767c42c2b3ad8"
+        "candidateSha256": "fc74c00970e02ccc31815e40bcf4a8459f39d42d6e26f3f879df7e782bd2c7d5"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "3bbd18f00a152b23460329597e9354ff32e374448c71ef33005767c42c2b3ad8",
-        "releaseSha256": "7b0f07997c5d0bf32b99087216a5840b5b2476554b2f37df3330a25dbdf379de",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "fc74c00970e02ccc31815e40bcf4a8459f39d42d6e26f3f879df7e782bd2c7d5",
+        "releaseSha256": "8b8c48d00c828033205cd37ff584d3c54b2c19c2279613a66ba4ff7496219e65",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.901054+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "3bbd18f00a152b23460329597e9354ff32e374448c71ef33005767c42c2b3ad8",
-          "toCandidateSha256": "7b0f07997c5d0bf32b99087216a5840b5b2476554b2f37df3330a25dbdf379de",
+          "approvedAt": "2026-11-30T07:06:23.876029+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "fc74c00970e02ccc31815e40bcf4a8459f39d42d6e26f3f879df7e782bd2c7d5",
+          "toCandidateSha256": "8b8c48d00c828033205cd37ff584d3c54b2c19c2279613a66ba4ff7496219e65",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -71332,188 +71413,6 @@
           "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
           "fromCandidateSha256": "f685e34b3e05db0e95a01f4aef648b10f4fc2a86bb89b7e4b7b330b9d0a77948",
           "toCandidateSha256": "86becad8e4d863b358d58177410a0b9facfb4b63b655a19b9e26fb5361d52b8b",
-          "businessInterfaceUnchanged": true,
-          "parameterParsingUnchanged": true,
-          "successCriteriaUnchanged": true,
-          "sideEffectsUnchanged": true
-        }
-      }
-    },
-    {
-      "catalogId": "7b47bad620ba7931",
-      "applicationKey": "jk-uzi/minimax-proxy::signin",
-      "checkProfile": {
-        "requiredEnv": [
-          "MINIMAX_CODE_TOKEN"
-        ],
-        "optionalEnv": [
-          "MINIMAX_MCODE_TOKEN",
-          "MINIMAX_ACCESS_TOKEN",
-          "MINIMAX_CODE_REGION",
-          "MINIMAX_CODE_TIMEZONE",
-          "MINIMAX_CODE_DRY_RUN",
-          "MINIMAX_CODE_TIMEOUT_MS",
-          "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_SCRIPTS",
-          "QINGLONG_NOTIFY_DIR"
-        ],
-        "dryRunEnv": {
-          "MINIMAX_CODE_DRY_RUN": "1"
-        },
-        "liveEnv": {
-          "QINGLONG_NOTIFY": "auto",
-          "MINIMAX_CODE_REGION": "cn"
-        },
-        "successPatterns": [
-          "最终状态：success",
-          "\"status\":\"success\""
-        ],
-        "features": [
-          "查询 MiniMax Code 七日签到面板，识别今日可领、已领与连签天数。",
-          "在今日可领时向 agent 网关提交签到领取，识别本次领取与今天已领幂等结果。",
-          "支持国内版（agent.minimax.cn）与国际版（agent.minimax.io）Bearer accessToken 多账号。",
-          "完全断网预演：校验区域与 accessToken 格式、模拟阶段与通知摘要，不发起业务或通知网络请求。",
-          "按青龙全局开关与脚本名单发送脱敏通知。",
-          "提供中文时间轴日志、编号阶段、耗时、逐账号与全局统计，以及唯一单行 TASK_SUMMARY JSON。"
-        ],
-        "sideEffects": [
-          "正式运行且今日可领时，向 MiniMax agent 网关提交签到领取，可能增加账户积分并更新签到状态。",
-          "启用通知且非预演时，通过青龙 notify 发送脱敏账号统计。"
-        ]
-      },
-      "postReview": {
-        "decision": "pending",
-        "businessResult": "not-verified"
-      },
-      "displayName": "MiniMax Code每日签到",
-      "path": "scripts/task_7b47bad6.js",
-      "sha256": "5997a29c235abdfbc71072f16e286742d2c7efd9744c952a4c82ecab0e312777",
-      "stage": "released",
-      "license": "MIT",
-      "licenseGate": "allowed-permissive",
-      "source": {
-        "repository": "jk-uzi/minimax-proxy",
-        "branch": "main",
-        "commit": "7be1e3c5f585c2ad962813fd2cde2961cd2aef26",
-        "originalPath": "src/signin.ts"
-      },
-      "cron": "27 9 * * *",
-      "command": "node scripts/task_7b47bad6.js",
-      "environment": [
-        {
-          "name": "MINIMAX_CODE_TOKEN",
-          "required": true,
-          "sensitive": true,
-          "howToGet": "规范账号变量。在已登录的 MiniMax Code 桌面端本地 auth.json 中，从 records 内 oauth 记录复制 accessToken（常见路径 ~/.minimax/auth/prod/cn 或 en/mcode-public/auth.json）。只填 accessToken，不要填 refreshToken，也不要在青龙中调用刷新接口，否则可能踢掉桌面端登录。令牌通常约 1 小时有效，过期后请重新复制。勿写入公开仓库或日志。",
-          "format": "每个非空行一个账号。推荐 region|accessToken（region 为 cn 或 en），只在首个竖线处拆分。也可整行 JSON：{\"region\":\"cn\",\"accessToken\":\"...\",\"timezone\":\"Asia/Shanghai\",\"label\":\"备注\"}。仅 token 时默认国内版。以 # 开头的行忽略。不使用 & 或 @ 分隔账号。"
-        },
-        {
-          "name": "MINIMAX_MCODE_TOKEN",
-          "required": false,
-          "sensitive": true,
-          "howToGet": "兼容别名：仅当未设置 MINIMAX_CODE_TOKEN 时读取；获取方式与规范变量相同。",
-          "format": "与 MINIMAX_CODE_TOKEN 相同。"
-        },
-        {
-          "name": "MINIMAX_ACCESS_TOKEN",
-          "required": false,
-          "sensitive": true,
-          "howToGet": "兼容别名：仅当 MINIMAX_CODE_TOKEN 与 MINIMAX_MCODE_TOKEN 皆为空时读取。",
-          "format": "与 MINIMAX_CODE_TOKEN 相同。"
-        },
-        {
-          "name": "MINIMAX_CODE_REGION",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "账号行未写 region 时使用的默认区域；国内版填 cn，国际版填 en。",
-          "format": "cn 或 en；缺省 cn。"
-        },
-        {
-          "name": "MINIMAX_CODE_TIMEZONE",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "签到接口 timezone_id 参数；需与账号活动时区一致时可手动设置。",
-          "format": "IANA 时区名，例如 Asia/Shanghai；缺省使用运行环境本机时区，失败时回退 Asia/Shanghai。"
-        },
-        {
-          "name": "MINIMAX_CODE_DRY_RUN",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "需要断网验证配置时手动设置；正式执行时删除或设为 0。",
-          "format": "1、true、yes、on 表示完全断网预演；其他值或未设置表示正式执行。预演不访问业务接口、不投递真实通知。"
-        },
-        {
-          "name": "MINIMAX_CODE_TIMEOUT_MS",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "需要调整单次 HTTP 超时时间时手动设置。",
-          "format": "1000 至 120000 的整数毫秒；缺省或非法值使用 20000。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
-          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY_SCRIPTS",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
-          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY_DIR",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "青龙通知工具不在默认目录时，填写本机 sendNotify.js 或 notify.py 所在目录。",
-          "format": "本地目录路径。依次尝试指定目录与 /ql/data/scripts、/ql/scripts 下的 sendNotify.js，再尝试 notify.py；通知失败只记录脱敏状态。"
-        }
-      ],
-      "multiAccount": {
-        "supported": true,
-        "separator": "newline",
-        "rule": "MINIMAX_CODE_TOKEN（或兼容别名）每个非空行一个账号；同一账号的区域与 accessToken 合并在一行。账号逐个独立查询并领取，任一账号失败则整体非零退出，其余账号继续执行。"
-      },
-      "dependencies": [],
-      "features": [
-        "查询 MiniMax Code 七日签到面板，识别今日可领、已领与连签天数。",
-        "在今日可领时向 agent 网关提交签到领取，识别本次领取与今天已领幂等结果。",
-        "支持国内版（agent.minimax.cn）与国际版（agent.minimax.io）Bearer accessToken 多账号。",
-        "完全断网预演：校验区域与 accessToken 格式、模拟阶段与通知摘要，不发起业务或通知网络请求。",
-        "按青龙全局开关与脚本名单发送脱敏通知。",
-        "提供中文时间轴日志、编号阶段、耗时、逐账号与全局统计，以及唯一单行 TASK_SUMMARY JSON。"
-      ],
-      "sideEffects": [
-        "正式运行且今日可领时，向 MiniMax agent 网关提交签到领取，可能增加账户积分并更新签到状态。",
-        "启用通知且非预演时，通过青龙 notify 发送脱敏账号统计。"
-      ],
-      "review": {
-        "staticPassed": true,
-        "sandboxPassed": false,
-        "humanAccepted": false,
-        "sideEffectsReviewed": true
-      },
-      "validation": {
-        "status": "basic-passed",
-        "businessResult": "not-verified",
-        "mode": "basic",
-        "evidence": "projects/checkin/validation/7b47bad620ba7931",
-        "candidateSha256": "9efc7ae461f2adff5b31b922b650ae6e4cac3e0bd6ba7b273ab93c0825cb1124"
-      },
-      "packaging": {
-        "type": "qinglong-release-normalization",
-        "validatedSha256": "9efc7ae461f2adff5b31b922b650ae6e4cac3e0bd6ba7b273ab93c0825cb1124",
-        "releaseSha256": "5997a29c235abdfbc71072f16e286742d2c7efd9744c952a4c82ecab0e312777",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
-        "reuseAttestation": {
-          "component": "qinglong-notification",
-          "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:32.000634+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "9efc7ae461f2adff5b31b922b650ae6e4cac3e0bd6ba7b273ab93c0825cb1124",
-          "toCandidateSha256": "5997a29c235abdfbc71072f16e286742d2c7efd9744c952a4c82ecab0e312777",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

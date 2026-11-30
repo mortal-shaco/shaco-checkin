@@ -2999,14 +2999,6 @@
 <td><a href="../scripts/task_70123c59.py.md">task_70123c59.py.md</a>（<code>docs/scripts/task_70123c59.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>MiniMax Code每日签到</td>
-<td><code>scripts/task_7b47bad6.js</code></td>
-<td><code>node scripts/task_7b47bad6.js</code></td>
-<td nowrap>27 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/task_7b47bad6.js.md">task_7b47bad6.js.md</a>（<code>docs/scripts/task_7b47bad6.js.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>班级魔法自动签到</td>
 <td><code>scripts/task_7be4b090.py</code></td>
 <td><code>python3 scripts/task_7be4b090.py</code></td>
