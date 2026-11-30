@@ -10,6 +10,9 @@
 // 响应格式参考（MIT）：应用签到引擎、milphia/trae-auto-checkin、Trae AutoCheckin 两版
 // 网页会话及积分复核参考（GPL-3.0）：YYY2579/TraeTools，checkin.py
 // 网页上游提交：4e3b1b9b966f2b7ef9b470a06f35c98d7016100e
+// 设备状态保护及领取复查参考（MIT）：ponm3ay/traework-auto-checkin，scripts/checkin.js
+// 上游提交：14cd7d8ef096c3c93dbea81f1b2833f9af5a3773
+// qinglong-notification-tasks: 账号授权,签到状态查询,签到积分领取,积分余额查询
 "use strict";
 
 // qinglong-notification-policy: begin
@@ -26,6 +29,7 @@ const { setTimeout: delay } = require("node:timers/promises");
 
 const NAME = "Trae Work 每日签到";
 const CATALOG_ID = "14ad185aa4ba68dc";
+const TASK_NAMES = { auth: "账号授权", status: "签到状态查询", claim: "签到积分领取", balance: "积分余额查询" };
 const ACCOUNTS_ENV = "TRAE_WORK_ACCOUNTS";
 const ORIGIN = "https://api.trae.cn";
 const STATUS = "/trae/api/v2/ug/checkin_credits/status";
@@ -54,6 +58,10 @@ const DATE = new Intl.DateTimeFormat("zh-CN", {
 const execute = promisify(execFile);
 
 class TaskError extends Error {}
+
+function safeError(error) {
+  return error instanceof TaskError ? error.message : "发生内部错误";
+}
 
 function isEnabled(value) {
   return ENABLED.has((value || "").trim().toLowerCase());
@@ -85,8 +93,7 @@ async function stage(account, number, name, action) {
     log(`${label}｜${ICON[result.kind]} ${result.message}｜${elapsed(started)} 毫秒`);
     return result.value;
   } catch (error) {
-    const message = error instanceof TaskError ? error.message : "发生内部错误";
-    log(`${label}｜${ICON.failed} ${message}｜${elapsed(started)} 毫秒`);
+    log(`${label}｜${ICON.failed} ${safeError(error)}｜${elapsed(started)} 毫秒`);
     throw error;
   }
 }
@@ -321,10 +328,11 @@ function checkinStatus(response, account, secrets) {
     throw new TaskError("状态响应缺少可识别的今日签到标记");
   }
   const enabled = checkinFlag(data.enable, data.data?.enable);
-  const deviceChecked = checkinFlag(data.did_checked_in, data.data?.did_checked_in);
+  const deviceFlags = [data.did_checked_in, data.data?.did_checked_in];
+  const deviceChecked = deviceFlags.some(flag => flag === true || flag === 1) || checkinFlag(...deviceFlags);
   const credits = creditAmount(data.credits) ?? creditAmount(data.data?.credits);
   const message = [
-    checked ? "今日已签（跳过）" : "今日尚未签到",
+    checked ? "今日已签到" : "今日尚未签到",
     enabled === false ? "活动未开放" : "",
     deviceChecked === undefined ? "" : `当前设备${deviceChecked ? "已签到" : "尚未签到"}`,
     credits === undefined ? "" : `签到积分=${credits}`,
@@ -332,7 +340,7 @@ function checkinStatus(response, account, secrets) {
   return {
     kind: checked ? "already" : "success",
     message: message + identity(data, account, secrets),
-    value: { checked, enabled },
+    value: { checked, enabled, deviceChecked, detail: message },
   };
 }
 
@@ -399,9 +407,8 @@ async function fetchBalance(account, secrets) {
   throw new TaskError("官方接口未返回可核验的积分余额");
 }
 
-function balanceMessage({ value, identity: accountIdentity }) {
-  return `剩余 ${value.left.toFixed(2)}，总额 ${value.total.toFixed(2)}，已用 ${value.used.toFixed(2)}`
-    + accountIdentity;
+function balanceMessage(value) {
+  return `剩余 ${value.left.toFixed(2)}，总额 ${value.total.toFixed(2)}，已用 ${value.used.toFixed(2)}`;
 }
 
 async function recordBalance(label, number, account, secrets, before, awarded) {
@@ -417,10 +424,11 @@ async function recordBalance(label, number, account, secrets, before, awarded) {
     }
     const pending = expected !== undefined && balance.value.left < expected;
     const change = before ? `，较签到前变化 ${(balance.value.left - before.left).toFixed(2)}` : "";
+    const detail = balanceMessage(balance.value) + change + (pending ? "，余额尚未反映完整签到奖励" : "");
     return {
       kind: pending ? "warning" : "success",
-      message: balanceMessage(balance) + change + (pending ? "，余额尚未反映完整签到奖励" : ""),
-      value: balance.value,
+      message: detail + balance.identity,
+      value: detail,
     };
   });
 }
@@ -429,13 +437,14 @@ let startedWebAccount = false;
 
 async function runAccount(line, index) {
   const label = `账号 ${index}`;
+  const tasks = Object.fromEntries(Object.keys(TASK_NAMES).map(key => [key, { kind: "skipped" }]));
   let account;
   try {
     account = await stage(label, 1, "检查账号配置", () => ({
       kind: "success", message: "账号格式有效", value: parseAccount(line),
     }));
-  } catch {
-    return { outcome: "failed", configurationError: true };
+  } catch (error) {
+    return { outcome: "failed", configurationError: true, tasks, reason: safeError(error) };
   }
   if (DRY_RUN) {
     await stage(label, 2, "断网预演", () => ({
@@ -444,13 +453,14 @@ async function runAccount(line, index) {
         + (account.session ? "；已验证网页会话和设备格式，跳过令牌换取" : "")
         + (SHOW_BALANCE ? "；已验证余额核对选项，跳过积分查询" : ""),
     }));
-    return { outcome: "skipped" };
+    return { outcome: "skipped", tasks };
   }
 
   const web = Boolean(account.session);
   const body = web ? {} : CHECKIN_BODY;
   const secrets = [account.token, account.deviceId, account.machineId, account.refreshToken, account.session];
   let number = 2;
+  let active = "auth";
   try {
     if (web) {
       if (startedWebAccount) {
@@ -468,7 +478,9 @@ async function runAccount(line, index) {
           value: exchange.account,
         };
       });
+      tasks.auth = { kind: "success", detail: "已换取本次运行的网页访问令牌" };
     }
+    active = "status";
     let state = await stage(label, number++, "查询今日签到状态", async () => {
       const response = await post(STATUS, body, account);
       if (response.status === 401 && !STATUS_ONLY && ALLOW_REFRESH && account.refreshToken) {
@@ -477,65 +489,90 @@ async function runAccount(line, index) {
       return checkinStatus(response, account, secrets);
     });
     if (!state) {
+      active = "auth";
       account = await stage(label, number++, "令牌续期", async () => ({
         kind: "success", message: "已取得本次运行使用的令牌", value: await refresh(account),
       }));
+      tasks.auth = { kind: "success", detail: "已续期本次运行的访问令牌" };
       secrets.push(account.token, account.refreshToken);
+      active = "status";
       state = await stage(label, number++, "复查今日签到状态", async () =>
         checkinStatus(await post(STATUS, CHECKIN_BODY, account), account, secrets));
     }
+    tasks.status = { kind: "success", detail: state.detail };
     if (STATUS_ONLY || state.checked) {
-      if (SHOW_BALANCE) await recordBalance(label, number, account, secrets);
-      return { outcome: STATUS_ONLY ? "success" : "already" };
+      if (!STATUS_ONLY) tasks.claim = { kind: "already", detail: "账号今日已完成签到" };
+      if (SHOW_BALANCE) {
+        active = "balance";
+        tasks.balance = { kind: "success", detail: await recordBalance(label, number, account, secrets) };
+      }
+      return { outcome: STATUS_ONLY ? "success" : "already", tasks };
     }
+    active = "claim";
     if (state.enabled === false) {
       await stage(label, number, "检查领取条件", () => {
         throw new TaskError("签到活动未开放，未提交领取");
       });
     }
-    const before = SHOW_BALANCE ? await stage(label, number++, "查询签到前余额", async () => {
-      const balance = await fetchBalance(account, secrets);
-      return { kind: "success", message: balanceMessage(balance), value: balance.value };
-    }) : undefined;
-    const claim = await stage(label, number++, "领取签到积分", async () => {
-      const response = await post(CLAIM, body, account);
-      if (codeIs(response.data, 9004) || codeIs(response.data, 9095)) {
-        return { kind: "warning", message: "服务报告已签到，将复查账号状态" };
+    if (state.deviceChecked === true) {
+      const reason = "服务确认设备今日已操作，账号仍未签到，已跳过领取";
+      await stage(label, number++, "检查领取条件", () => ({ kind: "skipped", message: reason }));
+      tasks.claim = { kind: "skipped", detail: reason };
+      if (SHOW_BALANCE) {
+        active = "balance";
+        tasks.balance = { kind: "success", detail: await recordBalance(label, number, account, secrets) };
       }
-      const data = successful(response);
-      if (web) {
-        return {
-          kind: "success", message: "领取请求已受理，等待签到和积分复核" + identity(data, account, secrets),
-          value: {},
-        };
-      }
-      const awarded = reward(data);
-      return {
-        kind: "success",
-        message: `签到成功 领取=${awarded ?? "?"}${identity(data, account, secrets)}`,
-        value: { awarded },
-      };
-    });
-    let awarded = claim?.awarded;
-    if (!claim || web) {
-      awarded = await stage(label, number++, "确认账号已签到", async () => {
-        const response = await post(STATUS, body, account);
-        const result = checkinStatus(response, account, secrets);
-        if (!result.value.checked) throw new TaskError("账号状态未确认签到");
-        if (web && claim) {
-          const points = confirmedWebReward(response.data);
-          return {
-            kind: "success", message: `签到成功 领取=${points}` + identity(response.data, account, secrets),
-            value: points,
-          };
-        }
-        return { ...result, value: undefined };
+      return { outcome: "failed", tasks };
+    }
+    let before;
+    if (SHOW_BALANCE) {
+      active = "balance";
+      before = await stage(label, number++, "查询签到前余额", async () => {
+        const balance = await fetchBalance(account, secrets);
+        const detail = balanceMessage(balance.value);
+        tasks.balance = { kind: "success", detail: `签到前${detail}` };
+        return { kind: "success", message: detail + balance.identity, value: balance.value };
       });
     }
-    if (SHOW_BALANCE) await recordBalance(label, number, account, secrets, before, awarded);
-    return { outcome: claim ? "success" : "already" };
-  } catch {
-    return { outcome: "failed" };
+    active = "claim";
+    const claim = await stage(label, number++, "提交签到领取", async () => {
+      const response = await post(CLAIM, body, account);
+      if (codeIs(response.data, 9004) || codeIs(response.data, 9095)) {
+        return { kind: "warning", message: "服务返回可能已签到的业务码，将复查账号状态" };
+      }
+      const data = successful(response);
+      return {
+        kind: "success", message: "领取请求已受理，等待签到复核" + identity(data, account, secrets),
+        value: { awarded: web ? undefined : reward(data) },
+      };
+    });
+    const awarded = await stage(label, number++, "确认账号已签到", async () => {
+      const response = await post(STATUS, body, account);
+      const result = checkinStatus(response, account, secrets);
+      tasks.status = { kind: "success", detail: result.value.detail };
+      if (!result.value.checked) throw new TaskError("复查未确认账号已签到");
+      if (!claim) {
+        tasks.claim = { kind: "already", detail: "复查确认账号今日已签到" };
+        return { ...result, value: undefined };
+      }
+      const points = web ? confirmedWebReward(response.data) : claim.awarded;
+      const detail = points === undefined ? "复查确认签到，服务未提供可核验奖励" : `签到成功 领取=${points}`;
+      tasks.claim = { kind: "success", detail };
+      return {
+        kind: "success", message: `签到成功 领取=${points ?? "?"}` + identity(response.data, account, secrets),
+        value: points,
+      };
+    });
+    if (SHOW_BALANCE) {
+      active = "balance";
+      tasks.balance = { kind: "success", detail: await recordBalance(label, number, account, secrets, before, awarded) };
+    }
+    return { outcome: claim ? "success" : "already", tasks };
+  } catch (error) {
+    const reason = safeError(error);
+    const previous = tasks[active].detail;
+    tasks[active] = { kind: "failed", detail: previous ? `${previous}；${reason}` : reason };
+    return { outcome: "failed", tasks };
   }
 }
 
@@ -563,6 +600,23 @@ function notificationEnabled() {
 }
 
 async function notifyQinglong(title, body) {
+  const api = typeof QLAPI === "undefined" ? globalThis.QLAPI : QLAPI;
+  if (typeof api?.systemNotify === "function") {
+    const timer = new AbortController();
+    try {
+      const accepted = await Promise.race([
+        api.systemNotify({ title, content: body }),
+        delay(TIMEOUT_MS, false, { signal: timer.signal }),
+      ]);
+      if (accepted !== false) return { kind: "success", message: "青龙面板通知调用完成" };
+    } catch {
+      // 面板接口存在时只尝试一次，避免重复投递。
+    } finally {
+      timer.abort();
+    }
+    return { kind: "warning", message: "青龙面板通知不可用或投递失败" };
+  }
+
   const dirs = [process.env.QINGLONG_NOTIFY_DIR, "/ql/data/scripts", "/ql/scripts"];
   const notifier = dirs.filter(Boolean)
     .map(dir => path.resolve(dir, "sendNotify.js"))
@@ -636,6 +690,15 @@ function stats(results) {
     + `，跳过 ${results.skipped}，失败 ${results.failed}`;
 }
 
+function countTasks(results) {
+  const counts = counters();
+  for (const result of results) {
+    counts.total += 1;
+    counts[result.kind] += 1;
+  }
+  return counts;
+}
+
 async function main() {
   const started = performance.now();
   const startedAt = now();
@@ -643,6 +706,7 @@ async function main() {
   const action = STATUS_ONLY ? "status" : "checkin";
   const lines = configuredAccounts();
   const totals = counters();
+  const accounts = [];
   let configurationErrors = 0;
   console.log(`================ ${NAME} ================`);
   log(`开始时间 ${startedAt}｜运行模式 ${DRY_RUN ? "断网预演" : "正式运行"}`
@@ -653,14 +717,13 @@ async function main() {
 
   for (const [index, line] of lines.entries()) {
     const accountStarted = performance.now();
-    const { outcome, configurationError } = await runAccount(line, index + 1);
-    configurationErrors += Number(Boolean(configurationError));
+    const result = await runAccount(line, index + 1);
+    accounts.push(result);
+    configurationErrors += Number(Boolean(result.configurationError));
     totals.total += 1;
-    totals[outcome] += 1;
-    const account = counters();
-    account.total = 1;
-    account[outcome] = 1;
-    log(`账号 ${index + 1} · 结果｜${stats(account)}｜${elapsed(accountStarted)} 毫秒`);
+    totals[result.outcome] += 1;
+    const counts = countTasks(Object.values(result.tasks));
+    log(`账号 ${index + 1} · 结果｜${ICON[result.outcome]} 子任务${stats(counts)}｜${elapsed(accountStarted)} 毫秒`);
   }
 
   const badConfig = !totals.total || configurationErrors === totals.total;
@@ -674,10 +737,27 @@ async function main() {
   else [status, statusLabel] = ["success", "成功"];
   process.exitCode = exitCode;
 
+  const taskDetails = {};
+  const taskLines = [];
+  for (const [key, title] of Object.entries(TASK_NAMES)) {
+    const counts = countTasks(accounts.map(account => account.tasks[key]));
+    taskDetails[title] = {
+      success: counts.success, already_complete: counts.already, skipped: counts.skipped, failed: counts.failed,
+    };
+    taskLines.push(`${title}｜${stats(counts)}`);
+  }
+  const notificationLines = [`账号${stats(totals)}`, ...taskLines, `任务状态 ${statusLabel}`];
+  if (!lines.length) notificationLines.push(`缺少 ${ACCOUNTS_ENV}`);
+  for (const [index, account] of accounts.entries()) {
+    const details = Object.entries(account.tasks).flatMap(([key, result]) =>
+      result.detail ? [`${TASK_NAMES[key]} ${result.detail}`] : []);
+    if (account.reason) details.push(account.reason);
+    if (details.length) notificationLines.push(`账号 ${index + 1}｜${details.join("；")}`);
+  }
   const notification = await stage("任务", 2, "发送任务通知", async () => {
     let result;
     try {
-      result = await notify(NAME, `任务状态 ${statusLabel}\n账号${stats(totals)}`);
+      result = await notify(NAME, notificationLines.join("\n"));
     } catch {
       result = { kind: "warning", message: "通知不可用或投递失败" };
     }
@@ -687,14 +767,14 @@ async function main() {
   const durationMs = elapsed(started);
   console.log("----------------------------------------");
   log(`账号结果｜${stats(totals)}`);
-  log(`${STATUS_ONLY ? "状态查询" : "签到"}子任务｜${stats(totals)}`);
+  for (const line of taskLines) log(line);
   log(`结束时间 ${finishedAt}｜总耗时 ${durationMs} 毫秒｜通知 ${notification}`);
   log(`最终状态｜${statusLabel}`);
   if (exitCode === 0) console.log(DRY_RUN ? "TRAE_WORK_DRY_RUN_OK" : "TRAE_WORK_TASK_OK");
   console.log(`TASK_SUMMARY=${JSON.stringify({
     task: NAME, mode, action, status, exitCode, accountCount: totals.total, configurationErrors,
     success: totals.success, alreadyComplete: totals.already, skipped: totals.skipped,
-    failed: totals.failed, startedAt, finishedAt, durationMs, notification,
+    failed: totals.failed, startedAt, finishedAt, durationMs, notification, task_details: taskDetails,
   })}`);
 }
 
