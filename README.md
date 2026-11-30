@@ -23,7 +23,7 @@
 <th nowrap>任务名称</th>
 <th>脚本</th>
 <th>青龙命令</th>
-<th nowrap>建议 Cron</th>
+<th>建议 Cron</th>
 <th nowrap>管理状态</th>
 <th>详单</th>
 </tr>
@@ -33,7 +33,7 @@
 <td nowrap>春风动力签到</td>
 <td><code>scripts/cfmoto_checkin.py</code></td>
 <td><code>task scripts/cfmoto_checkin.py</code></td>
-<td nowrap>5 0 * * *</td>
+<td><code>5 0 * * *</code></td>
 <td nowrap>上架</td>
 <td><a href="docs/scripts/cfmoto_checkin.py.md">cfmoto_checkin.py.md</a>（<code>docs/scripts/cfmoto_checkin.py.md</code>）</td>
 </tr>
@@ -41,7 +41,7 @@
 <td nowrap>快手奖励任务</td>
 <td><code>scripts/kuaishou_reward_status.py</code></td>
 <td><code>python3 scripts/kuaishou_reward_status.py</code></td>
-<td nowrap>22 8,14,20 * * *</td>
+<td><code>22 8,14,20 * * *</code></td>
 <td nowrap>上架</td>
 <td><a href="docs/scripts/kuaishou_reward_status.py.md">kuaishou_reward_status.py.md</a>（<code>docs/scripts/kuaishou_reward_status.py.md</code>）</td>
 </tr>
@@ -49,7 +49,7 @@
 <td nowrap>摩托范每日签到</td>
 <td><code>scripts/sudojia_moto.js</code></td>
 <td><code>node scripts/sudojia_moto.js</code></td>
-<td nowrap>26 0 * * *</td>
+<td><code>26 0 * * *</code></td>
 <td nowrap>上架</td>
 <td><a href="docs/scripts/sudojia_moto.js.md">sudojia_moto.js.md</a>（<code>docs/scripts/sudojia_moto.js.md</code>）</td>
 </tr>
@@ -70,7 +70,7 @@ _当前无此类脚本。_
 <th nowrap>任务名称</th>
 <th>脚本</th>
 <th>青龙命令</th>
-<th nowrap>建议 Cron</th>
+<th>建议 Cron</th>
 <th nowrap>管理状态</th>
 <th>详单</th>
 </tr>
@@ -80,7 +80,7 @@ _当前无此类脚本。_
 <td nowrap>中国电信签到与金币查询</td>
 <td><code>scripts/10000.js</code></td>
 <td><code>node scripts/10000.js</code></td>
-<td nowrap>10 10 * * *</td>
+<td><code>10 10 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="docs/scripts/10000.js.md">10000.js.md</a>（<code>docs/scripts/10000.js.md</code>）</td>
 </tr>
@@ -88,7 +88,7 @@ _当前无此类脚本。_
 <td nowrap>139云盘云朵任务</td>
 <td><code>scripts/139_yunduo.py</code></td>
 <td><code>python3 scripts/139_yunduo.py</code></td>
-<td nowrap>11 0 * * *</td>
+<td><code>11 0 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="docs/scripts/139_yunduo.py.md">139_yunduo.py.md</a>（<code>docs/scripts/139_yunduo.py.md</code>）</td>
 </tr>
@@ -96,7 +96,7 @@ _当前无此类脚本。_
 <td nowrap>天翼云盘每日签到及抽奖</td>
 <td><code>scripts/189.py</code></td>
 <td><code>python3 scripts/189.py</code></td>
-<td nowrap>44 10 * * *</td>
+<td><code>44 10 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="docs/scripts/189.py.md">189.py.md</a>（<code>docs/scripts/189.py.md</code>）</td>
 </tr>
@@ -104,7 +104,7 @@ _当前无此类脚本。_
 <td nowrap>2cycd 论坛自动签到</td>
 <td><code>scripts/2cycd.py</code></td>
 <td><code>python3 scripts/2cycd.py</code></td>
-<td nowrap>0 0 * * *</td>
+<td><code>0 0 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="docs/scripts/2cycd.py.md">2cycd.py.md</a>（<code>docs/scripts/2cycd.py.md</code>）</td>
 </tr>
@@ -112,7 +112,7 @@ _当前无此类脚本。_
 <td nowrap>2cycdx自动签到</td>
 <td><code>scripts/2cycdx.py</code></td>
 <td><code>python3 scripts/2cycdx.py</code></td>
-<td nowrap>45 0 * * *</td>
+<td><code>45 0 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="docs/scripts/2cycdx.py.md">2cycdx.py.md</a>（<code>docs/scripts/2cycdx.py.md</code>）</td>
 </tr>
@@ -120,7 +120,7 @@ _当前无此类脚本。_
 <td nowrap>51CTO博客每日签到</td>
 <td><code>scripts/51cto_sign.js</code></td>
 <td><code>node scripts/51cto_sign.js</code></td>
-<td nowrap>17 2 * * *</td>
+<td><code>17 2 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="docs/scripts/51cto_sign.js.md">51cto_sign.js.md</a>（<code>docs/scripts/51cto_sign.js.md</code>）</td>
 </tr>
@@ -128,7 +128,7 @@ _当前无此类脚本。_
 <td nowrap>吾爱破解每日签到</td>
 <td><code>scripts/52pojie.js</code></td>
 <td><code>node scripts/52pojie.js</code></td>
-<td nowrap>8 0 * * *</td>
+<td><code>8 0 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="docs/scripts/52pojie.js.md">52pojie.js.md</a>（<code>docs/scripts/52pojie.js.md</code>）</td>
 </tr>
@@ -136,7 +136,7 @@ _当前无此类脚本。_
 <td nowrap>吾爱破解每日签到</td>
 <td><code>scripts/52pojie.py</code></td>
 <td><code>python3 scripts/52pojie.py</code></td>
-<td nowrap>25 6 * * *</td>
+<td><code>25 6 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="docs/scripts/52pojie.py.md">52pojie.py.md</a>（<code>docs/scripts/52pojie.py.md</code>）</td>
 </tr>
@@ -189,7 +189,7 @@ _当前无此类脚本。_
 <th nowrap>任务名称</th>
 <th>脚本</th>
 <th>青龙命令</th>
-<th nowrap>建议 Cron</th>
+<th>建议 Cron</th>
 <th nowrap>管理状态</th>
 <th>详单</th>
 </tr>
@@ -199,7 +199,7 @@ _当前无此类脚本。_
 <td nowrap>依赖安装</td>
 <td><code>scripts/install_dependencies.sh</code></td>
 <td><code>task scripts/install_dependencies.sh</code></td>
-<td nowrap>23 4 * * 1</td>
+<td><code>23 4 * * 1</code></td>
 <td nowrap>维护任务</td>
 <td>—</td>
 </tr>

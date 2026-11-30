@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # name: WorkBuddy 与 Trae 每日签到
 # cron: 22 11 * * *
-# qinglong-notification-tasks: 读取账号,检查会话,查询签到状态,签到或领取,查询积分,活动到期提醒,积分到期台账
+# qinglong-notification-tasks: 读取账号,检查会话,查询签到状态,签到或领取,查询积分,凭据到期提醒,活动到期提醒,积分到期台账
 # SPDX-License-Identifier: MIT
 # 上游：pangshiqi00/- 的 checkin.py（18a1f67971fb9b3ffc1392b603691d301dc464aa）。
 # 上游 Trae 设备标识格式参考：baokun-l/trae-work-checkin。
@@ -12,6 +12,9 @@
 # WorkBuddy 已签到回执参考：yudaily-18/workbuddy-multi-signin 的 signin.py
 # （6db4c8996d95ab4a9baefc6122484ec48ad1c52c，MIT）。原作者：88lin。
 # 原仓库：https://github.com/88lin/workbuddy-auto-signin
+# WorkBuddy 旧凭据格式、请求头和凭据到期提醒参考：sjtonghero-collab/workbuddy_checkin
+# 的 workbuddy_checkin.py（872814117811182ab17d005be8ee62689918169a，MIT）。
+# 上游署名仓库：https://github.com/yu-echo/workbuddy_checkin
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -64,6 +67,7 @@ import urllib.request
 TITLE = "WorkBuddy 与 Trae 每日签到"
 CATALOG_ID = "0120c7e102d3266a"
 ACCOUNTS_ENV = "CHECKIN_ACCOUNTS"
+LEGACY_ACCOUNTS_ENV = "WORKBUDDY_REFRESH_TOKEN"
 DRY_RUN_ENV = "CHECKIN_DRY_RUN"
 REFRESH_DIR_ENV = "CHECKIN_REFRESH_DIR"
 STATE_DIR_ENV = "WORKBUDDY_STATE_DIR"
@@ -71,9 +75,10 @@ TRUE_VALUES = {"1", "true", "yes", "on"}
 FALSE_VALUES = {"0", "false", "no", "off"}
 PRODUCTS = {"workbuddy": "WorkBuddy", "trae": "Trae"}
 STAGES = ("读取账号", "检查会话", "查询签到状态", "签到或领取", "查询积分")
+CREDENTIAL_STAGE = "凭据到期提醒"
 CAMPAIGN_STAGE = "活动到期提醒"
 LEDGER_STAGE = "积分到期台账"
-NOTIFICATION_TASKS = (*STAGES, CAMPAIGN_STAGE, LEDGER_STAGE)
+NOTIFICATION_TASKS = (*STAGES, CREDENTIAL_STAGE, CAMPAIGN_STAGE, LEDGER_STAGE)
 ICONS = {"success": "✅", "already": "☑️", "skipped": "⏭️", "failed": "❌"}
 LABELS = {"success": "成功", "already": "已完成", "skipped": "跳过", "failed": "失败"}
 IDENTITY_FIELDS = (
@@ -84,6 +89,9 @@ MAX_RESPONSE_BYTES = 1024 * 1024
 MAX_LEDGER_BYTES = 256 * 1024
 BEIJING = timezone(timedelta(hours=8))
 REFRESH_MARGIN = 24 * 3600
+CREDENTIAL_WARNING_DAYS = 7
+WORKBUDDY_DOMAIN = "www.workbuddy.cn"
+WORKBUDDY_ORIGIN = f"https://{WORKBUDDY_DOMAIN}"
 WORKBUDDY_INACTIVE = "官方确认加油站活动未开放"
 WORKBUDDY_CLAIM_SKIPS = {
     "1002": "官方返回此账号无活动参与资格",
@@ -155,6 +163,7 @@ def parse_account(line):
         raise StepError("凭据 JSON 无法解析") from None
     if not isinstance(entry, dict) or not credential(entry.get("accessToken")):
         raise StepError("缺少格式有效的 accessToken")
+    entry.pop("_legacyPhone", None)
     if entry.get("refreshToken") not in (None, "") and not credential(entry["refreshToken"]):
         raise StepError("refreshToken 格式无效")
     if product == "trae":
@@ -166,6 +175,74 @@ def parse_account(line):
             raise StepError("Trae 的 userId 格式无效")
     entry["expiresAt"] = timestamp(entry.get("expiresAt", 0))
     return product, entry
+
+
+def jwt_claims(token):
+    # 本地标记仅用于构造兼容请求和提醒，服务端负责验证凭据。
+    try:
+        payload = token.split(".", 2)[1]
+        decoded = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
+        return as_object(json.loads(decoded))
+    except (IndexError, ValueError, RecursionError):
+        return {}
+
+
+def parse_legacy_account(line):
+    phone, separator, pair = line.strip().partition(":")
+    if separator:
+        access, has_refresh_field, refresh = pair.partition(":")
+        phone, access, refresh = phone.strip(), access.strip(), refresh.strip()
+        if not has_refresh_field:
+            raise StepError("旧凭据须使用 accessToken 或 手机号:accessToken:refreshToken 格式")
+    else:
+        phone, access, refresh = "", phone, ""
+    if not credential(access) or (refresh and not credential(refresh)):
+        raise StepError("旧凭据中的 accessToken 或 refreshToken 格式无效")
+    return "workbuddy", {
+        "accessToken": access, "refreshToken": refresh, "expiresAt": 0, "_legacyPhone": phone,
+    }
+
+
+def jwt_datetime(claims, key):
+    seconds = number(claims.get(key))
+    if seconds is not None:
+        try:
+            return datetime.fromtimestamp(seconds, BEIJING)
+        except (OverflowError, OSError, ValueError):
+            pass
+    return None
+
+
+def credential_reminder(entry):
+    refresh = jwt_claims(entry["refreshToken"])
+    expires_at = jwt_datetime(refresh, "exp")
+    authenticated_at = jwt_datetime(refresh, "auth_time")
+    if authenticated_at is None:
+        authenticated_at = jwt_datetime(jwt_claims(entry["accessToken"]), "auth_time")
+    if expires_at is None and authenticated_at is None:
+        return "skipped", "本地凭据没有可读取的认证日期或到期时间"
+    details = []
+    if authenticated_at is not None:
+        details.append(f"凭据认证日期 {authenticated_at.date().isoformat()}")
+    if expires_at is not None:
+        remaining = expires_at - datetime.now(BEIJING)
+        expires_on = expires_at.date().isoformat()
+        if remaining <= timedelta(0):
+            details.append(f"⚠️ 刷新凭据已过期（{expires_on}），请更新账号配置")
+        elif remaining < timedelta(days=CREDENTIAL_WARNING_DAYS):
+            left = f"剩 {remaining.days} 天" if remaining.days else "剩不足 1 天"
+            details.append(f"⚠️ 刷新凭据即将到期（{expires_on}，{left}），请更新账号配置")
+        else:
+            details.append(f"刷新凭据有效期至 {expires_on}（剩 {remaining.days} 天）")
+    return "success", "本地凭据标记：" + "，".join(details)
+
+
+def legacy_workbuddy_headers(token):
+    headers = {"Accept": "application/json", "X-Domain": WORKBUDDY_DOMAIN}
+    uid = jwt_claims(token).get("sub")
+    if type(uid) in (str, int) and credential(str(uid)):
+        headers["X-User-Id"] = str(uid)
+    return headers
 
 
 def http_json(label, url, headers, body=None, *, workbuddy_claim=False):
@@ -210,15 +287,10 @@ def http_json(label, url, headers, body=None, *, workbuddy_claim=False):
 
 def trae_uid(token):
     # JWT 内的用户 ID 只用于刷新请求，不用作展示身份。
-    try:
-        payload = token.split(".")[1]
-        decoded = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
-        envelope = as_object(json.loads(decoded))
-        data = as_object(envelope.get("data"))
-        value = data.get("id") or data.get("UserID") or envelope.get("UserID") or envelope.get("userId")
-        return str(value) if type(value) in (str, int) and credential(str(value)) else ""
-    except (IndexError, ValueError, RecursionError):
-        return ""
+    envelope = jwt_claims(token)
+    data = as_object(envelope.get("data"))
+    value = data.get("id") or data.get("UserID") or envelope.get("UserID") or envelope.get("userId")
+    return str(value) if type(value) in (str, int) and credential(str(value)) else ""
 
 
 def response_error(response, product):
@@ -256,7 +328,7 @@ def points_from(data, fields):
     return None
 
 
-def workbuddy_status_detail(data):
+def workbuddy_status_detail(data, secrets):
     fields = (
         ("today_credit", "今日积分"),
         ("daily_credit", "每日额度"),
@@ -264,11 +336,32 @@ def workbuddy_status_detail(data):
         ("streak_days", "连续签到天数"),
     )
     details = []
+    for field in ("theme_name", "activity_name"):
+        value = data.get(field)
+        name = safe_display_text(value, secrets) if isinstance(value, str) else None
+        if name is not None:
+            details.append(f"活动 {name}")
+            break
     for field, label in fields:
         value = number(data.get(field))
         if value is not None:
             details.append(f"{label} {value}")
     return details
+
+
+def safe_display_text(value, secrets):
+    if type(value) not in (str, int):
+        return None
+    text = str(value)
+    if not text.strip() or len(text) > 160 or len(text.splitlines()) != 1:
+        return None
+    if any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in text):
+        return None
+    if any(secret and secret in text for secret in secrets):
+        return None
+    if re.search(r"(?:\+?86[ -]?)?1[3-9](?:[ -]?\d){9}(?!\d)|eyJ[\w-]+\.[\w-]+\.", text):
+        return None
+    return text
 
 
 def safe_identity(response, secrets):
@@ -278,19 +371,9 @@ def safe_identity(response, secrets):
         sources.extend(as_object(root.get(key)) for key in ("user", "user_info", "userInfo", "profile"))
     for field in IDENTITY_FIELDS:
         for source in sources:
-            value = source.get(field)
-            if type(value) not in (str, int):
-                continue
-            text = str(value)
-            if not text.strip() or len(text) > 160 or len(text.splitlines()) != 1:
-                continue
-            if any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in text):
-                continue
-            if any(secret and secret in text for secret in secrets):
-                continue
-            if re.search(r"(?:\+?86[ -]?)?1[3-9](?:[ -]?\d){9}(?!\d)|eyJ[\w-]+\.[\w-]+\.", text):
-                continue
-            return text
+            text = safe_display_text(source.get(field), secrets)
+            if text is not None:
+                return text
     return None
 
 
@@ -399,7 +482,8 @@ def public_ledger_text(text, secrets):
 
 def ledger_listing(entries, as_json):
     rows, _ = account_rows()
-    secrets = [entry.get(key) for _, entry, _ in rows for key in ("accessToken", "refreshToken", "deviceId")]
+    secrets = [entry.get(key) for _, entry, _ in rows
+               for key in ("accessToken", "refreshToken", "deviceId", "_legacyPhone")]
     safe = []
     for entry in entries:
         item = {key: entry[key] for key in ("id", "amount", "expire_date")}
@@ -503,6 +587,7 @@ def refresh_cache(directory, product, entry):
                 if (not isinstance(saved, dict) or not credential(saved.get("accessToken"))
                         or not credential(saved.get("refreshToken"))):
                     raise StepError("刷新缓存损坏，请更新账号配置")
+                saved.pop("_legacyPhone", None)
                 saved["expiresAt"] = timestamp(saved.get("expiresAt"))
 
             def save(data):
@@ -537,6 +622,7 @@ class Account:
         self.remind = remind
         self.campaign_end = None
         self.secrets = [entry.get(key) for key in ("accessToken", "refreshToken", "deviceId")]
+        self.secrets.append(entry.get("_legacyPhone"))
 
     def observe(self, response):
         if self.identity is None:
@@ -549,11 +635,15 @@ class Account:
             raise StepError("会话已失效或刷新不可用，请更新该账号的凭据", auth=True)
         self.refresh_attempted = True
         refresh_token = self.entry["refreshToken"]
+        legacy = "_legacyPhone" in self.entry
         if self.product == "workbuddy":
-            response = http_json("刷新会话", "https://www.workbuddy.cn/v2/plugin/auth/token/refresh",
-                                 {"User-Agent": "CLI/2.63.2 CodeBuddy/2.63.2",
-                                  "X-Refresh-Token": refresh_token, "X-Auth-Refresh-Source": "plugin"},
-                                 {"refreshToken": refresh_token})
+            headers = {"User-Agent": "CLI/2.63.2 CodeBuddy/2.63.2",
+                       "X-Refresh-Token": refresh_token, "X-Auth-Refresh-Source": "plugin"}
+            body = {"refreshToken": refresh_token}
+            if legacy:
+                headers.update(legacy_workbuddy_headers(refresh_token))
+                body = {}
+            response = http_json("刷新会话", f"{WORKBUDDY_ORIGIN}/v2/plugin/auth/token/refresh", headers, body)
             data = as_object(response.get("data"))
             access = data.get("accessToken") or data.get("access_token")
             new_refresh = data.get("refreshToken") or data.get("refresh_token") or refresh_token
@@ -570,7 +660,8 @@ class Account:
             expiry = data.get("TokenExpireAt") or data.get("expiresAt")
             expires_at = timestamp(expiry) if expiry else time.time() + 3600
         error = response_error(response, self.product)
-        if error or not credential(access) or not credential(new_refresh):
+        if (error or (legacy and str(response.get("code")) != "0")
+                or not credential(access) or not credential(new_refresh)):
             raise StepError("刷新会话未返回有效凭据，请更新该账号的凭据", auth=True)
         updated = {"accessToken": access, "refreshToken": new_refresh, "expiresAt": expires_at}
         self.save(updated)
@@ -596,10 +687,12 @@ class Account:
         label = {"status": "查询状态", "claim": "签到或领取", "points": "查询积分"}[action]
         if self.product == "workbuddy":
             path = {"status": "checkin-activity-status", "claim": "daily-checkin", "points": "get-user-resource"}
-            return http_json(label, "https://www.workbuddy.cn/v2/billing/meter/" + path[action],
-                             {"Authorization": "Bearer " + self.entry["accessToken"],
-                              "User-Agent": "CLI/2.63.2 CodeBuddy/2.63.2"},
-                             workbuddy_claim=action == "claim")
+            access = self.entry["accessToken"]
+            headers = {"Authorization": "Bearer " + access, "User-Agent": "CLI/2.63.2 CodeBuddy/2.63.2"}
+            if "_legacyPhone" in self.entry:
+                headers.update(legacy_workbuddy_headers(access))
+            return http_json(label, f"{WORKBUDDY_ORIGIN}/v2/billing/meter/{path[action]}",
+                             headers, workbuddy_claim=action == "claim")
         path = {"status": "ug/checkin_credits/status", "claim": "ug/checkin_credits/claim",
                 "points": "pay/ide_user_ent_usage"}
         return http_json(label, "https://api.trae.cn/trae/api/v2/" + path[action],
@@ -635,7 +728,7 @@ class Account:
                     else:
                         self.campaign_end = expiry_date(data.get("end_time")) or self.campaign_end
                 if self.product == "workbuddy":
-                    detail = "，".join([detail, *workbuddy_status_detail(data)])
+                    detail = "，".join([detail, *workbuddy_status_detail(data, self.secrets)])
                 self.observe(response)
                 return state, detail
             except StepError as error:
@@ -671,6 +764,8 @@ class Account:
                 if explicit_success(response, self.product):
                     self.observe(response)
                     data = as_object(response.get("data"))
+                    if workbuddy and not data:
+                        data = response
                     award = points_from(data, ("credit", "today_credit") if workbuddy else ("credit",))
                     streak = points_from(data, ("streak_days",))
                     detail = "签到成功" if workbuddy else "领取成功"
@@ -678,6 +773,10 @@ class Account:
                         detail += f"，获得 {award} 积分"
                     if streak is not None and (workbuddy or streak > 0):
                         detail += f"，连续 {streak} 天"
+                    if workbuddy:
+                        total = points_from(data, ("total_credits",))
+                        if total is not None:
+                            detail += f"，累计签到积分 {total}"
                     if workbuddy and data.get("is_streak_day") is True:
                         detail += "，触发连签奖励"
                     return "success", detail
@@ -747,11 +846,16 @@ class Account:
 def account_rows():
     rows = []
     selected = {}
-    for line in os.environ.get(ACCOUNTS_ENV, "").split("\n"):
+    source = os.environ.get(ACCOUNTS_ENV, "")
+    parse = parse_account
+    if not source.strip():
+        source = os.environ.get(LEGACY_ACCOUNTS_ENV, "")
+        parse = parse_legacy_account
+    for line in source.split("\n"):
         if not line.strip():
             continue
         try:
-            product, entry = parse_account(line)
+            product, entry = parse(line)
         except StepError as error:
             rows.append(("", {}, str(error)))
             continue
@@ -797,7 +901,13 @@ def run_account(index, row, selected, dry_run, results, remind):
     start = time.monotonic()
     product, entry, config_error = row
     counts = empty_stats()
-    phases = (*STAGES, CAMPAIGN_STAGE) if remind and product == "workbuddy" else STAGES
+    check_credential = product == "workbuddy" and bool(entry.get("refreshToken"))
+    check_campaign = remind and product == "workbuddy"
+    phases = list(STAGES)
+    if check_credential:
+        phases.append(CREDENTIAL_STAGE)
+    if check_campaign:
+        phases.append(CAMPAIGN_STAGE)
     log(f"账号 {index} · {PRODUCTS.get(product, '待校验')}")
 
     def stage(number, operation):
@@ -818,6 +928,9 @@ def run_account(index, row, selected, dry_run, results, remind):
         while sum(counts.values()) < through:
             stage(sum(counts.values()) + 1, lambda: ("skipped", detail))
 
+    def check_credential_expiry(effective_entry):
+        stage(len(STAGES) + 1, lambda: credential_reminder(effective_entry))
+
     if not stage(1, check_config):
         skip("账号配置无效")
         outcome = "failed"
@@ -825,6 +938,9 @@ def run_account(index, row, selected, dry_run, results, remind):
         skip("重复账号")
         outcome = "skipped"
     elif dry_run:
+        if check_credential:
+            skip("断网预演，仅校验本地账号配置", len(STAGES))
+            check_credential_expiry(entry)
         skip("断网预演，仅校验本地账号配置")
         outcome = "success"
     else:
@@ -851,7 +967,9 @@ def run_account(index, row, selected, dry_run, results, remind):
                 stage(5, account.points)
             else:
                 skip("前置阶段未成功", len(STAGES))
-            if len(phases) > len(STAGES):
+            if check_credential:
+                check_credential_expiry(account.entry if account is not None else entry)
+            if check_campaign:
                 stage(len(phases), lambda: campaign_reminder(account))
         outcome = "failed" if counts["failed"] else "success"
 
@@ -949,6 +1067,7 @@ def notify(summary, dry_run):
             return "通知调用成功" if sent == [True] else "⚠️ 青龙接口通知失败"
         env = os.environ.copy()
         env.pop(ACCOUNTS_ENV, None)
+        env.pop(LEGACY_ACCOUNTS_ENV, None)
         env.pop(REFRESH_DIR_ENV, None)
         env.pop(STATE_DIR_ENV, None)
         env["PYTHONIOENCODING"] = "utf-8"
@@ -1073,7 +1192,7 @@ def main():
     if args is None:
         configuration_note = "命令行选项无效，可用 --help 查看用法"
     elif not local and not rows:
-        configuration_note = f"未配置 {ACCOUNTS_ENV}"
+        configuration_note = f"未配置 {ACCOUNTS_ENV} 或兼容变量 {LEGACY_ACCOUNTS_ENV}"
     if configuration_note:
         log(f"❌ {configuration_note}")
     if not local and not selected:
@@ -1095,7 +1214,7 @@ def main():
     print("----------------------------------------")
     log(f"任务统计：{counts}")
     log(f"子任务统计：{show_stats(stages)}")
-    for name in (CAMPAIGN_STAGE, LEDGER_STAGE):
+    for name in (CREDENTIAL_STAGE, CAMPAIGN_STAGE, LEDGER_STAGE):
         if results[name]:
             detail = details[name]
             log(f"{name}：成功 {detail['success']}，已完成 {detail['already_complete']}，"
