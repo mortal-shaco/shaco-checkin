@@ -7040,6 +7040,10 @@
           "RELAY_ACCOUNTS"
         ],
         "optionalEnv": [
+          "RELAY_SITES_JSON",
+          "RELAY_BASE_URL",
+          "EXAMPLE_ACCESS_TOKEN",
+          "EXAMPLE_USER_ID",
           "RELAY_ACTION",
           "RELAY_DRY_RUN",
           "RELAY_SELECT",
@@ -7054,35 +7058,25 @@
         "dryRunEnv": {
           "RELAY_DRY_RUN": "1"
         },
-        "liveEnv": {
-          "RELAY_ACTION": "checkin",
-          "RELAY_TIMEOUT": "20",
-          "RELAY_RANDOM_DELAY_MINUTES": "20",
-          "RELAY_RETRY_TIMES": "3",
-          "RELAY_RETRY_INTERVAL_MINUTES": "30"
-        },
+        "liveEnv": {},
         "successPatterns": [
-          "✅ 签到成功",
-          "☑️ 今日已签到",
-          "只读验证成功",
-          "\"status\":\"success\""
+          "签到成功|今日已签到|只读验证成功"
         ],
         "features": [
-          "独立 HTTP 实现 NewAPI、Veloera 及同源站每日签到，无需 AstrBot 或私有仓库",
-          "支持系统访问令牌、账号密码、浏览器 Cookie 三种认证及多站多账号",
-          "保留四条签到路径顺序：check_in、checkin、clock_in、sign_in；仅接口不存在或明确返回前端页面时继续探测，避免不确定请求立即重复变更",
-          "自动补全本站用户 ID 并发送 New-Api-User、Veloera-User、VoApi-User 请求头",
-          "提供只读查询及凭据验证开关，不因绑定或查询触发签到",
-          "查询余额、已用额度、签到奖励；支持多种奖励字段和余额差值，按 quota_per_unit 换算并保留小额精度",
-          "展示官方返回的非秘密账号身份；识别已签到、未启用、鉴权错误及人机验证，不绕过校验",
-          "每日 08:30 青龙调度、确定性延迟、有限失败重试、账号选择及单账号定时开关",
-          "兼容结构化账号字段及上游简单旧行式参数，复杂凭据用每行一个 JSON 对象无歧义保存",
-          "完全断网预演、分阶段时间轴、账号及任务统计、唯一 TASK_SUMMARY 记录和受全局策略控制的青龙通知"
+          "通过独立 HTTPS 请求为 New API、Veloera 及同源站执行每日签到，保留系统访问令牌、账号密码和浏览器 Cookie 三种内联认证方式。",
+          "内联账号先验证身份并查询余额，按 check_in、checkin、clock_in、sign_in 顺序探测签到接口。仅接口不存在或明确返回前端页面时继续探测。自动补全用户 ID，并发送适用的用户请求头。",
+          "兼容原站点配置和 --config、可重复的 --site、--list、--version、--help、--timeout 及 --dry-run。--list、--version 和 --help 仅展示信息。--timeout 接受大于 0 且不超过 120 的秒数。",
+          "配置站点的旧账号直接向指定站内接口提交空 JSON 对象，发送完整 Authorization 和 New-Api-User，识别明确的签到成功及已配置的重复签到提示，展示 quota_awarded 奖励。",
+          "query 和 verify 仅对维护版内联账号执行只读验证及余额查询，旧站点账号不发请求。正式内联签到同时读取已用额度、签到后余额和奖励，支持按 quota_per_unit 换算并保留小额精度。",
+          "保留账号选择、单账号定时开关、正式签到的确定性延迟和有限重试，以及每天 09:39 的青龙签到调度。",
+          "显示服务端安全返回的身份，识别鉴权错误、站点未启用、人机校验和重复签到，避免在日志中输出凭据及原始响应。",
+          "支持完全断网预演、分阶段时间轴、账号与任务统计及单行 TASK_SUMMARY。青龙按全局开关和脚本列表发送一次脱敏汇总，先列账号统计，再按执行顺序汇报账号验证与余额查询、每日签到的结果。",
+          "旧 scripts/relay_checkin.py 每天北京时间 09:38 的任务并入 scripts/astrbot_plugin_relay.py 每天 09:39。保留旧站点文件及环境变量，订阅更新后移除旧计划，避免同一账号并行签到。"
         ],
         "sideEffects": [
-          "正式签到调用站点签到接口，可能增加账号额度及签到记录",
-          "密码模式登录会建立服务端登录会话",
-          "启用通知时通过现有青龙通知配置发送脱敏任务总结"
+          "正式签到向站点提交签到请求，可能增加账号额度并写入签到记录。",
+          "密码模式向站点提交登录请求，建立本次运行所需的服务端会话。",
+          "通知启用且脚本已选中时，通过青龙通知能力发送一次脱敏任务汇总。"
         ]
       },
       "postReview": {
@@ -7091,7 +7085,7 @@
       },
       "displayName": "中转站每日签到",
       "path": "scripts/astrbot_plugin_relay.py",
-      "sha256": "bee2210557ed3544dc66cfb6a5340548600aef0c17b1cf961fa026aeb0e54b80",
+      "sha256": "5d84d28aca6fd1b9906a7e6ff53f0c4a83cb58d66930ad6fb8567090c4b0a103",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -7140,6 +7134,26 @@
             "commit": "58b975d00aef1039a8bd9e216b6ddb9f4c960cbe",
             "originalPath": "tests/test_schedule.py",
             "license": "MIT"
+          },
+          {
+            "catalogId": "a9c3ff6605538014",
+            "sha256": "d51d26a0def45a3144e5c808135f3faf585a8d07756cc4af68557a50e349dbef",
+            "repository": "sstxww/relay-checkin",
+            "url": "https://github.com/sstxww/relay-checkin",
+            "branch": "main",
+            "commit": "51aa0d47ee6f3e768d19270eba5f1738abf85bf3",
+            "originalPath": "tests/test_relay_checkin.py",
+            "license": "MIT"
+          },
+          {
+            "repository": "sstxww/relay-checkin",
+            "url": "https://github.com/sstxww/relay-checkin",
+            "branch": "main",
+            "commit": "51aa0d47ee6f3e768d19270eba5f1738abf85bf3",
+            "originalPath": "relay_checkin.py",
+            "catalogId": "b3357f7fc6526506",
+            "sha256": "ceab5489e125726d499e26b9545a577b3facf25145060949a68b25099ef61db4",
+            "license": "MIT"
           }
         ]
       },
@@ -7150,57 +7164,88 @@
           "name": "RELAY_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "每个站点分别登录；个人设置→安全设置生成系统访问令牌（不能用 sk- API 密钥），个人资料查看本站用户 ID。密码模式使用本站登录用户名及密码。Cookie 模式在浏览器自行完成人机校验后，从本站请求头复制完整 Cookie。全部凭据仅保存在青龙环境变量中。",
-          "format": "每个非空行一个 JSON 对象；url 必填，mode 为 token/password/cookie，分别填写 token、username 和 password、cookie；uid 为本站数字用户 ID，可留空尝试自动补全。可选 name、enabled、sched（后两者为布尔值）。同一行 JSON 保留凭据内所有分隔符，不用 & 或 @ 分账号。兼容上游简单旧行式：名称|HTTPS地址|token=令牌|uid=编号；user/pass、key/id/base 等旧字段仍可用，复杂凭据请用 JSON。"
+          "howToGet": "在每个站点的个人安全设置生成系统访问令牌，在同站个人资料查看用户 ID。密码模式填写同站登录用户名和密码。Cookie 模式由本人在浏览器完成站点校验后，从请求头复制完整 Cookie。配置站点的旧行式从本人签到请求获取同账号的 Authorization 和 New-Api-User。请使用系统访问令牌，模型调用密钥无法用于签到。",
+          "format": "每个非空行一个账号。首选 JSON 对象，填写 url，mode 可为 token、password 或 cookie，分别提供 token、username 和 password、cookie。uid 填站点数字用户 ID，留空时尝试自动补全。可选 name、enabled、sched，后两项为布尔值。兼容名称|HTTPS地址|token=令牌|uid=编号及 base/key/id/user/pass 等旧字段。配置站点也支持 站点标识:数字用户编号|Authorization，只分割首个竖线，保留 Bearer 前缀及后续分隔符。此变量为空时，每个选中的配置站点须提供一对旧凭据变量。 青龙面板也可填写示例站点的旧令牌变量，仍须提供配套的 EXAMPLE_USER_ID 和站点地址。",
+          "alternatives": [
+            "EXAMPLE_ACCESS_TOKEN"
+          ]
+        },
+        {
+          "name": "RELAY_SITES_JSON",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "根据本人签到请求填写地址及接口，或沿用原 sites.json 的内容。站点配置按 --config、RELAY_SITES_JSON、脚本旁 sites.json、RELAY_BASE_URL 的优先顺序读取。",
+          "format": "包含非空 sites 数组的 JSON 对象。每站填写唯一 id、name、homepage、base_url、checkin_path、access_token_env 和 user_id_env，均为字符串。地址使用无凭据、查询或片段的 HTTPS，签到路径使用站内绝对路径。可选 already_checked_in_messages 字符串数组。旧账号环境变量只在 JSON 中填写变量名。"
+        },
+        {
+          "name": "RELAY_BASE_URL",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "复制本人 New API 签到站点的 HTTPS 地址。",
+          "format": "无凭据、查询或片段的 HTTPS 地址。简易配置生成 example 站点和 /api/user/checkin 接口。"
+        },
+        {
+          "name": "EXAMPLE_ACCESS_TOKEN",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "从本人 example 站点的签到请求头获取完整 Authorization。自定义站点使用 access_token_env 指定的变量名。",
+          "format": "与 EXAMPLE_USER_ID 配套使用，保留原 Authorization 的 Bearer 前缀。仅在 RELAY_ACCOUNTS 为空时读取这对旧凭据。"
+        },
+        {
+          "name": "EXAMPLE_USER_ID",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "从同一账号签到请求的 New-Api-User 请求头获取。自定义站点使用 user_id_env 指定的变量名。",
+          "format": "填写数字用户编号，与 EXAMPLE_ACCESS_TOKEN 配套使用。仅在 RELAY_ACCOUNTS 为空时读取旧变量。"
         },
         {
           "name": "RELAY_ACTION",
           "required": false,
           "sensitive": false,
-          "howToGet": "按需在青龙环境变量设置；默认执行签到。",
-          "format": "checkin 为签到并查询余额；query 或 verify 为只读账号验证及余额查询，密码模式仍需登录取得会话。默认 checkin。"
+          "howToGet": "按运行目的在青龙环境变量中设置。",
+          "format": "默认 checkin。query 和 verify 仅验证内联账号并查询余额，密码模式会登录取得本次会话。旧站点账号明确跳过，不发送查询或签到请求。"
         },
         {
           "name": "RELAY_DRY_RUN",
           "required": false,
           "sensitive": false,
-          "howToGet": "无网络预演时设为 1。",
-          "format": "1/true/yes/on 启用，不发送任何请求或通知、不等待；预演成功只代表配置通过。"
+          "howToGet": "配置预演时设为 1，也可传入 --dry-run。",
+          "format": "1、true、yes、on 启用。预演校验配置并输出本地总结，跳过请求、延迟、重试及通知发送。"
         },
         {
           "name": "RELAY_SELECT",
           "required": false,
           "sensitive": false,
-          "howToGet": "按需设置原始账号序号或配置中的 name。",
-          "format": "空值处理全部启用且 sched 不为 false 的账号；非空值精确选择一个序号或名称，并允许手动处理 sched=false 的启用账号。"
+          "howToGet": "填写原始账号序号或配置中的账号名称。",
+          "format": "只筛选内联账号。空值处理全部已启用且 sched 不为 false 的内联账号；非空值按序号或名称选择。用 --site 筛选配置站点，内联账号按匹配站点地址纳入。"
         },
         {
           "name": "RELAY_TIMEOUT",
           "required": false,
           "sensitive": false,
-          "howToGet": "按网络条件设置。",
-          "format": "5–120 的整数秒，默认 20，所有 HTTP 请求均设置超时并校验 TLS。"
+          "howToGet": "设置内联账号的单次 HTTP 超时。可用 --timeout 为所选账号显式覆盖。",
+          "format": "维护版内联账号默认 20 秒，可设为 5–120 的整数秒。旧站点账号默认 30 秒，仅由 --timeout 覆盖。HTTP 请求校验 TLS。"
         },
         {
           "name": "RELAY_RANDOM_DELAY_MINUTES",
           "required": false,
           "sensitive": false,
-          "howToGet": "按调度需要设置；0 关闭延迟。",
-          "format": "0–60 的整数分钟，默认 20；每日确定性随机延迟，仅正式签到等待。"
+          "howToGet": "按调度需要填写。设为 0 可关闭延迟。",
+          "format": "0–60 的整数分钟。内联账号正式签到默认最多等待 20 分钟，每天按确定性随机值计算。配置站点账号的直接签到默认无延迟。"
         },
         {
           "name": "RELAY_RETRY_TIMES",
           "required": false,
           "sensitive": false,
-          "howToGet": "按调度需要设置。",
-          "format": "0–3 的整数，默认 3；仅暂时网络错误、HTTP 429 或服务端错误重试，不因鉴权错误、人机验证、未启用而重试。"
+          "howToGet": "按调度需要设置最多重试次数。",
+          "format": "0–3 的整数。内联账号的暂时只读查询失败默认最多重试 3 次，签到或登录提交后不因结果不明重试整轮。旧站点账号直接签到，不重试。"
         },
         {
           "name": "RELAY_RETRY_INTERVAL_MINUTES",
           "required": false,
           "sensitive": false,
-          "howToGet": "按调度需要设置。",
-          "format": "1–60 的整数分钟，默认 30；跨天停止本轮重试。"
+          "howToGet": "按调度需要设置重试间隔。",
+          "format": "1–60 的整数分钟，默认 30。跨天时结束本轮重试。"
         },
         {
           "name": "QINGLONG_NOTIFY",
@@ -7220,32 +7265,37 @@
           "name": "QINGLONG_NOTIFY_DIR",
           "required": false,
           "sensitive": false,
-          "howToGet": "可选：已有青龙 notify.py 或 sendNotify.js 所在目录；也会尝试导入 notify.send 及青龙标准脚本目录。",
-          "format": "本地目录路径，仅用于可选通知集成；脚本业务无需该目录或其他仓库。"
+          "howToGet": "按需填写已有青龙通知脚本所在的本地目录。",
+          "format": "首选青龙 QLAPI.systemNotify。该接口不可用时，可使用已有的本地通知助手。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行一个独立站点账号，同站多账号也各占一行；同账号配套凭据集中于同一 JSON 对象；账号依次独立执行，任一失败整体非零退出。禁用账号和未选账号明确跳过，无可执行账号按配置错误退出。"
+        "rule": "RELAY_ACCOUNTS 每个非空行一个账号，可混用内联 JSON、简单旧行式或站点配置旧行式。变量为空时读取选中站点的配套旧凭据。各账号使用自己的模式和设置；仅在实际 HTTPS 签到目标、用户编号及完整凭据相同的情况下跳过重复提交。支持站点、内联账号序号或名称筛选，账号失败时整体非零退出。"
       },
       "dependencies": [],
       "features": [
-        "独立 HTTP 实现 NewAPI、Veloera 及同源站每日签到，无需 AstrBot 或私有仓库",
-        "支持系统访问令牌、账号密码、浏览器 Cookie 三种认证及多站多账号",
-        "保留四条签到路径顺序：check_in、checkin、clock_in、sign_in；仅接口不存在或明确返回前端页面时继续探测，避免不确定请求立即重复变更",
-        "自动补全本站用户 ID 并发送 New-Api-User、Veloera-User、VoApi-User 请求头",
-        "提供只读查询及凭据验证开关，不因绑定或查询触发签到",
-        "查询余额、已用额度、签到奖励；支持多种奖励字段和余额差值，按 quota_per_unit 换算并保留小额精度",
-        "展示官方返回的非秘密账号身份；识别已签到、未启用、鉴权错误及人机验证，不绕过校验",
-        "每日 08:30 青龙调度、确定性延迟、有限失败重试、账号选择及单账号定时开关",
-        "兼容结构化账号字段及上游简单旧行式参数，复杂凭据用每行一个 JSON 对象无歧义保存",
-        "完全断网预演、分阶段时间轴、账号及任务统计、唯一 TASK_SUMMARY 记录和受全局策略控制的青龙通知"
+        "通过独立 HTTPS 请求为 New API、Veloera 及同源站执行每日签到，保留系统访问令牌、账号密码和浏览器 Cookie 三种内联认证方式。",
+        "内联账号先验证身份并查询余额，按 check_in、checkin、clock_in、sign_in 顺序探测签到接口。仅接口不存在或明确返回前端页面时继续探测。自动补全用户 ID，并发送适用的用户请求头。",
+        "兼容原站点配置和 --config、可重复的 --site、--list、--version、--help、--timeout 及 --dry-run。--list、--version 和 --help 仅展示信息。--timeout 接受大于 0 且不超过 120 的秒数。",
+        "配置站点的旧账号直接向指定站内接口提交空 JSON 对象，发送完整 Authorization 和 New-Api-User，识别明确的签到成功及已配置的重复签到提示，展示 quota_awarded 奖励。",
+        "query 和 verify 仅对维护版内联账号执行只读验证及余额查询，旧站点账号不发请求。正式内联签到同时读取已用额度、签到后余额和奖励，支持按 quota_per_unit 换算并保留小额精度。",
+        "保留账号选择、单账号定时开关、正式签到的确定性延迟和有限重试，以及每天 09:39 的青龙签到调度。",
+        "显示服务端安全返回的身份，识别鉴权错误、站点未启用、人机校验和重复签到，避免在日志中输出凭据及原始响应。",
+        "支持完全断网预演、分阶段时间轴、账号与任务统计及单行 TASK_SUMMARY。青龙按全局开关和脚本列表发送一次脱敏汇总，先列账号统计，再按执行顺序汇报账号验证与余额查询、每日签到的结果。",
+        "旧 scripts/relay_checkin.py 每天北京时间 09:38 的任务并入 scripts/astrbot_plugin_relay.py 每天 09:39。保留旧站点文件及环境变量，订阅更新后移除旧计划，避免同一账号并行签到。"
       ],
       "sideEffects": [
-        "正式签到调用站点签到接口，可能增加账号额度及签到记录",
-        "密码模式登录会建立服务端登录会话",
-        "启用通知时通过现有青龙通知配置发送脱敏任务总结"
+        "正式签到向站点提交签到请求，可能增加账号额度并写入签到记录。",
+        "密码模式向站点提交登录请求，建立本次运行所需的服务端会话。",
+        "通知启用且脚本已选中时，通过青龙通知能力发送一次脱敏任务汇总。"
+      ],
+      "notificationAliases": [
+        "b3357f7fc6526506",
+        "scripts/relay_checkin.py",
+        "relay_checkin.py",
+        "relay_checkin"
       ],
       "review": {
         "staticPassed": true,
@@ -7258,20 +7308,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/c7b19578064eea37",
-        "candidateSha256": "a2f3b5f72a0918b5ebbf76a226a8d5b857d909802f7983a25f7bf9e7f905c280"
+        "candidateSha256": "6eae3c3564ef7f4ea77f178b6a447ce2d537bb8956ffbfb378f1b8848b3328f2"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "a2f3b5f72a0918b5ebbf76a226a8d5b857d909802f7983a25f7bf9e7f905c280",
-        "releaseSha256": "bee2210557ed3544dc66cfb6a5340548600aef0c17b1cf961fa026aeb0e54b80",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "6eae3c3564ef7f4ea77f178b6a447ce2d537bb8956ffbfb378f1b8848b3328f2",
+        "releaseSha256": "5d84d28aca6fd1b9906a7e6ff53f0c4a83cb58d66930ad6fb8567090c4b0a103",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.771308+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "a2f3b5f72a0918b5ebbf76a226a8d5b857d909802f7983a25f7bf9e7f905c280",
-          "toCandidateSha256": "bee2210557ed3544dc66cfb6a5340548600aef0c17b1cf961fa026aeb0e54b80",
+          "approvedAt": "2026-11-30T07:55:24.249226+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "6eae3c3564ef7f4ea77f178b6a447ce2d537bb8956ffbfb378f1b8848b3328f2",
+          "toCandidateSha256": "5d84d28aca6fd1b9906a7e6ff53f0c4a83cb58d66930ad6fb8567090c4b0a103",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -52375,193 +52425,6 @@
           "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
           "fromCandidateSha256": "1135391387f8f0b539cba83bf4599853aa32bdae6e98f56c910a76843062c77e",
           "toCandidateSha256": "adb176df850d9a8ff0f30f0e70671d5357f5d0326248964ad4d6f22a5abbbd00",
-          "businessInterfaceUnchanged": true,
-          "parameterParsingUnchanged": true,
-          "successCriteriaUnchanged": true,
-          "sideEffectsUnchanged": true
-        }
-      }
-    },
-    {
-      "catalogId": "b3357f7fc6526506",
-      "applicationKey": "relay",
-      "checkProfile": {
-        "requiredEnv": [
-          "RELAY_ACCOUNTS"
-        ],
-        "optionalEnv": [
-          "RELAY_BASE_URL",
-          "RELAY_SITES_JSON",
-          "EXAMPLE_ACCESS_TOKEN",
-          "EXAMPLE_USER_ID",
-          "RELAY_DRY_RUN",
-          "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_SCRIPTS",
-          "QINGLONG_NOTIFY_DIR"
-        ],
-        "dryRunEnv": {
-          "RELAY_DRY_RUN": "1"
-        },
-        "liveEnv": {},
-        "successPatterns": [
-          "签到成功",
-          "今日已签到"
-        ],
-        "features": [
-          "多站点每日签到，兼容原 JSON 配置、--config、重复 --site 筛选及 --list 列表",
-          "独立实现 HTTPS POST，保留 Authorization、New-Api-User 请求头及空 JSON 请求体",
-          "明确检查业务成功，识别可配置的重复签到提示并输出 quota_awarded 奖励",
-          "逐行多账号及旧凭据变量兼容，逐账号独立执行并汇总失败退出码",
-          "支持 --timeout、--version、--help、--dry-run 及环境变量断网预演",
-          "显示官方返回的非敏感昵称、用户名、显示名称或公开用户编号",
-          "时间戳分阶段日志、账号与任务统计及单行 TASK_SUMMARY 结构化汇总",
-          "按青龙开关和脚本选择发送脱敏总结；预演模拟通知且不联网"
-        ],
-        "sideEffects": [
-          "正式运行向配置站点提交签到，可能改变签到记录和账户奖励额度",
-          "通知启用且选中时，通过青龙已有通知模块发送脱敏任务总结"
-        ]
-      },
-      "postReview": {
-        "decision": "pending",
-        "businessResult": "not-verified"
-      },
-      "displayName": "Relay 中转站每日签到",
-      "path": "scripts/relay_checkin.py",
-      "sha256": "d4478888597760b4f0f08b6f13a2e02b2a76a00a70122368c197fd964583e04b",
-      "stage": "released",
-      "license": "MIT",
-      "licenseGate": "allowed-permissive",
-      "source": {
-        "repository": "sstxww/relay-checkin",
-        "branch": "main",
-        "commit": "51aa0d47ee6f3e768d19270eba5f1738abf85bf3",
-        "originalPath": "relay_checkin.py",
-        "related": [
-          {
-            "catalogId": "a9c3ff6605538014",
-            "sha256": "d51d26a0def45a3144e5c808135f3faf585a8d07756cc4af68557a50e349dbef",
-            "repository": "sstxww/relay-checkin",
-            "url": "https://github.com/sstxww/relay-checkin",
-            "branch": "main",
-            "commit": "51aa0d47ee6f3e768d19270eba5f1738abf85bf3",
-            "originalPath": "tests/test_relay_checkin.py",
-            "license": "MIT"
-          }
-        ]
-      },
-      "cron": "38 9 * * *",
-      "command": "python3 scripts/relay_checkin.py",
-      "environment": [
-        {
-          "name": "RELAY_ACCOUNTS",
-          "required": true,
-          "sensitive": true,
-          "howToGet": "从本人登录后的浏览器网络面板中找到签到请求，获取同账号的 Authorization 完整值和 New-Api-User 数字编号；不是模型调用密钥。",
-          "format": "每个非空行一个账号：站点标识:数字用户编号|Authorization；仅在首个竖线处分割令牌，保留后续文本及 Bearer 前缀。站点标识对应配置 id，简易配置为 example；不用 & 或 @ 分隔账号。"
-        },
-        {
-          "name": "RELAY_BASE_URL",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "从本人支持 New API 签到的站点地址栏获取；与 RELAY_SITES_JSON 或 --config 三选一。",
-          "format": "无凭据、查询串或片段的 HTTPS 地址；生成 example 站点，签到路径 /api/user/checkin；不预设真实站点。"
-        },
-        {
-          "name": "RELAY_SITES_JSON",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "根据本人签到请求确认站点地址和路径。可替代原 sites.json；优先顺序为 --config、本变量、脚本旁 sites.json、RELAY_BASE_URL。",
-          "format": "JSON 对象含 sites 非空数组。每站必填字符串 id、name、homepage、base_url、checkin_path、access_token_env、user_id_env；可选 already_checked_in_messages 字符串数组。地址必须 HTTPS、路径必须站内绝对路径；凭据不放入 JSON。"
-        },
-        {
-          "name": "EXAMPLE_ACCESS_TOKEN",
-          "required": false,
-          "sensitive": true,
-          "howToGet": "旧版 example 站点兼容输入：从本人签到请求的 Authorization 请求头获取完整值。优先使用规范变量 RELAY_ACCOUNTS。",
-          "format": "单账号令牌；RELAY_ACCOUNTS 未设置时与 EXAMPLE_USER_ID 配套使用。自定义旧站点按 access_token_env 指定的变量读取。"
-        },
-        {
-          "name": "EXAMPLE_USER_ID",
-          "required": false,
-          "sensitive": true,
-          "howToGet": "旧版 example 站点兼容输入：从同账号签到请求的 New-Api-User 请求头获取。",
-          "format": "单个数字用户编号；自定义旧站点按 user_id_env 指定的变量读取。"
-        },
-        {
-          "name": "RELAY_DRY_RUN",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "预演时设为 1；也支持 --dry-run，任一启用即预演。",
-          "format": "1、true、yes、on 启用；仅验证配置，不请求签到和通知服务。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
-          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY_SCRIPTS",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
-          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY_DIR",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "可选填写青龙已有通知模块的目录；不自动安装。",
-          "format": "目录内含 notify.py 或 sendNotify.js；另支持导入 notify.send 及 /ql/data/scripts、/ql/scripts 标准目录。"
-        }
-      ],
-      "multiAccount": {
-        "supported": true,
-        "separator": "newline",
-        "rule": "RELAY_ACCOUNTS 每个非空行一个账号，格式为站点标识:数字用户编号|Authorization；仅在首个竖线处分割。各账号独立执行，任一失败则整体非零退出；--site 筛选站点。兼容旧版每站一组凭据变量。"
-      },
-      "dependencies": [],
-      "features": [
-        "多站点每日签到，兼容原 JSON 配置、--config、重复 --site 筛选及 --list 列表",
-        "独立实现 HTTPS POST，保留 Authorization、New-Api-User 请求头及空 JSON 请求体",
-        "明确检查业务成功，识别可配置的重复签到提示并输出 quota_awarded 奖励",
-        "逐行多账号及旧凭据变量兼容，逐账号独立执行并汇总失败退出码",
-        "支持 --timeout、--version、--help、--dry-run 及环境变量断网预演",
-        "显示官方返回的非敏感昵称、用户名、显示名称或公开用户编号",
-        "时间戳分阶段日志、账号与任务统计及单行 TASK_SUMMARY 结构化汇总",
-        "按青龙开关和脚本选择发送脱敏总结；预演模拟通知且不联网"
-      ],
-      "sideEffects": [
-        "正式运行向配置站点提交签到，可能改变签到记录和账户奖励额度",
-        "通知启用且选中时，通过青龙已有通知模块发送脱敏任务总结"
-      ],
-      "review": {
-        "staticPassed": true,
-        "sandboxPassed": false,
-        "humanAccepted": false,
-        "sideEffectsReviewed": true
-      },
-      "validation": {
-        "status": "basic-passed",
-        "businessResult": "not-verified",
-        "mode": "basic",
-        "evidence": "projects/checkin/validation/b3357f7fc6526506",
-        "candidateSha256": "f16f5794aa7b05951af6aa9e8970a6d65385c780fa647dfb5dfbb04e192643a9"
-      },
-      "packaging": {
-        "type": "qinglong-release-normalization",
-        "validatedSha256": "f16f5794aa7b05951af6aa9e8970a6d65385c780fa647dfb5dfbb04e192643a9",
-        "releaseSha256": "d4478888597760b4f0f08b6f13a2e02b2a76a00a70122368c197fd964583e04b",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
-        "reuseAttestation": {
-          "component": "qinglong-notification",
-          "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.933085+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "f16f5794aa7b05951af6aa9e8970a6d65385c780fa647dfb5dfbb04e192643a9",
-          "toCandidateSha256": "d4478888597760b4f0f08b6f13a2e02b2a76a00a70122368c197fd964583e04b",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

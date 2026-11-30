@@ -2175,14 +2175,6 @@
 <td><a href="../scripts/readfree.py.md">readfree.py.md</a>（<code>docs/scripts/readfree.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>Relay 中转站每日签到</td>
-<td><code>scripts/relay_checkin.py</code></td>
-<td><code>python3 scripts/relay_checkin.py</code></td>
-<td nowrap>38 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/relay_checkin.py.md">relay_checkin.py.md</a>（<code>docs/scripts/relay_checkin.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>Rousi 签到</td>
 <td><code>scripts/rousi_checkin.js</code></td>
 <td><code>node scripts/rousi_checkin.js</code></td>
