@@ -2,11 +2,16 @@
 # -*- coding: utf-8 -*-
 # name: CordCloud 每日签到
 # cron: 38 8 * * *
+# qinglong-notification-tasks: 参数检查,选择站点并登录,提交每日签到,读取流量信息
 #
 # 来源：yanglbme/cordcloud-action app/action.py（MIT）
 # https://github.com/yanglbme/cordcloud-action
 # 提交：16b0b61483ac99124b6ea1ced39b4b16d7139a8d
 # 合并入口行为参考同仓库 main.py（登录、签到、流量、多站点回退、可选 TOTP）
+# 会话兼容来源：hankchn/checkin-cordcloud scripts/checkin.js（MIT）
+# https://github.com/hankchn/checkin-cordcloud
+# 提交：77749ac19de6413dbd80a9b65ab23eb5e232de8c
+# 该输入未附版权声明，以下 MIT 许可证同样适用于合并内容。
 #
 # The MIT License (MIT)
 # Copyright © 2020 <copyright Yang Libin>
@@ -40,13 +45,22 @@
 - 移除 verify=False、requests 依赖、GitHub Actions toolkit 与凭据/原始响应打印
 - 增加 CORDCLOUD_DRY_RUN 断网预演、时间轴日志、青龙通知与 TASK_SUMMARY
 
+新来源使用网页登录或邮箱验证码取得会话，复用会话后执行同一每日签到。
+待合并版本的发布计划为每天 10:57，与已发布任务没有不同的活动窗口。
+保留网页验证后的 Cookie、同账号密码续登和站点配置。会话仅在内存使用，省去
+浏览器资料、验证码抓取、截图、凭据文件和本地签到锁。以平台业务结果确认签到。
+
 CORDCLOUD_ACCOUNTS：每个非空行一个账号，格式 邮箱|密码；启用两步验证时为 邮箱|密码||TOTP密钥。
 仅在首个 | 分割邮箱与后续字段；密码中后续单个 | 保留。TOTP 使用 || 引入。
 未设置本变量时兼容 CORDCLOUD_EMAIL + CORDCLOUD_PASSWD（可选 CORDCLOUD_SECRET）。
 CORDCLOUD_HOST：逗号分隔的官方主机名列表，默认 cordcloud.us,cordcloud.one,cordcloud.biz,c-cloud.xyz。
 CORDCLOUD_TIMEOUT：单次 HTTPS 请求超时秒数，默认 15，范围 5..60。
 CORDCLOUD_DRY_RUN=1：完全断网预演，只校验配置，不发起网络请求。
-建议 Cron：0 8 * * *（对齐上游 Actions 的 UTC 0:00）。不打印密码、Cookie、TOTP 或原始响应。
+每行也可填 JSON 对象，使用本人官网完成验证后的 /user 请求头 Cookie（cookie 字段），
+或填写 email 和 password，允许两者同时填写。可选 Base32 密钥 secret 必须与邮箱密码配套。
+JSON 账号默认使用 https://cordc.net，允许填写本人账号所属官网根地址 baseUrl 和
+站内登录路径 loginPath。需要邮件验证或页面验证时，在官网完成后更新 Cookie。
+沿用已发布任务调度 38 8 * * *。不打印密码、Cookie、TOTP 或原始响应。
 """
 from __future__ import annotations
 
@@ -56,12 +70,16 @@ _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
 import base64
+import asyncio
+import builtins
 import fnmatch
 import hashlib
 import hmac
 import http.cookiejar
 import importlib.util
+import inspect
 import json
+import math
 import os
 import re
 import shutil
@@ -79,11 +97,14 @@ from typing import Any, Dict, List, Optional, Tuple
 TITLE = "CordCloud 每日签到"
 CATALOG_ID = "acd4b880b9d34d61"
 DEFAULT_HOSTS = "cordcloud.us,cordcloud.one,cordcloud.biz,c-cloud.xyz"
+DEFAULT_ORIGIN = "https://cordc.net"
 DEFAULT_TIMEOUT = 15
 MAX_BYTES = 1024 * 1024
 TRUE_VALUES = {"1", "true", "yes", "on"}
 FALSE_VALUES = {"0", "false", "no", "off"}
 STATES = ("success", "alreadyComplete", "skipped", "failure")
+TASK_NAMES = ("参数检查", "选择站点并登录", "提交每日签到", "读取流量信息")
+SUMMARY_STATES = dict(zip(STATES, ("success", "already_complete", "skipped", "failed")))
 ICONS = {
     "success": "✅",
     "alreadyComplete": "☑️",
@@ -91,14 +112,10 @@ ICONS = {
     "warning": "⚠️",
     "failure": "❌",
 }
-ALREADY_HINTS = (
-    "您似乎已经签到过",
-    "已经签到",
-    "已签到",
-    "签到过",
-    "重复签到",
-    "already checked",
-    "already check",
+ALREADY_MESSAGE = re.compile(
+    r"(?:(?:您|你)?(?:似乎)?(?:今日|今天)?(?:已经签到(?:过)?|已签到(?:过)?|签到过|重复签到)(?:了)?"
+    r"(?:[，,]\s*(?:请)?明天再来)?|already\s+(?:checked(?:\s+in)?|signed\s+in)(?:\s+today)?)"
+    r"[。.!！]?", re.I,
 )
 CREDENTIAL_HINTS = (
     "密码错误",
@@ -122,6 +139,15 @@ UA = (
 )
 HOST_RE = re.compile(
     r"(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?"
+)
+COOKIE_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+LOGIN_FORM = re.compile(r"<input\b[^>]*\btype\s*=\s*(?:[\"']password[\"']|password\b)", re.I)
+WEB_CHALLENGE = re.compile(
+    r"cf-chl-|challenge-platform|<title>\s*(?:Just a moment|Attention Required|Access Denied)", re.I
+)
+TRAFFIC_VALUE = re.compile(
+    r"[0-9]+(?:\.[0-9]+)?(?:\s*(?:[KMGTPEZY]i?B|[KMGTPEZY]|B|字节))?", re.I
 )
 
 
@@ -158,7 +184,7 @@ def resolve_timeout() -> float:
         value = float(raw)
     except ValueError as exc:
         raise SafeError("CORDCLOUD_TIMEOUT 须为数字秒数") from exc
-    if value < 5 or value > 60:
+    if not math.isfinite(value) or not 5 <= value <= 60:
         raise SafeError("CORDCLOUD_TIMEOUT 须在 5 到 60 秒之间")
     return value
 
@@ -229,6 +255,8 @@ def validate_account(email: str, password: str, secret: str = "") -> Dict[str, s
 
 
 def parse_account_line(text: str) -> Dict[str, str]:
+    if text.startswith("{"):
+        return parse_json_account(text)
     # 仅在首个 | 分割邮箱；可选 TOTP 通过 || 引入，避免密码中的单个 | 被切开。
     if "|" not in text:
         raise SafeError("账号行缺少分隔符；格式为 邮箱|密码 或 邮箱|密码||TOTP密钥")
@@ -241,37 +269,85 @@ def parse_account_line(text: str) -> Dict[str, str]:
     return validate_account(email, rest, "")
 
 
-def load_accounts() -> List[Dict[str, str]]:
+def https_origin(url: str) -> str:
+    if re.search(r"[\s\\]", url) or CONTROL.search(url) or "?" in url or "#" in url:
+        raise SafeError("baseUrl 必须为不带路径、查询和凭据的 HTTPS 站点根地址")
+    try:
+        parts = urllib.parse.urlsplit(url)
+        port = parts.port
+        hostname = parts.hostname
+        if (
+            parts.scheme != "https" or not hostname or "@" in parts.netloc
+            or parts.path not in ("", "/") or port == 0
+        ):
+            raise ValueError
+        host = "[{}]".format(hostname) if ":" in hostname else hostname.encode("idna").decode("ascii")
+        if not host.startswith("[") and not HOST_RE.fullmatch(host):
+            raise ValueError
+    except (ValueError, UnicodeError):
+        raise SafeError("baseUrl 必须为不带路径、查询和凭据的 HTTPS 站点根地址") from None
+    return "https://{}{}".format(host, ":{}".format(port) if port not in (None, 443) else "")
+
+
+def parse_cookie_header(header: str) -> Dict[str, str]:
+    cookies: Dict[str, str] = {}
+    if CONTROL.search(header):
+        raise SafeError("Cookie 含有非法控制字符")
+    for item in header.split(";"):
+        name, separator, value = item.partition("=")
+        name, value = name.strip(), value.strip()
+        if not separator or not name:
+            continue
+        if not COOKIE_NAME.fullmatch(name) or re.search(r"[^\x21-\x7e]", value):
+            raise SafeError("Cookie 格式错误")
+        cookies[name] = value
+    if header.strip() and not cookies:
+        raise SafeError("Cookie 格式错误")
+    return cookies
+
+
+def parse_json_account(text: str) -> Dict[str, str]:
+    try:
+        data = json.loads(text)
+    except ValueError:
+        raise SafeError("账号行必须为有效 JSON 对象") from None
+    fields = ("email", "password", "secret", "cookie", "baseUrl", "loginPath")
+    if not isinstance(data, dict) or any(not isinstance(data.get(key, ""), str) for key in fields):
+        raise SafeError("账号字段必须为字符串")
+    account = {key: data.get(key, "") for key in fields}
+    account["email"] = account["email"].strip()
+    if not account["cookie"].strip() and not (account["email"] and account["password"]):
+        raise SafeError("需要 Cookie 或完整的邮箱和密码")
+    if account["secret"] and not (account["email"] and account["password"]):
+        raise SafeError("TOTP 密钥必须与邮箱和密码配套")
+    origin = https_origin(account["baseUrl"] or DEFAULT_ORIGIN)
+    login_path = account["loginPath"] or "/auth/login"
+    if not login_path.startswith("/") or login_path.startswith("//") or re.search(r"[?#\\\s]", login_path):
+        raise SafeError("loginPath 必须为同站点绝对路径")
+    if CONTROL.search(login_path):
+        raise SafeError("loginPath 含有非法控制字符")
+    account.update(origin=origin, loginPath=urllib.parse.quote(login_path, safe="/%:@!$&'()*+,;="))
+    return account
+
+
+def load_accounts() -> List[Any]:
     raw = env("CORDCLOUD_ACCOUNTS")
-    accounts: List[Dict[str, str]] = []
     if raw:
-        for line in raw.replace("\r\n", "\n").splitlines():
-            text = line.strip()
-            if not text or text.startswith("#"):
-                continue
-            accounts.append(parse_account_line(text))
-        if not accounts:
+        lines = [line.strip() for line in raw.split("\n") if line.strip() and not line.lstrip().startswith("#")]
+        if not lines:
             raise SafeError("CORDCLOUD_ACCOUNTS 中没有有效账号行")
         log("凭据来源：CORDCLOUD_ACCOUNTS")
-        return accounts
+        return lines
 
     email = env("CORDCLOUD_EMAIL") or env("CC_EMAIL")
     password = env("CORDCLOUD_PASSWD") or env("CC_PASSWD")
     secret = env("CORDCLOUD_SECRET") or env("CC_SECRET")
     if email or password or secret:
-        if not email or not password:
-            raise SafeError(
-                "兼容凭据不完整：请成对填写 CORDCLOUD_EMAIL 与 CORDCLOUD_PASSWD，"
-                "或改用 CORDCLOUD_ACCOUNTS"
-            )
-        if "|" in email:
-            raise SafeError("兼容凭据 CORDCLOUD_EMAIL 不应包含字段分隔符")
-        accounts.append(validate_account(email, password, secret))
         log("凭据来源：CORDCLOUD_EMAIL/CORDCLOUD_PASSWD（兼容模式）")
-        return accounts
+        return [(email, password, secret)]
 
     raise SafeError(
-        "未配置凭据：请设置 CORDCLOUD_ACCOUNTS（每行 邮箱|密码 或 邮箱|密码||TOTP密钥）；"
+        "未配置凭据：请设置 CORDCLOUD_ACCOUNTS（每行邮箱密码或包含 Cookie 的 JSON 对象）；"
         "兼容 CORDCLOUD_EMAIL + CORDCLOUD_PASSWD（可选 CORDCLOUD_SECRET）"
     )
 
@@ -296,11 +372,14 @@ def classify_checkin(payload: Any) -> Tuple[str, str]:
         return "failure", "签到响应不是可解析的业务对象"
     message = business_message(payload)
     ret = payload.get("ret")
-    for hint in ALREADY_HINTS:
-        if hint.lower() in message.lower():
-            return "alreadyComplete", "今日已签到（{}）".format(message or hint)
-    if ret == 1:
-        return "success", "签到成功" + ("：{}".format(message) if message else "")
+    if ALREADY_MESSAGE.fullmatch(message) and (ret is None or type(ret) in (int, float) and ret in (0, 1)):
+        return "alreadyComplete", "今日已签到"
+    if type(ret) in (int, float) and ret == 1:
+        reward = re.search(
+            r"获得\s*(?:了\s*)?([0-9]+(?:\.[0-9]+)?\s*(?:[KMGTPEZY]i?B|B|字节))\s*(?:流量)?",
+            message, re.I,
+        )
+        return "success", "签到成功 · 获得流量 {}".format(reward.group(1)) if reward else "签到成功"
     if message:
         return "failure", "签到业务失败"
     return "failure", "签到业务失败（缺少可核实成功字段）"
@@ -326,11 +405,7 @@ def parse_traffic_from_html(html: str) -> Optional[Dict[str, str]]:
         re.S,
     )
     if today and total and rest:
-        return {
-            "todayUsedTraffic": compact(today.group(1), 64),
-            "lastUsedTraffic": compact(total.group(1), 64),
-            "unUsedTraffic": compact(rest.group(1), 64),
-        }
+        return safe_traffic(today.group(1), total.group(1), rest.group(1))
     return None
 
 
@@ -343,13 +418,19 @@ def traffic_from_payload(payload: Any) -> Optional[Dict[str, str]]:
     today = info.get("todayUsedTraffic")
     last = info.get("lastUsedTraffic")
     unused = info.get("unUsedTraffic")
-    if today is None or last is None or unused is None:
-        return None
-    return {
-        "todayUsedTraffic": compact(today, 64),
-        "lastUsedTraffic": compact(last, 64),
-        "unUsedTraffic": compact(unused, 64),
-    }
+    return safe_traffic(today, last, unused)
+
+
+def safe_traffic(today: Any, last: Any, unused: Any) -> Optional[Dict[str, str]]:
+    values = []
+    for value in (today, last, unused):
+        if type(value) not in (str, int, float):
+            return None
+        display = re.sub(r"\s+", " ", str(value)).strip()
+        if len(display) > 40 or not TRAFFIC_VALUE.fullmatch(display):
+            return None
+        values.append(display)
+    return dict(zip(("todayUsedTraffic", "lastUsedTraffic", "unUsedTraffic"), values))
 
 
 def format_traffic(info: Dict[str, str]) -> str:
@@ -361,18 +442,54 @@ def format_traffic(info: Dict[str, str]) -> str:
 
 
 class AccountRunner:
-    def __init__(self, number: int, email: str) -> None:
+    def __init__(self, number: int) -> None:
         self.number = number
         self.started = time.monotonic()
         self.stats = dict.fromkeys(STATES, 0)
         self.status = "failure"
-        self.identity = email
-        self.message = ""
-        self.traffic = ""
-        self.host = ""
+        self.identities = set()
+        self.results: Dict[str, Tuple[str, str]] = {}
+        self.duration = 0.0
 
     def display(self) -> str:
-        return self.identity or "账号{}".format(self.number)
+        return str(self.number)
+
+    def show_identity(self, payload: Any, account: Dict[str, str], client: CordClient) -> None:
+        if not isinstance(payload, dict):
+            return
+        nodes = [payload]
+        for key in ("data", "user", "account"):
+            if isinstance(payload.get(key), dict):
+                nodes.append(payload[key])
+        if isinstance(payload.get("data"), dict) and isinstance(payload["data"].get("user"), dict):
+            nodes.append(payload["data"]["user"])
+        sensitive = [account.get(key, "") for key in ("email", "password", "secret", "cookie")]
+        sensitive.extend(parse_cookie_header(account.get("cookie", "")).values())
+        sensitive.extend(cookie.value for cookie in client.jar)
+        for node in nodes:
+            sensitive.extend(
+                value for key, value in node.items()
+                if isinstance(value, str)
+                and re.search(r"cookie|token|session|phone|mobile|device|password|passwd|secret|sign(?:ature)?$|email", key, re.I)
+            )
+        for node in nodes:
+            for key in ("nickname", "username", "displayName", "display_name", "publicUid", "public_uid", "uid"):
+                value = node.get(key)
+                if type(value) not in (str, int):
+                    continue
+                identity = str(value)
+                if not identity.strip() or len(identity) > 160 or CONTROL.search(identity):
+                    continue
+                if re.search(r"[^\s@]+@[^\s@]+\.[^\s@]+", identity):
+                    continue
+                if re.search(r"(?<!\d)1[3-9](?:[ -]?\d){9}(?!\d)|^\+[\d ()-]{9,}$", identity):
+                    continue
+                if any(secret and (identity == secret or (len(secret) >= 4 and secret in identity)) for secret in sensitive):
+                    continue
+                if identity not in self.identities:
+                    log("账号 {} 官方账号身份：{}".format(self.number, identity))
+                    self.identities.add(identity)
+                return
 
     def stage(self, number: int, name: str, operation):
         started = time.monotonic()
@@ -389,6 +506,7 @@ class AccountRunner:
             raise SafeError(detail) from None
         finally:
             self.stats[state] += 1
+            self.results[name] = state, detail
             log(
                 "账号 {} · 阶段 {} {}：{} {}（{:.2f}秒）".format(
                     self.display(),
@@ -404,6 +522,7 @@ class AccountRunner:
         self.stage(number, name, lambda: ("skipped", reason, None))
 
     def finish(self) -> None:
+        self.duration = time.monotonic() - self.started
         log(
             "账号 {} 统计：总任务 {}，成功 {}，已完成 {}，跳过 {}，失败 {}，耗时 {:.2f}秒；状态 {}".format(
                 self.display(),
@@ -412,32 +531,69 @@ class AccountRunner:
                 self.stats["alreadyComplete"],
                 self.stats["skipped"],
                 self.stats["failure"],
-                time.monotonic() - self.started,
+                self.duration,
                 self.status,
             )
         )
 
 
+class SameOriginRedirect(urllib.request.HTTPRedirectHandler):
+    def __init__(self, origin: str, json_api: bool) -> None:
+        self.origin = origin
+        self.json_api = json_api
+        if json_api:
+            self.max_redirections = 3
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parts = urllib.parse.urlsplit(newurl)
+        target_origin = https_origin("{}://{}".format(parts.scheme, parts.netloc))
+        if target_origin != self.origin:
+            raise SafeError("拒绝跨站点重定向")
+        if self.json_api and req.get_method() != "GET":
+            raise SafeError("写请求发生重定向，请在网页检查登录或验证状态")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class CordClient:
-    def __init__(self, host: str, timeout: float) -> None:
-        self.host = host
+    def __init__(self, origin: str, timeout: float, *, json_api=False, cookie_header="") -> None:
+        self.origin = origin
         self.timeout = timeout
+        self.json_api = json_api
         self.jar = http.cookiejar.CookieJar()
+        _host, cookie_domain = http.cookiejar.eff_request_host(urllib.request.Request(origin))
+        for name, value in parse_cookie_header(cookie_header).items():
+            self.jar.set_cookie(http.cookiejar.Cookie(
+                version=0, name=name, value=value, port=None, port_specified=False,
+                domain=cookie_domain, domain_specified=False, domain_initial_dot=False,
+                path="/", path_specified=True, secure=True, expires=None, discard=True,
+                comment=None, comment_url=None, rest={},
+            ))
         self.opener = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(self.jar),
             urllib.request.ProxyHandler({}),
+            SameOriginRedirect(origin, json_api),
         )
 
     def url(self, path: str) -> str:
-        return "https://{}/{}".format(self.host, path.lstrip("/"))
+        return "{}/{}".format(self.origin, path.lstrip("/"))
 
     def _headers(self, referer: str, ajax: bool = False) -> Dict[str, str]:
         headers = {
             "User-Agent": UA,
             "Accept-Language": "zh-CN,zh;q=0.9",
-            "Origin": "https://{}".format(self.host),
+            "Origin": self.origin,
             "Referer": referer,
         }
+        if self.json_api:
+            headers.update({
+                "User-Agent": "CordCloud-Qinglong/1.0",
+                "Accept": "application/json, text/html",
+                "Accept-Encoding": "identity",
+                "X-Requested-With": "XMLHttpRequest",
+            })
+            if ajax:
+                headers["Content-Type"] = "application/json"
+            return headers
         if ajax:
             headers["Accept"] = "application/json, text/javascript, */*; q=0.01"
             headers["X-Requested-With"] = "XMLHttpRequest"
@@ -459,7 +615,10 @@ class CordClient:
     ) -> Tuple[int, bytes, str]:
         body = None
         if form is not None:
-            body = urllib.parse.urlencode(form).encode("utf-8")
+            if self.json_api:
+                body = json.dumps(form, ensure_ascii=True).encode("utf-8")
+            else:
+                body = urllib.parse.urlencode(form).encode("utf-8")
         request = urllib.request.Request(
             self.url(path),
             data=body,
@@ -473,21 +632,23 @@ class CordClient:
             with self.opener.open(request, timeout=self.timeout) as response:
                 status = getattr(response, "status", 200)
                 raw = response.read(MAX_BYTES + 1)
-                ctype = response.headers.get("Content-Type", "")
+                final_url = response.geturl()
         except urllib.error.HTTPError as error:
             status = error.code
+            final_url = error.geturl()
             try:
                 raw = error.read(MAX_BYTES + 1)
             except Exception:
                 raw = b""
             finally:
                 error.close()
-            ctype = error.headers.get("Content-Type", "") if error.headers else ""
+        except SafeError:
+            raise
         except Exception as exc:
             raise SafeError("网络、超时或连接失败") from exc
         if len(raw) > MAX_BYTES:
             raise SafeError("响应超过大小限制")
-        return status, raw, ctype
+        return status, raw, final_url
 
     def request_json(
         self,
@@ -497,10 +658,10 @@ class CordClient:
         form: Optional[Dict[str, str]] = None,
         referer: Optional[str] = None,
     ) -> Tuple[int, Any]:
-        status, raw, _ctype = self.request(
-            path, method=method, form=form or {}, ajax=True, referer=referer
+        status, raw, _url = self.request(
+            path, method=method, form=form if self.json_api else (form or {}), ajax=True, referer=referer
         )
-        if not raw:
+        if not raw or not 200 <= status < 300:
             return status, None
         try:
             return status, json.loads(raw.decode("utf-8"))
@@ -508,48 +669,57 @@ class CordClient:
             raise SafeError("响应不是合法 JSON") from exc
 
 
-def do_login(client: CordClient, email: str, password: str, secret: str) -> str:
+def do_login(client: CordClient, account: Dict[str, str]) -> Dict[str, Any]:
+    secret = account["secret"]
     code = totp_now(secret) if secret else ""
+    path = account.get("loginPath", "/auth/login")
+    form = {"email": account["email"], "passwd": account["password"]}
+    if client.json_api:
+        form["remember_me"] = "on"
+        if code:
+            form["code"] = code
+    else:
+        form["code"] = code
     status, result = client.request_json(
-        "auth/login",
-        method="POST",
-        form={"email": email, "passwd": password, "code": code},
-        referer=client.url("auth/login"),
+        path, form=form, referer=client.url("user" if client.json_api else path),
     )
     if status in (401, 403):
         raise CredentialError("登录凭据无效或没有访问权限")
-    if status != 200:
+    if not (200 <= status < 300 if client.json_api else status == 200):
         raise SafeError("登录请求失败（HTTP {}）".format(status))
     if not isinstance(result, dict):
         raise SafeError("登录响应无法解析")
     message = business_message(result)
     ret = result.get("ret")
-    if ret == 1:
-        return message or "登录成功"
+    if type(ret) in (int, float) and ret == 1:
+        return result
     if looks_like_credential_error(message) or ret == 0:
         raise CredentialError("登录业务失败（账号、密码或两步验证可能无效）")
     raise SafeError("登录业务失败")
 
 
-def do_checkin(client: CordClient) -> Tuple[str, str, Optional[Dict[str, str]]]:
+def do_checkin(client: CordClient) -> Tuple[str, str, Dict[str, Any]]:
     status, result = client.request_json(
         "user/checkin",
         method="POST",
-        form={},
         referer=client.url("user"),
     )
     if status in (401, 403):
         raise CredentialError("签到凭据无效或会话已过期")
-    if status != 200:
+    if not (200 <= status < 300 if client.json_api else status == 200):
         raise SafeError("签到请求失败（HTTP {}）".format(status))
+    if client.json_api:
+        code = result.get("ret") if isinstance(result, dict) else None
+        if type(code) not in (int, float) or code not in (0, 1):
+            raise SafeError("签到响应缺少可核实的业务码")
     state, detail = classify_checkin(result)
     if state == "failure":
         raise SafeError(detail)
-    return state, detail, traffic_from_payload(result)
+    return state, detail, result
 
 
 def do_traffic_page(client: CordClient) -> Dict[str, str]:
-    status, raw, _ctype = client.request("user", method="GET", referer=client.url("user"))
+    status, raw, _url = client.request("user", method="GET", referer=client.url("user"))
     if status in (401, 403):
         raise CredentialError("用户页凭据无效或会话已过期")
     if status != 200:
@@ -564,115 +734,172 @@ def do_traffic_page(client: CordClient) -> Dict[str, str]:
     return info
 
 
+def inspect_session(client: CordClient) -> Tuple[bool, Any, Optional[Dict[str, str]]]:
+    status, raw, url = client.request("user")
+    path = urllib.parse.urlsplit(url).path
+    text = raw.decode("utf-8", errors="replace").strip()
+    if text.startswith("<") and WEB_CHALLENGE.search(text):
+        raise SafeError("用户页要求网页验证，请完成验证后更新 Cookie")
+    if status in (401, 403) or path == "/auth" or path.startswith("/auth/"):
+        return False, None, None
+    if not 200 <= status < 300:
+        raise SafeError("用户页请求失败（HTTP {}）".format(status))
+    if not re.match(r"^/user(?:/|$)", path):
+        return False, None, None
+    if LOGIN_FORM.search(text):
+        return False, None, None
+    if text.startswith("{"):
+        try:
+            payload = json.loads(text)
+        except ValueError:
+            raise SafeError("用户页响应格式异常") from None
+        if not isinstance(payload, dict):
+            raise SafeError("用户页响应格式异常")
+        ret = payload.get("ret")
+        if ret in (0, 401, 403):
+            return False, None, None
+        traffic = traffic_from_payload(payload)
+        if (type(ret) in (int, float) and ret == 1) or traffic:
+            return True, payload, traffic
+        if ret is None and any(
+            type(node.get(key)) in (str, int)
+            for node in (payload, payload.get("data"), payload.get("user")) if isinstance(node, dict)
+            for key in ("nickname", "username", "displayName", "display_name", "publicUid", "public_uid", "uid")
+        ):
+            return True, payload, traffic
+        raise SafeError("用户页缺少已登录的业务状态，请在官网核实会话")
+    if not text.startswith("<"):
+        raise SafeError("无法核实用户页，若需要网页验证请更新 Cookie")
+    traffic = parse_traffic_from_html(text)
+    if not traffic and not re.search(r"\bcheckin-btn\b|/user/checkin\b|/user/logout\b|/auth/logout\b", text, re.I):
+        raise SafeError("用户页缺少已登录的业务状态，请在官网核实会话")
+    return True, None, traffic
+
+
 def run_account(
     runner: AccountRunner,
-    email: str,
-    password: str,
-    secret: str,
+    entry: Any,
     hosts: List[str],
     timeout: float,
     dry_run: bool,
 ) -> None:
     def parameter_check():
-        if secret:
-            totp_now(secret)
-            return "success", "凭据与 TOTP 密钥本地格式检查通过，内容不输出", None
-        return "success", "凭据本地格式检查通过，内容不输出", None
+        if isinstance(entry, str):
+            account = parse_account_line(entry)
+        else:
+            email, password, secret = entry
+            if not email or not password:
+                raise SafeError("兼容凭据不完整，请同时配置登录邮箱和密码")
+            if "|" in email:
+                raise SafeError("兼容凭据的邮箱不应包含字段分隔符")
+            account = validate_account(email, password, secret)
+        if account["secret"]:
+            totp_now(account["secret"])
+        parse_cookie_header(account.get("cookie", ""))
+        return "success", "凭据本地格式检查通过，内容不输出", account
 
-    runner.stage(1, "参数检查", parameter_check)
-
+    account = runner.stage(1, TASK_NAMES[0], parameter_check)
     if dry_run:
-        runner.skip(2, "选择站点并登录", "断网预演：不请求登录接口")
-        runner.skip(3, "提交每日签到", "断网预演：不请求签到接口")
-        runner.skip(4, "读取流量信息", "断网预演：不请求用户页")
+        for number, name in enumerate(TASK_NAMES[1:], 2):
+            runner.skip(number, name, "断网预演，未发送请求")
         runner.status = "dry-run"
-        log("账号 {}：断网预演通过；未验证真实凭据或业务结果".format(runner.display()))
+        log("账号 {}：断网预演通过，未验证真实凭据或业务结果".format(runner.display()))
         return
 
-    last_error = "全部站点均失败"
-    checkin_box: Dict[str, Any] = {}
+    structured = "origin" in account
 
     def login_and_prepare():
-        nonlocal last_error
+        if structured:
+            origin = account["origin"]
+            cookie = account["cookie"]
+            client = CordClient(origin, timeout, json_api=True, cookie_header=cookie)
+            valid, payload, traffic = inspect_session(client)
+            if valid:
+                runner.show_identity(payload, account, client)
+                return "success", "用户页已核实登录会话", (client, traffic)
+            if not (account["email"] and account["password"]):
+                raise CredentialError("会话失效，请在官网完成验证后更新 Cookie")
+            log("账号 {}：会话失效，尝试同账号邮箱密码登录".format(runner.display()))
+            if cookie.strip():
+                client = CordClient(origin, timeout, json_api=True)
+            login_payload = do_login(client, account)
+            valid, payload, traffic = inspect_session(client)
+            if not valid:
+                raise CredentialError("登录后会话验证失败，请在官网完成验证后更新 Cookie")
+            runner.show_identity(login_payload, account, client)
+            runner.show_identity(payload, account, client)
+            return "success", "邮箱密码登录成功，用户页已核实会话", (client, traffic)
+
+        last_error = "全部站点均失败"
         for host in hosts:
             log("账号 {}：尝试站点 {}".format(runner.display(), host))
-            client = CordClient(host, timeout)
+            client = CordClient("https://" + host, timeout)
             try:
-                message = do_login(client, email, password, secret)
-                runner.host = host
-                checkin_box["client"] = client
-                return "success", "登录成功（{}）：{}".format(host, message or "会话已建立"), client
+                payload = do_login(client, account)
+                runner.show_identity(payload, account, client)
+                return "success", "登录成功（{}）".format(host), (client, None)
             except CredentialError as error:
                 raise CredentialError("{}（站点 {}）".format(error, host)) from error
             except SafeError as error:
                 last_error = "{}（站点 {}）".format(error, host)
-                log(
-                    "账号 {}：站点 {} 失败，尝试下一站点 — {}".format(
-                        runner.display(), host, last_error
-                    )
-                )
-                continue
+                log("账号 {}：{}，尝试下一站点".format(runner.display(), last_error))
         raise SafeError(last_error)
 
-    runner.stage(2, "选择站点并登录", login_and_prepare)
+    client, session_traffic = runner.stage(2, TASK_NAMES[1], login_and_prepare)
 
     def checkin_stage():
-        client = checkin_box["client"]
-        state, detail, traffic = do_checkin(client)
-        runner.message = detail
-        checkin_box["traffic"] = traffic
-        checkin_box["state"] = state
-        return state, detail, None
+        state, detail, payload = do_checkin(client)
+        runner.show_identity(payload, account, client)
+        return state, detail, (state, traffic_from_payload(payload))
 
-    runner.stage(3, "提交每日签到", checkin_stage)
+    checkin_state, checkin_traffic = runner.stage(3, TASK_NAMES[2], checkin_stage)
 
     def traffic_stage():
-        traffic = checkin_box.get("traffic")
-        if isinstance(traffic, dict):
-            runner.traffic = format_traffic(traffic)
-            return "success", runner.traffic, traffic
-        client = checkin_box["client"]
         try:
-            info = do_traffic_page(client)
-            runner.traffic = format_traffic(info)
-            return "success", runner.traffic, info
+            if checkin_traffic:
+                info = checkin_traffic
+            elif structured:
+                valid, payload, current_traffic = inspect_session(client)
+                if not valid:
+                    raise SafeError("流量查询的会话已失效")
+                runner.show_identity(payload, account, client)
+                info = current_traffic
+            else:
+                info = do_traffic_page(client)
         except SafeError as error:
-            # 流量查询为核对能力，失败不回滚已成功签到，但账号记为失败
-            return "failure", "流量信息查询失败（{}）".format(error), None
+            if not structured:
+                return "failure", "流量信息查询失败（{}）".format(error), None
+            info = None
+        if info:
+            return "success", format_traffic(info), None
+        if session_traffic:
+            return "success", "签到前用户页记录 · " + format_traffic(session_traffic), None
+        return "skipped", "签到已确认，未取得可核实的流量数据", None
 
-    runner.stage(4, "读取流量信息", traffic_stage)
-
-    if runner.stats["failure"]:
-        runner.status = "failure"
-        return
-    if checkin_box.get("state") == "alreadyComplete" or runner.stats["alreadyComplete"]:
-        runner.status = "alreadyComplete"
-    else:
-        runner.status = "success"
-    if runner.traffic:
-        log("账号 {} 流量：{}".format(runner.display(), runner.traffic))
+    runner.stage(4, TASK_NAMES[3], traffic_stage)
+    if not runner.stats["failure"]:
+        runner.status = checkin_state
 
 
 def notification_enabled() -> Tuple[bool, str]:
     switch = env("QINGLONG_NOTIFY", "auto").lower() or "auto"
     if switch in FALSE_VALUES:
         return False, "全局通知已关闭"
-    if switch in TRUE_VALUES:
-        return True, "全局通知已启用"
-    if switch != "auto":
+    if switch not in TRUE_VALUES | {"auto"}:
         return False, "通知开关无效，仅允许 auto 或布尔值"
-    selectors = re.split(r"[,;\s]+", env("QINGLONG_NOTIFY_SCRIPTS"))
+    if "QINGLONG_NOTIFY_SCRIPTS" not in os.environ:
+        return (True, "全局通知已启用") if switch in TRUE_VALUES else (False, "未设置通知名单")
+    selectors = re.split(r"[,;\s]+", env("QINGLONG_NOTIFY_SCRIPTS").lower())
     script = Path(__file__).resolve()
     identities = {
-        CATALOG_ID,
-        script.name,
-        "cordcloud_checkin.py",
-        "candidate.py",
-        "scripts/cordcloud_checkin.py",
+        CATALOG_ID, "1007059beed08b37", script.name.lower(), "candidate.py",
+        "scripts/action.py", "action.py", "scripts/cordcloud_checkin.py", "cordcloud_checkin.py",
+        "cordcloud_checkin", "scripts/checkin.js", "checkin.js", "scripts/task_1007059b.js", "task_1007059b.js",
     }
     for root in (Path("/ql/data/scripts"), Path("/ql/scripts")):
         try:
-            identities.add(script.relative_to(root).as_posix())
+            relative = script.relative_to(root).as_posix().lower()
+            identities.update((relative, "scripts/" + relative))
         except ValueError:
             pass
     enabled = any(
@@ -683,14 +910,48 @@ def notification_enabled() -> Tuple[bool, str]:
     return enabled, "已匹配通知选择列表" if enabled else "默认仅通知名单内脚本，本任务未被选择"
 
 
-def notify(body: str, dry_run: bool) -> str:
+def deliver_notification(sender, adapter: str, body: str) -> str:
+    outcome: List[bool] = []
+
+    async def await_delivery(value):
+        return await value
+
+    def deliver() -> None:
+        try:
+            value = sender(TITLE, body)
+            if inspect.isawaitable(value):
+                value = asyncio.run(await_delivery(value))
+            outcome.append(value is not False)
+        except Exception:
+            outcome.append(False)
+
+    worker = threading.Thread(target=deliver, daemon=True)
+    worker.start()
+    worker.join(20)
+    if outcome and outcome[0]:
+        log("通知：✅ 脱敏总结已交给青龙 " + adapter)
+        return "sent"
+    log("通知：⚠️ 投递失败或超时，保留业务退出码")
+    return "unavailable-or-failed"
+
+
+def notify(body: str, no_network: bool) -> str:
     enabled, reason = notification_enabled()
     if not enabled:
         log("通知：⏭️ " + reason)
         return "disabled"
-    if dry_run:
+    if no_network:
         log("通知：⏭️ 断网预演禁止执行可能联网的通知模块；摘要已生成")
         return "dry-run-skipped"
+    api = globals().get("QLAPI") or getattr(builtins, "QLAPI", None)
+    if api is None:
+        try:
+            api = importlib.import_module("QLAPI")
+        except ImportError:
+            pass
+    api_send = getattr(api, "systemNotify", None)
+    if callable(api_send):
+        return deliver_notification(api_send, "QLAPI.systemNotify", body)
     paths: List[Path] = []
     directory = env("QINGLONG_NOTIFY_DIR")
     if directory:
@@ -702,13 +963,14 @@ def notify(body: str, dry_run: bool) -> str:
         ]
     )
     try:
-        module = None
+        sender = None
         try:
             import notify as imported  # type: ignore
 
-            module = imported
+            sender = getattr(imported, "send", None)
         except Exception:
-            module = None
+            pass
+        if not callable(sender):
             for path in paths:
                 if path.is_file():
                     spec = importlib.util.spec_from_file_location(
@@ -718,26 +980,11 @@ def notify(body: str, dry_run: bool) -> str:
                         continue
                     candidate = importlib.util.module_from_spec(spec)
                     spec.loader.exec_module(candidate)
-                    module = candidate
-                    break
-        if module is not None and callable(getattr(module, "send", None)):
-            outcome: List[bool] = []
-
-            def deliver() -> None:
-                try:
-                    module.send(TITLE, body)
-                    outcome.append(True)
-                except Exception:
-                    outcome.append(False)
-
-            worker = threading.Thread(target=deliver, daemon=True)
-            worker.start()
-            worker.join(20)
-            if outcome and outcome[0]:
-                log("通知：✅ 脱敏总结已交给青龙 notify.py")
-                return "sent"
-            log("通知：⚠️ 投递失败或超时；保留业务退出码")
-            return "unavailable-or-failed"
+                    sender = getattr(candidate, "send", None)
+                    if callable(sender):
+                        break
+        if callable(sender):
+            return deliver_notification(sender, "notify.py", body)
         node = shutil.which("node")
         if node:
             for path in paths:
@@ -761,6 +1008,8 @@ def notify(body: str, dry_run: bool) -> str:
                 if result.returncode == 0:
                     log("通知：✅ 脱敏总结已交给青龙 sendNotify.js")
                     return "sent"
+                log("通知：⚠️ 投递失败，保留业务退出码")
+                return "unavailable-or-failed"
         log("通知：⚠️ 青龙适配器不可用；保留业务退出码")
         return "unavailable-or-failed"
     except Exception:
@@ -773,7 +1022,8 @@ def main() -> int:
     started_at = clock()
     dry_setting = env("CORDCLOUD_DRY_RUN", "0").lower()
     dry_run = dry_setting in TRUE_VALUES
-    accounts_data: List[Dict[str, str]] = []
+    valid_dry_setting = dry_setting in TRUE_VALUES | FALSE_VALUES | {""}
+    accounts_data: List[Any] = []
     timeout = float(DEFAULT_TIMEOUT)
     hosts = [normalize_host(item) for item in DEFAULT_HOSTS.split(",") if item.strip()]
     config_error: Optional[str] = None
@@ -786,11 +1036,13 @@ def main() -> int:
     )
 
     try:
-        if dry_setting not in TRUE_VALUES | FALSE_VALUES | {""}:
+        if not valid_dry_setting:
             raise SafeError("CORDCLOUD_DRY_RUN 配置无效，停止执行")
+        if "--init" in sys.argv[1:]:
+            raise SafeError("请在官网完成登录验证，并配置账号变量")
+        accounts_data = load_accounts()
         timeout = resolve_timeout()
         hosts = resolve_hosts()
-        accounts_data = load_accounts()
         log(
             "运行模式：{}；账号数：{}；请求超时：{}秒；站点：{}".format(
                 "断网预演" if dry_run else "真实执行",
@@ -801,19 +1053,19 @@ def main() -> int:
         )
     except SafeError as error:
         config_error = str(error)
-        log("阶段 0 参数配置：❌ " + config_error)
+        log("阶段 0 参数配置：❌ {}；账号数 {}；耗时 {:.2f}秒".format(
+            config_error, len(accounts_data), time.monotonic() - started,
+        ))
 
     accounts: List[AccountRunner] = []
     if config_error is None:
         for number, item in enumerate(accounts_data, 1):
-            runner = AccountRunner(number, item["email"])
+            runner = AccountRunner(number)
             accounts.append(runner)
             try:
                 run_account(
                     runner,
-                    item["email"],
-                    item["password"],
-                    item.get("secret", ""),
+                    item,
                     hosts,
                     timeout,
                     dry_run,
@@ -824,6 +1076,9 @@ def main() -> int:
                 runner.status = "failure"
                 log("账号 {}：❌ 未预期的本地错误，详情已抑制".format(number))
             finally:
+                for stage_number, name in enumerate(TASK_NAMES, 1):
+                    if name not in runner.results:
+                        runner.skip(stage_number, name, "前置阶段未通过")
                 runner.finish()
             if not dry_run and number != len(accounts_data):
                 time.sleep(1)
@@ -840,7 +1095,9 @@ def main() -> int:
     succeeded = counts["success"] + counts["alreadyComplete"]
     failed = account_total if config_error else counts["failure"]
     exit_code = 1 if config_error or failed else 0
-    if config_error:
+    invalid_accounts = sum(item.results[TASK_NAMES[0]][0] == "failure" for item in accounts)
+    has_config_error = bool(config_error or invalid_accounts)
+    if config_error or (account_total > 0 and invalid_accounts == account_total):
         status = "configuration-error"
     elif failed and (succeeded or counts["dry-run"]):
         status = "partial-failure"
@@ -851,24 +1108,32 @@ def main() -> int:
     else:
         status = "success"
     tasks = {key: sum(item.stats[key] for item in accounts) for key in STATES}
-    body = (
-        "状态：{}；账号总数：{}；成功数：{}；失败数：{}；预演数：{}；配置错误：{}。".format(
-            status,
-            account_total,
-            succeeded,
-            failed,
-            counts["dry-run"],
-            "是" if config_error else "否",
-        )
-    )
-    log("阶段 通知：开始")
+    task_details = {
+        name: {label: sum(item.results[name][0] == state for item in accounts)
+               for state, label in SUMMARY_STATES.items()}
+        for name in TASK_NAMES
+    }
+    body_lines = ["账号 {}，成功 {}（已完成 {}），失败 {}，预演 {}。".format(
+        account_total, succeeded, counts["alreadyComplete"], failed, counts["dry-run"],
+    )]
+    if config_error:
+        body_lines.append("配置错误 · " + config_error)
+    for name, details in task_details.items():
+        body_lines.append("{} · 成功 {}，已完成 {}，跳过 {}，失败 {}".format(name, *details.values()))
+    for item in accounts:
+        safe_results = [description for name, (state, description) in item.results.items()
+                        if state == "failure" or (name in TASK_NAMES[2:] and state != "skipped")]
+        if safe_results:
+            body_lines.append("账号 {} · {}".format(item.number, "；".join(safe_results)))
+    body = "\n".join(body_lines)
+    log("阶段 5 通知：开始")
     notification_started = time.monotonic()
     try:
-        notification = notify(body, dry_run)
+        notification = notify(body, dry_run or not valid_dry_setting)
     except Exception:
         notification = "unavailable-or-failed"
         log("通知：⚠️ 适配器发现或调用失败；保留业务退出码")
-    log("阶段 通知：结束（{:.2f}秒）".format(time.monotonic() - notification_started))
+    log("阶段 5 通知：结束（{:.2f}秒）".format(time.monotonic() - notification_started))
     finished_at = clock()
     elapsed = round(time.monotonic() - started, 2)
     log("--------------------------------------------------------")
@@ -890,6 +1155,8 @@ def main() -> int:
             tasks["failure"],
         )
     )
+    for summary_line in body_lines[1:]:
+        log(summary_line)
     log(
         "完成时间：{}；总耗时 {:.2f}秒；通知状态 {}；最终状态 {}".format(
             finished_at, elapsed, notification, status
@@ -918,12 +1185,27 @@ def main() -> int:
                 "alreadyComplete": counts["alreadyComplete"],
                 "failure": failed,
                 "dryRun": counts["dry-run"],
-                "configurationError": bool(config_error),
+                "configurationError": has_config_error,
                 "tasks": tasks,
+                "task_details": task_details,
+                "failed": failed,
+                "taskCounts": {
+                    "tasks": sum(tasks.values()), "success": tasks["success"],
+                    "alreadyComplete": tasks["alreadyComplete"], "skipped": tasks["skipped"],
+                    "failed": tasks["failure"],
+                },
+                "results": [
+                    {"account": item.number, "tasks": sum(item.stats.values()),
+                     "success": item.stats["success"], "alreadyComplete": item.stats["alreadyComplete"],
+                     "skipped": item.stats["skipped"], "failed": item.stats["failure"],
+                     "durationMs": round(item.duration * 1000), "status": item.status}
+                    for item in accounts
+                ],
                 "notification": notification,
                 "startTime": started_at,
                 "finishTime": finished_at,
                 "durationSeconds": elapsed,
+                "durationMs": round(elapsed * 1000),
                 "exitCode": exit_code,
             },
             ensure_ascii=False,

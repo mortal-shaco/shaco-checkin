@@ -1,6 +1,6 @@
 # 字母索引 · T
 
-共 **81** 个脚本。返回 [`目录首页`](../README.md)。
+共 **80** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -77,14 +77,6 @@
 <td><code>2 1 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/task_0e52328d.py.md">task_0e52328d.py.md</a>（<code>docs/scripts/task_0e52328d.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>CordCloud 每日签到</td>
-<td><code>scripts/task_1007059b.js</code></td>
-<td><code>node scripts/task_1007059b.js</code></td>
-<td><code>57 10 * * *</code></td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_1007059b.js.md">task_1007059b.js.md</a>（<code>docs/scripts/task_1007059b.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>洛谷签到</td>
