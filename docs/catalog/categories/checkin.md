@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **401** 个脚本。返回 [`目录首页`](../README.md)。
+共 **400** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -2397,14 +2397,6 @@
 <td nowrap>22 11 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/task_0120c7e1.py.md">task_0120c7e1.py.md</a>（<code>docs/scripts/task_0120c7e1.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>掘金每日签到</td>
-<td><code>scripts/task_05d13c6c.js</code></td>
-<td><code>node scripts/task_05d13c6c.js</code></td>
-<td nowrap>25 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_05d13c6c.js.md">task_05d13c6c.js.md</a>（<code>docs/scripts/task_05d13c6c.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>欢太商城每日任务</td>
