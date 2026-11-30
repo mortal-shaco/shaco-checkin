@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_3aae8a25.py`
 - 青龙命令：`python3 scripts/task_3aae8a25.py`
 - 建议 Cron：`47 0 * * *`
-- 发布哈希：`ee245deeb204964a62a82797327551bf7676123fa740fc7679d00070299defbd`
+- 发布哈希：`2520c4c269cf04527be327d4d505358a697bb35a6f5b574192c397e83e7c4f1c`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -13,7 +13,7 @@
 - 每日签到并领取积分，通过 HTTP 状态、响应结构和业务码核验结果。
 - 可选查询官方每日签到状态，已完成时直接记录，待领取时只提交一次并复查。状态无法确认时将该账号记为失败。
 - 查询当前积分，按每 2000 积分约合 1 元显示估算金额，并显示官方返回的非敏感账号身份。
-- 按账号明确开启并提供该账号的 API Key 后，检查服务器到期时间、续费所需积分和余额保留条件，再按配置续费；默认关闭。
+- 按账号明确开启并提供该账号的 API Key 后，检查服务器到期时间、续费所需积分和余额保留条件，再按配置续费；默认关闭。 续费请求的结果无法确认时，停止该账号剩余续费。
 - 支持为积分和服务器信息等只读请求配置临时故障重试。
 - 支持每行一个账号，兼容旧版 JSON 数组、用户名加密码简写和旧环境变量。各账号独立执行，任一账号失败时返回非零状态。JSON 账号对象兼容上游的 field 用户名字段。
 - 支持完全断网预演、带时间戳的分阶段日志、逐账号统计和单行 TASK_SUMMARY 汇总。
@@ -23,6 +23,7 @@
 - 支持沿用 NOTIFY_ONLY_FAILURE，仅在本轮有业务失败或配置错误时发送脱敏汇总。默认保留成功和失败汇总。
 - 可通过账号行的 enabled 字段停用该账号。任务按匿名序号记录跳过结果。
 - 可选报告签到前后的积分差值，默认关闭。差值会受到同期其他积分变动影响。
+- 可设置相邻启用账号间的随机等待上限，适用于错峰执行。兼容雨云 Docker 版的超时和错峰配置，两项配置分别可用 RAINYUN_CONFIG 覆盖。默认仍逐个执行账号，无额外等待。
 
 ## 环境变量与参数
 
@@ -51,7 +52,7 @@
 - 必填：否
 - 敏感：否
 - 获取或设置：按需设置请求超时、只读查询重试次数、续费天数、触发阈值和最低积分保留值。需要在提交前后核对官方签到状态时，可开启 verify_daily_status。需要查看签到前后积分差值时，可开启 report_checkin_points_delta。
-- 填写格式：JSON 对象。api_request_timeout 或 timeout 为每次请求超时（5 至 60 秒，默认 20）。read_retries 为只读临时错误的额外尝试次数（0 至 5，默认 0）。renew_days、renew_threshold_days 和 min_points_reserve 分别默认为 7 天、3 天和 5000 积分。verify_daily_status 为 JSON 布尔值，默认关闭。 report_checkin_points_delta 为 JSON 布尔值，默认关闭；开启后在提交签到前额外查询余额，并在签到与积分查询成功后报告可取得的差值。
+- 填写格式：JSON 对象。api_request_timeout 或 timeout 为每次请求超时（5 至 60 秒，默认 20）。read_retries 为只读临时错误的额外尝试次数（0 至 5，默认 0）。renew_days、renew_threshold_days 和 min_points_reserve 分别默认为 7 天、3 天和 5000 积分。verify_daily_status 为 JSON 布尔值，默认关闭。 report_checkin_points_delta 为 JSON 布尔值，默认关闭；开启后在提交签到前额外查询余额，并在签到与积分查询成功后报告可取得的差值。 account_stagger_seconds 为相邻启用账号之间的随机等待上限（0 至 300 秒，默认 0）；正值时从 5 秒到所设上限随机等待，上限不足 5 秒时按所设秒数等待。断网预演跳过等待。
 
 ### `RAINYUN_DRY_RUN`
 
@@ -116,6 +117,20 @@
 - 获取或设置：沿用上游变量。只希望收到账号失败或配置错误汇总时设置为 true。青龙全局通知开关和脚本选择器继续生效。
 - 填写格式：设置为 true 启用，大小写均可。默认关闭。
 
+### `TIMEOUT`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：从雨云 Docker 版沿用原超时设置。仅在实际使用 RAINYUN_USER 与 RAINYUN_PASS 且未设置 RAINYUN_CONFIG 的 api_request_timeout 或 timeout 时读取。迁移到 RAINYUN_ACCOUNT 时可改用 RAINYUN_CONFIG。
+- 填写格式：正整数毫秒数，换算成整秒并限制在 5 至 60 秒，作为每次 HTTP 请求超时。未设置时沿用现行任务的 20 秒默认值。
+
+### `MAX_DELAY`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：从雨云 Docker 版沿用原错峰等待设置。仅在实际使用 RAINYUN_USER 与 RAINYUN_PASS 且未设置 RAINYUN_CONFIG 的 account_stagger_seconds 时读取。迁移到 RAINYUN_ACCOUNT 时可改用 RAINYUN_CONFIG。
+- 填写格式：整数秒数，正值限制在 5 至 300 秒作为相邻启用账号间的随机等待上限，零或负值关闭等待。未设置时默认关闭，断网预演跳过等待。
+
 ## 参数获取方法
 
 完整获取说明已写在上方各变量条目中。禁止使用来源不明的第三方提取页，或把凭据粘贴到聊天、Issue 与公开日志。
@@ -126,7 +141,7 @@ RAINYUN_ACCOUNT 每个非空行代表一个账号。推荐每行一个 JSON 对�
 
 ## 验证与兼容性
 
-SHA-256 `ee245deeb204964a62a82797327551bf7676123fa740fc7679d00070299defbd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3aae8a254cd15cdd`。
+SHA-256 `2520c4c269cf04527be327d4d505358a697bb35a6f5b574192c397e83e7c4f1c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3aae8a254cd15cdd`。
 
 ## 副作用与风险
 

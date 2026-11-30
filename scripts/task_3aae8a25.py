@@ -22,6 +22,8 @@
 # 上游提交: af4f3a9c87a24c88893288c0f2e6bbc765df7eb6
 # 账号停用和签到前后积分变化来源: yesesdk/rainyun-auto-checkin src/ui_checkin.py（MIT）
 # 上游提交: ae93742dead220c5584aa12e9443765f82e345ed
+# 错峰等待和超时兼容来源: CMSZ001/Rainyun-Qiandao-Docker rainyun.py（GPL-3.0）
+# 上游提交: 8e51ff6503c6a0401bc89e2acf3c960c803847dd
 """雨云每日签到与可选服务器积分续费。
 
 使用 RAINYUN_ACCOUNT（兼容旧变量 rainyun_ck），每个非空行代表一个账号。推荐每行填写一个
@@ -39,8 +41,14 @@ JSON 对象：{"username":"用户名","password":"密码","autoRenew":false,
 
 autoRenew 默认关闭。只有同一账号行明确设置为 true 且提供 apiKey 时，才会按
 RAINYUN_CONFIG 的到期阈值、续费天数和最低积分保留值执行续费。
+如果已提交的续费请求无法确认结果，则标记失败并停止该账号剩余的续费。
 RAINYUN_CONFIG 的 read_retries 设置只读查询的额外尝试次数（0 至 5，默认 0）。
 未设置该字段时兼容 CHECKIN_MAX_RETRIES。登录、签到、续费和退出均只发起一次。
+RAINYUN_CONFIG 的 account_stagger_seconds 设置相邻启用账号间的随机等待上限
+（0 至 300 秒，默认不等待）。使用旧版 RAINYUN_USER 和 RAINYUN_PASS 登录时，
+未配置对应 JSON 选项才读取旧变量 TIMEOUT（毫秒）及 MAX_DELAY（秒）。
+TIMEOUT 转为 5 至 60 秒的 HTTP 超时，MAX_DELAY 正值迁移到 5 至 300 秒范围。
+改用 RAINYUN_ACCOUNT 时，请把需要保留的时间设置写入 RAINYUN_CONFIG。断网预演不等待。
 可在 RAINYUN_CONFIG 中设置 "verify_daily_status":true，签到前查询官方任务状态，
 已完成时直接记录，待领取时只提交一次并复查。状态无法确认时按失败处理。默认关闭。
 设置 "report_checkin_points_delta":true 后，可用签到前后的余额查询报告积分变化。
@@ -94,6 +102,7 @@ import json
 import math
 import os
 from pathlib import Path
+import random
 import re
 import shutil
 import stat
@@ -159,6 +168,7 @@ class Settings:
     read_retries: int = 0
     verify_daily_status: bool = False
     report_checkin_points_delta: bool = False
+    account_stagger_seconds: int = 0
 
 
 def stamp():
@@ -202,7 +212,7 @@ def bounded_int(value, name, minimum, maximum):
     return number
 
 
-def load_settings():
+def load_settings(legacy_docker_account=False):
     raw = os.environ.get("RAINYUN_CONFIG", "").strip()
     try:
         data = json.loads(raw) if raw else {}
@@ -217,14 +227,29 @@ def load_settings():
     if not isinstance(report_checkin_points_delta, bool):
         raise TaskError("RAINYUN_CONFIG 的 report_checkin_points_delta 必须是 JSON 布尔值")
 
+    timeout = data.get("api_request_timeout", data.get("timeout", DEFAULT_TIMEOUT))
+    stagger = data.get("account_stagger_seconds", 0)
+    if legacy_docker_account:
+        legacy_timeout = os.environ.get("TIMEOUT", "").strip()
+        legacy_delay = os.environ.get("MAX_DELAY", "").strip()
+        try:
+            if "api_request_timeout" not in data and "timeout" not in data and legacy_timeout:
+                milliseconds = int(legacy_timeout)
+                if milliseconds <= 0:
+                    raise ValueError
+                timeout = min(60, max(5, milliseconds // 1000))
+        except ValueError:
+            raise TaskError("旧版 TIMEOUT 必须是正整数毫秒数") from None
+        try:
+            if "account_stagger_seconds" not in data and legacy_delay:
+                seconds = int(legacy_delay)
+                stagger = min(300, max(5, seconds)) if seconds > 0 else 0
+        except ValueError:
+            raise TaskError("旧版 MAX_DELAY 必须是整数秒数") from None
+
     # 仅接受原上游中与独立 HTTP 版本相关且不会改变请求目的地的安全配置。
     return Settings(
-        timeout=bounded_int(
-            data.get("api_request_timeout", data.get("timeout", DEFAULT_TIMEOUT)),
-            "api_request_timeout",
-            5,
-            60,
-        ),
+        timeout=bounded_int(timeout, "api_request_timeout", 5, 60),
         renew_days=bounded_int(data.get("renew_days", 7), "renew_days", 1, 365),
         renew_threshold_days=bounded_int(
             data.get("renew_threshold_days", 3),
@@ -246,6 +271,7 @@ def load_settings():
         ),
         verify_daily_status=verify_daily_status,
         report_checkin_points_delta=report_checkin_points_delta,
+        account_stagger_seconds=bounded_int(stagger, "account_stagger_seconds", 0, 300),
     )
 
 
@@ -286,8 +312,7 @@ def make_account(username, password, auto_renew=False, api_key="", position=0):
     return Account(username, password, bool(auto_renew), api_key, position)
 
 
-def parse_accounts():
-    raw = account_input()
+def parse_accounts(raw):
     if not raw.strip():
         return [], ["缺少账号配置 RAINYUN_ACCOUNT（兼容 rainyun_ck 或配对的 RAINYUN_USER/RAINYUN_PASS）"]
 
@@ -336,21 +361,21 @@ def account_input():
     """Prefer the maintained setting, while keeping the old rainyun_ck task usable."""
     canonical = os.environ.get("RAINYUN_ACCOUNT", "")
     if canonical.strip():
-        return canonical
+        return canonical, False
     legacy = os.environ.get("rainyun_ck", "")
     if legacy.strip():
-        return legacy
+        return legacy, False
     users = [line.strip() for line in os.environ.get("RAINYUN_USER", "").splitlines() if line.strip()]
     passwords = [line.strip() for line in os.environ.get("RAINYUN_PASS", "").splitlines() if line.strip()]
     if not users and not passwords:
-        return ""
+        return "", False
     if len(users) != len(passwords):
         # 不猜测配对关系，避免将密码用于错误的账号。
-        return json.dumps([{} for _ in range(max(len(users), len(passwords)))])
+        return json.dumps([{} for _ in range(max(len(users), len(passwords)))]), True
     return json.dumps([
         {"username": username, "password": password}
         for username, password in zip(users, passwords)
-    ])
+    ]), True
 
 
 class RejectRedirect(urllib.request.HTTPRedirectHandler):
@@ -588,7 +613,7 @@ def parse_expiry(value):
             if parsed.tzinfo:
                 return parsed.astimezone().replace(tzinfo=None)
             return parsed
-        except ValueError:
+        except (OSError, OverflowError, ValueError):
             pass
     raise TaskError("服务器到期时间格式无效")
 
@@ -611,7 +636,7 @@ def run_auto_renew(client, settings):
         return {"total": 0, "renewed": 0, "skipped": 0, "failed": 0}
 
     counts = {"total": len(server_ids), "renewed": 0, "skipped": 0, "failed": 0}
-    for server_id in server_ids:
+    for index, server_id in enumerate(server_ids, 1):
         if isinstance(server_id, bool) or not isinstance(server_id, (str, int)):
             counts["failed"] += 1
             continue
@@ -636,6 +661,10 @@ def run_auto_renew(client, settings):
             if current_points - cost < settings.min_points_reserve:
                 counts["skipped"] += 1
                 continue
+        except (TaskError, UnicodeError):
+            counts["failed"] += 1
+            continue
+        try:
             client.api_request(
                 "/product/point_renew",
                 {
@@ -644,10 +673,14 @@ def run_auto_renew(client, settings):
                     "product_type": "rgs",
                 },
             )
-            current_points -= cost
-            counts["renewed"] += 1
-        except (TaskError, UnicodeError):
+        except TaskError:
+            # 请求可能已扣除积分，不能再使用上次确认的余额继续续费。
             counts["failed"] += 1
+            counts["skipped"] += len(server_ids) - index
+            counts["stoppedAfterUnconfirmedRenewal"] = True
+            break
+        current_points -= cost
+        counts["renewed"] += 1
     return counts
 
 
@@ -1050,6 +1083,8 @@ def run_account(index, account, settings, dry_run):
                     f"服务器总数 {counts['total']}，已续费 {counts['renewed']}，"
                     f"安全跳过 {counts['skipped']}，失败 {counts['failed']}"
                 )
+                if counts.get("stoppedAfterUnconfirmedRenewal"):
+                    detail += "，续费结果无法确认，已停止该账号剩余续费"
             except TaskError as exc:
                 state, detail = "failed", str(exc)
                 workflow_ok = False
@@ -1094,15 +1129,16 @@ def run_account(index, account, settings, dry_run):
 def main():
     started = time.monotonic()
     dry_run = env_enabled("RAINYUN_DRY_RUN")
-    accounts, account_errors = parse_accounts()
+    raw_accounts, legacy_docker_account = account_input()
+    accounts, account_errors = parse_accounts(raw_accounts)
     settings_error = None
     try:
-        settings = load_settings()
+        settings = load_settings(legacy_docker_account)
     except TaskError as exc:
         settings = Settings()
         settings_error = str(exc)
 
-    has_account_value = bool(account_input().strip())
+    has_account_value = bool(raw_accounts.strip())
     invalid_account_count = len(account_errors) if has_account_value else 0
     enabled_account_count = sum(account.enabled for account in accounts)
     if not accounts and not account_errors:
@@ -1135,10 +1171,24 @@ def main():
         log(f"❌ 配置错误：{settings_error}")
 
     if not settings_error:
+        log(
+            f"请求超时：{settings.timeout} 秒；"
+            f"账号间随机等待上限：{settings.account_stagger_seconds} 秒"
+        )
+        previous_enabled_account = False
         for fallback_index, account in enumerate(accounts, 1):
             index = account.position or fallback_index
+            if (
+                account.enabled and not dry_run and previous_enabled_account
+                and settings.account_stagger_seconds
+            ):
+                upper = settings.account_stagger_seconds
+                delay = random.randint(min(5, upper), upper)
+                log(f"⏳ 账号 {index}：随机等待 {delay} 秒后开始")
+                time.sleep(delay)
             result, ok = run_account(index, account, settings, dry_run)
             if account.enabled:
+                previous_enabled_account = True
                 summary["success" if ok else "failed"] += 1
             summary["accountResults"].append(result)
             for key in summary["steps"]:
