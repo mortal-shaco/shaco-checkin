@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **402** 个脚本。返回 [`目录首页`](../README.md)。
+共 **403** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -1117,6 +1117,14 @@
 <td><code>32 0 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/hlyl.py.md">hlyl.py.md</a>（<code>docs/scripts/hlyl.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>我在校园日检日报</td>
+<td><code>scripts/hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py</code></td>
+<td><code>python3 scripts/hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py</code></td>
+<td><code>3 8,12,18 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py.md">hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py.md</a>（<code>docs/scripts/hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>HoYoLAB 多游戏每日签到</td>

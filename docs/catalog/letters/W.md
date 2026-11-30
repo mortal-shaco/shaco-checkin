@@ -1,6 +1,6 @@
 # 字母索引 · W
 
-共 **18** 个脚本。返回 [`目录首页`](../README.md)。
+共 **19** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -157,6 +157,14 @@
 <td><code>42 1 * * *</code></td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/wyycg.py.md">wyycg.py.md</a>（<code>docs/scripts/wyycg.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>我在校园日检日报</td>
+<td><code>scripts/wzxy_dailyreport.py</code></td>
+<td><code>python3 scripts/wzxy_dailyreport.py</code></td>
+<td><code>32 8,12,20 * * *</code></td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/wzxy_dailyreport.py.md">wzxy_dailyreport.py.md</a>（<code>docs/scripts/wzxy_dailyreport.py.md</code>）</td>
 </tr>
 </tbody>
 </table>
