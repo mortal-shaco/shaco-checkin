@@ -15,6 +15,8 @@
 // 到期前续期、服务结果和 Bark 参考（MIT）：powerwowowowo/Trae-Cloud-Checkin，checkin.py
 // 上游提交：6b546261b5e06a55928e927e5095ef089c215e95
 // 续期时机与奖励解析参考（MIT）：容器签到主程序、Trae 多账号签到引擎。
+// 每日签到额度与鉴权业务码参考（MIT）：furrynaling-alt/trae-lobster-checkin，trae_checkin.py
+// 上游提交：8169f3029085201383028fe00dff6ff94154089d
 // qinglong-notification-tasks: 账号授权,签到状态查询,签到积分领取,积分余额查询
 /*
  * MIT License
@@ -75,6 +77,7 @@ const DRY_RUN = isEnabled(process.env.TRAE_WORK_DRY_RUN) || process.argv.include
 const STATUS_ONLY = isEnabled(process.env.TRAE_WORK_STATUS_ONLY) || process.argv.includes("--status-only");
 const SHOW_BALANCE = isEnabled(process.env.TRAE_WORK_BALANCE);
 const ALLOW_REFRESH = isEnabled(process.env.TRAE_WORK_REFRESH_ON_401);
+const REFRESH_ON_AUTH_CODE = isEnabled(process.env.TRAE_WORK_REFRESH_ON_AUTH_CODE);
 const REFRESH_BEFORE_EXPIRY = isEnabled(process.env.TRAE_WORK_REFRESH_BEFORE_EXPIRY);
 const ICON = { success: "✅", already: "☑️", skipped: "⏭️", warning: "⚠️", failed: "❌" };
 const CLOCK = new Intl.DateTimeFormat("en-GB", {
@@ -296,12 +299,25 @@ function successful(response) {
     throw new TaskError(`服务限制本次请求（${code}），本轮停止该账号请求`);
   }
   if (!response.data) throw new TaskError(`请求失败（HTTP ${response.status}）`);
+  const authCode = expiredAccessCode(response.data);
+  if (authCode !== undefined) throw new TaskError(`访问令牌鉴权失败（业务码 ${authCode}）`);
   if (!codeIs(response.data, 0)) throw new TaskError("服务未确认业务成功");
   return response.data;
 }
 
 function codeIs(data, code) {
   return data?.code === code || data?.code === String(code);
+}
+
+function expiredAccessCode(data) {
+  return [1001, 1002].find(code => codeIs(data, code));
+}
+
+function statusRefreshReason(response) {
+  if (ALLOW_REFRESH && response.status === 401) return "HTTP 401";
+  if (!REFRESH_ON_AUTH_CODE || response.status !== 200) return "";
+  const code = expiredAccessCode(response.data);
+  return code === undefined ? "" : `业务码 ${code}`;
 }
 
 function credential(value) {
@@ -376,11 +392,16 @@ function checkinStatus(response, account, secrets) {
   const deviceFlags = [data.did_checked_in, data.data?.did_checked_in];
   const deviceChecked = deviceFlags.some(flag => flag === true || flag === 1) || checkinFlag(...deviceFlags);
   const credits = creditAmount(data.credits) ?? creditAmount(data.data?.credits);
+  const extra = creditAmount(data.extra_credits) ?? creditAmount(data.data?.extra_credits);
+  const dailyTotal = credits === undefined || extra === undefined
+    ? undefined : Number((credits + extra).toFixed(6));
   const message = [
     checked ? "今日已签到" : "今日尚未签到",
     enabled === false ? "活动未开放" : "",
     deviceChecked === undefined ? "" : `当前设备${deviceChecked ? "已签到" : "尚未签到"}`,
     credits === undefined ? "" : `签到积分=${credits}`,
+    extra === undefined ? "" : `额外签到积分=${extra}`,
+    dailyTotal === undefined ? "" : `签到基础与额外积分合计=${dailyTotal}`,
   ].filter(Boolean).join("，");
   return {
     kind: checked ? "already" : "success",
@@ -500,6 +521,7 @@ async function runAccount(line, index) {
       message: "已验证参数；跳过状态查询、令牌续期和签到"
         + (account.session ? "；已验证网页会话和设备格式，跳过令牌换取" : "")
         + (REFRESH_BEFORE_EXPIRY && !STATUS_ONLY && account.refreshToken ? "；已跳过到期前续期" : "")
+        + (REFRESH_ON_AUTH_CODE && !STATUS_ONLY && account.refreshToken ? "；已跳过鉴权业务码触发的续期" : "")
         + (SHOW_BALANCE ? "；已验证余额核对选项，跳过积分查询" : ""),
     }));
     return { outcome: "skipped", tasks };
@@ -542,9 +564,9 @@ async function runAccount(line, index) {
     active = "status";
     let state = await stage(label, number++, "查询今日签到状态", async () => {
       const response = await post(STATUS, body, account);
-      if (response.status === 401 && !STATUS_ONLY && ALLOW_REFRESH && account.refreshToken
-        && tasks.auth.kind === "skipped") {
-        return { kind: "warning", message: "认证失败（HTTP 401），将尝试续期" };
+      const reason = statusRefreshReason(response);
+      if (reason && !STATUS_ONLY && account.refreshToken && tasks.auth.kind === "skipped") {
+        return { kind: "warning", message: `认证失败（${reason}），将尝试续期` };
       }
       return checkinStatus(response, account, secrets);
     });
@@ -618,7 +640,7 @@ async function runAccount(line, index) {
       const detail = points === undefined ? "复查确认签到，服务未提供可核验奖励" : `签到成功 领取=${points}`;
       tasks.claim = { kind: "success", detail };
       return {
-        kind: "success", message: `签到成功 领取=${points ?? "?"}` + identity(response.data, account, secrets),
+        kind: "success", message: `签到成功 领取=${points ?? "?"}；${result.message}`,
         value: points,
       };
     });
