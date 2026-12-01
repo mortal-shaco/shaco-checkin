@@ -1736,6 +1736,14 @@
 </tr>
 <tr>
 <td nowrap>洛谷每日打卡</td>
+<td><code>scripts/luogu_auto_check_in.py</code></td>
+<td><code>python3 scripts/luogu_auto_check_in.py</code></td>
+<td nowrap>32 7 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/luogu_auto_check_in.py.md">luogu_auto_check_in.py.md</a>（<code>docs/scripts/luogu_auto_check_in.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>洛谷每日打卡</td>
 <td><code>scripts/luogu_auto_punch.py</code></td>
 <td><code>python3 scripts/luogu_auto_punch.py</code></td>
 <td nowrap>27 11 * * *</td>
