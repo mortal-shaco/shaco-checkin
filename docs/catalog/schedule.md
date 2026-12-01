@@ -1255,6 +1255,14 @@
 <td><a href="../scripts/forum_download.py.md">forum_download.py.md</a>（<code>docs/scripts/forum_download.py.md</code>）</td>
 </tr>
 <tr>
+<td nowrap>AgentStreak 每日签到</td>
+<td><code>scripts/frontend.js</code></td>
+<td><code>node scripts/frontend.js</code></td>
+<td nowrap>41 11 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/frontend.js.md">frontend.js.md</a>（<code>docs/scripts/frontend.js.md</code>）</td>
+</tr>
+<tr>
 <td nowrap>废文网签到</td>
 <td><code>scripts/fwxs_checkin.js</code></td>
 <td><code>node scripts/fwxs_checkin.js</code></td>

@@ -29366,6 +29366,180 @@
       }
     },
     {
+      "catalogId": "97feea464a6e0197",
+      "applicationKey": "ronaldddfrm/agentstreak::frontend",
+      "checkProfile": {
+        "requiredEnv": [
+          "AGENTSTREAK_WALLETS"
+        ],
+        "optionalEnv": [
+          "AGENTSTREAK_ENABLE_CHECKIN",
+          "AGENTSTREAK_MAX_GAS_BNB",
+          "AGENTSTREAK_LEADERBOARD",
+          "AGENTSTREAK_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "AGENTSTREAK_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "LIVE_OK：链上业务已核验"
+        ],
+        "features": [
+          "查询 BNB Smart Chain 主网上钱包的 Agent ID 持有量并判断签到资格。",
+          "查询当前 UTC 签到日、全站累计签到量、独立签到钱包数，以及个人当日签到状态、连续天数、累计次数和最近签到日。",
+          "开启自动签到时，先校验当日状态和 Gas 费用，再为有资格的钱包本地签名，核对链上成功回执及对应签到事件。",
+          "可按需从部署区块起分段查询签到事件，按钱包最新连续签到天数显示排行榜前二十名。",
+          "支持换行多钱包、完全断网预演、脱敏时间轴和单条任务汇总，并可通过青龙已配置渠道投递汇总。"
+        ],
+        "sideEffects": [
+          "仅在显式开启自动签到且提供对应钱包私钥后，向 AgentStreak 主网合约提交签到交易，更新公开签到记录并支付 BNB Gas。交易即使在链上失败也可能产生 Gas 费用。",
+          "仅在正式运行且青龙通知门控允许时，向面板配置的渠道投递一次脱敏汇总。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "AgentStreak 每日签到",
+      "path": "scripts/frontend.js",
+      "sha256": "f2d65accaa57eff46ede3260d56733338c3ab9ca78b45185f6a96dfa9e1956f8",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "Ronaldddfrm/agentstreak",
+        "branch": "main",
+        "commit": "cb9a7400eabeded7fae26f8accc6aa22e606d7ac",
+        "originalPath": "frontend/app.js",
+        "related": [
+          {
+            "catalogId": "c5d24a4c7f96e0ca",
+            "sha256": "b020e8149ec0ab8248ae48cc32387299441d664255c36aad144f158bbc083137",
+            "repository": "Ronaldddfrm/agentstreak",
+            "url": "https://github.com/Ronaldddfrm/agentstreak",
+            "branch": "main",
+            "commit": "cb9a7400eabeded7fae26f8accc6aa22e606d7ac",
+            "originalPath": "frontend/config.js",
+            "license": "MIT"
+          }
+        ]
+      },
+      "cron": "41 11 * * *",
+      "command": "node scripts/frontend.js",
+      "environment": [
+        {
+          "name": "AGENTSTREAK_WALLETS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "在本人钱包切换至 BNB Smart Chain 主网，复制要查询的公开钱包地址。只有希望自动签到的钱包才需在钱包的私钥导出界面获取该地址的私钥并填写到青龙环境变量。私钥仅在本地签名，请保护青龙的访问权限。",
+          "format": "每个非空行一个钱包。只查询时填写公开地址。允许自动签到时填写地址|私钥，并开启 AGENTSTREAK_ENABLE_CHECKIN。按首个竖线分隔，地址为带 0x 的 40 位十六进制，私钥为可带 0x 的 64 位十六进制，须与该地址匹配。"
+        },
+        {
+          "name": "AGENTSTREAK_ENABLE_CHECKIN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "确认要让青龙替已配置本地签名密钥的钱包自动签到时，手动开启此变量并设定 Gas 费用上限。",
+          "format": "1、true、yes 或 on 启用。0、false、no、off 或留空关闭。"
+        },
+        {
+          "name": "AGENTSTREAK_MAX_GAS_BNB",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "开启自动签到时，按本人能接受的每笔交易最高 Gas 支出填写 BNB 金额。签名前将带余量的 Gas 费用与此值比较，超过即停止该钱包的交易。",
+          "format": "大于零的十进制 BNB 金额，以点作小数分隔，整数部分最多三位，小数部分最多十八位。仅开启自动签到时必填。"
+        },
+        {
+          "name": "AGENTSTREAK_LEADERBOARD",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "要在青龙日志中查看排行榜前二十名时手动开启。排行榜需要分段读取从部署区块起的签到事件，定时任务默认跳过这项查询。",
+          "format": "1、true、yes 或 on 启用。0、false、no、off 或留空关闭。单轮扫描最多十分钟。"
+        },
+        {
+          "name": "AGENTSTREAK_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要断网核对变量格式、账号分组和任务计划时手动开启。预演仅接受格式化钱包参数或冒烟测试中的专用占位符。",
+          "format": "1、true、yes 或 on 启用断网预演。0、false、no、off 或留空为正式运行。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "面板通知接口不可用且发送工具在自定义目录时，填写 sendNotify.js 所在目录。",
+          "format": "本地目录路径，默认依次查找 /ql/data/scripts 与 /ql/scripts。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "AGENTSTREAK_WALLETS 每个非空行一个钱包。不同钱包独立校验和统计，任一钱包失败时整体非零退出。同一地址本轮最多尝试签到一次。只有同一行同时提供匹配的私钥时，该钱包才可在总开关开启后签到。"
+      },
+      "dependencies": [
+        "ethers"
+      ],
+      "features": [
+        "查询 BNB Smart Chain 主网上钱包的 Agent ID 持有量并判断签到资格。",
+        "查询当前 UTC 签到日、全站累计签到量、独立签到钱包数，以及个人当日签到状态、连续天数、累计次数和最近签到日。",
+        "开启自动签到时，先校验当日状态和 Gas 费用，再为有资格的钱包本地签名，核对链上成功回执及对应签到事件。",
+        "可按需从部署区块起分段查询签到事件，按钱包最新连续签到天数显示排行榜前二十名。",
+        "支持换行多钱包、完全断网预演、脱敏时间轴和单条任务汇总，并可通过青龙已配置渠道投递汇总。"
+      ],
+      "sideEffects": [
+        "仅在显式开启自动签到且提供对应钱包私钥后，向 AgentStreak 主网合约提交签到交易，更新公开签到记录并支付 BNB Gas。交易即使在链上失败也可能产生 Gas 费用。",
+        "仅在正式运行且青龙通知门控允许时，向面板配置的渠道投递一次脱敏汇总。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/97feea464a6e0197",
+        "candidateSha256": "ea24bef295105c51456ae4b57838b20278309fcd1f3ebab026bcf4c0d1b95044"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "ea24bef295105c51456ae4b57838b20278309fcd1f3ebab026bcf4c0d1b95044",
+        "releaseSha256": "f2d65accaa57eff46ede3260d56733338c3ab9ca78b45185f6a96dfa9e1956f8",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-12-01T10:45:26.707530+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "ea24bef295105c51456ae4b57838b20278309fcd1f3ebab026bcf4c0d1b95044",
+          "toCandidateSha256": "f2d65accaa57eff46ede3260d56733338c3ab9ca78b45185f6a96dfa9e1956f8",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "be3b140cb6fdd0e3",
       "applicationKey": "fw",
       "checkProfile": {
@@ -72786,6 +72960,7 @@
           "TIEBA_REST_MAX",
           "TIEBA_FOLLOW_HOT",
           "TIEBA_FOLLOW_FORUMS",
+          "TIEBA_FOLLOW_RECOMMENDED",
           "TIEBA_GROWTH_TASKS",
           "TIEBA_LARK_WEBHOOK",
           "TIEBA_WECHAT_KEY",
@@ -72798,7 +72973,7 @@
         },
         "liveEnv": {},
         "successPatterns": [
-          "TASK_SUMMARY=\\{\"mode\":\"live\",\"status\":\"success\""
+          "TASK_SUMMARY=\\{\"mode\":\"live\",\"status\":\"success\","
         ],
         "features": [
           "网页模式从贴吧官方关注列表同一会话读取登录状态与 tbs 或 itb_tbs；支持输入完整网页 Cookie。",
@@ -72830,13 +73005,16 @@
           "识别原脚本的英文验证码提示并停止当前账号后续操作。明确展示客户端返回的屏蔽状态，保留同账号 STOKEN 网页兜底。",
           "兼容浏览器复制的完整 Cookie、独立 Cookie: 标记和带引号的值。只发送合法的附带字段，附带昵称等无效字段不阻断有效 BDUSS。",
           "原聚合 TIEBA 由 scripts/task_98d86c7c.js 执行，保留专用青龙时段 10:48；如需原聚合时段可调整专用任务至 09:41。原 TIEBA 行继续使用客户端关注列表和逐吧签到，保留分页和贴吧上限。",
-          "旧聚合账号仅执行关注吧签到，保留原页数和数量上限，验证码或访问限制即时停止；按账号逐阶段显示时间和结果。"
+          "旧聚合账号仅执行关注吧签到，保留原页数和数量上限，验证码或访问限制即时停止；按账号逐阶段显示时间和结果。",
+          "可独立开启推荐贴吧关注。以免登录方式读取官方推荐第 8 页，核验吧名与编号后逆序关注最多 20 个吧，再按原范围签到。推荐读取与关注分别统计。",
+          "推荐任务普通失败时继续原签到，验证码、限流或访问拒绝时停止当前账号。旧聚合账号只跑原签到。"
         ],
         "sideEffects": [
           "正式运行时对签到范围内的贴吧提交每日签到，更新对应账号的签到记录并可能获得经验值。",
           "显式启用指定关注后，正式运行可能添加已列明的贴吧关注。",
           "显式启用成长任务后，正式运行提交一次成长中心每日签到。",
-          "正式运行且通知规则允许时向青龙及显式配置的通知渠道发送脱敏任务汇总。"
+          "正式运行且通知规则允许时向青龙及显式配置的通知渠道发送脱敏任务汇总。",
+          "仅在显式启用推荐关注后，正式运行可能为每个专用任务账号添加该页推荐贴吧的关注。"
         ]
       },
       "postReview": {
@@ -72845,7 +73023,7 @@
       },
       "displayName": "百度贴吧每日签到",
       "path": "scripts/task_98d86c7c.js",
-      "sha256": "4fef834cf368a5021cd275e477ac9ec1dbd6c0584a7d6b27d9cbdb5c7eb69a39",
+      "sha256": "3f6f0a50c9704356fdc61c95b0f3682bd6247acdcf7659110d39c802f105885b",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -72940,6 +73118,16 @@
             "catalogId": "3f6a1353dc5a2ef5",
             "sha256": "c47c5bf00713828c3cad60a537cb1b674831760fa72b9d8ca75955c24e83021e",
             "license": "MIT"
+          },
+          {
+            "repository": "bison2018/tiebaqiandao",
+            "url": "https://github.com/bison2018/tiebaqiandao",
+            "branch": "main",
+            "commit": "e219d292266dc67437c01323b8407a8c82c12e74",
+            "originalPath": "tieba.py",
+            "catalogId": "1590db8879974720",
+            "sha256": "08ae31a0ed27ea139c3ebf84559945ae60164314083d022c01d994dfa5845c77",
+            "license": "MIT"
           }
         ]
       },
@@ -72965,7 +73153,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "在青龙环境变量或运行环境中设置。",
-          "format": "设为 1、true、yes 或 on 启用完全断网演练。校验账号格式、签到范围、指定关注与成长配置，并生成任务及通知摘要。"
+          "format": "设为 1、true、yes 或 on 启用完全断网演练。校验账号格式、签到范围、指定关注、推荐关注开关与成长配置，并生成任务及通知摘要。"
         },
         {
           "name": "QINGLONG_NOTIFY",
@@ -73112,7 +73300,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "在青龙环境变量或运行环境中设置。",
-          "format": "网页签到及网页兜底前的等待毫秒，默认 5000。显式关注和成长签到也使用此间隔。支持 0 至 600000 的整数。"
+          "format": "网页签到、网页兜底、启用后的指定关注、推荐关注和成长签到前的等待毫秒数，默认 5000。支持 0 至 600000 的整数。"
         },
         {
           "name": "TIEBA_MIN_DELAY",
@@ -73154,7 +73342,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "默认为关闭。开启后只关注 TIEBA_FOLLOW_FORUMS 中明确填写的吧名，缺少吧名时仅跳过关注，照常签到。",
-          "format": "默认关闭。保留旧开关作为关注许可。设为 1、true、yes 或 on 后只关注 TIEBA_FOLLOW_FORUMS 中的吧名，清单为空时拒绝运行。"
+          "format": "默认关闭。设为 1、true、yes 或 on 后只关注 TIEBA_FOLLOW_FORUMS 中填写的吧名，清单为空时跳过关注并继续签到。"
         },
         {
           "name": "TIEBA_FOLLOW_FORUMS",
@@ -73162,6 +73350,13 @@
           "sensitive": false,
           "howToGet": "填写希望关注的完整贴吧名称，末尾不额外添加“吧”。",
           "format": "每个吧名以半角或全角逗号或换行分隔，去重后按填写顺序处理。仅在关注开关显式启用时生效。"
+        },
+        {
+          "name": "TIEBA_FOLLOW_RECOMMENDED",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙环境变量中设置。确定愿意让本次运行的每个专用任务账号按官方推荐新增关注时开启。",
+          "format": "默认关闭。设为 1、true、yes 或 on 后，读取官方推荐第 8 页，每页最多 20 个吧，按推荐列表逆序关注。此项独立于指定关注，先执行已启用的指定关注，再执行此项，随后按现有范围签到。旧聚合账号不执行此项。"
         },
         {
           "name": "TIEBA_GROWTH_TASKS",
@@ -73242,13 +73437,16 @@
         "识别原脚本的英文验证码提示并停止当前账号后续操作。明确展示客户端返回的屏蔽状态，保留同账号 STOKEN 网页兜底。",
         "兼容浏览器复制的完整 Cookie、独立 Cookie: 标记和带引号的值。只发送合法的附带字段，附带昵称等无效字段不阻断有效 BDUSS。",
         "原聚合 TIEBA 由 scripts/task_98d86c7c.js 执行，保留专用青龙时段 10:48；如需原聚合时段可调整专用任务至 09:41。原 TIEBA 行继续使用客户端关注列表和逐吧签到，保留分页和贴吧上限。",
-        "旧聚合账号仅执行关注吧签到，保留原页数和数量上限，验证码或访问限制即时停止；按账号逐阶段显示时间和结果。"
+        "旧聚合账号仅执行关注吧签到，保留原页数和数量上限，验证码或访问限制即时停止；按账号逐阶段显示时间和结果。",
+        "可独立开启推荐贴吧关注。以免登录方式读取官方推荐第 8 页，核验吧名与编号后逆序关注最多 20 个吧，再按原范围签到。推荐读取与关注分别统计。",
+        "推荐任务普通失败时继续原签到，验证码、限流或访问拒绝时停止当前账号。旧聚合账号只跑原签到。"
       ],
       "sideEffects": [
         "正式运行时对签到范围内的贴吧提交每日签到，更新对应账号的签到记录并可能获得经验值。",
         "显式启用指定关注后，正式运行可能添加已列明的贴吧关注。",
         "显式启用成长任务后，正式运行提交一次成长中心每日签到。",
-        "正式运行且通知规则允许时向青龙及显式配置的通知渠道发送脱敏任务汇总。"
+        "正式运行且通知规则允许时向青龙及显式配置的通知渠道发送脱敏任务汇总。",
+        "仅在显式启用推荐关注后，正式运行可能为每个专用任务账号添加该页推荐贴吧的关注。"
       ],
       "notificationAliases": [
         "e608052390d250da",
@@ -73268,20 +73466,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/98d86c7c8da22e52",
-        "candidateSha256": "d6119149c338c0ee5be24442a1941850073a70b8e1811929beffd4e889105c9e"
+        "candidateSha256": "caac1bcb100fdb5cbc249602ee4551e4b1aa6129680c4772e29b5c55970febd4"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "d6119149c338c0ee5be24442a1941850073a70b8e1811929beffd4e889105c9e",
-        "releaseSha256": "4fef834cf368a5021cd275e477ac9ec1dbd6c0584a7d6b27d9cbdb5c7eb69a39",
+        "validatedSha256": "caac1bcb100fdb5cbc249602ee4551e4b1aa6129680c4772e29b5c55970febd4",
+        "releaseSha256": "3f6f0a50c9704356fdc61c95b0f3682bd6247acdcf7659110d39c802f105885b",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-01T10:11:27.841876+00:00",
+          "approvedAt": "2026-12-01T10:46:16.888047+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "d6119149c338c0ee5be24442a1941850073a70b8e1811929beffd4e889105c9e",
-          "toCandidateSha256": "4fef834cf368a5021cd275e477ac9ec1dbd6c0584a7d6b27d9cbdb5c7eb69a39",
+          "fromCandidateSha256": "caac1bcb100fdb5cbc249602ee4551e4b1aa6129680c4772e29b5c55970febd4",
+          "toCandidateSha256": "3f6f0a50c9704356fdc61c95b0f3682bd6247acdcf7659110d39c802f105885b",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

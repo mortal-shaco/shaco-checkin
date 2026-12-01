@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **395** 个脚本。返回 [`目录首页`](../README.md)。
+共 **396** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -1013,6 +1013,14 @@
 <td nowrap>29 2 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/forum_download.py.md">forum_download.py.md</a>（<code>docs/scripts/forum_download.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>AgentStreak 每日签到</td>
+<td><code>scripts/frontend.js</code></td>
+<td><code>node scripts/frontend.js</code></td>
+<td nowrap>41 11 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/frontend.js.md">frontend.js.md</a>（<code>docs/scripts/frontend.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>废文网签到</td>
