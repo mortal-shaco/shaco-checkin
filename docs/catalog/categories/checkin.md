@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **394** 个脚本。返回 [`目录首页`](../README.md)。
+共 **395** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -477,6 +477,14 @@
 <td nowrap>23 1 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/chatglm_daily.py.md">chatglm_daily.py.md</a>（<code>docs/scripts/chatglm_daily.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>北邮健康打卡</td>
+<td><code>scripts/chaunhewie_bupt_ncov_hitcarder_daka.py</code></td>
+<td><code>python3 scripts/chaunhewie_bupt_ncov_hitcarder_daka.py</code></td>
+<td nowrap>6 0 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/chaunhewie_bupt_ncov_hitcarder_daka.py.md">chaunhewie_bupt_ncov_hitcarder_daka.py.md</a>（<code>docs/scripts/chaunhewie_bupt_ncov_hitcarder_daka.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>VManAPI 每日签到</td>
