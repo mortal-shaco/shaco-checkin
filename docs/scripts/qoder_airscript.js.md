@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/qoder_airscript.js`
 - 青龙命令：`node scripts/qoder_airscript.js`
 - 建议 Cron：`17 8 * * *`
-- 发布哈希：`d84d7ee30659f574d84342542b7a99e5ebbbebe03b09b93b245f5171dc09962e`
+- 发布哈希：`9be912bb86caedc2bd8bde7d3be18493d53ee38f1435c807c6cda8adeae51452`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -38,6 +38,9 @@
 - 可显式在规范配置后追加独立旧双区账号，兼容备注加访问令牌格式，保留各自授权，可靠匹配时合并等效配置。
 - 按业务任务统一生成结构化统计和脱敏通知，支持青龙面板接口及兼容通知通道。
 - 同一轮内，同一区域的相同凭据只向同一活动提交一次领取请求，重复项记录为跳过。
+- 兼容 QODER_TOKEN 逐行导入中国区访问令牌和来源的 auto、status 命令，可显式与现有账号同时运行。
+- QODER_TOKEN 的只读活动查询在传输故障、HTTP 429 或 5xx 时有界重试，遵守服务端等待指示。--once 可关闭重试。
+- 提供 doctor 本地诊断，检查显式账号配置和已知令牌有效期，支持结构化输出。
 
 ## 环境变量与参数
 
@@ -47,7 +50,7 @@
 
 ### `QODER_ACCOUNTS`
 
-- 必填：是（也可设置 `QODER_ACCOUNTS_FILE`、`QODER_TOKENS`、`QODER_GLOBAL_TOKENS`、`QODER_CLAIM_TOKEN`、`QODER_PAT`）
+- 必填：是（也可设置 `QODER_ACCOUNTS_FILE`、`QODER_TOKENS`、`QODER_GLOBAL_TOKENS`、`QODER_CLAIM_TOKEN`、`QODER_PAT`、`QODER_TOKEN`）
 - 敏感：是
 - 获取或设置：在本人已登录的 Qoder 客户端授权请求中取得 Authorization 访问令牌及 Cosy-* 设备头，刷新令牌从本人登录凭据取得。仅处理本人账号，避免上传凭据。兼容原取号工具 JSON，但运行不依赖该工具。 PAT 也可在 https://qoder.cn/account/integrations 创建本人个人访问令牌，放在同一账号 JSON 的 personalToken 字段。
 - 填写格式：每非空行一个 JSON 对象。设备令牌模式：accessToken/access_token 与 refreshToken/refresh_token 至少一项，device 的 clientType、machineOS、machineHostname、machineId、machineToken、machineCode、machineType、version 八项非空单行字符串必填。PAT 模式：personalToken（兼容 pat/personal_token），仅中国区且不需要 device。enabled=true 或 qiandao=是 才执行兑换、领取或刷新。region 为 cn/global；可选 name、uid、serverchan、pushplus、qywx。只读及仅刷新使用原设备令牌模式。 兼容旧 JSON 数组、accounts 包装及 token、expires_at 别名；device 字段可由环境变量及显式配置补齐，仍须八项完整。可选 expiresAt 为秒、毫秒或 ISO 日期。 中国区纯访问令牌支持 authMode=credits 与 token，enabled=true 后仅领取 Credits，无需设备且不续期；也兼容每非空行一个裸 Token，须 QODER_ENABLED=1。
@@ -82,6 +85,13 @@
 - 获取或设置：兼容主来源，从本人授权请求 Authorization 中取得访问令牌。规范及旧账号变量均未配置时使用。--token 可显式提供单账号令牌。
 - 填写格式：每非空行一个访问令牌，配合 QODER_COSY_* 设备头；领取须 QODER_ENABLED=1。
 
+### `QODER_TOKEN`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：从本人已登录的 Qoder 中国区客户端授权请求中取得 Authorization 头中 Bearer 之后的访问令牌。
+- 填写格式：每非空行一个中国区访问令牌，填写令牌本身。原有账号入口均未配置时使用，也可用 QODER_USE_LEGACY_ACCOUNTS=1 追加。领取须 QODER_ENABLED=1，无需设备头，不续期、不重放、不开启 Pro。
+
 ### `QODER_PAT`
 
 - 必填：否
@@ -94,7 +104,7 @@
 - 必填：否
 - 敏感：否
 - 获取或设置：自行选择旧变量及命令行单账号的领取或刷新授权。
-- 填写格式：1/true/yes/on 启用，默认关闭；规范 JSON 行仍使用各自 enabled/qiandao。只读模式忽略领取开关。
+- 填写格式：1/true/yes/on 启用，默认关闭；规范 JSON 行仍使用各自 enabled/qiandao。只读模式忽略领取开关。 QODER_TOKEN 也使用此开关，关闭时仍可单独运行只读查询或本地诊断。
 
 ### `QODER_COSY_CLIENT_TYPE`
 
@@ -185,7 +195,7 @@
 - 必填：否
 - 敏感：否
 - 获取或设置：由账号所有者自行配置。
-- 填写格式：checkin 默认领取，refresh 仅续期，status 只读活动状态、奖励及窗口。命令行 --refresh-only 或 --status 可覆盖；只读不续期、不领取、不写回。
+- 填写格式：checkin 默认签到，refresh 仅续期，status 只读查询活动状态、奖励及窗口，doctor 仅在本地校验显式账号配置及已知有效期。命令行 auto、--refresh-only、status、--status 或 doctor 可覆盖。诊断不联网、不投递通知、不写文件。
 
 ### `QODER_ONLY`
 
@@ -346,21 +356,21 @@
 - 必填：否
 - 敏感：否
 - 获取或设置：自行指定可写的脱敏日志路径。
-- 填写格式：默认关闭文件日志，显式启用后追加 JSON 行，预演不写。
+- 填写格式：默认关闭文件日志，显式启用后追加脱敏 JSON 行。预演和本地诊断不写。
 
 ### `QODER_BASE_URL`
 
 - 必填：否
 - 敏感：否
 - 获取或设置：仅从官方请求核对同区域基址；一般无需配置。
-- 填写格式：逗号分隔的官方根地址，仅允许与当前区域相同的 https://openapi.qoder.com.cn 或 https://openapi.qoder.sh；不向任意地址或其他地区转发凭据。
+- 填写格式：逗号分隔的官方根地址，仅允许与当前区域相同的 https://openapi.qoder.com.cn 或 https://openapi.qoder.sh；不向任意地址或其他地区转发凭据。 QODER_TOKEN 固定使用中国区官方接口。
 
 ### `QODER_FORCE`
 
 - 必填：否
 - 敏感：否
 - 获取或设置：自行选择是否重放已领取 Credits；等价于 --force。
-- 填写格式：1/true/yes/on 开启，默认关闭；仅有效窗口内 Credits，不绕过账号启用或 Pro 开关。 同时运行独立旧账号时，此重放开关只作用于规范账号。
+- 填写格式：1/true/yes/on 开启，默认关闭；仅有效窗口内 Credits，不绕过账号启用或 Pro 开关。 同时运行独立旧账号时，此重放开关只作用于规范账号。 QODER_TOKEN 账号不参与强制重放。
 
 ### `QODER_CHECKIN_DIR`
 
@@ -380,8 +390,8 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：若规范账号与旧双区变量包含不同的账号，可自行启用并在本地预演核对。
-- 填写格式：默认关闭并保留规范入口优先级。设为1后把旧双区账号追加在规范账号后，仍以 QODER_ENABLED 控制这些旧账号。旧账号不继承额外领取、重放或账号文件写回；规范账号各自的授权设置不变。
+- 获取或设置：规范入口、旧双区入口或 QODER_TOKEN 含有独立账号时，可按需启用并在本地预演核对。
+- 填写格式：默认关闭并保留原优先级。设为 1 后可在规范账号后追加旧双区账号，并将 QODER_TOKEN 追加到已加载的账号列表。旧入口以 QODER_ENABLED 授权，不继承规范账号的额外领取、重放或文件写回。
 
 ### `QODER_WINDOW_RETRY_PROFILE`
 
@@ -396,11 +406,11 @@
 
 ## 多账号
 
-每非空行一个 JSON 账号对象；同账号令牌及设备头放在同一对象，不用 & 或 @ 分隔账号。逐账号独立执行，任一失败均非零退出。规范变量为必填凭据入口，兼容旧变量、显式文件及命令行输入可替代。 可显式追加独立旧双区账号，分别保留各自的领取授权；只合并能够从地区、凭据和运行配置确定一致的账号。
+每非空行一个 JSON 账号对象；同账号令牌及设备头放在同一对象，不用 & 或 @ 分隔账号。逐账号独立执行，任一失败均非零退出。规范变量为必填凭据入口，兼容旧变量、显式文件及命令行输入可替代。 可显式追加独立旧双区账号，分别保留各自的领取授权；只合并能够从地区、凭据和运行配置确定一致的账号。 QODER_TOKEN 同样使用每非空行一个账号，可显式追加并独立设置领取授权。
 
 ## 验证与兼容性
 
-SHA-256 `d84d7ee30659f574d84342542b7a99e5ebbbebe03b09b93b245f5171dc09962e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e034e75509550071`。
+SHA-256 `9be912bb86caedc2bd8bde7d3be18493d53ee38f1435c807c6cda8adeae51452`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e034e75509550071`。
 
 ## 副作用与风险
 

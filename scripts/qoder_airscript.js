@@ -7,6 +7,8 @@
 // 合并来源：L0NE-6/Qoder-Daily/qoder_daily.py，MIT 授权。
 // 合并来源：sunp-1/qoder-checkin/qoder_claim.py，MIT 授权。
 // 合并来源：wzhu22750-lang/qoder_checkin/qoder_checkin_local.py，MIT 授权。
+// 本次参考：l11hh3/workbuddy-auto-signin-multiaccount/qoder_signin.py，作者 88lin，
+// 原仓库 https://github.com/88lin/workbuddy-auto-signin，MIT 授权。
 // 与 Python 版 qoder_core.py 对齐：优先用 accessToken，查活动 401 时才用
 // refreshToken 续期，不再一上来就强制刷新。
 // 上游授权：MIT。原文件没有单独的版权声明。
@@ -73,7 +75,7 @@ QODER_COSY_MACHINE_OS/HOSTNAME/ID/TOKEN/CODE/TYPE、QODER_COSY_VERSION
 不将任意 409 当作成功，仅接受可核验 ALREADY_CLAIMED/replayed 业务结果。
 取号脚本是 Windows 参数获取工具，02_checkin 是依赖入口，不另行发布。
 QINGLONG_NOTIFY 默认 auto，本维护任务默认在通知名单内；1/true/yes/on
-强制开启，0/false/no/off 关闭所有通知。auto 下 QINGLONG_NOTIFY_SCRIPTS
+开启名单内通知，0/false/no/off 关闭所有通知。QINGLONG_NOTIFY_SCRIPTS
 设置后替换默认名单，支持目录相对路径、文件名、catalogId、文件名通配符，
 逗号、分号或空白分隔，* 全选，空值全关；dry-run 只模拟通知以保证断网。
 QINGLONG_NOTIFY_DIR 可指定含 sendNotify.js 的青龙通知目录。
@@ -192,6 +194,24 @@ QODER_USE_LEGACY_ACCOUNTS=1 可在规范账号后追加独立的旧双区账号�
 设备信息由本人提供，不自动生成，不读取桌面凭据或下载安装设备组件。
 省去主来源的隐式令牌落盘，轮换后可通过原显式私有账号文件安全保存。
 */
+/*
+当前 qoder_signin.py 是中国区每日 Credits 领取、只读状态查询及本地诊断。
+它与规范任务及旧 claim.js/qoder_checkin.py 使用同一官方 GET 活动列表和
+POST 活动领取接口，同为 CLAIM_BENEFIT；新来源没有内置 cron，活动北京时间
+10:00 刷新。原规范计划仍为 17 8 * * *，无需另建任务。
+对照随附来源：local 版使用中国区 PAT 兑换，daily 版覆盖双区设备账号、
+普通活动和 Pro，checkin 版覆盖设备刷新及兜底重查，均已有维护入口。
+gettoken 仅供取参且会输出凭据。独立脚本只接受本人授权请求中取得的访问令牌
+及显式配置，不接入桌面登录态、钥匙串、设备组件或隐式签到日志。
+QODER_TOKEN 兼容当前来源，每非空行填一个中国区访问令牌，不带 Bearer 前缀，
+原账号入口均未配置时使用；也可用 QODER_USE_LEGACY_ACCOUNTS=1 追加。
+QODER_ENABLED=1 授权该入口的 Credits 领取，使用来源的 Qoder/claim 客户端头。
+仅此入口的活动查询在传输故障、HTTP 429 或 5xx 时按 5/15/30 秒有界重试，
+遵守服务端 Retry-After；超出重查预算时结束本轮查询。
+--once 禁用，领取请求不重试。原账号协议及默认查询次数保留。
+auto、status、doctor 兼容来源命令，doctor 只校验显式账号参数及已知有效期，
+不联网、不通知、不写文件。silent 可配合已支持的 QODER_LOG_FILE 指定脱敏日志。
+*/
 'use strict';
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
@@ -206,7 +226,6 @@ const enabled = x => /^(1|true|yes|on)$/i.test(x || '');
 const disabled = x => /^(0|false|no|off)$/i.test(x || '');
 function notificationSelected() {
   if (process.argv.includes('--no-notify') || disabled(process.env.QINGLONG_NOTIFY)) return false;
-  if (enabled(process.env.QINGLONG_NOTIFY)) return true;
   if (process.env.QINGLONG_NOTIFY_SCRIPTS === undefined) return true;
   const names=['914f52282cf5f911','claim.js','scripts/claim.js','9cceef808f4e3500','scripts/qoder_checkin.py','qoder_checkin.py','2303ec2803cf2832','e034e75509550071','7dae37fb02629e65','d94f5f76e5dd357b','scripts/qoder_airscript.js','qoder_airscript.js',path.basename(__filename)];
   return process.env.QINGLONG_NOTIFY_SCRIPTS.split(/[,;\s]+/).filter(Boolean).some(s=>{
@@ -215,7 +234,8 @@ function notificationSelected() {
   });
 }
 const notifyEnabled = notificationSelected();
-let action='checkin', only=0, tokenArg, inputFile='', regionArg='', onceOnly=false;
+let action=process.argv[2]==='doctor' || process.env.QODER_ACTION==='doctor' ? 'doctor' : 'checkin';
+let only=0, tokenArg, inputFile='', regionArg='', onceOnly=false;
 const started = Date.now();
 const fields = ['clientType','machineOS','machineHostname','machineId','machineToken','machineCode','machineType','version'];
 const results = [];
@@ -224,8 +244,13 @@ let retryMax=16, retryGap=90, retryEndMinute=30, emptyTimes=1, emptyWait=20, ref
 let importedConfig={}, accountFileShape='lines';
 let force=enabled(process.env.QODER_FORCE), checkinDir=process.env.QODER_CHECKIN_DIR || '', help=false;
 const appendedLegacyAccounts = new WeakSet();
+const sourceTokenAccounts = new WeakSet();
 const claimAttempts = new Set();
 const restrictedCredentials = new Set();
+const requestTimeout = 30000;
+const sourceQueryRetryDelays = [5000,15000,30000];
+const sourceQueryBudget = 240000;
+const eligibilityHint = '请核对 Qoder 中国区活动资格；当前来源列明试用期、个人付费订阅及有效会员卡账号可领，免费体验版不适用';
 const taskNames = ['参数校验','刷新令牌','PAT兑换','查询活动','领取活动','奖励核验','额度核验'];
 const taskDetails = Object.fromEntries(taskNames.map(name=>
   [name,{success:0,already_complete:0,skipped:0,failed:0}]));
@@ -237,23 +262,37 @@ const now = () => new Date().toLocaleTimeString('zh-CN', {hour12:false});
 const log = s => console.log(`[${now()}] ${s}`);
 const stamp = () => new Date().toISOString();
 const nonempty = x => typeof x === 'string' && x.trim() && !/[\x00-\x1f\x7f]/.test(x);
+class TransientRequestError extends Error {
+  constructor(message, retryAfter=0) {
+    super(message);
+    this.retryAfter=retryAfter;
+  }
+}
+const transientStatus = status => status===429 || status>=500 && status<600;
+function retryAfterDelay(value) {
+  if (typeof value!=='string') return 0;
+  const delay=/^\d+$/.test(value) ? Number(value)*1000 : Date.parse(value)-Date.now();
+  return delay>0 ? delay : 0;
+}
 function request(url, method, headers, body, allowSchemaError=false) {
-  if (dry) throw new Error('预演禁止网络请求');
+  if (dry || action==='doctor') throw new Error('离线模式禁止网络请求');
   const origin = new URL(url).origin;
   const official = origin === 'https://openapi.qoder.com.cn' || origin === 'https://openapi.qoder.sh';
   return new Promise((resolve, reject) => {
     const bytes = body === undefined ? null : Buffer.from(JSON.stringify(body));
+    let retryAfter=0;
     const req = https.request(url, {method, headers: {...headers, ...(bytes ? {'Content-Length':bytes.length} : {})}}, res => {
+      const status=res.statusCode;
+      retryAfter=transientStatus(status) ? retryAfterDelay(res.headers['retry-after']) : 0;
       let size=0, chunks=[];
       res.on('data', chunk => {
         size += chunk.length;
-        if (size > 1048576) { req.destroy(); reject(new Error('响应超出大小限制')); }
+        if (size > 1048576) { reject(new Error('响应超出大小限制')); req.destroy(); }
         else chunks.push(chunk);
       });
-      res.on('error', () => reject(new Error('响应读取失败')));
+      res.on('error', () => reject(new TransientRequestError('响应读取失败',retryAfter)));
       res.on('end', () => {
         const raw=Buffer.concat(chunks).toString('utf8');
-        const status=res.statusCode;
         let data;
         try { data=JSON.parse(raw); }
         catch {
@@ -262,23 +301,25 @@ function request(url, method, headers, body, allowSchemaError=false) {
           if ([401,403].includes(status) || allowSchemaError && [400,422].includes(status)) {
             resolve({status,data:null}); return;
           }
-          reject(new Error(`HTTP ${status}：响应不是有效 JSON`)); return;
+          const message=`HTTP ${status}：响应不是有效 JSON`;
+          reject(transientStatus(status) ? new TransientRequestError(message,retryAfter) : new Error(message)); return;
         }
         const restriction = official && providerRestriction(data);
         if (restriction) { reject(restriction); return; }
-        resolve({status,data});
+        resolve({status,data,retryAfter});
       });
     });
-    const timer = setTimeout(() => {req.destroy(); reject(new Error('请求超时'));},30000);
+    const timer = setTimeout(() => {reject(new TransientRequestError('请求超时',retryAfter)); req.destroy();},requestTimeout);
     req.on('close', () => clearTimeout(timer));
-    req.on('error', () => reject(new Error('网络请求失败')));
+    req.on('error', () => reject(new TransientRequestError('网络请求失败',retryAfter)));
     if (bytes) req.write(bytes);
     req.end();
   });
 }
 const patOf = a => a.personalToken || a.pat || a.personal_token;
 function headers(a, token) {
-  if (patOf(a) || creditsOnly(a)) return {'Accept':'application/json','Cosy-ClientType':'10','User-Agent':'Qoder',...(token ? {Authorization:`Bearer ${token}`} : {})};
+  if (patOf(a) || creditsOnly(a)) return {'Accept':'application/json','Cosy-ClientType':'10',
+    'User-Agent':sourceTokenAccounts.has(a) ? 'Qoder/claim' : 'Qoder',...(token ? {Authorization:`Bearer ${token}`} : {})};
   const h = {'Accept':'application/json','Content-Type':'application/json','User-Agent':'Qoder/claim'};
   for (const f of fields) h[`Cosy-${f[0].toUpperCase()}${f.slice(1)}`] = a.device[f];
   if (token) h.Authorization = `Bearer ${token}`;
@@ -326,7 +367,7 @@ async function stage(r, title, action, task) {
   } catch (e) {
     outcome(r,task,'failed');
     if (e instanceof QuotaLimitError) r.cooldown={seconds:e.seconds,reason:e.message};
-    const message=e instanceof ProviderRestrictionError || e?.constructor===Error && !e.code ? e.message : '请求或参数处理失败';
+    const message=e instanceof ProviderRestrictionError || e instanceof TransientRequestError || e?.constructor===Error && !e.code ? e.message : '请求或参数处理失败';
     log(`❌ 账号${r.account} ${title}：${message}，耗时${Date.now()-t}毫秒`);
     throw e;
   }
@@ -489,13 +530,35 @@ function authDead(q) {
     d && [d.code,d.Code].some(code=>['105','10019901001'].includes(String(code))));
 }
 function minimalHeaders(a,token) {
-  if (patOf(a)) return {...headers(a,token),'Content-Type':'application/json'};
+  if (patOf(a) || sourceTokenAccounts.has(a)) return {...headers(a,token),'Content-Type':'application/json'};
   return {'Authorization':`Bearer ${token}`,'Cosy-ClientType':a.device.clientType,'User-Agent':'Qoder','Content-Type':'application/json'};
+}
+async function campaignList(a,token,r) {
+  const url=accountBase(a)+'/sash/api/v1/me/campaigns'+(patOf(a) || creditsOnly(a)?'':'?forceRefresh=true');
+  const get=()=>request(url,'GET',headers(a,token));
+  if (onceOnly || !sourceTokenAccounts.has(a)) return get();
+  for (let attempt=0;;attempt++) {
+    let reply, failure;
+    try {
+      reply=await get();
+      if (!transientStatus(reply.status) || authDead(reply)) return reply;
+    } catch (error) {
+      if (!(error instanceof TransientRequestError)) throw error;
+      failure=error;
+    }
+    const delay=Math.max(sourceQueryRetryDelays[attempt] ?? Infinity,reply?.retryAfter ?? failure?.retryAfter ?? 0);
+    if (Date.now()-started+delay+requestTimeout>sourceQueryBudget) {
+      if (failure) throw failure;
+      return reply;
+    }
+    log(`⚠️ 账号${r.account} 活动查询${reply ? ' HTTP '+reply.status : '传输失败'}，${Math.ceil(delay/1000)}秒后只读重查`);
+    await sleep(delay);
+  }
 }
 async function queryCampaigns(a,index,r,allowRefresh=true) {
   let token=a.accessToken || a.access_token;
   const once=async()=>{
-    const q=await request(accountBase(a)+'/sash/api/v1/me/campaigns'+(patOf(a) || creditsOnly(a)?'':'?forceRefresh=true'),'GET',headers(a,token));
+    const q=await campaignList(a,token,r);
     log(`账号${r.account} 活动查询 HTTP ${q.status}`);
     const d=campaignBody(q);
     if (!patOf(a) && !creditsOnly(a) && accountBase(a)==='https://openapi.qoder.com.cn' && d && !d.campaigns.length) {
@@ -514,6 +577,7 @@ async function queryCampaigns(a,index,r,allowRefresh=true) {
     token=await stage(r,'鉴权失效续期',()=>refresh(a,index),'刷新令牌'); q=await once();
   }
   const d=campaignBody(q);
+  if (!d && sourceTokenAccounts.has(a) && q.status===403) throw new Error(`活动查询被拒绝（HTTP 403）。${eligibilityHint}`);
   if (!d) throw new Error(`活动查询失败或响应契约不符（HTTP ${q.status}）`);
   identity(q.data,a); if(d!==q.data) identity(d,a);
   log(`账号${r.account} 返回活动${d.campaigns.length}项`);
@@ -611,6 +675,14 @@ function legacyAccounts(raw,region) {
 function legacyInputs() {
   return [...legacyAccounts(process.env.QODER_TOKENS,'cn'),...legacyAccounts(process.env.QODER_GLOBAL_TOKENS,'global')];
 }
+function appendSourceTokenInputs() {
+  const tokens=(process.env.QODER_TOKEN || '').split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+  for (const token of tokens) {
+    const account=normalizeAccount({token,authMode:'credits',region:'cn',enabled:enabled(process.env.QODER_ENABLED)});
+    accounts.push(account);
+    sourceTokenAccounts.add(account);
+  }
+}
 function sameAccountSettings(a,b) {
   return a && (a.region || (base==='https://openapi.qoder.sh'?'global':'cn'))===b.region &&
     !creditsOnly(a) && !patOf(a) && !a.serverchan && !a.pushplus && !a.qywx &&
@@ -629,7 +701,7 @@ function accountCredentialKeys(a) {
 }
 async function one(a,index) {
   const t=Date.now(); const r={account:index+1,total:0,success:0,alreadyComplete:0,skipped:0,failed:0,status:'failure',credits:0}; results.push(r);
-  const primaryTask=action==='refresh' ? '刷新令牌' : action==='status' ? '查询活动' : '领取活动';
+  const primaryTask=action==='doctor' ? '参数校验' : action==='refresh' ? '刷新令牌' : action==='status' ? '查询活动' : '领取活动';
   const skipPrimary=()=>{r.total++; outcome(r,primaryTask,'skipped');};
   const credentialKeys = new Set();
   try {
@@ -646,8 +718,15 @@ async function one(a,index) {
       if (!patOf(a) && !creditsOnly(a) && (!a.device || fields.some(f=>!nonempty(a.device[f])))) throw new Error('device 八项参数必须为非空单行字符串');
       if (!nonempty(patOf(a)) && !nonempty(a.accessToken || a.access_token) && !nonempty(a.refreshToken || a.refresh_token)) throw new Error('至少提供一项有效访问或刷新令牌');
       for (const k of ['personalToken','pat','personal_token','accessToken','access_token','refreshToken','refresh_token','serverchan','pushplus','qywx']) if (a[k]!==undefined && a[k]!=='' && !nonempty(a[k])) throw new Error('凭据必须为单行字符串');
+      if (action==='doctor' && !patOf(a)) {
+        const expiry=a.expiresAt==null ? tokenExpiry(a.accessToken) : epochSeconds(a.expiresAt);
+        if (a.expiresAt!=null && expiry===null) throw new Error('访问令牌有效期格式无效');
+        if (expiry!==null && expiry<=Date.now()/1000) throw new Error('访问令牌已过期，请核对本人授权参数');
+        log(expiry===null ? '本地参数通过，有效期未知' : '本地参数通过，访问令牌在已知有效期内');
+      }
     },'参数校验');
     if (only && index+1!==only) {skipPrimary(); r.status='skipped'; log(`⏭️ 账号${index+1} 不在指定执行范围`); return;}
+    if (action==='doctor') {r.status=dry?'dry-run':'success'; return;}
     if (action!=='status' && a.enabled!==true && a.qiandao!=='是') {skipPrimary(); r.status='skipped'; log(`⏭️ 账号${index+1} 签到未启用`); return;}
     if (patOf(a) && action!=='checkin') await stage(r,'PAT 动作校验',async()=>{throw new Error('PAT 仅支持签到；只读或仅刷新请使用访问或刷新令牌账号');},'参数校验');
     if (action==='refresh' && !nonempty(a.refreshToken || a.refresh_token)) {await stage(r,'刷新参数校验',async()=>{throw new Error('仅刷新模式必须提供刷新令牌');},'参数校验');}
@@ -702,7 +781,7 @@ async function one(a,index) {
       await stage(r,'空活动等待',async()=>{log(`账号${r.account} 无普通活动，第${attempt+1}/${emptyTimes}轮，等待${emptyWait}秒`); await sleep(emptyWait*1000);});
       q=await stage(r,'空活动重新查询',()=>queryCampaigns(a,index,r),'查询活动');
     }
-    const independentLegacy=appendedLegacyAccounts.has(a);
+    const independentLegacy=appendedLegacyAccounts.has(a) || sourceTokenAccounts.has(a);
     const replay=force && !independentLegacy;
     const extraPro=!independentLegacy && accountBase(a)==='https://openapi.qoder.com.cn' && enabled(process.env.QODER_PRO_UPGRADE);
     const eligible=c=>c && (!creditsOnly(a) || c.actionType==='CLAIM_BENEFIT' && c.benefit?.kind==='CREDITS') && (c.actionType==='CLAIM_BENEFIT' || extraPro && looksPro(c));
@@ -747,8 +826,10 @@ async function one(a,index) {
         }
         const before=verify && pro ? await diagnostic(r,'领取前回读总剩余额度',()=>quotaRemaining(a,token),'额度核验') : null;
         for (const key of attemptKeys) claimAttempts.add(key);
-        const cr=await request(accountBase(a)+'/sash/api/v1/me/campaigns/'+encodeURIComponent(String(cid))+'/claim','POST',{...headers(a,token),Origin:accountBase(a)},patOf(a) ? undefined : {});
+        const cr=await request(accountBase(a)+'/sash/api/v1/me/campaigns/'+encodeURIComponent(String(cid))+'/claim','POST',{...headers(a,token),Origin:accountBase(a)},patOf(a) || sourceTokenAccounts.has(a) ? undefined : {});
         log(`账号${r.account} 领取 HTTP ${cr.status}`);
+        if (sourceTokenAccounts.has(a) && cr.status===403) throw new ProviderRestrictionError(`领取被拒绝（HTTP 403）。${eligibilityHint}`);
+        if (sourceTokenAccounts.has(a) && cr.status===401) throw new ProviderRestrictionError('领取时访问令牌被拒绝（HTTP 401），请重新取得本人令牌');
         const verdict=claimVerdict(cr,!!patOf(a));
         const d=payload(cr.data);
         identity(cr.data,a,[d.redemptionCode]); if(d!==cr.data) identity(d,a,[cr.data.redemptionCode]);
@@ -794,7 +875,7 @@ async function one(a,index) {
   finally {r.elapsedMs=Date.now()-t; saveCheckinRecord(r); log(`账号${r.account} 统计：总任务${r.total} 成功${r.success} 已完成${r.alreadyComplete} 跳过${r.skipped} 失败${r.failed} 耗时${r.elapsedMs}毫秒 状态${r.status}`);}
 }
 function saveCheckinRecord(r) {
-  if (dry || (!checkinDir && !process.env.QODER_CHECKIN_LOG_DIR)) return;
+  if (dry || action==='doctor' || (!checkinDir && !process.env.QODER_CHECKIN_LOG_DIR)) return;
   // 仅序号与统计，不保存身份、活动 ID、凭据及其哈希；绝不读取记录以跳过核验。
   const day=new Date(Date.now()-2*3600000).toISOString().slice(0,10);
   const record={account:r.account,status:r.status,credits:r.credits,total:r.total,success:r.success,
@@ -876,6 +957,7 @@ async function notifications(summary) {
   const body=[...overview,...results.map(accountReport)].join('\n');
   log('脱敏汇总');
   for (const line of body.split('\n')) log(line);
+  if (action==='doctor') {log('⏭️ 本地诊断不投递通知'); return 'disabled';}
   if (!notifyEnabled) {log('⏭️ 通知已关闭'); return 'disabled';}
   if (dry) {log('⏭️ 断网预演：青龙及账号通知仅模拟'); return 'dry-run';}
   if (help && !configFailure) {log('⏭️ 参数帮助不投递通知'); return 'disabled';}
@@ -927,22 +1009,21 @@ async function notifications(summary) {
   return failure ? 'unavailable-or-failed' : 'sent';
 }
 async function main() {
-  log('========== Qoder每日签到 =========='); log(`开始时间 ${stamp()}；模式 ${dry?'断网预演':'正式运行'}`);
+  log('========== Qoder每日签到 =========='); log(`开始时间 ${stamp()}`);
   const configStarted=Date.now();
   log('阶段1 加载任务配置 开始');
   try {
-    if (process.env.QODER_CONFIG_FILE) {
-      importedConfig=JSON.parse(fs.readFileSync(process.env.QODER_CONFIG_FILE,'utf8').replace(/^\uFEFF/,''));
-      if (!importedConfig || typeof importedConfig!=='object' || Array.isArray(importedConfig)) throw new Error();
-    }
-    const margin=process.env.QODER_REFRESH_MARGIN_H ?? importedConfig.refreshMarginH;
-    if (margin!==undefined) {if(!/^\d+$/.test(String(margin)) || !Number.isSafeInteger(Number(margin))) throw new Error(); refreshMargin=Number(margin);}
-    if (process.env.QODER_EMPTY_RETRY!==undefined || process.env.QODER_EMPTY_WAIT!==undefined) {
-      emptyTimes=retryInteger('QODER_EMPTY_RETRY',3,1); emptyWait=retryInteger('QODER_EMPTY_WAIT',20,0);
-    }
     const args=process.argv.slice(2);
+    const actionArgs={auto:'checkin',status:'status','--status':'status',doctor:'doctor','--refresh-only':'refresh'};
+    let cliAction;
     for(let j=0;j<args.length;j++) {
-      if(args[j]==='--force') force=true;
+      if(Object.hasOwn(actionArgs,args[j])) {
+        const requested=actionArgs[args[j]];
+        if (requested==='doctor') action='doctor';
+        if (cliAction && cliAction!==requested) throw new Error();
+        cliAction=requested;
+      }
+      else if(args[j]==='--force') force=true;
       else if(args[j]==='--help' || args[j]==='-h') help=true;
       else if(args[j]==='--verbose') {}
       else if(args[j]==='--checkin-dir') {checkinDir=args[++j];if(!nonempty(checkinDir)) throw new Error();}
@@ -958,12 +1039,20 @@ async function main() {
           regionArg=regions[value.replace(/\/+$/,'')]; if (!regionArg) throw new Error();
         }
       }
-      else if(!['--refresh-only','--no-notify','--status','--once','--dry-run','--json','silent','poll','silent-poll'].includes(args[j])) throw new Error();
+      else if(!['--no-notify','--once','--dry-run','--json','silent','poll','silent-poll'].includes(args[j])) throw new Error();
     }
     if(!only && process.env.QODER_ONLY) {if(!/^[1-9]\d*$/.test(process.env.QODER_ONLY)) throw new Error(); only=Number(process.env.QODER_ONLY);}
-    if (args.includes('--status') && args.includes('--refresh-only')) throw new Error();
-    action=args.includes('--status') ? 'status' : args.includes('--refresh-only') ? 'refresh' : process.env.QODER_ACTION || 'checkin';
-    if(!['checkin','refresh','status'].includes(action)) throw new Error();
+    action=cliAction || process.env.QODER_ACTION || 'checkin';
+    if(!['checkin','refresh','status','doctor'].includes(action)) throw new Error();
+    if (process.env.QODER_CONFIG_FILE) {
+      importedConfig=JSON.parse(fs.readFileSync(process.env.QODER_CONFIG_FILE,'utf8').replace(/^\uFEFF/,''));
+      if (!importedConfig || typeof importedConfig!=='object' || Array.isArray(importedConfig)) throw new Error();
+    }
+    const margin=process.env.QODER_REFRESH_MARGIN_H ?? importedConfig.refreshMarginH;
+    if (margin!==undefined) {if(!/^\d+$/.test(String(margin)) || !Number.isSafeInteger(Number(margin))) throw new Error(); refreshMargin=Number(margin);}
+    if (process.env.QODER_EMPTY_RETRY!==undefined || process.env.QODER_EMPTY_WAIT!==undefined) {
+      emptyTimes=retryInteger('QODER_EMPTY_RETRY',3,1); emptyWait=retryInteger('QODER_EMPTY_WAIT',20,0);
+    }
     onceOnly=args.includes('--once');
     const profile=process.env.QODER_WINDOW_RETRY_PROFILE || 'maintained';
     if (!['maintained','upstream'].includes(profile)) throw new Error();
@@ -994,8 +1083,9 @@ async function main() {
     }
     if (!accounts.length && !file && process.env.QODER_ACCOUNTS===undefined && tokenArg===undefined && !inputFile && process.env.QODER_PAT) accounts=process.env.QODER_PAT.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).map(personalToken=>({personalToken,region,enabled:enabled(process.env.QODER_ENABLED)}));
     accounts=accounts.map(normalizeAccount);
-    if (tokenArg===undefined && !inputFile && (file || process.env.QODER_ACCOUNTS!==undefined) &&
-        enabled(process.env.QODER_USE_LEGACY_ACCOUNTS)) {
+    const extendLegacy=tokenArg===undefined && !inputFile && enabled(process.env.QODER_USE_LEGACY_ACCOUNTS);
+    const hasCanonical=file || process.env.QODER_ACCOUNTS!==undefined;
+    if (extendLegacy && hasCanonical) {
       const canonicalAccounts=accounts.slice();
       for (const a of legacyInputs()) {
         if (canonicalAccounts.some(existing=>sameAccountSettings(existing,a))) {
@@ -1006,11 +1096,12 @@ async function main() {
         appendedLegacyAccounts.add(a);
       }
     }
+    if (extendLegacy || !accounts.length && !hasCanonical && tokenArg===undefined && !inputFile) appendSourceTokenInputs();
     const configuredBases=process.env.QODER_BASE_URL ? process.env.QODER_BASE_URL.split(',') : importedConfig.baseUrls;
     if (configuredBases!==undefined) {
       if (!Array.isArray(configuredBases) || !configuredBases.length || configuredBases.some(u=>typeof u!=='string' || u.trim().replace(/\/+$/,'')!==base)) throw new Error();
     }
-    if (help) log('参数说明见文件顶部：QODER_ACCOUNTS JSON行；--status/--refresh-only/--only/--once/--force/--checkin-dir/--dry-run/--json/--no-notify；QODER_USE_LEGACY_ACCOUNTS 可追加独立旧双区账号；写操作须启用账号');
+    if (help) log('参数说明见文件顶部：QODER_ACCOUNTS JSON行、QODER_TOKEN 中国区访问令牌；--status/--refresh-only/--only/--once/--force/--checkin-dir/--dry-run/--json/--no-notify；doctor 本地校验；QODER_USE_LEGACY_ACCOUNTS 可追加独立账号；写操作须启用账号');
     if (!accounts.length && !help) throw new Error();
     if(only>accounts.length || !Number.isSafeInteger(only)) throw new Error();
     log(`✅ 阶段1 配置加载完成，耗时${Date.now()-configStarted}毫秒`);
@@ -1019,8 +1110,8 @@ async function main() {
     taskDetails['参数校验'].failed++;
     log(`❌ 阶段1 配置错误：请检查账号变量、私有文件及运行设置，耗时${Date.now()-configStarted}毫秒`);
   }
-  log(`账号数量 ${accounts.length}`);
-  log(`任务动作 ${action==='status'?'只读活动查询':action==='refresh'?'仅刷新令牌':'签到'}；范围 ${only ? '账号'+only : '全部账号'}`);
+  log(`模式 ${dry?'断网预演':action==='doctor'?'本地诊断':'正式运行'}；账号数量 ${accounts.length}`);
+  log(`任务动作 ${action==='doctor'?'本地参数校验':action==='status'?'只读活动查询':action==='refresh'?'仅刷新令牌':'签到'}；范围 ${only ? '账号'+only : '全部账号'}`);
   if(!configFailure && !help) for(let i=0;i<accounts.length;i++) await one(accounts[i],i);
   await finish();
 }
@@ -1032,9 +1123,9 @@ async function finish() {
   // 活动未开放/关闭账号不是签到成功，不将它们当成成功退出。
   const unverified=results.filter(r=>r.status==='unavailable').length;
   const exitCode=configFailure || failed || unverified || !succeeded && !help ? 1 : 0;
-  const summary={task:'Qoder每日签到',mode:dry?'dry-run':'live',action,accounts:accounts.length,succeeded,failed,skipped,unverified,status:configFailure?'configuration-error':failed || unverified?(succeeded?'partial-failure':'failure'):exitCode?'no-verified-success':dry?'dry-run':'success',exitCode,results,task_details:taskDetails};
+  const summary={task:'Qoder每日签到',mode:dry?'dry-run':action==='doctor'?'doctor':'live',action,accounts:accounts.length,succeeded,failed,skipped,unverified,status:configFailure?'configuration-error':failed || unverified?(succeeded?'partial-failure':'failure'):exitCode?'no-verified-success':dry?'dry-run':'success',exitCode,results,task_details:taskDetails};
   try {summary.notification=await notifications(summary);} catch {summary.notification='unavailable-or-failed'; log('⚠️ 通知处理失败，保留业务退出码');}
-  if (!dry && process.env.QODER_LOG_FILE) {
+  if (!dry && action!=='doctor' && process.env.QODER_LOG_FILE) {
     try {
       const rec={time:stamp(),script:'qoder_checkin',trigger:process.argv.some(x=>x==='poll' || x==='silent-poll')?'poll':'checkin',
         result:summary.status,summary:{claimed:results.filter(r=>r.status==='success').length,already:results.filter(r=>r.status==='already-complete').length,pending:unverified,failed},results};
@@ -1046,9 +1137,9 @@ async function finish() {
   log(`任务统计：账号${summary.accounts} 成功${succeeded} 失败${failed} 跳过${skipped}；子任务总数${results.reduce((n,r)=>n+r.total,0)} 成功${results.reduce((n,r)=>n+r.success,0)} 已完成${results.reduce((n,r)=>n+r.alreadyComplete,0)} 跳过${results.reduce((n,r)=>n+r.skipped,0)} 失败${results.reduce((n,r)=>n+r.failed,0)}；总耗时${summary.elapsedMs}毫秒`);
   log(`完成时间 ${summary.finishedAt}；最终状态 ${summary.status}；通知 ${summary.notification}`);
   console.log('全部处理完成');
-  if (!exitCode && !help) log(dry ? 'DRY_RUN_OK' : 'TASK_SUCCESS');
+  if (!exitCode && !help) log(dry ? 'DRY_RUN_OK' : action==='doctor' ? 'DOCTOR_OK' : 'TASK_SUCCESS');
   if (process.argv.includes('--json')) {
-    for (const r of results) console.log(JSON.stringify({account:r.account,verdict:r.status==='dry-run'?'done':r.status==='success'?(action==='status' || action==='refresh'?'done':'claimed'):r.status==='already-complete'?'done':r.status==='unavailable'?'pending':'error',detail:action==='status'?(r.status==='success'?'只读查询完成，未执行领取或续期':r.status==='dry-run'?'只读查询断网预演':'只读查询未成功'):r.status,date:new Date(Date.now()+8*3600000).toISOString().slice(0,10),endpoint:accountBase(accounts[r.account-1]),...(r.campaigns?{http:200,campaigns:r.campaigns}:{})}));
+    for (const r of results) console.log(JSON.stringify({account:r.account,verdict:r.status==='dry-run'?'done':r.status==='success'?(action==='checkin'?'claimed':'done'):r.status==='already-complete'?'done':r.status==='unavailable'?'pending':'error',detail:action==='status'?(r.status==='success'?'只读查询完成，未执行领取或续期':r.status==='dry-run'?'只读查询断网预演':'只读查询未成功'):r.status,date:new Date(Date.now()+8*3600000).toISOString().slice(0,10),endpoint:accountBase(accounts[r.account-1]),...(r.campaigns?{http:200,campaigns:r.campaigns}:{})}));
     if (configFailure) console.log(JSON.stringify({verdict:'error',detail:'配置错误',date:new Date(Date.now()+8*3600000).toISOString().slice(0,10),endpoint:null}));
   }
   console.log('TASK_SUMMARY='+JSON.stringify(summary));

@@ -51334,6 +51334,7 @@
           "QODER_TOKENS",
           "QODER_GLOBAL_TOKENS",
           "QODER_CLAIM_TOKEN",
+          "QODER_TOKEN",
           "QODER_PAT",
           "QODER_ENABLED",
           "QODER_COSY_CLIENT_TYPE",
@@ -51415,7 +51416,10 @@
           "可选北京时间10:00至11:00的上游等待策略，保持原默认单轮及10:30策略；到窗口末尾停止重查。",
           "可显式在规范配置后追加独立旧双区账号，兼容备注加访问令牌格式，保留各自授权，可靠匹配时合并等效配置。",
           "按业务任务统一生成结构化统计和脱敏通知，支持青龙面板接口及兼容通知通道。",
-          "同一轮内，同一区域的相同凭据只向同一活动提交一次领取请求，重复项记录为跳过。"
+          "同一轮内，同一区域的相同凭据只向同一活动提交一次领取请求，重复项记录为跳过。",
+          "兼容 QODER_TOKEN 逐行导入中国区访问令牌和来源的 auto、status 命令，可显式与现有账号同时运行。",
+          "QODER_TOKEN 的只读活动查询在传输故障、HTTP 429 或 5xx 时有界重试，遵守服务端等待指示。--once 可关闭重试。",
+          "提供 doctor 本地诊断，检查显式账号配置和已知令牌有效期，支持结构化输出。"
         ],
         "sideEffects": [
           "显式启用账号后领取可领活动奖励，可能消耗同设备活动领取资格；额外非 CLAIM_BENEFIT 的中国区 Pro 活动仅在明确打开对应开关后领取",
@@ -51434,7 +51438,7 @@
       },
       "displayName": "Qoder每日签到",
       "path": "scripts/qoder_airscript.js",
-      "sha256": "d84d7ee30659f574d84342542b7a99e5ebbbebe03b09b93b245f5171dc09962e",
+      "sha256": "9be912bb86caedc2bd8bde7d3be18493d53ee38f1435c807c6cda8adeae51452",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -51478,7 +51482,7 @@
             "repository": "spirodelazz/ide-daily-checkin",
             "url": "https://github.com/spirodelazz/ide-daily-checkin",
             "branch": "main",
-            "commit": "8e2e1237a2107afec2cddd0089fca191c6083873",
+            "commit": "71ee076848373f13d7df4288150f07d5605c3f40",
             "originalPath": "scripts/qoder_checkin.py",
             "catalogId": "9cceef808f4e3500",
             "sha256": "3f88bf542c08b4d14784509a5a622e32aff441f1ac3fcc42f806fe58b43089cb",
@@ -51492,6 +51496,16 @@
             "originalPath": "skills/qoder-daily-claim/scripts/claim.js",
             "catalogId": "914f52282cf5f911",
             "sha256": "f41d792daba40862fd47c966b938850cc4c5849799285c77031393fb08619289",
+            "license": "MIT"
+          },
+          {
+            "repository": "l11hh3/workbuddy-auto-signin-multiaccount",
+            "url": "https://github.com/l11hh3/workbuddy-auto-signin-multiaccount",
+            "branch": "main",
+            "commit": "51bd45a23460ba8e7f2780d7cc21dfb366ec0ea8",
+            "originalPath": "qoder_signin.py",
+            "catalogId": "6a6541fc2960420d",
+            "sha256": "635faeec04406eac3407df18a4bfa3aa54ad56bc6eb5e5f06e4b9c0b21c24b46",
             "license": "MIT"
           }
         ]
@@ -51510,7 +51524,8 @@
             "QODER_TOKENS",
             "QODER_GLOBAL_TOKENS",
             "QODER_CLAIM_TOKEN",
-            "QODER_PAT"
+            "QODER_PAT",
+            "QODER_TOKEN"
           ]
         },
         {
@@ -51542,6 +51557,13 @@
           "format": "每非空行一个访问令牌，配合 QODER_COSY_* 设备头；领取须 QODER_ENABLED=1。"
         },
         {
+          "name": "QODER_TOKEN",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "从本人已登录的 Qoder 中国区客户端授权请求中取得 Authorization 头中 Bearer 之后的访问令牌。",
+          "format": "每非空行一个中国区访问令牌，填写令牌本身。原有账号入口均未配置时使用，也可用 QODER_USE_LEGACY_ACCOUNTS=1 追加。领取须 QODER_ENABLED=1，无需设备头，不续期、不重放、不开启 Pro。"
+        },
+        {
           "name": "QODER_PAT",
           "required": false,
           "sensitive": true,
@@ -51553,7 +51575,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "自行选择旧变量及命令行单账号的领取或刷新授权。",
-          "format": "1/true/yes/on 启用，默认关闭；规范 JSON 行仍使用各自 enabled/qiandao。只读模式忽略领取开关。"
+          "format": "1/true/yes/on 启用，默认关闭；规范 JSON 行仍使用各自 enabled/qiandao。只读模式忽略领取开关。 QODER_TOKEN 也使用此开关，关闭时仍可单独运行只读查询或本地诊断。"
         },
         {
           "name": "QODER_COSY_CLIENT_TYPE",
@@ -51644,7 +51666,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "由账号所有者自行配置。",
-          "format": "checkin 默认领取，refresh 仅续期，status 只读活动状态、奖励及窗口。命令行 --refresh-only 或 --status 可覆盖；只读不续期、不领取、不写回。"
+          "format": "checkin 默认签到，refresh 仅续期，status 只读查询活动状态、奖励及窗口，doctor 仅在本地校验显式账号配置及已知有效期。命令行 auto、--refresh-only、status、--status 或 doctor 可覆盖。诊断不联网、不投递通知、不写文件。"
         },
         {
           "name": "QODER_ONLY",
@@ -51805,21 +51827,21 @@
           "required": false,
           "sensitive": false,
           "howToGet": "自行指定可写的脱敏日志路径。",
-          "format": "默认关闭文件日志，显式启用后追加 JSON 行，预演不写。"
+          "format": "默认关闭文件日志，显式启用后追加脱敏 JSON 行。预演和本地诊断不写。"
         },
         {
           "name": "QODER_BASE_URL",
           "required": false,
           "sensitive": false,
           "howToGet": "仅从官方请求核对同区域基址；一般无需配置。",
-          "format": "逗号分隔的官方根地址，仅允许与当前区域相同的 https://openapi.qoder.com.cn 或 https://openapi.qoder.sh；不向任意地址或其他地区转发凭据。"
+          "format": "逗号分隔的官方根地址，仅允许与当前区域相同的 https://openapi.qoder.com.cn 或 https://openapi.qoder.sh；不向任意地址或其他地区转发凭据。 QODER_TOKEN 固定使用中国区官方接口。"
         },
         {
           "name": "QODER_FORCE",
           "required": false,
           "sensitive": false,
           "howToGet": "自行选择是否重放已领取 Credits；等价于 --force。",
-          "format": "1/true/yes/on 开启，默认关闭；仅有效窗口内 Credits，不绕过账号启用或 Pro 开关。 同时运行独立旧账号时，此重放开关只作用于规范账号。"
+          "format": "1/true/yes/on 开启，默认关闭；仅有效窗口内 Credits，不绕过账号启用或 Pro 开关。 同时运行独立旧账号时，此重放开关只作用于规范账号。 QODER_TOKEN 账号不参与强制重放。"
         },
         {
           "name": "QODER_CHECKIN_DIR",
@@ -51839,8 +51861,8 @@
           "name": "QODER_USE_LEGACY_ACCOUNTS",
           "required": false,
           "sensitive": false,
-          "howToGet": "若规范账号与旧双区变量包含不同的账号，可自行启用并在本地预演核对。",
-          "format": "默认关闭并保留规范入口优先级。设为1后把旧双区账号追加在规范账号后，仍以 QODER_ENABLED 控制这些旧账号。旧账号不继承额外领取、重放或账号文件写回；规范账号各自的授权设置不变。"
+          "howToGet": "规范入口、旧双区入口或 QODER_TOKEN 含有独立账号时，可按需启用并在本地预演核对。",
+          "format": "默认关闭并保留原优先级。设为 1 后可在规范账号后追加旧双区账号，并将 QODER_TOKEN 追加到已加载的账号列表。旧入口以 QODER_ENABLED 授权，不继承规范账号的额外领取、重放或文件写回。"
         },
         {
           "name": "QODER_WINDOW_RETRY_PROFILE",
@@ -51853,7 +51875,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每非空行一个 JSON 账号对象；同账号令牌及设备头放在同一对象，不用 & 或 @ 分隔账号。逐账号独立执行，任一失败均非零退出。规范变量为必填凭据入口，兼容旧变量、显式文件及命令行输入可替代。 可显式追加独立旧双区账号，分别保留各自的领取授权；只合并能够从地区、凭据和运行配置确定一致的账号。"
+        "rule": "每非空行一个 JSON 账号对象；同账号令牌及设备头放在同一对象，不用 & 或 @ 分隔账号。逐账号独立执行，任一失败均非零退出。规范变量为必填凭据入口，兼容旧变量、显式文件及命令行输入可替代。 可显式追加独立旧双区账号，分别保留各自的领取授权；只合并能够从地区、凭据和运行配置确定一致的账号。 QODER_TOKEN 同样使用每非空行一个账号，可显式追加并独立设置领取授权。"
       },
       "dependencies": [],
       "features": [
@@ -51885,7 +51907,10 @@
         "可选北京时间10:00至11:00的上游等待策略，保持原默认单轮及10:30策略；到窗口末尾停止重查。",
         "可显式在规范配置后追加独立旧双区账号，兼容备注加访问令牌格式，保留各自授权，可靠匹配时合并等效配置。",
         "按业务任务统一生成结构化统计和脱敏通知，支持青龙面板接口及兼容通知通道。",
-        "同一轮内，同一区域的相同凭据只向同一活动提交一次领取请求，重复项记录为跳过。"
+        "同一轮内，同一区域的相同凭据只向同一活动提交一次领取请求，重复项记录为跳过。",
+        "兼容 QODER_TOKEN 逐行导入中国区访问令牌和来源的 auto、status 命令，可显式与现有账号同时运行。",
+        "QODER_TOKEN 的只读活动查询在传输故障、HTTP 429 或 5xx 时有界重试，遵守服务端等待指示。--once 可关闭重试。",
+        "提供 doctor 本地诊断，检查显式账号配置和已知令牌有效期，支持结构化输出。"
       ],
       "sideEffects": [
         "显式启用账号后领取可领活动奖励，可能消耗同设备活动领取资格；额外非 CLAIM_BENEFIT 的中国区 Pro 活动仅在明确打开对应开关后领取",
@@ -51908,20 +51933,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/e034e75509550071",
-        "candidateSha256": "1523df628e1a9f695eb36ec7eebe00d2c34d17f231da78f4862b847027295f17"
+        "candidateSha256": "c2ab00ba6cea054de61ee27af3d9e0271c7c7f196a404fb64d5fcbf784b08b29"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "1523df628e1a9f695eb36ec7eebe00d2c34d17f231da78f4862b847027295f17",
-        "releaseSha256": "d84d7ee30659f574d84342542b7a99e5ebbbebe03b09b93b245f5171dc09962e",
+        "validatedSha256": "c2ab00ba6cea054de61ee27af3d9e0271c7c7f196a404fb64d5fcbf784b08b29",
+        "releaseSha256": "9be912bb86caedc2bd8bde7d3be18493d53ee38f1435c807c6cda8adeae51452",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T08:54:07.741927+00:00",
+          "approvedAt": "2026-12-01T20:35:21.444088+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "1523df628e1a9f695eb36ec7eebe00d2c34d17f231da78f4862b847027295f17",
-          "toCandidateSha256": "d84d7ee30659f574d84342542b7a99e5ebbbebe03b09b93b245f5171dc09962e",
+          "fromCandidateSha256": "c2ab00ba6cea054de61ee27af3d9e0271c7c7f196a404fb64d5fcbf784b08b29",
+          "toCandidateSha256": "9be912bb86caedc2bd8bde7d3be18493d53ee38f1435c807c6cda8adeae51452",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
