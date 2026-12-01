@@ -6,6 +6,8 @@
  * qinglong-notification-tasks: 每日签到
  * SPDX-License-Identifier: MIT
  * 改编自 nashaofu/qinglong 的 src/pttime.ts（4f65180970baad2667aaab6f809cb4300ac12d68）。
+ * 签到统计字段参考 xqy0213/script 的 pttime.js（64301325a938956d92d40ea631f4439956d159ca）。
+ * 作者：xuyan（2023-12-19）
  */
 'use strict';
 
@@ -25,6 +27,16 @@ const ENABLED = new Set(['1', 'true', 'yes', 'on']);
 const ICON = { success: '✅', already_complete: '☑️', skipped: '⏭️', failed: '❌' };
 const RESULT_EXCLUDED = new Set(['script', 'style', 'template', 'noscript', 'aside', 'nav', 'header', 'footer', 'blockquote', 'dialog']);
 const VOID_HTML = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+const STATISTIC_LABELS = {
+  totalSignIns: '累计签到次数',
+  consecutiveDays: '连续签到天数',
+  firstSignIn: '首次签到时间',
+  todaySignIn: '今日签到时间',
+  todayReward: '今日签到魔力值',
+  bonusBalance: '总魔力值',
+  totalLevel: '总签到等级',
+  consecutiveLevel: '连续签到等级',
+};
 
 function log(message) {
   console.log(`[${new Date().toTimeString().slice(0, 8)}] ${message}`);
@@ -165,9 +177,10 @@ function attendanceResult(page) {
     if (cells.length !== 1) return null;
     const details = textOf(cells[0][2]);
     if (label === '签到成功') {
-      const amount = details.match(/^(?:这是您的第\s*\d{1,9}\s*次签到[，,。 ]+)?(?:已连续签到\s*\d{1,9}\s*天[，,。 ]+)?本次签到获得\s*(\d{1,9}(?:\.\d{1,4})?)\s*(?:个|点)?\s*魔力值[。！!]?$/);
-      if (amount) results.push({ status: 'success', message: `签到成功，获得 ${amount[1]} 魔力值` });
-      else return null;
+      const receipt = details.match(/^(?:这是您的第\s*(\d{1,9})\s*次签到[，,。 ]+)?(?:已连续签到\s*(\d{1,9})\s*天[，,。 ]+)?本次签到获得\s*(\d{1,9}(?:\.\d{1,4})?)\s*(?:个|点)?\s*魔力值[。！!]?$/);
+      if (!receipt) return null;
+      const [, totalSignIns, consecutiveDays, reward] = receipt;
+      results.push({ status: 'success', message: `签到成功，获得 ${reward} 魔力值`, details: { totalSignIns, consecutiveDays } });
     } else if (/^您今天已经签到过了(?:[，,]\s*请勿重复刷新)?[。！!]?$/u.test(details)) {
       results.push({ status: 'already_complete', message: '站点确认今日已签到' });
     } else return null;
@@ -175,15 +188,58 @@ function attendanceResult(page) {
   return results.length === 1 ? results[0] : null;
 }
 
-function accountName(html) {
+function accountInfo(page) {
+  return page.match(/<(td|div)\b[^>]*\bid\s*=\s*(?:"info_block"|'info_block')[^>]*>([\s\S]*?)<\/\1\s*>/i)?.[2] ?? '';
+}
+
+function accountName(info) {
   // 只读取登录信息栏中明确指向当前账号的个人资料链接。
-  const info = html.match(/<(td|div)\b[^>]*\bid\s*=\s*(?:"info_block"|'info_block')[^>]*>([\s\S]*?)<\/\1\s*>/i);
-  if (!info) return undefined;
-  const profiles = [...info[2].matchAll(/<a\b[^>]*\bhref\s*=\s*(["'])(?:\/|https:\/\/www\.pttime\.org\/)?userdetails\.php\?id=\d+\1[^>]*>([\s\S]*?)<\/a\s*>/gi)];
+  const profiles = [...info.matchAll(/<a\b[^>]*\bhref\s*=\s*(["'])(?:\/|https:\/\/www\.pttime\.org\/)?userdetails\.php\?id=\d+\1[^>]*>([\s\S]*?)<\/a\s*>/gi)];
   if (profiles.length !== 1) return undefined;
   const name = decodeHtml(profiles[0][2].replace(/<[^>]*>/g, '')).trim();
   if (!name || /[\x00-\x1f\x7f\u2028\u2029]|(?:^|\D)1[3-9]\d{9}(?:\D|$)/u.test(name)) return undefined;
   return name;
+}
+
+function uniqueCapture(text, pattern) {
+  const values = new Set([...text.matchAll(pattern)].map((match) => match[1].trim()));
+  return values.size === 1 ? values.values().next().value : undefined;
+}
+
+function attendanceStatistics(page, info, result) {
+  // 只在已确认的签到页面读取明确标注的数值和等级。缺失或相互冲突的字段不作推断。
+  const tier = String.raw`\p{Script=Han}{1,20}(?: ?\d{1,4})?`;
+  const validTier = new RegExp(`^${tier}$`, 'u');
+  const boldWithTitle = page.replace(/((?:总签到等级|连续等级)\s*[:：]\s*)<b\b((?:[^'"<>]|"[^"]*"|'[^']*')*)>[\s\S]*?<\/b\s*>/gi,
+    (markup, label, attrs) => {
+      const title = tagAttributes(attrs).get('title')?.trim();
+      return title && validTier.test(title) ? label + title : markup;
+    });
+  const text = decodeHtml(boldWithTitle.replace(/<\/?[a-z][a-z0-9:-]*\b(?:[^'"<>]|"[^"]*"|'[^']*')*>/gi, (tag) =>
+    /^<\/?(?:br|td|tr|div|p|li|h[1-6])\b/i.test(tag) ? '\n' : '')).replace(/[^\S\n]+/g, ' ');
+  const read = (label, value, unit = '') => uniqueCapture(text,
+    new RegExp(String.raw`(?:^|[\s，。；])(?:${label})\s*[：:]\s*(${value})${unit}(?=\s*(?:$|\n|[。；，]))`, 'gu'));
+  const date = String.raw`\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]) (?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d`;
+  const todaySignIn = read('(?:今日)?签到时间', date) ?? uniqueCapture(text,
+    new RegExp(String.raw`(?:^|[\s，。；])时间\s*[：:]\s*(${date})(?=[\s，。；]*(?:获得魔力值|连续天数)\s*[：:])`, 'gu'));
+  const bonus = /^(?:\d{1,3}(?:,\d{3}){1,3}|\d{1,12})(?:\.\d{1,4})?$/;
+  const balances = [];
+  for (const [, label, value] of info.matchAll(/\[\s*<a\b[^>]*>([\s\S]*?)<\/a\s*>\s*\]\s*[:：]([^[]*)/gi)) {
+    if (textOf(label) !== '使用&说明') continue;
+    const balance = textOf(value.replace(/<a\b[^>]*>[\s\S]*?<\/a\s*>/gi, ''));
+    if (bonus.test(balance)) balances.push(balance);
+  }
+  const fields = {
+    ...result.details,
+    consecutiveDays: result.details?.consecutiveDays ?? read('连续天数', String.raw`\d{1,9}`, String.raw`(?:[^\S\n]*天)?`),
+    firstSignIn: read('第一次签到', date),
+    todaySignIn,
+    todayReward: result.status === 'already_complete' ? read('获得魔力值', String.raw`\d{1,9}(?:\.\d{1,4})?`) : undefined,
+    bonusBalance: new Set(balances).size === 1 ? balances[0] : undefined,
+    totalLevel: read('总签到等级', tier),
+    consecutiveLevel: read('连续等级', tier),
+  };
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 }
 
 function checkPage(html) {
@@ -198,12 +254,15 @@ function checkPage(html) {
     return { status: 'failed', message: '站点返回了无法识别的签到页面' };
   }
 
-  const identity = accountName(page);
+  const info = accountInfo(page);
+  const identity = accountName(info);
   const errorHeading = [...page.matchAll(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]\s*>/gi)]
     .some(([, heading]) => /^(?:签到失败|请先登录|请登录后签到|服务(?:暂时?)?不可用|访问受限|403\b|404\b|5\d\d\b)/u.test(textOf(heading)));
   if (errorHeading) return { status: 'failed', message: '站点返回登录或服务错误', identity };
   const result = attendanceResult(page);
-  return result ? { ...result, identity } : { status: 'failed', message: '签到结果未获明确确认', identity };
+  if (!result) return { status: 'failed', message: '签到结果未获明确确认', identity };
+  const details = attendanceStatistics(page, info, result);
+  return { ...result, identity, details };
 }
 
 async function attend(cookie, dryRun) {
@@ -276,6 +335,11 @@ function statistics(counts) {
   return `成功 ${counts.success}，已完成 ${counts.already_complete}，跳过 ${counts.skipped}，失败 ${counts.failed}`;
 }
 
+function resultLine({ message, details }) {
+  const fields = Object.entries(details ?? {}).map(([key, value]) => `${STATISTIC_LABELS[key]} ${value}`);
+  return [message, ...fields].join('｜');
+}
+
 async function main() {
   const started = new Date();
   const dryRun = ENABLED.has((process.env.PTTIME_DRY_RUN ?? '').trim().toLowerCase());
@@ -288,26 +352,32 @@ async function main() {
   log(`阶段 1/3 检查配置｜账号 ${cookies.length} 个`);
   const configError = cookies.length === 0;
   if (configError) log('❌ 缺少 PTTIME_COOKIE，请每行填写一个账号的 Cookie');
+  const executionStarted = Date.now();
+  log(`阶段 1/3 检查配置完成｜耗时 ${executionStarted - started} 毫秒`);
   log('阶段 2/3 逐账号执行');
   for (const [index, cookie] of cookies.entries()) {
     const account = index + 1;
     const accountStarted = Date.now();
     log(`账号 ${account}/${cookies.length}｜步骤 1/1 ${TASK}`);
-    const { status, message, identity } = await attend(cookie, dryRun);
+    const { status, message, identity, details } = await attend(cookie, dryRun);
     counts[status]++;
-    results.push({ account, status, message });
-    log(`${ICON[status]} 账号 ${account}${identity ? `（${identity}）` : ''}｜${TASK}｜${message}｜${Date.now() - accountStarted} 毫秒`);
+    const result = { account, status, message };
+    if (details && Object.keys(details).length) result.details = details;
+    results.push(result);
+    log(`${ICON[status]} 账号 ${account}${identity ? `（${identity}）` : ''}｜${TASK}｜${resultLine(result)}｜耗时 ${Date.now() - accountStarted} 毫秒`);
     const accountCounts = { success: 0, already_complete: 0, skipped: 0, failed: 0, [status]: 1 };
     log(`账号 ${account} 统计｜总任务 1，${statistics(accountCounts)}｜耗时 ${Date.now() - accountStarted} 毫秒`);
   }
+  const summaryStarted = Date.now();
+  log(`阶段 2/3 逐账号执行完成｜耗时 ${summaryStarted - executionStarted} 毫秒`);
+  log('阶段 3/3 汇总结果');
 
   const accounts = { total: cookies.length, success: counts.success + counts.already_complete, skipped: counts.skipped, failed: counts.failed };
   const accountLine = `账号共 ${accounts.total} 个，成功 ${accounts.success}，跳过 ${accounts.skipped}，失败 ${accounts.failed}`;
   const taskLine = `${TASK}｜${statistics(counts)}`;
-  const lines = [accountLine, taskLine, ...results.map(({ account, message }) => `账号 ${account}｜${message}`)];
+  const lines = [accountLine, taskLine, ...results.map((result) => `账号 ${result.account}｜${resultLine(result)}`)];
   if (configError) lines.push('配置错误，请设置 PTTIME_COOKIE');
 
-  log('阶段 3/3 汇总结果');
   const failed = configError || counts.failed > 0;
   const notification = await notify(lines.join('\n'), dryRun);
   process.exitCode = failed ? 1 : 0;
@@ -316,6 +386,7 @@ async function main() {
   console.log('----------------------------------------');
   log(accountLine);
   log(taskLine);
+  log(`阶段 3/3 汇总结果完成｜耗时 ${finished - summaryStarted} 毫秒`);
   log(`结束时间 ${finished.toLocaleString('zh-CN', { hour12: false })}｜总耗时 ${finished - started} 毫秒｜通知 ${notification}`);
   log(`最终状态 ${failed ? '失败' : dryRun ? '离线预演完成' : '成功'}`);
   console.log(`TASK_SUMMARY=${JSON.stringify({ status, mode: dryRun ? 'dry-run' : 'live', accounts, task_details: { [TASK]: counts }, results, notification })}`);

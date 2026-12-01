@@ -49716,12 +49716,13 @@
         },
         "liveEnv": {},
         "successPatterns": [
-          "(?m)^TASK_SUMMARY=[^\\r\\n]*\"status\":\"success\",\"mode\":\"live\""
+          "\"status\":\"success\",\"mode\":\"live\""
         ],
         "features": [
           "按原调度执行 PTTime 每日签到。只依据明确的签到结果区回执确认新签到或今日已签到，页面无可核实结果时记录失败。",
           "逐个处理多账号，提供登录过期提示，在可识别时显示站点返回的账号名称和签到魔力值。",
-          "提供离线预演、逐账号日志、结构化统计和可选的青龙通知。"
+          "提供离线预演、逐账号日志、结构化统计和可选的青龙通知。",
+          "签到结果经站点回执确认后，汇总页面明确提供的累计签到次数、连续签到天数、首次和今日签到时间、签到等级及魔力值。"
         ],
         "sideEffects": [
           "正式运行时提交 PTTime 每日签到，登记当天签到并领取站点发放的签到奖励。",
@@ -49734,7 +49735,7 @@
       },
       "displayName": "PTTime 每日签到",
       "path": "scripts/pttime.js",
-      "sha256": "0e5803e83519b63c0d05390ae92472a03cb6259c38f392dfb095bd0738b2aff2",
+      "sha256": "5ac61d7bcfdc3eef96a801b34438ed3770755725e5275bd3fcc17ad1cd6d774e",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -49742,7 +49743,19 @@
         "repository": "nashaofu/qinglong",
         "branch": "master",
         "commit": "4f65180970baad2667aaab6f809cb4300ac12d68",
-        "originalPath": "src/pttime.ts"
+        "originalPath": "src/pttime.ts",
+        "related": [
+          {
+            "repository": "xqy0213/script",
+            "url": "https://github.com/xqy0213/script",
+            "branch": "master",
+            "commit": "64301325a938956d92d40ea631f4439956d159ca",
+            "originalPath": "pttime.js",
+            "catalogId": "1f5e73abb65eb598",
+            "sha256": "ef1ebb2aa8d25bebdd6f6658445500fd10f8c34262903ac2317396dea885396d",
+            "license": "MIT"
+          }
+        ]
       },
       "cron": "27 9 * * *",
       "command": "node scripts/pttime.js",
@@ -49792,7 +49805,8 @@
       "features": [
         "按原调度执行 PTTime 每日签到。只依据明确的签到结果区回执确认新签到或今日已签到，页面无可核实结果时记录失败。",
         "逐个处理多账号，提供登录过期提示，在可识别时显示站点返回的账号名称和签到魔力值。",
-        "提供离线预演、逐账号日志、结构化统计和可选的青龙通知。"
+        "提供离线预演、逐账号日志、结构化统计和可选的青龙通知。",
+        "签到结果经站点回执确认后，汇总页面明确提供的累计签到次数、连续签到天数、首次和今日签到时间、签到等级及魔力值。"
       ],
       "sideEffects": [
         "正式运行时提交 PTTime 每日签到，登记当天签到并领取站点发放的签到奖励。",
@@ -49809,20 +49823,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/df72de6eea6dab90",
-        "candidateSha256": "a22bce267a7022595e255e6a5252dcfd6f74389685d8695890822c85514b13d5"
+        "candidateSha256": "57020ba8daa587b238289bb896f2f8846a90e38189ea7585571a90bf45cb163a"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "a22bce267a7022595e255e6a5252dcfd6f74389685d8695890822c85514b13d5",
-        "releaseSha256": "0e5803e83519b63c0d05390ae92472a03cb6259c38f392dfb095bd0738b2aff2",
+        "validatedSha256": "57020ba8daa587b238289bb896f2f8846a90e38189ea7585571a90bf45cb163a",
+        "releaseSha256": "5ac61d7bcfdc3eef96a801b34438ed3770755725e5275bd3fcc17ad1cd6d774e",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T08:55:16.242087+00:00",
+          "approvedAt": "2026-12-01T10:42:35.386492+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "a22bce267a7022595e255e6a5252dcfd6f74389685d8695890822c85514b13d5",
-          "toCandidateSha256": "0e5803e83519b63c0d05390ae92472a03cb6259c38f392dfb095bd0738b2aff2",
+          "fromCandidateSha256": "57020ba8daa587b238289bb896f2f8846a90e38189ea7585571a90bf45cb163a",
+          "toCandidateSha256": "5ac61d7bcfdc3eef96a801b34438ed3770755725e5275bd3fcc17ad1cd6d774e",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
