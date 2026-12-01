@@ -60,21 +60,7 @@ SOFTWARE.
 'use strict';
 
 // qinglong-notification-policy: begin
-(() => {
-  const raw = process.env.QINGLONG_NOTIFY;
-  if (raw !== undefined && String(raw).trim() !== '' && String(raw).trim().toLowerCase() !== 'auto') return;
-  const selection = process.env.QINGLONG_NOTIFY_SCRIPTS;
-  let enabled = true;
-  if (selection !== undefined) {
-    const selectors = selection.trim().toLowerCase().split(/[,;\s]+/).filter(Boolean);
-    const identities = ["98d86c7c8da22e52", "scripts/task_98d86c7c.js", "task_98d86c7c.js", "task_98d86c7c", "e608052390d250da", "scripts/tieba_checkin.py", "tieba_checkin.py", "tieba_checkin", "百度贴吧关注吧签到"];
-    enabled = selectors.some((selector) => {
-      const pattern = '^' + selector.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$';
-      return identities.some((identity) => new RegExp(pattern).test(identity));
-    });
-  }
-  process.env.QINGLONG_NOTIFY = enabled ? '1' : '0';
-})();
+process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
 // Node.js >= 18。BDUSS 每个非空行一个账号，填写 Cookie 中 BDUSS 字段的值。
 // 获取方式：在浏览器登录 tieba.baidu.com，通过开发者工具的 Cookie 存储查看。
@@ -135,7 +121,6 @@ const followRequested = enabled(process.env.TIEBA_FOLLOW_HOT);
 const growthEnabled = enabled(process.env.TIEBA_GROWTH_TASKS);
 const started = Date.now();
 const secrets = [];
-let stageNumber = 0;
 let signMode = 'web';
 let signScope = 'all';
 let targetForums = [];
@@ -204,7 +189,7 @@ function record(account, task, outcome, count = 1) {
 }
 
 async function stage(account, task, operation, name = task) {
-  const number = ++stageNumber;
+  const number = ++account.stageNumber;
   const start = Date.now();
   log(`账号 ${account.index} · 阶段 ${number} ${name} 开始`);
   try {
@@ -396,9 +381,10 @@ async function getWebSession(credentials) {
   return { tbs, forums };
 }
 
-async function clientForums(credential) {
+async function clientForums(credential, migration) {
   const forums = [], seen = new Set();
-  for (let page = 1; page <= 1000; page++) {
+  const pageLimit = migration?.maxPages ?? 1000;
+  for (let page = 1; page <= pageLimit; page++) {
     const data = await requestJson('/c/f/forum/like', credential, signed({
       BDUSS: credential, _client_type: '2', _client_id: 'wappc_1534235498291_488',
       _client_version: '9.7.8.0', _phone_imei: '000000000000000', from: '1008621y',
@@ -431,6 +417,7 @@ async function clientForums(credential) {
     log(`客户端关注列表第 ${page} 页验证通过，新增 ${added} 个`);
     if (String(data.has_more) === '0') return forums;
     if (!added) throw failure('客户端分页没有进展，停止以避免遗漏或循环');
+    if (migration && page === pageLimit) return forums;
     await randomWait(1, 2);
   }
   throw failure('客户端关注列表超过分页安全上限，未执行签到');
@@ -478,7 +465,7 @@ async function submitSign(forum, credentials, tbs) {
   const web = () => requestJson(WEB_SIGN_PATH, credential, { ie: 'utf-8', kw: forum.forum_name, tbs }, {
     webCookie: webCookieHeader(credentials), referer, userAgent: WEB_USER_AGENT,
   });
-  if (signMode === 'web') return signResult(await web(), false);
+  if (signMode === 'web' && !credentials.migration) return signResult(await web(), false);
   try {
     return signResult(await requestJson('/c/c/forum/sign', credential, signed({
       BDUSS: credential, _client_type: '2', _client_version: '9.7.8.0',
@@ -486,7 +473,7 @@ async function submitSign(forum, credentials, tbs) {
       fid: forum.id, kw: forum.forum_name, tbs, timestamp: String(Math.floor(Date.now() / 1000)),
     }), { hostname: 'c.tieba.baidu.com' }), true);
   } catch (error) {
-    if (error.risk || error.retryable === false || !stoken) throw error;
+    if (credentials.migration || error.risk || error.retryable === false || !stoken) throw error;
     log('客户端未确认成功，使用同账号 STOKEN 尝试网页兜底');
     await sleep(timing.webDelayMs);
     return signResult(await web(), false);
@@ -494,6 +481,10 @@ async function submitSign(forum, credentials, tbs) {
 }
 
 async function signWithRetries(account, forum, credentials, initialTbs) {
+  if (credentials.migration) {
+    await randomWait(timing.minDelay, timing.maxDelay);
+    return submitSign(forum, credentials, initialTbs);
+  }
   let tbs = initialTbs;
   for (let round = 1; round <= maxRounds; round++) {
     try {
@@ -641,6 +632,7 @@ function mergeCredentials(accounts) {
     // 空凭据需要在各自的账号阶段报告错误。
     const previous = account.credential && known.get(account.credential);
     if (previous) {
+      if (account.migration || previous.migration) continue;
       const compatible = !(previous.stoken && account.stoken && previous.stoken !== account.stoken) &&
         !(previous.cuid && account.cuid && previous.cuid !== account.cuid);
       if (compatible && !previous.extraCookies?.length && account.extraCookies?.length) {
@@ -655,6 +647,41 @@ function mergeCredentials(accounts) {
     }
   }
   return merged;
+}
+
+function readMigrationAccounts() {
+  const result = [];
+  const limit = (value, fallback, maximum) => {
+    const parsed = Number(value);
+    return value === undefined || !Number.isFinite(parsed) ? fallback : Math.max(1, Math.min(Math.floor(parsed), maximum));
+  };
+  for (const line of (process.env.DAILY_ACCOUNTS || '').split(/\r?\n/)) {
+    const divider = line.indexOf('|');
+    if (divider < 1 || line.slice(0, divider).trim().toUpperCase() !== 'TIEBA') continue;
+    const raw = line.slice(divider + 1).trim();
+    secrets.push(raw);
+    const migration = { dry: process.env.DAILY_DRY_RUN === '1' };
+    try {
+      const options = JSON.parse(process.env.DAILY_OPTIONS || '{}');
+      if (!options || typeof options !== 'object' || Array.isArray(options)) throw failure('聚合选项必须为对象');
+      const settings = options.TIEBA || {};
+      if (typeof settings !== 'object' || Array.isArray(settings) || Object.keys(settings).some(key => /cookie|token|password|phone|url/i.test(key))) {
+        throw failure('贴吧聚合选项不得含账号凭据');
+      }
+      const original = raw.startsWith('{') ? JSON.parse(raw) : { cookie: raw };
+      if (!original || typeof original !== 'object' || Array.isArray(original)) throw failure('贴吧聚合账号必须是对象或 Cookie');
+      const config = { ...settings, ...original };
+      if (typeof config.cookie !== 'string' || !config.cookie.trim() || config.proxy) throw failure('旧贴吧账号需要有效 Cookie 并且使用官方域');
+      migration.maxPages = limit(config.max_pages, 3, 5);
+      migration.maxForums = limit(config.max_forums, 20, 50);
+      const account = cookieCredentials(config.cookie);
+      if (!account.credential) throw failure('旧贴吧账号 Cookie 缺少 BDUSS');
+      result.push({ credential: account.credential, migration });
+    } catch {
+      result.push({ credential: '', parseError: '旧聚合贴吧行的 Cookie 或选项配置有误', migration });
+    }
+  }
+  return result;
 }
 
 function environmentInteger(name, fallback, min, max) {
@@ -816,11 +843,14 @@ async function runGrowth(account, credentials, tbs) {
   }
 }
 
-async function runAccount(account, credentials) {
-  const { credential, stoken, cuid } = credentials;
+async function runAccount(account, credentials, totalAccounts) {
+  const { credential, stoken, cuid, migration } = credentials;
+  const mode = migration ? 'client' : signMode;
+  const dry = dryRun || migration?.dry;
   const accountStarted = Date.now();
   account.clientAttempts = 0;
-  log(`账号 ${account.index} 开始`);
+  account.stageNumber = 0;
+  log(`账号 ${account.index}/${totalAccounts} 开始`);
   try {
     await stage(account, '凭据检查', async () => {
       if (credentials.parseError) throw failure(credentials.parseError);
@@ -828,13 +858,15 @@ async function runAccount(account, credentials) {
           (cuid && !/^[A-Za-z0-9._~+/=|%-]+$/.test(cuid))) {
         throw failure('账号凭据缺失或格式错误，请检查 BDUSS、STOKEN、CUID 并用换行分隔账号');
       }
-      return { message: `凭据格式通过，签到模式 ${signMode}，范围 ${signScope}，最多 ${maxRounds} 轮，网页兜底 ${stoken ? '已配置' : '未配置'}` };
+      return { message: migration ? `凭据格式通过，客户端最多读取 ${migration.maxPages} 页、签到 ${migration.maxForums} 个吧` :
+        `凭据格式通过，签到模式 ${mode}，范围 ${signScope}，最多 ${maxRounds} 轮，网页兜底 ${stoken ? '已配置' : '未配置'}` };
     });
-    if (dryRun) {
+    if (dry) {
       const planned = planForums([]).length;
       const selection = signScope === 'list' ? `指定 ${planned} 个去重吧名` : `排除清单 ${excludedForums.length} 项`;
       for (const task of TASKS.slice(1, -1)) record(account, task, 'skipped');
       await stage(account, '断网演练', async () => {
+        if (migration) return { message: `DRY_RUN_OK 原聚合最多 ${migration.maxPages} 页、${migration.maxForums} 个吧，实际请求 0 次` };
         if (growthEnabled && !cuid) throw failure('启用成长任务需要同账号 CUID');
         return { message: `DRY_RUN_OK 签到范围 ${signScope}，${selection}，指定关注 ${followRequested ? followForums.length : 0} 项，成长任务 ${growthEnabled ? '已启用' : '未启用'}，实际请求 0 次` };
       });
@@ -842,20 +874,21 @@ async function runAccount(account, credentials) {
       return;
     }
     record(account, '断网演练', 'skipped');
+    if (migration) record(account, '关注指定贴吧', 'skipped');
     // 网页签到从同一个响应读取校验值和关注列表。显式关注自己先验证会话，再由这次快照确认新关注。
-    if (signMode === 'web') await runConfiguredFollow(account, credentials);
+    if (mode === 'web') await runConfiguredFollow(account, credentials);
     const { tbs, forums: webForums } = await stage(account, '获取登录校验值', async () => {
-      if (signMode === 'web') return { ...(await getWebSession(credentials)), message: '已验证网页登录状态并获取校验值' };
+      if (mode === 'web') return { ...(await getWebSession(credentials)), message: '已验证网页登录状态并获取校验值' };
       return { tbs: await getTbs(credential), message: '已验证客户端登录状态并获取校验值' };
     });
-    if (signMode === 'client') await runConfiguredFollow(account, credentials);
+    if (mode === 'client' && !migration) await runConfiguredFollow(account, credentials);
     const { forums } = await stage(account, '读取关注贴吧', async () => {
-      if (signMode === 'client') { const forums = await clientForums(credential); return { forums, message: `完整分页读取 ${forums.length} 个关注贴吧` }; }
+      if (mode === 'client') { const forums = await clientForums(credential, migration); return { forums, message: `已读取 ${forums.length} 个关注贴吧` }; }
       return { forums: webForums, message: `复用网页登录响应的关注状态，共 ${webForums.length} 个吧` };
     });
-    const targets = planForums(forums);
+    const targets = migration ? forums.slice(0, migration.maxForums) : planForums(forums);
     account.business.selectedForums = targets.length;
-    log(`账号 ${account.index} · 签到范围 ${signScope}，本次待处理 ${targets.length} 个贴吧`);
+    log(`账号 ${account.index} · 签到范围 ${migration ? '原聚合分页范围' : signScope}，本次待处理 ${targets.length} 个贴吧`);
     if (!targets.length) {
       await stage(account, '逐吧签到', async () => ({ outcome: 'skipped', message: '本账号没有符合范围的贴吧' }));
     }
@@ -866,7 +899,7 @@ async function runAccount(account, credentials) {
       log(`账号 ${account.index} · ${label} · ${forumProgress(forum)}`);
       try {
         const result = await stage(account, '逐吧签到', async () => {
-          if (signMode === 'client' && !forum.id) throw failure('指定贴吧未在客户端关注列表中找到，缺少签到所需的贴吧编号');
+          if (mode === 'client' && !forum.id) throw failure('指定贴吧未在客户端关注列表中找到，缺少签到所需的贴吧编号');
           if (String(forum.is_sign) === '1') return { outcome: 'alreadyComplete', message: '关注列表确认今日已签到' };
           return await signWithRetries(account, forum, credentials, tbs);
         }, `签到 ${label}`);
@@ -884,10 +917,10 @@ async function runAccount(account, credentials) {
         }
       }
     }
-    if (growthEnabled && !stopped && cuid) {
+    if (!migration && growthEnabled && !stopped && cuid) {
       await runGrowth(account, credentials, tbs);
     } else {
-      if (growthEnabled && !stopped) {
+      if (!migration && growthEnabled && !stopped) {
         try {
           await stage(account, '成长每日签到', async () => { throw failure('启用成长任务需要同账号 CUID'); });
         } catch { /* 保留已完成的普通签到。 */ }
@@ -905,6 +938,7 @@ async function runAccount(account, credentials) {
     }
   } finally {
     delete account.clientAttempts;
+    delete account.stageNumber;
     account.elapsedMs = Date.now() - accountStarted;
     const tasks = account.tasks;
     log(`账号 ${account.index} 结束，总任务 ${tasks.total}，成功 ${tasks.success}，已完成 ${tasks.alreadyComplete}，跳过 ${tasks.skipped}，失败 ${tasks.failed}，耗时 ${account.elapsedMs}ms，状态 ${account.status}`);
@@ -932,7 +966,7 @@ function runNotifier(command, args, payload) {
     try {
       const env = { ...process.env };
       for (const name of ['BDUSS', 'STOKEN', 'TIEBA_BDUSS', 'TIEBA_COOKIE', 'TIE_BA_COOKIE',
-        'TIEBA_CONFIG', 'TIEBA_CUID']) delete env[name];
+        'TIEBA_CONFIG', 'TIEBA_CUID', 'DAILY_ACCOUNTS', 'DAILY_OPTIONS']) delete env[name];
       child = spawn(command, args, { env, stdio: ['pipe', 'ignore', 'ignore'] });
     } catch {
       resolve('unavailable');
@@ -993,13 +1027,15 @@ function describeAccounts(summary) {
 }
 
 function notificationBody(summary) {
+  const totals = summary.tasks;
   const lines = [describeAccounts(summary), `模式 ${summary.mode}，状态 ${summary.status}`,
+    `任务总计 ${totals.total} 项，成功 ${totals.success}，已完成 ${totals.alreadyComplete}，跳过 ${totals.skipped}，失败 ${totals.failed}，业务耗时 ${Date.now() - started}ms`,
     ...describeTasks(summary.task_details)];
   if (summary.mode === 'live' && !summary.configError) lines.push(describeBusiness(summary.business));
   if (summary.configError) lines.push(`配置错误：${summary.configError}`);
   for (const account of summary.accountResults) {
     const sign = account.task_details['逐吧签到'];
-    lines.push(`账号 ${account.index}：签到成功 ${sign.success}，已完成 ${sign.already_complete}，跳过 ${sign.skipped}，失败 ${sign.failed}${account.failureReasons.length ? '，' + account.failureReasons.join('；') : ''}`);
+    lines.push(`账号 ${account.index}：${account.status}，耗时 ${account.elapsedMs}ms，签到成功 ${sign.success}，已完成 ${sign.already_complete}，跳过 ${sign.skipped}，失败 ${sign.failed}${account.failureReasons.length ? '，' + account.failureReasons.join('；') : ''}`);
     if (account.growth) lines.push(`账号 ${account.index} · ${describeGrowth(account.growth)}`);
   }
   return lines.map(line => clean(line)).join('\n');
@@ -1135,7 +1171,7 @@ if send(payload['title'], payload['body']) is False:
 }
 
 async function notify(summary, body) {
-  if (dryRun) return '断网演练已输出通知摘要';
+  if (dryRun || summary.mode === 'dry-run') return '断网演练已输出通知摘要';
   if (!notificationEnabled()) return '已通过通知开关关闭，已输出通知摘要';
   const panelStatus = await notifyPanel(body);
   const pushStatus = await sendPushplus(body);
@@ -1223,19 +1259,22 @@ async function main() {
     secrets.push(account.credential, account.stoken, account.cuid);
     if (!disabled.has(account.credential)) configured.push(account);
   }
+  if (cliBduss === undefined) configured.push(...readMigrationAccounts().filter(account => !disabled.has(account.credential)));
   const parsedCredentials = mergeCredentials(configured);
   accountConfigs = parsedCredentials;
   const configuredAccounts = parsedCredentials.length;
-  if (configuredAccounts > 1 && (standaloneStoken || standaloneCuid)) {
+  const dedicatedAccounts = parsedCredentials.filter(account => !account.migration);
+  const allDry = dryRun || (configuredAccounts > 0 && parsedCredentials.every(account => account.migration?.dry));
+  if (dedicatedAccounts.length > 1 && (standaloneStoken || standaloneCuid)) {
     configError = '多账号必须在各账号凭据中填写对应的 STOKEN 或 CUID，不能共享单账号设置';
-  } else if (configuredAccounts === 1) {
-    const account = parsedCredentials[0];
+  } else if (dedicatedAccounts.length === 1) {
+    const account = dedicatedAccounts[0];
     account.stoken ??= standaloneStoken;
     account.cuid ??= standaloneCuid;
   }
   if (!configuredAccounts && !configError) configError = '请设置 BDUSS 或兼容账号变量，每个非空行一个账号';
   log(`========== ${TITLE} ==========`);
-  log(`开始时间 ${new Date(started).toISOString()}，模式 ${dryRun ? '断网演练' : '正式执行'}，账号数 ${configuredAccounts}`);
+  log(`开始时间 ${new Date(started).toISOString()}，模式 ${allDry ? '断网演练' : '正式执行'}，账号数 ${configuredAccounts}`);
   if (verbose && !configError) {
     log(`详细日志已启用，网页签到间隔 ${timing.webDelayMs}ms，客户端间隔 ${timing.minDelay} 至 ${timing.maxDelay} 秒，客户端批次间隔 ${timing.restEvery} 次`);
   }
@@ -1244,12 +1283,12 @@ async function main() {
   for (let index = 0; !configError && index < parsedCredentials.length; index++) {
     const account = { index: index + 1, ...combineResults([]), failed: false, status: 'failure', failureReasons: [] };
     accounts.push(account);
-    await runAccount(account, parsedCredentials[index]);
+    await runAccount(account, parsedCredentials[index], configuredAccounts);
   }
   const failed = accounts.filter(account => account.failed).length;
-  const status = configError ? 'configuration-error' : failed ? (failed === accounts.length ? 'failure' : 'partial-failure') : dryRun ? 'dry-run' : 'success';
+  const status = configError ? 'configuration-error' : failed ? (failed === accounts.length ? 'failure' : 'partial-failure') : allDry ? 'dry-run' : 'success';
   const summary = {
-    mode: dryRun ? 'dry-run' : 'live', status, accounts: configuredAccounts,
+    mode: allDry ? 'dry-run' : 'live', status, accounts: configuredAccounts,
     success: accounts.filter(account => account.status === 'success').length,
     dryRunAccounts: accounts.filter(account => account.status === 'dry-run').length,
     failed, ...combineResults(accounts), accountResults: accounts,

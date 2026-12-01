@@ -1,6 +1,6 @@
 # 字母索引 · S
 
-共 **74** 个脚本。返回 [`目录首页`](../README.md)。
+共 **73** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -237,14 +237,6 @@
 <td nowrap>50 0 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/sudojia_flyant.js.md">sudojia_flyant.js.md</a>（<code>docs/scripts/sudojia_flyant.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>飞牛私有云签到</td>
-<td><code>scripts/sudojia_fnnas.js</code></td>
-<td><code>node scripts/sudojia_fnnas.js</code></td>
-<td nowrap>54 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_fnnas.js.md">sudojia_fnnas.js.md</a>（<code>docs/scripts/sudojia_fnnas.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>厚工坊签到与任务</td>

@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **394** 个脚本。返回 [`目录首页`](../README.md)。
+共 **393** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -1999,14 +1999,6 @@
 <td><a href="../../scripts/sudojia_flyant.js.md">sudojia_flyant.js.md</a>（<code>docs/scripts/sudojia_flyant.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>飞牛私有云签到</td>
-<td><code>scripts/sudojia_fnnas.js</code></td>
-<td><code>node scripts/sudojia_fnnas.js</code></td>
-<td nowrap>54 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_fnnas.js.md">sudojia_fnnas.js.md</a>（<code>docs/scripts/sudojia_fnnas.js.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>厚工坊签到与任务</td>
 <td><code>scripts/sudojia_hgf.js</code></td>
 <td><code>node scripts/sudojia_hgf.js</code></td>
@@ -2571,7 +2563,7 @@
 <td><code>scripts/task_98d86c7c.js</code></td>
 <td><code>node scripts/task_98d86c7c.js</code></td>
 <td nowrap>48 10 * * *</td>
-<td nowrap>上架</td>
+<td nowrap>待检查</td>
 <td><a href="../../scripts/task_98d86c7c.js.md">task_98d86c7c.js.md</a>（<code>docs/scripts/task_98d86c7c.js.md</code>）</td>
 </tr>
 <tr>

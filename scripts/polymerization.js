@@ -38,11 +38,11 @@ const dryRun = process.env.DAILY_DRY_RUN === '1';
 const requestTimeout = 15000;
 const userAgent = 'Mozilla/5.0 Chrome/124.0 Safari/537.36';
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-const migratedTasks = {BAIDUWP:'scripts/checkin_baiduwp.py', FNNASCLUB:'scripts/fnnasclub.py', YOUDAO:'scripts/youdao.py', BAIDU:'scripts/baidu.py'};
+const migratedTasks = {BAIDUWP:'scripts/checkin_baiduwp.py', FNNASCLUB:'scripts/fnnasclub.py', YOUDAO:'scripts/youdao.py', BAIDU:'scripts/baidu.py', TIEBA:'scripts/task_98d86c7c.js'};
 let context;
 const taskHandlers = {ALIYUN:runAliyun,
  BILIBILI:runBilibili, V2EX:runV2ex, ACFUN:runAcfun, ENSHAN:runEnshan,
- TIEBA:runTieba, SMZDM:runSmzdm, IQIYI:runIqiyi,
+ SMZDM:runSmzdm, IQIYI:runIqiyi,
  KGQQ:runKgqq};
 // 阿里云盘：刷新 access token、签到并领取当日奖励。
 async function runAliyun(raw) {
@@ -468,114 +468,6 @@ async function runEnshan(raw) {
   let point = firstMatch(creditPage, /<em>积分:\s*<\/em>(.*?)<span/i) || "-";
   let days = sign.continuous_days !== undefined ? "，连续 " + sign.continuous_days + " 天" : "";
   return signMessage + days + "，恩山币 " + stripHtml(coin) + "，积分 " + stripHtml(point);
-}
-
-// 百度贴吧：分页获取关注贴吧，按官方 MD5 能力签名并逐吧签到。
-async function runTieba(raw) {
-  let config = parseCredential(raw, "cookie");
-  let cookie = required(config.cookie, "cookie");
-  let bduss = cookieValue(cookie, "BDUSS");
-  if (!bduss) {
-    throw new Error("Cookie 中缺少 BDUSS");
-  }
-  let headers = cookieHeaders(cookie, {});
-  let tbsInfo = await requestJsonRetry("https://tieba.baidu.com/dc/common/tbs", {
-    method: "GET",
-    headers: headers,
-  }, 3);
-  if (!tbsInfo.is_login || !tbsInfo.tbs) {
-    throw new Error("Cookie 已失效");
-  }
-
-  let userInfo = await safeJsonRequest("https://zhidao.baidu.com/api/loginInfo", {
-    method: "GET",
-    headers: headers,
-  });
-  let username = userInfo.userName || "未知用户";
-  let forums = [];
-  let pageNo = 1;
-  let maxPages = clampNumber(config.max_pages, 3, 1, 5);
-
-  while (pageNo <= maxPages) {
-    let likeData = tiebaSigned({
-      BDUSS: bduss,
-      _client_type: "2",
-      _client_id: "wappc_1534235498291_488",
-      _client_version: "9.7.8.0",
-      _phone_imei: "000000000000000",
-      from: "1008621y",
-      page_no: String(pageNo),
-      page_size: "200",
-      model: "MI+5",
-      net_type: "1",
-      timestamp: unixSeconds(),
-      vcode_tag: "11",
-    });
-    let liked = await requestJsonRetry("https://c.tieba.baidu.com/c/f/forum/like", {
-      method: "POST",
-      headers: withHeaders(headers, { "Content-Type": "application/x-www-form-urlencoded" }),
-      body: formEncode(likeData),
-    }, 3);
-    forums = forums.concat(collectTiebaForums(liked.forum_list || {}));
-    if (String(liked.has_more) != "1") {
-      break;
-    }
-    pageNo++;
-    await delay(800);
-  }
-
-  let maxForums = clampNumber(config.max_forums, 20, 1, 50);
-  let totalFound = forums.length;
-  if (forums.length > maxForums) {
-    forums = forums.slice(0, maxForums);
-  }
-  let success = 0;
-  let existed = 0;
-  let shield = 0;
-  let failed = 0;
-
-  for (let i = 0; i < forums.length; i++) {
-    let data = tiebaSigned({
-      BDUSS: bduss,
-      _client_type: "2",
-      _client_version: "9.7.8.0",
-      _phone_imei: "000000000000000",
-      model: "MI+5",
-      net_type: "1",
-      fid: forums[i].id,
-      kw: forums[i].name,
-      tbs: tbsInfo.tbs,
-      timestamp: unixSeconds(),
-    });
-    try {
-      let result = await requestJsonRetry("https://c.tieba.baidu.com/c/c/forum/sign", {
-        method: "POST",
-        headers: withHeaders(headers, { "Content-Type": "application/x-www-form-urlencoded" }),
-        body: formEncode(data),
-      }, 2);
-      let code = String(result.error_code);
-      if (code == "0") {
-        success++;
-      } else if (code == "160002") {
-        existed++;
-      } else if (code == "340006") {
-        shield++;
-      } else {
-        failed++;
-      }
-    } catch (error) {
-      failed++;
-    }
-    await delay(650);
-    if ((i + 1) % 10 == 0) {
-      await delay(1500);
-    }
-  }
-
-  if (failed || shield) throw new Error("部分贴吧签到未验证成功");
-  let limited = totalFound > forums.length ? "，受运行保护限制本次处理 " + forums.length + " 个" : "";
-  return "用户 " + username + "，共发现 " + totalFound + " 个贴吧" + limited +
-    "；成功 " + success + "，已签 " + existed + "，屏蔽 " + shield + "，失败 " + failed;
 }
 
 // 什么值得买：MD5 签名签到与签到奖励；限时活动需显式配置 activity_id。
@@ -1098,32 +990,8 @@ function getPath(value, path, defaultValue) {
   return current;
 }
 
-function tiebaSigned(data) {
-  let keys = Object.keys(data).sort();
-  let raw = "";
-  for (let i = 0; i < keys.length; i++) {
-    raw += keys[i] + "=" + data[keys[i]];
-  }
-  data.sign = md5Upper(raw + "tiebaclient!!!");
-  return data;
-}
-
 function md5Upper(value) {
   return Crypto.createHash("md5").update(value).digest("hex").toUpperCase();
-}
-
-function collectTiebaForums(lists) {
-  let result = [];
-  let keys = ["non-gconforum", "gconforum"];
-  for (let i = 0; i < keys.length; i++) {
-    let value = lists[keys[i]];
-    if (Array.isArray(value)) {
-      result = result.concat(value);
-    } else if (value && typeof value == "object") {
-      result.push(value);
-    }
-  }
-  return result;
 }
 
 function sumTodayBilibiliExp(result) {
@@ -1246,10 +1114,6 @@ function checkBusiness(url, r) {
     if(p.endsWith('/signIn')) ok=codeOK(r,'result',[0,122]);
   } else if(host==='kuaishouzt.com') ok=codeOK(r,'result',[1]);
   else if(host==='www.right.com.cn') ok=[true,1].includes(r.success) || /今日已签到|今天已签到|已经签到/.test(String(r.message||''));
-  else if(host==='tieba.baidu.com') ok=String(r.is_login)==='1' && typeof r.tbs==='string';
-  else if(host==='zhidao.baidu.com') ok=typeof r.userName==='string' && !!r.userName;
-  else if(host==='c.tieba.baidu.com') ok=codeOK(r,'error_code',p.endsWith('/sign')?[0,160002]:[0]) &&
-    (p.endsWith('/sign') || r.forum_list && typeof r.forum_list==='object');
   else if(host==='user-api.smzdm.com' || host==='zhiyou.smzdm.com') ok=codeOK(r,'error_code',[0]);
   else if(host.endsWith('.iqiyi.com')) {
     ok=codeOK(r,'code',['A00000']);
@@ -1277,7 +1141,6 @@ function showIdentity(host,r) {
   if(host.includes('bilibili')) values=[r.data?.uname, r.data?.mid];
   if(host==='auth.aliyundrive.com') values=[r.nick_name, r.user_name, r.user_id];
   if(host==='www.acfun.cn') values=[r.info?.name, r.info?.userName, r.info?.userId];
-  if(host==='zhidao.baidu.com') values=[r.userName];
   if(host==='node.kg.qq.com') values=[r.data?.['profile.getProfile']?.stPersonInfo?.sKgNick];
   if(host.endsWith('.iqiyi.com')) values=[r.data?.nickname];
   for(const value of values) {
@@ -1289,13 +1152,13 @@ function showIdentity(host,r) {
 }
 async function stage(name, action) {
   const n=++context.steps, started=Date.now();
-  log(`账号 ${context.index} 阶段 ${n}：${name}`);
+  log(`账号 ${context.index} 阶段 ${n} 开始：${name}`);
   try {const r=await action();const done=r && ([1011040,160002].includes(Number(r.code)) || Number(r.error_code)===160002 || Number(r.result)===122);if(done)context.already++;else context.success++;log(`${done?'☑️':'✅'} 阶段 ${n} ${done?'今日已完成':'已验证'}（${Date.now()-started}ms）`);return r;}
   catch {context.failed++;log(`❌ 阶段 ${n} 未验证成功（${Date.now()-started}ms）`);throw new Error('请求或业务核验失败');}
 }
 function endpointLabel(url, options) {
   const u=new URL(url);
-  const known=/^((?:auth|member)\.aliyundrive\.com|.*\.bilibili\.com|(?:www|id\.app)\.acfun\.cn|kuaishouzt\.com|www\.right\.com\.cn|(?:c\.)?tieba\.baidu\.com|zhidao\.baidu\.com|(?:user-api|zhiyou)\.smzdm\.com|.*\.iqiyi\.com|node\.kg\.qq\.com|www\.v2ex\.com)$/.test(u.hostname);
+  const known=/^((?:auth|member)\.aliyundrive\.com|.*\.bilibili\.com|(?:www|id\.app)\.acfun\.cn|kuaishouzt\.com|www\.right\.com\.cn|(?:user-api|zhiyou)\.smzdm\.com|.*\.iqiyi\.com|node\.kg\.qq\.com|www\.v2ex\.com)$/.test(u.hostname);
   return known?`${options?.method||'GET'} ${u.hostname}${u.pathname}`:'读取公开 URL 列表';
 }
 async function request(url, options) {
@@ -1344,7 +1207,6 @@ function parseAccount(line) {
   if(task==='ALIYUN') required(config.refresh_token,'refresh_token');
   else if(task==='ACFUN' && !config.cookie) {required(config.phone,'phone');required(config.password,'password');}
   else required(config.cookie,'cookie');
-  if(task==='TIEBA' && !cookieValue(config.cookie,'BDUSS')) throw new Error('缺少 BDUSS');
   if(task==='IQIYI' && !cookieValue(config.cookie,'P00001')) throw new Error('缺少 P00001');
   if(task==='KGQQ' && !cookieValue(config.cookie,'uid')) throw new Error('缺少 uid');
   if(task==='BILIBILI' && (enabled(config.watch,false)||enabled(config.share,false)||enabled(config.vip_reward,false)||enabled(config.silver2coin,false)||Number(config.coin_num)>0)) requireCsrf(cookieValue(config.cookie,'bili_jct'),'所选任务');
@@ -1363,18 +1225,29 @@ function notifySelected() {
     return names.some(name=>new RegExp(pattern).test(name));
   });
 }
+function summaryBody(summary) {
+  const totals = {total:0,success:0,alreadyComplete:0,skipped:0,failed:0};
+  for (const row of summary.accountResults) {
+    for (const key of Object.keys(totals)) totals[key] += row[key];
+  }
+  const count = (row) => `共 ${row.total} 项，成功 ${row.success}，已完成 ${row.alreadyComplete}，跳过 ${row.skipped}，失败 ${row.failed}`;
+  return [
+    `账号总数 ${summary.accounts}，成功 ${summary.success}，失败 ${summary.failed}，迁移跳过 ${summary.skipped || 0}；状态 ${summary.status}`,
+    `任务总计 ${count(totals)}，业务耗时 ${Date.now() - Date.parse(summary.startTime)}ms`,
+    ...summary.accountResults.map(row => `账号 ${row.account}：${count(row)}，耗时 ${row.elapsedMs}ms，状态 ${row.status}`),
+  ].join('\n');
+}
 async function notify(summary) {
   if(!notifySelected()) return '已关闭';
   if(dryRun) {log('通知预演：已生成脱敏总结，断网模式不发送');return '断网预演';}
-  const skipped=summary.skipped?`，跳过 ${summary.skipped}`:'';
-  const body=`账号总数 ${summary.accounts}，成功 ${summary.success}，失败 ${summary.failed}${skipped}；状态 ${summary.status}`;
+  const body=summaryBody(summary);
   const files=[process.env.QINGLONG_NOTIFY_DIR && path.join(process.env.QINGLONG_NOTIFY_DIR,'sendNotify.js'),'/ql/data/scripts/sendNotify.js','/ql/scripts/sendNotify.js'].filter(Boolean);
   for(const file of files) if(fs.existsSync(file)) {
     // 子进程隔离通知异常和悬挂，且不向通知进程传递业务凭据。
     const {spawn}=require('node:child_process');
     return await new Promise(resolve=>{
       const env={...process.env};
-      for(const name of ['DAILY_ACCOUNTS','DAILY_OPTIONS','BAIDUWP_COOKIE','BAIDU_COOKIE','FNNASCLUB_COOKIE','YOUDAO_COOKIE','BAIDU','BAIDU_ACCOUNTS','BAIDU_SUBMIT_ACCOUNTS']) delete env[name];
+      for(const name of ['DAILY_ACCOUNTS','DAILY_OPTIONS','BAIDUWP_COOKIE','BAIDU_COOKIE','FNNASCLUB_COOKIE','YOUDAO_COOKIE','BAIDU','BAIDU_ACCOUNTS','BAIDU_SUBMIT_ACCOUNTS','BDUSS','STOKEN','TIEBA_BDUSS','TIEBA_COOKIE','TIE_BA_COOKIE','TIEBA_CONFIG','TIEBA_CUID']) delete env[name];
       const child=spawn(process.execPath,['-e',"Promise.resolve().then(()=>require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).then(()=>process.exit(0)).catch(()=>process.exit(1))",file,'每日任务聚合',body],{env,stdio:'ignore'});
       const timer=setTimeout(()=>{child.kill('SIGKILL');},15000);
       child.on('error',()=>{clearTimeout(timer);resolve('通知不可用');});
@@ -1393,12 +1266,13 @@ async function main() {
   for(let i=0;i<lines.length;i++) {
     context={index:i+1,steps:0,success:0,already:0,failed:0,errors:0,identities:new Set(),secrets:new Set()};
     const begin=Date.now();let ok=false;
+    log(`账号 ${i+1}/${lines.length} 开始`);
     try {
       const {task,raw,migrated}=parseAccount(lines[i]);
       if(migrated) {
         skipped++;
         accountResults.push({account:i+1,status:'skipped',total:1,success:0,alreadyComplete:0,skipped:1,failed:0,elapsedMs:Date.now()-begin});
-        log(`账号 ${i+1} 任务 ${task} 由 ${migrated} 执行，已跳过此入口`);
+        log(`账号 ${i+1} 阶段 1：任务 ${task} 由 ${migrated} 执行，已跳过，耗时 ${Date.now()-begin}ms`);
         continue;
       }
       log(`账号 ${i+1} 阶段 0：配置核验通过；任务 ${task}`);
@@ -1419,7 +1293,7 @@ async function main() {
   try {notification=onlyMigrated?'所配置的任务入口已迁移':await notify(summary);}catch{notification='通知失败';}
   Object.assign(summary,{notification,finishTime:new Date().toISOString(),elapsedMs:Date.now()-started});
   log('--------------------------------');
-  log(`任务统计：账号 ${lines.length}，成功 ${success}，失败 ${failed}${skipped?`，跳过 ${skipped}`:''}；子任务 ${accountResults.reduce((n,a)=>n+a.total,0)}；耗时 ${summary.elapsedMs}ms`);
+  for(const detail of summaryBody(summary).split('\n')) log(detail);
   log(`完成时间：${summary.finishTime}；通知：${notification}；最终状态：${status}`);
   console.log('TASK_SUMMARY='+JSON.stringify(summary));
 }

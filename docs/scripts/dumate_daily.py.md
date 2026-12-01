@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/dumate_daily.py`
 - 青龙命令：`python3 scripts/dumate_daily.py`
 - 建议 Cron：`6 11 * * *`
-- 发布哈希：`118dd6b98709ad3499f91d7163e2107a016ab578fb13a9881c9f7e1236d439f8`
+- 发布哈希：`5c2cc9825ba40d5e7bcaf605a528a893cb77f2e50912f1b86df5c2f77f0f8847`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -20,6 +20,9 @@
 - 根据青龙通知配置发送脱敏汇总；断网预演仅生成通知预览
 - 支持旧签到的 auto、status、claim 位置参数及三个 Cookie 环境变量。旧签到的单独账号仅访问登录积分接口。
 - 分别读取原每日奖励和旧签到的账号配置，相同已确认会话在一次运行中只处理一次。
+- 原每日积分签到的 DuMate 账号合入 scripts/dumate_daily.py。混合产品账号表中原用 --only dumate 定时的任务，将现有 DuMate 调度改为 python3 scripts/dumate_daily.py --include-daily-checkin。
+- 原每日积分签到账号仍可读取每日状态和领取积分，保留状态文件及原通知名单选择。
+- 按阶段显示结果、耗时和账号进度，任务结束后发送一次脱敏统计。
 
 ## 环境变量与参数
 
@@ -29,7 +32,7 @@
 
 ### `DUMATE_COOKIES`
 
-- 必填：是（也可设置 `DUMATE_COOKIE`、`DUMATE_COOKIE_FILE`、`COOKIE_DUMATE`、`BAIDU_DUMATE_COOKIE`）
+- 必填：是（也可设置 `DUMATE_COOKIE`、`DUMATE_COOKIE_FILE`、`COOKIE_DUMATE`、`BAIDU_DUMATE_COOKIE`、`DAILY_CHECKIN_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：登录自己的百度 DuMate 账号，从开发者工具复制发往 console.bce.baidu.com 的完整 Cookie。此列表用于每日奖励，以及显式开启的活动。
 - 填写格式：每个账号一个非空行，可选用备注|Cookie 格式。Cookie 须包含 bce-sessionid；领取奖励或查询充能任务还须包含同一会话的 bce-user-info。保留分号、引号和等号。
@@ -113,17 +116,45 @@
 - 获取或设置：设置旧签到账号配置的请求超时时长，省略时为 20 秒。独立的每日奖励账号仍沿用原超时。
 - 填写格式：5 至 90 的整数秒，默认 20。
 
+### `DAILY_CHECKIN_ACCOUNTS`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：沿用本人已登录百度 DuMate 控制台的原每日积分签到配置。
+- 填写格式：每行 dumate|JSON，JSON 字段为 cookie 和可选的同一会话 csrftoken。只处理已选择的 DuMate 行。
+
+### `DAILY_CHECKIN_PRODUCT`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：沿用原每日积分签到的产品选择。
+- 填写格式：dumate 读取旧 DuMate 行；仅有 DuMate 一种时可留空。混合产品可通过 --include-daily-checkin 显式选择杜搭子。
+
+### `DAILY_CHECKIN_DRY_RUN`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：沿用原每日积分签到的预演开关。
+- 填写格式：1、true、yes 或 on 仅使迁入的旧账号断网预演；--dry-run 对本轮全部账号生效。
+
+### `CHECKIN_BASE_DIR`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：沿用原每日积分签到配置的本地状态目录。
+- 填写格式：青龙用户可写目录；在原每日积分签到的 DuMate 账号正式领取后更新脱敏 state.json。
+
 ## 参数获取方法
 
 完整获取说明已写在上方各变量条目中。禁止使用来源不明的第三方提取页，或把凭据粘贴到聊天、Issue 与公开日志。
 
 ## 多账号
 
-每个非空行一个账号。分别读取原每日奖励和旧签到的有效配置，按完全相同的百度会话去重。按 --only 选择账号时仍从 1 开始。
+每个非空行一个账号。分别读取原每日奖励和旧签到的有效配置，按完全相同的百度会话去重。按 --only 选择账号时仍从 1 开始。 DAILY_CHECKIN_ACCOUNTS 的 DuMate 行按已选产品迁入，使用相同会话时仅处理一次。
 
 ## 验证与兼容性
 
-SHA-256 `118dd6b98709ad3499f91d7163e2107a016ab578fb13a9881c9f7e1236d439f8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3fee9b684944d22e`。
+SHA-256 `5c2cc9825ba40d5e7bcaf605a528a893cb77f2e50912f1b86df5c2f77f0f8847`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3fee9b684944d22e`。
 
 ## 副作用与风险
 

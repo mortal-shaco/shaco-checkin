@@ -47,14 +47,6 @@
 <td><a href="../scripts/sudojia_moto.js.md">sudojia_moto.js.md</a>（<code>docs/scripts/sudojia_moto.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>百度贴吧每日签到</td>
-<td><code>scripts/task_98d86c7c.js</code></td>
-<td><code>node scripts/task_98d86c7c.js</code></td>
-<td nowrap>48 10 * * *</td>
-<td nowrap>上架</td>
-<td><a href="../scripts/task_98d86c7c.js.md">task_98d86c7c.js.md</a>（<code>docs/scripts/task_98d86c7c.js.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>什么值得买签到</td>
 <td><code>scripts/smzdm_checkin.js</code></td>
 <td><code>node scripts/smzdm_checkin.js</code></td>
@@ -2391,14 +2383,6 @@
 <td><a href="../scripts/sudojia_flyant.js.md">sudojia_flyant.js.md</a>（<code>docs/scripts/sudojia_flyant.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>飞牛私有云签到</td>
-<td><code>scripts/sudojia_fnnas.js</code></td>
-<td><code>node scripts/sudojia_fnnas.js</code></td>
-<td nowrap>54 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/sudojia_fnnas.js.md">sudojia_fnnas.js.md</a>（<code>docs/scripts/sudojia_fnnas.js.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>厚工坊签到与任务</td>
 <td><code>scripts/sudojia_hgf.js</code></td>
 <td><code>node scripts/sudojia_hgf.js</code></td>
@@ -3023,6 +3007,14 @@
 <td><a href="../scripts/task_8f8ad2c5.py.md">task_8f8ad2c5.py.md</a>（<code>docs/scripts/task_8f8ad2c5.py.md</code>）</td>
 </tr>
 <tr>
+<td nowrap>百度贴吧每日签到</td>
+<td><code>scripts/task_98d86c7c.js</code></td>
+<td><code>node scripts/task_98d86c7c.js</code></td>
+<td nowrap>48 10 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/task_98d86c7c.js.md">task_98d86c7c.js.md</a>（<code>docs/scripts/task_98d86c7c.js.md</code>）</td>
+</tr>
+<tr>
 <td nowrap>MT论坛签到</td>
 <td><code>scripts/task_9a14e9eb.py</code></td>
 <td><code>python3 scripts/task_9a14e9eb.py</code></td>
@@ -3301,14 +3293,6 @@
 <td nowrap>10 8 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../scripts/turbo.py.md">turbo.py.md</a>（<code>docs/scripts/turbo.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>天翼云盘签到</td>
-<td><code>scripts/ty_netdisk_checkin.py</code></td>
-<td><code>python3 scripts/ty_netdisk_checkin.py</code></td>
-<td nowrap>6 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/ty_netdisk_checkin.py.md">ty_netdisk_checkin.py.md</a>（<code>docs/scripts/ty_netdisk_checkin.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>V次元论坛签到</td>

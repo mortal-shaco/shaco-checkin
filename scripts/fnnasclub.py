@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # name: 飞牛Nas论坛签到
 # cron: 49 1 * * *
+# publish-path: scripts/fnnasclub.py
+# SPDX-License-Identifier: MIT
 """独立维护版本，来源 Sitoi/dailycheckin dailycheckin/fnnasclub/main.py。
 上游提交：135cc236e59ac4f14bcddc44acb3cbb3ed6010b5；许可：MIT。
 FNNASCLUB_COOKIE：登录 https://club.fnnas.com 后，从浏览器开发者工具的
@@ -8,9 +10,11 @@ FNNASCLUB_COOKIE：登录 https://club.fnnas.com 后，从浏览器开发者工�
 FNNASCLUB_DRY_RUN=1 完全断网预演。签到会改变论坛签到记录及相关奖励。
 兼容 DAILY_ACCOUNTS 的 FNNASCLUB|Cookie 和 FNNASCLUB|{"cookie":"Cookie"}。
 DAILY_DRY_RUN=1 只预演迁移账号；FNNASCLUB_DRY_RUN=1 预演全部账号。
-青龙保留专用任务 01:49。若需沿用旧聚合的 09:41，修改这一条专用任务的 Cron。
+青龙保留专用任务 01:49。若需沿用旧聚合的 09:41，修改该专用任务。
+旧 01:54 的 FN_NAS_COOKIE、FN_NAS_DRY_RUN 可迁移，同一账号仅保留一条定时。
 
 MIT License
+Copyright (c) 2021 Sitoi
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
@@ -32,6 +36,7 @@ import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
+import contextlib
 import datetime
 import fnmatch
 import html
@@ -47,11 +52,42 @@ import urllib.request
 from html.parser import HTMLParser
 from http.cookiejar import CookieJar
 from pathlib import Path
+from dataclasses import dataclass
 
 TITLE = "飞牛Nas论坛签到"
 BASE = "https://club.fnnas.com/"
 PAGE = BASE + "plugin.php?id=zqlj_sign"
+PROFILE_PAGE = BASE + "home.php?mod=space&uid={uid}&do=profile&from=space"
+UID_PATTERN = r"[1-9][0-9]{0,15}"
 DISABLED = {"0", "false", "no", "off"}
+ENABLED = {"1", "true", "yes", "on"}
+AUTH_COOKIE_FIELDS = ("pvRK_2132_auth", "pvRK_2132_saltkey")
+RESTRICTION = re.compile(
+    r"验证码|人机验证|安全验证|访问受限|频率限制|请求过于频繁|您尚未登录|您还未登录|您需要先登录|"
+    r"请(?:先|重新)登录|登录后才能打卡|captcha|risk.control|too many requests|login required",
+    re.I,
+)
+ALREADY_TEXT = {"今日已打卡", "今日已签到", "今天已经打过卡了，请勿重复操作！"}
+SIGN_SUCCESS_TEXT = {"恭喜您，打卡成功！", "打卡成功", "打卡成功！"}
+SIGN_NEGATIVE_TEXT = re.compile(r"打卡失败|签到失败|不能打卡|未打卡成功|操作失败")
+PROFILE_FIELDS = ("积分", "牛值", "飞牛币", "登录天数")
+
+
+class TaskError(Exception):
+    pass
+
+
+class AccessRestricted(TaskError):
+    pass
+
+
+@dataclass
+class Account:
+    cookie: str
+    source: str
+    dry: bool
+    extra_stats: bool = False
+    error: str = ""
 
 
 def log(message):
@@ -82,11 +118,59 @@ class PageParser(HTMLParser):
             self.active = None
 
 
+class VisibleText(HTMLParser):
+    def __init__(self, page):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        self.hidden = None
+        self.feed(page)
+
+    def handle_starttag(self, tag, attrs):
+        if self.hidden is None and tag in {"head", "script", "style", "template"}:
+            self.hidden = tag
+        elif self.hidden is None and tag in {"li", "br", "p", "div", "dt", "dd", "tr", "td"}:
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag == self.hidden:
+            self.hidden = None
+        elif self.hidden is None and tag in {"li", "p", "div", "dt", "dd", "tr", "td"}:
+            self.parts.append(" ")
+
+    def handle_data(self, data):
+        if self.hidden is None:
+            self.parts.append(data)
+
+    @property
+    def contents(self):
+        return " ".join("".join(self.parts).split())
+
+
+def authorized_path(url):
+    try:
+        target = urllib.parse.urlsplit(url)
+        if target.scheme != "https" or target.netloc != "club.fnnas.com" or target.fragment:
+            return ""
+        query = urllib.parse.parse_qs(target.query, keep_blank_values=True, strict_parsing=True)
+    except ValueError:
+        return ""
+    ids = query.get("uid", [])
+    if (target.path == "/home.php" and len(ids) == 1 and re.fullmatch(UID_PATTERN, ids[0])
+            and query == {"mod": ["space"], "uid": ids, "do": ["profile"], "from": ["space"]}):
+        return "profile"
+    if target.path == "/plugin.php" and query.get("id") == ["zqlj_sign"]:
+        if set(query) == {"id"}:
+            return "sign-page"
+        if set(query) == {"id", "sign"} and len(query["sign"]) == 1 and re.fullmatch(r"[0-9a-fA-F]{1,128}", query["sign"][0]):
+            return "sign-once"
+    return ""
+
+
 class LocalRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        target = urllib.parse.urlsplit(newurl)
-        if target.scheme != "https" or target.netloc != "club.fnnas.com":
-            raise ValueError("拒绝跨站重定向")
+        origin = authorized_path(req.full_url)
+        if origin not in {"sign-page", "profile"} or newurl != req.full_url:
+            raise AccessRestricted("官方论坛要求处理重定向或重新登录")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -97,55 +181,87 @@ class Client:
             LocalRedirect(), urllib.request.HTTPCookieProcessor(CookieJar()))
 
     def get(self, url):
+        if not authorized_path(url):
+            raise TaskError("请求超出已核验的飞牛官网范围")
         req = urllib.request.Request(url, headers={
             "User-Agent": "Mozilla/5.0", "Accept": "text/html",
-            "Referer": BASE + "portal.php", "Cookie": self.cookie})
-        with self.opener.open(req, timeout=15) as response:
-            if response.status != 200:
-                raise ValueError("HTTP 状态异常")
-            data = response.read(2 * 1024 * 1024 + 1)
-            if len(data) > 2 * 1024 * 1024:
-                raise ValueError("响应过大")
-            return data.decode(response.headers.get_content_charset() or "utf-8", errors="replace")
+            "Cache-Control": "no-cache", "Referer": BASE + "portal.php", "Cookie": self.cookie})
+        try:
+            with self.opener.open(req, timeout=15) as response:
+                if response.status != 200:
+                    raise TaskError("HTTP 状态未确认")
+                data = response.read(2 * 1024 * 1024 + 1)
+                if len(data) > 2 * 1024 * 1024:
+                    raise TaskError("响应超过安全限制")
+                page = data.decode(response.headers.get_content_charset() or "utf-8", errors="replace")
+        except urllib.error.HTTPError as error:
+            with contextlib.suppress(OSError, KeyError):
+                error.close()
+            if error.code in {401, 403, 418, 429, 451} or 300 <= error.code < 400:
+                raise AccessRestricted("官方要求登录、验证或暂时限制了访问") from None
+            raise TaskError("官方请求未确认") from None
+        except (OSError, urllib.error.URLError):
+            raise TaskError("官方请求失败或超时") from None
+        if RESTRICTION.search(VisibleText(page).contents):
+            raise AccessRestricted("官方要求登录、验证或暂时限制了访问")
+        return page
 
 
 def identity(page, cookie):
-    # Discuz 登录用户区域中的公开昵称；不从 Cookie 推导身份。
-    match = re.search(r'<div\b[^>]*\bid=["\']um["\'][^>]*>(.*?)</div>', page, re.S)
+    # Use only the authenticated Discuz owner navigation block.
+    match = re.search(r'<div\b[^>]*\s+id=["\']um["\'][^>]*>(.*?)</div>', page, re.S)
     if not match:
-        return None
+        return "", ""
     parser = PageParser()
     parser.feed(match.group(1))
     for href, label in parser.anchors:
-        if "mod=space" in href and "uid=" in href:
+        link = urllib.parse.urlsplit(urllib.parse.urljoin(BASE, href))
+        query = urllib.parse.parse_qs(link.query)
+        ids = query.get("uid", [])
+        if (link.scheme == "https" and link.netloc == "club.fnnas.com" and link.path == "/home.php"
+                and query.get("mod") == ["space"] and len(ids) == 1 and re.fullmatch(UID_PATTERN, ids[0])):
             name = plain(label)
-            if name and not re.search(r"\d{11}|cookie|token|session", name, re.I) and name not in cookie:
-                return name
-    return None
+            sensitive = [pair.partition("=")[2].strip() for pair in cookie.split(";") if "=" in pair]
+            if (not name or re.search(r"\d{11}|cookie|token|session|@|https?://", name, re.I)
+                    or any(secret and (name == secret or (len(secret) >= 4 and secret in name)) for secret in sensitive)):
+                name = ""
+            return name, ids[0]
+    return "", ""
 
 
 def sign_link(page, migrated=False):
-    if migrated and re.search(r"今日已打卡|今天已经打过卡", page):
-        return None, True
     parser = PageParser()
     parser.feed(page)
-    legacy_tokens = set()
+    direct, legacy = set(), set()
     for href, label in parser.anchors:
         url = urllib.parse.urljoin(BASE, href)
-        parsed = urllib.parse.urlsplit(url)
-        query = urllib.parse.parse_qs(parsed.query)
-        if (parsed.scheme == "https" and parsed.netloc == "club.fnnas.com"
-                and parsed.path == "/plugin.php" and query.get("id") == ["zqlj_sign"]):
-            token = query.get("sign", [""])[0]
-            if not re.fullmatch(r"[0-9a-fA-F]+", token) or len(query.get("sign", [])) != 1:
-                continue
-            if label.strip() in {"点击打卡", "今日已打卡"}:
-                return PAGE + "&sign=" + token, label.strip() == "今日已打卡"
-            legacy_tokens.add(token)
-    if migrated:
-        if len(legacy_tokens) == 1:
-            return PAGE + "&sign=" + legacy_tokens.pop(), False
-    raise ValueError("未找到有效签到按钮，请检查登录状态或页面接口")
+        route = authorized_path(url)
+        text = plain(label)
+        if route in {"sign-page", "sign-once"} and text in ALREADY_TEXT:
+            return None, True
+        if route != "sign-once":
+            continue
+        if text == "点击打卡":
+            direct.add(url)
+        legacy.add(url)
+    if migrated and VisibleText(page).contents in ALREADY_TEXT:
+        return None, True
+    targets = direct or (legacy if migrated else set())
+    if len(targets) == 1:
+        url = next(iter(targets))
+        return PAGE + "&" + urllib.parse.urlencode({"sign": urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["sign"][0]}), False
+    raise TaskError("官方页面没有唯一可核验的签到按钮")
+
+
+def receipt_kind(page):
+    text = VisibleText(page).contents
+    if SIGN_NEGATIVE_TEXT.search(text):
+        return ""
+    if any(message in text for message in ALREADY_TEXT):
+        return "already"
+    if text in SIGN_SUCCESS_TEXT or "恭喜您，打卡成功！" in text:
+        return "success"
+    return ""
 
 
 def info(page, cookie):
@@ -177,7 +293,8 @@ def info(page, cookie):
 def notify(body, dry):
     mode = os.getenv("QINGLONG_NOTIFY", "auto").strip().lower()
     selected = os.getenv("QINGLONG_NOTIFY_SCRIPTS")
-    names = ("b5b4289ee7ca4222", "fnnasclub", "fnnasclub.py", "scripts/fnnasclub.py", "candidate.py")
+    names = ("b5b4289ee7ca4222", "fnnasclub", "fnnasclub.py", "scripts/fnnasclub.py", "candidate.py",
+             "bab33a90ea57e852", "sudojia_fnnas", "sudojia_fnnas.js", "scripts/sudojia_fnnas.js")
     if mode in DISABLED or (mode == "auto" and selected is not None and not any(
         fnmatch.fnmatchcase(name, pattern)
         for pattern in re.split(r"[,;\s]+", selected) if pattern for name in names
@@ -208,7 +325,7 @@ module.send(payload['title'], payload['body'])
         if js_path.is_file():
             js = "let s='';process.stdin.on('data',c=>s+=c);process.stdin.on('end',async()=>{try{const p=JSON.parse(s);await require(process.argv[1]).sendNotify(p.title,p.body)}catch{process.exitCode=1}})"
             commands.append(["node", "-e", js, str(js_path)])
-    protected = {"FNNASCLUB_COOKIE", "DAILY_ACCOUNTS", "DAILY_OPTIONS"}
+    protected = {"FNNASCLUB_COOKIE", "FN_NAS_COOKIE", "DAILY_ACCOUNTS", "DAILY_OPTIONS"}
     child_env = {key: value for key, value in os.environ.items() if key not in protected}
     payload = json.dumps({"title": TITLE, "body": body}, ensure_ascii=False)
     for command in commands:
@@ -242,121 +359,199 @@ def migrated_cookie(raw):
     return cookie.strip()
 
 
-def cookie_identity(cookie):
-    parts = [piece.strip().partition("=") for piece in cookie.split(";") if piece.strip()]
-    if all(key and delimiter for key, delimiter, _ in parts) and len(parts) == len({key for key, _, _ in parts}):
-        return tuple(sorted((key, value) for key, _, value in parts))
-    return cookie
+def cookie_parts(cookie):
+    if not cookie or re.search(r"[^\x20-\xff]|\x7f", cookie):
+        raise TaskError("Cookie 必须为同一行内可安全发送的键值")
+    fields = {}
+    for pair in cookie.rstrip(";").split(";"):
+        name, delimiter, value = pair.strip().partition("=")
+        if not delimiter or name in fields or not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name):
+            raise TaskError("Cookie 键值不完整或名称重复")
+        fields[name] = value
+    return fields
 
 
-def load_accounts():
-    dedicated = [(line.strip(), False) for line in os.getenv("FNNASCLUB_COOKIE", "").splitlines() if line.strip()]
+def cookie_identity(fields):
+    if all(fields.get(name) for name in AUTH_COOKIE_FIELDS):
+        return tuple((name, fields[name]) for name in AUTH_COOKIE_FIELDS)
+    return tuple(sorted(fields.items()))
+
+
+def load_accounts(global_dry, daily_dry, old_dry):
+    def lines(value):
+        return [line.removesuffix("\r").strip(" ") for line in value.split("\n") if line.strip()]
+
+    dedicated = [(raw, "dedicated") for raw in lines(os.getenv("FNNASCLUB_COOKIE", ""))]
+    old = [(raw, "old") for raw in lines(os.getenv("FN_NAS_COOKIE", ""))]
     migrated = []
-    for line in os.getenv("DAILY_ACCOUNTS", "").split("\n"):
-        name, delimiter, raw = line.strip().partition("|")
+    for line in lines(os.getenv("DAILY_ACCOUNTS", "")):
+        name, delimiter, raw = line.partition("|")
         if delimiter and name.strip().upper() == "FNNASCLUB":
-            migrated.append((raw.strip(), True))
+            migrated.append((raw.strip(" "), "migrated"))
     accounts = []
-    seen = set()
-    for raw, is_migrated in dedicated + migrated:
+    seen = {}
+    for raw, source in dedicated + old + migrated:
+        dry = global_dry or (source == "old" and old_dry) or (source == "migrated" and daily_dry)
         try:
-            cookie = migrated_cookie(raw) if is_migrated else raw
-            if "=" not in cookie or any(ord(char) < 32 or ord(char) > 255 for char in cookie):
-                raise ValueError("Cookie 格式错误")
-        except (ValueError, RecursionError):
-            accounts.append((None, is_migrated))
+            cookie = migrated_cookie(raw) if source == "migrated" else raw
+            fields = cookie_parts(cookie)
+            if source == "old" and not all(fields.get(name) for name in AUTH_COOKIE_FIELDS):
+                raise TaskError("旧飞牛账号需提供当前会话的两个认证 Cookie 字段")
+        except (TaskError, ValueError, RecursionError):
+            accounts.append(Account("", source, dry, error="Cookie 格式无效或缺少旧账号认证字段"))
             continue
-        key = cookie_identity(cookie)
-        if key not in seen:
-            seen.add(key)
-            accounts.append((cookie, is_migrated))
+        key = cookie_identity(fields)
+        existing = seen.get(key)
+        if existing is not None:
+            if existing.dry and not dry:
+                existing.cookie = cookie
+                existing.source = source
+                existing.dry = False
+                existing.extra_stats = source == "old"
+            elif source == "old" and not dry:
+                existing.extra_stats = True
+            continue
+        account = Account(cookie, source, dry, extra_stats=source == "old")
+        seen[key] = account
+        accounts.append(account)
     return accounts
+
+
+def profile_stats(client, uid):
+    if not re.fullmatch(UID_PATTERN, uid):
+        return []
+    text = VisibleText(client.get(PROFILE_PAGE.format(uid=uid))).contents
+    mappings = {
+        "积分": ("积分", "总积分"),
+        "牛值": ("牛值",),
+        "飞牛币": ("飞牛币",),
+        "登录天数": ("登录天数", "登陆天数"),
+    }
+    rows = []
+    for category in PROFILE_FIELDS:
+        labels = "|".join(map(re.escape, mappings[category]))
+        pattern = rf"(?:^|\s)(?:{labels})\s*[：:]?\s*([0-9]{{1,15}})(?![0-9.,])"
+        values = {str(int(value)) for value in re.findall(pattern, text)}
+        if len(values) == 1:
+            rows.append({"name": category, "value": values.pop()})
+    return rows
+
+
+def run_account(index, count, account, owners):
+    cookie = account.cookie
+    stage_names = ["读取签到页及账号身份", "签到并读回结果", "读取我的打卡动态"]
+    if account.extra_stats:
+        stage_names.append("查询额外社区统计")
+    stats = {"success": 0, "alreadyComplete": 0, "skipped": 0, "failed": 0}
+    messages = []
+    stage = 0
+    begin = time.monotonic()
+    tick = begin
+    log(f"开始处理账号 {index}/{count}；{'断网预演' if account.dry else '正式运行'}")
+    try:
+        if account.error:
+            stage = 1
+            raise TaskError(account.error)
+        for stage, name in enumerate(stage_names, 1):
+            tick = time.monotonic()
+            log(f"账号 {index} 阶段 {stage}/{len(stage_names)}：{name}")
+            outcome = "success"
+            if account.dry:
+                outcome = "skipped"
+                log("⏭️ 参数及流程有效，未发送请求")
+            elif stage == 1:
+                client = Client(cookie)
+                page = client.get(PAGE)
+                nickname, uid = identity(page, cookie)
+                if nickname:
+                    log(f"账号 {index} 官方昵称：{nickname}")
+                if account.extra_stats and uid:
+                    log(f"账号 {index} 公开 UID：{uid}")
+                route, already = sign_link(page, account.source == "migrated")
+            elif stage == 2:
+                if already:
+                    outcome = "alreadyComplete"
+                    if uid:
+                        owners.add(uid)
+                    messages.append({"name": "签到结果", "value": "页面确认今日已打卡"})
+                elif uid and uid in owners:
+                    outcome = "skipped"
+                    messages.append({"name": "签到结果", "value": "本轮已处理同一官方 UID，避免重复签到"})
+                else:
+                    if uid:
+                        owners.add(uid)
+                    try:
+                        receipt = receipt_kind(client.get(route))
+                    except AccessRestricted:
+                        raise
+                    except TaskError:
+                        receipt = ""
+                    page = client.get(PAGE)
+                    confirmed_page = sign_link(page, True)[1]
+                    if not confirmed_page:
+                        raise TaskError("回读未确认今日签到，本轮不再提交")
+                    if receipt == "success":
+                        messages.append({"name": "签到结果", "value": "签到成功，已通过官方页面回读"})
+                    else:
+                        outcome = "alreadyComplete"
+                        messages.append({"name": "签到结果", "value": "官方页面回读确认今日已打卡"})
+            elif stage == 3:
+                try:
+                    messages.extend(info(page, cookie))
+                except ValueError:
+                    if account.source == "dedicated":
+                        raise TaskError("官方页面未提供可识别的打卡动态") from None
+                    outcome = "skipped"
+                    log("⏭️ 页面未提供可识别的打卡动态")
+            else:
+                extra = profile_stats(client, uid)
+                messages.extend(extra)
+                returned = {row["name"] for row in extra}
+                absent = [label for label in PROFILE_FIELDS if label not in returned]
+                if absent:
+                    outcome = "skipped"
+                    log("⏭️ 官网积分详情未返回已确认字段：" + "、".join(absent))
+            stats[outcome] += 1
+            icon = {"success": "✅", "alreadyComplete": "☑️", "skipped": "⏭️"}[outcome]
+            log(f"{icon} 阶段完成；耗时 {time.monotonic()-tick:.2f} 秒")
+    except Exception:
+        stats["failed"] += 1
+        stats["skipped"] += len(stage_names) - stage
+        log(f"❌ 账号 {index} 阶段 {stage}/{len(stage_names)} 失败；耗时 {time.monotonic()-tick:.2f} 秒；请核对登录状态和官网页面")
+    for item in messages:
+        log(f"{item['name']}: {item['value']}")
+    log(f"账号 {index}/{count} 处理结束：总任务 {len(stage_names)}，成功 {stats['success']}，已完成 {stats['alreadyComplete']}，跳过 {stats['skipped']}，失败 {stats['failed']}，耗时 {time.monotonic()-begin:.2f} 秒")
+    return {"account": index, "ok": not stats["failed"], **stats}
 
 
 def main():
     started = time.monotonic()
-    global_dry = os.getenv("FNNASCLUB_DRY_RUN", "0").lower() in {"1", "true", "yes", "on"}
+    global_dry = os.getenv("FNNASCLUB_DRY_RUN", "0").strip().lower() in ENABLED
     daily_dry = os.getenv("DAILY_DRY_RUN") == "1"
-    accounts = load_accounts()
-    dry = global_dry or (daily_dry and bool(accounts) and all(is_migrated for _, is_migrated in accounts))
+    old_dry = os.getenv("FN_NAS_DRY_RUN") == "1"
+    accounts = load_accounts(global_dry, daily_dry, old_dry)
+    dry = global_dry or (bool(accounts) and all(account.dry for account in accounts))
     log(f"========== {TITLE} ==========")
     log(f"开始时间：{datetime.datetime.now().isoformat(timespec='seconds')}；模式：{'断网预演' if dry else '正式运行'}；账号数：{len(accounts)}")
-    results = []
     if not accounts:
-        log("❌ 配置错误：请设置 FNNASCLUB_COOKIE，或沿用 DAILY_ACCOUNTS 的 FNNASCLUB 行")
-    for index, (cookie, migrated) in enumerate(accounts, 1):
-        account_dry = global_dry or (migrated and daily_dry)
-        begin = time.monotonic()
-        stats = {"success": 0, "alreadyComplete": 0, "skipped": 0, "failed": 0}
-        messages = []
-        stage = 1
-        try:
-            if cookie is None:
-                raise ValueError("Cookie 格式错误")
-            for stage in (1, 2, 3):
-                tick = time.monotonic()
-                name = {1: "读取签到页及账号身份", 2: "执行签到", 3: "读取我的打卡动态"}[stage]
-                log(f"账号 {index} 阶段 {stage}/3：{name}")
-                if account_dry:
-                    stats["skipped"] += 1
-                    log(f"⏭️ 参数及流程有效，未发送请求；耗时 {time.monotonic()-tick:.2f} 秒")
-                    continue
-                if stage == 1:
-                    client = Client(cookie)
-                    page = client.get(PAGE)
-                    nickname = identity(page, cookie)
-                    if nickname:
-                        log(f"账号 {index} 官方昵称：{nickname}")
-                    url, already = sign_link(page, migrated)
-                elif stage == 2:
-                    if already:
-                        stats["alreadyComplete"] += 1
-                        messages.append({"name": "签到结果", "value": "您已签到，请勿重复签到"})
-                        log("☑️ 页面确认今日已打卡")
-                    else:
-                        response = client.get(url)
-                        if "恭喜您，打卡成功！" in response or (migrated and plain(response) in {"打卡成功", "打卡成功！"}):
-                            messages.append({"name": "签到结果", "value": "签到成功"})
-                        elif "您今天已经打过卡了，请勿重复操作！" in response:
-                            stats["alreadyComplete"] += 1
-                            messages.append({"name": "签到结果", "value": "您已签到，请勿重复签到"})
-                        else:
-                            raise ValueError("响应未明确确认签到成功或今日已签到")
-                else:
-                    page = client.get(PAGE)
-                    try:
-                        messages.extend(info(page, cookie))
-                    except ValueError:
-                        if not migrated:
-                            raise
-                        stats["skipped"] += 1
-                        log("⏭️ 页面未提供可解析的打卡动态")
-                        continue
-                if stage != 2 or not stats["alreadyComplete"]:
-                    stats["success"] += 1
-                log(f"✅ 阶段完成；耗时 {time.monotonic()-tick:.2f} 秒")
-            for item in messages:
-                log(f"{item['name']}: {item['value']}")
-            ok = True
-        except Exception as exc:
-            stats["failed"] += 1
-            stats["skipped"] += 3 - stage
-            # 不输出异常字符串：HTTP 异常可能含签到签名或其他敏感地址。
-            log(f"❌ 账号 {index} 阶段 {stage} 失败（{type(exc).__name__}）；请核对登录状态及页面契约")
-            ok = False
-        log(f"账号 {index} 统计：总任务 3，成功 {stats['success']}，已完成 {stats['alreadyComplete']}，跳过 {stats['skipped']}，失败 {stats['failed']}，耗时 {time.monotonic()-begin:.2f} 秒")
-        results.append({"account": index, "ok": ok, **stats})
+        log("❌ 配置错误：请设置 FNNASCLUB_COOKIE、FN_NAS_COOKIE，或沿用 DAILY_ACCOUNTS 的飞牛行")
+    owners = set()
+    results = [run_account(index, len(accounts), account, owners) for index, account in enumerate(accounts, 1)]
     succeeded = sum(result["ok"] for result in results)
     failed = len(accounts) - succeeded
     status = ("configuration-error" if not accounts else "failure" if failed == len(accounts)
               else "partial-failure" if failed else "dry-run" if dry else "success")
     code = 1 if failed or not accounts else 0
-    body = f"模式：{'断网预演' if dry else '正式运行'}；账号总数：{len(accounts)}；成功：{succeeded}；失败：{failed}；最终状态：{status}"
+    totals = {key: sum(result[key] for result in results) for key in ("success", "alreadyComplete", "skipped", "failed")}
+    mode = "断网预演" if dry else "正式运行"
+    complete = "预演通过" if dry else "正常完成"
+    body = (f"{mode} · 账号 {len(results)}/{len(accounts)}，{complete} {succeeded}，失败 {failed}\n"
+            f"子任务 {sum(totals.values())} · 成功 {totals['success']}，已完成 {totals['alreadyComplete']}，"
+            f"跳过 {totals['skipped']}，失败 {totals['failed']}\n"
+            f"业务耗时 {time.monotonic()-started:.2f} 秒 · 最终状态 {status}")
     delivery = notify(body, dry)
     log("----------------------------------------")
     log(body)
-    totals = {key: sum(result[key] for result in results) for key in ("success", "alreadyComplete", "skipped", "failed")}
-    log(f"子任务统计：{json.dumps(totals, ensure_ascii=False)}")
     log(f"完成时间：{datetime.datetime.now().isoformat(timespec='seconds')}；总耗时 {time.monotonic()-started:.2f} 秒；通知状态：{delivery}；最终状态：{status}")
     print("TASK_SUMMARY=" + json.dumps({"task": TITLE, "mode": "dry-run" if dry else "live", "status": status, "accounts": len(accounts), "success": succeeded, "failed": failed, "statistics": totals, "notification": delivery, "exitCode": code}, ensure_ascii=False, separators=(",", ":")))
     return code

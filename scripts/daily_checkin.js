@@ -19,6 +19,7 @@ const { setTimeout: sleep } = require('node:timers/promises');
 
 const TITLE = '每日积分签到';
 const CATALOG_ID = '6668281a78cdb694';
+const DUMATE = 'dumate';
 const ACCOUNT_ENV = 'DAILY_CHECKIN_ACCOUNTS';
 const ENABLED = ['1', 'true', 'yes', 'on'];
 const DISABLED = ['0', 'false', 'no', 'off'];
@@ -133,47 +134,6 @@ function cookieEntries(header) {
 }
 
 const PRODUCTS = {
-  dumate: {
-    name: '杜搭子（DuMate）',
-    base: 'https://console.bce.baidu.com',
-    statusRoute: '/api/dumate/points/loginBonusInfo',
-    statusMethod: 'GET',
-    claimRoute: '/api/dumate/points/loginBonus',
-    authCode: 401,
-    headers(account) {
-      const cookie = credential(account.cookie, 'cookie');
-      if (!/^[^\s;=]+\s*=/.test(cookie)) throw new TaskError('cookie 应填写请求头的字段值');
-      const headers = {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        Origin: this.base,
-        Referer: this.base + '/',
-        Cookie: cookie,
-      };
-      const csrf = account.csrftoken ?? cookieEntries(cookie).find(([name]) => name === 'bce-user-info')?.[1];
-      if (csrf !== undefined) headers.csrftoken = credential(csrf, 'csrftoken');
-      return headers;
-    },
-    status(data) {
-      if (data.code !== 0) throw new TaskError('查询签到状态失败');
-      const bonus = object(data.result) || {};
-      return knownState(requireFlag(bonus.hasIssued), bonus, extra(
-        metric(bonus.totalTimes, '累计 ', ' 天'), metric(bonus.totalPoints, '积分 '),
-      ));
-    },
-    claim(data) {
-      const codes = [data.code, data.errno].filter((code) => code !== undefined);
-      if (codes.some((code) => code !== 0) || data.error || data.result?.error) {
-        throw new TaskError('签到业务未成功');
-      }
-      if ([data.hasIssued, data.result?.hasIssued].some((value) => flag(value) === false)) {
-        throw new TaskError('领取响应与签到标记不一致', 'uncertain');
-      }
-      if (codes.length) return { status: 'success', details: extra(metric(data.points, '积分 +')) };
-      // 旧版可能只返回 result 或 points，必须再查询已签到状态。
-      throw new TaskError('领取响应缺少明确业务成功码', 'uncertain');
-    },
-  },
   workbuddy: {
     name: 'WorkBuddy',
     base: 'https://copilot.tencent.com',
@@ -294,14 +254,15 @@ function parseAccounts() {
     ? (onlyIndex < 0 ? (process.env.DAILY_CHECKIN_PRODUCT || '') : ARGS[onlyIndex + 1])
     : onlyArg.slice('--only='.length);
   const product = (selection || '').trim().toLowerCase();
-  if ((onlyIndex >= 0 || onlyArg !== undefined || product) && !Object.hasOwn(PRODUCTS, product)) {
-    return { accounts, error: '产品选择无效，请使用 dumate、workbuddy 或 trae' };
+  const knownProduct = (name) => name === DUMATE || Object.hasOwn(PRODUCTS, name);
+  if ((onlyIndex >= 0 || onlyArg !== undefined || product) && !knownProduct(product)) {
+    return { accounts, error: '产品选择无效，请使用 workbuddy 或 trae，DuMate 已迁移' };
   }
   const selected = product
-    ? accounts.filter((account) => !Object.hasOwn(PRODUCTS, account.product) || account.product === product)
+    ? accounts.filter((account) => !knownProduct(account.product) || account.product === product)
     : accounts;
   if (!selected.length) return { accounts: selected, error: `请在 ${ACCOUNT_ENV} 填写选定产品的账号` };
-  if (new Set(selected.filter((account) => Object.hasOwn(PRODUCTS, account.product))
+  if (new Set(selected.filter((account) => knownProduct(account.product))
     .map((account) => account.product)).size > 1) {
     return { accounts: selected, error: '每轮只执行一个产品，请通过 DAILY_CHECKIN_PRODUCT 或 --only 选择' };
   }
@@ -490,9 +451,12 @@ function listedForNotification() {
   });
 }
 
-function notificationText(configurationError, accountCount, results) {
+function notificationText(configurationError, accountCount, results, elapsed) {
   const totals = count(results);
-  const lines = [`账号共 ${accountCount} 个，成功 ${totals.success}，已完成 ${totals.alreadyComplete}，跳过 ${totals.skipped}，失败 ${totals.failed}`];
+  const lines = [
+    `账号共 ${accountCount} 个，成功 ${totals.success}，已完成 ${totals.alreadyComplete}，跳过 ${totals.skipped}，失败 ${totals.failed}`,
+    `签到统计 · ${statistics(totals)}，业务用时 ${elapsed} 毫秒`,
+  ];
   if (configurationError) lines.push(configurationError);
   for (const result of results) {
     const outcome = { success: '成功', alreadyComplete: '已完成', skipped: '跳过', failed: '失败' }[result.status];
@@ -590,22 +554,36 @@ async function main() {
   log(`账号数量 ${accountCount}`);
   if (config.error) log(`阶段 1 校验任务配置 · ❌ ${config.error} · ${Date.now() - configStarted} 毫秒`);
   if (!config.error) {
-    for (const account of config.accounts) results.push(await runAccount(account));
+    for (const account of config.accounts) {
+      const progress = `账号进度 ${results.length + 1}/${accountCount}`;
+      log(`${progress} · 开始处理账号 ${account.number}`);
+      if (account.product === DUMATE) {
+        const message = 'DuMate 已迁移，请将该任务改为 python3 scripts/dumate_daily.py --include-daily-checkin';
+        log(`账号 ${account.number} · ⏭️ ${message}`);
+        results.push({ number: account.number, name: '杜搭子（DuMate）', status: 'skipped', message });
+      } else {
+        results.push(await runAccount(account));
+      }
+      log(`${progress} · 账号 ${account.number} 已结束`);
+    }
   }
 
   const totals = count(results);
   const verified = totals.success + totals.alreadyComplete;
-  const exitCode = !config.error && (DRY_RUN ? totals.failed === 0 : verified === accountCount) ? 0 : 1;
-  const status = config.error || (results.length && results.every((result) => result.configurationError))
+  const migrated = !config.error && config.accounts.every((account) => account.product === DUMATE);
+  const exitCode = !config.error && (migrated || (DRY_RUN ? totals.failed === 0 : verified === accountCount)) ? 0 : 1;
+  const status = migrated ? 'migrated'
+    : config.error || (results.length && results.every((result) => result.configurationError))
     ? 'configuration-error'
     : exitCode === 0 ? (DRY_RUN ? 'dry-run' : 'success')
       : (verified || (DRY_RUN && totals.skipped)) ? 'partial-failure' : 'failure';
-  writeLegacyState(results, stamp());
-  const notification = await notify(notificationText(config.error, accountCount, results));
+  if (!migrated) writeLegacyState(results, stamp());
+  const notification = migrated ? '已跳过（任务已迁移）'
+    : await notify(notificationText(config.error, accountCount, results, Date.now() - started));
   const finished = new Date();
   const statusText = {
     success: '业务已核验', 'dry-run': '断网预演通过', 'partial-failure': '部分账号未完成',
-    failure: '业务未完成', 'configuration-error': '配置错误',
+    failure: '业务未完成', 'configuration-error': '配置错误', migrated: '已迁移',
   }[status];
   console.log('----------------------------------------');
   log(`账号结果 · 配置 ${accountCount}，${statistics(totals)}`);

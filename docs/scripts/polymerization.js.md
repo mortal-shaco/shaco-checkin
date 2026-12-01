@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/polymerization.js`
 - 青龙命令：`node scripts/polymerization.js`
 - 建议 Cron：`41 9 * * *`
-- 发布哈希：`ab066b614eebc6b20e2e35ff9cc89e1fa55ced47ffbd9fe3683540af60a6acf2`
+- 发布哈希：`b8def5d681c8d496371b319e7787778835f3c2184d490f5f39a7d36b9d9dbf69`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -14,7 +14,6 @@
 - V2EX 每日登录奖励、当日账目、余额与连续签到天数查询
 - AcFun 支持 Cookie 或手机号密码登录、签到、等级和香蕉查询；显式选择点赞并撤销、投香蕉、发布弹幕
 - 恩山论坛签到及恩山币、积分、连续天数查询
-- 百度贴吧分页获取关注列表、逐吧签名签到，保留分页与数量保护及分类统计
 - 什么值得买签名签到及奖励查询；仅显式提供活动编号时执行活动抽奖
 - 爱奇艺会员等级、今日成长、总成长、升级差值及到期查询；显式开启赠送抽奖次数、白金抽奖、等级权益、每日摇奖和聚合抽奖
 - 全民 K 歌六入口核心签到奖励及鲜花增量查询；显式开启四路抽奖、音乐卡择优领奖和 VIP 每日奖励
@@ -24,6 +23,7 @@
 - 原每日任务聚合的 FNNASCLUB 由 scripts/fnnasclub.py 执行。专用入口保留 01:49，若需维持原聚合飞牛时间，修改该专用青龙定时为 41 9 * * *。
 - 原每日任务聚合的 YOUDAO 由 scripts/youdao.py 执行。专用任务保留 00:55；如需保留旧聚合有道 09:41 时段，修改专用青龙任务的 Cron 为 41 9 * * *。
 - 原每日任务聚合的 BAIDU 由 scripts/baidu.py 执行。保留专用任务 02:36；如需沿用原聚合百度站点提交的 09:41，修改专用青龙任务 Cron 为 41 9 * * *。
+- 原聚合 TIEBA 由 scripts/task_98d86c7c.js 执行，保留专用青龙时段 10:48；如需原聚合时段可调整专用任务至 09:41。原 TIEBA 行继续使用客户端关注列表和逐吧签到，保留分页和贴吧上限。
 
 ## 环境变量与参数
 
@@ -35,8 +35,8 @@
 
 - 必填：是
 - 敏感：是
-- 获取或设置：在本人账号登录后，通过浏览器开发者工具的网络面板或本人设备的 HTTPS 抓包读取对应请求；不要将凭据发给他人。从原 daily 表迁移 A 列任务标识及 B 列凭据；每行只放一个任务账号。ALIYUN：阿里云盘 auth.aliyundrive.com 刷新请求中的 refresh_token；BILIBILI：www.bilibili.com 登录 Cookie，可选写操作需要 bili_jct；V2EX：www.v2ex.com 登录 Cookie；ACFUN：www.acfun.cn 登录 Cookie，或本人手机号 phone 与密码 password；ENSHAN：www.right.com.cn/forum 登录 Cookie；TIEBA：tieba.baidu.com 登录 Cookie，必须含 BDUSS；SMZDM：本人 App user-api.smzdm.com 请求 Cookie；IQIYI：本人爱奇艺登录 Cookie，必须含 P00001，聚合抽奖需 P00003；KGQQ：本人全民 K 歌 node.kg.qq.com 请求 Cookie，必须含 uid。
-- 填写格式：每个非空行格式为 任务标识|凭据；只在第一个 | 分割，后续内容完整保留，不按 & 或 @ 分账号。任务标识为 ALIYUN、BILIBILI、V2EX、ACFUN、ENSHAN、TIEBA、SMZDM、IQIYI、KGQQ。除 ALIYUN 裸 refresh_token 外其余账号接受裸 Cookie。各任务兼容原 JSON 凭据对象，Cookie 字段为 cookie；ACFUN 兼容 {"phone":"本人手机号","password":"本人密码"}；ALIYUN 兼容 refresh_token 字段。不要输入说明文字作为真实凭据。 BAIDUWP 行可保留给 scripts/checkin_baiduwp.py，聚合任务会跳过这些行。 FNNASCLUB 行由专用飞牛论坛签到读取；聚合脚本记为跳过。 YOUDAO 行由有道云笔记专用脚本读取，聚合脚本记为跳过。 BAIDU 行由 scripts/baidu.py 读取，本脚本记为跳过。
+- 获取或设置：在本人账号登录后，通过浏览器开发者工具的网络面板或本人设备的 HTTPS 抓包读取对应请求；不要将凭据发给他人。从原 daily 表迁移 A 列任务标识及 B 列凭据；每行只放一个任务账号。ALIYUN：阿里云盘 auth.aliyundrive.com 刷新请求中的 refresh_token；BILIBILI：www.bilibili.com 登录 Cookie，可选写操作需要 bili_jct；V2EX：www.v2ex.com 登录 Cookie；ACFUN：www.acfun.cn 登录 Cookie，或本人手机号 phone 与密码 password；ENSHAN：www.right.com.cn/forum 登录 Cookie；SMZDM：本人 App user-api.smzdm.com 请求 Cookie；IQIYI：本人爱奇艺登录 Cookie，必须含 P00001，聚合抽奖需 P00003；KGQQ：本人全民 K 歌 node.kg.qq.com 请求 Cookie，必须含 uid。
+- 填写格式：每个非空行格式为 任务标识|凭据；只在第一个 | 分割，后续内容完整保留，不按 & 或 @ 分账号。任务标识为 ALIYUN、BILIBILI、V2EX、ACFUN、ENSHAN、SMZDM、IQIYI、KGQQ。除 ALIYUN 裸 refresh_token 外其余账号接受裸 Cookie。各任务兼容原 JSON 凭据对象，Cookie 字段为 cookie；ACFUN 兼容 {"phone":"本人手机号","password":"本人密码"}；ALIYUN 兼容 refresh_token 字段。不要输入说明文字作为真实凭据。 BAIDUWP 行可保留给 scripts/checkin_baiduwp.py，聚合任务会跳过这些行。 FNNASCLUB 行由专用飞牛论坛签到读取；聚合脚本记为跳过。 YOUDAO 行由有道云笔记专用脚本读取，聚合脚本记为跳过。 BAIDU 行由 scripts/baidu.py 读取，本脚本记为跳过。 TIEBA 行由贴吧专用任务读取，聚合脚本跳过。
 
 ### 可选参数
 
@@ -45,7 +45,7 @@
 - 必填：否
 - 敏感：否
 - 获取或设置：自行选择；可选行为和凭据分开配置。保留原凭据 JSON 内同名选项作为兼容输入，优先于此变量。
-- 填写格式：JSON 对象，键为任务标识，值为选项对象；不得包含凭据。BILIBILI：watch/share/vip_reward/silver2coin 默认 false，coin_num 默认 0、范围 0–5，coin_type=1 优先关注用户视频，否则分区视频；ACFUN：like/banana 默认 false，danmu_text 非空时开启弹幕；TIEBA：max_pages 默认 3、范围 1–5，max_forums 默认 20、范围 1–50；SMZDM：activity_id 非空才抽指定活动；IQIYI：rewards 默认 false，shake_limit 默认 10、范围 1–10；KGQQ：extended 默认 false，music_rounds 默认 4、范围 0–16。V2EX 原 proxy 未实现，设置时报告配置错误，不静默忽略。
+- 填写格式：JSON 对象，键为任务标识，值为选项对象；不得包含凭据。BILIBILI：watch/share/vip_reward/silver2coin 默认 false，coin_num 默认 0、范围 0–5，coin_type=1 优先关注用户视频，否则分区视频；ACFUN：like/banana 默认 false，danmu_text 非空时开启弹幕；SMZDM：activity_id 非空才抽指定活动；IQIYI：rewards 默认 false，shake_limit 默认 10、范围 1–10；KGQQ：extended 默认 false，music_rounds 默认 4、范围 0–16。V2EX 原 proxy 未实现，设置时报告配置错误，不静默忽略。
 
 ### `DAILY_DRY_RUN`
 
@@ -92,14 +92,13 @@
 
 ## 验证与兼容性
 
-SHA-256 `ab066b614eebc6b20e2e35ff9cc89e1fa55ced47ffbd9fe3683540af60a6acf2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/356ce64d45cd5e6e`。
+SHA-256 `b8def5d681c8d496371b319e7787778835f3c2184d490f5f39a7d36b9d9dbf69`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/356ce64d45cd5e6e`。
 
 ## 副作用与风险
 
 - 所选任务的每日签到、打卡、同步、领取奖励或登录刷新会话
 - 显式开启 Bilibili 投币并点赞、观看历史上报、分享、领取权益、消耗银瓜子兑换硬币
 - 显式开启 AcFun 点赞后撤销、消耗香蕉、公开发布弹幕
-- 贴吧逐吧签到
 - 显式开启什么值得买活动抽奖
 - 显式开启爱奇艺抽奖、赠次数及权益领取
 - 全民 K 歌领取核心奖励；显式开启抽奖、音乐卡及 VIP 领奖

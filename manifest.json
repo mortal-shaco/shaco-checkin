@@ -416,18 +416,21 @@
           "TY189_DRY_RUN",
           "CLOUD189_ACCOUNTS",
           "CLOUD189_DRY_RUN",
-          "TY189_TASKS"
+          "TY189_TASKS",
+          "TY_ACCOUNTS",
+          "TY_DRY_RUN",
+          "TY_DRAW_SIGNIN",
+          "TY_DRAW_PHOTOS",
+          "RANDOM_SIGNIN",
+          "MAX_RANDOM_DELAY",
+          "TY_ACCOUNT_TIMEOUT"
         ],
         "dryRunEnv": {
           "189_DRY_RUN": "1"
         },
-        "liveEnv": {
-          "189_DRAW_SIGNIN": "1",
-          "189_DRAW_PHOTOS": "1",
-          "TY189_TASKS": "sign,draw,photos"
-        },
+        "liveEnv": {},
         "successPatterns": [
-          "\"status\":\"success\"",
+          "TASK_SUMMARY=.*\"status\":\"success\"",
           "\"exitCode\":0"
         ],
         "features": [
@@ -446,12 +449,18 @@
           "抽奖成功后显示脱敏奖品名称，过滤已知凭据、会话及手机号。",
           "通过青龙 notify.py 的标准 send 接口发送脱敏摘要，兼容现有 JavaScript 发送器和合并来源选择器。",
           "兼容 TY189_TASKS 选择每日签到、签到抽奖和相册签到抽奖的非空子集，保留原独立开关的关闭效果。",
-          "抽奖保留 prizeName 奖品展示，并兼容上游 description 奖励说明字段；明确失败码和拒绝提示优先于看似成功的奖品字段。"
+          "抽奖保留 prizeName 奖品展示，并兼容上游 description 奖励说明字段；明确失败码和拒绝提示优先于看似成功的奖品字段。",
+          "迁移账号继续使用 TY_ACCOUNTS 及旧抽奖选择，默认仅签到；规范账号继续默认启用两个抽奖。同一账号的重复配置合并，禁止为其增加未共同允许的奖励动作。",
+          "使用一份每日 10:44 发布任务时兼容两个账号组。确有需要时可在独立旧定时使用同一路径和 --profile ty，两份计划应分别选择不同账号组。",
+          "保留迁移账号随机起始等待、多账号间隔及独立总时限；断网预演不等待、不创建业务会话。",
+          "业务写入遇到跳转时停止；验证码、授权失效与服务端限流触发安全停机。若服务拒绝普通客户端，报告失败。",
+          "启用签到时，只有签到回执已明确确认成功或已完成才执行已选抽奖；未确认状态时跳过后续抽奖。",
+          "按账号与阶段显示任务进度、结果和耗时，结束后按原青龙开关发送一次脱敏汇总。"
         ],
         "sideEffects": [
           "登录建立账号会话。",
           "每日签到领取云盘空间。",
-          "默认执行签到抽奖及相册签到抽奖，消耗对应免费抽奖机会并领取奖励；可分别关闭。",
+          "规范账号默认执行签到及相册抽奖；迁移账号只有分别显式开启时才消耗已有免费抽奖机会并领取奖励。不上传照片、不启用相册备份。",
           "启用并选中通知后，通过现有青龙通知配置发送脱敏任务摘要；断网预演仅模拟。"
         ]
       },
@@ -461,7 +470,7 @@
       },
       "displayName": "天翼云盘每日签到及抽奖",
       "path": "scripts/189.py",
-      "sha256": "27a2bee79328138c180a3df5472d7699d4b75c2d9595c13672739a243a344b3f",
+      "sha256": "3fcd2181007d7dd0a007a8db4161ea8f94882e34dc58eedaa86f4b50f9623a30",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -530,14 +539,19 @@
           "name": "189_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "在天翼云盘官网或官方客户端注册并设置登录密码；使用自己的登录账号和密码，无需抓包。若提示验证码，请先在官方客户端完成验证。兼容原 --username 和 --password 单账号参数，两者须同时提供，提供时优先于本变量；为避免进程参数泄漏，建议使用环境变量。 未设置本变量时兼容 TY189_ACCOUNTS；本变量存在时优先，空值会报配置错误。 未设置上述两个变量时兼容 CLOUD189_ACCOUNTS；环境变量优先级为 189_ACCOUNTS、TY189_ACCOUNTS、CLOUD189_ACCOUNTS，已设置的空值不回退。",
-          "format": "每个非空行一个账号，格式为 账号|密码；仅在第一个 | 处分割，密码后续的 | 和空白保留，不使用 & 或 @ 分隔账号。"
+          "howToGet": "在天翼云盘官网或官方客户端注册并设置登录密码；使用自己的登录账号和密码，无需抓包。若提示验证码，请先在官方客户端完成验证。兼容原 --username 和 --password 单账号参数，两者须同时提供，提供时优先于本变量；为避免进程参数泄漏，建议使用环境变量。 未设置本变量时兼容 TY189_ACCOUNTS；本变量存在时优先，空值会报配置错误。 未设置上述两个变量时兼容 CLOUD189_ACCOUNTS；环境变量优先级为 189_ACCOUNTS、TY189_ACCOUNTS、CLOUD189_ACCOUNTS，已设置的空值不回退。 迁移用户可仅配置 TY_ACCOUNTS。保留原单命令行账号模式。",
+          "format": "每个非空行一个账号，格式为 账号|密码；仅在第一个 | 处分割，密码后续的 | 和空白保留，不使用 & 或 @ 分隔账号。",
+          "alternatives": [
+            "TY189_ACCOUNTS",
+            "CLOUD189_ACCOUNTS",
+            "TY_ACCOUNTS"
+          ]
         },
         {
           "name": "189_DRY_RUN",
           "required": false,
           "sensitive": false,
-          "howToGet": "设置为 1 启用完全断网预演；预演不验证真实账号、不执行签到或抽奖，通知仅模拟。 未设置本变量时兼容 TY189_DRY_RUN。 未设置上述两个变量时兼容 CLOUD189_DRY_RUN，已设置的空值视为无效配置，不回退。",
+          "howToGet": "设置为 1 启用完全断网预演；预演不验证真实账号、不执行签到或抽奖，通知仅模拟。 未设置本变量时兼容 TY189_DRY_RUN。 未设置上述两个变量时兼容 CLOUD189_DRY_RUN，已设置的空值视为无效配置，不回退。 若此开关或 TY_DRY_RUN 启用，整个命令断网。",
           "format": "1/0、true/false、yes/no、on/off；默认 0。"
         },
         {
@@ -609,12 +623,61 @@
           "sensitive": false,
           "howToGet": "按需选择任务，默认执行全部三项；两类抽奖还受既有 189_DRAW_SIGNIN、189_DRAW_PHOTOS 开关约束，任一关闭即跳过。相册任务仅请求抽奖。",
           "format": "逗号分隔的非空子集 sign,draw,photos，分别代表每日签到、签到抽奖、相册签到抽奖，始终按此顺序执行。"
+        },
+        {
+          "name": "TY_ACCOUNTS",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "填本人天翼云盘账号及在官方客户端使用的密码。可单独设置，不需要改名。",
+          "format": "每个非空行填 账号|密码；只按首个竖线分割，保留密码中的竖线、符号及前后空白。"
+        },
+        {
+          "name": "TY_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "设为 1 启用全命令断网预演。只校验格式、操作计划及脱敏摘要。",
+          "format": "支持 1/0、true/false、yes/no、on/off，默认 0。"
+        },
+        {
+          "name": "TY_DRAW_SIGNIN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "迁移账号默认不抽签到奖励；确认愿意消耗已有机会后开启。",
+          "format": "支持 1/0、true/false、yes/no、on/off，默认 0。"
+        },
+        {
+          "name": "TY_DRAW_PHOTOS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "迁移账号默认不抽相册奖励；确认愿意消耗已有机会后开启。",
+          "format": "支持 1/0、true/false、yes/no、on/off，默认 0。不上传照片或启用备份。"
+        },
+        {
+          "name": "RANDOM_SIGNIN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "迁移账号正式模式可在开始前随机等待，预演不等待。",
+          "format": "支持 1/0、true/false、yes/no、on/off，默认开启。"
+        },
+        {
+          "name": "MAX_RANDOM_DELAY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "填写开始前随机等待的最大秒数，默认 3600。",
+          "format": "接受 0 到 86400 的整数。"
+        },
+        {
+          "name": "TY_ACCOUNT_TIMEOUT",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "填写迁移账号一次运行的业务总时限，默认 60 秒，不含随机等待。",
+          "format": "接受 10 到 600 的整数。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "189_ACCOUNTS 每个非空行一个账号，账号与密码仅用第一个 | 分割；各账号使用独立会话，失败后继续其余账号，任一失败整体非零退出。命令行兼容单账号。"
+        "rule": "按行解析账号；同一用户名只能建立一个会话，重复配置若密码矛盾则跳过该账号，双方都允许的抽奖才执行。两个账号组可独立配置。"
       },
       "dependencies": [
         "requests",
@@ -636,12 +699,18 @@
         "抽奖成功后显示脱敏奖品名称，过滤已知凭据、会话及手机号。",
         "通过青龙 notify.py 的标准 send 接口发送脱敏摘要，兼容现有 JavaScript 发送器和合并来源选择器。",
         "兼容 TY189_TASKS 选择每日签到、签到抽奖和相册签到抽奖的非空子集，保留原独立开关的关闭效果。",
-        "抽奖保留 prizeName 奖品展示，并兼容上游 description 奖励说明字段；明确失败码和拒绝提示优先于看似成功的奖品字段。"
+        "抽奖保留 prizeName 奖品展示，并兼容上游 description 奖励说明字段；明确失败码和拒绝提示优先于看似成功的奖品字段。",
+        "迁移账号继续使用 TY_ACCOUNTS 及旧抽奖选择，默认仅签到；规范账号继续默认启用两个抽奖。同一账号的重复配置合并，禁止为其增加未共同允许的奖励动作。",
+        "使用一份每日 10:44 发布任务时兼容两个账号组。确有需要时可在独立旧定时使用同一路径和 --profile ty，两份计划应分别选择不同账号组。",
+        "保留迁移账号随机起始等待、多账号间隔及独立总时限；断网预演不等待、不创建业务会话。",
+        "业务写入遇到跳转时停止；验证码、授权失效与服务端限流触发安全停机。若服务拒绝普通客户端，报告失败。",
+        "启用签到时，只有签到回执已明确确认成功或已完成才执行已选抽奖；未确认状态时跳过后续抽奖。",
+        "按账号与阶段显示任务进度、结果和耗时，结束后按原青龙开关发送一次脱敏汇总。"
       ],
       "sideEffects": [
         "登录建立账号会话。",
         "每日签到领取云盘空间。",
-        "默认执行签到抽奖及相册签到抽奖，消耗对应免费抽奖机会并领取奖励；可分别关闭。",
+        "规范账号默认执行签到及相册抽奖；迁移账号只有分别显式开启时才消耗已有免费抽奖机会并领取奖励。不上传照片、不启用相册备份。",
         "启用并选中通知后，通过现有青龙通知配置发送脱敏任务摘要；断网预演仅模拟。"
       ],
       "review": {
@@ -655,20 +724,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/e9e87f29cf49ea77",
-        "candidateSha256": "1c5694970eed137f3637910824b857bb2746c0726a3d199ddb2777c36fd99c25"
+        "candidateSha256": "e442cba3412a96dc5d0d0930dfcd688e3e7153248ddf4e2c0a3ed7fcc980c5af"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "1c5694970eed137f3637910824b857bb2746c0726a3d199ddb2777c36fd99c25",
-        "releaseSha256": "27a2bee79328138c180a3df5472d7699d4b75c2d9595c13672739a243a344b3f",
+        "validatedSha256": "e442cba3412a96dc5d0d0930dfcd688e3e7153248ddf4e2c0a3ed7fcc980c5af",
+        "releaseSha256": "3fcd2181007d7dd0a007a8db4161ea8f94882e34dc58eedaa86f4b50f9623a30",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T11:35:09.983310+00:00",
+          "approvedAt": "2026-12-01T10:14:21.391729+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "1c5694970eed137f3637910824b857bb2746c0726a3d199ddb2777c36fd99c25",
-          "toCandidateSha256": "27a2bee79328138c180a3df5472d7699d4b75c2d9595c13672739a243a344b3f",
+          "fromCandidateSha256": "e442cba3412a96dc5d0d0930dfcd688e3e7153248ddf4e2c0a3ed7fcc980c5af",
+          "toCandidateSha256": "3fcd2181007d7dd0a007a8db4161ea8f94882e34dc58eedaa86f4b50f9623a30",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -21575,11 +21644,13 @@
           "\"status\":\"success\""
         ],
         "features": [
-          "支持杜搭子、WorkBuddy 和 Trae Work CN 的每日签到，每轮可选择一个产品。",
+          "支持 WorkBuddy 和 Trae Work CN 的每日签到，每轮可选择一个产品。",
           "先查询当日签到状态，已完成时跳过领取。领取结果不明确时复查状态。",
           "根据接口返回展示可公开的账号身份、积分及签到进度。",
           "独立处理同一产品的多个账号，提供断网预演、时间轴日志和结构化汇总。",
-          "按开关和名单发送青龙任务通知，可选写入兼容的脱敏状态文件。"
+          "按开关和名单发送青龙任务通知，可选写入兼容的脱敏状态文件。",
+          "原每日积分签到的 DuMate 账号合入 scripts/dumate_daily.py。混合产品账号表中原用 --only dumate 定时的任务，将现有 DuMate 调度改为 python3 scripts/dumate_daily.py --include-daily-checkin。",
+          "输出逐账号进度与每步结果，结束后发送一条含计数和耗时的汇总。"
         ],
         "sideEffects": [
           "正式运行时提交所选产品的签到并领取相应积分。",
@@ -21594,7 +21665,7 @@
       },
       "displayName": "每日积分签到",
       "path": "scripts/daily_checkin.js",
-      "sha256": "57d39671fc1d0504fb173edf2162659673cc10b125c613104e9c9b0ff52ef524",
+      "sha256": "345d96bbfcbf3f8a6b55fd268411827c43b4c3edae4cba855a3b129f5a5ce435",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -21611,15 +21682,15 @@
           "name": "DAILY_CHECKIN_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "使用本人已登录客户端的官方签到请求。杜搭子使用 console.bce.baidu.com 的签到请求头，复制 Cookie 字段值，有 csrftoken 请求头时一并复制其字段值，省略时从 Cookie 的 bce-user-info 项提取。WorkBuddy 从 copilot.tencent.com 的签到请求复制 Bearer 后面的值以及 X-User-Id，也可自行查看本人在 Windows 本地应用数据目录中 CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info 的 auth.accessToken 和 account.uid。Trae Work CN 从 api.trae.cn 的签到请求复制 Cloud-IDE-JWT 后面的值及 x-device-id，设备标识必须是本人客户端已注册的数字标识，也可在本人客户端日志的 ICDRS 设备注册记录中查看。凭据失效时在对应官方客户端重新登录并更新青龙变量。不要将凭据粘贴到日志、群聊或工单。",
-          "format": "每个非空行填写一个账号，以第一个竖线分隔产品标识和单行 JSON 对象。dumate 行填写 cookie，有对应请求头时另填 csrftoken。workbuddy 行填写 uid 和 token。trae 行填写 deviceId 和 token。所有字段值均为字符串。引号和反斜杠按 JSON 规则转义。"
+          "howToGet": "使用本人已登录客户端的官方签到请求。WorkBuddy 从 copilot.tencent.com 的签到请求复制 Bearer 后面的值以及 X-User-Id，也可自行查看本人在 Windows 本地应用数据目录中 CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info 的 auth.accessToken 和 account.uid。Trae Work CN 从 api.trae.cn 的签到请求复制 Cloud-IDE-JWT 后面的值及 x-device-id，设备标识必须是本人客户端已注册的数字标识，也可在本人客户端日志的 ICDRS 设备注册记录中查看。凭据失效时在对应官方客户端重新登录并更新青龙变量。不要将凭据粘贴到日志、群聊或工单。",
+          "format": "每个非空行填写一个账号，以第一个竖线分隔产品标识和单行 JSON 对象。原 dumate 行由专用脚本读取。workbuddy 行填写 uid 和 token。trae 行填写 deviceId 和 token。所有字段值均为字符串。引号和反斜杠按 JSON 规则转义。"
         },
         {
           "name": "DAILY_CHECKIN_PRODUCT",
           "required": false,
           "sensitive": false,
           "howToGet": "按本次青龙任务使用的产品填写。账号只有一种产品时可留空。也可传入 --only 指定本轮产品。",
-          "format": "dumate、workbuddy 或 trae。每次运行只执行所选产品，其他产品应单独调度。"
+          "format": "workbuddy 或 trae。原 dumate 选择只显示迁移提示。每次运行只执行所选产品。"
         },
         {
           "name": "DAILY_CHECKIN_DRY_RUN",
@@ -21660,15 +21731,17 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行填写一个账号。凭据随账号保存在同一行，每轮只执行一个产品的账号。各账号独立校验和执行，任一失败使本轮非零退出。"
+        "rule": "每个非空行填写一个账号。凭据随账号保存在同一行，每轮只执行一个产品的账号。各账号独立校验和执行，任一失败使本轮非零退出。 原 DuMate 行由专用脚本处理。"
       },
       "dependencies": [],
       "features": [
-        "支持杜搭子、WorkBuddy 和 Trae Work CN 的每日签到，每轮可选择一个产品。",
+        "支持 WorkBuddy 和 Trae Work CN 的每日签到，每轮可选择一个产品。",
         "先查询当日签到状态，已完成时跳过领取。领取结果不明确时复查状态。",
         "根据接口返回展示可公开的账号身份、积分及签到进度。",
         "独立处理同一产品的多个账号，提供断网预演、时间轴日志和结构化汇总。",
-        "按开关和名单发送青龙任务通知，可选写入兼容的脱敏状态文件。"
+        "按开关和名单发送青龙任务通知，可选写入兼容的脱敏状态文件。",
+        "原每日积分签到的 DuMate 账号合入 scripts/dumate_daily.py。混合产品账号表中原用 --only dumate 定时的任务，将现有 DuMate 调度改为 python3 scripts/dumate_daily.py --include-daily-checkin。",
+        "输出逐账号进度与每步结果，结束后发送一条含计数和耗时的汇总。"
       ],
       "sideEffects": [
         "正式运行时提交所选产品的签到并领取相应积分。",
@@ -21687,20 +21760,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/6668281a78cdb694",
-        "candidateSha256": "8ff6ee0663c2a07cebc4221397487dc73d6a5c9625b67903eb349ff39dc13296"
+        "candidateSha256": "c5bede1a05851f8254d1e12e9d94a6ecc9d22921437e7f3b05ace96fe03a6d43"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "8ff6ee0663c2a07cebc4221397487dc73d6a5c9625b67903eb349ff39dc13296",
-        "releaseSha256": "57d39671fc1d0504fb173edf2162659673cc10b125c613104e9c9b0ff52ef524",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "c5bede1a05851f8254d1e12e9d94a6ecc9d22921437e7f3b05ace96fe03a6d43",
+        "releaseSha256": "345d96bbfcbf3f8a6b55fd268411827c43b4c3edae4cba855a3b129f5a5ce435",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T03:14:59.823690+00:00",
-          "reason": "仅调整通知资格、投递路径或汇总内容，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "8ff6ee0663c2a07cebc4221397487dc73d6a5c9625b67903eb349ff39dc13296",
-          "toCandidateSha256": "57d39671fc1d0504fb173edf2162659673cc10b125c613104e9c9b0ff52ef524",
+          "approvedAt": "2026-12-01T10:10:37.537540+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "c5bede1a05851f8254d1e12e9d94a6ecc9d22921437e7f3b05ace96fe03a6d43",
+          "toCandidateSha256": "345d96bbfcbf3f8a6b55fd268411827c43b4c3edae4cba855a3b129f5a5ce435",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -25054,7 +25127,11 @@
           "DUMATE_NOTIFY",
           "COOKIE_DUMATE",
           "BAIDU_DUMATE_COOKIE",
-          "DUMATE_TIMEOUT"
+          "DUMATE_TIMEOUT",
+          "DAILY_CHECKIN_ACCOUNTS",
+          "DAILY_CHECKIN_PRODUCT",
+          "DAILY_CHECKIN_DRY_RUN",
+          "CHECKIN_BASE_DIR"
         ],
         "dryRunEnv": {
           "DUMATE_DRY_RUN": "1"
@@ -25075,7 +25152,10 @@
           "支持多账号、--only 指定账号及断网预演，输出分阶段日志、兼容的账号汇总和单行机器汇总",
           "根据青龙通知配置发送脱敏汇总；断网预演仅生成通知预览",
           "支持旧签到的 auto、status、claim 位置参数及三个 Cookie 环境变量。旧签到的单独账号仅访问登录积分接口。",
-          "分别读取原每日奖励和旧签到的账号配置，相同已确认会话在一次运行中只处理一次。"
+          "分别读取原每日奖励和旧签到的账号配置，相同已确认会话在一次运行中只处理一次。",
+          "原每日积分签到的 DuMate 账号合入 scripts/dumate_daily.py。混合产品账号表中原用 --only dumate 定时的任务，将现有 DuMate 调度改为 python3 scripts/dumate_daily.py --include-daily-checkin。",
+          "原每日积分签到账号仍可读取每日状态和领取积分，保留状态文件及原通知名单选择。",
+          "按阶段显示结果、耗时和账号进度，任务结束后发送一次脱敏统计。"
         ],
         "sideEffects": [
           "领取每日登录奖励，增加账号积分",
@@ -25091,7 +25171,7 @@
       },
       "displayName": "百度 DuMate 每日奖励",
       "path": "scripts/dumate_daily.py",
-      "sha256": "118dd6b98709ad3499f91d7163e2107a016ab578fb13a9881c9f7e1236d439f8",
+      "sha256": "5c2cc9825ba40d5e7bcaf605a528a893cb77f2e50912f1b86df5c2f77f0f8847",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -25156,7 +25236,8 @@
             "DUMATE_COOKIE",
             "DUMATE_COOKIE_FILE",
             "COOKIE_DUMATE",
-            "BAIDU_DUMATE_COOKIE"
+            "BAIDU_DUMATE_COOKIE",
+            "DAILY_CHECKIN_ACCOUNTS"
           ]
         },
         {
@@ -25235,12 +25316,40 @@
           "sensitive": false,
           "howToGet": "设置旧签到账号配置的请求超时时长，省略时为 20 秒。独立的每日奖励账号仍沿用原超时。",
           "format": "5 至 90 的整数秒，默认 20。"
+        },
+        {
+          "name": "DAILY_CHECKIN_ACCOUNTS",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "沿用本人已登录百度 DuMate 控制台的原每日积分签到配置。",
+          "format": "每行 dumate|JSON，JSON 字段为 cookie 和可选的同一会话 csrftoken。只处理已选择的 DuMate 行。"
+        },
+        {
+          "name": "DAILY_CHECKIN_PRODUCT",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "沿用原每日积分签到的产品选择。",
+          "format": "dumate 读取旧 DuMate 行；仅有 DuMate 一种时可留空。混合产品可通过 --include-daily-checkin 显式选择杜搭子。"
+        },
+        {
+          "name": "DAILY_CHECKIN_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "沿用原每日积分签到的预演开关。",
+          "format": "1、true、yes 或 on 仅使迁入的旧账号断网预演；--dry-run 对本轮全部账号生效。"
+        },
+        {
+          "name": "CHECKIN_BASE_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "沿用原每日积分签到配置的本地状态目录。",
+          "format": "青龙用户可写目录；在原每日积分签到的 DuMate 账号正式领取后更新脱敏 state.json。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行一个账号。分别读取原每日奖励和旧签到的有效配置，按完全相同的百度会话去重。按 --only 选择账号时仍从 1 开始。"
+        "rule": "每个非空行一个账号。分别读取原每日奖励和旧签到的有效配置，按完全相同的百度会话去重。按 --only 选择账号时仍从 1 开始。 DAILY_CHECKIN_ACCOUNTS 的 DuMate 行按已选产品迁入，使用相同会话时仅处理一次。"
       },
       "dependencies": [],
       "features": [
@@ -25254,7 +25363,10 @@
         "支持多账号、--only 指定账号及断网预演，输出分阶段日志、兼容的账号汇总和单行机器汇总",
         "根据青龙通知配置发送脱敏汇总；断网预演仅生成通知预览",
         "支持旧签到的 auto、status、claim 位置参数及三个 Cookie 环境变量。旧签到的单独账号仅访问登录积分接口。",
-        "分别读取原每日奖励和旧签到的账号配置，相同已确认会话在一次运行中只处理一次。"
+        "分别读取原每日奖励和旧签到的账号配置，相同已确认会话在一次运行中只处理一次。",
+        "原每日积分签到的 DuMate 账号合入 scripts/dumate_daily.py。混合产品账号表中原用 --only dumate 定时的任务，将现有 DuMate 调度改为 python3 scripts/dumate_daily.py --include-daily-checkin。",
+        "原每日积分签到账号仍可读取每日状态和领取积分，保留状态文件及原通知名单选择。",
+        "按阶段显示结果、耗时和账号进度，任务结束后发送一次脱敏统计。"
       ],
       "sideEffects": [
         "领取每日登录奖励，增加账号积分",
@@ -25282,20 +25394,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/3fee9b684944d22e",
-        "candidateSha256": "ded1cf8a83eef74969c7ad295c9375a690d8d90d56e9f8d3364c6cfbfe640c13"
+        "candidateSha256": "8a68745dff056d203dece58481b9471cfaf49637ce40962706d6943d59ab4e81"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "ded1cf8a83eef74969c7ad295c9375a690d8d90d56e9f8d3364c6cfbfe640c13",
-        "releaseSha256": "118dd6b98709ad3499f91d7163e2107a016ab578fb13a9881c9f7e1236d439f8",
+        "validatedSha256": "8a68745dff056d203dece58481b9471cfaf49637ce40962706d6943d59ab4e81",
+        "releaseSha256": "5c2cc9825ba40d5e7bcaf605a528a893cb77f2e50912f1b86df5c2f77f0f8847",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T09:55:10.460519+00:00",
+          "approvedAt": "2026-12-01T10:10:37.502254+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "ded1cf8a83eef74969c7ad295c9375a690d8d90d56e9f8d3364c6cfbfe640c13",
-          "toCandidateSha256": "118dd6b98709ad3499f91d7163e2107a016ab578fb13a9881c9f7e1236d439f8",
+          "fromCandidateSha256": "8a68745dff056d203dece58481b9471cfaf49637ce40962706d6943d59ab4e81",
+          "toCandidateSha256": "5c2cc9825ba40d5e7bcaf605a528a893cb77f2e50912f1b86df5c2f77f0f8847",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -28540,20 +28652,17 @@
           "DAILY_DRY_RUN",
           "FNNASCLUB_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "FN_NAS_COOKIE",
+          "FN_NAS_DRY_RUN",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
-          "FNNASCLUB_DRY_RUN": "1",
-          "DAILY_DRY_RUN": "1"
+          "FNNASCLUB_DRY_RUN": "1"
         },
-        "liveEnv": {
-          "FNNASCLUB_DRY_RUN": "0",
-          "QINGLONG_NOTIFY": "1"
-        },
+        "liveEnv": {},
         "successPatterns": [
-          "签到结果: 签到成功",
-          "签到结果: 您已签到，请勿重复签到",
-          "\"status\":\"success\""
+          "TASK_SUMMARY=.+\"status\":\"success\""
         ],
         "features": [
           "显示论坛提供的公开昵称",
@@ -28561,10 +28670,12 @@
           "识别今日已打卡并避免重复签到",
           "读取并脱敏显示我的打卡动态",
           "每行一个账号，独立执行与失败汇总",
-          "完全断网预演、时间轴日志和单行结构化汇总",
-          "正式运行后发送青龙脱敏通知，通知失败保留业务退出码",
+          "完全断网预演，逐账号显示处理进度、按执行次序显示阶段结果及耗时，保留单行 TASK_SUMMARY 结构化汇总",
+          "正式运行后向已选中的青龙通知渠道发脱敏汇总，包含账号进度、子任务成功/已完成/跳过/失败与业务耗时；通知失败保留业务退出码",
           "原每日任务聚合的 FNNASCLUB 由 scripts/fnnasclub.py 执行。专用入口保留 01:49，若需维持原聚合飞牛时间，修改该专用青龙定时为 41 9 * * *。",
-          "保留旧聚合、专用配置各自的预演范围，聚合其他服务配置不参与飞牛运行。"
+          "保留旧聚合、专用配置各自的预演范围，聚合其他服务配置不参与飞牛运行。",
+          "原 FN_NAS_COOKIE 可沿用，附加读取已确认本人 UID 的飞牛论坛资料页，输出积分、牛值、飞牛币与登录天数。缺失或有冲突的数值明确标示未返回。",
+          "执行前认证并核对签到页面，执行后只读回查。验证、限流或重定向时停止该账号，提交不明时只查状态。"
         ],
         "sideEffects": [
           "执行论坛签到，更新签到记录及论坛对应奖励",
@@ -28577,7 +28688,7 @@
       },
       "displayName": "飞牛Nas论坛签到",
       "path": "scripts/fnnasclub.py",
-      "sha256": "1cd4179b64d130644061a6d1e1d6cf43c087e00627f95251bf25c7d537ced3c3",
+      "sha256": "d9c339d6f8a4f735a241ea297fe3905aa3b5901bdb42a86ee7a75dd545b5a895",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -28595,9 +28706,10 @@
           "required": true,
           "sensitive": true,
           "howToGet": "登录 https://club.fnnas.com 后打开浏览器开发者工具的网络面板，复制该站已登录请求中的 Cookie 请求头值。",
-          "format": "每个非空行为一个账号的完整 Cookie 值，保留分号及等号，不使用 & 或 @ 分隔账号。 可沿用每日任务聚合中的 FNNASCLUB 账号行。",
+          "format": "每个非空行为一个账号的完整 Cookie 值，保留分号及等号，不使用 & 或 @ 分隔账号。 可沿用每日任务聚合中的 FNNASCLUB 账号行。 也兼容独立旧 FN_NAS_COOKIE。已确认同会话不会重复签到。",
           "alternatives": [
-            "DAILY_ACCOUNTS"
+            "DAILY_ACCOUNTS",
+            "FN_NAS_COOKIE"
           ]
         },
         {
@@ -28643,6 +28755,20 @@
           "format": "现有通知模块所在目录路径；业务运行不依赖通知模块。"
         },
         {
+          "name": "FN_NAS_COOKIE",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "沿用原 01:54 入口中本人飞牛官方页面的 Cookie。该来源额外读取本人资料页中的积分、牛值、飞牛币与登录天数。",
+          "format": "每个非空行一份完整 Cookie，包含同账号认证字段 pvRK_2132_auth 与 pvRK_2132_saltkey。"
+        },
+        {
+          "name": "FN_NAS_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "沿用旧 01:54 入口的预演开关。",
+          "format": "1 时预演该旧来源的账号，独立配置的账号按自身开关运行。FNNASCLUB_DRY_RUN 可统一预演所有账号。"
+        },
+        {
           "name": "QINGLONG_NOTIFY_SCRIPTS",
           "required": false,
           "sensitive": false,
@@ -28653,7 +28779,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行填写一个账号的完整 Cookie，各账号独立执行；任何账号失败均整体非零退出。 支持从 DAILY_ACCOUNTS 迁移不同账号，同一 Cookie 会话只执行一次。"
+        "rule": "每个非空行一个本人 Cookie。相同会话归并，已确认 UID 相同不重复提交，旧预演开关不向其它明确来源增加查询。"
       },
       "dependencies": [],
       "features": [
@@ -28662,14 +28788,22 @@
         "识别今日已打卡并避免重复签到",
         "读取并脱敏显示我的打卡动态",
         "每行一个账号，独立执行与失败汇总",
-        "完全断网预演、时间轴日志和单行结构化汇总",
-        "正式运行后发送青龙脱敏通知，通知失败保留业务退出码",
+        "完全断网预演，逐账号显示处理进度、按执行次序显示阶段结果及耗时，保留单行 TASK_SUMMARY 结构化汇总",
+        "正式运行后向已选中的青龙通知渠道发脱敏汇总，包含账号进度、子任务成功/已完成/跳过/失败与业务耗时；通知失败保留业务退出码",
         "原每日任务聚合的 FNNASCLUB 由 scripts/fnnasclub.py 执行。专用入口保留 01:49，若需维持原聚合飞牛时间，修改该专用青龙定时为 41 9 * * *。",
-        "保留旧聚合、专用配置各自的预演范围，聚合其他服务配置不参与飞牛运行。"
+        "保留旧聚合、专用配置各自的预演范围，聚合其他服务配置不参与飞牛运行。",
+        "原 FN_NAS_COOKIE 可沿用，附加读取已确认本人 UID 的飞牛论坛资料页，输出积分、牛值、飞牛币与登录天数。缺失或有冲突的数值明确标示未返回。",
+        "执行前认证并核对签到页面，执行后只读回查。验证、限流或重定向时停止该账号，提交不明时只查状态。"
       ],
       "sideEffects": [
         "执行论坛签到，更新签到记录及论坛对应奖励",
         "正式运行向已配置的青龙通知渠道发送脱敏总结"
+      ],
+      "notificationAliases": [
+        "bab33a90ea57e852",
+        "scripts/sudojia_fnnas.js",
+        "sudojia_fnnas.js",
+        "sudojia_fnnas"
       ],
       "review": {
         "staticPassed": true,
@@ -28682,20 +28816,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/b5b4289ee7ca4222",
-        "candidateSha256": "83615eb18ad20ff425f4b6a5e914cebe2487f20259a44af7ef30446ec5b5e661"
+        "candidateSha256": "aa965cb943be9a1157787289fd6c6c969b251e2a174b87b3547a41d8070d5b2c"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "83615eb18ad20ff425f4b6a5e914cebe2487f20259a44af7ef30446ec5b5e661",
-        "releaseSha256": "1cd4179b64d130644061a6d1e1d6cf43c087e00627f95251bf25c7d537ced3c3",
+        "validatedSha256": "aa965cb943be9a1157787289fd6c6c969b251e2a174b87b3547a41d8070d5b2c",
+        "releaseSha256": "d9c339d6f8a4f735a241ea297fe3905aa3b5901bdb42a86ee7a75dd545b5a895",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-01T09:03:57.633860+00:00",
+          "approvedAt": "2026-12-01T10:12:13.081260+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "83615eb18ad20ff425f4b6a5e914cebe2487f20259a44af7ef30446ec5b5e661",
-          "toCandidateSha256": "1cd4179b64d130644061a6d1e1d6cf43c087e00627f95251bf25c7d537ced3c3",
+          "fromCandidateSha256": "aa965cb943be9a1157787289fd6c6c969b251e2a174b87b3547a41d8070d5b2c",
+          "toCandidateSha256": "d9c339d6f8a4f735a241ea297fe3905aa3b5901bdb42a86ee7a75dd545b5a895",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -48832,7 +48966,6 @@
           "V2EX 每日登录奖励、当日账目、余额与连续签到天数查询",
           "AcFun 支持 Cookie 或手机号密码登录、签到、等级和香蕉查询；显式选择点赞并撤销、投香蕉、发布弹幕",
           "恩山论坛签到及恩山币、积分、连续天数查询",
-          "百度贴吧分页获取关注列表、逐吧签名签到，保留分页与数量保护及分类统计",
           "什么值得买签名签到及奖励查询；仅显式提供活动编号时执行活动抽奖",
           "爱奇艺会员等级、今日成长、总成长、升级差值及到期查询；显式开启赠送抽奖次数、白金抽奖、等级权益、每日摇奖和聚合抽奖",
           "全民 K 歌六入口核心签到奖励及鲜花增量查询；显式开启四路抽奖、音乐卡择优领奖和 VIP 每日奖励",
@@ -48841,13 +48974,13 @@
           "每日任务聚合的 BAIDUWP 网盘功能统一在 scripts/checkin_baiduwp.py 执行。专用任务保留 11:01；如需沿用原网盘 09:41，修改这条专用青龙任务的定时为 41 9 * * *。聚合脚本继续在 09:41 运行其他任务。",
           "原每日任务聚合的 FNNASCLUB 由 scripts/fnnasclub.py 执行。专用入口保留 01:49，若需维持原聚合飞牛时间，修改该专用青龙定时为 41 9 * * *。",
           "原每日任务聚合的 YOUDAO 由 scripts/youdao.py 执行。专用任务保留 00:55；如需保留旧聚合有道 09:41 时段，修改专用青龙任务的 Cron 为 41 9 * * *。",
-          "原每日任务聚合的 BAIDU 由 scripts/baidu.py 执行。保留专用任务 02:36；如需沿用原聚合百度站点提交的 09:41，修改专用青龙任务 Cron 为 41 9 * * *。"
+          "原每日任务聚合的 BAIDU 由 scripts/baidu.py 执行。保留专用任务 02:36；如需沿用原聚合百度站点提交的 09:41，修改专用青龙任务 Cron 为 41 9 * * *。",
+          "原聚合 TIEBA 由 scripts/task_98d86c7c.js 执行，保留专用青龙时段 10:48；如需原聚合时段可调整专用任务至 09:41。原 TIEBA 行继续使用客户端关注列表和逐吧签到，保留分页和贴吧上限。"
         ],
         "sideEffects": [
           "所选任务的每日签到、打卡、同步、领取奖励或登录刷新会话",
           "显式开启 Bilibili 投币并点赞、观看历史上报、分享、领取权益、消耗银瓜子兑换硬币",
           "显式开启 AcFun 点赞后撤销、消耗香蕉、公开发布弹幕",
-          "贴吧逐吧签到",
           "显式开启什么值得买活动抽奖",
           "显式开启爱奇艺抽奖、赠次数及权益领取",
           "全民 K 歌领取核心奖励；显式开启抽奖、音乐卡及 VIP 领奖",
@@ -48860,7 +48993,7 @@
       },
       "displayName": "每日任务聚合",
       "path": "scripts/polymerization.js",
-      "sha256": "ab066b614eebc6b20e2e35ff9cc89e1fa55ced47ffbd9fe3683540af60a6acf2",
+      "sha256": "b8def5d681c8d496371b319e7787778835f3c2184d490f5f39a7d36b9d9dbf69",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -48877,15 +49010,15 @@
           "name": "DAILY_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "在本人账号登录后，通过浏览器开发者工具的网络面板或本人设备的 HTTPS 抓包读取对应请求；不要将凭据发给他人。从原 daily 表迁移 A 列任务标识及 B 列凭据；每行只放一个任务账号。ALIYUN：阿里云盘 auth.aliyundrive.com 刷新请求中的 refresh_token；BILIBILI：www.bilibili.com 登录 Cookie，可选写操作需要 bili_jct；V2EX：www.v2ex.com 登录 Cookie；ACFUN：www.acfun.cn 登录 Cookie，或本人手机号 phone 与密码 password；ENSHAN：www.right.com.cn/forum 登录 Cookie；TIEBA：tieba.baidu.com 登录 Cookie，必须含 BDUSS；SMZDM：本人 App user-api.smzdm.com 请求 Cookie；IQIYI：本人爱奇艺登录 Cookie，必须含 P00001，聚合抽奖需 P00003；KGQQ：本人全民 K 歌 node.kg.qq.com 请求 Cookie，必须含 uid。",
-          "format": "每个非空行格式为 任务标识|凭据；只在第一个 | 分割，后续内容完整保留，不按 & 或 @ 分账号。任务标识为 ALIYUN、BILIBILI、V2EX、ACFUN、ENSHAN、TIEBA、SMZDM、IQIYI、KGQQ。除 ALIYUN 裸 refresh_token 外其余账号接受裸 Cookie。各任务兼容原 JSON 凭据对象，Cookie 字段为 cookie；ACFUN 兼容 {\"phone\":\"本人手机号\",\"password\":\"本人密码\"}；ALIYUN 兼容 refresh_token 字段。不要输入说明文字作为真实凭据。 BAIDUWP 行可保留给 scripts/checkin_baiduwp.py，聚合任务会跳过这些行。 FNNASCLUB 行由专用飞牛论坛签到读取；聚合脚本记为跳过。 YOUDAO 行由有道云笔记专用脚本读取，聚合脚本记为跳过。 BAIDU 行由 scripts/baidu.py 读取，本脚本记为跳过。"
+          "howToGet": "在本人账号登录后，通过浏览器开发者工具的网络面板或本人设备的 HTTPS 抓包读取对应请求；不要将凭据发给他人。从原 daily 表迁移 A 列任务标识及 B 列凭据；每行只放一个任务账号。ALIYUN：阿里云盘 auth.aliyundrive.com 刷新请求中的 refresh_token；BILIBILI：www.bilibili.com 登录 Cookie，可选写操作需要 bili_jct；V2EX：www.v2ex.com 登录 Cookie；ACFUN：www.acfun.cn 登录 Cookie，或本人手机号 phone 与密码 password；ENSHAN：www.right.com.cn/forum 登录 Cookie；SMZDM：本人 App user-api.smzdm.com 请求 Cookie；IQIYI：本人爱奇艺登录 Cookie，必须含 P00001，聚合抽奖需 P00003；KGQQ：本人全民 K 歌 node.kg.qq.com 请求 Cookie，必须含 uid。",
+          "format": "每个非空行格式为 任务标识|凭据；只在第一个 | 分割，后续内容完整保留，不按 & 或 @ 分账号。任务标识为 ALIYUN、BILIBILI、V2EX、ACFUN、ENSHAN、SMZDM、IQIYI、KGQQ。除 ALIYUN 裸 refresh_token 外其余账号接受裸 Cookie。各任务兼容原 JSON 凭据对象，Cookie 字段为 cookie；ACFUN 兼容 {\"phone\":\"本人手机号\",\"password\":\"本人密码\"}；ALIYUN 兼容 refresh_token 字段。不要输入说明文字作为真实凭据。 BAIDUWP 行可保留给 scripts/checkin_baiduwp.py，聚合任务会跳过这些行。 FNNASCLUB 行由专用飞牛论坛签到读取；聚合脚本记为跳过。 YOUDAO 行由有道云笔记专用脚本读取，聚合脚本记为跳过。 BAIDU 行由 scripts/baidu.py 读取，本脚本记为跳过。 TIEBA 行由贴吧专用任务读取，聚合脚本跳过。"
         },
         {
           "name": "DAILY_OPTIONS",
           "required": false,
           "sensitive": false,
           "howToGet": "自行选择；可选行为和凭据分开配置。保留原凭据 JSON 内同名选项作为兼容输入，优先于此变量。",
-          "format": "JSON 对象，键为任务标识，值为选项对象；不得包含凭据。BILIBILI：watch/share/vip_reward/silver2coin 默认 false，coin_num 默认 0、范围 0–5，coin_type=1 优先关注用户视频，否则分区视频；ACFUN：like/banana 默认 false，danmu_text 非空时开启弹幕；TIEBA：max_pages 默认 3、范围 1–5，max_forums 默认 20、范围 1–50；SMZDM：activity_id 非空才抽指定活动；IQIYI：rewards 默认 false，shake_limit 默认 10、范围 1–10；KGQQ：extended 默认 false，music_rounds 默认 4、范围 0–16。V2EX 原 proxy 未实现，设置时报告配置错误，不静默忽略。"
+          "format": "JSON 对象，键为任务标识，值为选项对象；不得包含凭据。BILIBILI：watch/share/vip_reward/silver2coin 默认 false，coin_num 默认 0、范围 0–5，coin_type=1 优先关注用户视频，否则分区视频；ACFUN：like/banana 默认 false，danmu_text 非空时开启弹幕；SMZDM：activity_id 非空才抽指定活动；IQIYI：rewards 默认 false，shake_limit 默认 10、范围 1–10；KGQQ：extended 默认 false，music_rounds 默认 4、范围 0–16。V2EX 原 proxy 未实现，设置时报告配置错误，不静默忽略。"
         },
         {
           "name": "DAILY_DRY_RUN",
@@ -48935,7 +49068,6 @@
         "V2EX 每日登录奖励、当日账目、余额与连续签到天数查询",
         "AcFun 支持 Cookie 或手机号密码登录、签到、等级和香蕉查询；显式选择点赞并撤销、投香蕉、发布弹幕",
         "恩山论坛签到及恩山币、积分、连续天数查询",
-        "百度贴吧分页获取关注列表、逐吧签名签到，保留分页与数量保护及分类统计",
         "什么值得买签名签到及奖励查询；仅显式提供活动编号时执行活动抽奖",
         "爱奇艺会员等级、今日成长、总成长、升级差值及到期查询；显式开启赠送抽奖次数、白金抽奖、等级权益、每日摇奖和聚合抽奖",
         "全民 K 歌六入口核心签到奖励及鲜花增量查询；显式开启四路抽奖、音乐卡择优领奖和 VIP 每日奖励",
@@ -48944,13 +49076,13 @@
         "每日任务聚合的 BAIDUWP 网盘功能统一在 scripts/checkin_baiduwp.py 执行。专用任务保留 11:01；如需沿用原网盘 09:41，修改这条专用青龙任务的定时为 41 9 * * *。聚合脚本继续在 09:41 运行其他任务。",
         "原每日任务聚合的 FNNASCLUB 由 scripts/fnnasclub.py 执行。专用入口保留 01:49，若需维持原聚合飞牛时间，修改该专用青龙定时为 41 9 * * *。",
         "原每日任务聚合的 YOUDAO 由 scripts/youdao.py 执行。专用任务保留 00:55；如需保留旧聚合有道 09:41 时段，修改专用青龙任务的 Cron 为 41 9 * * *。",
-        "原每日任务聚合的 BAIDU 由 scripts/baidu.py 执行。保留专用任务 02:36；如需沿用原聚合百度站点提交的 09:41，修改专用青龙任务 Cron 为 41 9 * * *。"
+        "原每日任务聚合的 BAIDU 由 scripts/baidu.py 执行。保留专用任务 02:36；如需沿用原聚合百度站点提交的 09:41，修改专用青龙任务 Cron 为 41 9 * * *。",
+        "原聚合 TIEBA 由 scripts/task_98d86c7c.js 执行，保留专用青龙时段 10:48；如需原聚合时段可调整专用任务至 09:41。原 TIEBA 行继续使用客户端关注列表和逐吧签到，保留分页和贴吧上限。"
       ],
       "sideEffects": [
         "所选任务的每日签到、打卡、同步、领取奖励或登录刷新会话",
         "显式开启 Bilibili 投币并点赞、观看历史上报、分享、领取权益、消耗银瓜子兑换硬币",
         "显式开启 AcFun 点赞后撤销、消耗香蕉、公开发布弹幕",
-        "贴吧逐吧签到",
         "显式开启什么值得买活动抽奖",
         "显式开启爱奇艺抽奖、赠次数及权益领取",
         "全民 K 歌领取核心奖励；显式开启抽奖、音乐卡及 VIP 领奖",
@@ -48967,20 +49099,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/356ce64d45cd5e6e",
-        "candidateSha256": "a8093beee41bd8618ac01304905f1ef2ed0b4e6be4c4da4f55d0233e999fe329"
+        "candidateSha256": "0e6fe0724dc7a068274a3e41dfb3942a97e02d66c2c79a16d4a9908307d9701b"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "a8093beee41bd8618ac01304905f1ef2ed0b4e6be4c4da4f55d0233e999fe329",
-        "releaseSha256": "ab066b614eebc6b20e2e35ff9cc89e1fa55ced47ffbd9fe3683540af60a6acf2",
+        "validatedSha256": "0e6fe0724dc7a068274a3e41dfb3942a97e02d66c2c79a16d4a9908307d9701b",
+        "releaseSha256": "b8def5d681c8d496371b319e7787778835f3c2184d490f5f39a7d36b9d9dbf69",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-01T09:08:56.503245+00:00",
+          "approvedAt": "2026-12-01T10:11:27.806512+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "a8093beee41bd8618ac01304905f1ef2ed0b4e6be4c4da4f55d0233e999fe329",
-          "toCandidateSha256": "ab066b614eebc6b20e2e35ff9cc89e1fa55ced47ffbd9fe3683540af60a6acf2",
+          "fromCandidateSha256": "0e6fe0724dc7a068274a3e41dfb3942a97e02d66c2c79a16d4a9908307d9701b",
+          "toCandidateSha256": "b8def5d681c8d496371b319e7787778835f3c2184d490f5f39a7d36b9d9dbf69",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -58732,150 +58864,6 @@
           "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
           "fromCandidateSha256": "1c7eb163b10064591943a279ec093c37f30a60f96322f2de0846dd54e506171f",
           "toCandidateSha256": "9673c08bfff4c00d513a05bbf900b693761cf9b9c2d3f2ed2344a337ca3ea88d",
-          "businessInterfaceUnchanged": true,
-          "parameterParsingUnchanged": true,
-          "successCriteriaUnchanged": true,
-          "sideEffectsUnchanged": true
-        }
-      }
-    },
-    {
-      "catalogId": "bab33a90ea57e852",
-      "applicationKey": "fnnas",
-      "checkProfile": {
-        "requiredEnv": [
-          "FN_NAS_COOKIE"
-        ],
-        "optionalEnv": [
-          "FN_NAS_DRY_RUN",
-          "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR",
-          "QINGLONG_NOTIFY_SCRIPTS"
-        ],
-        "dryRunEnv": {
-          "FN_NAS_DRY_RUN": "1"
-        },
-        "liveEnv": {
-          "QINGLONG_NOTIFY": "1"
-        },
-        "successPatterns": [
-          "\"status\":\"success\""
-        ],
-        "features": [
-          "读取并显示本站返回的账号昵称和公开 UID，抑制手机号及凭据输出",
-          "每日签到，识别明确的今日已签到状态；执行后重新读取页面验证结果",
-          "查询最近、本月、连续、累计打卡次数或时间、累计和最近奖励、当前打卡等级",
-          "查询积分、牛值、飞牛币和登录天数",
-          "每行一个账号，逐账号隔离异常并汇总退出状态",
-          "完全断网预演、分阶段日志、账号统计及单行 TASK_SUMMARY 结构化汇总",
-          "正式执行成功、部分失败、失败和配置错误均尝试发送青龙脱敏通知；预演生成摘要并记录不发送状态"
-        ],
-        "sideEffects": [
-          "执行本站每日打卡，可能获得论坛奖励",
-          "通知启用且模块可用时发送任务摘要"
-        ]
-      },
-      "postReview": {
-        "decision": "pending",
-        "businessResult": "not-verified"
-      },
-      "displayName": "飞牛私有云签到",
-      "path": "scripts/sudojia_fnnas.js",
-      "sha256": "ac66b9a954b340f1afa636261995a6464b88ca435e5cce09c202651dbf36254b",
-      "stage": "released",
-      "license": "GPL-3.0",
-      "licenseGate": "allowed-copyleft",
-      "source": {
-        "repository": "sudojia/AutoTaskScript",
-        "branch": "script",
-        "commit": "4a55327baed0321bdf95802a75cc8363cae118b0",
-        "originalPath": "src/web/sudojia_fnnas.js"
-      },
-      "cron": "54 1 * * *",
-      "command": "node scripts/sudojia_fnnas.js",
-      "environment": [
-        {
-          "name": "FN_NAS_COOKIE",
-          "required": true,
-          "sensitive": true,
-          "howToGet": "登录 https://club.fnnas.com，在浏览器开发者工具的网络面板选择本站已登录请求，复制请求头 Cookie。必须包含 pvRK_2132_auth 和 pvRK_2132_saltkey；过期后重新登录获取，勿公开分享。",
-          "format": "每个非空行填写一个账号的完整 Cookie；同账号字段用分号保留，不使用 & 或 @ 分隔账号。"
-        },
-        {
-          "name": "FN_NAS_DRY_RUN",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "在青龙环境变量中手动设置，断网预演时设为 1。",
-          "format": "1 表示断网预演，其他值表示正式执行。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
-          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY_DIR",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "如使用自定义青龙通知模块，填写现有 sendNotify.js 所在目录；不设置时查找青龙标准目录。",
-          "format": "本地目录路径，仅用于可选通知，不参与业务请求。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY_SCRIPTS",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
-          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
-        }
-      ],
-      "multiAccount": {
-        "supported": true,
-        "separator": "newline",
-        "rule": "每行一个账号的完整 Cookie，忽略空行；各账号独立处理，任一失败则整体非零退出。"
-      },
-      "dependencies": [
-        "cheerio@1.0.0"
-      ],
-      "features": [
-        "读取并显示本站返回的账号昵称和公开 UID，抑制手机号及凭据输出",
-        "每日签到，识别明确的今日已签到状态；执行后重新读取页面验证结果",
-        "查询最近、本月、连续、累计打卡次数或时间、累计和最近奖励、当前打卡等级",
-        "查询积分、牛值、飞牛币和登录天数",
-        "每行一个账号，逐账号隔离异常并汇总退出状态",
-        "完全断网预演、分阶段日志、账号统计及单行 TASK_SUMMARY 结构化汇总",
-        "正式执行成功、部分失败、失败和配置错误均尝试发送青龙脱敏通知；预演生成摘要并记录不发送状态"
-      ],
-      "sideEffects": [
-        "执行本站每日打卡，可能获得论坛奖励",
-        "通知启用且模块可用时发送任务摘要"
-      ],
-      "review": {
-        "staticPassed": true,
-        "sandboxPassed": false,
-        "humanAccepted": false,
-        "sideEffectsReviewed": true
-      },
-      "validation": {
-        "status": "basic-passed",
-        "businessResult": "not-verified",
-        "mode": "basic",
-        "evidence": "projects/checkin/validation/bab33a90ea57e852",
-        "candidateSha256": "604923826585a80760479c4dc29ed1fd326c19967c829231c35bee6bf6734f9a"
-      },
-      "packaging": {
-        "type": "qinglong-release-normalization",
-        "validatedSha256": "604923826585a80760479c4dc29ed1fd326c19967c829231c35bee6bf6734f9a",
-        "releaseSha256": "ac66b9a954b340f1afa636261995a6464b88ca435e5cce09c202651dbf36254b",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
-        "reuseAttestation": {
-          "component": "qinglong-notification",
-          "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.954741+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "604923826585a80760479c4dc29ed1fd326c19967c829231c35bee6bf6734f9a",
-          "toCandidateSha256": "ac66b9a954b340f1afa636261995a6464b88ca435e5cce09c202651dbf36254b",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -72479,7 +72467,10 @@
           "TIEBA_FOLLOW_FORUMS",
           "TIEBA_GROWTH_TASKS",
           "TIEBA_LARK_WEBHOOK",
-          "TIEBA_WECHAT_KEY"
+          "TIEBA_WECHAT_KEY",
+          "DAILY_ACCOUNTS",
+          "DAILY_OPTIONS",
+          "DAILY_DRY_RUN"
         ],
         "dryRunEnv": {
           "TIEBA_DRY_RUN": "1"
@@ -72516,7 +72507,9 @@
           "支持迁移原脚本的单行 Cookie 缓存 JSON，可与已配置的账号同时运行，并以完整 BDUSS 匹配同一账号。",
           "客户端模式兼容分组和扁平的关注列表，两种结构均校验分页状态和贴吧编号。",
           "识别原脚本的英文验证码提示并停止当前账号后续操作。明确展示客户端返回的屏蔽状态，保留同账号 STOKEN 网页兜底。",
-          "兼容浏览器复制的完整 Cookie、独立 Cookie: 标记和带引号的值。只发送合法的附带字段，附带昵称等无效字段不阻断有效 BDUSS。"
+          "兼容浏览器复制的完整 Cookie、独立 Cookie: 标记和带引号的值。只发送合法的附带字段，附带昵称等无效字段不阻断有效 BDUSS。",
+          "原聚合 TIEBA 由 scripts/task_98d86c7c.js 执行，保留专用青龙时段 10:48；如需原聚合时段可调整专用任务至 09:41。原 TIEBA 行继续使用客户端关注列表和逐吧签到，保留分页和贴吧上限。",
+          "旧聚合账号仅执行关注吧签到，保留原页数和数量上限，验证码或访问限制即时停止；按账号逐阶段显示时间和结果。"
         ],
         "sideEffects": [
           "正式运行时对签到范围内的贴吧提交每日签到，更新对应账号的签到记录并可能获得经验值。",
@@ -72531,7 +72524,7 @@
       },
       "displayName": "百度贴吧每日签到",
       "path": "scripts/task_98d86c7c.js",
-      "sha256": "92f0a18bf6b1449df22d7ae08934f80d3fc345b162d4c799b7a2016856e25824",
+      "sha256": "4fef834cf368a5021cd275e477ac9ec1dbd6c0584a7d6b27d9cbdb5c7eb69a39",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -72642,7 +72635,8 @@
             "TIEBA_COOKIE",
             "TIE_BA_COOKIE",
             "TIEBA_BDUSS",
-            "TIEBA_CONFIG"
+            "TIEBA_CONFIG",
+            "DAILY_ACCOUNTS"
           ]
         },
         {
@@ -72868,12 +72862,33 @@
           "sensitive": true,
           "howToGet": "在企业微信群管理中复制自己的群机器人 Webhook 密钥。",
           "format": "填写企业微信群机器人 Webhook 中 key 参数的值，发送文本汇总，受青龙通知开关和脚本选择器约束。"
+        },
+        {
+          "name": "DAILY_ACCOUNTS",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "沿用每日任务聚合中的本人百度贴吧网页登录 Cookie，至少包含 BDUSS。",
+          "format": "每行 TIEBA|Cookie 或 TIEBA|{\"cookie\":\"本人 Cookie\"}；原账号只在选中的客户端分页范围内签到。"
+        },
+        {
+          "name": "DAILY_OPTIONS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "沿用聚合 TIEBA 的 JSON 选项对象。",
+          "format": "max_pages 默认 3、范围 1 至 5，max_forums 默认 20、范围 1 至 50；原账号行的同名字段优先。"
+        },
+        {
+          "name": "DAILY_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "每日任务聚合预演开关。",
+          "format": "为 1 时只预演原聚合贴吧账号；TIEBA_DRY_RUN 可预演所有账号。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行一个账号。分别配置的 BDUSS 或旧配置 JSON 账号可和 Cookie 账号并存，包括单行旧缓存。完整 BDUSS 相同时合并，保留现有通知分组并仅补足同账号缺失的 STOKEN 或 CUID。多账号各自携带所需凭据。凭据失败或验证码仅影响当前账号，任一账号失败时进程非零退出。"
+        "rule": "每个非空行一个账号。分别配置的 BDUSS 或旧配置 JSON 账号可和 Cookie 账号并存，包括单行旧缓存。完整 BDUSS 相同时合并，保留现有通知分组并仅补足同账号缺失的 STOKEN 或 CUID。多账号各自携带所需凭据。凭据失败或验证码仅影响当前账号，任一账号失败时进程非零退出。 兼容每日聚合的贴吧账号；按完整 BDUSS 去重，先保留专用配置。"
       },
       "dependencies": [],
       "features": [
@@ -72904,7 +72919,9 @@
         "支持迁移原脚本的单行 Cookie 缓存 JSON，可与已配置的账号同时运行，并以完整 BDUSS 匹配同一账号。",
         "客户端模式兼容分组和扁平的关注列表，两种结构均校验分页状态和贴吧编号。",
         "识别原脚本的英文验证码提示并停止当前账号后续操作。明确展示客户端返回的屏蔽状态，保留同账号 STOKEN 网页兜底。",
-        "兼容浏览器复制的完整 Cookie、独立 Cookie: 标记和带引号的值。只发送合法的附带字段，附带昵称等无效字段不阻断有效 BDUSS。"
+        "兼容浏览器复制的完整 Cookie、独立 Cookie: 标记和带引号的值。只发送合法的附带字段，附带昵称等无效字段不阻断有效 BDUSS。",
+        "原聚合 TIEBA 由 scripts/task_98d86c7c.js 执行，保留专用青龙时段 10:48；如需原聚合时段可调整专用任务至 09:41。原 TIEBA 行继续使用客户端关注列表和逐吧签到，保留分页和贴吧上限。",
+        "旧聚合账号仅执行关注吧签到，保留原页数和数量上限，验证码或访问限制即时停止；按账号逐阶段显示时间和结果。"
       ],
       "sideEffects": [
         "正式运行时对签到范围内的贴吧提交每日签到，更新对应账号的签到记录并可能获得经验值。",
@@ -72930,20 +72947,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/98d86c7c8da22e52",
-        "candidateSha256": "6b66a84cb40e32ff97fef78dcd448bac4878886d8e37986c6c0318f591bcf584"
+        "candidateSha256": "d6119149c338c0ee5be24442a1941850073a70b8e1811929beffd4e889105c9e"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "6b66a84cb40e32ff97fef78dcd448bac4878886d8e37986c6c0318f591bcf584",
-        "releaseSha256": "92f0a18bf6b1449df22d7ae08934f80d3fc345b162d4c799b7a2016856e25824",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "d6119149c338c0ee5be24442a1941850073a70b8e1811929beffd4e889105c9e",
+        "releaseSha256": "4fef834cf368a5021cd275e477ac9ec1dbd6c0584a7d6b27d9cbdb5c7eb69a39",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-01T07:21:12.467444+00:00",
-          "reason": "仅调整通知资格、投递路径或汇总内容，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "6b66a84cb40e32ff97fef78dcd448bac4878886d8e37986c6c0318f591bcf584",
-          "toCandidateSha256": "92f0a18bf6b1449df22d7ae08934f80d3fc345b162d4c799b7a2016856e25824",
+          "approvedAt": "2026-12-01T10:11:27.841876+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "d6119149c338c0ee5be24442a1941850073a70b8e1811929beffd4e889105c9e",
+          "toCandidateSha256": "4fef834cf368a5021cd275e477ac9ec1dbd6c0584a7d6b27d9cbdb5c7eb69a39",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -79893,229 +79910,6 @@
           "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
           "fromCandidateSha256": "0aaed63f50f9f999da0215cd1c529b324820bc71cc4af1d3e864c8668d2835e0",
           "toCandidateSha256": "bafcf7ab8fb7a7e1add5c17c4ee8b0479ce9af8334a6560c711899bc232e2f7d",
-          "businessInterfaceUnchanged": true,
-          "parameterParsingUnchanged": true,
-          "successCriteriaUnchanged": true,
-          "sideEffectsUnchanged": true
-        }
-      }
-    },
-    {
-      "catalogId": "70f2505a78eb7276",
-      "applicationKey": "ty",
-      "checkProfile": {
-        "requiredEnv": [
-          "TY_ACCOUNTS"
-        ],
-        "optionalEnv": [
-          "TY_DRY_RUN",
-          "TY_DRAW_SIGNIN",
-          "TY_DRAW_PHOTOS",
-          "RANDOM_SIGNIN",
-          "MAX_RANDOM_DELAY",
-          "TY_ACCOUNT_TIMEOUT",
-          "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_SCRIPTS",
-          "QINGLONG_NOTIFY_DIR"
-        ],
-        "dryRunEnv": {
-          "TY_DRY_RUN": "1"
-        },
-        "liveEnv": {
-          "TY_DRY_RUN": "0",
-          "TY_DRAW_SIGNIN": "0",
-          "TY_DRAW_PHOTOS": "0",
-          "RANDOM_SIGNIN": "true",
-          "MAX_RANDOM_DELAY": "3600",
-          "TY_ACCOUNT_TIMEOUT": "60",
-          "QINGLONG_NOTIFY": "auto"
-        },
-        "successPatterns": [
-          "登录业务校验成功",
-          "✅ 签到成功",
-          "☑️ 今日已签到",
-          "\"status\": \"success\""
-        ],
-        "features": [
-          "使用天翼云盘官方密码登录流程和 RSA 公钥加密，为每个账号建立独立 Cookie 会话。",
-          "执行每日签到，区分新签到和今日已签到，显示确认的奖励空间并严格核验业务字段。",
-          "通过独立开关抽取当天已有签到奖励机会和相册任务奖励机会，识别 50M 空间及没有剩余机会。",
-          "保留每日 16:01 调度、默认最多一小时随机延迟及正式多账号间 10～30 秒随机间隔。",
-          "逐行多账号独立执行，保留密码中的后续分隔符和空格，任一账号失败整体非零退出。",
-          "官方响应提供昵称、用户名、显示名称或公开 UID 时显示非敏感身份，同时抑制手机号、凭据、会话和原始响应。",
-          "提供完全断网预演、凭据格式检查、分阶段时间轴日志、账号与任务统计及单行 TASK_SUMMARY 记录。",
-          "每账号 HTTP 总时限覆盖域名解析、连接、官方重定向和响应读取；限制响应大小，不自动重试状态变更。",
-          "区分域名解析、连接、TLS 和超时故障，对登录、签到和奖励响应执行明确业务成功检查。",
-          "按全局开关和任务选择器发送脱敏青龙通知，依次支持 notify.py 与 sendNotify.js；通知故障不改变业务退出码。"
-        ],
-        "sideEffects": [
-          "正式模式每日签到可能增加账号奖励空间。",
-          "显式开启签到奖励后，正式模式可能消耗当天已有签到抽奖机会并增加奖励空间。",
-          "显式开启相册奖励后，正式模式可能消耗已有相册任务抽奖机会并增加奖励空间。",
-          "正式模式启用通知时通过可用的青龙通知组件发送脱敏任务总结。"
-        ]
-      },
-      "postReview": {
-        "decision": "pending",
-        "businessResult": "not-verified"
-      },
-      "displayName": "天翼云盘签到",
-      "path": "scripts/ty_netdisk_checkin.py",
-      "sha256": "b80b17f9f5b6d43582c71619f7b1c216651159caba5cc1e34a864d5913ef7650",
-      "stage": "released",
-      "license": "MIT",
-      "licenseGate": "allowed-permissive",
-      "source": {
-        "repository": "agluo/ql-script-hub",
-        "branch": "master",
-        "commit": "a8d39b97cb22c3ac657089014df754342b456ff6",
-        "originalPath": "ty_netdisk_checkin.py",
-        "related": [
-          {
-            "repository": "OreosLab/checkinpanel",
-            "url": "https://github.com/OreosLab/checkinpanel.git",
-            "branch": "master",
-            "commit": "911402e4b2e559ffd62c4949a971ddd6834edd7d",
-            "originalPath": "ck_cloud189.py",
-            "catalogId": "9b29ccf7560d7d4d",
-            "sha256": "7dca02b70ffa031602128f13e420254eb0c6283cbff50e1cbc2728eedca83e5d",
-            "license": "MIT"
-          },
-          {
-            "repository": "yuxian158/check",
-            "url": "https://github.com/yuxian158/check.git",
-            "branch": "master",
-            "commit": "723c834f121ff4eef2dec7afe521071a7efff1a9",
-            "originalPath": "dailycheckin_scripts/ck_cloud189.py",
-            "catalogId": "7c816f8381a88a30",
-            "sha256": "e4151413a56831193b03012dae77b4af9f5786065d12be278f61a0830eddaa57",
-            "license": "MIT"
-          }
-        ]
-      },
-      "cron": "6 1 * * *",
-      "command": "python3 scripts/ty_netdisk_checkin.py",
-      "environment": [
-        {
-          "name": "TY_ACCOUNTS",
-          "required": true,
-          "sensitive": true,
-          "howToGet": "在天翼云盘官方客户端为本人账号设置或确认可用的账号密码；如登录要求验证码，先在官方客户端人工完成验证。凭据只保存在青龙环境变量中，不要公开。",
-          "format": "每个非空行一个账号，填写 用户名|密码；只在第一个 | 处分割，因此密码中的后续 |、&、@ 和空格均保留。不得使用 & 或 @ 分隔账号。"
-        },
-        {
-          "name": "TY_DRY_RUN",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "自行设置为 1 进行完全断网预演，只校验配置和任务路由。",
-          "format": "1、true、yes、on 启用；默认 0。"
-        },
-        {
-          "name": "TY_DRAW_SIGNIN",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "确认愿意消耗账号当天已有的签到抽奖机会后自行开启；默认关闭。",
-          "format": "1、true、yes、on 开启；0、false、no、off 关闭。"
-        },
-        {
-          "name": "TY_DRAW_PHOTOS",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "确认愿意消耗账号已有的相册任务抽奖机会后自行开启；脚本不会开启相册备份或上传照片，默认关闭。",
-          "format": "1、true、yes、on 开启；0、false、no、off 关闭。"
-        },
-        {
-          "name": "RANDOM_SIGNIN",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "自行设置是否在任务开始前加入随机延迟；正式日常执行默认开启，调试时可关闭。",
-          "format": "true（默认）或 false，也接受 1/0、yes/no、on/off。"
-        },
-        {
-          "name": "MAX_RANDOM_DELAY",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "自行设置任务开始前的最大随机延迟秒数。",
-          "format": "0～86400 的整数，默认 3600。"
-        },
-        {
-          "name": "TY_ACCOUNT_TIMEOUT",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "自行设置每个账号全部业务 HTTP 的总时限，不包含随机等待。",
-          "format": "10～600 的整数秒，默认 60。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
-          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY_SCRIPTS",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
-          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY_DIR",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "可选填写青龙现有 notify.py 或 sendNotify.js 所在目录；未设置时仍会检查标准青龙目录。",
-          "format": "本地目录路径；脚本不会下载或安装通知组件。"
-        }
-      ],
-      "multiAccount": {
-        "supported": true,
-        "separator": "newline",
-        "rule": "TY_ACCOUNTS 每个非空行一个账号，只在首个 | 处分割用户名和密码；各账号独立处理，任一账号配置或业务失败都会使进程非零退出。"
-      },
-      "dependencies": [],
-      "features": [
-        "使用天翼云盘官方密码登录流程和 RSA 公钥加密，为每个账号建立独立 Cookie 会话。",
-        "执行每日签到，区分新签到和今日已签到，显示确认的奖励空间并严格核验业务字段。",
-        "通过独立开关抽取当天已有签到奖励机会和相册任务奖励机会，识别 50M 空间及没有剩余机会。",
-        "保留每日 16:01 调度、默认最多一小时随机延迟及正式多账号间 10～30 秒随机间隔。",
-        "逐行多账号独立执行，保留密码中的后续分隔符和空格，任一账号失败整体非零退出。",
-        "官方响应提供昵称、用户名、显示名称或公开 UID 时显示非敏感身份，同时抑制手机号、凭据、会话和原始响应。",
-        "提供完全断网预演、凭据格式检查、分阶段时间轴日志、账号与任务统计及单行 TASK_SUMMARY 记录。",
-        "每账号 HTTP 总时限覆盖域名解析、连接、官方重定向和响应读取；限制响应大小，不自动重试状态变更。",
-        "区分域名解析、连接、TLS 和超时故障，对登录、签到和奖励响应执行明确业务成功检查。",
-        "按全局开关和任务选择器发送脱敏青龙通知，依次支持 notify.py 与 sendNotify.js；通知故障不改变业务退出码。"
-      ],
-      "sideEffects": [
-        "正式模式每日签到可能增加账号奖励空间。",
-        "显式开启签到奖励后，正式模式可能消耗当天已有签到抽奖机会并增加奖励空间。",
-        "显式开启相册奖励后，正式模式可能消耗已有相册任务抽奖机会并增加奖励空间。",
-        "正式模式启用通知时通过可用的青龙通知组件发送脱敏任务总结。"
-      ],
-      "review": {
-        "staticPassed": true,
-        "sandboxPassed": false,
-        "humanAccepted": false,
-        "sideEffectsReviewed": true
-      },
-      "validation": {
-        "status": "basic-passed",
-        "businessResult": "not-verified",
-        "mode": "basic",
-        "evidence": "projects/checkin/validation/70f2505a78eb7276",
-        "candidateSha256": "b275967dce27182338164590a017403f142905b67208465a1ea770fb290acf54"
-      },
-      "packaging": {
-        "type": "qinglong-release-normalization",
-        "validatedSha256": "b275967dce27182338164590a017403f142905b67208465a1ea770fb290acf54",
-        "releaseSha256": "b80b17f9f5b6d43582c71619f7b1c216651159caba5cc1e34a864d5913ef7650",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
-        "reuseAttestation": {
-          "component": "qinglong-notification",
-          "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:32.032878+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "b275967dce27182338164590a017403f142905b67208465a1ea770fb290acf54",
-          "toCandidateSha256": "b80b17f9f5b6d43582c71619f7b1c216651159caba5cc1e34a864d5913ef7650",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

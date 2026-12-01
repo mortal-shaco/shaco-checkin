@@ -1,6 +1,6 @@
 # 字母索引 · T
 
-共 **73** 个脚本。返回 [`目录首页`](../README.md)。
+共 **72** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -291,7 +291,7 @@
 <td><code>scripts/task_98d86c7c.js</code></td>
 <td><code>node scripts/task_98d86c7c.js</code></td>
 <td nowrap>48 10 * * *</td>
-<td nowrap>上架</td>
+<td nowrap>待检查</td>
 <td><a href="../../scripts/task_98d86c7c.js.md">task_98d86c7c.js.md</a>（<code>docs/scripts/task_98d86c7c.js.md</code>）</td>
 </tr>
 <tr>
@@ -573,14 +573,6 @@
 <td nowrap>10 8 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/turbo.py.md">turbo.py.md</a>（<code>docs/scripts/turbo.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>天翼云盘签到</td>
-<td><code>scripts/ty_netdisk_checkin.py</code></td>
-<td><code>python3 scripts/ty_netdisk_checkin.py</code></td>
-<td nowrap>6 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ty_netdisk_checkin.py.md">ty_netdisk_checkin.py.md</a>（<code>docs/scripts/ty_netdisk_checkin.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>V次元论坛签到</td>

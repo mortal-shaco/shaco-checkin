@@ -43,6 +43,10 @@ TY189_TASKS 默认 sign,draw,photos，可用逗号选择子集，顺序固定为
 兼容 TY189_ACCOUNTS / TY189_DRY_RUN；对应 189_* 变量存在时优先，空值也不回退。
 兼容 CLOUD189_ACCOUNTS / CLOUD189_DRY_RUN；优先级为 189_*、TY189_*、CLOUD189_*。
 同名规范变量即使为空也优先，不回退到旧变量。
+TY_ACCOUNTS 可另填迁移账号，同样只在首个 | 处分割，默认只签到。
+TY_DRAW_SIGNIN / TY_DRAW_PHOTOS 仅作用于迁移账号，默认关闭。
+合并后建议只保留 10:44 一份作业。如保留 01:06，把两份作业分别用 --profile 189 和 --profile ty，并配置不同账号。
+任一断网预演开关启用时，整个命令断网；重复账号的抽奖只执行两个来源均允许的动作。
 依赖: 公共 PyPI requests、rsa；预演无需安装它们。不会上传照片或开启相册备份。
 验证码拦截须自行在官方客户端处理，不自动改密或绕过验证。
 通知遵循 QINGLONG_NOTIFY 和 QINGLONG_NOTIFY_SCRIPTS 选择；未配置选择时不默认推送。
@@ -57,8 +61,10 @@ import fnmatch
 import html
 import importlib.util
 import json
+import multiprocessing as mp
 import os
 from pathlib import Path
+import random
 import re
 import subprocess
 import sys
@@ -67,6 +73,7 @@ from urllib.parse import urljoin, urlsplit
 
 TITLE = '天翼云盘每日签到及抽奖'
 CATALOG = 'e9e87f29cf49ea77'
+LEGACY_CATALOG = '70f2505a78eb7276'
 TRUE = {'1', 'true', 'yes', 'on'}
 FALSE = {'0', 'false', 'no', 'off'}
 HOSTS = {'cloud.189.cn', 'open.e.189.cn', 'api.cloud.189.cn', 'm.cloud.189.cn'}
@@ -75,7 +82,8 @@ LOGIN = ('https://cloud.189.cn/api/portal/loginUrl.action?'
 SUBMIT = 'https://open.e.189.cn/api/logbox/oauth2/loginSubmit.do'
 SIGN = 'https://api.cloud.189.cn/mkt/userSign.action'
 DRAW = 'https://m.cloud.189.cn/v2/drawPrizeMarketDetails.action'
-UA = 'Mozilla/5.0 (Linux; Android 5.1.1; SM-G930K) AppleWebKit/537.36 Mobile Safari/537.36 Ecloud/8.6.3'
+UA = 'Qinglong-189-account-task/1.0'
+SIGN_PAGE = 'https://m.cloud.189.cn/zhuanti/2016/sign/index.jsp'
 DRAW_FAILURE = re.compile(
     r'(?:^|[：:，,。；;！!（(]|但(?:是)?|不过|然而)\s*(?:(?:今日|今天|本次|当前|您|该账号)\s*)*'
     r'(?:失败|(?:抽奖|签到|领奖|领取(?:奖品)?|请求)(?:失败|未成功|异常|超时)|'
@@ -88,6 +96,14 @@ DRAW_FAILURE = re.compile(
 
 class TaskError(Exception):
     """只允许使用固定的脱敏错误描述。"""
+
+
+class AccountAccessError(TaskError):
+    """遇到登录或验证限制时，停止该账号的后续操作。"""
+
+
+class RateLimited(AccountAccessError):
+    """遇到明确限流时，本轮停止所有后续业务请求。"""
 
 
 def log(message):
@@ -139,7 +155,7 @@ class Client:
     def close(self):
         self.session.close()
 
-    def request(self, method, url, **kwargs):
+    def request(self, method, url, *, state_change=False, **kwargs):
         # 手动处理跳转，防止携带登录数据或会话头跳转到非官方域名。
         trusted_url(url)
         for _ in range(8):
@@ -148,10 +164,14 @@ class Client:
                                                 allow_redirects=False, **kwargs)
             except Exception:
                 raise TaskError('网络请求失败或超时（未输出敏感异常）') from None
+            if response.status_code == 429:
+                raise RateLimited('接口限制请求频率，本轮停止，请稍后再试')
+            if response.status_code in (401, 403):
+                raise AccountAccessError('接口拒绝授权，请在官方客户端检查登录或验证状态')
             if response.is_redirect:
+                if state_change or method != 'GET':
+                    raise AccountAccessError('业务写入或登录提交遇到非预期跳转，已停止且不重试')
                 target = trusted_url(urljoin(url, response.headers.get('Location', '')))
-                if method != 'GET':
-                    raise TaskError('登录提交出现非预期跳转，已停止')
                 url = target
                 kwargs.pop('params', None)
                 continue
@@ -168,9 +188,10 @@ class Client:
         except TaskError:
             raise
         except Exception:
-            raise TaskError('接口未返回有效 JSON') from None
+            raise AccountAccessError('接口未返回有效 JSON，已停止该账号，请在官方客户端检查状态') from None
         if not isinstance(data, dict):
-            raise TaskError('接口响应结构发生变化')
+            raise AccountAccessError('接口响应结构发生变化，已停止该账号')
+        self.check_access(data)
         # 收集已知敏感字段，仅用于本地日志过滤，绝不输出。
         for key in ('token', 'accessToken', 'refreshToken', 'sessionKey', 'sessionId',
                     'cookie', 'Cookie', 'toUrl', 'phone', 'mobile', 'deviceId'):
@@ -179,6 +200,20 @@ class Client:
                 self.secrets.append(value)
         self.secrets.extend(str(cookie.value) for cookie in self.session.cookies if cookie.value)
         return data
+
+    @staticmethod
+    def check_access(data):
+        messages = ' '.join(value for key in ('msg', 'message', 'errorMessage')
+                            if isinstance(value := data.get(key), str))
+        codes = {str(data.get(key)) for key in ('status', 'code', 'errorCode', 'result', 'res_code')}
+        if ('429' in codes
+                or re.search(r'频率(?:限制|过高)|操作过于频繁|请求过于频繁|too many requests|rate.limit', messages, re.I)):
+            raise RateLimited('接口限制请求频率，本轮停止，请稍后再试')
+        if (codes.intersection({'401', '403'})
+                or any(str(data.get(key)).lower() in {'true', '1'}
+                for key in ('needCaptcha', 'captchaRequired', 'needVerify', 'verificationRequired'))
+                or re.search(r'验证码|安全验证|请先登录|登录(?:过期|失效)|captcha|unauthorized', messages, re.I)):
+            raise AccountAccessError('需要本人在官方客户端完成登录或安全验证，已停止该账号')
 
     def public_prize(self, value):
         text = value
@@ -242,9 +277,7 @@ class Client:
             raise TaskError('登录加密失败，检查依赖和官方登录页') from None
         result = self.json('POST', SUBMIT, data=data, headers={'lt': fields['lt'], 'Referer': 'https://open.e.189.cn/'})
         if str(result.get('result')) != '0':
-            if '验证码' in str(result.get('msg', '')):
-                raise TaskError('登录需要验证码，请先在官方客户端完成验证再重试')
-            raise TaskError('登录业务失败，请检查账号密码及官方客户端登录状态')
+            raise AccountAccessError('登录业务失败，请检查账号密码及官方客户端登录状态')
         redirect = result.get('toUrl')
         if not isinstance(redirect, str) or not redirect:
             raise TaskError('登录未返回会话跳转地址')
@@ -260,9 +293,8 @@ class Client:
                 raise TaskError('接口业务码拒绝操作，响应内容已隐藏')
 
     def sign(self):
-        data = self.json('GET', SIGN, params={'rand': str(round(time.time() * 1000)),
-                         'clientType': 'TELEANDROID', 'version': '8.6.3', 'model': 'SM-G930K'},
-                         headers={'Referer': 'https://m.cloud.189.cn/zhuanti/2016/sign/index.jsp?albumBackupOpened=1'})
+        data = self.json('GET', SIGN, state_change=True, params={'rand': str(round(time.time() * 1000))},
+                         headers={'Referer': SIGN_PAGE})
         self.check_business_codes(data)
         flag, bonus = data.get('isSign'), data.get('netdiskBonus')
         if ('errorCode' in data or str(flag).lower() not in {'true', 'false'}
@@ -275,7 +307,7 @@ class Client:
 
     def draw(self, task):
         data = self.json('GET', DRAW, params={'taskId': task, 'activityId': 'ACT_SIGNIN'},
-                         headers={'Referer': 'https://m.cloud.189.cn/zhuanti/2016/sign/index.jsp?albumBackupOpened=1'})
+                         state_change=True, headers={'Referer': SIGN_PAGE})
         self.check_business_codes(data)
         # prizeName 与 description 均可承载奖品，但不能覆盖同一回执的明确拒绝。
         if ('errorCode' in data or data.get('success') is False or data.get('ok') is False
@@ -298,8 +330,29 @@ def send_python_notification(module_path, title, body):
     send(title, body)
 
 
+def summary_body(summary):
+    records = summary.get('results', [])
+    keys = ('total', 'success', 'already', 'skipped', 'failure')
+    totals = {key: sum(row[key] for row in records) for key in keys}
+
+    def describe(values):
+        return (f'共 {values["total"]} 项，成功 {values["success"]}，已完成 {values["already"]}，'
+                f'跳过 {values["skipped"]}，失败 {values["failure"]}')
+
+    lines = [
+        f"模式 {summary['mode']}，最终状态 {summary['status']}，账号总数 {summary['accounts']}，"
+        f"成功 {summary['succeeded']}，失败 {summary['failed']}，受限跳过 {summary.get('blockedAccounts', 0)}，"
+        f"配置错误 {summary['configurationErrors']}",
+        f'子任务总计：{describe(totals)}',
+    ]
+    lines.extend(f'账号 {row["account"]}：{describe(row)}，耗时 {row["seconds"]} 秒' for row in records)
+    if 'seconds' in summary:
+        lines.append(f'业务耗时 {summary["seconds"]} 秒，完成时间 {summary["finishedAt"]}')
+    return '\n'.join(lines)
+
+
 def notify(summary, dry):
-    value = os.environ.get('QINGLONG_NOTIFY', 'auto').strip().lower()
+    value = os.environ.get('QINGLONG_NOTIFY', 'auto').strip().lower() or 'auto'
     if value in FALSE:
         return '已关闭'
     if value not in TRUE | {'auto'}:
@@ -310,6 +363,7 @@ def notify(summary, dry):
         patterns = re.split(r'[,;\s]+', os.environ['QINGLONG_NOTIFY_SCRIPTS'].strip())
         names = [CATALOG, '9973f7e502796463', 'ae1f0152f66bcc03',
                  'a239bc381f7989b5', '6fe18a28ecf03c21',
+                 LEGACY_CATALOG, 'ty_netdisk_checkin.py', 'scripts/ty_netdisk_checkin.py',
                  'task_ae1f0152.py', 'scripts/task_ae1f0152.py', Path(__file__).name,
                  'scripts/' + Path(__file__).name, '189.py', 'scripts/189.py',
                  'task_9973f7e5.py', 'scripts/task_9973f7e5.py']
@@ -323,9 +377,7 @@ def notify(summary, dry):
     if dry:
         log('通知预演：已生成脱敏摘要；断网模式不调用通知传输')
         return '断网模拟'
-    body = (f"模式：{summary['mode']}；状态：{summary['status']}；账号总数：{summary['accounts']}；"
-            f"成功数：{summary['succeeded']}；失败数：{summary['failed']}；"
-            f"配置错误：{summary['configurationErrors']}")
+    body = summary_body(summary)
     dirs = [Path(p) for p in [os.environ.get('QINGLONG_NOTIFY_DIR', ''),
                              str(Path(__file__).resolve().parent),
                              '/ql/data/scripts', '/ql/scripts'] if p]
@@ -348,10 +400,13 @@ def notify(summary, dry):
         if (directory / 'sendNotify.js').is_file():
             commands.append(['node', '-e', 'Promise.resolve(require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).catch(()=>process.exit(1))',
                              str(directory / 'sendNotify.js'), TITLE, body])
+    account_names = {'189_ACCOUNTS', 'TY189_ACCOUNTS', 'CLOUD189_ACCOUNTS', 'TY_ACCOUNTS',
+                     'TY_USERNAME', 'TY_PASSWORD'}
+    notify_env = {key: value for key, value in os.environ.items() if key not in account_names}
     for command in commands:
         try:
             result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                    timeout=30, check=False)
+                                    timeout=30, check=False, env=notify_env)
             if result.returncode == 0:
                 return '已发送'
         except Exception:
@@ -365,96 +420,224 @@ class Parser(argparse.ArgumentParser):
         raise TaskError('命令行参数无效，请配套使用 --username 和 --password')
 
 
+def boolean_tasks(legacy=False):
+    if legacy:
+        return (True, switch('TY_DRAW_SIGNIN', False), switch('TY_DRAW_PHOTOS', False))
+    tasks = {value.strip() for value in os.environ.get('TY189_TASKS', 'sign,draw,photos').split(',')}
+    if not tasks or not tasks <= {'sign', 'draw', 'photos'}:
+        raise TaskError('TY189_TASKS 仅接受 sign,draw,photos 的非空逗号分隔子集')
+    return ('sign' in tasks, switch('189_DRAW_SIGNIN', True) and 'draw' in tasks,
+            switch('189_DRAW_PHOTOS', True) and 'photos' in tasks)
+
+
+def account_lines(value, variable):
+    rows = []
+    for line in value.splitlines():
+        if line.strip():
+            user, sep, password = line.partition('|')
+            rows.append((user, password) if sep and user.strip() and password else None)
+    if not rows:
+        raise TaskError(f'缺少 {variable}：每个非空行填写 账号|密码')
+    return rows
+
+
+def parse_duration(name, default, minimum, maximum):
+    value = os.environ.get(name, str(default)).strip()
+    if not re.fullmatch('[0-9]{1,5}', value) or not minimum <= int(value) <= maximum:
+        raise TaskError(f'{name} 必须为 {minimum} 至 {maximum} 的整数秒')
+    return int(value)
+
+
+def build_jobs(args):
+    grouped = []
+    canonical = setting('189_ACCOUNTS', None)
+    legacy = os.environ.get('TY_ACCOUNTS')
+    cli_account = args.username is not None or args.password is not None
+    if cli_account:
+        if args.profile == 'ty' or not args.username or not args.password:
+            raise TaskError('命令行账号密码必须同时非空，且用于 189 模式')
+        grouped.append(([(args.username, args.password)], boolean_tasks(), False))
+    elif args.profile != 'ty' and (canonical is not None or args.profile == '189'):
+        grouped.append((account_lines(canonical or '', '189_ACCOUNTS'), boolean_tasks(), False))
+    if not cli_account and args.profile != '189' and (legacy is not None or args.profile == 'ty'):
+        grouped.append((account_lines(legacy or '', 'TY_ACCOUNTS'), boolean_tasks(True), True))
+    elif not cli_account and args.profile != '189' and ('TY_USERNAME' in os.environ or 'TY_PASSWORD' in os.environ):
+        log('旧单账号变量已停用，请按行迁移到 TY_ACCOUNTS')
+    if not grouped:
+        raise TaskError('缺少 189_ACCOUNTS 或 TY_ACCOUNTS：每个非空行填写 账号|密码')
+    if args.profile != 'all':
+        other_rows = (legacy if args.profile == '189' else canonical) or ''
+        other_names = {line.partition('|')[0] for line in other_rows.splitlines() if '|' in line}
+        if other_names.intersection(credential[0] for credential in grouped[0][0] if credential is not None):
+            raise TaskError('保留两个定时作业时，两个账号组必须不同；重复账号请改用同一份作业')
+
+    jobs, by_user = [], {}
+    for rows, tasks, legacy_mode in grouped:
+        for credential in rows:
+            if credential is None or credential[0] not in by_user:
+                job = {'credential': credential, 'tasks': tasks, 'legacy': legacy_mode, 'conflict': False}
+                jobs.append(job)
+                if credential is not None:
+                    by_user[credential[0]] = job
+                continue
+            job = by_user[credential[0]]
+            job['legacy'] = job['legacy'] or legacy_mode
+            if job['credential'] != credential:
+                job.update(credential=None, conflict=True)
+            else:
+                sign, sign_draw, photos_draw = job['tasks']
+                job['tasks'] = (sign or tasks[0], sign_draw and tasks[1], photos_draw and tasks[2])
+            log('重复账号配置已合并；抽奖仅保留两份配置均启用的项目')
+    return jobs
+
+
+def run_account(number, job, dry, blocked):
+    began = time.monotonic()
+    counts = dict(success=0, already=0, skipped=0, failure=0)
+    client, halted = None, False
+    rate_limited = False
+    sign_verified = False
+    credential = job['credential']
+    labels = ('登录', '每日签到', '签到抽奖', '相册签到抽奖')
+    for stage, (label, enabled) in enumerate(zip(labels, (True, *job['tasks'])), 1):
+        step_start = time.monotonic()
+        log(f'账号 {number} / 阶段 {stage}/4：{label}')
+        try:
+            if credential is None:
+                if stage == 1:
+                    raise TaskError('同账号提供了不同密码，请保留一组配置' if job['conflict']
+                                    else '账号行格式错误，应为 账号|密码')
+                status, detail = 'skipped', '账号配置错误，跳过后续任务'
+            elif blocked or halted:
+                status, detail = 'skipped', '当前账号或本轮遇到授权限制，已停止'
+            elif not enabled:
+                status, detail = 'skipped', '已通过任务开关关闭'
+            elif dry:
+                status, detail = 'skipped', 'DRY_RUN_OK：仅检查配置，不请求网络、不变更账号'
+            elif stage > 2 and job['tasks'][0] and not sign_verified:
+                status, detail = 'skipped', '签到状态未确认，停止后续抽奖'
+            elif stage == 1:
+                client = Client(*credential)
+                status, detail = client.login()
+            elif stage == 2:
+                status, detail = client.sign()
+                sign_verified = status in {'success', 'already'}
+            else:
+                status, detail = client.draw('TASK_SIGNIN' if stage == 3 else 'TASK_SIGNIN_PHOTOS')
+        except TaskError as exc:
+            status, detail = 'failure', str(exc)
+            halted = stage == 1 or isinstance(exc, AccountAccessError)
+            rate_limited = isinstance(exc, RateLimited)
+        except Exception:
+            status, detail = 'failure', '任务异常，未输出可能含凭据的错误详情'
+            halted = stage == 1
+        counts[status] += 1
+        icon = {'success': '✅', 'already': '☑️', 'skipped': '⏭️', 'failure': '❌'}[status]
+        log(f'账号 {number} / 阶段 {stage}/4：{icon} {detail}；耗时 {time.monotonic()-step_start:.2f} 秒')
+    if client:
+        try:
+            client.close()
+        except Exception:
+            log('⚠️ 会话关闭异常，保留已核验的业务结果')
+    return {'account': number, 'total': 4, **counts, 'blocked': blocked,
+            'seconds': round(time.monotonic()-began, 2)}, rate_limited
+
+
+def send_account_result(connection, number, job):
+    with connection:
+        connection.send(run_account(number, job, False, False))
+
+
+def run_timed_account(number, job, seconds):
+    # 子进程时限覆盖 DNS、连接和响应读取；超时不重复提交任何业务操作。
+    began = time.monotonic()
+    context = mp.get_context('spawn')
+    receiver, sender = context.Pipe(duplex=False)
+    process = context.Process(target=send_account_result, args=(sender, number, job))
+    with receiver, sender:
+        process.start()
+        sender.close()
+        try:
+            if receiver.poll(seconds):
+                try:
+                    return receiver.recv()
+                except EOFError:
+                    log('账号进程提前结束，未取得可验证回执')
+            else:
+                log('账号总时限已到，未确认的操作不会重试')
+        finally:
+            process.join(max(0, seconds - (time.monotonic() - began)))
+            if process.is_alive():
+                process.terminate()
+                process.join(1)
+            if process.is_alive():
+                process.kill()
+                process.join()
+            process.close()
+    record = dict(account=number, total=4, success=0, already=0, skipped=3,
+                  failure=1, seconds=round(time.monotonic()-began, 2))
+    return record, False
+
+
 def main():
     started = time.monotonic()
     log(f'========== {TITLE} ==========')
     log(f'开始时间：{dt.datetime.now().isoformat(timespec="seconds")}')
-    dry = setting('189_DRY_RUN').strip().lower() in TRUE
+    dry = True
     records, config_errors = [], 0
-    accounts = []
+    jobs = []
     try:
-        dry = switch('189_DRY_RUN', False)
+        canonical_dry = switch('189_DRY_RUN', False)
+        legacy_dry = switch('TY_DRY_RUN', False)
+        dry = canonical_dry or legacy_dry
         parser = Parser(description=__doc__)
         parser.add_argument('--username')
         parser.add_argument('--password')
+        parser.add_argument('--profile', choices=('all', '189', 'ty'), default='all')
         args = parser.parse_args()
-        if args.username is not None or args.password is not None:
-            if not args.username or not args.password:
-                raise TaskError('命令行账号密码必须同时非空')
-            accounts = [(args.username, args.password)]
-        else:
-            lines = [line for line in setting('189_ACCOUNTS').splitlines() if line.strip()]
-            for line in lines:
-                user, sep, password = line.partition('|')
-                accounts.append((user, password) if sep and user.strip() and password else None)
-            if not accounts:
-                raise TaskError('缺少 189_ACCOUNTS：每个非空行填写 账号|密码')
-        sign_draw, photos_draw = switch('189_DRAW_SIGNIN', True), switch('189_DRAW_PHOTOS', True)
-        tasks = {value.strip() for value in os.environ.get('TY189_TASKS', 'sign,draw,photos').split(',')}
-        if not tasks or not tasks <= {'sign', 'draw', 'photos'}:
-            raise TaskError('TY189_TASKS 仅接受 sign,draw,photos 的非空逗号分隔子集')
-        sign_enabled = 'sign' in tasks
-        sign_draw = sign_draw and 'draw' in tasks
-        photos_draw = photos_draw and 'photos' in tasks
+        jobs = build_jobs(args)
+        uses_legacy = any(job['legacy'] for job in jobs)
+        if uses_legacy:
+            timeout = parse_duration('TY_ACCOUNT_TIMEOUT', 60, 10, 600)
+            max_delay = parse_duration('MAX_RANDOM_DELAY', 3600, 0, 86400)
+            random_delay = switch('RANDOM_SIGNIN', True)
     except TaskError as exc:
         config_errors += 1
         log(f'❌ 配置错误：{exc}')
-        sign_draw = photos_draw = False
-    log(f'运行模式：{"断网预演" if dry else "正式执行"}；账号数量：{len(accounts)}')
+    log(f'运行模式：{"断网预演" if dry else "正式执行"}；账号数量：{len(jobs)}')
+    blocked = False
     if not config_errors:
-        for number, account in enumerate(accounts, 1):
-            began = time.monotonic()
-            counts = dict(success=0, already=0, skipped=0, failure=0)
-            client = None
-            logged_in = False
-            steps = [('登录', True), ('每日签到', sign_enabled), ('签到抽奖', sign_draw), ('相册签到抽奖', photos_draw)]
-            for stage, (label, enabled) in enumerate(steps, 1):
-                step_start = time.monotonic()
-                log(f'账号 {number} / 阶段 {stage}/4：{label}')
-                try:
-                    if account is None:
-                        if stage == 1:
-                            raise TaskError('账号行格式错误，应为 账号|密码')
-                        status, detail = 'skipped', '账号配置错误，跳过后续任务'
-                    elif not enabled:
-                        status, detail = 'skipped', '已通过任务开关关闭'
-                    elif dry:
-                        status, detail = 'skipped', 'DRY_RUN_OK：仅检查配置，不请求网络、不变更账号'
-                    elif stage > 1 and not logged_in:
-                        status, detail = 'skipped', '登录失败，跳过后续任务'
-                    else:
-                        if stage == 1:
-                            client = Client(*account)
-                            status, detail = client.login()
-                            logged_in = True
-                        elif stage == 2:
-                            status, detail = client.sign()
-                        else:
-                            status, detail = client.draw('TASK_SIGNIN' if stage == 3 else 'TASK_SIGNIN_PHOTOS')
-                except TaskError as exc:
-                    status, detail = 'failure', str(exc)
-                except Exception:
-                    status, detail = 'failure', '任务异常，未输出可能含凭据的错误详情'
-                counts[status] += 1
-                icon = {'success': '✅', 'already': '☑️', 'skipped': '⏭️', 'failure': '❌'}[status]
-                log(f'账号 {number} / 阶段 {stage}：{icon} {detail}；耗时 {time.monotonic()-step_start:.2f} 秒')
-            if client:
-                try:
-                    client.close()
-                except Exception:
-                    log('⚠️ 会话关闭异常，保留已核验的业务结果')
-            record = {'account': number, 'total': 4, **counts, 'seconds': round(time.monotonic()-began, 2)}
+        if uses_legacy and not dry and random_delay and max_delay and any(
+            job['legacy'] and job['credential'] for job in jobs
+        ):
+            delay = random.randint(0, max_delay)
+            log(f'按迁移任务设置等待 {delay} 秒')
+            time.sleep(delay)
+        seen_legacy = False
+        for number, job in enumerate(jobs, 1):
+            log(f'账号 {number}/{len(jobs)} 开始')
+            if job['legacy'] and job['credential'] and not blocked and not dry:
+                if seen_legacy:
+                    time.sleep(random.randint(10, 30))
+                record, limited = run_timed_account(number, job, timeout)
+                seen_legacy = True
+            else:
+                record, limited = run_account(number, job, dry, blocked)
+            blocked = blocked or limited
             records.append(record)
-            log(f'账号 {number} 统计：总任务 4，成功 {counts["success"]}，已完成 {counts["already"]}，'
-                f'跳过 {counts["skipped"]}，失败 {counts["failure"]}，耗时 {record["seconds"]} 秒')
+            log(f'账号 {number} 统计：总任务 4，成功 {record["success"]}，已完成 {record["already"]}，'
+                f'跳过 {record["skipped"]}，失败 {record["failure"]}，耗时 {record["seconds"]} 秒')
     failed = sum(r['failure'] > 0 for r in records)
-    ok = len(records) - failed
-    exit_code = 1 if failed or config_errors else 0
+    blocked_accounts = sum(r.get('blocked', False) and not r['failure'] for r in records)
+    ok = len(records) - failed - blocked_accounts
+    exit_code = 1 if failed or config_errors or blocked else 0
     status = ('configuration-error' if config_errors else 'partial-failure' if failed and ok
-              else 'failure' if failed else 'dry-run' if dry else 'success')
+              else 'failure' if failed or blocked else 'dry-run' if dry else 'success')
     summary = {'applicationKey': '189', 'mode': 'dry-run' if dry else 'live', 'status': status,
-               'accounts': len(accounts), 'succeeded': ok, 'failed': failed,
+               'accounts': len(jobs), 'succeeded': ok, 'failed': failed, 'blockedAccounts': blocked_accounts,
                'configurationErrors': config_errors, 'results': records, 'exitCode': exit_code}
+    summary['seconds'] = round(time.monotonic()-started, 2)
+    summary['finishedAt'] = dt.datetime.now().isoformat(timespec='seconds')
     try:
         summary['notification'] = notify(summary, dry)
     except Exception:
@@ -463,10 +646,8 @@ def main():
     summary['seconds'] = round(time.monotonic()-started, 2)
     summary['finishedAt'] = dt.datetime.now().isoformat(timespec='seconds')
     log('----------------------------------------')
-    log(f'账号统计：总数 {len(accounts)}，成功 {ok}，失败 {failed}；配置错误 {config_errors}')
-    totals = {key: sum(r[key] for r in records) for key in ('total', 'success', 'already', 'skipped', 'failure')}
-    log(f'子任务统计：总数 {totals["total"]}，成功 {totals["success"]}，已完成 {totals["already"]}，'
-        f'跳过 {totals["skipped"]}，失败 {totals["failure"]}')
+    for line in summary_body(summary).splitlines():
+        log(line)
     log(f'总耗时：{summary["seconds"]} 秒；完成时间：{summary["finishedAt"]}')
     log(f'通知状态：{summary["notification"]}；最终状态：{status}；退出码：{exit_code}')
     print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')), flush=True)

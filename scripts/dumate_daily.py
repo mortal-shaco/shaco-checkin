@@ -44,8 +44,10 @@ import math
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
+import tempfile
 import time
 from typing import NamedTuple
 from urllib import error, request
@@ -56,6 +58,7 @@ NAME = "百度 DuMate 每日奖励"
 PROVIDER = "dumate"
 CATALOG_ID = "3fee9b684944d22e"
 LEGACY_CATALOG_ID = "6a8f3b3e39d831f5"
+WRAPPER_CATALOG_ID = "6668281a78cdb694"
 ORIGIN = "https://console.bce.baidu.com"
 API = "/api/dumate"
 BONUS_INFO = API + "/points/loginBonusInfo"
@@ -99,6 +102,7 @@ class AccountLine(NamedTuple):
     value: str
     canonical: bool
     use_legacy_timeout: bool
+    from_wrapper: bool = False
 
 
 class APIError(RuntimeError):
@@ -134,11 +138,16 @@ class AccountLog:
     @contextmanager
     def stage(self, number, name):
         started = time.monotonic()
-        self.line(f"{number:02d} {name}")
+        before = self.stats.copy()
+        prefix = f"阶段 {number:02d} {name}"
+        self.line(f"{prefix} | 开始")
+        outcome = "❌ 未完成"
         try:
             yield
+            counts = {key: self.stats[key] - before[key] for key in ICONS}
+            outcome = stats_text(counts) if any(counts.values()) else "✅ 完成"
         finally:
-            self.line(f"{number:02d} {name}结束，用时 {time.monotonic() - started:.2f} 秒")
+            self.line(f"{prefix} | {outcome} | 用时 {time.monotonic() - started:.2f} 秒")
 
     def record(self, status, message):
         self.stats[status] += 1
@@ -221,7 +230,7 @@ def parse_account(line, *, preserve_header=False, require_session=True):
     return label, "; ".join(rendered), cookies
 
 
-def account_lines(env):
+def account_lines(env, *, include_wrapper=False):
     canonical = str(env.get("DUMATE_COOKIES") or "").strip()
     shared = str(env.get("DUMATE_COOKIE") or "").strip()
     shared_is_canonical = bool(shared and not canonical)
@@ -243,9 +252,61 @@ def account_lines(env):
         legacy = ""
     lines = [AccountLine(line, True, shared_is_canonical) for line in split_accounts(raw)]
     lines.extend(AccountLine(line, False, True) for line in split_accounts(legacy))
+    wrapper_rows = [row.partition("|") for row in str(env.get("DAILY_CHECKIN_ACCOUNTS") or "").splitlines()]
+    wrapper_products = {product.strip().lower() for product, separator, _ in wrapper_rows if separator}
+    selection = str(env.get("DAILY_CHECKIN_PRODUCT") or "").strip().lower()
+    if include_wrapper or selection == PROVIDER or not selection and wrapper_products == {PROVIDER}:
+        for product, _, payload in wrapper_rows:
+            if product.strip().lower() == PROVIDER:
+                lines.append(AccountLine(payload, False, False, True))
     if not lines:
         raise ConfigError("请设置 DUMATE_COOKIES 或旧版 Cookie 变量，每个非空行填写一个账号")
     return lines
+
+
+def parse_wrapper_account(payload):
+    try:
+        fields = json.loads(payload)
+    except (ValueError, RecursionError):
+        raise ConfigError("DuMate 旧账号的竖线后应填写 JSON 对象") from None
+    if not isinstance(fields, dict):
+        raise ConfigError("DuMate 旧账号的竖线后应填写 JSON 对象")
+    cookie = fields.get("cookie")
+    if not isinstance(cookie, str) or not cookie or cookie != cookie.strip():
+        raise ConfigError("DuMate 旧账号缺少有效的 Cookie")
+    if not re.match(r"^[^\s;=]+\s*=", cookie):
+        raise ConfigError("DuMate 旧账号应填写原始 Cookie 字段值")
+    _, cookie, cookies = parse_account(cookie, preserve_header=True, require_session=False)
+    csrf = fields.get("csrftoken")
+    if csrf is None:
+        csrf = cookies.get("bce-user-info")
+    if csrf is not None:
+        if not isinstance(csrf, str) or not csrf or csrf != csrf.strip() or re.search(r"[\x00-\x1f\x7f-\x9f]", csrf):
+            raise ConfigError("DuMate 旧账号的 csrftoken 格式错误")
+        try:
+            csrf.encode("latin-1")
+        except UnicodeEncodeError:
+            raise ConfigError("DuMate 旧账号的 csrftoken 格式错误") from None
+    return "", cookie, cookies, csrf
+
+
+@contextmanager
+def claim_lock():
+    owner = os.getuid() if hasattr(os, "getuid") else "local"
+    lock = Path(tempfile.gettempdir()) / f"qinglong-{WRAPPER_CATALOG_ID}-{owner}-dumate.lock"
+    try:
+        lock.mkdir(mode=0o700)
+    except FileExistsError:
+        raise APIError("CLAIM_BUSY", "已有 DuMate 签到进程，本轮跳过领取") from None
+    except OSError:
+        raise APIError("CLAIM_LOCK_ERROR", "无法建立 DuMate 签到互斥锁") from None
+    try:
+        yield
+    finally:
+        try:
+            lock.rmdir()
+        except OSError:
+            timeline("⚠️ 无法清理 DuMate 签到互斥锁")
 
 
 def split_accounts(raw):
@@ -314,11 +375,13 @@ def business_error(body, status, accepted_codes):
 
 
 class DuMate:
-    def __init__(self, cookie, csrf, log, opener_factory=None, *, legacy=False, timeout=REQUEST_TIMEOUT):
+    def __init__(self, cookie, csrf, log, opener_factory=None, *, legacy=False, wrapper=False,
+                 timeout=REQUEST_TIMEOUT):
         self.cookie = cookie
         self.csrf = csrf
         self.log = log
         self.legacy = legacy
+        self.wrapper = wrapper
         self.timeout = timeout
         self.opener = (opener_factory() if opener_factory else
                        request.build_opener(request.ProxyHandler({}), NoRedirect()))
@@ -343,6 +406,8 @@ class DuMate:
             headers["csrftoken"] = self.csrf
         if self.legacy:
             headers.update({"X-Requested-With": "XMLHttpRequest", "Origin": ORIGIN, "Connection": "close"})
+        if self.wrapper:
+            headers["Content-Type"] = "application/json"
         data = None
         if body is not None:
             if not self.csrf and not self.legacy:
@@ -392,7 +457,18 @@ class DuMate:
         business_error(payload, status, (0, "0"))
         success = payload.get("success")
         code = payload.get("code")
-        if self.legacy:
+        if self.wrapper:
+            verified = status == 200 and type(code) is int and code == 0
+            if path == BONUS_CLAIM:
+                inner = payload.get("result")
+                fields = [payload, inner] if isinstance(inner, dict) else [payload]
+                if any(field.get("error") or flag(field.get("hasIssued")) is False for field in fields):
+                    raise APIError("CLAIM_REJECTED", "签到回执拒绝本次领取", status)
+                if any(type(field["errno"]) is not int or field["errno"] != 0
+                       for field in fields if "errno" in field):
+                    raise APIError("CLAIM_REJECTED", "签到回执拒绝本次领取", status)
+                verified = verified or status == 200 and code is None
+        elif self.legacy:
             verified = status == 200 and (success is True or type(success) is int and success == 1)
         else:
             verified = type(code) in (int, str) and code in (0, "0") or flag(success) is True
@@ -403,6 +479,8 @@ class DuMate:
             business_error(result, status, (0, "0", 200, "200"))
         if result is False:
             raise APIError("BUSINESS_ERROR", "服务端返回操作失败", status)
+        if self.wrapper and path == BONUS_CLAIM:
+            return payload.get("points", result), status
         return result, status
 
 
@@ -494,13 +572,23 @@ def sign_in(client, result, claim, *, secrets=(), mutating=False):
     elif not claim:
         code, state, message = "AVAILABLE", "success", "今日奖励可领取，已完成状态查询"
     else:
-        receipt, _ = client.call("提交每日奖励领取", BONUS_CLAIM, {})
+        try:
+            receipt, _ = client.call("提交每日奖励领取", BONUS_CLAIM, {})
+        except APIError as exc:
+            if not client.wrapper or exc.code not in {"NETWORK_ERROR", "INVALID_JSON", "INVALID_RESPONSE"}:
+                raise
+            receipt = None
         after, status = bonus_state(client, "回读每日奖励", secrets=secrets)
         result.update(http_status=status, after_has_issued=after["has_issued"],
                       bonus_points_after=after["bonus_points"], total_times=after["total_times"])
         if not after["has_issued"]:
             raise APIError("CLAIM_NOT_APPLIED", "回读显示奖励仍未发放", status)
-        if client.legacy and (before["bonus_points"] is None or after["bonus_points"] is None):
+        if client.wrapper:
+            credit = number(receipt)
+            if before["bonus_points"] is not None and after["bonus_points"] is not None:
+                credit = after["bonus_points"] - before["bonus_points"]
+            credit = credit if credit is not None and math.isfinite(credit) and credit > 0 else None
+        elif client.legacy and (before["bonus_points"] is None or after["bonus_points"] is None):
             credit = number(receipt)
             if credit is None or credit <= 0:
                 raise APIError("CREDIT_UNCONFIRMED", "回读未确认积分增加且领取回执缺少有效积分", status)
@@ -509,7 +597,7 @@ def sign_in(client, result, claim, *, secrets=(), mutating=False):
             if not math.isfinite(credit) or credit <= 0:
                 raise APIError("CREDIT_UNCONFIRMED", "回读未确认积分增加", status)
         result["credit"] = credit
-        message = f"已确认领取，积分增加 {credit}"
+        message = "已确认领取" if credit is None else f"已确认领取，积分增加 {credit}"
         code, state = "CLAIMED", "success"
     result.update(result=code, ok=True, message=message, after_has_issued=after["has_issued"],
                   bonus_points_after=after["bonus_points"], claimed=after["has_issued"])
@@ -714,18 +802,20 @@ def run_account(index, account, args, mode, dry_run, contact, opener_factory, *,
     try:
         with log.stage(1, "检查账号与身份"):
             compatibility = not canonical or shared_fallback
-            label, cookie, cookies = parse_account(
-                account.value, preserve_header=compatibility, require_session=not compatibility or mode == "claim"
-            )
-            csrf = cookies.get("bce-user-info")
+            if account.from_wrapper:
+                label, cookie, cookies, csrf = parse_wrapper_account(account.value)
+            else:
+                label, cookie, cookies = parse_account(
+                    account.value, preserve_header=compatibility, require_session=not compatibility or mode == "claim"
+                )
+                csrf = cookies.get("bce-user-info")
             session = cookies.get("bce-sessionid")
-            if session and session in seen_sessions:
+            account_key = ("session", session) if session else ("cookie", cookie)
+            if account_key in seen_sessions:
                 message = "该会话已列入本轮，已跳过重复账号"
                 result.update(result="DUPLICATE_SKIPPED", message=message)
                 log.record("skipped", message)
                 return result, log.stats
-            if session:
-                seen_sessions.add(session)
             if shared_fallback:
                 canonical = bool(session and (csrf or mode == "query"))
                 if canonical:
@@ -734,15 +824,18 @@ def run_account(index, account, args, mode, dry_run, contact, opener_factory, *,
                     raise ConfigError("实物领奖需要每日奖励账号的完整 Cookie")
             booster = canonical and args.booster
             mutating = mode == "claim" or booster and (args.report_completed or args.draw)
-            timeout = legacy_timeout(timeout_setting) if account.use_legacy_timeout else REQUEST_TIMEOUT
-            secrets = [cookie, contact, *cookies.values()]
+            timeout = (30 if account.from_wrapper else legacy_timeout(timeout_setting)
+                       if account.use_legacy_timeout else REQUEST_TIMEOUT)
+            secrets = [cookie, contact, csrf, *cookies.values()]
             if safe_text(label, secrets):
                 result["account"] = label
             if canonical and (mode == "claim" or booster) and not csrf:
                 raise ConfigError("领取奖励或读取活动任务需要 Cookie 包含 bce-user-info")
+            seen_sessions.add(account_key)
             log.line("✅ Cookie 结构已核验")
             if not dry_run:
-                client = DuMate(cookie, csrf, log, opener_factory, legacy=not canonical, timeout=timeout)
+                client = DuMate(cookie, csrf, log, opener_factory, legacy=not canonical,
+                                wrapper=account.from_wrapper, timeout=timeout)
                 display = identity(client, secrets, mutating=mutating) if canonical else None
                 if display:
                     result["identity"] = display
@@ -751,8 +844,11 @@ def run_account(index, account, args, mode, dry_run, contact, opener_factory, *,
             if dry_run:
                 result.update(result="DRY_RUN", ok=True, message="账号配置已通过断网预演")
                 log.record("skipped", "断网预演，跳过每日奖励查询和领取")
+            elif mode == "claim":
+                with claim_lock():
+                    sign_in(client, result, claim=True, secrets=secrets, mutating=mutating)
             else:
-                sign_in(client, result, claim=mode == "claim", secrets=secrets, mutating=mutating)
+                sign_in(client, result, claim=False, secrets=secrets, mutating=mutating)
         with log.stage(3, "充能活动"):
             if booster and result.get("optional_restriction"):
                 log.record("skipped", "服务端限制已生效，保留已确认的每日奖励并跳过后续活动")
@@ -798,13 +894,13 @@ def build_summary(results):
     }
 
 
-def selected_for_notify(env):
+def selected_for_notify(env, *, wrapper=False):
     switch = str(env.get("QINGLONG_NOTIFY", "auto")).strip().lower()
     if switch in OFF or str(env.get("DUMATE_NOTIFY", "")).strip().lower() in OFF:
         return False
     if "QINGLONG_NOTIFY_SCRIPTS" not in env:
         # 本任务未配置默认通知名单。显式全局开启仍然有效。
-        return switch in ON
+        return switch in ON or wrapper and switch == "auto"
     selectors = re.split(r"[,;\s]+", env["QINGLONG_NOTIFY_SCRIPTS"].strip())
     script = Path(__file__).resolve()
     relative_paths = {
@@ -813,6 +909,8 @@ def selected_for_notify(env):
     }
     identities = relative_paths | {CATALOG_ID, script.name, LEGACY_CATALOG_ID,
                                    "scripts/dumate_signin.py", "dumate_signin.py", "dumate", "百度搭子每日签到"}
+    if wrapper:
+        identities.update({WRAPPER_CATALOG_ID, "scripts/daily_checkin.js", "daily_checkin.js"})
     return any(fnmatchcase(identity.casefold(), selector.casefold())
                for identity in identities for selector in selectors if selector)
 
@@ -850,17 +948,20 @@ Promise.resolve().then(() => require(file).sendNotify(title, message))
 """
 
 
-def notify(env, disabled, dry_run, status, accounts, success, failed):
-    if disabled or not selected_for_notify(env):
+def notify(env, disabled, dry_run, status, accounts, success, failed, *, wrapper=False, stats=None, elapsed=None):
+    if disabled or not selected_for_notify(env, wrapper=wrapper):
         return "disabled"
     body = f"运行状态 {STATUS_TEXT[status]}\n账号总数 {accounts}，成功 {success}，失败 {failed}"
+    if stats is not None and elapsed is not None:
+        body += f"\n{stats_text(stats)}\n业务用时 {elapsed:.2f} 秒"
     if dry_run:
         timeline("通知预览 | " + body.replace("\n", " | "))
         return "preview"
     # 独立进程隔离通知输出及超时，且通知模块不接收业务环境变量。
     notify_env = {key: value for key, value in env.items()
                   if not key.startswith("DUMATE_")
-                  and key not in {"COOKIE_DUMATE", "BAIDU_DUMATE_COOKIE", "PYTHONINSPECT", "NODE_OPTIONS"}}
+                  and key not in {"COOKIE_DUMATE", "BAIDU_DUMATE_COOKIE", "DAILY_CHECKIN_ACCOUNTS",
+                                  "PYTHONINSPECT", "NODE_OPTIONS"}}
     roots = [Path("/ql/data/scripts"), Path("/ql/scripts")]
     if env.get("QINGLONG_NOTIFY_DIR"):
         roots.insert(0, Path(env["QINGLONG_NOTIFY_DIR"]))
@@ -910,6 +1011,8 @@ def parse_args(argv):
     parser.add_argument("--query", "--status", action="store_true", help="只查询每日奖励和积分额度")
     parser.add_argument("--only", type=int, default=0, help="仅处理指定序号的账号，从 1 开始")
     parser.add_argument("--no-notify", action="store_true", help="关闭本轮通知")
+    parser.add_argument("--include-daily-checkin", action="store_true", help="同时处理每日积分签到中显式调度的 DuMate 旧账号")
+    parser.add_argument("--dry-run", action="store_true", help="仅核验本地配置")
     campaign = parser.add_mutually_exclusive_group()
     campaign.add_argument("--no-booster", action="store_true", help="不执行充能活动，默认行为")
     campaign.add_argument("--booster", action="store_true", help="额外查询充能活动")
@@ -937,6 +1040,49 @@ def parse_args(argv):
     return args
 
 
+def write_wrapper_state(directory, results):
+    if not directory or not results:
+        return
+    target = Path(directory) / "state.json"
+    temporary = None
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        prior = {}
+        try:
+            existing = target.lstat()
+        except FileNotFoundError:
+            existing = None
+        if existing is not None:
+            if not stat.S_ISREG(existing.st_mode) or existing.st_size > 262144:
+                raise ValueError
+            with target.open(encoding="utf-8") as handle:
+                prior = json.load(handle)
+            if not isinstance(prior, dict):
+                raise ValueError
+        when = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        detail = [
+            {"name": "杜搭子（DuMate）", "ok": result["ok"], "msg": result["message"]}
+            for result in results
+        ]
+        prior["lastRun"] = {
+            "when": when, "date": when[:10], "mode": "real", "total": len(detail),
+            "success": sum(item["ok"] for item in detail), "detail": detail,
+        }
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=target.parent, delete=False) as handle:
+            temporary = Path(handle.name)
+            json.dump(prior, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        temporary.replace(target)
+    except (OSError, ValueError, TypeError, RecursionError):
+        timeline("⚠️ 无法写入每日积分签到的脱敏状态文件")
+    finally:
+        if temporary is not None:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                timeline("⚠️ 无法清理临时状态文件")
+
+
 def main(argv=None, *, env=None, opener_factory=None):
     env = os.environ if env is None else env
     started = time.monotonic()
@@ -953,37 +1099,49 @@ def main(argv=None, *, env=None, opener_factory=None):
     stats = dict.fromkeys(ICONS, 0)
     config_error = None
     account_count = 0
+    wrapper_present = False
+    wrapper_results = []
     try:
         if dry_run and dry_run_setting not in ON:
             raise ConfigError("DUMATE_DRY_RUN 仅接受 1、0 或等价开关值")
         args = parse_args(argv)
+        dry_run = dry_run or args.dry_run
         query = args.query or args.action == "status" or args.booster_only or args.booster_dry_run
         mode = "query" if query else "claim"
         configured_origin = str(env.get("DUMATE_BASE_URL") or ORIGIN).strip().rstrip("/")
         if configured_origin != ORIGIN:
             raise ConfigError("DUMATE_BASE_URL 仅支持百度 DuMate 官方 HTTPS 地址")
-        accounts = list(enumerate(account_lines(env), 1))
+        accounts = list(enumerate(account_lines(env, include_wrapper=args.include_daily_checkin), 1))
         if args.only:
             if args.only < 1 or args.only > len(accounts):
                 raise ConfigError("--only 超出已配置账号范围")
             accounts = [accounts[args.only - 1]]
         account_count = len(accounts)
+        wrapper_present = any(account.from_wrapper for _, account in accounts)
+        wrapper_dry = str(env.get("DAILY_CHECKIN_DRY_RUN") or "").strip().lower() in ON
+        dry_run = dry_run or wrapper_dry and all(account.from_wrapper for _, account in accounts)
         contact = args.contact or str(env.get("DUMATE_PRIZE_CONTACT") or "").strip()
         if contact and args.draw and sum(account.canonical for _, account in accounts) != 1:
             raise ConfigError("实物领奖仅支持一次处理一个每日奖励账号，请使用 --only 选择")
         contact = contact if args.draw else ""
         timeline(f"模式 {'断网预演' if dry_run else '正式运行'} / {'查询' if mode == 'query' else '领取'}，账号总数 {account_count}")
         seen_sessions = set()
-        for index, account in accounts:
+        dry_sessions = set()
+        for done, (index, account) in enumerate(accounts, 1):
+            timeline(f"账号进度 {done}/{account_count} | 开始处理账号 {index}")
+            account_dry = dry_run or account.from_wrapper and wrapper_dry
             result, counts = run_account(
-                index, account, args, mode, dry_run, contact if account.canonical else "", opener_factory,
+                index, account, args, mode, account_dry, contact if account.canonical else "", opener_factory,
                 timeout_setting=env.get("DUMATE_TIMEOUT"),
-                seen_sessions=seen_sessions,
+                seen_sessions=dry_sessions if account_dry else seen_sessions,
             )
             results.append(result)
+            if account.from_wrapper and not account_dry and mode == "claim" and result["result"] != "DUPLICATE_SKIPPED":
+                wrapper_results.append(result)
             emit(result)
             for key, count in counts.items():
                 stats[key] += count
+            timeline(f"账号进度 {done}/{account_count} | 账号 {index} 已结束")
     except ConfigError as exc:
         config_error = str(exc)
         timeline(f"模式 {'断网预演' if dry_run else '正式运行'}，账号总数 {account_count}")
@@ -993,6 +1151,7 @@ def main(argv=None, *, env=None, opener_factory=None):
         emit(failure)
         results.append(failure)
 
+    write_wrapper_state(env.get("CHECKIN_BASE_DIR"), wrapper_results)
     legacy = build_summary(results)
     emit(legacy)
     success = legacy["success"]
@@ -1006,7 +1165,10 @@ def main(argv=None, *, env=None, opener_factory=None):
         status, exit_code = ("dry-run" if dry_run else "success"), 0
 
     try:
-        notification = notify(env, bool(args and args.no_notify), dry_run, status, account_count, success, failed)
+        notification = notify(
+            env, bool(args and args.no_notify), dry_run, status, account_count, success, failed,
+            wrapper=wrapper_present, stats=stats, elapsed=time.monotonic() - started,
+        )
     except Exception:
         notification = "failed"
         timeline("⚠️ 青龙通知出现异常")

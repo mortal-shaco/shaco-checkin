@@ -4,16 +4,18 @@
 - 脚本路径：`scripts/daily_checkin.js`
 - 青龙命令：`node scripts/daily_checkin.js`
 - 建议 Cron：`30 11 * * *`
-- 发布哈希：`57d39671fc1d0504fb173edf2162659673cc10b125c613104e9c9b0ff52ef524`
+- 发布哈希：`345d96bbfcbf3f8a6b55fd268411827c43b4c3edae4cba855a3b129f5a5ce435`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 支持杜搭子、WorkBuddy 和 Trae Work CN 的每日签到，每轮可选择一个产品。
+- 支持 WorkBuddy 和 Trae Work CN 的每日签到，每轮可选择一个产品。
 - 先查询当日签到状态，已完成时跳过领取。领取结果不明确时复查状态。
 - 根据接口返回展示可公开的账号身份、积分及签到进度。
 - 独立处理同一产品的多个账号，提供断网预演、时间轴日志和结构化汇总。
 - 按开关和名单发送青龙任务通知，可选写入兼容的脱敏状态文件。
+- 原每日积分签到的 DuMate 账号合入 scripts/dumate_daily.py。混合产品账号表中原用 --only dumate 定时的任务，将现有 DuMate 调度改为 python3 scripts/dumate_daily.py --include-daily-checkin。
+- 输出逐账号进度与每步结果，结束后发送一条含计数和耗时的汇总。
 
 ## 环境变量与参数
 
@@ -25,8 +27,8 @@
 
 - 必填：是
 - 敏感：是
-- 获取或设置：使用本人已登录客户端的官方签到请求。杜搭子使用 console.bce.baidu.com 的签到请求头，复制 Cookie 字段值，有 csrftoken 请求头时一并复制其字段值，省略时从 Cookie 的 bce-user-info 项提取。WorkBuddy 从 copilot.tencent.com 的签到请求复制 Bearer 后面的值以及 X-User-Id，也可自行查看本人在 Windows 本地应用数据目录中 CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info 的 auth.accessToken 和 account.uid。Trae Work CN 从 api.trae.cn 的签到请求复制 Cloud-IDE-JWT 后面的值及 x-device-id，设备标识必须是本人客户端已注册的数字标识，也可在本人客户端日志的 ICDRS 设备注册记录中查看。凭据失效时在对应官方客户端重新登录并更新青龙变量。不要将凭据粘贴到日志、群聊或工单。
-- 填写格式：每个非空行填写一个账号，以第一个竖线分隔产品标识和单行 JSON 对象。dumate 行填写 cookie，有对应请求头时另填 csrftoken。workbuddy 行填写 uid 和 token。trae 行填写 deviceId 和 token。所有字段值均为字符串。引号和反斜杠按 JSON 规则转义。
+- 获取或设置：使用本人已登录客户端的官方签到请求。WorkBuddy 从 copilot.tencent.com 的签到请求复制 Bearer 后面的值以及 X-User-Id，也可自行查看本人在 Windows 本地应用数据目录中 CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info 的 auth.accessToken 和 account.uid。Trae Work CN 从 api.trae.cn 的签到请求复制 Cloud-IDE-JWT 后面的值及 x-device-id，设备标识必须是本人客户端已注册的数字标识，也可在本人客户端日志的 ICDRS 设备注册记录中查看。凭据失效时在对应官方客户端重新登录并更新青龙变量。不要将凭据粘贴到日志、群聊或工单。
+- 填写格式：每个非空行填写一个账号，以第一个竖线分隔产品标识和单行 JSON 对象。原 dumate 行由专用脚本读取。workbuddy 行填写 uid 和 token。trae 行填写 deviceId 和 token。所有字段值均为字符串。引号和反斜杠按 JSON 规则转义。
 
 ### 可选参数
 
@@ -35,7 +37,7 @@
 - 必填：否
 - 敏感：否
 - 获取或设置：按本次青龙任务使用的产品填写。账号只有一种产品时可留空。也可传入 --only 指定本轮产品。
-- 填写格式：dumate、workbuddy 或 trae。每次运行只执行所选产品，其他产品应单独调度。
+- 填写格式：workbuddy 或 trae。原 dumate 选择只显示迁移提示。每次运行只执行所选产品。
 
 ### `DAILY_CHECKIN_DRY_RUN`
 
@@ -78,11 +80,11 @@
 
 ## 多账号
 
-每个非空行填写一个账号。凭据随账号保存在同一行，每轮只执行一个产品的账号。各账号独立校验和执行，任一失败使本轮非零退出。
+每个非空行填写一个账号。凭据随账号保存在同一行，每轮只执行一个产品的账号。各账号独立校验和执行，任一失败使本轮非零退出。 原 DuMate 行由专用脚本处理。
 
 ## 验证与兼容性
 
-SHA-256 `57d39671fc1d0504fb173edf2162659673cc10b125c613104e9c9b0ff52ef524`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6668281a78cdb694`。
+SHA-256 `345d96bbfcbf3f8a6b55fd268411827c43b4c3edae4cba855a3b129f5a5ce435`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6668281a78cdb694`。
 
 ## 副作用与风险
 
