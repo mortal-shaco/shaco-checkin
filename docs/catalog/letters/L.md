@@ -2,16 +2,105 @@
 
 共 **11** 个脚本。返回 [`目录首页`](../README.md)。
 
-| 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
-| --- | --- | --- | --- | --- | --- |
-| LINUX DO 登录与浏览统计 | `scripts/l.py` | `python3 scripts/l.py` | `37 */5 * * *` | 待检查 | [l.py.md](../../scripts/l.py.md)（`docs/scripts/l.py.md`） |
-| 老王FIP签到 | `scripts/laowangfip_checkin.py` | `python3 scripts/laowangfip_checkin.py` | `7 10 * * *` | 待检查 | [laowangfip_checkin.py.md](../../scripts/laowangfip_checkin.py.md)（`docs/scripts/laowangfip_checkin.py.md`） |
-| Leaflow 签到 | `scripts/leaflow_checkin_pyleaflow_checkin.py` | `python3 scripts/leaflow_checkin_pyleaflow_checkin.py` | `34 18 * * *` | 待检查 | [leaflow_checkin_pyleaflow_checkin.py.md](../../scripts/leaflow_checkin_pyleaflow_checkin.py.md)（`docs/scripts/leaflow_checkin_pyleaflow_checkin.py.md`） |
-| LeetCode 中文站每日一题自动打卡 | `scripts/leetcode_daily.py` | `python3 scripts/leetcode_daily.py` | `30 0 * * *` | 待检查 | [leetcode_daily.py.md](../../scripts/leetcode_daily.py.md)（`docs/scripts/leetcode_daily.py.md`） |
-| 量界智算签到 | `scripts/liangjie.py` | `python3 scripts/liangjie.py` | `10 9 * * *` | 待检查 | [liangjie.py.md](../../scripts/liangjie.py.md)（`docs/scripts/liangjie.py.md`） |
-| 咔叽网单每日签到 | `scripts/littlewuh_qinglongbox_dailycheckin_scripts.py` | `python3 scripts/littlewuh_qinglongbox_dailycheckin_scripts.py` | `16 2 * * *` | 待检查 | [littlewuh_qinglongbox_dailycheckin_scripts.py.md](../../scripts/littlewuh_qinglongbox_dailycheckin_scripts.py.md)（`docs/scripts/littlewuh_qinglongbox_dailycheckin_scripts.py.md`） |
-| LobsterAI 每日签到 | `scripts/lobsterai_checkin.py` | `python3 scripts/lobsterai_checkin.py` | `27 0 * * *` | 待检查 | [lobsterai_checkin.py.md](../../scripts/lobsterai_checkin.py.md)（`docs/scripts/lobsterai_checkin.py.md`） |
-| 龙湖天街签到 | `scripts/longhu.py` | `python3 scripts/longhu.py` | `5 8 * * *` | 待检查 | [longhu.py.md](../../scripts/longhu.py.md)（`docs/scripts/longhu.py.md`） |
-| Loomy 每日积分与新手任务 | `scripts/loomy_daily.py` | `python3 scripts/loomy_daily.py` | `54 0 * * *` | 待检查 | [loomy_daily.py.md](../../scripts/loomy_daily.py.md)（`docs/scripts/loomy_daily.py.md`） |
-| 洛谷每日打卡 | `scripts/luogu_auto_punch.py` | `python3 scripts/luogu_auto_punch.py` | `27 11 * * *` | 待检查 | [luogu_auto_punch.py.md](../../scripts/luogu_auto_punch.py.md)（`docs/scripts/luogu_auto_punch.py.md`） |
-| 领克App每日签到分享 | `scripts/lynkco_qinglong_single.py` | `python3 scripts/lynkco_qinglong_single.py` | `51 9 * * *` | 待检查 | [lynkco_qinglong_single.py.md](../../scripts/lynkco_qinglong_single.py.md)（`docs/scripts/lynkco_qinglong_single.py.md`） |
+<table>
+<thead>
+<tr>
+<th nowrap>任务名称</th>
+<th>脚本</th>
+<th>青龙命令</th>
+<th nowrap>建议 Cron</th>
+<th nowrap>管理状态</th>
+<th>详单</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td nowrap>LINUX DO 登录与浏览统计</td>
+<td><code>scripts/l.py</code></td>
+<td><code>python3 scripts/l.py</code></td>
+<td nowrap>37 */5 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/l.py.md">l.py.md</a>（<code>docs/scripts/l.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>老王FIP签到</td>
+<td><code>scripts/laowangfip_checkin.py</code></td>
+<td><code>python3 scripts/laowangfip_checkin.py</code></td>
+<td nowrap>7 10 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/laowangfip_checkin.py.md">laowangfip_checkin.py.md</a>（<code>docs/scripts/laowangfip_checkin.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>Leaflow 签到</td>
+<td><code>scripts/leaflow_checkin_pyleaflow_checkin.py</code></td>
+<td><code>python3 scripts/leaflow_checkin_pyleaflow_checkin.py</code></td>
+<td nowrap>34 18 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/leaflow_checkin_pyleaflow_checkin.py.md">leaflow_checkin_pyleaflow_checkin.py.md</a>（<code>docs/scripts/leaflow_checkin_pyleaflow_checkin.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>LeetCode 中文站每日一题自动打卡</td>
+<td><code>scripts/leetcode_daily.py</code></td>
+<td><code>python3 scripts/leetcode_daily.py</code></td>
+<td nowrap>30 0 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/leetcode_daily.py.md">leetcode_daily.py.md</a>（<code>docs/scripts/leetcode_daily.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>量界智算签到</td>
+<td><code>scripts/liangjie.py</code></td>
+<td><code>python3 scripts/liangjie.py</code></td>
+<td nowrap>10 9 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/liangjie.py.md">liangjie.py.md</a>（<code>docs/scripts/liangjie.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>咔叽网单每日签到</td>
+<td><code>scripts/littlewuh_qinglongbox_dailycheckin_scripts.py</code></td>
+<td><code>python3 scripts/littlewuh_qinglongbox_dailycheckin_scripts.py</code></td>
+<td nowrap>16 2 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/littlewuh_qinglongbox_dailycheckin_scripts.py.md">littlewuh_qinglongbox_dailycheckin_scripts.py.md</a>（<code>docs/scripts/littlewuh_qinglongbox_dailycheckin_scripts.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>LobsterAI 每日签到</td>
+<td><code>scripts/lobsterai_checkin.py</code></td>
+<td><code>python3 scripts/lobsterai_checkin.py</code></td>
+<td nowrap>27 0 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/lobsterai_checkin.py.md">lobsterai_checkin.py.md</a>（<code>docs/scripts/lobsterai_checkin.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>龙湖天街签到</td>
+<td><code>scripts/longhu.py</code></td>
+<td><code>python3 scripts/longhu.py</code></td>
+<td nowrap>5 8 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/longhu.py.md">longhu.py.md</a>（<code>docs/scripts/longhu.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>Loomy 每日积分与新手任务</td>
+<td><code>scripts/loomy_daily.py</code></td>
+<td><code>python3 scripts/loomy_daily.py</code></td>
+<td nowrap>54 0 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/loomy_daily.py.md">loomy_daily.py.md</a>（<code>docs/scripts/loomy_daily.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>洛谷每日打卡</td>
+<td><code>scripts/luogu_auto_punch.py</code></td>
+<td><code>python3 scripts/luogu_auto_punch.py</code></td>
+<td nowrap>27 11 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/luogu_auto_punch.py.md">luogu_auto_punch.py.md</a>（<code>docs/scripts/luogu_auto_punch.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>领克App每日签到分享</td>
+<td><code>scripts/lynkco_qinglong_single.py</code></td>
+<td><code>python3 scripts/lynkco_qinglong_single.py</code></td>
+<td nowrap>51 9 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/lynkco_qinglong_single.py.md">lynkco_qinglong_single.py.md</a>（<code>docs/scripts/lynkco_qinglong_single.py.md</code>）</td>
+</tr>
+</tbody>
+</table>

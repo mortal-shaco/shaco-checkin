@@ -2,11 +2,65 @@
 
 共 **6** 个脚本。返回 [`目录首页`](../README.md)。
 
-| 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
-| --- | --- | --- | --- | --- | --- |
-| 吉利汽车签到 | `scripts/geely.js` | `node scripts/geely.js` | `37 0 * * *` | 待检查 | [geely.js.md](../../scripts/geely.js.md)（`docs/scripts/geely.js.md`） |
-| 阴阳师官网视频与原画 | `scripts/get_yys_cgvideo.py` | `python3 scripts/get_yys_cgvideo.py` | `11 9 * * 0` | 待检查 | [get_yys_cgvideo.py.md](../../scripts/get_yys_cgvideo.py.md)（`docs/scripts/get_yys_cgvideo.py.md`） |
-| 阴阳师官网原画与CG素材 | `scripts/get_yys_imagelinks.py` | `python3 scripts/get_yys_imagelinks.py` | `28 9 * * 0` | 待检查 | [get_yys_imagelinks.py.md](../../scripts/get_yys_imagelinks.py.md)（`docs/scripts/get_yys_imagelinks.py.md`） |
-| Mirror O3 Pro 每日签到 | `scripts/github_actions_checkin.py` | `python3 scripts/github_actions_checkin.py` | `32 9 * * *` | 待检查 | [github_actions_checkin.py.md](../../scripts/github_actions_checkin.py.md)（`docs/scripts/github_actions_checkin.py.md`） |
-| GLaDOS每日签到 | `scripts/glados.py` | `python3 scripts/glados.py` | `58 0 * * *` | 待检查 | [glados.py.md](../../scripts/glados.py.md)（`docs/scripts/glados.py.md`） |
-| GreatSQL论坛签到 | `scripts/greatsql_checkin.py` | `python3 scripts/greatsql_checkin.py` | `13 10 * * *` | 待检查 | [greatsql_checkin.py.md](../../scripts/greatsql_checkin.py.md)（`docs/scripts/greatsql_checkin.py.md`） |
+<table>
+<thead>
+<tr>
+<th nowrap>任务名称</th>
+<th>脚本</th>
+<th>青龙命令</th>
+<th nowrap>建议 Cron</th>
+<th nowrap>管理状态</th>
+<th>详单</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td nowrap>吉利汽车签到</td>
+<td><code>scripts/geely.js</code></td>
+<td><code>node scripts/geely.js</code></td>
+<td nowrap>37 0 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/geely.js.md">geely.js.md</a>（<code>docs/scripts/geely.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>阴阳师官网视频与原画</td>
+<td><code>scripts/get_yys_cgvideo.py</code></td>
+<td><code>python3 scripts/get_yys_cgvideo.py</code></td>
+<td nowrap>11 9 * * 0</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/get_yys_cgvideo.py.md">get_yys_cgvideo.py.md</a>（<code>docs/scripts/get_yys_cgvideo.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>阴阳师官网原画与CG素材</td>
+<td><code>scripts/get_yys_imagelinks.py</code></td>
+<td><code>python3 scripts/get_yys_imagelinks.py</code></td>
+<td nowrap>28 9 * * 0</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/get_yys_imagelinks.py.md">get_yys_imagelinks.py.md</a>（<code>docs/scripts/get_yys_imagelinks.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>Mirror O3 Pro 每日签到</td>
+<td><code>scripts/github_actions_checkin.py</code></td>
+<td><code>python3 scripts/github_actions_checkin.py</code></td>
+<td nowrap>32 9 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/github_actions_checkin.py.md">github_actions_checkin.py.md</a>（<code>docs/scripts/github_actions_checkin.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>GLaDOS每日签到</td>
+<td><code>scripts/glados.py</code></td>
+<td><code>python3 scripts/glados.py</code></td>
+<td nowrap>58 0 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/glados.py.md">glados.py.md</a>（<code>docs/scripts/glados.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>GreatSQL论坛签到</td>
+<td><code>scripts/greatsql_checkin.py</code></td>
+<td><code>python3 scripts/greatsql_checkin.py</code></td>
+<td nowrap>13 10 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/greatsql_checkin.py.md">greatsql_checkin.py.md</a>（<code>docs/scripts/greatsql_checkin.py.md</code>）</td>
+</tr>
+</tbody>
+</table>

@@ -1,6 +1,6 @@
 # 百度网盘签到
 
-- 管理状态：`待检查`（与本地脚本管理一致：待检查 / 已检查 / 上架）
+- 管理状态：`已检查`（与本地脚本管理一致：待检查 / 已检查 / 上架）
 - 脚本路径：`scripts/checkin_baiduwp.py`
 - 青龙命令：`python3 scripts/checkin_baiduwp.py`
 - 建议 Cron：`1 11 * * *`
