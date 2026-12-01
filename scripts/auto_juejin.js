@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // name: 掘金每日签到
 // cron: 36 10 * * *
+// publish-path: scripts/auto_juejin.js
 // qinglong-notification-tasks: 凭据格式检查,每日签到,沾喜气,查询免费抽奖次数,免费抽奖,收集 Bug,签到天数,当前矿石,幸运值
 // SPDX-License-Identifier: MIT
 /**
@@ -52,7 +53,10 @@
  * 原 scripts/task_05d13c6c.js 的 11:25 定时迁到 scripts/auto_juejin.js 的 10:36，请移除旧定时以免重复执行。
  * 维护版默认读取免费次数、签到天数、余额和幸运值。查询串账号按 JUEJIN_QUERY_FREE_COUNT 和 JUEJIN_QUERY_STATS 启用只读统计。
  * autoGame 依赖独立模块，本次来源未提供其实现。
- * 上游直连推送统一替换为青龙通知；不发布公共文本。
+ * 独立兼容旧 10:40 的 JJ_COOKIE、JJ_DRY_RUN、JJ_LOTTERY 和 SERVER_KEY。
+ * 迁移可继续用同一组变量并改用本入口。同账号只保留一个定时。
+ * 兼容抽奖仍显式开启，只在本轮新签到成功且经核验有免费次数时最多抽一次。
+ * 两个预演开关任一开启时全局断网。
  *
  * MIT License
  * Original source attribution: suojian0313/juejin_helper
@@ -88,11 +92,13 @@ const enabledValues = ['1', 'true', 'yes', 'on'];
 const disabledValues = ['0', 'false', 'no', 'off'];
 const taskNames = ['凭据格式检查', '每日签到', '沾喜气', '查询免费抽奖次数', '免费抽奖', '收集 Bug', '签到天数', '当前矿石', '幸运值'];
 const taskStatus = { success: 'success', alreadyComplete: 'already_complete', skipped: 'skipped', failed: 'failed' };
-const credentialKeys = ['JUEJIN_COOKIE', 'JUEJIN_ACCOUNTS', 'juejin_sessionid', 'JUEJIN_LOTTERY_HISTORY_ID', 'JUEJIN_LUCKY_HISTORY_ID'];
+const credentialKeys = ['JUEJIN_COOKIE', 'JUEJIN_ACCOUNTS', 'juejin_sessionid', 'JUEJIN_LOTTERY_HISTORY_ID', 'JUEJIN_LUCKY_HISTORY_ID', 'JJ_COOKIE', 'SERVER_KEY'];
 const isEnabled = value => enabledValues.includes((value || '').trim().toLowerCase());
 const isDryRun = value => Boolean(value && !disabledValues.includes(value));
 const validIncomingHistory = value => typeof value === 'string' && /^[1-9][0-9]{0,23}$/.test(value);
 class TaskError extends Error {}
+class AccessRestricted extends TaskError {}
+const RESTRICTED_MESSAGE = /验证码|人机验证|安全验证|访问受限|频率限制|请求过于频繁|请(?:先|重新)登录|未登录|captcha|risk.control|too many requests|unauthori[sz]ed|access.denied|login required/i;
 
 function validCookieHeader(cookie) {
   if (typeof cookie !== 'string' || !cookie.includes('=') || /[\x00-\x1f\x7f]/.test(cookie)) return false;
@@ -148,6 +154,12 @@ function accountsFrom(env, legacyOnly) {
     // 不用其他维护版变量静默填补显式留空的规范变量。
     if (!cookies.length) rows.push({ valid: false });
   }
+  if (!legacyOnly) {
+    for (const line of readRows(env.JJ_COOKIE)) {
+      const cookie = line.trim();
+      rows.push({ cookie, valid: validCookieHeader(cookie), fromJj: true });
+    }
+  }
   const explicitEmptyCookie = !legacyOnly && env.JUEJIN_COOKIE !== undefined && !env.JUEJIN_COOKIE.trim();
   for (const line of readRows(env.JUEJIN_ACCOUNTS)) {
     const account = parseAccount(line, legacyOnly);
@@ -160,7 +172,7 @@ function accountsFrom(env, legacyOnly) {
   const bySession = new Map();
   const groups = [];
   for (const account of rows) {
-    const mode = account.signedQuery ? 'legacy' : 'canonical';
+    const mode = account.fromJj ? 'jj' : account.signedQuery ? 'legacy' : 'canonical';
     let key;
     if (account.valid) {
       const sessionIds = new Set(account.cookie.split(';').map(field => field.trim())
@@ -237,6 +249,11 @@ function request(account, key, config, body) {
     };
     const req = https.request(url, { method, headers, timeout }, res => {
       const { statusCode } = res;
+      if (Number.isInteger(statusCode) && ((statusCode >= 300 && statusCode < 400) || [401, 403, 418, 429, 451].includes(statusCode))) {
+        finish(new AccessRestricted('官方登录、验证或访问受限，请在掘金官方页面处理'));
+        res.destroy();
+        return;
+      }
       if (signedQuery ? !Number.isInteger(statusCode) || statusCode < 200 || statusCode >= 300 : statusCode !== 200) {
         finish(new TaskError(`HTTP 状态异常 ${res.statusCode}`));
         res.destroy();
@@ -258,8 +275,18 @@ function request(account, key, config, body) {
       res.on('end', () => {
         if (settled) return;
         let response;
-        try { response = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-        catch { finish(new TaskError('响应不是有效 JSON')); return; }
+        const text = Buffer.concat(chunks).toString('utf8');
+        try { response = JSON.parse(text); }
+        catch {
+          finish(RESTRICTED_MESSAGE.test(text)
+            ? new AccessRestricted('官方要求登录、验证或限制请求，请在掘金官网处理')
+            : new TaskError('响应不是有效 JSON'));
+          return;
+        }
+        if (['err_msg', 'message', 'error'].some(field => typeof response?.[field] === 'string' && RESTRICTED_MESSAGE.test(response[field]))) {
+          finish(new AccessRestricted('官方要求登录、验证或限制请求，请在掘金官网处理'));
+          return;
+        }
         const code = response?.err_no;
         const verified = key === 'collectBug'
           ? response?.err_msg === 'success' && (code === undefined || code === 0 || code === '0')
@@ -364,7 +391,9 @@ async function collectBugs(read, stageLog) {
 }
 async function runAccount(group, index, settings, dryRun, secrets) {
   let freeCount = null;
-  let legacySignedIn = false;
+  let signConfirmed = false;
+  let newlySigned = false;
+  let accessStopped = false;
   const ready = {};
   const errors = [];
   for (const [mode, account] of Object.entries(group)) {
@@ -372,7 +401,9 @@ async function runAccount(group, index, settings, dryRun, secrets) {
     else if (settings[mode].error) errors.push(settings[mode].error);
     else ready[mode] = { account, ...settings[mode] };
   }
-  const { canonical, legacy } = ready;
+  const { canonical: maintained, legacy, jj } = ready;
+  const canonical = maintained || jj;
+  const standaloneJj = Boolean(jj && !maintained && !legacy);
   const valid = Boolean(canonical || legacy);
   const begin = Date.now();
   const stats = { account: index, total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0, tasks: [] };
@@ -383,7 +414,9 @@ async function runAccount(group, index, settings, dryRun, secrets) {
     const stageLog = message => log(`账号 ${index} 阶段 ${stats.total} ${name} ${message}`);
     stageLog('开始');
     try {
-      const outcome = await action(stageLog);
+      const outcome = accessStopped
+        ? { kind: 'skipped', message: '⏭️ 官方访问受限，本账号后续请求已停止' }
+        : await action(stageLog);
       const kind = outcome.kind || 'success';
       stats[kind]++;
       stats.tasks.push({ name, status: taskStatus[kind], detail: outcome.message });
@@ -391,6 +424,7 @@ async function runAccount(group, index, settings, dryRun, secrets) {
       // 兼容旧阶段输出。统计从独立的阶段状态读取。
       console.log(JSON.stringify({ result: true, msg: outcome.message }));
     } catch (error) {
+      if (error instanceof AccessRestricted) accessStopped = true;
       stats.failed++;
       const message = error instanceof TaskError ? error.message : '处理未完成';
       stats.tasks.push({ name, status: 'failed', detail: message });
@@ -419,38 +453,37 @@ async function runAccount(group, index, settings, dryRun, secrets) {
     return { stats, valid };
   }
   await stage('每日签到', async () => {
-    if (dryRun) return { kind: 'skipped', message: canonical
-      ? '⏭️ 预演，计划查询签到状态并仅在未签到时签到'
-      : '⏭️ 预演，计划提交并核验旧版签到' };
-    if (canonical) {
-      try {
-        const status = await read(canonical, 'status');
-        if (typeof status !== 'boolean') throw new TaskError('签到状态字段异常');
-        if (status) {
-          legacySignedIn = Boolean(legacy);
-          return { kind: 'alreadyComplete', message: '☑️ 今日已签到' };
-        }
-      } catch (error) {
-        if (!legacy) throw error;
-        log(`账号 ${index} 维护版签到状态查询失败，继续执行配置中已启用的旧版签到`);
-      }
+    if (dryRun) return { kind: 'skipped', message: '⏭️ 预演，计划确认今日状态并仅在未签到时签到' };
+    // A denied request never switches to another configured authorization route.
+    const profile = legacy || maintained || jj;
+    const status = await read(profile, 'status');
+    if (typeof status !== 'boolean') throw new TaskError('签到状态字段异常，未提交签到');
+    if (status) {
+      signConfirmed = true;
+      return { kind: 'alreadyComplete', message: '☑️ 今日已签到' };
     }
-    // 同一会话有两套配置时只发一次签到，使用旧版随请求提供的完整凭据。
-    const signed = await read(legacy || canonical, 'checkIn');
-    legacySignedIn = Boolean(legacy);
+    let signed;
+    try {
+      signed = await read(profile, 'checkIn');
+    } catch (error) {
+      if (error instanceof AccessRestricted) throw error;
+      if (await read(profile, 'status') === true) {
+        signConfirmed = true;
+        return { kind: 'alreadyComplete', message: '☑️ 提交回执不明，回读确认今日已签到' };
+      }
+      throw new TaskError('签到结果未确认，本轮没有重复提交');
+    }
     const rewards = [];
-    const validReward = value => legacy ? integerCount(value) : (number(value) ? value : null);
-    const earned = validReward(signed?.incr_point);
-    const balance = validReward(signed?.sum_point);
+    const earned = integerCount(signed?.incr_point);
+    const balance = integerCount(signed?.sum_point);
     if (earned !== null) rewards.push(`获得矿石 ${earned}`);
     if (balance !== null) rewards.push(`矿石总数 ${balance}`);
-    if (canonical && await read(canonical, 'status') !== true) {
-      const details = rewards.length ? `，签到响应报告${rewards.join('，')}` : '';
-      throw new TaskError(`签到后状态核验失败${details}`);
-    }
-    return { message: [canonical ? '✅ 今日签到成功，已核验状态' : '✅ 签到成功，接口已确认', ...rewards].join('，') };
+    if (await read(profile, 'status') !== true) throw new TaskError('签到后状态未确认，本轮没有重复提交');
+    signConfirmed = true;
+    newlySigned = true;
+    return { message: ['✅ 今日签到成功，已核验状态', ...rewards].join('，') };
   });
-  const legacyLucky = legacy?.dip && (dryRun || legacySignedIn) ? legacy : undefined;
+  const legacyLucky = legacy?.dip && (dryRun || signConfirmed) ? legacy : undefined;
   const canonicalLucky = canonical?.dip ? canonical : undefined;
   let dipProfile = canonicalLucky || legacyLucky;
   if (legacyLucky?.luckySource === 'manual-json' && canonicalLucky?.luckySource !== 'configured') {
@@ -458,6 +491,7 @@ async function runAccount(group, index, settings, dryRun, secrets) {
   }
   async function dipStage() {
     await stage('沾喜气', async stageLog => {
+      if (!dryRun && !signConfirmed) return { kind: 'skipped', message: '⏭️ 签到未确认，未提交可选操作' };
       const profile = dipProfile;
       if (!profile) return { kind: 'skipped', message: legacy?.dip ? '⏭️ 签到尚未确认' : '⏭️ 开关未开启' };
       const fromLegacy = profile === legacy;
@@ -489,6 +523,7 @@ async function runAccount(group, index, settings, dryRun, secrets) {
   const dipBeforeDraw = Boolean(canonical && (!dipProfile || dipProfile !== legacy));
   if (dipBeforeDraw) await dipStage();
   await stage('查询免费抽奖次数', async () => {
+    if (standaloneJj) return { kind: 'skipped', message: '⏭️ 旧 JJ 账号只在抽奖前确认免费次数' };
     if (!canonical && !legacy.queryFreeCount) return { kind: 'skipped', message: '⏭️ 开关未开启' };
     if (!canonical && legacy.lottery) return { kind: 'skipped', message: '⏭️ 由免费抽奖阶段核验次数' };
     if (dryRun) return { kind: 'skipped', message: '⏭️ 预演，计划查询免费抽奖次数，不模拟业务成功' };
@@ -498,12 +533,14 @@ async function runAccount(group, index, settings, dryRun, secrets) {
     return { message: `✅ 免费抽奖次数 ${freeCount}` };
   });
   await stage('免费抽奖', async stageLog => {
-    const profile = (legacy?.lottery && (dryRun || legacySignedIn) ? legacy : undefined) ||
-      (canonical?.lottery ? canonical : undefined);
+    const jjEligible = jj?.lottery && (dryRun || newlySigned);
+    const profile = (legacy?.lottery && (dryRun || signConfirmed) ? legacy : undefined) ||
+      (maintained?.lottery ? maintained : (jjEligible ? jj : undefined));
+    if (!dryRun && !signConfirmed) return { kind: 'skipped', message: '⏭️ 签到尚未确认' };
     if (!profile) return { kind: 'skipped', message: legacy?.lottery ? '⏭️ 签到尚未确认' : '⏭️ 开关未开启' };
     const { drawLimit } = profile;
     if (dryRun) return { kind: 'skipped', message: `⏭️ 预演，计划核验免费次数，最多抽奖 ${drawLimit} 次` };
-    if (freeCount === null && profile === legacy) {
+    if (profile === jj || (freeCount === null && profile === legacy)) {
       freeCount = verifiedFreeCount(await read(profile, 'free'), profile);
       if (freeCount === null) throw new TaskError('免费次数字段异常，未提交抽奖');
     }
@@ -523,7 +560,7 @@ async function runAccount(group, index, settings, dryRun, secrets) {
           previousCount = remaining;
         }
         const data = await read(profile, 'lottery');
-        if (profile === canonical && (typeof data?.lottery_name !== 'string' || !data.lottery_name.trim())) {
+        if ((profile === canonical || profile === jj) && (typeof data?.lottery_name !== 'string' || !data.lottery_name.trim())) {
           throw new TaskError('抽奖结果字段异常');
         }
         const prize = typeof data?.lottery_name === 'string' && data.lottery_name.length <= 100
@@ -544,18 +581,18 @@ async function runAccount(group, index, settings, dryRun, secrets) {
   await stage('收集 Bug', async stageLog => {
     if (!legacy?.bugfix) return { kind: 'skipped', message: '⏭️ 开关未开启' };
     if (dryRun) return { kind: 'skipped', message: '⏭️ 预演，计划查询待领取 Bug 并在次数限制内领取' };
-    if (!legacySignedIn) return { kind: 'skipped', message: '⏭️ 签到尚未确认' };
+    if (!signConfirmed) return { kind: 'skipped', message: '⏭️ 签到尚未确认' };
     return collectBugs((key, body) => read(legacy, key, body), stageLog);
   });
   await stage('签到天数', async () => {
-    if (!canonical) return { kind: 'skipped', message: '⏭️ 旧版未启用签到天数查询' };
+    if (!maintained) return { kind: 'skipped', message: '⏭️ 旧版未启用签到天数查询' };
     if (dryRun) return { kind: 'skipped', message: '⏭️ 预演，计划读取连续和累计签到天数' };
     const counts = await read(canonical, 'counts');
     if (!counts || !number(counts.cont_count) || !number(counts.sum_count)) throw new TaskError('签到天数字段异常');
     return { message: `✅ 连续 ${counts.cont_count} 天，累计 ${counts.sum_count} 天` };
   });
   await stage('当前矿石', async () => {
-    if (!canonical && !legacy.queryStats) return { kind: 'skipped', message: '⏭️ 开关未开启' };
+    if (!maintained && !legacy?.queryStats) return { kind: 'skipped', message: '⏭️ 开关未开启' };
     if (dryRun) return { kind: 'skipped', message: '⏭️ 预演，计划读取矿石余额' };
     const data = await read(canonical || legacy, 'points');
     const points = canonical ? (number(data) ? data : null) : (integerCount(data) ?? integerCount(data?.sum_point));
@@ -563,7 +600,7 @@ async function runAccount(group, index, settings, dryRun, secrets) {
     return { message: `✅ 当前矿石 ${points}` };
   });
   await stage('幸运值', async () => {
-    if (!canonical && !legacy.queryStats) return { kind: 'skipped', message: '⏭️ 开关未开启' };
+    if (!maintained && !legacy?.queryStats) return { kind: 'skipped', message: '⏭️ 开关未开启' };
     if (dryRun) return { kind: 'skipped', message: '⏭️ 预演，计划读取幸运值' };
     const lucky = await read(canonical || legacy, 'lucky');
     const value = canonical ? (number(lucky?.total_value) ? lucky.total_value : null) : integerCount(lucky?.total_value);
@@ -583,7 +620,7 @@ function notifySelected() {
   if (process.env.QINGLONG_NOTIFY_SCRIPTS === undefined) return true;
   const selectors = (process.env.QINGLONG_NOTIFY_SCRIPTS || '').split(/[,;\s]+/).filter(Boolean);
   const current = __filename.replace(/\\/g, '/');
-  const names = [CATALOG, '012f027cd2f3c11b', '428b6cfe6c4ed62e', '05d13c6c34361c4d',
+  const names = [CATALOG, 'c2801fee6b1b75bf', 'task_c2801fee.py', 'scripts/task_c2801fee.py', '012f027cd2f3c11b', '428b6cfe6c4ed62e', '05d13c6c34361c4d',
     'task_428b6cfe.js', 'scripts/task_428b6cfe.js', 'task_05d13c6c', 'task_05d13c6c.js', 'scripts/task_05d13c6c.js',
     'juejin.js', 'scripts/juejin.js', path.basename(__filename), 'auto_juejin.js', 'scripts/auto_juejin.js', current];
   return selectors.some(selector => {
@@ -645,6 +682,43 @@ async function notify(body, dryRun) {
   }
   log('⚠️ 通知组件不可用，保留业务退出码');
   return 'unavailable';
+}
+
+function notifyServerChan(key, summary) {
+  if (!/^[A-Za-z0-9_-]{1,150}$/.test(key)) return Promise.resolve('configuration-error');
+  // Server酱 Turbo public SendKey API accepts form fields title and desp.
+  const form = new URLSearchParams({
+    title: TITLE,
+    desp: `状态 ${summary.status}；账号 ${summary.accounts}；完成 ${summary.success}；失败 ${summary.failed}`,
+  }).toString();
+  return new Promise(resolve => {
+    let request;
+    const timer = setTimeout(() => { request?.destroy(); resolve('failed'); }, 8000);
+    const finish = result => { clearTimeout(timer); resolve(result); };
+    try {
+      request = https.request(new URL(`https://sctapi.ftqq.com/${key}.send`), {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(form) },
+      }, response => {
+        if (response.statusCode !== 200) { response.destroy(); finish('failed'); return; }
+        let received = '';
+        response.setEncoding('utf8');
+        response.on('data', chunk => {
+          received += chunk;
+          if (received.length > 16384) { response.destroy(); finish('failed'); }
+        });
+        response.on('error', () => finish('failed'));
+        response.on('aborted', () => finish('failed'));
+        response.on('end', () => {
+          try { finish(JSON.parse(received)?.code === 0 ? 'sent' : 'failed'); }
+          catch { finish('failed'); }
+        });
+      });
+      request.on('error', () => finish('failed'));
+      request.end(form);
+    } catch {
+      finish('failed');
+    }
+  });
 }
 
 function sendNotificationFile(file, body) {
@@ -763,20 +837,26 @@ function legacySummary(summary) {
 async function run(legacyOnly = false) {
   const started = Date.now();
   const drySwitch = (process.env.JUEJIN_DRY_RUN || '').trim().toLowerCase();
-  const dryRun = isDryRun(drySwitch);
+  const jjDrySwitch = (process.env.JJ_DRY_RUN || '').trim().toLowerCase();
+  const dryRun = isDryRun(drySwitch) || isDryRun(jjDrySwitch);
   const { groups, rows } = accountsFrom(process.env, legacyOnly);
-  const hasCanonical = groups.some(group => group.canonical);
-  const settings = { canonical: loadSettings(canonicalSettings, process.env), legacy: loadSettings(legacySettings, process.env) };
+  const hasCanonical = groups.some(group => group.canonical || group.jj);
+  const hasJj = groups.some(group => group.jj?.valid);
+  const settings = { canonical: loadSettings(canonicalSettings, process.env), legacy: loadSettings(legacySettings, process.env),
+    jj: loadSettings(env => ({ lottery: optionalSwitch(env, 'JJ_LOTTERY'), drawLimit: 1 }), process.env) };
   console.log(`========== ${TITLE} ==========`);
   log(`开始时间｜${new Date(started).toISOString()}`);
   log(`运行模式｜${dryRun ? '断网预演' : '正式执行'}`);
   log(`账号数量｜${groups.length}`);
   log('阶段 0 参数检查');
   let configurationError = '';
-  if (!groups.length) configurationError = '账号变量缺失或为空，请检查 JUEJIN_COOKIE 或兼容输入';
+  if (!groups.length) configurationError = '账号变量缺失或为空，请检查 JUEJIN_COOKIE、JJ_COOKIE 或兼容输入';
   if ((drySwitch || (hasCanonical && process.env.JUEJIN_DRY_RUN !== undefined)) &&
       ![...enabledValues, ...disabledValues].includes(drySwitch)) {
     configurationError = 'JUEJIN_DRY_RUN 的开关值无效';
+  }
+  if (jjDrySwitch && ![...enabledValues, ...disabledValues].includes(jjDrySwitch)) {
+    configurationError = 'JJ_DRY_RUN 的开关值无效';
   }
   const notifySwitch = (process.env.QINGLONG_NOTIFY || '').trim().toLowerCase();
   if (hasCanonical && notifySwitch && !['auto', ...enabledValues, ...disabledValues].includes(notifySwitch)) {
@@ -791,7 +871,7 @@ async function run(legacyOnly = false) {
     log(`阶段 0 参数检查｜❌ ${configurationError}`);
   }
   const activeSettings = configurationError
-    ? { canonical: { error: configurationError }, legacy: { error: configurationError } } : settings;
+    ? { canonical: { error: configurationError }, legacy: { error: configurationError }, jj: { error: configurationError } } : settings;
   for (const [index, group] of groups.entries()) {
     const { stats, valid } = await runAccount(group, index + 1, activeSettings, dryRun, secrets);
     results.push(stats);
@@ -817,6 +897,10 @@ async function run(legacyOnly = false) {
     if (dryRun) log(`通知预演\n${body}`);
     else log(`通知摘要 ${body.split('\n', 1)[0]}`);
     summary.notification = await notify(body, dryRun);
+    const serverKey = (process.env.SERVER_KEY || '').trim();
+    if (!dryRun && hasJj && !settings.jj.error && serverKey && notifySelected()) {
+      summary.serverChan = await notifyServerChan(serverKey, summary);
+    }
   } catch { summary.notification = 'failed'; }
   summary.durationMs = Date.now() - started;
   summary.finishedAt = new Date().toISOString();

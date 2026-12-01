@@ -11,7 +11,9 @@ YOUDAO_COOKIE：网页 note.youdao.com 登录后，从开发者工具 Network �
 YOUDAO_AD_REWARDS=0 可关闭三次广告奖励；默认 1 保留原动作。
 YOUDAO_DRY_RUN=1 完全断网预演，通知也只模拟；不验证真实凭据。
 QINGLONG_NOTIFY=0 关闭通知；可用 QINGLONG_NOTIFY_DIR 指定青龙通知目录。
-上游未提供调度，本维护版建议每日 08:00（以青龙时区为准）。
+兼容 DAILY_ACCOUNTS 中 YOUDAO|Cookie 和 YOUDAO|{"cookie":"Cookie"}。
+迁移账号沿用 ad_count（0 至 3，默认 0）和 DAILY_DRY_RUN=1。
+专用任务保留 00:55。如要使用原聚合有道时段，只将此专用任务改至 09:41。
 
 MIT License
 
@@ -39,11 +41,14 @@ _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
 import http.cookiejar
+import fnmatch
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
+import re
 import sys
 import time
 import urllib.error
@@ -74,7 +79,7 @@ class RestrictedRedirect(urllib.request.HTTPRedirectHandler):
         raise TaskError("接口发生重定向，可能需要重新登录")
 
 
-def parse_cookie(line):
+def parse_cookie(line, *, migrated=False):
     result = {}
     for part in line.split(";"):
         if not part.strip():
@@ -82,16 +87,18 @@ def parse_cookie(line):
         name, sep, value = part.strip().partition("=")
         if (not sep or not name or not value
                 or any(c in name for c in " \t\r\n:")
-                or any(ord(c) < 32 or ord(c) == 127 for c in value)):
+                or any(ord(c) < 32 or ord(c) == 127 or ord(c) > 255 for c in value)
+                or (name in result and result[name] != value)):
             raise TaskError("Cookie 格式错误，请复制完整请求头")
         result[name] = value
-    if not result.get("YNOTE_PERS"):
+    if not result or (not migrated and not result.get("YNOTE_PERS")):
         raise TaskError("Cookie 缺少 YNOTE_PERS，请重新获取登录凭据")
     return result
 
 
 class Client:
-    def __init__(self, cookies):
+    def __init__(self, cookies, *, migrated=False):
+        self.migrated = migrated
         jar = http.cookiejar.CookieJar()
         for name, value in cookies.items():
             jar.set_cookie(http.cookiejar.Cookie(
@@ -101,9 +108,10 @@ class Client:
             urllib.request.HTTPCookieProcessor(jar), RestrictedRedirect())
 
     def request(self, path, method="POST", require_json=True):
+        agent = "YNote" if self.migrated else "Youdao-Qinglong/1.0"
         req = urllib.request.Request(
             BASE + path, data=b"" if method == "POST" else None,
-            method=method, headers={"Accept": "application/json", "User-Agent": "Youdao-Qinglong/1.0"})
+            method=method, headers={"Accept": "application/json", "User-Agent": agent})
         try:
             with self.opener.open(req, timeout=15) as response:
                 data = response.read(LIMIT + 1)
@@ -124,28 +132,33 @@ class Client:
             raise TaskError("接口未返回有效 JSON，可能需要重新登录") from None
         if not isinstance(result, dict):
             raise TaskError("接口响应结构异常")
-        if "error" in result or "errorCode" in result:
+        if "errorCode" in result or ("error" in result and (not self.migrated or result["error"] not in (None, False, ""))):
             raise TaskError("接口返回业务错误，请检查登录状态")
         # 不臆测未知业务码含义；遇到未有依据的状态字段时失败闭合。
-        if "code" in result or "success" in result:
+        use_old_success_code = self.migrated and type(result.get("code")) in (int, str) and str(result["code"]) == "0"
+        if ("code" in result and not use_old_success_code) or "success" in result:
             raise TaskError("接口新增状态字段，需核对业务协议后继续")
         return result
 
 
-def reward(result, key):
+def reward(result, key, *, migrated=False):
     value = result.get(key)
+    if migrated and isinstance(value, str) and re.fullmatch(r"[0-9]{1,18}", value):
+        value = int(value)
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise TaskError("奖励字段缺失或无效，无法确认业务成功")
     return value // 1048576
 
 
-def identity(result):
+def identity(result, cookies):
     # 只显示官方返回的非敏感身份，不从会话 Cookie 推导身份。
     for key in ("nickname", "username", "displayName", "publicUid"):
         value = result.get(key)
         if isinstance(value, (str, int)) and not isinstance(value, bool):
             value = str(value)
-            if value and not any(c in value for c in "\r\n"):
+            if value and not any(c in value for c in "\r\n") and not any(
+                len(secret) >= 4 and secret in value for secret in cookies.values()
+            ):
                 # 手机号即使被标记为用户名也不输出。
                 digits = "".join(c for c in value if c.isdigit())
                 if key != "publicUid" and len(digits) >= 11:
@@ -155,6 +168,13 @@ def identity(result):
 
 def notify(body, dry):
     if not enabled("QINGLONG_NOTIFY", "1"):
+        return "已关闭"
+    selected = os.getenv("QINGLONG_NOTIFY_SCRIPTS")
+    names = ("4cc5f70c13c67bbd", "youdao", "youdao.py", "scripts/youdao.py", "candidate.py")
+    if os.getenv("QINGLONG_NOTIFY", "auto").lower() == "auto" and selected is not None and not any(
+        fnmatch.fnmatchcase(name, pattern)
+        for pattern in re.split(r"[,;\s]+", selected) if pattern for name in names
+    ):
         return "已关闭"
     if dry:
         log("⏭️ 断网预演：模拟发送脱敏通知")
@@ -170,6 +190,8 @@ def notify(body, dry):
         spec = None
     candidates = ([Path(spec.origin)] if spec and spec.origin else [])
     candidates.extend(p / "notify.py" for p in paths)
+    protected = {"YOUDAO_COOKIE", "DAILY_ACCOUNTS", "DAILY_OPTIONS"}
+    child_env = {key: value for key, value in os.environ.items() if key not in protected}
     # 子进程设超时，禁止通知实现改变业务退出码或向日志输出凭据。
     for path in dict.fromkeys(candidates):
         if not path.is_file():
@@ -181,7 +203,7 @@ def notify(body, dry):
         try:
             subprocess.run([sys.executable, "-c", program, str(path), TITLE, body],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           timeout=20, check=True)
+                           timeout=20, check=True, env=child_env)
             return "已发送"
         except (OSError, subprocess.SubprocessError):
             log("⚠️ Python 通知发送失败，继续尝试兼容通知")
@@ -193,7 +215,7 @@ def notify(body, dry):
         try:
             subprocess.run(["node", "-e", program, str(path), TITLE, body],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           timeout=20, check=True)
+                           timeout=20, check=True, env=child_env)
             return "已发送"
         except (OSError, subprocess.SubprocessError):
             log("⚠️ JavaScript 通知发送失败")
@@ -201,52 +223,110 @@ def notify(body, dry):
     return "不可用或失败"
 
 
+def migrated_account(raw):
+    options = json.loads(os.getenv("DAILY_OPTIONS") or "{}")
+    if not isinstance(options, dict):
+        raise TaskError("DAILY_OPTIONS 必须是对象")
+    settings = options.get("YOUDAO")
+    if settings in (None, False, ""):
+        settings = {}
+    if not isinstance(settings, dict) or any(re.search(r"cookie|token|password|phone|url", key, re.I) for key in settings):
+        raise TaskError("YOUDAO 选项不得包含凭据")
+    original = json.loads(raw) if raw.startswith("{") else {"cookie": raw}
+    if not isinstance(original, dict):
+        raise TaskError("YOUDAO 凭据必须是对象")
+    config = {**settings, **original}
+    if config.get("proxy") not in (None, False, ""):
+        raise TaskError("YOUDAO 账号行不支持代理")
+    cookie = config.get("cookie")
+    if not isinstance(cookie, str) or not cookie.strip():
+        raise TaskError("YOUDAO 账号行缺少 Cookie")
+    ad_count = config.get("ad_count", 0)
+    if ad_count is None:
+        ad_count = 0
+    if type(ad_count) not in (int, float, str, bool):
+        raise TaskError("广告次数必须是数值")
+    try:
+        ad_count = math.floor(float(ad_count))
+    except (ValueError, OverflowError):
+        ad_count = 0
+    return parse_cookie(cookie.strip(), migrated=True), max(0, min(ad_count, 3))
+
+
+def load_accounts(dedicated_count):
+    dedicated = [(line.strip(), False) for line in os.getenv("YOUDAO_COOKIE", "").splitlines() if line.strip()]
+    migrated = []
+    for line in os.getenv("DAILY_ACCOUNTS", "").split("\n"):
+        tag, delimiter, raw = line.strip().partition("|")
+        if delimiter and tag.strip().upper() == "YOUDAO":
+            migrated.append((raw.strip(), True))
+    accounts = []
+    seen = set()
+    for raw, old in dedicated + migrated:
+        try:
+            cookies, ad_count = migrated_account(raw) if old else (parse_cookie(raw), dedicated_count)
+        except (TaskError, ValueError, RecursionError):
+            accounts.append((None, 0, old))
+            continue
+        key = ("YNOTE_PERS", cookies["YNOTE_PERS"]) if "YNOTE_PERS" in cookies else tuple(sorted(cookies.items()))
+        if key not in seen:
+            seen.add(key)
+            accounts.append((cookies, ad_count, old))
+    return accounts
+
+
 def main():
     started = time.monotonic()
-    dry = enabled("YOUDAO_DRY_RUN")
-    ads_enabled = enabled("YOUDAO_AD_REWARDS", "1")
-    accounts = [line.strip() for line in os.getenv("YOUDAO_COOKIE", "").splitlines() if line.strip()]
+    global_dry = enabled("YOUDAO_DRY_RUN")
+    daily_dry = os.getenv("DAILY_DRY_RUN") == "1"
+    accounts = load_accounts(3 if enabled("YOUDAO_AD_REWARDS", "1") else 0)
+    dry = global_dry or (daily_dry and bool(accounts) and all(old for _, _, old in accounts))
     log(f"========== {TITLE} ==========")
     log(f"开始时间：{datetime.now():%Y-%m-%d %H:%M:%S}；模式：{'断网预演' if dry else '实际运行'}；账号数：{len(accounts)}")
     totals = {"success": 0, "alreadyComplete": 0, "skipped": 0, "failed": 0}
     results = []
     config_error = not accounts
     if config_error:
-        log("❌ 配置错误：请设置 YOUDAO_COOKIE，每行一个账号")
-    for index, line in enumerate(accounts, 1):
+        log("❌ 配置错误：请设置 YOUDAO_COOKIE，或沿用 DAILY_ACCOUNTS 的 YOUDAO 行")
+    for index, (cookies, ad_count, old) in enumerate(accounts, 1):
+        account_dry = global_dry or (old and daily_dry)
         account_start = time.monotonic()
         counts = {key: 0 for key in totals}
         earned = 0
-        stages = [("同步奖励", "/yws/api/daupromotion?method=sync", "rewardSpace"),
-                  ("每日签到", "/yws/mapi/user?method=checkin", "space")]
-        stages.extend((f"广告奖励 {n}/3", "/yws/mapi/user?method=adRandomPrompt", "space") for n in range(1, 4))
+        stages = [("同步奖励", "/yws/api/daupromotion?method=sync", "rewardSpace", True),
+                  ("每日签到", "/yws/mapi/user?method=checkin", "space", True)]
+        stages.extend((f"广告奖励 {n}/3", "/yws/mapi/user?method=adRandomPrompt", "space", n <= ad_count)
+                      for n in range(1, 4))
         log(f"----- 账号 {index} -----")
         completed = 0
         stage_start = account_start
         try:
-            cookies = parse_cookie(line)
-            client = None if dry else Client(cookies)
+            if cookies is None:
+                raise TaskError("Cookie 或账号选项配置无效")
+            client = None if account_dry else Client(cookies, migrated=old)
             stage_start = time.monotonic()
             log(f"账号 {index} 阶段 1/6：刷新登录会话")
             if client:
                 client.request("/login/acc/pe/getsess?product=YNOTE", "GET", False)
             counts["success"] += 1
             completed += 1
-            log(f"{'⏭️ 预演：不发送请求' if dry else '✅ 会话请求完成，等待奖励接口验证登录'}；耗时 {time.monotonic()-stage_start:.2f} 秒")
-            for number, (label, path, key) in enumerate(stages, 2):
+            log(f"{'⏭️ 预演：不发送请求' if account_dry else '✅ 会话请求完成，等待奖励接口验证登录'}；耗时 {time.monotonic()-stage_start:.2f} 秒")
+            for number, (label, path, key, selected) in enumerate(stages, 2):
                 stage_start = time.monotonic()
                 log(f"账号 {index} 阶段 {number}/6：{label}")
-                if label.startswith("广告奖励") and not ads_enabled:
+                if not selected:
                     counts["skipped"] += 1
                     completed += 1
-                    log("⏭️ 广告奖励已通过 YOUDAO_AD_REWARDS=0 关闭")
+                    log("⏭️ 此账号未选择该广告奖励")
                     continue
-                if dry:
+                if account_dry:
                     log("⏭️ 预演：接口、方法和奖励校验已就绪，不发送请求")
                 else:
+                    if old and number > 4:
+                        time.sleep(0.5)
                     result = client.request(path)
-                    space = reward(result, key)
-                    identity(result)
+                    space = reward(result, key, migrated=old)
+                    identity(result, cookies)
                     earned += space
                     log(f"✅ {label}已确认，空间奖励 {space}M")
                 counts["success"] += 1
@@ -265,7 +345,7 @@ def main():
         ok = counts["failed"] == 0
         results.append({"account": index, "ok": ok, "statistics": counts})
         log(f"账号 {index} 统计：总任务 6，成功 {counts['success']}，已完成 0，跳过 {counts['skipped']}，失败 {counts['failed']}；耗时 {time.monotonic()-account_start:.2f} 秒")
-        log(f"获取空间: {'预演未领取' if dry else '+' + str(earned) + 'M（仅已确认奖励）'}")
+        log(f"获取空间: {'预演未领取' if account_dry else '+' + str(earned) + 'M（仅已确认奖励）'}")
     succeeded = sum(item["ok"] for item in results)
     failed = len(results) - succeeded
     exit_code = 1 if config_error or failed else 0

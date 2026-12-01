@@ -7,8 +7,10 @@
 # BAIDU: 每行一个 JSON 对象，包含 data_url、submit_url，可选 times（默认 1）。
 # 在百度搜索资源平台获取自己站点的 API 提交地址（含 site 和 token），
 # 使用 HTTPS 地址；data_url 为自己的公开 UTF-8 文本清单，每行一个站点 URL。
-# 上游未声明 cron，此处提供每日 09:00 的可调整订阅时间。
+# 默认沿用 02:36；如需使用原聚合 09:41，在青龙修改这条专用任务的 Cron。
 # BAIDU_DRY_RUN=1 完全离线预演；QINGLONG_NOTIFY=0 关闭通知。
+# 兼容 DAILY_ACCOUNTS 中 BAIDU|JSON 对象。DAILY_DRY_RUN=1 只预演这些迁移账号。
+# 迁移账号默认只提交一次。显式次数只用于明确零条成功、未拒绝且剩余配额为正的回执。
 # MIT License
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -31,9 +33,14 @@ import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 import datetime
+import fnmatch
+import http.client
 import ipaddress
 import json
 import os
+import posixpath
+import re
+import socket
 import subprocess
 import sys
 import time
@@ -43,7 +50,9 @@ import urllib.request
 
 TITLE = "百度站点提交"
 MAX_BYTES = 1024 * 1024
+MIGRATED_LIST_MAX_BYTES = 1800000
 TIMEOUT = 15
+SUBMIT_BATCH = 2000
 
 
 def log(message):
@@ -71,11 +80,75 @@ def public_url(value):
     return parsed
 
 
-def parse_account(line):
+def account_rows():
+    for origin in ("BAIDU", "BAIDU_ACCOUNTS", "BAIDU_SUBMIT_ACCOUNTS"):
+        data = os.getenv(origin, "").strip()
+        if origin == "BAIDU" and data.startswith("["):
+            if os.getenv("BAIDU_ACCOUNTS", "").strip():
+                continue
+            try:
+                items = json.loads(data)
+            except ValueError:
+                yield origin, data
+            else:
+                yield from ((origin, json.dumps(item)) for item in items)
+        else:
+            yield from ((origin, line) for line in data.splitlines() if line.strip())
+    for line in os.getenv("DAILY_ACCOUNTS", "").split("\n"):
+        tag, delimiter, payload = line.strip().partition("|")
+        if delimiter and tag.strip().upper() == "BAIDU":
+            yield "DAILY_ACCOUNTS", payload.strip()
+
+
+def migrated_config(item):
+    options = json.loads(os.getenv("DAILY_OPTIONS") or "{}")
+    if not isinstance(options, dict):
+        raise ValueError("DAILY_OPTIONS 必须是对象")
+    settings = options.get("BAIDU")
+    if settings in (None, False, ""):
+        settings = {}
+    if not isinstance(settings, dict) or any(re.search(r"cookie|token|password|phone|url", key, re.I) for key in settings):
+        raise ValueError("BAIDU 选项不得包含凭据或地址")
+    config = {**settings, **item}
+    if config.get("proxy") not in (None, False, ""):
+        raise ValueError("BAIDU 聚合输入不支持代理")
+    name = "max_retries" if "max_retries" in config else "times"
+    value = config.get(name, 1)
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,6}", value):
+        value = int(value)
+    if type(value) is not int or value < (0 if name == "max_retries" else 1):
+        raise ValueError("BAIDU 提交次数设置无效")
+    config["times"] = min(value + (name == "max_retries"), 5)
+    return config
+
+
+def setting(name, default, minimum, maximum):
+    raw = os.getenv(name, str(default)).strip()
+    number = int(raw)
+    if not minimum <= number <= maximum:
+        raise ValueError("数值设置超出范围")
+    return number
+
+
+def parse_account(line, origin):
     item = json.loads(line)
     if not isinstance(item, dict):
         raise ValueError("账号行必须为 JSON 对象")
+    item = migrated_config(item) if origin == "DAILY_ACCOUNTS" else item
     public_url(item.get("data_url"))
+    item["timeout"] = TIMEOUT
+    item["batch_size"] = sys.maxsize
+    default_times = 1
+    if origin == "BAIDU_SUBMIT_ACCOUNTS":
+        site, token = item.get("site"), item.get("token")
+        if not isinstance(site, str) or not site.strip() or not isinstance(token, str) or not token.strip():
+            raise ValueError("账号配置缺少 site 或 token")
+        item["submit_url"] = "https://data.zz.baidu.com/urls?" + urllib.parse.urlencode(
+            {"site": site.strip(), "token": token.strip()},
+        )
+        default_times = setting("BAIDU_SUBMIT_TIMES", 1, 1, 100) if "times" not in item else 1
+        item["timeout"] = setting("BAIDU_HTTP_TIMEOUT", TIMEOUT, 3, 60)
+        item["batch_size"] = SUBMIT_BATCH
     submit = public_url(item.get("submit_url"))
     if submit.hostname != "data.zz.baidu.com" or submit.path != "/urls":
         raise ValueError("提交地址必须为百度站点提交接口")
@@ -83,29 +156,65 @@ def parse_account(line):
     if len(query.get("token", [])) != 1 or not query["token"][0] or len(query.get("site", [])) != 1 or not query["site"][0]:
         raise ValueError("提交地址缺少唯一的 site 或 token")
     site = urllib.parse.urlsplit(query["site"][0])
-    if site.scheme not in ("http", "https") or not site.hostname or site.username or site.password or site.query or site.fragment:
+    if (site.scheme not in ("http", "https") or not site.hostname or site.username or site.password
+            or site.query or site.fragment or any(char.isspace() for char in query["site"][0])):
         raise ValueError("site 必须为无凭据的站点地址")
-    times = item.get("times", 1)
+    times = item.get("times", default_times)
     if type(times) is not int or not 1 <= times <= 100:
         raise ValueError("times 必须为 1 至 100 的整数")
     item["times"] = times
     item["site_host"] = site.hostname
+    site_path = posixpath.normpath("/" + urllib.parse.unquote(site.path).lstrip("/")).rstrip("/")
+    item["site_identity"] = (site.scheme, site.hostname, site.port or (443 if site.scheme == "https" else 80), site_path)
+    item["migrated"] = origin == "DAILY_ACCOUNTS"
     return item
-
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 
-def request(url, data=None):
+def public_source_addresses(host):
+    if not host or "." not in host or host.lower().rstrip(".").endswith((".local", ".localhost", ".internal", ".test", ".invalid")):
+        raise ValueError("清单地址须使用公开 HTTPS 域名")
+    addresses = tuple(dict.fromkeys(row[4][0] for row in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)))
+    if not addresses:
+        raise ValueError("清单域名没有可用地址")
+    for value in addresses:
+        address = ipaddress.ip_address(value)
+        if not address.is_global or address.is_multicast or address.is_reserved:
+            raise ValueError("清单域名包含非公网地址")
+    return addresses
+
+
+def request(url, data=None, *, timeout=TIMEOUT, public_list=False):
     # 禁止重定向，避免将带 token 的提交地址转发到其他站点。
-    opener = urllib.request.build_opener(NoRedirect())
     headers = {"User-Agent": "Qinglong-Baidu-Submit/1.0"}
+    if public_list:
+        parsed = public_url(url)
+        if data is not None:
+            raise ValueError("清单下载只允许 GET")
+        address = public_source_addresses(parsed.hostname)[0]
+        connection = http.client.HTTPSConnection(parsed.hostname, 443, timeout=timeout)
+        # 固定经核验的 IP；HTTPSConnection 仍用原域名校验证书及 SNI。
+        connection._create_connection = lambda _, wait, source: socket.create_connection((address, 443), wait, source)
+        try:
+            route = urllib.parse.urlunsplit(("", "", parsed.path or "/", parsed.query, ""))
+            connection.request("GET", route, headers=headers)
+            with connection.getresponse() as response:
+                if response.status != 200:
+                    raise ValueError("清单 HTTP 状态不是 200")
+                raw = response.read(MIGRATED_LIST_MAX_BYTES + 1)
+                if len(raw) > MIGRATED_LIST_MAX_BYTES:
+                    raise ValueError("清单超过大小限制")
+                return raw
+        finally:
+            connection.close()
+    opener = urllib.request.build_opener(NoRedirect())
     if data is not None:
         headers["Content-Type"] = "text/plain; charset=utf-8"
     req = urllib.request.Request(url, data=data, headers=headers)
-    with opener.open(req, timeout=TIMEOUT) as response:
+    with opener.open(req, timeout=timeout) as response:
         if response.status != 200:
             raise ValueError("HTTP 状态不是 200")
         raw = response.read(MAX_BYTES + 1)
@@ -115,32 +224,59 @@ def request(url, data=None):
 
 
 def fetch_payload(item):
-    raw = request(item["data_url"])
+    if item["migrated"]:
+        raw = request(item["data_url"], timeout=item["timeout"], public_list=True)
+    else:
+        raw = request(item["data_url"], timeout=item["timeout"])
     urls = [line.strip() for line in raw.decode("utf-8-sig").splitlines() if line.strip()]
     if not urls:
         raise ValueError("URL 清单为空")
     for url in urls:
         parsed = urllib.parse.urlsplit(url)
-        if parsed.scheme not in ("http", "https") or parsed.hostname != item["site_host"] or parsed.username or parsed.password or parsed.fragment or any(c.isspace() for c in url):
+        if (parsed.scheme not in ("http", "https") or parsed.hostname != item["site_host"]
+                or parsed.username or parsed.password or parsed.fragment or "\\" in url or any(c.isspace() for c in url)):
             raise ValueError("清单包含格式错误或非本站 URL")
-    return "\n".join(urls).encode("utf-8"), len(urls)
+        if item["migrated"]:
+            scheme, _, port, scope = item["site_identity"]
+            path = urllib.parse.unquote(parsed.path)
+            normalized = posixpath.normpath("/" + path.lstrip("/"))
+            if (parsed.scheme != scheme or (parsed.port or (443 if scheme == "https" else 80)) != port
+                    or "\\" in path or (scope and normalized != scope and not normalized.startswith(scope + "/"))):
+                raise ValueError("清单 URL 超出已配置站点的范围")
+    return list(dict.fromkeys(urls))
 
 
 def submit_once(item, payload, count):
-    response = json.loads(request(item["submit_url"], payload))
+    response = json.loads(request(item["submit_url"], payload, timeout=item["timeout"]))
     if not isinstance(response, dict) or "error" in response:
         raise ValueError("百度接口返回业务错误")
     success, remain = response.get("success"), response.get("remain")
-    if type(success) is not int or not 0 < success <= count or type(remain) is not int or remain < 0:
+    if type(success) is not int or not 0 <= success <= count or type(remain) is not int or remain < 0:
         raise ValueError("百度响应缺少有效 success 或 remain")
+    if (item["migrated"] and success == 0 and remain > 0
+            and set(response) <= {"success", "remain", "not_same_site", "not_valid"}
+            and all(response.get(key) in (None, []) for key in ("not_same_site", "not_valid"))):
+        return 0, remain
     if response.get("not_same_site") or response.get("not_valid") or success != count:
         raise ValueError("百度接口仅接受部分 URL 或拒绝了 URL")
     return success, remain
 
 
 def notify(summary, dry):
-    if os.getenv("QINGLONG_NOTIFY", "1").lower() in ("0", "false", "no", "off"):
+    switch = os.getenv("QINGLONG_NOTIFY", "auto").strip().lower()
+    selectors = os.getenv("QINGLONG_NOTIFY_SCRIPTS")
+    if switch in ("0", "false", "no", "off"):
         return "已关闭"
+    if switch in ("", "auto") and selectors is not None:
+        names = (
+            "ed0673d8c02fc410", "0acdab575fbc0e9e", "cbcac1d0442bb8ef",
+            "baidu", "baidu.py", "scripts/baidu.py",
+            "ck_baidu", "ck_baidu.py", "scripts/ck_baidu.py",
+            "ck_baidu_url_submit", "ck_baidu_url_submit.py", "scripts/ck_baidu_url_submit.py",
+        )
+        patterns = [item for item in re.split(r"[,;\s]+", selectors.lower()) if item]
+        if not any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns for name in names):
+            return "已关闭"
     if dry:
         return "离线预演，已生成通知摘要，未调用通知网络"
     body = (f"状态：{summary['status']}；账号总数：{summary['accounts']}；"
@@ -166,8 +302,11 @@ if send is None:
 send(title, body)
 '''
     try:
+        env = os.environ.copy()
+        for name in ("BAIDU", "BAIDU_ACCOUNTS", "BAIDU_SUBMIT_ACCOUNTS", "DAILY_ACCOUNTS", "DAILY_OPTIONS"):
+            env.pop(name, None)
         result = subprocess.run([sys.executable, "-c", helper, TITLE, body, os.getenv("QINGLONG_NOTIFY_DIR", "")],
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=False)
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=False, env=env)
         return "已发送" if result.returncode == 0 else "不可用或发送失败（业务退出码不变）"
     except Exception:
         return "发送失败或超时（业务退出码不变）"
@@ -175,24 +314,37 @@ send(title, body)
 
 def main():
     begin = time.monotonic()
-    dry = os.getenv("BAIDU_DRY_RUN", "0").lower() in ("1", "true", "yes", "on")
-    lines = [line.strip() for line in os.getenv("BAIDU", "").splitlines() if line.strip()]
+    global_dry = os.getenv("BAIDU_DRY_RUN", "0").lower() in ("1", "true", "yes", "on")
+    daily_dry = os.getenv("DAILY_DRY_RUN") == "1"
+    lines = list(account_rows())
+    dry = global_dry or (daily_dry and bool(lines) and all(origin == "DAILY_ACCOUNTS" for origin, _ in lines))
+    seen_lists = set()
+    seen_urls = {}
     log(f"========== {TITLE} ==========")
     log(f"开始时间：{datetime.datetime.now().isoformat(timespec='seconds')}；模式：{'离线预演' if dry else '实际提交'}；账号数：{len(lines)}")
-    summary = {"accounts": len(lines), "successfulAccounts": 0, "failedAccounts": 0, "configurationErrors": 0,
+    summary = {"accounts": len(lines), "successfulAccounts": 0, "failedAccounts": 0, "configurationErrors": 0, "duplicateConfigurations": 0,
                "dryRun": dry, "steps": {"total": 0, "success": 0, "alreadyComplete": 0, "skipped": 0, "failed": 0}}
     if not lines:
-        log("❌ 配置错误：必须设置 BAIDU，每行一个站点配置")
-    for index, line in enumerate(lines, 1):
+        log("❌ 配置错误：请设置 BAIDU、BAIDU_ACCOUNTS、BAIDU_SUBMIT_ACCOUNTS 或 DAILY_ACCOUNTS 的 BAIDU 行")
+    for index, (origin, line) in enumerate(lines, 1):
+        account_dry = global_dry or (origin == "DAILY_ACCOUNTS" and daily_dry)
         account_start = time.monotonic()
         stats = {"total": 1, "success": 0, "alreadyComplete": 0, "skipped": 0, "failed": 0}
         stage = time.monotonic()
         log(f"账号 {index} / 阶段 1：校验参数")
         good = True
         try:
-            item = parse_account(line)
+            item = parse_account(line, origin)
             log(f"站点地址：{item['site_host']}")
             log(f"✅ 参数校验完成；耗时 {time.monotonic()-stage:.2f} 秒")
+            list_identity = (item["site_identity"], item["data_url"])
+            if list_identity in seen_lists:
+                summary["duplicateConfigurations"] += 1
+                summary["steps"]["total"] += 1
+                summary["steps"]["skipped"] += 1
+                log(f"账号 {index}：同站点同清单已由前一条配置处理")
+                continue
+            seen_lists.add(list_identity)
         except Exception:
             log(f"❌ 参数无效：检查 JSON、HTTPS 接口、site、token 和 times；耗时 {time.monotonic()-stage:.2f} 秒")
             stats["failed"] += 1
@@ -204,13 +356,15 @@ def main():
             stats["total"] += 1
             log(f"账号 {index} / 阶段 2：读取本站 URL 清单")
             try:
-                if dry:
-                    payload, count = b"", 0
+                if account_dry:
                     log("⏭️ 离线预演：不读取清单、不调用百度、不消耗配额")
                     stats["skipped"] += 1
                 else:
-                    payload, count = fetch_payload(item)
-                    log(f"✅ 清单校验完成：{count} 条 URL")
+                    urls = fetch_payload(item)
+                    previous = seen_urls.setdefault(item["site_identity"], set())
+                    urls = [url for url in urls if url not in previous]
+                    previous.update(urls)
+                    log(f"✅ 清单校验完成：本轮未处理 URL {len(urls)} 条")
                     stats["success"] += 1
             except Exception:
                 log("❌ 清单获取或校验失败（未输出地址、凭据或原始响应）")
@@ -223,23 +377,37 @@ def main():
                 stage = time.monotonic()
                 stats["total"] += 1
                 log(f"账号 {index} / 阶段 {attempt+3}：提交 {attempt+1}/{item['times']}")
-                if dry:
+                if account_dry:
                     stats["skipped"] += 1
                     log("⏭️ DRY_RUN_OK：提交阶段已离线预演")
                 else:
                     try:
-                        accepted, remain = submit_once(item, payload, count)
-                        total_success += accepted
+                        if not urls:
+                            stats["skipped"] += 1
+                            log("⏭️ 清单 URL 本轮已处理")
+                            continue
+                        for offset in range(0, len(urls), item["batch_size"]):
+                            batch = urls[offset:offset + item["batch_size"]]
+                            accepted, remain = submit_once(item, "\n".join(batch).encode("utf-8"), len(batch))
+                            total_success += accepted
+                            if accepted:
+                                log(f"✅ 百度确认提交成功：{accepted} 条；剩余条数：{remain}")
+                        if item["migrated"] and not total_success:
+                            if attempt + 1 < item["times"]:
+                                stats["skipped"] += 1
+                                log("⏭️ 百度明确确认零条入库，配额仍可用，允许下一次尝试")
+                                time.sleep(1)
+                                continue
+                            raise ValueError("百度未确认任何 URL 入库")
                         submit_successes += 1
                         stats["success"] += 1
-                        log(f"✅ 百度确认提交成功：{accepted} 条；剩余条数：{remain}")
                     except Exception:
                         submit_failures += 1
                         stats["failed"] += 1
                         good = False
                         log("❌ 提交失败或业务结果未完整确认；停止本站后续重复提交，避免重复副作用")
                 log(f"阶段 {attempt+3} 耗时：{time.monotonic()-stage:.2f} 秒")
-                if not good:
+                if not good or (item["migrated"] and not account_dry and total_success):
                     remaining = item["times"] - attempt - 1
                     stats["total"] += remaining
                     stats["skipped"] += remaining

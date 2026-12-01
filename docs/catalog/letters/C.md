@@ -1,6 +1,6 @@
 # 字母索引 · C
 
-共 **49** 个脚本。返回 [`目录首页`](../README.md)。
+共 **47** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -165,22 +165,6 @@
 <td nowrap>9 0-23/8 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/ck_aqc.js.md">ck_aqc.js.md</a>（<code>docs/scripts/ck_aqc.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>百度站点提交</td>
-<td><code>scripts/ck_baidu.py</code></td>
-<td><code>python3 scripts/ck_baidu.py</code></td>
-<td nowrap>6 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_baidu.py.md">ck_baidu.py.md</a>（<code>docs/scripts/ck_baidu.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>百度搜索资源平台</td>
-<td><code>scripts/ck_baidu_url_submit.py</code></td>
-<td><code>python3 scripts/ck_baidu_url_submit.py</code></td>
-<td nowrap>8 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_baidu_url_submit.py.md">ck_baidu_url_submit.py.md</a>（<code>docs/scripts/ck_baidu_url_submit.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>CCAVA每日签到</td>

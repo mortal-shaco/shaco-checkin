@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # name: 夸克网盘签到
 # cron: 58 10 * * *
+# publish-path: scripts/task_352588bd.py
 # qinglong-notification-tasks: 查询今日签到状态,签到,容量与会员信息核验,抽奖余额查询
 """夸克网盘签到、容量查询与可选抽奖余额查询。
 
@@ -42,6 +43,11 @@ kps、sign、vcode 查询参数，URL 解码一次后填入同一行。凭据需
 添加 ;cookie=同一账号的请求头原值。Cookie 内部的分号与等号原样保留。
 上游多行配置需将同一账号的字段合为一行，kps、sign、vcode 单独填写。
 旧的单行 cookie=值; kps=值&sign=值&vcode=值 也可使用。
+兼容旧 18:13 任务的 QUARK_COOKIE，每个非空行填写完整网页 Cookie、pc|Cookie，
+或 mobile|同一移动账号的配置。沿用旧时段时把青龙命令改为本入口，保留一个定时。
+普通网页 Cookie 仅用于官网明确的网页协议，不自动改成移动账号重试。
+网页会话协议参考 carlleilzj/Quark_CheckIn_QX（MIT），锁定提交
+7a45a4da7185df0854c0f6c432066d5a93920c6a，未复用其平台适配或凭据采集程序。
 QUARK_QUERY_BALANCE=1 额外查询抽奖余额。QUARK_DRY_RUN=1 完全断网预演。
 SMTP_SERVER、SMTP_PORT（默认587）、EMAIL、PASSWORD 完整配置时启用邮箱通知，
 465 使用隐式 TLS，其余端口必须支持 STARTTLS。
@@ -66,7 +72,7 @@ import ssl
 import subprocess
 import sys
 import time
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout, suppress
 from datetime import datetime
 from email.message import EmailMessage
 from http.client import IncompleteRead
@@ -96,7 +102,13 @@ MOBILE_HEADERS = {
     "Accept": "application/json, text/plain, */*",
     "Referer": "https://drive-m.quark.cn/",
 }
-RETRY_HTTP_STATUS = {429, 500, 502, 503, 504}
+RETRY_HTTP_STATUS = {500, 502, 503, 504}
+RESTRICTED_HTTP_STATUS = {401, 403, 418, 429, 451}
+RESTRICTED_TEXT = re.compile(
+    r"验证码|安全验证|人机验证|访问受限|频繁|限流|登录失效|请(?:先|重新)登录|"
+    r"captcha|risk.control|unauthori[sz]ed|forbidden|too many requests|login required",
+    re.I,
+)
 PHONE_PATTERN = re.compile(r"(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)")
 PRIVATE_FIELD_PATTERN = re.compile(
     r"(?:authorization|cookie|token|session|password|device[_-]?id|kps|sign|vcode)\s*[:=]",
@@ -105,6 +117,10 @@ PRIVATE_FIELD_PATTERN = re.compile(
 
 
 class TaskError(Exception):
+    pass
+
+
+class AccessRestricted(TaskError):
     pass
 
 
@@ -134,10 +150,38 @@ def switch(name, default=False):
     raise TaskError(f"{name} 需填写 1 或 0")
 
 
+def numbered_setting(name, default, low, high):
+    raw = os.getenv(name, str(default)).strip()
+    if not re.fullmatch(r"[0-9]{1,4}", raw) or not low <= int(raw) <= high:
+        raise TaskError(f"{name} 必须为 {low} 至 {high} 的整数")
+    return int(raw)
+
+
+def parse_web_line(line, mobile_enabled):
+    mode, delimiter, value = line.partition("|")
+    if delimiter and mode.strip().lower() == "mobile":
+        if any(ord(char) < 32 for char in line):
+            raise TaskError("移动账号配置含控制字符")
+        return parse_account(value.strip(), mobile_enabled)
+    cookie = value.strip(" ") if delimiter and mode.strip().lower() == "pc" else line.strip(" ")
+    SECRETS.append(cookie)
+    fields = [part.strip() for part in cookie.rstrip(";").split(";")]
+    if (not cookie or any(not 32 <= ord(char) <= 126 for char in cookie)
+            or not all(re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+=[^;]*", part) for part in fields)):
+        raise TaskError("网页 Cookie 需为官方请求的完整 ASCII 键值，不含控制字符")
+    SECRETS.extend(part.partition("=")[2] for part in fields)
+    return {"pr": "ucpro", "fr": "pc"}, "", cookie
+
+
 def accounts_from_env(use_mobile_cookie=False):
     legacy = tuple(os.getenv(name, "").strip() for name in CREDENTIAL_VARS)
     SECRETS.extend(legacy)
-    SECRETS.extend(os.getenv(name, "") for name in ("QUARK_ACCOUNTS", "COOKIE_QUARK"))
+    SECRETS.extend(os.getenv(name, "") for name in ("QUARK_ACCOUNTS", "COOKIE_QUARK", "QUARK_COOKIE"))
+    entries = []
+
+    def read_lines(raw):
+        return [line.rstrip("\r").strip(" ") for line in raw.split("\n") if line.strip()]
+
     if "QUARK_ACCOUNTS" in os.environ:
         name = "QUARK_ACCOUNTS"
     elif not any(legacy) and "COOKIE_QUARK" in os.environ:
@@ -145,20 +189,27 @@ def accounts_from_env(use_mobile_cookie=False):
     else:
         name = None
     if name:
-        lines = [line.strip() for line in os.environ[name].splitlines() if line.strip()]
+        lines = read_lines(os.environ[name])
         if not lines:
             raise TaskError(f"{name} 未配置有效账号")
-        entries = lines
+        entries.extend((line, False) for line in lines)
     elif any(legacy):
-        entries = [legacy]
-    else:
-        raise TaskError("请配置 QUARK_ACCOUNTS，或使用兼容凭据变量")
-    accounts = []
-    for entry in entries:
+        entries.append((legacy, False))
+    entries.extend((line, True) for line in read_lines(os.getenv("QUARK_COOKIE", "")))
+    if not entries:
+        raise TaskError("请配置 QUARK_ACCOUNTS、QUARK_COOKIE 或原有移动变量")
+    accounts, seen = [], set()
+    for entry, web_format in entries:
         try:
-            accounts.append(parse_account(entry, use_mobile_cookie))
+            account = parse_web_line(entry, use_mobile_cookie) if web_format else parse_account(entry, use_mobile_cookie)
         except TaskError as error:
             accounts.append(error)
+            continue
+        params, _, cookie = account
+        key = (params["fr"], cookie if params["fr"] == "pc" else tuple(params[name] for name in CREDENTIAL_KEYS))
+        if key not in seen:
+            accounts.append(account)
+            seen.add(key)
     return accounts
 
 
@@ -249,12 +300,23 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def request_json(host, endpoint, params, payload=None, *, fresh=False, cookie=""):
+def request_json(host, endpoint, params, payload=None, *, fresh=False, cookie="", timeout=TIMEOUT):
+    growth = host == MOBILE_HOST and endpoint in {GROWTH_INFO, GROWTH_SIGN}
+    reward_query = host == "coral2.quark.cn" and endpoint == "/currency/v1/queryBalance" and payload is None
+    if (not growth and not reward_query) or (cookie and not growth):
+        raise TaskError("请求不在相应认证的官方接口范围")
+
     url = f"https://{host}{endpoint}?{urlencode(params)}"
     body = None if payload is None else json.dumps(payload).encode("utf-8")
     headers = {"Accept": "application/json", "Content-Type": "application/json"}
-    if cookie and host == MOBILE_HOST and endpoint in {GROWTH_INFO, GROWTH_SIGN}:
-        headers.update(MOBILE_HEADERS, Cookie=cookie)
+    if cookie and growth:
+        if params.get("fr") == "pc":
+            headers.update(
+                Cookie=cookie,
+                **{"User-Agent": "Mozilla/5.0", "Accept": "application/json, text/plain, */*"},
+            )
+        else:
+            headers.update(MOBILE_HEADERS, Cookie=cookie)
     if fresh:
         headers["Cache-Control"] = "no-cache"
     request = Request(url, data=body, headers=headers)
@@ -262,13 +324,16 @@ def request_json(host, endpoint, params, payload=None, *, fresh=False, cookie=""
     for attempt in range(1, attempts + 1):
         started = time.monotonic()
         try:
-            with build_opener(NoRedirect()).open(request, timeout=TIMEOUT) as response:
+            with build_opener(NoRedirect()).open(request, timeout=timeout) as response:
                 if response.status != 200:
                     raise TaskError("HTTP 状态异常")
                 raw = response.read(LIMIT + 1)
             break
         except HTTPError as error:
-            error.close()
+            with suppress(OSError, KeyError):
+                error.close()
+            if 300 <= error.code < 400 or error.code in RESTRICTED_HTTP_STATUS:
+                raise AccessRestricted("夸克官方要求重新登录、验证或暂时限制了访问") from None
             failure = f"HTTP 请求失败，状态码 {error.code}"
             transient = error.code in RETRY_HTTP_STATUS
         except (URLError, OSError, IncompleteRead):
@@ -279,17 +344,28 @@ def request_json(host, endpoint, params, payload=None, *, fresh=False, cookie=""
             raise error_type(failure)
         log(f"⚠️ 只读请求第 {attempt}/{attempts} 次失败，{failure}，耗时 {time.monotonic() - started:.2f} 秒")
         time.sleep(2 ** (attempt - 1) + random.uniform(0, 1))
+    response_error = UncertainSign if payload is not None else TaskError
     if len(raw) > LIMIT:
-        raise TaskError("响应超过大小限制")
+        raise response_error("响应超过大小限制")
     try:
         content = json.loads(raw)
     except (ValueError, UnicodeError):
-        raise TaskError("响应不是有效 JSON") from None
-    if not isinstance(content, dict) or type(content.get("code")) is not int or content["code"] != 0:
-        raise TaskError("业务状态未确认成功，请检查凭据或接口状态")
+        if RESTRICTED_TEXT.search(raw.decode("utf-8", errors="ignore")):
+            raise AccessRestricted("夸克官方要求重新登录、验证或暂时限制了访问") from None
+        raise response_error("响应不是有效 JSON") from None
+    if isinstance(content, dict) and any(
+        isinstance(content.get(key), str) and RESTRICTED_TEXT.search(content[key])
+        for key in ("msg", "message", "error")
+    ):
+        raise AccessRestricted("夸克官方要求重新登录、验证或暂时限制了访问")
+    code = content.get("code") if isinstance(content, dict) else None
+    if type(code) is int and code in RESTRICTED_HTTP_STATUS:
+        raise AccessRestricted("夸克官方要求重新登录、验证或暂时限制了访问")
+    if type(code) is not int or code != 0:
+        raise response_error("业务状态未确认成功，请检查凭据或接口状态")
     data = content.get("data")
     if not isinstance(data, dict):
-        raise TaskError("业务数据格式异常")
+        raise response_error("业务数据格式异常")
     return data
 
 
@@ -333,17 +409,20 @@ def print_public_value(label, value):
         print(f"[{datetime.now():%H:%M:%S}] {label} = {value}", flush=True)
 
 
-def checkin(params, cookie=""):
-    data = request_json(MOBILE_HOST, GROWTH_SIGN, params, {"sign_cyclic": True}, cookie=cookie)
-    reward = number(data, "sign_daily_reward")
+def checkin(params, cookie="", *, timeout=TIMEOUT):
+    data = request_json(MOBILE_HOST, GROWTH_SIGN, params, {"sign_cyclic": True}, cookie=cookie, timeout=timeout)
+    try:
+        reward = number(data, "sign_daily_reward")
+    except TaskError:
+        raise UncertainSign("签到回执没有明确奖励字段") from None
     print_identity(data)
     return reward
 
 
-def growth_info(params, cookie="", *, fresh=False):
-    if cookie:
+def growth_info(params, cookie="", *, fresh=False, timeout=TIMEOUT):
+    if cookie and params.get("fr") != "pc":
         params = dict(params, sign_cyclic="true", __t=str(time.time_ns() // 1_000_000))
-    data = request_json(MOBILE_HOST, GROWTH_INFO, params, fresh=fresh, cookie=cookie)
+    data = request_json(MOBILE_HOST, GROWTH_INFO, params, fresh=fresh, cookie=cookie, timeout=timeout)
     print_identity(data)
     cap = data.get("cap_sign")
     if not isinstance(cap, dict) or type(cap.get("sign_daily")) is not bool:
@@ -384,9 +463,9 @@ def user_info(data, cap):
     return message
 
 
-def query_balance(params):
+def query_balance(params, *, timeout=TIMEOUT):
     data = request_json("coral2.quark.cn", "/currency/v1/queryBalance", {
-        "moduleCode": "1f3563d38896438db994f118d4ff53cb", "kps": params["kps"]})
+        "moduleCode": "1f3563d38896438db994f118d4ff53cb", "kps": params["kps"]}, timeout=timeout)
     print_identity(data)
     values = []
     for key in ("balance", "currencyBalance", "availableBalance", "totalBalance"):
@@ -401,7 +480,8 @@ def notify_selected():
     selectors = re.split(r"[,;\s]+", os.getenv("QINGLONG_NOTIFY_SCRIPTS", "").strip())
     script = Path(__file__).resolve()
     names = {CATALOG_ID, script.name, script.as_posix(),
-             "task_352588bd.py", "scripts/task_352588bd.py"}
+             "task_352588bd.py", "scripts/task_352588bd.py",
+             "18c47e12eda9864c", "scripts/quark_signin.py", "quark_signin.py", "quark_signin"}
     for root in (Path("/ql/data/scripts"), Path("/ql/scripts")):
         try:
             names.add(script.relative_to(root).as_posix())
@@ -459,14 +539,18 @@ def qinglong_notify(body):
         panel_send = getattr(QLAPI, "systemNotify", None)
     except NameError:
         panel_send = None
+    excluded = {"QUARK_ACCOUNTS", "COOKIE_QUARK", "QUARK_COOKIE", "EMAIL", "PASSWORD", *CREDENTIAL_VARS}
     if callable(panel_send):
-        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            result = panel_send(TITLE, body)
-            if inspect.isawaitable(result):
-                result = asyncio.run(await_notification(result))
-        return notification_status(result)
+        held = {name: os.environ.pop(name) for name in excluded if name in os.environ}
+        try:
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                result = panel_send(TITLE, body)
+                if inspect.isawaitable(result):
+                    result = asyncio.run(await_notification(result))
+            return notification_status(result)
+        finally:
+            os.environ.update(held)
 
-    excluded = {"QUARK_ACCOUNTS", "COOKIE_QUARK", *CREDENTIAL_VARS}
     notify_env = {key: value for key, value in os.environ.items() if key not in excluded}
     script_dir = str(Path(__file__).resolve().parent)
 
@@ -552,7 +636,12 @@ def email_notify(body):
         return "发送失败或配置无效"
 
 
-def run_account(index, account, dry_run, extra):
+def official_owner(data):
+    uid = data.get("uid")
+    return str(uid) if type(uid) in (int, str) and re.fullmatch(r"[1-9][0-9]{3,24}", str(uid)) else ""
+
+
+def run_account(index, account, dry_run, extra, *, owners=None, timeout=TIMEOUT, delay=0):
     started = time.monotonic()
     stages = TASK_NAMES if extra else TASK_NAMES[:-1]
     outcomes = {}
@@ -560,10 +649,18 @@ def run_account(index, account, dry_run, extra):
     invalid_account = isinstance(account, TaskError)
     if not invalid_account:
         params, label, cookie = account
+        if timeout is None:
+            timeout = 15 if params.get("fr") == "pc" else TIMEOUT
         print_public_value(f"账号 {index} 本地备注", label)
     info = None
     submitted_reward = None
     sign_pending = False
+    restriction = False
+    duplicate = False
+    if not invalid_account and not dry_run and delay:
+        seconds = random.randint(0, delay)
+        log(f"账号 {index} 错峰等待 {seconds} 秒")
+        time.sleep(seconds)
     for stage, label in enumerate(stages, 1):
         step_start = time.monotonic()
         log(f"账号 {index} 阶段 {stage}/{len(stages)} {label} 开始")
@@ -575,29 +672,43 @@ def run_account(index, account, dry_run, extra):
                 result, message = "skipped", "账号凭据检查失败"
             elif dry_run:
                 result, message = "skipped", "预演完成，未发送请求"
+            elif restriction:
+                result, message = "skipped", "官方访问受限，同账号后续请求已停止"
             elif stage == 1:
-                info = growth_info(params, cookie)
+                info = growth_info(params, cookie, timeout=timeout)
                 message = "已核验今日状态，已签到" if info[1]["sign_daily"] else "已核验今日状态，未签到"
             elif stage in (2, 3) and info is None:
                 result, message = "skipped", "今日状态未核验"
-            elif stage == 2 and info[1]["sign_daily"]:
-                result, message = "already_complete", "今日已签到，跳过重复提交"
             elif stage == 2:
-                submitted_reward = checkin(params, cookie)
-                sign_pending = True
-                message = "签到接口已返回奖励，等待复查"
+                uid = official_owner(info[0])
+                duplicate = bool(uid and owners is not None and uid in owners)
+                if uid and owners is not None:
+                    owners.add(uid)
+                if info[1]["sign_daily"]:
+                    result, message = "already_complete", "今日已签到，跳过重复提交"
+                elif duplicate:
+                    result, message = "skipped", "本轮已处理同一官方账号，跳过重复提交"
+                else:
+                    submitted_reward = checkin(params, cookie, timeout=timeout)
+                    sign_pending = True
+                    message = "签到接口已返回奖励，等待复查"
+            elif stage == 3 and duplicate and not info[1]["sign_daily"]:
+                result, message = "skipped", "同一官方账号已处理，不重复请求"
             elif stage == 3:
-                confirmed = info if info[1]["sign_daily"] else growth_info(params, cookie, fresh=True)
+                confirmed = info if info[1]["sign_daily"] else growth_info(params, cookie, fresh=True, timeout=timeout)
                 message = user_info(*confirmed)
                 if sign_pending:
                     if submitted_reward is None:
-                        sign_message = "复查确认签到成功"
+                        sign_message = "提交回执不明，回读确认今日已签到"
+                        outcomes[TASK_NAMES[1]] = ("already_complete", sign_message)
                     else:
                         sign_message = f"签到成功，获得容量 {human_unit(submitted_reward)}"
-                    outcomes[TASK_NAMES[1]] = ("success", sign_message)
+                        outcomes[TASK_NAMES[1]] = ("success", sign_message)
                     message = f"{sign_message}；{message}"
+            elif params["fr"] == "pc" or duplicate or info is None:
+                result, message = "skipped", "仅对当前有效移动账号执行抽奖余额查询"
             else:
-                message = query_balance(params)
+                message = query_balance(params, timeout=timeout)
             if stage == 2 and sign_pending:
                 log(f"账号 {index} {label} {message}")
             else:
@@ -607,6 +718,7 @@ def run_account(index, account, dry_run, extra):
             message = f"签到提交结果不确定，{error}，仅复查今日状态"
             log(f"⚠️ 账号 {index} {message}")
         except TaskError as error:
+            restriction = isinstance(error, AccessRestricted)
             result, message = "failed", str(error)
             log(f"❌ 账号 {index} {label} 失败，{message}")
         except Exception:
@@ -643,14 +755,17 @@ def run():
         dry_run = switch("QUARK_DRY_RUN")
         extra = switch("QUARK_QUERY_BALANCE")
         accounts = accounts_from_env(switch("QUARK_USE_MOBILE_COOKIE"))
+        timeout = numbered_setting("QUARK_TIMEOUT_SECONDS", TIMEOUT, 3, 60) if "QUARK_TIMEOUT_SECONDS" in os.environ else None
+        delay = numbered_setting("QUARK_RANDOM_DELAY_MAX_SECONDS", 0, 0, 3600)
     except TaskError as error:
         accounts = []
         config_message = redact(error)
         log(f"❌ 配置错误 {config_message}")
     log(f"账号数量 {len(accounts)}")
     configuration_error = bool(config_message) or any(isinstance(account, TaskError) for account in accounts)
+    owners = set()
     for index, account in enumerate(accounts, 1):
-        stats, outcomes = run_account(index, account, dry_run, extra)
+        stats, outcomes = run_account(index, account, dry_run, extra, owners=owners, timeout=timeout, delay=delay)
         results.append(stats)
         account_outcomes.append(outcomes)
     failed = sum(item["failed"] > 0 for item in results)

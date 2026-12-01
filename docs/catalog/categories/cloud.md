@@ -1,6 +1,6 @@
 # 分类索引 · 云盘
 
-共 **13** 个脚本。返回 [`目录首页`](../README.md)。
+共 **10** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -55,22 +55,6 @@
 <td><a href="../../scripts/checkin_baiduwp.py.md">checkin_baiduwp.py.md</a>（<code>docs/scripts/checkin_baiduwp.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>百度站点提交</td>
-<td><code>scripts/ck_baidu.py</code></td>
-<td><code>python3 scripts/ck_baidu.py</code></td>
-<td nowrap>6 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_baidu.py.md">ck_baidu.py.md</a>（<code>docs/scripts/ck_baidu.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>百度搜索资源平台</td>
-<td><code>scripts/ck_baidu_url_submit.py</code></td>
-<td><code>python3 scripts/ck_baidu_url_submit.py</code></td>
-<td nowrap>8 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_baidu_url_submit.py.md">ck_baidu_url_submit.py.md</a>（<code>docs/scripts/ck_baidu_url_submit.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>时光相册每日签到</td>
 <td><code>scripts/ck_everphoto.py</code></td>
 <td><code>python3 scripts/ck_everphoto.py</code></td>
@@ -85,14 +69,6 @@
 <td nowrap>41 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/polymerization.js.md">polymerization.js.md</a>（<code>docs/scripts/polymerization.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>夸克网盘每日签到</td>
-<td><code>scripts/quark_signin.py</code></td>
-<td><code>python3 scripts/quark_signin.py</code></td>
-<td nowrap>13 18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/quark_signin.py.md">quark_signin.py.md</a>（<code>docs/scripts/quark_signin.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>夸克网盘签到</td>

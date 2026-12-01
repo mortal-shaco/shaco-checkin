@@ -703,22 +703,6 @@
 <td><a href="../scripts/ck_aqc.js.md">ck_aqc.js.md</a>（<code>docs/scripts/ck_aqc.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>百度站点提交</td>
-<td><code>scripts/ck_baidu.py</code></td>
-<td><code>python3 scripts/ck_baidu.py</code></td>
-<td nowrap>6 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/ck_baidu.py.md">ck_baidu.py.md</a>（<code>docs/scripts/ck_baidu.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>百度搜索资源平台</td>
-<td><code>scripts/ck_baidu_url_submit.py</code></td>
-<td><code>python3 scripts/ck_baidu_url_submit.py</code></td>
-<td nowrap>8 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/ck_baidu_url_submit.py.md">ck_baidu_url_submit.py.md</a>（<code>docs/scripts/ck_baidu_url_submit.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>CCAVA每日签到</td>
 <td><code>scripts/ck_ccava.py</code></td>
 <td><code>python3 scripts/ck_ccava.py</code></td>
@@ -2143,14 +2127,6 @@
 <td><a href="../scripts/qqmusic_checkin.py.md">qqmusic_checkin.py.md</a>（<code>docs/scripts/qqmusic_checkin.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>夸克网盘每日签到</td>
-<td><code>scripts/quark_signin.py</code></td>
-<td><code>python3 scripts/quark_signin.py</code></td>
-<td nowrap>13 18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/quark_signin.py.md">quark_signin.py.md</a>（<code>docs/scripts/quark_signin.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>QuWork 每日奖励</td>
 <td><code>scripts/quwork_daily.py</code></td>
 <td><code>python3 scripts/quwork_daily.py</code></td>
@@ -3101,14 +3077,6 @@
 <td nowrap>0 21 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../scripts/task_c04cea4d.py.md">task_c04cea4d.py.md</a>（<code>docs/scripts/task_c04cea4d.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>掘金签到与可选抽奖</td>
-<td><code>scripts/task_c2801fee.py</code></td>
-<td><code>python3 scripts/task_c2801fee.py</code></td>
-<td nowrap>40 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/task_c2801fee.py.md">task_c2801fee.py.md</a>（<code>docs/scripts/task_c2801fee.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>又拍云签到与每日任务</td>

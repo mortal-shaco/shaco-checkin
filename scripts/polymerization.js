@@ -38,53 +38,12 @@ const dryRun = process.env.DAILY_DRY_RUN === '1';
 const requestTimeout = 15000;
 const userAgent = 'Mozilla/5.0 Chrome/124.0 Safari/537.36';
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const migratedTasks = {BAIDUWP:'scripts/checkin_baiduwp.py', FNNASCLUB:'scripts/fnnasclub.py', YOUDAO:'scripts/youdao.py', BAIDU:'scripts/baidu.py'};
 let context;
-const taskHandlers = {YOUDAO:runYoudao, ALIYUN:runAliyun,
+const taskHandlers = {ALIYUN:runAliyun,
  BILIBILI:runBilibili, V2EX:runV2ex, ACFUN:runAcfun, ENSHAN:runEnshan,
- FNNASCLUB:runFnnasClub, TIEBA:runTieba, SMZDM:runSmzdm, IQIYI:runIqiyi,
- KGQQ:runKgqq, BAIDU:runBaiduSubmit};
-// 有道云笔记：刷新会话 Cookie 后执行同步、签到和广告空间任务。
-async function runYoudao(raw) {
-  let config = parseCredential(raw, "cookie");
-  let cookie = required(config.cookie, "cookie");
-  let headers = cookieHeaders(cookie, { "User-Agent": "YNote" });
-  let sessionResponse = await request("https://note.youdao.com/login/acc/pe/getsess?product=YNOTE", {
-    method: "GET",
-    headers: headers,
-  });
-  cookie = mergeResponseCookies(cookie, sessionResponse.headers || {});
-  headers = cookieHeaders(cookie, { "User-Agent": "YNote" });
-
-  let sync = await requestJson("https://note.youdao.com/yws/api/daupromotion?method=sync", {
-    method: "POST",
-    headers: headers,
-  });
-  if (sync.error || sync.code) {
-    throw new Error(sync.message || sync.error || "同步任务失败");
-  }
-
-  let checkin = await requestJson("https://note.youdao.com/yws/mapi/user?method=checkin", {
-    method: "POST",
-    headers: headers,
-  });
-  if (checkin.error || checkin.code) {
-    throw new Error(checkin.message || checkin.error || "签到失败");
-  }
-
-  let totalBytes = Number(sync.rewardSpace || 0) + Number(checkin.space || 0);
-  let adCount = clampNumber(config.ad_count, 0, 0, 3);
-  for (let i = 0; i < adCount; i++) {
-    let ad = await requestJson("https://note.youdao.com/yws/mapi/user?method=adRandomPrompt", {
-      method: "POST",
-      headers: headers,
-    });
-    totalBytes += Number(ad.space || 0);
-    await delay(500);
-  }
-
-  return "空间任务完成，本次获得约 " + Math.floor(totalBytes / 1048576) + " MB 空间";
-}
-
+ TIEBA:runTieba, SMZDM:runSmzdm, IQIYI:runIqiyi,
+ KGQQ:runKgqq};
 // 阿里云盘：刷新 access token、签到并领取当日奖励。
 async function runAliyun(raw) {
   let config = parseCredential(raw, "refresh_token");
@@ -509,56 +468,6 @@ async function runEnshan(raw) {
   let point = firstMatch(creditPage, /<em>积分:\s*<\/em>(.*?)<span/i) || "-";
   let days = sign.continuous_days !== undefined ? "，连续 " + sign.continuous_days + " 天" : "";
   return signMessage + days + "，恩山币 " + stripHtml(coin) + "，积分 " + stripHtml(point);
-}
-
-// 飞牛 NAS 社区：打卡并解析“我的打卡动态”。
-async function runFnnasClub(raw) {
-  let config = parseCredential(raw, "cookie");
-  let cookie = required(config.cookie, "cookie");
-  let headers = cookieHeaders(cookie, { Referer: "https://club.fnnas.com/portal.php" });
-  let page = await requestText("https://club.fnnas.com/plugin.php?id=zqlj_sign", {
-    method: "GET",
-    headers: headers,
-  });
-  let sign = firstMatch(page, /plugin\.php\?id=zqlj_sign(?:&amp;|&)sign=([0-9a-f]+)/i);
-  let signMessage = "";
-  if (/今日已打卡|今天已经打过卡/.test(page)) {
-    signMessage = "今日已打卡";
-  } else {
-    if (!sign) {
-      throw new Error("未找到打卡参数，Cookie 可能已失效");
-    }
-    let result = await requestText("https://club.fnnas.com/plugin.php?id=zqlj_sign&sign=" + sign, {
-      method: "GET",
-      headers: headers,
-    });
-    if (/打卡成功/.test(result)) {
-      signMessage = "打卡成功";
-    } else if (/已经打过卡/.test(result)) {
-      signMessage = "今日已打卡";
-    } else {
-      throw new Error("打卡接口返回异常");
-    }
-    page = await requestText("https://club.fnnas.com/plugin.php?id=zqlj_sign", {
-      method: "GET",
-      headers: headers,
-    });
-  }
-
-  let dynamic = parseFnnasDynamic(page);
-  return signMessage + (dynamic ? "；" + dynamic : "；未解析到打卡动态");
-}
-
-function parseFnnasDynamic(html) {
-  let block = firstMatch(
-    html,
-    /<strong>\s*我的打卡动态\s*<\/strong>([\s\S]*?<div[^>]*class=["']bm_c["'][^>]*>[\s\S]*?<\/div>)/i
-  );
-  if (!block) {
-    return "";
-  }
-  let text = stripHtml(block.replace(/<\/li\s*>/gi, "；"));
-  return text.replace(/^我的打卡动态\s*/, "").slice(0, 240);
 }
 
 // 百度贴吧：分页获取关注贴吧，按官方 MD5 能力签名并逐吧签到。
@@ -1073,44 +982,6 @@ function kgqqBusinessOk(result) {
   return !!result.data || Number(result.code) == 0;
 }
 
-// 百度站点提交：只接受官方提交域名；同一批 URL 最多重试 5 次。
-async function runBaiduSubmit(raw) {
-  let config = parseCredential(raw, "data_url");
-  let dataUrl = required(config.data_url, "data_url");
-  let submitUrl = required(config.submit_url, "submit_url");
-  validateAirScriptUrl(dataUrl, "data_url");
-  validateBaiduSubmitUrl(submitUrl);
-
-  let urlsData = await requestText(dataUrl, { method: "GET", headers: {} });
-  let bodySize = utf8ByteLength(urlsData);
-  if (bodySize > 1800000) {
-    throw new Error("data_url 响应超过 1.8 MB，接近 AirScript 2 MB 上限");
-  }
-  let attempts = clampNumber(config.max_retries !== undefined ? config.max_retries + 1 : config.times, 1, 1, 5);
-  let last = null;
-  let used = 0;
-  for (let i = 0; i < attempts; i++) {
-    used++;
-    last = await requestJson(submitUrl, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain" },
-      body: urlsData,
-    });
-    if (Number(last.success || 0) > 0) {
-      break;
-    }
-    if (i + 1 < attempts) {
-      await delay(1000);
-    }
-  }
-  if (!last || Number(last.success || 0) <= 0) {
-    throw new Error((last && (last.message || last.error)) || "提交未成功");
-  }
-  return "提交成功 " + Number(last.success) + " 条，剩余额度 " + valueOrDash(last.remain) +
-    "，请求 " + used + " 次";
-}
-
-
 function parseCredential(raw, defaultKey) {
   let text = String(raw || "").trim();
   if (text.charAt(0) == "{") {
@@ -1286,21 +1157,6 @@ function makeUuid() {
 }
 
 
-function utf8ByteLength(value) {
-  let encoded = encodeURIComponent(String(value || ""));
-  return encoded.replace(/%[0-9A-F]{2}/gi, "x").length;
-}
-
-function validateBaiduSubmitUrl(url) {
-  validateAirScriptUrl(url, "submit_url");
-  if (!/^https:\/\/data\.zz\.baidu\.com\/urls\?/i.test(String(url))) {
-    throw new Error("submit_url 必须使用 https://data.zz.baidu.com/urls");
-  }
-  if (String(url).indexOf("site=") < 0 || String(url).indexOf("token=") < 0) {
-    throw new Error("submit_url 缺少 site 或 token");
-  }
-}
-
 function safeUrlForLog(url) {
   return String(url || "").split("?")[0];
 }
@@ -1378,10 +1234,7 @@ function checkBusiness(url, r) {
   if (!r || typeof r !== 'object' || Array.isArray(r)) throw new Error('业务响应结构不符');
   const u=new URL(url), host=u.hostname, p=u.pathname, cmd=u.searchParams.get('cmd');
   let ok=false;
-  if(host==='note.youdao.com') {
-    ok=(!r.error && (!Object.hasOwn(r,'code') || Number(r.code)===0)) &&
-      (p.includes('daupromotion') ? Number.isFinite(Number(r.rewardSpace)) : Number.isFinite(Number(r.space)));
-  } else if(host==='auth.aliyundrive.com') ok=typeof r.access_token==='string' && !!r.access_token;
+  if(host==='auth.aliyundrive.com') ok=typeof r.access_token==='string' && !!r.access_token;
   else if(host==='member.aliyundrive.com') ok=[true,1].includes(r.success) && r.result && typeof r.result==='object';
   else if(host.endsWith('.bilibili.com')) {
     ok=codeOK(r,'code',[0]);
@@ -1407,7 +1260,7 @@ function checkBusiness(url, r) {
     // 外层传输成功不等同于内层业务成功。
     ok=codeOK(r,'code',[0]) && inner && typeof inner==='object';
     if(ok) for(const key of ['code','iRet','ret','result']) if(Object.hasOwn(inner,key) && Number(inner[key])!==0) ok=false;
-  } else if(host==='data.zz.baidu.com') ok=Number.isInteger(r.success) && r.success>0 && !r.error;
+  }
   if(!ok) throw new Error('业务响应未明确确认成功');
   rememberSecrets(r);
   showIdentity(host,r);
@@ -1426,7 +1279,6 @@ function showIdentity(host,r) {
   if(host==='www.acfun.cn') values=[r.info?.name, r.info?.userName, r.info?.userId];
   if(host==='zhidao.baidu.com') values=[r.userName];
   if(host==='node.kg.qq.com') values=[r.data?.['profile.getProfile']?.stPersonInfo?.sKgNick];
-  if(host==='note.youdao.com') values=[r.nickname];
   if(host.endsWith('.iqiyi.com')) values=[r.data?.nickname];
   for(const value of values) {
     if(value===undefined || value===null || value==='') continue;
@@ -1443,7 +1295,7 @@ async function stage(name, action) {
 }
 function endpointLabel(url, options) {
   const u=new URL(url);
-  const known=/^(note\.youdao\.com|(?:auth|member)\.aliyundrive\.com|.*\.bilibili\.com|(?:www|id\.app)\.acfun\.cn|kuaishouzt\.com|www\.right\.com\.cn|club\.fnnas\.com|(?:c\.)?tieba\.baidu\.com|zhidao\.baidu\.com|(?:user-api|zhiyou)\.smzdm\.com|.*\.iqiyi\.com|node\.kg\.qq\.com|data\.zz\.baidu\.com|www\.v2ex\.com)$/.test(u.hostname);
+  const known=/^((?:auth|member)\.aliyundrive\.com|.*\.bilibili\.com|(?:www|id\.app)\.acfun\.cn|kuaishouzt\.com|www\.right\.com\.cn|(?:c\.)?tieba\.baidu\.com|zhidao\.baidu\.com|(?:user-api|zhiyou)\.smzdm\.com|.*\.iqiyi\.com|node\.kg\.qq\.com|www\.v2ex\.com)$/.test(u.hostname);
   return known?`${options?.method||'GET'} ${u.hostname}${u.pathname}`:'读取公开 URL 列表';
 }
 async function request(url, options) {
@@ -1481,16 +1333,15 @@ function parseAccount(line) {
   const i=line.indexOf('|');
   if(i<1) throw new Error('账号行缺少任务标识或分隔符');
   const task=line.slice(0,i).trim().toUpperCase(), raw=line.slice(i+1).trim();
-  if(task==='BAIDUWP') return {task,migrated:true};
+  if(Object.hasOwn(migratedTasks,task)) return {task,migrated:migratedTasks[task]};
   if(!taskHandlers[task] || !raw) throw new Error('任务标识不受支持或凭据为空');
-  const original=parseCredential(raw,task==='ALIYUN'?'refresh_token':task==='BAIDU'?'data_url':'cookie');
+  const original=parseCredential(raw,task==='ALIYUN'?'refresh_token':'cookie');
   const options=JSON.parse(process.env.DAILY_OPTIONS || '{}');
   if(!options || typeof options!=='object' || Array.isArray(options)) throw new Error('选项必须是对象');
   const settings=options[task] || {};
   if(!settings || typeof settings!=='object' || Array.isArray(settings) || Object.keys(settings).some(k=>/cookie|token|password|phone|url/i.test(k))) throw new Error('选项不得包含凭据');
   const config={...settings,...original};
   if(task==='ALIYUN') required(config.refresh_token,'refresh_token');
-  else if(task==='BAIDU') {validateAirScriptUrl(required(config.data_url,'data_url'),'data_url');validateBaiduSubmitUrl(required(config.submit_url,'submit_url'));}
   else if(task==='ACFUN' && !config.cookie) {required(config.phone,'phone');required(config.password,'password');}
   else required(config.cookie,'cookie');
   if(task==='TIEBA' && !cookieValue(config.cookie,'BDUSS')) throw new Error('缺少 BDUSS');
@@ -1523,7 +1374,7 @@ async function notify(summary) {
     const {spawn}=require('node:child_process');
     return await new Promise(resolve=>{
       const env={...process.env};
-      for(const name of ['DAILY_ACCOUNTS','DAILY_OPTIONS','BAIDUWP_COOKIE','BAIDU_COOKIE']) delete env[name];
+      for(const name of ['DAILY_ACCOUNTS','DAILY_OPTIONS','BAIDUWP_COOKIE','BAIDU_COOKIE','FNNASCLUB_COOKIE','YOUDAO_COOKIE','BAIDU','BAIDU_ACCOUNTS','BAIDU_SUBMIT_ACCOUNTS']) delete env[name];
       const child=spawn(process.execPath,['-e',"Promise.resolve().then(()=>require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).then(()=>process.exit(0)).catch(()=>process.exit(1))",file,'每日任务聚合',body],{env,stdio:'ignore'});
       const timer=setTimeout(()=>{child.kill('SIGKILL');},15000);
       child.on('error',()=>{clearTimeout(timer);resolve('通知不可用');});
@@ -1547,7 +1398,7 @@ async function main() {
       if(migrated) {
         skipped++;
         accountResults.push({account:i+1,status:'skipped',total:1,success:0,alreadyComplete:0,skipped:1,failed:0,elapsedMs:Date.now()-begin});
-        log(`账号 ${i+1} 百度网盘由 scripts/checkin_baiduwp.py 执行，已跳过此入口`);
+        log(`账号 ${i+1} 任务 ${task} 由 ${migrated} 执行，已跳过此入口`);
         continue;
       }
       log(`账号 ${i+1} 阶段 0：配置核验通过；任务 ${task}`);
@@ -1565,7 +1416,7 @@ async function main() {
   if(skipped) summary.skipped=skipped;
   process.exitCode=failed?1:0;
   let notification;
-  try {notification=onlyMigrated?'百度网盘入口已迁移':await notify(summary);}catch{notification='通知失败';}
+  try {notification=onlyMigrated?'所配置的任务入口已迁移':await notify(summary);}catch{notification='通知失败';}
   Object.assign(summary,{notification,finishTime:new Date().toISOString(),elapsedMs:Date.now()-started});
   log('--------------------------------');
   log(`任务统计：账号 ${lines.length}，成功 ${success}，失败 ${failed}${skipped?`，跳过 ${skipped}`:''}；子任务 ${accountResults.reduce((n,a)=>n+a.total,0)}；耗时 ${summary.elapsedMs}ms`);
