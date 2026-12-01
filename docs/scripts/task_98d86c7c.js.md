@@ -1,10 +1,10 @@
 # 百度贴吧每日签到
 
-- 管理状态：`已检查`（与本地脚本管理一致：待检查 / 已检查 / 上架）
+- 管理状态：`待检查`（与本地脚本管理一致：待检查 / 已检查 / 上架）
 - 脚本路径：`scripts/task_98d86c7c.js`
 - 青龙命令：`node scripts/task_98d86c7c.js`
 - 建议 Cron：`48 10 * * *`
-- 发布哈希：`ca250ca4e9ce3210e3dbe301f03a9dc5bcc0ac0e3064c603db8cb8f035761f12`
+- 发布哈希：`c74be9253b54daddde0471bdd8479095dd8912354199cee8629788187fbdc419`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -36,6 +36,7 @@
 - 支持迁移原脚本的单行 Cookie 缓存 JSON，可与已配置的账号同时运行，并以完整 BDUSS 匹配同一账号。
 - 客户端模式兼容分组和扁平的关注列表，两种结构均校验分页状态和贴吧编号。
 - 识别原脚本的英文验证码提示并停止当前账号后续操作。明确展示客户端返回的屏蔽状态，保留同账号 STOKEN 网页兜底。
+- 兼容浏览器复制的完整 Cookie、独立 Cookie: 标记和带引号的值。只发送合法的附带字段，附带昵称等无效字段不阻断有效 BDUSS。
 
 ## 环境变量与参数
 
@@ -48,7 +49,7 @@
 - 必填：是（也可设置 `TIEBA_COOKIE`、`TIE_BA_COOKIE`、`TIEBA_BDUSS`、`TIEBA_CONFIG`）
 - 敏感：是
 - 获取或设置：在浏览器打开百度贴吧官方页面，可使用百度贴吧或百度客户端扫描官方登录二维码。登录后打开开发者工具，在应用或存储面板的 tieba.baidu.com Cookie 中复制 BDUSS 字段的值，保存到青龙环境变量。凭据失效时在官方页面重新登录并更新对应账号。仅填写自己的登录凭据，勿公开或写入日志。
-- 填写格式：每个非空行一个账号，填写 BDUSS 原值或 BDUSS原值|STOKEN原值，只在第一个竖线处分割。BDUSS 为空时读取 TIEBA_BDUSS。可与 TIEBA_COOKIE 或 TIE_BA_COOKIE 一起使用。完整 BDUSS 相同时只运行一次，保留已有 STOKEN、CUID 和通知分组，仅从同账号补缺失字段。BDUSS 或 TIEBA_BDUSS 与 TIEBA_CONFIG 任选一种。命令行 --bduss 显式覆盖原值和 Cookie 环境来源，并兼容 --stoken。
+- 填写格式：每个非空行一个账号，填写 BDUSS 原值或 BDUSS原值|STOKEN原值，只在第一个竖线处分割。BDUSS 为空时读取 TIEBA_BDUSS。可与 TIEBA_COOKIE 或 TIE_BA_COOKIE 一起使用。完整 BDUSS 相同时只运行一次，保留已有 STOKEN、CUID 和通知分组，仅从同账号补缺失字段。BDUSS 或 TIEBA_BDUSS 与 TIEBA_CONFIG 任选一种。命令行 --bduss 显式覆盖原值和 Cookie 环境来源，并兼容 --stoken。 如复制的是完整 Cookie，也可直接按每账号一行填写。
 
 ### 可选参数
 
@@ -162,14 +163,14 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：在浏览器登录贴吧，从开发者工具的同一账号请求复制 Cookie 或其中的 BDUSS 值。也可将 hui-shao/tieba_sign 为自己账号保存的旧 Cookie 缓存中的 JSON 对象压成单行后复制到青龙环境变量。凭据失效时在百度贴吧官方页面重新登录后更新。勿公开凭据或写入日志。
-- 填写格式：每个非空行填写一个本人的完整贴吧 Cookie、旧 Cookie JSON 或 BDUSS 原值。完整 Cookie 只用于贴吧官方网页的关注列表与签到。
+- 填写格式：每个非空行填写一个本人的完整贴吧 Cookie、旧 Cookie JSON 或 BDUSS 原值。完整 Cookie 只用于贴吧官方网页的关注列表与签到。 可包含 Cookie: 前缀。不可安全发送的附带字段会被忽略，核心凭据仍独立校验。
 
 ### `TIE_BA_COOKIE`
 
 - 必填：否
 - 敏感：是
 - 获取或设置：在浏览器登录贴吧后，从开发者工具复制自己账号的完整 Cookie。
-- 填写格式：每个非空行填写一个本人的完整贴吧 Cookie、旧 Cookie JSON 或 BDUSS 原值。完整 Cookie 只用于贴吧官方网页的关注列表与签到。
+- 填写格式：每个非空行填写一个本人的完整贴吧 Cookie、旧 Cookie JSON 或 BDUSS 原值。完整 Cookie 只用于贴吧官方网页的关注列表与签到。 可包含 Cookie: 前缀。不可安全发送的附带字段会被忽略，核心凭据仍独立校验。
 
 ### `TIEBA_BDUSS`
 
@@ -286,7 +287,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `ca250ca4e9ce3210e3dbe301f03a9dc5bcc0ac0e3064c603db8cb8f035761f12`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/98d86c7c8da22e52`。
+SHA-256 `c74be9253b54daddde0471bdd8479095dd8912354199cee8629788187fbdc419`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/98d86c7c8da22e52`。
 
 ## 副作用与风险
 

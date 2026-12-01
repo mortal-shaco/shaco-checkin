@@ -546,20 +546,23 @@ function accountCredentials(accountLine) {
   return { credential, stoken };
 }
 
+function unquoteCookieValue(value) {
+  return value.length >= 2 && ['"', "'"].includes(value[0]) && value.at(-1) === value[0]
+    ? value.slice(1, -1) : value;
+}
+
 function cookieCredentials(accountLine) {
-  const isCache = accountLine.startsWith('{');
-  if (!isCache && !accountLine.includes(';') && !/^(?:Cookie:|(?:BDUSS|STOKEN|CUID)\s*=)/i.test(accountLine)) {
-    return { credential: accountLine };
-  }
+  const input = unquoteCookieValue(accountLine.replace(/^Cookie[ \t]*:[ \t]*/i, '').trim());
+  const isCache = input.startsWith('{');
   let entries;
   if (isCache) {
     try {
-      entries = Object.entries(JSON.parse(accountLine));
+      entries = Object.entries(JSON.parse(input));
     } catch {
       throw failure('旧 Cookie 缓存必须是单行 JSON 对象');
     }
   } else {
-    entries = accountLine.replace(/^Cookie:\s*/i, '').split(';').filter(segment => segment.trim()).map(segment => {
+    entries = input.split(';').filter(segment => segment.trim()).map(segment => {
       const equals = segment.indexOf('=');
       if (equals < 0) throw failure('完整 Cookie 项必须是名称和值');
       return [segment.slice(0, equals), segment.slice(equals + 1)];
@@ -571,20 +574,19 @@ function cookieCredentials(accountLine) {
     const label = name.trim();
     const key = label.toUpperCase();
     if (!COOKIE_FIELDS.has(key)) {
-      if (isCache) continue;
-      if (!/^[!#$%&'*+.^_\x60|~0-9A-Za-z-]+$/.test(label) || /[^\x20-\x7e]/.test(value.trim())) {
-        throw failure('完整 Cookie 含无效名称或值');
-      }
+      if (isCache || typeof value !== 'string' || !/^[!#$%&'*+.^_\x60|~0-9A-Za-z-]+$/.test(label) ||
+          /[^\x20-\x7e]/.test(value.trim())) continue;
       extraCookies.push(`${label}=${value.trim()}`);
       secrets.push(`${label}=${value.trim()}`);
       if (value.trim().length >= 8) secrets.push(value.trim());
       continue;
     }
-    if (fields.has(key)) throw failure('完整 Cookie 或旧缓存每行只能包含一个 BDUSS、STOKEN 或 CUID 字段');
     if (typeof value !== 'string' || /[\x00-\x1f\x7f]/.test(value.trim())) {
       throw failure('Cookie 凭据必须是同一行内的文本值');
     }
-    fields.set(key, value.trim());
+    const normalized = isCache ? value.trim() : unquoteCookieValue(value.trim());
+    if (fields.has(key) && fields.get(key) !== normalized) throw failure('同一行 Cookie 中的账号凭据值冲突');
+    fields.set(key, normalized);
   }
   return {
     credential: fields.get('BDUSS') || '',
@@ -600,7 +602,21 @@ function webCookieHeader({ credential, stoken, cuid, extraCookies = [] }) {
 }
 
 function readAccountLines(value) {
-  return (value || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  return (value || '').split(/\r?\n/).map(line => line.trim()).filter(line => line && !/^Cookie\s*:\s*$/i.test(line));
+}
+
+function parseAccountLine(line, legacyBduss = false) {
+  try {
+    if (legacyBduss && /^BDUSS\s*=/i.test(line) && !line.includes(';') && line.includes('|')) {
+      return accountCredentials(line.replace(/^BDUSS\s*=\s*/i, ''));
+    }
+    if (line.includes(';') || /^(?:\{|Cookie\s*:|["']?(?:BDUSS|STOKEN|CUID)\s*=)/i.test(line)) {
+      return cookieCredentials(line);
+    }
+    return accountCredentials(line);
+  } catch (error) {
+    return { credential: '', parseError: safeError(error) };
+  }
 }
 
 function mergeCredentials(accounts) {
@@ -1149,7 +1165,7 @@ async function main() {
     ? [process.env.TIEBA_COOKIE, process.env.TIE_BA_COOKIE].find(value => value?.trim()) : '';
   const rawLines = readAccountLines(rawInput);
   const cookieLines = readAccountLines(cookieInput);
-  let configured = rawLines.map(line => accountCredentials(legacyRawAlias ? line.replace(/^BDUSS\s*=\s*/i, '') : line));
+  let configured = rawLines.map(line => parseAccountLine(line, legacyRawAlias));
   const disabled = new Set();
   // 原文件配置通过环境 JSON 迁移；不读取旧绝对路径、工作流模块或 config.json。
   if (process.env.TIEBA_CONFIG) {
@@ -1189,13 +1205,9 @@ async function main() {
   secrets.push(...rawLines, ...cookieLines, standaloneStoken, standaloneCuid, process.env.SCKEY, process.env.PUSHPLUS_TOKEN,
     process.env.TIEBA_SERVERCHAN_KEY, process.env.TIEBA_PUSHDEER_KEY, process.env.TIEBA_LARK_WEBHOOK, process.env.TIEBA_WECHAT_KEY);
   for (const line of cookieLines) {
-    try {
-      const account = cookieCredentials(line);
-      secrets.push(account.credential, account.stoken, account.cuid);
-      if (!disabled.has(account.credential)) configured.push(account);
-    } catch (error) {
-      configured.push({ credential: '', parseError: safeError(error) });
-    }
+    const account = parseAccountLine(line);
+    secrets.push(account.credential, account.stoken, account.cuid);
+    if (!disabled.has(account.credential)) configured.push(account);
   }
   const parsedCredentials = mergeCredentials(configured);
   accountConfigs = parsedCredentials;
