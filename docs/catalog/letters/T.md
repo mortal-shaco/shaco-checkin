@@ -1,6 +1,6 @@
 # 字母索引 · T
 
-共 **74** 个脚本。返回 [`目录首页`](../README.md)。
+共 **73** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -283,7 +283,7 @@
 <td><code>scripts/task_98d86c7c.js</code></td>
 <td><code>node scripts/task_98d86c7c.js</code></td>
 <td nowrap>48 10 * * *</td>
-<td nowrap>待检查</td>
+<td nowrap>已检查</td>
 <td><a href="../../scripts/task_98d86c7c.js.md">task_98d86c7c.js.md</a>（<code>docs/scripts/task_98d86c7c.js.md</code>）</td>
 </tr>
 <tr>
@@ -485,14 +485,6 @@
 <td nowrap>4 11 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/tastin_checkin.py.md">tastin_checkin.py.md</a>（<code>docs/scripts/tastin_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>塔斯汀每日签到</td>
-<td><code>scripts/tastin_sign.py</code></td>
-<td><code>python3 scripts/tastin_sign.py</code></td>
-<td nowrap>40 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/tastin_sign.py.md">tastin_sign.py.md</a>（<code>docs/scripts/tastin_sign.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>星辰超级智能体签到</td>

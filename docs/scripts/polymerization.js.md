@@ -4,14 +4,13 @@
 - 脚本路径：`scripts/polymerization.js`
 - 青龙命令：`node scripts/polymerization.js`
 - 建议 Cron：`41 9 * * *`
-- 发布哈希：`3e847282b011b0888807cdd97f1718b2b6189fe3110a2fed57dd50416f8645c9`
+- 发布哈希：`a728d1188fcb926eec226905fe6de54e9539dc016626f49b4d7deca51943d5e0`
 - 许可证：`MIT`
 
 ## 脚本功能
 
 - 有道云笔记刷新会话、同步、签到、查询本次空间奖励；广告奖励通过 ad_count 显式开启
 - 阿里云盘刷新访问凭据、每日签到、领取当日奖励并显示累计天数
-- 百度网盘会员签到、每日答题、会员等级及成长值查询
 - Bilibili 登录验证、直播和漫画签到、当天经验及钱包查询；保留关注用户视频到分区视频的选取回退链；投币、观看上报、分享、会员权益领取及银瓜子兑换均显式开启
 - V2EX 每日登录奖励、当日账目、余额与连续签到天数查询
 - AcFun 支持 Cookie 或手机号密码登录、签到、等级和香蕉查询；显式选择点赞并撤销、投香蕉、发布弹幕
@@ -24,6 +23,7 @@
 - 百度搜索资源平台从公开 HTTPS 纯文本列表读取站点 URL 并限次提交官方 API
 - 每行独立任务账号、完全断网预演、失败非零退出、超时与业务核验、脱敏分阶段日志、单条结构化总结、青龙通知
 - 弹幕文案优先请求 HTTPS 一言，保留作者与来源署名；网络错误、HTTP 错误、超时、响应超限、无效 JSON、缺少正文或长度超限均回退本地文案；预演不请求文案服务
+- 每日任务聚合的 BAIDUWP 网盘功能统一在 scripts/checkin_baiduwp.py 执行。专用任务保留 11:01；如需沿用原网盘 09:41，修改这条专用青龙任务的定时为 41 9 * * *。聚合脚本继续在 09:41 运行其他任务。
 
 ## 环境变量与参数
 
@@ -35,8 +35,8 @@
 
 - 必填：是
 - 敏感：是
-- 获取或设置：在本人账号登录后，通过浏览器开发者工具的网络面板或本人设备的 HTTPS 抓包读取对应请求；不要将凭据发给他人。从原 daily 表迁移 A 列任务标识及 B 列凭据；每行只放一个任务账号。YOUDAO：note.youdao.com 登录请求 Cookie；ALIYUN：阿里云盘 auth.aliyundrive.com 刷新请求中的 refresh_token；BAIDUWP：pan.baidu.com 会员请求 Cookie；BILIBILI：www.bilibili.com 登录 Cookie，可选写操作需要 bili_jct；V2EX：www.v2ex.com 登录 Cookie；ACFUN：www.acfun.cn 登录 Cookie，或本人手机号 phone 与密码 password；ENSHAN：www.right.com.cn/forum 登录 Cookie；FNNASCLUB：club.fnnas.com 登录 Cookie；TIEBA：tieba.baidu.com 登录 Cookie，必须含 BDUSS；SMZDM：本人 App user-api.smzdm.com 请求 Cookie；IQIYI：本人爱奇艺登录 Cookie，必须含 P00001，聚合抽奖需 P00003；KGQQ：本人全民 K 歌 node.kg.qq.com 请求 Cookie，必须含 uid；BAIDU：百度搜索资源平台普通收录 API 页面取得含 site、token 的官方 HTTPS 提交地址，另自行提供公开 HTTPS 纯文本 URL 列表地址。
-- 填写格式：每个非空行格式为 任务标识|凭据；只在第一个 | 分割，后续内容完整保留，不按 & 或 @ 分账号。任务标识为 YOUDAO、ALIYUN、BAIDUWP、BILIBILI、V2EX、ACFUN、ENSHAN、FNNASCLUB、TIEBA、SMZDM、IQIYI、KGQQ、BAIDU。除 ALIYUN 裸 refresh_token 外其余账号接受裸 Cookie；BAIDU 必须为 JSON 对象 {"data_url":"公开 HTTPS 列表地址","submit_url":"官方 HTTPS 提交地址"}。各任务兼容原 JSON 凭据对象，Cookie 字段为 cookie；ACFUN 兼容 {"phone":"本人手机号","password":"本人密码"}；ALIYUN 兼容 refresh_token 字段。不要输入说明文字作为真实凭据。
+- 获取或设置：在本人账号登录后，通过浏览器开发者工具的网络面板或本人设备的 HTTPS 抓包读取对应请求；不要将凭据发给他人。从原 daily 表迁移 A 列任务标识及 B 列凭据；每行只放一个任务账号。YOUDAO：note.youdao.com 登录请求 Cookie；ALIYUN：阿里云盘 auth.aliyundrive.com 刷新请求中的 refresh_token；BILIBILI：www.bilibili.com 登录 Cookie，可选写操作需要 bili_jct；V2EX：www.v2ex.com 登录 Cookie；ACFUN：www.acfun.cn 登录 Cookie，或本人手机号 phone 与密码 password；ENSHAN：www.right.com.cn/forum 登录 Cookie；FNNASCLUB：club.fnnas.com 登录 Cookie；TIEBA：tieba.baidu.com 登录 Cookie，必须含 BDUSS；SMZDM：本人 App user-api.smzdm.com 请求 Cookie；IQIYI：本人爱奇艺登录 Cookie，必须含 P00001，聚合抽奖需 P00003；KGQQ：本人全民 K 歌 node.kg.qq.com 请求 Cookie，必须含 uid；BAIDU：百度搜索资源平台普通收录 API 页面取得含 site、token 的官方 HTTPS 提交地址，另自行提供公开 HTTPS 纯文本 URL 列表地址。
+- 填写格式：每个非空行格式为 任务标识|凭据；只在第一个 | 分割，后续内容完整保留，不按 & 或 @ 分账号。任务标识为 YOUDAO、ALIYUN、BILIBILI、V2EX、ACFUN、ENSHAN、FNNASCLUB、TIEBA、SMZDM、IQIYI、KGQQ、BAIDU。除 ALIYUN 裸 refresh_token 外其余账号接受裸 Cookie；BAIDU 必须为 JSON 对象 {"data_url":"公开 HTTPS 列表地址","submit_url":"官方 HTTPS 提交地址"}。各任务兼容原 JSON 凭据对象，Cookie 字段为 cookie；ACFUN 兼容 {"phone":"本人手机号","password":"本人密码"}；ALIYUN 兼容 refresh_token 字段。不要输入说明文字作为真实凭据。 BAIDUWP 行可保留给 scripts/checkin_baiduwp.py，聚合任务会跳过这些行。
 
 ### 可选参数
 
@@ -88,11 +88,11 @@
 
 ## 多账号
 
-每个非空行一个任务账号，任务标识与配套凭据只在首个 | 分隔；按行独立执行，同一服务可重复多行，任一账号失败时整体非零退出。
+每个非空行一个任务账号，任务标识与配套凭据只在首个 | 分隔；按行独立执行，同一服务可重复多行，任一账号失败时整体非零退出。 BAIDUWP 行由百度网盘专用脚本处理，本任务记为跳过。
 
 ## 验证与兼容性
 
-SHA-256 `3e847282b011b0888807cdd97f1718b2b6189fe3110a2fed57dd50416f8645c9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/356ce64d45cd5e6e`。
+SHA-256 `a728d1188fcb926eec226905fe6de54e9539dc016626f49b4d7deca51943d5e0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/356ce64d45cd5e6e`。
 
 ## 副作用与风险
 

@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 # name: 微博超话关注批量签到
 # cron: 20 8 * * *
+# publish-path: scripts/wb.py
 # SPDX-License-Identifier: MIT
 # qinglong-notification-tasks: 登录态校验,关注超话列表,超话签到
 """微博超话关注批量签到（青龙维护版）。
@@ -76,11 +77,13 @@ import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
+import argparse
 import asyncio
 import builtins
 import contextlib
 import fnmatch
 import http.client
+import http.cookiejar
 import importlib
 import importlib.util
 import inspect
@@ -107,6 +110,8 @@ from typing import Any, Callable, Optional
 
 CATALOG_ID = "74a9aa8b41b5634c"
 TASK_NAME = "微博超话关注批量签到"
+# Feeeenng/weibo_auto_sign, weibo_sign.py, ab80aefbb5db436a7fb19586360226cb23ac777f
+# @author: FenG, 2018/7/7. Copyright (c) 2018 Feng. MIT (license text above).
 LOGIN_TASK, TOPIC_TASK, SIGN_TASK = "登录态校验", "关注超话列表", "超话签到"
 TASKS = (LOGIN_TASK, TOPIC_TASK, SIGN_TASK)
 SCRIPT_IDENTITIES = (
@@ -126,6 +131,10 @@ SCRIPT_IDENTITIES = (
     "a5e811acce266569",
     "supertopicsign.py",
     "scripts/supertopicsign.py",
+    "4e0d6792d68f2033",
+    "weibo_sign.py",
+    "scripts/weibo_sign.py",
+    "weibo_sign",
 )
 
 UA = (
@@ -150,8 +159,17 @@ APP_AUTH_FIELDS = ("gsid", "s", "containerid")
 APP_PUBLIC_PARAMS = {"uid", "id", "idstr", "page", "v_f", "v_p"}
 APP_MAX_PAGES = 100
 APP_TIMEOUT = 20.0
-WEB, LEGACY, APP = "web", "legacy", "app"
-ACCOUNT_GROUPS = {"ALL": {WEB, LEGACY, APP}, "WEB": {WEB, LEGACY}, "APP": {APP}}
+WEB, LEGACY, APP, PASSWORD = "web", "legacy", "app", "password"
+ACCOUNT_GROUPS = {
+    "ALL": {WEB, LEGACY, APP}, "WEB": {WEB, LEGACY}, "APP": {APP},
+    "LOGIN": {PASSWORD}, "ALL_WITH_LOGIN": {WEB, LEGACY, APP, PASSWORD},
+}
+LOGIN_ACCOUNTS = "WEIBO_ACCOUNTS"
+PASSWORD_LOGIN_URL = "https://passport.weibo.cn/sso/login"
+PASSWORD_LOGIN_REFERER = "https://passport.weibo.cn/signin/login?entry=mweibo&r=https%3A%2F%2Fm.weibo.cn"
+PASSWORD_TOPICS_URL = "https://m.weibo.cn/api/container/getIndex"
+PASSWORD_SYNC_HOSTS = {"weibo.com", "weibo.cn", "m.weibo.cn", "passport.weibo.cn", "passport.weibo.com", "login.sina.com.cn"}
+PASSWORD_SYNC_PATH = re.compile(r"/(?:sso|wbsso)/(?:crossdomain|login|ssosetlogin|sync)(?:\.php)?/?")
 
 MAX_RESPONSE_BYTES = 1_048_576
 MAX_TOPIC_PAGES = 1000
@@ -188,7 +206,7 @@ class AccessRestricted(TaskError):
 ACCESS_HINT = "请在微博官网或官方客户端完成验证或处理访问限制后再运行"
 ACCESS_MARKERS = re.compile(
     r"验证码|人机验证|安全验证|访问受限|访问限制|访问频繁|频率限制|请求过于频繁|"
-    r"captcha|verifycode|too many requests|rate.limit|access.denied",
+    r"captcha|verifycode|too many requests|rate.limit|access.denied|security verification|risk.control",
     re.IGNORECASE,
 )
 
@@ -290,6 +308,8 @@ class Account:
     group: str
     configuration_error: str = ""
     app_params: dict[str, str] = field(default_factory=dict)
+    login_pair: Optional[tuple[str, str]] = field(default=None, repr=False)
+    verified_uid: str = field(default="", repr=False)
 
 
 @dataclass
@@ -313,6 +333,12 @@ def cookie_field(cookie: str, name: str) -> str:
 
 
 def parse_account_line(index: int, line: str, *, group: str) -> Account:
+    if group == PASSWORD:
+        username, separator, password = line.partition("|")
+        if (not separator or not username.strip() or not password.strip()
+                or re.search(r"[\x00-\x1f\x7f]", username + password)):
+            raise ValueError("WEIBO_ACCOUNTS 每个非空行须使用 登录账号|登录密码")
+        return Account(index, "", "", group, login_pair=(username, password))
     if group == APP:
         return Account(index, "", "", group, app_params=parse_app_line(line.strip()))
     prefix, delimiter, tail = line.partition("|")
@@ -363,7 +389,8 @@ def load_accounts(selected_groups: set[str]) -> list[Account]:
     app = os.getenv(APP_ACCOUNT_NAMES[0], "")
     if not app.strip():
         app = os.getenv(APP_ACCOUNT_NAMES[1], "")
-    groups = ((WEB, canonical), (LEGACY, os.getenv("WB_COOKIE", "")), (APP, app))
+    groups = ((WEB, canonical), (LEGACY, os.getenv("WB_COOKIE", "")), (APP, app),
+              (PASSWORD, os.getenv(LOGIN_ACCOUNTS, "")))
     accounts = []
     seen_sessions: set[tuple] = set()
     for group, raw in groups:
@@ -381,6 +408,8 @@ def load_accounts(selected_groups: set[str]) -> list[Account]:
             if group == APP:
                 session = (APP, tuple(sorted((key, value) for key, value in account.app_params.items()
                                              if key not in ("v_f", "since_id"))))
+            elif group == PASSWORD:
+                session = (PASSWORD, account.login_pair)
             else:
                 session = (WEB, account.cookie)
             if session not in seen_sessions:
@@ -396,6 +425,8 @@ def group_dry_run(group: str) -> bool:
 
 
 def load_settings(*, group: str, full_dry_run: bool) -> Settings:
+    if group == PASSWORD:
+        return Settings(full_dry_run, 15.0, 1.5, 0.0, True, None)
     if group == APP:
         sort = os.getenv("IS_SORT", "NONE").strip().upper()
         if sort not in {"NONE", "INCREASE", "DECREASE"}:
@@ -527,6 +558,170 @@ def check_access(status: int, data: Optional[dict[str, Any]] = None) -> None:
 # ---------------------------------------------------------------------------
 
 
+def verified_owner_uid(*objects: Any) -> str:
+    values = {
+        str(value) for obj in objects if isinstance(obj, dict)
+        for key in ("uid", "idstr", "id") if (value := obj.get(key)) is not None
+        and type(value) in (int, str) and re.fullmatch(r"[1-9][0-9]{3,19}", str(value))
+    }
+    return next(iter(values)) if len(values) == 1 else ""
+
+
+def reserve_owner(result, account: Account, seen_owners: Optional[set[str]]) -> bool:
+    uid = account.verified_uid
+    if not uid or seen_owners is None:
+        return True
+    if uid in seen_owners:
+        result.count("skipped")
+        log(f"账号 {account.index}｜☑️ 本轮已处理官方确认的同一账号，跳过重复签到")
+        return False
+    seen_owners.add(uid)
+    return True
+
+
+def password_sync_url(url: Any) -> bool:
+    if not isinstance(url, str) or not url.isascii() or re.search(r"[\x00-\x20\x7f]", url):
+        return False
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        return (parsed.scheme == "https" and parsed.netloc.lower() in PASSWORD_SYNC_HOSTS
+                and not parsed.fragment and PASSWORD_SYNC_PATH.fullmatch(parsed.path) is not None)
+    except ValueError:
+        return False
+
+
+class PasswordRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if req.get_method() != "GET" or not password_sync_url(req.full_url) or not password_sync_url(newurl):
+            raise AccessRestricted(ACCESS_HINT)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+class PasswordSession:
+    def __init__(self, timeout: float):
+        self.timeout = timeout
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), PasswordRedirect(),
+        )
+
+    def request(self, url: str, form: Optional[dict[str, str]] = None, *, sync=False) -> dict[str, Any]:
+        if sync:
+            if form is not None or not password_sync_url(url):
+                raise AccessRestricted(ACCESS_HINT)
+        elif form is not None:
+            if url != PASSWORD_LOGIN_URL:
+                raise AccessRestricted(ACCESS_HINT)
+        elif url.split("?", 1)[0] not in (PASSWORD_TOPICS_URL, CHECKIN_URL):
+            raise AccessRestricted(ACCESS_HINT)
+        headers = {"User-Agent": UA, "Accept": "application/json"}
+        payload = None
+        if form is not None:
+            payload = urllib.parse.urlencode(form).encode("ascii")
+            headers.update({"Content-Type": "application/x-www-form-urlencoded", "Referer": PASSWORD_LOGIN_REFERER})
+        request = urllib.request.Request(url, data=payload)
+        for name, value in headers.items():
+            request.add_header(name, value)
+        try:
+            with self.opener.open(request, timeout=self.timeout) as response:
+                check_access(response.status)
+                if response.status != 200:
+                    raise TaskError("官方接口未返回可确认的状态")
+                body = read_limited(response, MAX_RESPONSE_BYTES).decode("utf-8")
+        except urllib.error.HTTPError as exc:
+            with contextlib.closing(exc):
+                check_access(exc.code)
+            raise TaskError("官方接口请求失败") from None
+        except (urllib.error.URLError, OSError, UnicodeError, http.client.HTTPException):
+            raise TaskError("官方请求未确认且本轮不会重试") from None
+        if sync:
+            if ACCESS_MARKERS.search(body):
+                raise AccessRestricted(ACCESS_HINT)
+            return {}
+        decoded = parse_json_body(body)
+        check_access(200, decoded)
+        return decoded
+
+    def login(self, pair: tuple[str, str]) -> dict[str, Any]:
+        result = self.request(PASSWORD_LOGIN_URL, {"username": pair[0], "password": pair[1]})
+        data = result.get("data")
+        if str(result.get("retcode")) != "20000000" or not isinstance(data, dict):
+            raise AccessRestricted("官方未确认登录，请在微博官网或官方客户端核对登录状态")
+        check_access(200, data)
+        if any(data.get(key) for key in ("captcha", "captcha_url", "need_verify", "need_captcha", "verify_url")):
+            raise AccessRestricted(ACCESS_HINT)
+        sources = data.get("crossdomainlist", {})
+        urls = list(sources.values()) if isinstance(sources, dict) else sources
+        if not isinstance(urls, list) or len(urls) > 8 or not all(map(password_sync_url, urls)):
+            raise AccessRestricted("官方会话同步地址不在支持范围，请在官方客户端完成登录")
+        for url in urls:
+            self.request(url, sync=True)
+        return data
+
+    def topics(self, secrets: tuple[str, ...]) -> list[dict[str, str]]:
+        query = {"containerid": "100803_-_page_my_follow_super"}
+        topics, cursors = {}, set()
+        for _ in range(100):
+            result = self.request(PASSWORD_TOPICS_URL + "?" + urllib.parse.urlencode(query))
+            body = result.get("data")
+            if type(result.get("ok")) not in (int, str) or str(result["ok"]) != "1" or not isinstance(body, dict):
+                raise TaskError("官方未确认关注超话列表")
+            cards = body.get("cards")
+            if not isinstance(cards, list):
+                raise TaskError("关注超话列表结构无法确认")
+            found = self.topic_cards(cards, secrets)
+            if cards and not found and not topics:
+                raise TaskError("关注列表有卡片但没有可核验的超话")
+            for topic in found:
+                topics.setdefault(topic["id"], topic)
+            page = body.get("pageInfo", {})
+            if not isinstance(page, dict):
+                raise TaskError("关注超话分页结构无法确认")
+            cursor = page.get("since_id")
+            if cursor in (None, ""):
+                return list(topics.values())
+            if type(cursor) not in (int, str) or len(str(cursor)) > 1024 or str(cursor) in cursors:
+                raise TaskError("关注超话分页游标无效或重复")
+            query["since_id"] = str(cursor)
+            cursors.add(str(cursor))
+        raise TaskError("超话列表超过分页安全上限")
+
+    @staticmethod
+    def topic_cards(cards: list, secrets: tuple[str, ...], depth=0) -> list[dict[str, str]]:
+        if depth > 12:
+            raise TaskError("关注超话卡片层级异常")
+        topics = []
+        for card in cards:
+            if not isinstance(card, dict):
+                raise TaskError("关注超话卡片结构无效")
+            if isinstance(card.get("card_group"), list):
+                topics.extend(PasswordSession.topic_cards(card["card_group"], secrets, depth + 1))
+            if not card.get("title_sub") or not card.get("scheme"):
+                continue
+            try:
+                scheme = urllib.parse.urlsplit(card["scheme"])
+                ids = urllib.parse.parse_qs(scheme.query).get("containerid", [])
+            except (ValueError, TypeError, AttributeError):
+                raise TaskError("关注超话卡片标识无效") from None
+            if len(ids) != 1 or not re.fullmatch(r"100808[A-Za-z0-9_-]{1,88}", ids[0]):
+                raise TaskError("关注超话卡片标识未获确认")
+            topics.append({
+                "id": ids[0], "name": public_text(card["title_sub"], secrets) or "",
+                "level": public_text(card.get("desc1"), secrets) or "",
+            })
+        return topics
+
+    def sign(self, topic_id: str) -> str:
+        checked = self.request(CHECKIN_URL + "?" + urllib.parse.urlencode({"api": CHECKIN_API, "id": topic_id}))
+        code = checked.get("code")
+        if checked.get("success") is False or checked.get("error"):
+            raise TaskError("超话签到回执未确认成功")
+        if str(code) == ALREADY_CODE:
+            return "already_complete"
+        if str(code) == "100000":
+            return "success"
+        raise TaskError("超话签到回执未确认成功")
+
+
 def check_login(cookie: str, timeout: float) -> bool:
     status, body = http_get(PRIVACY_URL, cookie=cookie, timeout=timeout)
     check_access(status)
@@ -546,7 +741,7 @@ def check_login(cookie: str, timeout: float) -> bool:
     )
 
 
-def fetch_profile_identity(cookie: str, timeout: float) -> Optional[str]:
+def fetch_profile_identity(cookie: str, timeout: float, account: Optional[Account] = None) -> Optional[str]:
     status, body = http_get(PROFILE_INFO_URL, cookie=cookie, timeout=timeout)
     check_access(status)
     if status != 200:
@@ -560,6 +755,8 @@ def fetch_profile_identity(cookie: str, timeout: float) -> Optional[str]:
     check_access(status, data)
     nested = data.get("data")
     user = nested.get("user") if isinstance(nested, dict) else None
+    if account is not None and str(data.get("ok")) == "1":
+        account.verified_uid = verified_owner_uid(user, data.get("user"))
     return profile_identity(user, cookie) or profile_identity(data.get("user"), cookie)
 
 
@@ -856,6 +1053,12 @@ def fetch_app_topics(account: Account, timeout: float) -> list[AppTopic]:
         if type(next_cursor) not in (str, int):
             raise TaskError("国际版分页游标格式错误")
         next_cursor = str(next_cursor)
+        if len(seen_cursors) == 0:
+            confirmed_self = [
+                value for value in (data.get("userInfo"), data.get("user"))
+                if isinstance(value, dict) and (value.get("is_self") is True or value.get("is_login_user") is True)
+            ]
+            account.verified_uid = verified_owner_uid(data.get("current_user"), *confirmed_self)
         if not identity:
             identity = public_identity(data.get("userInfo"), secrets) or public_identity(
                 data.get("user"), secrets
@@ -968,7 +1171,7 @@ def stage(account: int, number: int, name: str):
         log(f"账号 {account}｜阶段 {number}/4 耗时 {time.monotonic() - started:.2f} 秒")
 
 
-def run_account(result: AccountResult, account: Account, settings: Settings) -> None:
+def run_account(result: AccountResult, account: Account, settings: Settings, seen_owners: Optional[set[str]] = None) -> None:
     index = result.index
     with stage(index, 1, "校验 Cookie 参数"):
         if account.configuration_error:
@@ -999,7 +1202,7 @@ def run_account(result: AccountResult, account: Account, settings: Settings) -> 
             result.count("success")
             log(f"账号 {index}｜✅ 登录态有效")
             try:
-                identity = fetch_profile_identity(cookie, settings.timeout)
+                identity = fetch_profile_identity(cookie, settings.timeout, account)
             except AccessRestricted:
                 raise
             except TaskError:
@@ -1032,6 +1235,8 @@ def run_account(result: AccountResult, account: Account, settings: Settings) -> 
             else:
                 log(f"账号 {index}｜⏭️ 只读模式，跳过签到 {len(topics)} 项")
             return
+        if not reserve_owner(result, account, seen_owners):
+            return
         for number, topic in enumerate(topics, 1):
             if number > 1:
                 delay = (
@@ -1057,7 +1262,59 @@ def run_account(result: AccountResult, account: Account, settings: Settings) -> 
             log(f"账号 {index}｜{icon} ({number}/{len(topics)}) {name} {detail}")
 
 
-def run_app_account(result: AccountResult, account: Account, settings: Settings) -> None:
+def run_password_account(result: AccountResult, account: Account, settings: Settings, seen_owners: set[str]) -> None:
+    index = account.index
+    with stage(index, 1, "校验微博账号密码参数"):
+        if account.configuration_error or account.login_pair is None:
+            result.configuration_error = True
+            result.count("failed", account.configuration_error or "缺少此组登录配置")
+            return
+        log(f"账号 {index}｜✅ 账号参数格式通过")
+    with stage(index, 2, "微博官网登录"):
+        if settings.dry_run:
+            result.count("skipped")
+            result.active_task = TOPIC_TASK
+            result.count("skipped")
+            result.active_task = SIGN_TASK
+            result.count("skipped")
+            log(f"账号 {index}｜⏭️ dry-run 跳过密码登录、查询和超话签到")
+            return
+        client = PasswordSession(settings.timeout)
+        identity = client.login(account.login_pair)
+        account.verified_uid = verified_owner_uid(identity, identity.get("user"))
+        secrets = account.login_pair
+        name = public_identity(identity, secrets)
+        if name:
+            log(f"账号 {index}｜官方账号身份：{name}")
+        result.count("success")
+    result.active_task = TOPIC_TASK
+    with stage(index, 3, "分页读取密码登录账号的关注超话"):
+        if account.verified_uid and account.verified_uid in seen_owners:
+            result.count("skipped")
+            result.active_task = SIGN_TASK
+            reserve_owner(result, account, seen_owners)
+            return
+        topics = client.topics(secrets)
+        result.followed_topics = len(topics)
+        result.count("success")
+    result.active_task = SIGN_TASK
+    with stage(index, 4, "关注超话签到"):
+        if not topics:
+            result.count("skipped")
+            return
+        if not reserve_owner(result, account, seen_owners):
+            return
+        for number, topic in enumerate(topics, 1):
+            if number > 1:
+                time.sleep(settings.sign_interval)
+            outcome = client.sign(topic["id"])
+            detail = "今日已签到" if outcome == "already_complete" else "签到成功"
+            result.count(outcome, detail)
+            label = "｜".join(part for part in (topic["name"], topic["level"]) if part)
+            log(f"账号 {index}｜超话 {number}/{len(topics)}｜{label}｜{detail}")
+
+
+def run_app_account(result: AccountResult, account: Account, settings: Settings, seen_owners: Optional[set[str]] = None) -> None:
     index = account.index
     with stage(index, 1, "校验微博国际版抓包参数"):
         if account.configuration_error:
@@ -1093,6 +1350,9 @@ def run_app_account(result: AccountResult, account: Account, settings: Settings)
         log(f"账号 {index}｜国际版签到排序 {settings.sort}｜单账号请求上限 {settings.sign_limit or '不限'}")
     result.active_task = SIGN_TASK
     with stage(index, 4, "国际版超话签到"):
+        if (topics and settings.auto_sign and not settings.dry_run
+                and not reserve_owner(result, account, seen_owners)):
+            return
         process_app_signs(result, account, settings, topics)
 
 
@@ -1250,7 +1510,7 @@ def send_legacy_notification(body: str) -> Optional[bool]:
         )
         environment = {
             name: value for name, value in os.environ.items()
-            if name not in COOKIE_NAMES + APP_ACCOUNT_NAMES
+            if name not in COOKIE_NAMES + APP_ACCOUNT_NAMES + (LOGIN_ACCOUNTS,)
         }
         result = subprocess.run(
             [node, "-e", command, str(helper.resolve()), TASK_NAME, body],
@@ -1309,6 +1569,7 @@ def notification_timeout():
 
 
 def send_notification(body: str, *, dry_run: bool) -> str:
+    login_credentials = None
     try:
         selected, reason = notification_selected()
         if not selected:
@@ -1317,6 +1578,7 @@ def send_notification(body: str, *, dry_run: bool) -> str:
         if dry_run:
             log("通知｜⏭️ dry-run 仅生成摘要，未调用通知接口")
             return "dry-run-simulated"
+        login_credentials = os.environ.pop(LOGIN_ACCOUNTS, None)
         with open(os.devnull, "w", encoding="utf-8") as quiet, notification_timeout():
             with contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(quiet):
                 sender = load_qlapi_sender()
@@ -1342,6 +1604,9 @@ def send_notification(body: str, *, dry_run: bool) -> str:
     except (Exception, SystemExit, KeyboardInterrupt):
         log("通知｜⚠️ 投递失败，保留业务退出码")
         return "failed"
+    finally:
+        if login_credentials is not None:
+            os.environ[LOGIN_ACCOUNTS] = login_credentials
 
 
 # ---------------------------------------------------------------------------
@@ -1468,6 +1733,25 @@ def emit_final(
     return business_exit
 
 
+def resolve_account_group(command_group: Optional[str]) -> str:
+    configured = os.getenv("WEIBO_ACCOUNT_GROUP")
+    if configured is not None:
+        return configured.strip().upper()
+    if command_group is not None:
+        return command_group
+    if any(os.getenv(name, "").strip() for name in COOKIE_NAMES + APP_ACCOUNT_NAMES):
+        return "ALL"
+    lines = [line.rstrip("\r") for line in os.getenv(LOGIN_ACCOUNTS, "").split("\n") if line.strip()]
+    if lines:
+        try:
+            for index, line in enumerate(lines, 1):
+                parse_account_line(index, line, group=PASSWORD)
+        except ValueError:
+            return "ALL"
+        return "LOGIN"
+    return "ALL"
+
+
 def main() -> int:
     started_mono = time.monotonic()
     started_wall = now_text()
@@ -1476,7 +1760,11 @@ def main() -> int:
     print("=" * 56)
     log(f"开始时间｜{started_wall}")
     full_dry_run = full_dry_run_requested()
-    selection = os.getenv("WEIBO_ACCOUNT_GROUP", "ALL").strip().upper()
+    parser = argparse.ArgumentParser(description=TASK_NAME)
+    parser.add_argument("--account-group", type=str.upper, choices=tuple(ACCOUNT_GROUPS),
+                        help="选择账号组。LOGIN 是密码登录，ALL_WITH_LOGIN 是显式混合运行。")
+    args = parser.parse_args()
+    selection = resolve_account_group(args.account_group)
     selected_groups = ACCOUNT_GROUPS.get(selection, set())
     accounts = load_accounts(selected_groups)
     if accounts:
@@ -1490,11 +1778,11 @@ def main() -> int:
         for name in DRY_RUN_NAMES:
             boolean_setting(name)
         if not selected_groups:
-            raise ValueError("WEIBO_ACCOUNT_GROUP 必须是 ALL、WEB 或 APP")
+            raise ValueError("WEIBO_ACCOUNT_GROUP 必须是 ALL、WEB、APP、LOGIN 或 ALL_WITH_LOGIN")
         if not accounts:
             raise ValueError(
-                "当前账号组未配置 WEIBO_COOKIE 或 WEIBO_SUPERTOPIC_ACCOUNTS，"
-                "兼容 WEIBO_COOKIES、WB_COOKIE、ROW_URL，每行应填写一个账号"
+                "当前账号组未配置凭据。可设置 WEIBO_COOKIE、WEIBO_SUPERTOPIC_ACCOUNTS，"
+                "或者在选定密码组后填写 WEIBO_ACCOUNTS，每行一个账号"
             )
     except ValueError as exc:
         log(f"❌ 配置错误：{exc}")
@@ -1508,13 +1796,15 @@ def main() -> int:
             group_settings[group] = exc
 
     results: list[AccountResult] = []
+    seen_owners: set[str] = set()
+    access_restricted = False
     try:
         for position, account in enumerate(accounts):
             print("-" * 56)
             started = time.monotonic()
             settings = group_settings[account.group]
             result = AccountResult(account.index, dry_run=full_dry_run or group_dry_run(account.group))
-            group_label = {WEB: "网页", LEGACY: "旧网页入口", APP: "国际版"}[account.group]
+            group_label = {WEB: "网页", LEGACY: "旧网页入口", APP: "国际版", PASSWORD: "账号密码登录"}[account.group]
             log(f"账号 {account.index}｜{group_label}｜{'断网预演' if result.dry_run else '正式执行'}")
             try:
                 if isinstance(settings, ValueError):
@@ -1523,9 +1813,15 @@ def main() -> int:
                         result.count("failed", str(settings))
                         log(f"账号 {account.index}｜❌ 配置错误：{settings}")
                 else:
-                    runner = run_app_account if account.group == APP else run_account
-                    runner(result, account, settings)
+                    runner = {APP: run_app_account, PASSWORD: run_password_account}.get(account.group, run_account)
+                    if account.group == PASSWORD and access_restricted and not result.dry_run:
+                        result.count("skipped")
+                        log(f"账号 {account.index}｜⏭️ 本轮已出现访问受限，停止后续密码登录")
+                    else:
+                        runner(result, account, settings, seen_owners)
             except TaskError as exc:
+                if isinstance(exc, AccessRestricted):
+                    access_restricted = True
                 detail = f"{result.active_task}失败：{exc}"
                 result.count("failed", detail)
                 log(f"账号 {account.index}｜❌ {detail}")

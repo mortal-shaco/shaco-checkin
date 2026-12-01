@@ -1,6 +1,6 @@
 # 字母索引 · B
 
-共 **14** 个脚本。返回 [`目录首页`](../README.md)。
+共 **13** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -61,14 +61,6 @@
 <td nowrap>2 11 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/bb_checkin.py.md">bb_checkin.py.md</a>（<code>docs/scripts/bb_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>AcFun Cookie每日任务</td>
-<td><code>scripts/beacherz_dailycheckin_plus_acfun.py</code></td>
-<td><code>python3 scripts/beacherz_dailycheckin_plus_acfun.py</code></td>
-<td nowrap>21 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/beacherz_dailycheckin_plus_acfun.py.md">beacherz_dailycheckin_plus_acfun.py.md</a>（<code>docs/scripts/beacherz_dailycheckin_plus_acfun.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>B站每日任务</td>

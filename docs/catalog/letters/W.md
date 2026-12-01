@@ -1,6 +1,6 @@
 # 字母索引 · W
 
-共 **19** 个脚本。返回 [`目录首页`](../README.md)。
+共 **18** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -61,14 +61,6 @@
 <td nowrap>28 8 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/weibo_checkin.py.md">weibo_checkin.py.md</a>（<code>docs/scripts/weibo_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>微博超话签到</td>
-<td><code>scripts/weibo_sign.py</code></td>
-<td><code>python3 scripts/weibo_sign.py</code></td>
-<td nowrap>51 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/weibo_sign.py.md">weibo_sign.py.md</a>（<code>docs/scripts/weibo_sign.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>蔚来APP每日签到</td>

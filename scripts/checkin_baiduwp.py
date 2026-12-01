@@ -11,7 +11,7 @@
 App 状态参考 awakaze/cf-netdisk-signin 的 src/core.js（MIT），
 在独立青龙入口内仅复用只读数据约定。
 
-BAIDUWP_COOKIE 必填，每个非空行一个账号，可填完整 Cookie 或 BDUSS 值。
+BAIDUWP_COOKIE 每个非空行一个账号，可填完整 Cookie 或 BDUSS 值。
 登录 https://pan.baidu.com，使用浏览器开发者工具的网络面板，查看本人
 已登录请求的 Cookie 请求头并复制完整值，建议保留 BDUSS 与 STOKEN。
 请勿分享该值。仅 BDUSS 的兼容输入可能因服务端要求 STOKEN 而失败。
@@ -19,6 +19,13 @@ BAIDUWP_COOKIE 必填，每个非空行一个账号，可填完整 Cookie 或 BD
 和旧 BAIDU_COOKIE 时，两处的不同账号都会执行，同一 BDUSS 只执行一次。
 重复账号优先使用含 STOKEN 或其他 Cookie 字段的凭据，完整程度相同时使用
 BAIDU_COOKIE。无效行单独报错，其他账号继续执行。
+兼容每日任务聚合的 DAILY_ACCOUNTS 中 BAIDUWP|完整 Cookie 或
+BAIDUWP|{"cookie":"完整 Cookie"} 行。其他任务仍由聚合脚本运行。
+同一 BDUSS 优先使用专用变量中的配置，不同账号继续执行。DAILY_DRY_RUN=1
+只预演从 DAILY_ACCOUNTS 迁移的账号，BAIDUWP_DRY_RUN=1 预演全部账号。
+迁移账号保留原聚合的三项网页任务，BAIDUWP_TASKS 仅调整专用变量中的账号。
+青龙默认沿用本任务 11:01。要沿用原聚合里的百度网盘 09:41，请只修改本任务
+的定时为 41 9 * * *。聚合脚本的其他任务继续原定时，无需新建网盘任务。
 原 baiduwangpan_checkin.py 的 02:27 任务迁移至本脚本的 11:01 任务。
 BAIDUWP_TASKS 默认执行签到 sign、答题 question 和会员查询 member。
 单独选择 mobile-status 时，只查询 App 签到和累计奖励状态。
@@ -161,34 +168,75 @@ def parse_cookie(value, *, allow_bare_bduss=True, require_unambiguous_bduss=Fals
     return value, fields
 
 
+def daily_options():
+    try:
+        options = json.loads(os.getenv("DAILY_OPTIONS") or "{}")
+    except (ValueError, RecursionError):
+        raise TaskError("DAILY_OPTIONS 必须是有效的 JSON 对象") from None
+    if not isinstance(options, dict):
+        raise TaskError("DAILY_OPTIONS 必须是有效的 JSON 对象")
+    settings = options.get("BAIDUWP")
+    if settings in (None, False, ""):
+        return {}
+    if not isinstance(settings, dict) or any(re.search(r"cookie|token|password|phone|url", key, re.I) for key in settings):
+        raise TaskError("DAILY_OPTIONS 的 BAIDUWP 选项必须是对象，且不得含凭据")
+    return settings
+
+
+def daily_cookie(payload):
+    settings = daily_options()
+    if payload.startswith("{"):
+        try:
+            original = json.loads(payload)
+        except (ValueError, RecursionError):
+            raise TaskError("BAIDUWP 账号行的 JSON 无效") from None
+        if not isinstance(original, dict):
+            raise TaskError("BAIDUWP 账号行的 JSON 必须是对象")
+    else:
+        original = {"cookie": payload}
+    config = {**settings, **original}
+    # JavaScript treats objects and arrays as true when reading the old proxy option.
+    if config.get("proxy") not in (None, False, ""):
+        raise TaskError("BAIDUWP 账号行不支持 proxy，请删除此选项")
+    cookie = config.get("cookie")
+    if not isinstance(cookie, str) or not cookie.strip():
+        raise TaskError("BAIDUWP 账号行缺少 Cookie 字符串")
+    return cookie.strip()
+
+
+def daily_account_lines():
+    for line in os.getenv("DAILY_ACCOUNTS", "").split("\n"):
+        name, delimiter, payload = line.strip().partition("|")
+        if delimiter and name.strip().upper() == "BAIDUWP":
+            yield payload.strip()
+
+
 def load_accounts():
     legacy = [line.strip() for line in os.getenv("BAIDU_COOKIE", "").splitlines() if line.strip()]
     primary = [line.strip() for line in os.getenv("BAIDUWP_COOKIE", "").splitlines() if line.strip()]
-    mixed = bool(legacy and primary)
     accounts = []
     identities = {}
-    for lines, is_legacy in ((legacy, True), (primary, False)):
+    for lines, source in ((legacy, "legacy"), (primary, "primary"), (daily_account_lines(), "daily")):
+        is_daily = source == "daily"
         for line in lines:
             try:
                 cookie, fields = parse_cookie(
-                    line, allow_bare_bduss=not is_legacy, require_unambiguous_bduss=mixed,
+                    daily_cookie(line) if is_daily else line,
+                    allow_bare_bduss=source == "primary", require_unambiguous_bduss=True,
                 )
             except TaskError as exc:
-                accounts.append((None, str(exc)))
-                continue
-            if not mixed:
-                accounts.append((cookie, ""))
+                accounts.append((None, str(exc), is_daily))
                 continue
             bduss = fields["BDUSS"]
-            rank = (bool(fields.get("STOKEN")), len(fields) > 1, is_legacy)
+            rank = (not is_daily, bool(fields.get("STOKEN")), len(fields) > 1, source == "legacy")
             if bduss not in identities:
                 identities[bduss] = (len(accounts), rank)
-                accounts.append((cookie, ""))
+                accounts.append((cookie, "", is_daily))
                 continue
             index, previous_rank = identities[bduss]
             if rank > previous_rank:
                 identities[bduss] = (index, rank)
-                accounts[index] = (cookie, "")
+                accounts[index] = (cookie, "", is_daily)
     return accounts
 
 
@@ -419,10 +467,13 @@ module.send(payload['title'], payload['body'])
             js = "let s='';process.stdin.on('data',c=>s+=c);process.stdin.on('end',async()=>{try{const p=JSON.parse(s);await require(process.argv[1]).sendNotify(p.title,p.body)}catch(e){process.exitCode=1}})"
             commands.append(["node", "-e", js, str(path / "sendNotify.js")])
     payload = json.dumps({"title": TITLE, "body": body}, ensure_ascii=False)
+    env = os.environ.copy()
+    for name in ("BAIDUWP_COOKIE", "BAIDU_COOKIE", "DAILY_ACCOUNTS", "DAILY_OPTIONS"):
+        env.pop(name, None)
     for command in commands:
         try:
             result = subprocess.run(command, input=payload, text=True, stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.DEVNULL, timeout=25, check=False)
+                                    stderr=subprocess.DEVNULL, timeout=25, check=False, env=env)
             if result.returncode == 0:
                 return "已调用青龙通知"
         except (OSError, subprocess.TimeoutExpired):
@@ -436,39 +487,55 @@ def main():
         name: os.getenv(name, "").strip().lower()
         for name in ("BAIDUWP_DRY_RUN", "BAIDUWANGPAN_DRY_RUN")
     }
-    dry_run = any(value in TRUE_VALUES for value in dry_switches.values())
+    all_accounts_dry_run = any(value in TRUE_VALUES for value in dry_switches.values())
+    daily_dry_run = os.getenv("DAILY_DRY_RUN") == "1"
     accounts = load_accounts()
+    dry_run = all_accounts_dry_run or (daily_dry_run and bool(accounts) and all(row[2] for row in accounts))
     log(f"========== {TITLE} ==========")
     log(f"开始时间 {dt.datetime.now():%Y-%m-%d %H:%M:%S}，模式 {'离线预演' if dry_run else '正式执行'}，账号数 {len(accounts)}")
-    tasks = []
+    dedicated_tasks = []
+    daily_tasks = [name for name, _, _ in STAGES] if any(row[2] for row in accounts) else []
+    has_dedicated = any(not row[2] for row in accounts)
     settings_error = ""
+    dedicated_error = ""
     try:
         for name, value in dry_switches.items():
             if value and value not in TRUE_VALUES | FALSE_VALUES:
                 raise TaskError(f"{name} 需设置为 1 或 0 等布尔值")
-        tasks = selected_tasks()
         delay_max = schedule_delay()
     except TaskError as exc:
         settings_error = str(exc)
         log(f"❌ 配置错误，{settings_error}")
+    if has_dedicated or not accounts:
+        try:
+            dedicated_tasks = selected_tasks()
+        except TaskError as exc:
+            dedicated_error = str(exc)
+            log(f"❌ 专用账号配置错误，{dedicated_error}")
     if not accounts:
-        log("❌ 配置错误，请设置 BAIDUWP_COOKIE 或 BAIDU_COOKIE，每行一个账号")
+        log("❌ 配置错误，请设置 BAIDUWP_COOKIE、BAIDU_COOKIE 或 DAILY_ACCOUNTS 中的 BAIDUWP 行")
 
-    run_stages = (MOBILE_STAGE,) if MOBILE_STATUS in tasks else STAGES
-    stage_count = len(run_stages)
+    dedicated_stages = (MOBILE_STAGE,) if MOBILE_STATUS in dedicated_tasks else STAGES
+    report_stages = (*STAGES, MOBILE_STAGE) if daily_tasks and MOBILE_STATUS in dedicated_tasks else dedicated_stages
+    tasks = list(dict.fromkeys([*dedicated_tasks, *daily_tasks]))
     totals = dict.fromkeys(DETAIL_STATES, 0)
-    task_details = {label: dict.fromkeys(DETAIL_STATES.values(), 0) for _, label, _ in run_stages}
+    task_details = {label: dict.fromkeys(DETAIL_STATES.values(), 0) for _, label, _ in report_stages}
     results = []
-    configuration_errors = int(bool(settings_error)) + int(not accounts)
+    configuration_errors = int(bool(settings_error)) + int(bool(dedicated_error)) + int(not accounts)
     has_run_action = False
-    for index, (cookie, input_error) in enumerate(accounts, 1):
+    for index, (cookie, input_error, is_daily) in enumerate(accounts, 1):
         account_start = time.monotonic()
         stats = dict.fromkeys(totals, 0)
         outcomes = {}
         client = None
-        account_error = settings_error or input_error
+        account_settings_error = settings_error or ("" if is_daily else dedicated_error)
+        account_error = account_settings_error or input_error
+        account_dry_run = all_accounts_dry_run or (is_daily and daily_dry_run)
+        run_stages = STAGES if is_daily else dedicated_stages
+        account_tasks = daily_tasks if is_daily else dedicated_tasks
+        stage_count = len(run_stages)
         log(f"账号 {index} 开始")
-        if input_error and not settings_error:
+        if input_error and not account_settings_error:
             configuration_errors += 1
         if account_error:
             stats["failure"] = 1
@@ -479,9 +546,11 @@ def main():
             try:
                 if account_error:
                     state, message = "skipped", "配置检查失败"
-                elif name not in tasks:
+                elif name not in account_tasks:
                     state, message = "skipped", "未选择此任务"
-                elif dry_run:
+                elif is_daily and stats["failure"]:
+                    state, message = "skipped", "旧聚合账号的前置任务失败"
+                elif account_dry_run:
                     if name == MOBILE_STATUS:
                         account_mobile_cuid(cookie)
                     state, message = "skipped", "DRY_RUN_OK 配置有效，离线预演，未调用接口"
@@ -515,7 +584,7 @@ def main():
     succeeded = sum(item["ok"] for item in results)
     failed = len(accounts) - succeeded
     exit_code = 0 if accounts and not failed else 1
-    if settings_error or not accounts:
+    if settings_error or not accounts or (dedicated_error and not daily_tasks):
         status = "configuration-error"
     elif failed:
         status = "partial-failure" if succeeded else "failure"
@@ -535,7 +604,8 @@ def main():
         if account_error:
             outcomes = f"配置错误：{account_error}；{outcomes}"
         body += f"\n账号 {result['account']}：{outcomes}"
-    notification = "运行设置无效，已跳过通知" if settings_error else send_notification(body, dry_run)
+    no_notice = settings_error or (dedicated_error and not daily_tasks)
+    notification = "运行设置无效，已跳过通知" if no_notice else send_notification(body, dry_run)
     summary["notification"] = notification
     log("----------------------------------------")
     for line in body.splitlines():

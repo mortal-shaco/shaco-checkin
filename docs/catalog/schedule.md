@@ -55,6 +55,14 @@
 <td><a href="../scripts/smzdm_checkin.js.md">smzdm_checkin.js.md</a>（<code>docs/scripts/smzdm_checkin.js.md</code>）</td>
 </tr>
 <tr>
+<td nowrap>百度贴吧每日签到</td>
+<td><code>scripts/task_98d86c7c.js</code></td>
+<td><code>node scripts/task_98d86c7c.js</code></td>
+<td nowrap>48 10 * * *</td>
+<td nowrap>已检查</td>
+<td><a href="../scripts/task_98d86c7c.js.md">task_98d86c7c.js.md</a>（<code>docs/scripts/task_98d86c7c.js.md</code>）</td>
+</tr>
+<tr>
 <td nowrap>中国电信签到与金币查询</td>
 <td><code>scripts/10000.js</code></td>
 <td><code>node scripts/10000.js</code></td>
@@ -493,14 +501,6 @@
 <td nowrap>2 11 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../scripts/bb_checkin.py.md">bb_checkin.py.md</a>（<code>docs/scripts/bb_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>AcFun Cookie每日任务</td>
-<td><code>scripts/beacherz_dailycheckin_plus_acfun.py</code></td>
-<td><code>python3 scripts/beacherz_dailycheckin_plus_acfun.py</code></td>
-<td nowrap>21 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/beacherz_dailycheckin_plus_acfun.py.md">beacherz_dailycheckin_plus_acfun.py.md</a>（<code>docs/scripts/beacherz_dailycheckin_plus_acfun.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>B站每日任务</td>
@@ -3039,14 +3039,6 @@
 <td><a href="../scripts/task_8f8ad2c5.py.md">task_8f8ad2c5.py.md</a>（<code>docs/scripts/task_8f8ad2c5.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>百度贴吧每日签到</td>
-<td><code>scripts/task_98d86c7c.js</code></td>
-<td><code>node scripts/task_98d86c7c.js</code></td>
-<td nowrap>48 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/task_98d86c7c.js.md">task_98d86c7c.js.md</a>（<code>docs/scripts/task_98d86c7c.js.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>MT论坛签到</td>
 <td><code>scripts/task_9a14e9eb.py</code></td>
 <td><code>python3 scripts/task_9a14e9eb.py</code></td>
@@ -3247,14 +3239,6 @@
 <td><a href="../scripts/tastin_checkin.py.md">tastin_checkin.py.md</a>（<code>docs/scripts/tastin_checkin.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>塔斯汀每日签到</td>
-<td><code>scripts/tastin_sign.py</code></td>
-<td><code>python3 scripts/tastin_sign.py</code></td>
-<td nowrap>40 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/tastin_sign.py.md">tastin_sign.py.md</a>（<code>docs/scripts/tastin_sign.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>星辰超级智能体签到</td>
 <td><code>scripts/teleagent_checkin.py</code></td>
 <td><code>python3 scripts/teleagent_checkin.py</code></td>
@@ -3453,14 +3437,6 @@
 <td nowrap>28 8 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../scripts/weibo_checkin.py.md">weibo_checkin.py.md</a>（<code>docs/scripts/weibo_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>微博超话签到</td>
-<td><code>scripts/weibo_sign.py</code></td>
-<td><code>python3 scripts/weibo_sign.py</code></td>
-<td nowrap>51 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/weibo_sign.py.md">weibo_sign.py.md</a>（<code>docs/scripts/weibo_sign.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>蔚来APP每日签到</td>

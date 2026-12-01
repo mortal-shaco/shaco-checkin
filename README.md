@@ -2,7 +2,7 @@
 
 通用签到类青龙脚本发布仓库。脚本经来源、许可证和基础检查后自动发布；真实账号人工核验后标记为已检查或上架。公开说明与本地「脚本管理」使用同一套状态：`上架` / `已检查` / `待检查`。
 
-当前公开脚本 **467** 个：上架 **3** · 已检查 **1** · 待检查 **463**。
+当前公开脚本 **464** 个：上架 **3** · 已检查 **2** · 待检查 **459**。
 
 本页保留上架/已检查全表与待检查预览；全部脚本请用 [脚本目录索引](docs/catalog/README.md)（字母 / 分类）浏览，详单在 [`docs/scripts/`](docs/scripts/)。
 待检查脚本尚未验证真实账号业务，基础核验通过不代表业务成功。
@@ -12,8 +12,8 @@
 | 管理状态 | 数量 | 含义 |
 | --- | --- | --- |
 | 上架 | 3 | 维护者确认保留的当前版本 |
-| 已检查 | 1 | 必填参数齐备且已有当前版本本地运行记录，尚未点击上架 |
-| 待检查 | 463 | 已发布，但尚未完成当前版本的参数配置与本地运行核验 |
+| 已检查 | 2 | 必填参数齐备且已有当前版本本地运行记录，尚未点击上架 |
+| 待检查 | 459 | 已发布，但尚未完成当前版本的参数配置与本地运行核验 |
 
 ### 上架脚本
 
@@ -77,6 +77,14 @@
 <td nowrap>15 1 * * *</td>
 <td nowrap>已检查</td>
 <td><a href="docs/scripts/smzdm_checkin.js.md">smzdm_checkin.js.md</a>（<code>docs/scripts/smzdm_checkin.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>百度贴吧每日签到</td>
+<td><code>scripts/task_98d86c7c.js</code></td>
+<td><code>node scripts/task_98d86c7c.js</code></td>
+<td nowrap>48 10 * * *</td>
+<td nowrap>已检查</td>
+<td><a href="docs/scripts/task_98d86c7c.js.md">task_98d86c7c.js.md</a>（<code>docs/scripts/task_98d86c7c.js.md</code>）</td>
 </tr>
 </tbody>
 </table>
@@ -164,7 +172,7 @@
 </tbody>
 </table>
 
-其余 **455** 个待检查脚本请打开 [脚本目录索引](docs/catalog/README.md)，按字母或分类查看全部。
+其余 **451** 个待检查脚本请打开 [脚本目录索引](docs/catalog/README.md)，按字母或分类查看全部。
 
 ## 青龙面板安装
 
@@ -239,6 +247,7 @@
 - `scripts/kuaishou_reward_status.py`（上架）：只读查询快手收益与任务状态；按白名单输出非敏感状态字段；换行多账号独立执行并汇总。完整说明见 [kuaishou_reward_status.py.md](docs/scripts/kuaishou_reward_status.py.md)。
 - `scripts/sudojia_moto.js`（上架）：查询账号信息并显示官方昵称，刷新当前运行中的会话凭据；提交每日签到，严格根据签到接口数字业务码 0 确认成功；按明确要求暂停签到状态查询及二次核验；查询当前能量。完整说明见 [sudojia_moto.js.md](docs/scripts/sudojia_moto.js.md)。
 - `scripts/smzdm_checkin.js`（已检查）：校验同一账号的 sk 与 sess 配套凭据，并兼容旧环境变量；签到前先请求签到卡片以贴近客户端流程，卡片失败不阻断签到；执行什么值得买每日客户端签到并识别今日已签到状态。完整说明见 [smzdm_checkin.js.md](docs/scripts/smzdm_checkin.js.md)。
+- `scripts/task_98d86c7c.js`（已检查）：网页模式从贴吧官方关注列表同一会话读取登录状态与 tbs 或 itb_tbs；支持输入完整网页 Cookie。；读取官方接口返回的关注贴吧列表并逐吧签到，默认每次签到前等待五秒，可配置网页和客户端节流；确认网页或客户端返回的明确业务状态。已签到跳过，遇验证码、限流或访问被拒绝时停止当前账号。。完整说明见 [task_98d86c7c.js.md](docs/scripts/task_98d86c7c.js.md)。
 
 ## 环境变量与参数
 
@@ -254,6 +263,7 @@
 - `scripts/kuaishou_reward_status.py`：必选 `KUAISHOU_COOKIE`；详见 [kuaishou_reward_status.py.md](docs/scripts/kuaishou_reward_status.py.md)。
 - `scripts/sudojia_moto.js`：必选 `MOTO_TOKEN`；详见 [sudojia_moto.js.md](docs/scripts/sudojia_moto.js.md)。
 - `scripts/smzdm_checkin.js`：必选 `SMZDM_ACCOUNT`；详见 [smzdm_checkin.js.md](docs/scripts/smzdm_checkin.js.md)。
+- `scripts/task_98d86c7c.js`：必选 `BDUSS`；详见 [task_98d86c7c.js.md](docs/scripts/task_98d86c7c.js.md)。
 
 ### 可选参数
 
@@ -269,6 +279,7 @@
 - `scripts/kuaishou_reward_status.py`（上架）：SHA-256 `2cba8db4a3d1257c1ebc83e8928285588b5cca81e7d9a88876fea439b40543cb`；含 live 业务证据。详见 [kuaishou_reward_status.py.md](docs/scripts/kuaishou_reward_status.py.md)。
 - `scripts/sudojia_moto.js`（上架）：SHA-256 `9c857549753c20a80ba938f51f01cfe5c403aedf7408e8cce07b40efd3399c66`；基础核验通过，业务待检查。详见 [sudojia_moto.js.md](docs/scripts/sudojia_moto.js.md)。
 - `scripts/smzdm_checkin.js`（已检查）：SHA-256 `9a9e05dff85214a004a7a9178d1325f658bc589af58a01fdad3842c8949ed454`；基础核验通过，业务待检查。详见 [smzdm_checkin.js.md](docs/scripts/smzdm_checkin.js.md)。
+- `scripts/task_98d86c7c.js`（已检查）：SHA-256 `ca250ca4e9ce3210e3dbe301f03a9dc5bcc0ac0e3064c603db8cb8f035761f12`；基础核验通过，业务待检查。详见 [task_98d86c7c.js.md](docs/scripts/task_98d86c7c.js.md)。
 
 发布清单中的验证只对应所列哈希；脚本、依赖或接口逻辑变化后必须重新进行 live 业务验证。`待检查` 不代表业务失败，只表示维护者尚未完成当前版本人工核验。
 
@@ -278,6 +289,7 @@
 - `scripts/kuaishou_reward_status.py`：见详单。完整说明见 [kuaishou_reward_status.py.md](docs/scripts/kuaishou_reward_status.py.md)。
 - `scripts/sudojia_moto.js`：正式运行提交每日签到，可能获得能量奖励；不自动重试提交；正式运行时通过青龙通知模块发送脱敏任务摘要（可关闭）。完整说明见 [sudojia_moto.js.md](docs/scripts/sudojia_moto.js.md)。
 - `scripts/smzdm_checkin.js`：在什么值得买账号上执行每日签到并改变当日签到状态；满足条件时领取连续签到额外奖励并改变账号奖励状态。完整说明见 [smzdm_checkin.js.md](docs/scripts/smzdm_checkin.js.md)。
+- `scripts/task_98d86c7c.js`：正式运行时对签到范围内的贴吧提交每日签到，更新对应账号的签到记录并可能获得经验值。；显式启用指定关注后，正式运行可能添加已列明的贴吧关注。。完整说明见 [task_98d86c7c.js.md](docs/scripts/task_98d86c7c.js.md)。
 
 使用测试账号先行验证。停止使用时应禁用任务、删除订阅和敏感环境变量；怀疑凭据泄漏时立即在对应平台撤销会话。
 
@@ -289,3 +301,4 @@
 - `scripts/kuaishou_reward_status.py`：洁净室独立实现 `candidates/ks_cleanroom_v1/kuaishou_reward_status.py`；行为规格 `specs/kuaishou-reward-status.md`；隔离证据 `reviews/clean-room/kuaishou-reward-status.md`。 详见 [kuaishou_reward_status.py.md](docs/scripts/kuaishou_reward_status.py.md)。
 - `scripts/sudojia_moto.js`：上游 `sudojia/AutoTaskScript` / `src/client/sudojia_moto.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。 详见 [sudojia_moto.js.md](docs/scripts/sudojia_moto.js.md)。
 - `scripts/smzdm_checkin.js`：上游 `ump45nose/smzdm-checkin-ql` / `checkin.js` / `6b9eaced964c348efb46d2c13a45ab5c66caaea8`。 详见 [smzdm_checkin.js.md](docs/scripts/smzdm_checkin.js.md)。
+- `scripts/task_98d86c7c.js`：上游 `xdmjun/tbautosign` / `index.js` / `fec5a92235b2e12799ea539808851c83cfce634f`。 详见 [task_98d86c7c.js.md](docs/scripts/task_98d86c7c.js.md)。
