@@ -1,6 +1,6 @@
 # 字母索引 · A
 
-共 **40** 个脚本。返回 [`目录首页`](../README.md)。
+共 **38** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -69,14 +69,6 @@
 <td nowrap>20 21 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/ahut.py.md">ahut.py.md</a>（<code>docs/scripts/ahut.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>AiCheckin 每日签到</td>
-<td><code>scripts/ai.py</code></td>
-<td><code>python3 scripts/ai.py</code></td>
-<td nowrap>54 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ai.py.md">ai.py.md</a>（<code>docs/scripts/ai.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>AI IDE 每日签到</td>
@@ -205,14 +197,6 @@
 <td nowrap>31 7 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/astrbot_plugin_kuro.py.md">astrbot_plugin_kuro.py.md</a>（<code>docs/scripts/astrbot_plugin_kuro.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>魔搭社区每日签到</td>
-<td><code>scripts/astrbot_plugin_modelscope.py</code></td>
-<td><code>python3 scripts/astrbot_plugin_modelscope.py</code></td>
-<td nowrap>0 6 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/astrbot_plugin_modelscope.py.md">astrbot_plugin_modelscope.py.md</a>（<code>docs/scripts/astrbot_plugin_modelscope.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>中转站每日签到</td>

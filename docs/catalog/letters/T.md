@@ -1,6 +1,6 @@
 # 字母索引 · T
 
-共 **76** 个脚本。返回 [`目录首页`](../README.md)。
+共 **74** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -101,14 +101,6 @@
 <td nowrap>7 9,18 * * 1-5</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/task_2a146615.py.md">task_2a146615.py.md</a>（<code>docs/scripts/task_2a146615.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>蔚来每日签到</td>
-<td><code>scripts/task_2a402fce.py</code></td>
-<td><code>python3 scripts/task_2a402fce.py</code></td>
-<td nowrap>38 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_2a402fce.py.md">task_2a402fce.py.md</a>（<code>docs/scripts/task_2a402fce.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>HayFrp每日签到</td>
@@ -247,14 +239,6 @@
 <td><a href="../../scripts/task_7d46e6b1.js.md">task_7d46e6b1.js.md</a>（<code>docs/scripts/task_7d46e6b1.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>MiniMax Code 每日签到</td>
-<td><code>scripts/task_8282652a.py</code></td>
-<td><code>python3 scripts/task_8282652a.py</code></td>
-<td nowrap>1 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_8282652a.py.md">task_8282652a.py.md</a>（<code>docs/scripts/task_8282652a.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>草榴社区每日签到</td>
 <td><code>scripts/task_845c9306.js</code></td>
 <td><code>node scripts/task_845c9306.js</code></td>
@@ -295,7 +279,7 @@
 <td><a href="../../scripts/task_8f8ad2c5.py.md">task_8f8ad2c5.py.md</a>（<code>docs/scripts/task_8f8ad2c5.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>百度贴吧关注吧签到</td>
+<td nowrap>百度贴吧每日签到</td>
 <td><code>scripts/task_98d86c7c.js</code></td>
 <td><code>node scripts/task_98d86c7c.js</code></td>
 <td nowrap>48 10 * * *</td>

@@ -1,4 +1,4 @@
-// name: 百度贴吧关注吧签到
+// name: 百度贴吧每日签到
 // cron: 48 10 * * *
 // qinglong-notification-tasks: 凭据检查,获取登录校验值,关注指定贴吧,读取关注贴吧,逐吧签到,成长每日签到,读取成长状态,断网演练
 // SPDX-License-Identifier: GPL-3.0-only
@@ -83,7 +83,7 @@ process.env.QINGLONG_NOTIFY = '0';
 // SCKEY / PUSHPLUS_TOKEN：可选 PushPlus 控制台令牌，通知受全局开关约束。
 // 兼容 TIEBA_COOKIE/TIE_BA_COOKIE 每行填写完整 Cookie 或 BDUSS 原值，TIEBA_BDUSS 为 BDUSS 别名。
 // 旧 Cookie 和现有账号可同时迁移；按完整 BDUSS 去重，只用 Cookie 补同账号缺失字段。
-// TIEBA_FOLLOW_HOT=1 且填写 TIEBA_FOLLOW_FORUMS 才提交指定关注。
+// 仅在 TIEBA_FOLLOW_HOT=1 且填写 TIEBA_FOLLOW_FORUMS 时关注指定吧，缺少吧名时继续签到。
 // TIEBA_GROWTH_TASKS=1 且配置同账号 CUID 仅提交成长每日签到。
 // 迁移参考：gitlab.com/hui-shao/tieba_sign 的 tieba_sign.py（MIT），
 // 提交 e6e60215085d070deef975b2e05f6698db793557，保留 hui-shao/tieba_sign 贡献者归属。
@@ -98,13 +98,18 @@ const fs = require('node:fs');
 const { createHash } = require('node:crypto');
 const { spawn } = require('node:child_process');
 
-const TITLE = '百度贴吧关注吧签到';
+const TITLE = '百度贴吧每日签到';
 const CATALOG_ID = '98d86c7c8da22e52';
 const RELEASE_FILENAME = 'task_98d86c7c.js';
 const NOTIFICATION_ALIASES = ['e608052390d250da', 'scripts/tieba_checkin.py', 'tieba_checkin.py', 'tieba_checkin'];
 const TASKS = ['凭据检查', '获取登录校验值', '关注指定贴吧', '读取关注贴吧',
   '逐吧签到', '成长每日签到', '读取成长状态', '断网演练'];
 const TIEBA_HOSTS = new Set(['tieba.baidu.com', 'c.tieba.baidu.com', 'tiebac.baidu.com']);
+const WEB_HOST = 'tieba.baidu.com';
+const WEB_SESSION_PATH = '/mo/q/newmoindex';
+const WEB_SIGN_PATH = '/sign/add';
+const WEB_USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/124.0 Safari/537.36';
+const COOKIE_FIELDS = new Set(['BDUSS', 'STOKEN', 'CUID']);
 const GROWTH_CLIENT_VERSION = '22.4.1.0';
 const TIEBA_REFERER = 'https://tieba.baidu.com/';
 const OUTCOMES = { success: 'success', alreadyComplete: 'already_complete', skipped: 'skipped', failed: 'failed' };
@@ -112,7 +117,7 @@ const enabled = value => /^(1|true|yes|on)$/i.test(value || '');
 const dryRun = enabled(process.env.TIEBA_DRY_RUN);
 const verbose = enabled(process.env.TIEBA_VERBOSE);
 const logNames = enabled(process.env.TIEBA_LOG_NAMES ?? '1');
-const followEnabled = enabled(process.env.TIEBA_FOLLOW_HOT);
+const followRequested = enabled(process.env.TIEBA_FOLLOW_HOT);
 const growthEnabled = enabled(process.env.TIEBA_GROWTH_TASKS);
 const started = Date.now();
 const secrets = [];
@@ -153,9 +158,15 @@ function riskFailure(noun) {
   return error;
 }
 
+function stopAccount(message) {
+  const error = failure(message);
+  error.risk = true;
+  return error;
+}
+
 function hasRisk(data) {
   const codes = [data.error_code, data.error_no, data.no];
-  const texts = [data.error, data.error_msg, data.error?.error_msg, data._info, data.msg];
+  const texts = [data.error, data.error_msg, data.error?.error_msg, data._info, data.msg, data.message];
   return codes.some(code => ['2150040', '1990029', '3250001', '429'].includes(String(code))) ||
     texts.some(value => typeof value === 'string' && /验证码|captcha|\bneed\s+vcode\b|限流|频繁|稍后再试|操作过快|签得太快/i.test(value));
 }
@@ -202,22 +213,28 @@ async function stage(account, task, operation, name = task) {
 // 每次独立构造请求头，禁止跟随重定向，凭据仅发送到固定贴吧 HTTPS 主机。
 function requestJson(route, bduss, form, options = {}) {
   if (dryRun) throw failure('断网演练禁止 HTTP 请求');
-  const hostname = options.hostname || 'tieba.baidu.com';
+  const hostname = options.hostname || WEB_HOST;
   if ((bduss || options.stoken || options.cuid) && !TIEBA_HOSTS.has(hostname)) {
     throw failure('禁止将账号凭据发送至非贴吧主机');
+  }
+  if (options.webCookie && (hostname !== WEB_HOST || ![WEB_SESSION_PATH, WEB_SIGN_PATH].includes(route))) {
+    throw failure('完整网页 Cookie 仅用于贴吧网页签到');
   }
   return new Promise((resolve, reject) => {
     const body = form ? (options.json ? JSON.stringify(form) : new URLSearchParams(form).toString()) : null;
     const headers = {
       'User-Agent': options.userAgent ||
         'Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/39.0.2171.71 Safari/537.36',
-      Accept: 'application/json',
+      Accept: options.webCookie ? 'application/json, text/plain, */*' : 'application/json',
     };
-    if (bduss) {
+    if (options.webCookie) {
+      headers.Cookie = options.webCookie;
+    } else if (bduss) {
       headers.Cookie = [`BDUSS=${bduss}`, options.stoken && `STOKEN=${options.stoken}`,
         options.cuid && `CUID=${options.cuid}`].filter(Boolean).join('; ');
     }
     if (options.referer) headers.Referer = options.referer;
+    if (options.webCookie && route === WEB_SIGN_PATH) headers['X-Requested-With'] = 'XMLHttpRequest';
     if (body) {
       headers['Content-Type'] = options.json ? 'application/json' : 'application/x-www-form-urlencoded; charset=UTF-8';
       headers['Content-Length'] = Buffer.byteLength(body);
@@ -235,8 +252,14 @@ function requestJson(route, bduss, form, options = {}) {
       hostname, path: route, method: body ? 'POST' : 'GET', headers,
     }, response => {
       if (response.statusCode !== 200) {
-        const risk = response.statusCode === 429 && TIEBA_HOSTS.has(hostname);
-        finish(risk ? riskFailure('操作') : failure(`HTTP 状态异常（${response.statusCode}）`));
+        const code = response.statusCode;
+        let error = failure(`HTTP 状态异常（${code}）`);
+        if (TIEBA_HOSTS.has(hostname)) {
+          if (code === 429) error = riskFailure('操作');
+          if (code === 401 || code === 403) error = stopAccount('贴吧会话失效或访问被拒绝，停止当前账号后续操作');
+          if (code >= 300 && code < 400) error = stopAccount('贴吧登录或接口发生重定向，停止当前账号后续操作');
+        }
+        finish(error);
         response.destroy();
         return;
       }
@@ -257,6 +280,11 @@ function requestJson(route, bduss, form, options = {}) {
         try {
           const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
           if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error();
+          if (TIEBA_HOSTS.has(hostname) && [data.no, data.error_code, data.error_no]
+            .some(code => [401, 403, '401', '403'].includes(code))) {
+            finish(stopAccount('贴吧会话失效或访问被拒绝，停止当前账号后续操作'));
+            return;
+          }
           finish(null, data);
         } catch {
           finish(failure('接口返回无效 JSON 对象'));
@@ -305,6 +333,55 @@ async function getTbs(credential) {
   return data.tbs;
 }
 
+function webCode(data) {
+  const values = [data.no, data.error_code].filter(value => value != null && value !== '');
+  let message;
+  if (values.some(value => !['string', 'number'].includes(typeof value))) {
+    message = '网页接口业务状态码格式无效';
+  } else if (values.length === 2 && String(values[0]) !== String(values[1])) {
+    message = '网页接口返回相互冲突的业务状态码';
+  }
+  if (message) {
+    const error = failure(message);
+    error.retryable = false;
+    throw error;
+  }
+  return values.length ? String(values[0]) : undefined;
+}
+
+async function getWebSession(credentials) {
+  const data = await requestJson(WEB_SESSION_PATH, credentials.credential, null, {
+    webCookie: webCookieHeader(credentials), referer: TIEBA_REFERER, userAgent: WEB_USER_AGENT,
+  });
+  if (hasRisk(data)) throw riskFailure('操作');
+  const code = webCode(data);
+  const session = data.data;
+  if ((code !== undefined && code !== '0') || !session || typeof session !== 'object' || Array.isArray(session)) {
+    throw failure('贴吧网页登录或关注列表未通过核验');
+  }
+  const tbsValues = [session.tbs, session.itb_tbs];
+  for (const value of tbsValues) if (typeof value === 'string' && value) secrets.push(value);
+  const tbs = tbsValues.find(value => typeof value === 'string' && /^[^\x00-\x20\x7f]{1,512}$/.test(value));
+  if (!tbs || [false, 0, '0'].includes(session.is_login ?? data.is_login)) {
+    throw stopAccount('贴吧网页会话未通过核验，请在官方页面登录并更新当前账号凭据');
+  }
+  if (!Array.isArray(session.like_forum)) {
+    if (signScope === 'list' && code === '0') return { tbs, forums: [] };
+    throw failure('贴吧网页响应缺少关注列表');
+  }
+  const forums = [];
+  const names = new Set();
+  for (const forum of session.like_forum) {
+    const name = typeof forum?.forum_name === 'string' ? forum.forum_name.trim() : '';
+    if (!name || /[\x00-\x1f\x7f]/.test(name) || names.has(name)) continue;
+    names.add(name);
+    forums.push({ ...forum, forum_name: name });
+  }
+  if (session.like_forum.length && !forums.length) throw failure('贴吧网页关注列表没有可核验的吧名');
+  publicIdentity(data);
+  return { tbs, forums };
+}
+
 async function clientForums(credential) {
   const forums = [], seen = new Set();
   for (let page = 1; page <= 1000; page++) {
@@ -346,8 +423,11 @@ async function clientForums(credential) {
 }
 
 function signResult(data, client) {
-  const code = String(client ? data.error_code : data.no);
-  if ((!client && code === '1102') || hasRisk(data)) throw riskFailure('签到及附加任务');
+  if (hasRisk(data)) throw riskFailure('签到及附加任务');
+  if (!client && [data.no, data.error_code].some(code => code === 1102 || code === '1102')) {
+    throw riskFailure('签到及附加任务');
+  }
+  const code = client ? String(data.error_code) : webCode(data);
   if (code === '0') {
     const info = data.data?.uinfo || data.user_info || {};
     const rank = info.user_sign_rank;
@@ -378,8 +458,12 @@ function signResult(data, client) {
   throw error;
 }
 
-async function submitSign(forum, credential, stoken, tbs) {
-  const web = () => requestJson('/sign/add', credential, { ie: 'utf-8', kw: forum.forum_name, tbs }, { stoken });
+async function submitSign(forum, credentials, tbs) {
+  const { credential, stoken } = credentials;
+  const referer = `${TIEBA_REFERER}f?kw=${encodeURIComponent(forum.forum_name)}&fr=home`;
+  const web = () => requestJson(WEB_SIGN_PATH, credential, { ie: 'utf-8', kw: forum.forum_name, tbs }, {
+    webCookie: webCookieHeader(credentials), referer, userAgent: WEB_USER_AGENT,
+  });
   if (signMode === 'web') return signResult(await web(), false);
   try {
     return signResult(await requestJson('/c/c/forum/sign', credential, signed({
@@ -388,20 +472,28 @@ async function submitSign(forum, credential, stoken, tbs) {
       fid: forum.id, kw: forum.forum_name, tbs, timestamp: String(Math.floor(Date.now() / 1000)),
     }), { hostname: 'c.tieba.baidu.com' }), true);
   } catch (error) {
-    if (error.risk || !stoken) throw error;
+    if (error.risk || error.retryable === false || !stoken) throw error;
     log('客户端未确认成功，使用同账号 STOKEN 尝试网页兜底');
     await sleep(timing.webDelayMs);
     return signResult(await web(), false);
   }
 }
 
-async function signWithRetries(account, forum, credential, stoken, initialTbs) {
+async function signWithRetries(account, forum, credentials, initialTbs) {
   let tbs = initialTbs;
   for (let round = 1; round <= maxRounds; round++) {
     try {
       if (round > 1) {
         log(`签到重试 ${round}/${maxRounds}，刷新校验值并进行轮间节流`);
-        tbs = await getTbs(credential);
+        if (signMode === 'web') {
+          const session = await getWebSession(credentials);
+          if (session.forums.some(item => item.forum_name === forum.forum_name && String(item.is_sign) === '1')) {
+            return { outcome: 'alreadyComplete', message: '关注列表回读确认今日已签到' };
+          }
+          tbs = session.tbs;
+        } else {
+          tbs = await getTbs(credentials.credential);
+        }
         await randomWait(60, 90);
       }
       if (signMode === 'client') {
@@ -414,7 +506,7 @@ async function signWithRetries(account, forum, credential, stoken, initialTbs) {
       } else {
         await sleep(timing.webDelayMs);
       }
-      return await submitSign(forum, credential, stoken, tbs);
+      return await submitSign(forum, credentials, tbs);
     } catch (error) {
       if (error.risk || error.retryable === false || round === maxRounds) throw error;
       log(`第 ${round} 次未确认成功，安排安全重试；凭据和原始响应已隐藏`);
@@ -467,15 +559,27 @@ function cookieCredentials(accountLine) {
       throw failure('旧 Cookie 缓存必须是单行 JSON 对象');
     }
   } else {
-    entries = accountLine.replace(/^Cookie:\s*/i, '').split(';').flatMap(segment => {
+    entries = accountLine.replace(/^Cookie:\s*/i, '').split(';').filter(segment => segment.trim()).map(segment => {
       const equals = segment.indexOf('=');
-      return equals < 0 ? [] : [[segment.slice(0, equals), segment.slice(equals + 1)]];
+      if (equals < 0) throw failure('完整 Cookie 项必须是名称和值');
+      return [segment.slice(0, equals), segment.slice(equals + 1)];
     });
   }
   const fields = new Map();
+  const extraCookies = [];
   for (const [name, value] of entries) {
-    const key = name.trim().toUpperCase();
-    if (!['BDUSS', 'STOKEN', 'CUID'].includes(key)) continue;
+    const label = name.trim();
+    const key = label.toUpperCase();
+    if (!COOKIE_FIELDS.has(key)) {
+      if (isCache) continue;
+      if (!/^[!#$%&'*+.^_\x60|~0-9A-Za-z-]+$/.test(label) || /[^\x20-\x7e]/.test(value.trim())) {
+        throw failure('完整 Cookie 含无效名称或值');
+      }
+      extraCookies.push(`${label}=${value.trim()}`);
+      secrets.push(`${label}=${value.trim()}`);
+      if (value.trim().length >= 8) secrets.push(value.trim());
+      continue;
+    }
     if (fields.has(key)) throw failure('完整 Cookie 或旧缓存每行只能包含一个 BDUSS、STOKEN 或 CUID 字段');
     if (typeof value !== 'string' || /[\x00-\x1f\x7f]/.test(value.trim())) {
       throw failure('Cookie 凭据必须是同一行内的文本值');
@@ -486,7 +590,13 @@ function cookieCredentials(accountLine) {
     credential: fields.get('BDUSS') || '',
     stoken: fields.get('STOKEN'),
     cuid: fields.get('CUID'),
+    extraCookies,
   };
+}
+
+function webCookieHeader({ credential, stoken, cuid, extraCookies = [] }) {
+  return [`BDUSS=${credential}`, stoken && `STOKEN=${stoken}`, cuid && `CUID=${cuid}`, ...extraCookies]
+    .filter(Boolean).join('; ');
 }
 
 function readAccountLines(value) {
@@ -501,6 +611,11 @@ function mergeCredentials(accounts) {
     // 空凭据需要在各自的账号阶段报告错误。
     const previous = account.credential && known.get(account.credential);
     if (previous) {
+      const compatible = !(previous.stoken && account.stoken && previous.stoken !== account.stoken) &&
+        !(previous.cuid && account.cuid && previous.cuid !== account.cuid);
+      if (compatible && !previous.extraCookies?.length && account.extraCookies?.length) {
+        previous.extraCookies = account.extraCookies;
+      }
       if (!previous.stoken && account.stoken) previous.stoken = account.stoken;
       if (!previous.cuid && account.cuid) previous.cuid = account.cuid;
       if (account.push) previous.push = [...new Set([...(previous.push || []), ...account.push])];
@@ -542,7 +657,7 @@ async function getShortTbs({ credential, stoken, cuid }) {
   if (typeof data.data?.tbs === 'string') secrets.push(data.data.tbs);
   if (typeof data.data?.itb_tbs === 'string') secrets.push(data.data.itb_tbs);
   if (hasRisk(data)) throw riskFailure('操作');
-  if (String(data.no) !== '0' || ![true, 1, '1'].includes(data.data?.is_login) ||
+  if (webCode(data) !== '0' || ![true, 1, '1'].includes(data.data?.is_login) ||
       typeof data.data.tbs !== 'string' || !data.data.tbs.trim()) {
     throw failure('关注校验值未确认，请检查账号登录状态');
   }
@@ -551,7 +666,6 @@ async function getShortTbs({ credential, stoken, cuid }) {
 }
 
 async function followNamedForums(account, credentials) {
-  if (!followEnabled) return;
   let shortTbs;
   for (const [index, name] of followForums.entries()) {
     try {
@@ -575,6 +689,15 @@ async function followNamedForums(account, credentials) {
       }
     }
   }
+}
+
+async function runConfiguredFollow(account, credentials) {
+  if (followRequested && followForums.length) {
+    await followNamedForums(account, credentials);
+    return;
+  }
+  record(account, '关注指定贴吧', 'skipped');
+  if (followRequested) log('未填写 TIEBA_FOLLOW_FORUMS，已跳过关注，继续签到');
 }
 
 function numericMetric(value) {
@@ -683,43 +806,22 @@ async function runAccount(account, credentials) {
       for (const task of TASKS.slice(1, -1)) record(account, task, 'skipped');
       await stage(account, '断网演练', async () => {
         if (growthEnabled && !cuid) throw failure('启用成长任务需要同账号 CUID');
-        return { message: `DRY_RUN_OK 签到范围 ${signScope}，${selection}，指定关注 ${followEnabled ? followForums.length : 0} 项，成长任务 ${growthEnabled ? '已启用' : '未启用'}，实际请求 0 次` };
+        return { message: `DRY_RUN_OK 签到范围 ${signScope}，${selection}，指定关注 ${followRequested ? followForums.length : 0} 项，成长任务 ${growthEnabled ? '已启用' : '未启用'}，实际请求 0 次` };
       });
       account.status = 'dry-run';
       return;
     }
     record(account, '断网演练', 'skipped');
-    const { tbs } = await stage(account, '获取登录校验值', async () => {
-      return { tbs: await getTbs(credential), message: '已验证登录状态并获取校验值' };
+    // 网页签到从同一个响应读取校验值和关注列表。显式关注自己先验证会话，再由这次快照确认新关注。
+    if (signMode === 'web') await runConfiguredFollow(account, credentials);
+    const { tbs, forums: webForums } = await stage(account, '获取登录校验值', async () => {
+      if (signMode === 'web') return { ...(await getWebSession(credentials)), message: '已验证网页登录状态并获取校验值' };
+      return { tbs: await getTbs(credential), message: '已验证客户端登录状态并获取校验值' };
     });
-    if (followEnabled) {
-      try { await followNamedForums(account, credentials); }
-      catch (error) {
-        record(account, '读取关注贴吧', 'skipped');
-        record(account, '逐吧签到', 'skipped');
-        record(account, '成长每日签到', 'skipped');
-        record(account, '读取成长状态', 'skipped');
-        throw error;
-      }
-    } else {
-      record(account, '关注指定贴吧', 'skipped');
-    }
+    if (signMode === 'client') await runConfiguredFollow(account, credentials);
     const { forums } = await stage(account, '读取关注贴吧', async () => {
-      if (signMode === 'web' && signScope === 'list') {
-        return { forums: [], outcome: 'skipped', message: '指定清单直接使用网页签到接口，无需读取关注列表' };
-      }
       if (signMode === 'client') { const forums = await clientForums(credential); return { forums, message: `完整分页读取 ${forums.length} 个关注贴吧` }; }
-      const data = await requestJson('/mo/q/newmoindex', credential, null, { stoken });
-      if (hasRisk(data)) throw riskFailure('操作');
-      if (String(data.no) !== '0' || !Array.isArray(data.data?.like_forum)) {
-        throw failure('关注吧接口业务失败或响应结构变化');
-      }
-      const forums = data.data.like_forum;
-      if (forums.some(forum => !forum || typeof forum.forum_name !== 'string' || !forum.forum_name.trim())) {
-        throw failure('关注吧列表包含无效贴吧名称');
-      }
-      publicIdentity(data);
-      return { forums, message: `已验证关注吧列表，共 ${forums.length} 个` };
+      return { forums: webForums, message: `复用网页登录响应的关注状态，共 ${webForums.length} 个吧` };
     });
     const targets = planForums(forums);
     account.business.selectedForums = targets.length;
@@ -736,7 +838,7 @@ async function runAccount(account, credentials) {
         const result = await stage(account, '逐吧签到', async () => {
           if (signMode === 'client' && !forum.id) throw failure('指定贴吧未在客户端关注列表中找到，缺少签到所需的贴吧编号');
           if (String(forum.is_sign) === '1') return { outcome: 'alreadyComplete', message: '关注列表确认今日已签到' };
-          return await signWithRetries(account, forum, credential, stoken, tbs);
+          return await signWithRetries(account, forum, credentials, tbs);
         }, `签到 ${label}`);
         if (result.bonusPoints !== undefined) {
           account.business.rewardReports++;
@@ -782,11 +884,11 @@ async function runAccount(account, credentials) {
 function notificationEnabled() {
   const value = (process.env.QINGLONG_NOTIFY || 'auto').trim().toLowerCase();
   if (/^(0|false|no|off)$/.test(value)) return false;
-  if (value !== 'auto' && !enabled(value)) return false;
+  if (value !== 'auto') return enabled(value);
   if (process.env.QINGLONG_NOTIFY_SCRIPTS === undefined) return true;
   const selectors = process.env.QINGLONG_NOTIFY_SCRIPTS.split(/[,;\s]+/).filter(Boolean);
   const scriptPath = __filename.replace(/\\/g, '/').split('/scripts/').pop();
-  const names = [CATALOG_ID, path.basename(__filename), scriptPath, RELEASE_FILENAME, `scripts/${RELEASE_FILENAME}`, ...NOTIFICATION_ALIASES];
+  const names = [CATALOG_ID, TITLE, '百度贴吧关注吧签到', path.basename(__filename), scriptPath, RELEASE_FILENAME, `scripts/${RELEASE_FILENAME}`, ...NOTIFICATION_ALIASES];
   return selectors.some(selector => {
     const pattern = selector.split('*').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*');
     return names.some(name => new RegExp(`^${pattern}$`).test(name));
@@ -1025,7 +1127,7 @@ async function main() {
     if (key === '--bduss') cliBduss = value;
     else standaloneStoken = value.trim();
   }
-  signMode = process.env.TIEBA_SIGN_MODE || 'web';
+  signMode = (process.env.TIEBA_SIGN_MODE || 'web').trim().toLowerCase();
   const rounds = process.env.TIEBA_MAX_ROUNDS || '1';
   if (!['web', 'client'].includes(signMode) || !/^[1-5]$/.test(rounds)) configError = '签到模式必须为 web/client，重试轮数必须为1至5';
   maxRounds = Number(rounds);
@@ -1039,7 +1141,6 @@ async function main() {
       throw failure('list 必须填写指定清单，blocklist 必须填写排除清单，all 必须将两份清单留空');
     }
     followForums = readForumList(process.env.TIEBA_FOLLOW_FORUMS, /[,，\r\n]+/);
-    if (followEnabled && !followForums.length) throw failure('启用 TIEBA_FOLLOW_HOT 后必须填写 TIEBA_FOLLOW_FORUMS 指定吧名');
     timing = readTiming();
   } catch (error) { configError = safeError(error); }
   const rawInput = cliBduss ?? (process.env.BDUSS?.trim() ? process.env.BDUSS : process.env.TIEBA_BDUSS);

@@ -1,6 +1,6 @@
 # 字母索引 · S
 
-共 **75** 个脚本。返回 [`目录首页`](../README.md)。
+共 **74** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -107,7 +107,7 @@
 <td><code>scripts/smzdm_checkin.js</code></td>
 <td><code>node scripts/smzdm_checkin.js</code></td>
 <td nowrap>15 1 * * *</td>
-<td nowrap>待检查</td>
+<td nowrap>已检查</td>
 <td><a href="../../scripts/smzdm_checkin.js.md">smzdm_checkin.js.md</a>（<code>docs/scripts/smzdm_checkin.js.md</code>）</td>
 </tr>
 <tr>
@@ -589,14 +589,6 @@
 <td nowrap>34 2 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/sudojia_zxice.js.md">sudojia_zxice.js.md</a>（<code>docs/scripts/sudojia_zxice.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>微博超话签到</td>
-<td><code>scripts/supertopicsign.py</code></td>
-<td><code>python3 scripts/supertopicsign.py</code></td>
-<td nowrap>41 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/supertopicsign.py.md">supertopicsign.py.md</a>（<code>docs/scripts/supertopicsign.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>尚香书苑签到</td>

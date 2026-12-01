@@ -1,5 +1,7 @@
 // name: 蔚来APP每日签到
 // cron: 8 9 * * *
+// publish-path: scripts/weilai_auto_checkin.js
+// SPDX-License-Identifier: MIT
 /**
  * 蔚来 APP 每日签到 · 青龙独立维护版
  *
@@ -9,32 +11,24 @@
  * 提交：1c836570c573f19cc595ace7f4f2fbbfa7aeef37
  * 授权：MIT
  *
- * 同产品参考：
- * - weilai-checkin.js（签到接口、连续/累计天数解析、重试）
- * - weilai-token-capture.js（Authorization 获取说明；Surge 拦截不可用于青龙，改为环境变量）
+ * 同产品参考：weilai-auto-checkin.js（融合版）、weilai-checkin.js、weilai-token-capture.js。
+ * 上述 Surge 脚本原署名：GitHub Community，版本分别为 v2.0.2、v1.2.0、v1.0.0。
+ * 来源仓库原注记：https://github.com/yourusername/weilai-auto-checkin
+ * 合并来源：daeryou1/nio-checkin-generic · checkin.py（MIT）
+ * https://github.com/daeryou1/nio-checkin-generic
+ * 提交：47df8bbe21c608170af21fef82b14f155673ca6d
  *
- * 功能盘点（主来源 + 兼容合并）：
- * - POST gateway-front-external.nio.com /moat/10086/c/award_cn/checkin 完成每日签到
- * - 识别 result_code=success 与 data.checked_in=true（今日已签）
- * - 展示连续签到天数、累计签到天数与签到提示 tip
- * - 多账号：WEILAI_TOKEN 每行一个 Authorization
- * - 上游 Surge $persistentStore / HTTP 拦截抓 Token 改为青龙环境变量手工配置
- * - 上游 $notification / Surge 推送改为青龙 notify 策略
- * - 无发帖/评论等公开内容副作用
- *
- * WEILAI_TOKEN（必填）：每行一个账号的 Authorization。可写完整「Bearer …」或仅写 Bearer 后的 token
- * （脚本会自动补全 Bearer 前缀）。可选备注：「备注|token」，只在首个 | 处拆分。
- * 获取方式：抓包蔚来 APP / app.nio.com / gateway-front-external.nio.com 请求头 Authorization；
- * 或登录 https://www.nio.cn/ 后从请求头复制。不使用 & 或 @ 分隔账号。
- * 兼容别名：WEILAI_AUTHORIZATION、weilai（仅当 WEILAI_TOKEN 为空时读取）。
- * WEILAI_DRY_RUN=1：完全断网预演，只校验参数并模拟流程与通知摘要（不投递）。
- * WEILAI_TIMEOUT_MS：请求超时毫秒，默认 15000（1000–60000）。
- * WEILAI_MAX_RETRIES：业务失败或网络失败重试次数，默认 3（0–5）。
- * QINGLONG_NOTIFY / QINGLONG_NOTIFY_SCRIPTS / QINGLONG_NOTIFY_DIR：青龙通知策略。
+ * 账号配置：本人在蔚来 APP 或官方网页登录后，复制发向官方签到网关的
+ * Authorization 请求头。WEILAI_TOKEN 与 NIO_AUTH 各按每个非空行一个账号填写，
+ * 可填完整 Bearer 请求头或裸令牌。WEILAI_TOKEN 还支持备注|凭据，只按首个竖线拆分。
+ * 青龙每天只保留本文件的 8 9 * * * 调度；迁移时停用旧 Python 任务，保留其 NIO 参数。
+ * 详细参数见交付契约。使用 --help 查看命令；WEILAI_DRY_RUN=1 或 NIO_DRY_RUN=1 离线预演。
+ * 本地状态保存当天的官方回执或未确认请求。已发布来源没有只读的官方状态接口。
  *
  * MIT License
  *
  * Copyright (c) 2024 蔚来自动签到脚本
+ * Copyright (c) 2026 nio-checkin contributors
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -59,632 +53,950 @@
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
+// qinglong-notification-tasks: 每日签到,状态查询,解析自检
 
-const https = require('node:https');
-const http = require('node:http');
-const fs = require('node:fs');
-const path = require('node:path');
-const { URL } = require('node:url');
+const assert = require('node:assert/strict');
+const { createHash, randomUUID } = require('node:crypto');
 const { execFile } = require('node:child_process');
+const fs = require('node:fs');
+const https = require('node:https');
+const path = require('node:path');
+const { parseArgs } = require('node:util');
+const zlib = require('node:zlib');
 
 const TITLE = '蔚来APP每日签到';
 const CATALOG_ID = '276c7c90b90de432';
+const INCOMING_ID = '2a402fcef3686062';
 const CREDENTIAL_ENV = 'WEILAI_TOKEN';
 const CREDENTIAL_ALIASES = ['WEILAI_AUTHORIZATION', 'weilai'];
-const DRY_RUN_ENV = 'WEILAI_DRY_RUN';
-const BASE_URL = 'https://gateway-front-external.nio.com';
-const APP_ID = '10086';
-const UA =
-  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 NIOAppCN/5.48.5 (com.do1.WeiLaiApp; build:2549; OS:iOS) webview/lg _dsbridge';
-const DEFAULT_TIMEOUT_MS = 15000;
-const DEFAULT_MAX_RETRIES = 3;
-const RETRY_DELAY_MS = 2000;
-const MAX_RESPONSE_BYTES = 1024 * 1024;
-const ACCOUNT_GAP_MS = 2000;
-
+const ENDPOINT = 'https://gateway-front-external.nio.com/moat/10086/c/award_cn/checkin';
+const UA_PREFIX = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 ';
+const UA_SUFFIX = '; OS:iOS) webview/lg _dsbridge';
+const WEILAI_UA = UA_PREFIX + 'NIOAppCN/5.48.5 (com.do1.WeiLaiApp; build:2549' + UA_SUFFIX;
+const NIO_UA = UA_PREFIX + 'NIOAppCN/6.10.0 (com.do1.WeiLaiApp; build:2682' + UA_SUFFIX;
+const ALREADY_CODES = ['credit_limit_reached', 'already_checked_in', 'repeat_checkin'];
+const AUTH_CODES = ['unauthorized', 'token_expired', 'invalid_token', 'not_login', 'auth_failed'];
+const DONE = new Set(['success', 'already']);
+const TASKS = ['每日签到', '状态查询', '解析自检'];
+const OUTCOMES = {
+  success: '✅ 成功',
+  already_complete: '☑️ 已完成',
+  skipped: '⏭️ 跳过',
+  failed: '❌ 失败',
+};
+const EMPTY_COUNTS = { success: 0, already_complete: 0, skipped: 0, failed: 0 };
+const SHANGHAI = 'Asia/Shanghai';
+const DATE = new Intl.DateTimeFormat('sv-SE', { timeZone: SHANGHAI, dateStyle: 'short' });
+const CLOCK = new Intl.DateTimeFormat('sv-SE', { timeZone: SHANGHAI, timeStyle: 'medium' });
+const stamp = (date = new Date()) => `${DATE.format(date)} ${CLOCK.format(date)}`;
+const isoCN = (date = new Date()) => stamp(date).replace(' ', 'T') + '+08:00';
+const dayCN = (date = new Date()) => DATE.format(date);
+const log = (message) => console.log(`[${CLOCK.format(new Date())}] ${message}`);
+const enabled = (value) => /^(1|true|yes|on)$/i.test(String(value ?? '').trim());
+const disabled = (value) => /^(0|false|no|off)$/i.test(String(value ?? '').trim());
+const digest = (value) => createHash('sha256').update(value).digest('hex');
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const secrets = new Set();
-const stamp = () =>
-  new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false });
-const nowText = () =>
-  new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  })
-    .format(new Date())
-    .replace(/\//g, '-');
-const log = (text) => console.log(`[${stamp()}] ${text}`);
-const enabled = (value) => /^(1|true|yes|on)$/i.test(String(value || '').trim());
-const disabled = (value) => /^(0|false|no|off)$/i.test(String(value || '').trim());
+const CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const SENSITIVE_TEXT = /\bbearer\s+\S+|(?:\b(?:authorization|cookie|(?:access_?|refresh_?)?token|session(?:_?id)?|device_?id|signature)\b|手机号|令牌|签名)["']?\s*[:=：]|\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_.-]+|https?:\/\//i;
+const PHONE = /(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)/;
 
 function remember(value) {
   if (typeof value === 'string' && value) secrets.add(value);
 }
 
-function redact(value, maskPhone = true) {
-  let text = String(value == null ? '' : value).replace(
-    /[\r\n\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,
-    ' '
-  );
-  for (const secret of [...secrets].sort((a, b) => b.length - a.length)) {
-    if (secret) text = text.split(secret).join('[已隐藏]');
+function publicText(value, { uid = false, limit = 160 } = {}) {
+  if (Number.isSafeInteger(value) && value >= 0) value = String(value);
+  if (typeof value !== 'string' || !value.trim() || value.length > limit) return '';
+  if (CONTROL.test(value) || SENSITIVE_TEXT.test(value) || (!uid && PHONE.test(value))) return '';
+  for (const secret of secrets) {
+    if (value.includes(secret)) return '';
   }
-  text = text.replace(/Bearer\s+[A-Za-z0-9._+/=-]+/gi, 'Bearer [已隐藏]');
-  text = text.replace(/[\w.+%-]+@[\w.-]+\.[A-Za-z]{2,}/g, '[邮箱已隐藏]');
-  if (maskPhone) text = text.replace(/\+?\d[\d ()-]{8,}\d/g, '[号码已隐藏]');
-  return text;
+  return value;
 }
 
-function timeoutMs() {
-  const value = Number.parseInt(process.env.WEILAI_TIMEOUT_MS || '', 10);
-  return Number.isFinite(value) && value >= 1000 && value <= 60000 ? value : DEFAULT_TIMEOUT_MS;
-}
-
-function maxRetries() {
-  const value = Number.parseInt(process.env.WEILAI_MAX_RETRIES || '', 10);
-  return Number.isFinite(value) && value >= 0 && value <= 5 ? value : DEFAULT_MAX_RETRIES;
-}
-
-function notificationSelected() {
-  if (disabled(process.env.QINGLONG_NOTIFY)) return false;
-  if (enabled(process.env.QINGLONG_NOTIFY)) return true;
-  if (process.env.QINGLONG_NOTIFY_SCRIPTS === undefined) return false; /* listed-only default */
-  const raw = process.env.QINGLONG_NOTIFY_SCRIPTS;
-  if (String(raw).trim() === '') return false;
-  const selectors = String(raw).split(/[,;\s]+/).filter(Boolean);
-  if (selectors.includes('*')) return true;
-  const filename = path.basename(process.argv[1] || 'candidate.js');
-  const names = [
-    CATALOG_ID,
-    'scripts/weilai_checkin.js',
-    'weilai_checkin.js',
-    'weilai-auto-checkin.js',
-    'weilai',
-    filename,
-    'candidate.js',
-  ];
-  return selectors.some((selector) => {
-    const pattern =
-      '^' +
-      selector
-        .split('*')
-        .map((part) =>
-          part
-            .split('?')
-            .map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-            .join('.')
-        )
-        .join('.*') +
-      '$';
-    return names.some((name) => new RegExp(pattern, 'i').test(name));
-  });
+function numberSetting(value, fallback, min, max, clamp = false) {
+  if (!/^[+-]?\d+$/.test(String(value ?? '').trim())) return fallback;
+  const n = Number(value);
+  if (!Number.isSafeInteger(n)) return fallback;
+  if (clamp) return Math.max(min, Math.min(max, n));
+  return n >= min && n <= max ? n : fallback;
 }
 
 function readCredentialRaw() {
-  const primary = process.env[CREDENTIAL_ENV];
-  if (primary != null && String(primary).trim() !== '') return String(primary);
-  for (const alias of CREDENTIAL_ALIASES) {
-    const value = process.env[alias];
-    if (value != null && String(value).trim() !== '') return String(value);
+  for (const name of [CREDENTIAL_ENV, ...CREDENTIAL_ALIASES]) {
+    if (process.env[name]?.trim()) return process.env[name];
   }
   return '';
 }
 
-function normalizeAuthorization(rawToken) {
-  const token = String(rawToken || '').trim();
-  if (!token) return '';
-  if (/^Bearer\s+\S+/i.test(token)) return token.replace(/^Bearer\s+/i, 'Bearer ');
-  return `Bearer ${token}`;
+function normalizeAuthorization(raw) {
+  const token = typeof raw === 'string' ? raw.trim() : '';
+  if (!token || /^Bearer$/i.test(token)) return '';
+  return 'Bearer ' + token.replace(/^Bearer\s+/i, '');
+}
+
+function credential(raw, canonical) {
+  const authorization = normalizeAuthorization(raw);
+  const token = authorization.slice(7);
+  remember(authorization);
+  remember(token);
+  const valid = /^[!-~]+$/.test(token) &&
+    (!canonical || (token.length >= 8 && !/请替换|your[_-]?token|changeme/i.test(token)));
+  return { authorization, valid };
 }
 
 function parseAccounts(raw) {
-  const lines = String(raw || '')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  return lines.map((line, index) => {
-    remember(line);
-    let label = '';
-    let credential = line;
+  return String(raw ?? '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line, index) => {
     const pipe = line.indexOf('|');
-    if (pipe > 0) {
-      label = line.slice(0, pipe).trim();
-      credential = line.slice(pipe + 1).trim();
-    }
-    const authorization = normalizeAuthorization(credential);
-    remember(authorization);
-    remember(credential);
-    if (authorization.startsWith('Bearer ')) {
-      remember(authorization.slice('Bearer '.length));
-    }
-    const valid =
-      /^Bearer\s+\S{8,}$/i.test(authorization) &&
-      !/请替换|your[_-]?token|changeme/i.test(authorization);
+    const label = pipe > 0 ? line.slice(0, pipe).trim() : '';
     return {
+      ...credential(pipe > 0 ? line.slice(pipe + 1) : line, true),
       index: index + 1,
       label,
-      authorization,
-      valid,
     };
   });
 }
 
-function formatCheckinTime(timestamp) {
-  const value = Number(timestamp);
-  if (!Number.isFinite(value) || value <= 0) return '';
-  const ms = value > 1e12 ? value : value * 1000;
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  })
-    .format(new Date(ms))
-    .replace(/\//g, '-');
-}
-
-function extractCheckinStats(result) {
-  const data = (result && result.data) || {};
-  const stats = data.stats || {};
-  const awardInfo = data.award_info || {};
-  const continuousDays =
-    stats.continuous_checkin_days ||
-    stats.continuousDays ||
-    stats.consecutive_days ||
-    data.continuous_checkin_days ||
-    data.continuousDays ||
-    data.consecutive_days ||
-    awardInfo.continuous_days ||
-    awardInfo.continuous_checkin_days ||
-    0;
-  const accumulateDays =
-    stats.accumulate_days ||
-    stats.accumulateDays ||
-    stats.total_days ||
-    data.accumulate_days ||
-    data.accumulateDays ||
-    data.total_days ||
-    awardInfo.total_days ||
-    awardInfo.accumulate_days ||
-    0;
-  const checkinTime = stats.checkin_time || data.checkin_time || '';
-  const tip = typeof data.tip === 'string' && data.tip ? data.tip : '';
-  return { continuousDays, accumulateDays, checkinTime, tip };
-}
-
-function showIdentity(obj, accountIndex) {
-  if (!obj || typeof obj !== 'object') return;
-  const bags = [obj.data, obj.user, obj.profile, obj].filter(
-    (v) => v && typeof v === 'object' && !Array.isArray(v)
-  );
-  const fields = [
-    'nickname',
-    'nick_name',
-    'username',
-    'user_name',
-    'display_name',
-    'displayName',
-    'name',
-    'public_uid',
-    'uid',
-  ];
-  for (const bag of bags) {
-    for (const field of fields) {
-      const value = bag[field];
-      if ((typeof value === 'string' && value) || typeof value === 'number') {
-        const maskPhone = !['public_uid', 'uid'].includes(field);
-        log(`账号 ${accountIndex} 官方身份（${field}）：${redact(value, maskPhone)}`);
-        return;
-      }
-    }
+function readOptional(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
   }
 }
 
-function buildCheckinUrl() {
-  const params = new URLSearchParams({
-    app_id: APP_ID,
-    timestamp: String(Date.now()),
-  });
-  return `${BASE_URL}/moat/10086/c/award_cn/checkin?${params.toString()}`;
+function loadNioSettings(directory) {
+  const settings = Object.create(null);
+  for (const line of (readOptional(path.join(directory, '.env')) || '').split(/\r?\n/)) {
+    const divider = line.indexOf('=');
+    if (divider < 0) continue;
+    const name = line.slice(0, divider).trim();
+    if (/^NIO_[A-Z_]+$/.test(name)) {
+      settings[name] = line.slice(divider + 1).trim().replace(/^(['"])(.*)\1$/, '$2');
+    }
+  }
+  for (const [name, value] of Object.entries(process.env)) {
+    if (name.startsWith('NIO_')) settings[name] = value;
+  }
+  return settings;
 }
 
-function buildHeaders(authorization) {
+function readObject(file) {
+  const raw = readOptional(file);
+  if (raw === null) return {};
+  const value = JSON.parse(raw);
+  if (!isObject(value)) throw new Error('invalid-config');
+  return value;
+}
+
+function readAccountItems(directory) {
+  const raw = readOptional(path.join(directory, 'accounts.json'));
+  if (raw === null) return [];
+  const value = JSON.parse(raw);
+  const items = Array.isArray(value) ? value : value?.accounts;
+  if (!Array.isArray(items)) throw new Error('invalid-accounts');
+  return items;
+}
+
+function stateDirectory(directory, settings) {
+  const configured = settings.NIO_DATA_DIR?.trim();
+  if (configured) return configured;
+  const config = readObject(path.join(directory, 'config.json'));
+  if (config.data_dir !== undefined && typeof config.data_dir !== 'string') throw new Error('invalid-data-dir');
+  return config.data_dir?.trim() || path.join(directory, 'data');
+}
+
+function loadNioAccounts(directory, settings, dataDir) {
+  let items = [];
+  let fileError = false;
+  try {
+    items = readAccountItems(directory);
+  } catch {
+    fileError = true;
+  }
+  for (const [index, token] of (settings.NIO_AUTH || '').split(/\r?\n/).entries()) {
+    if (token.trim()) items.push({ auth: token, alias: settings.NIO_ALIAS?.trim() || `NIO${index + 1}` });
+  }
+  if (!items.length) return { accounts: [], error: fileError };
+  const accounts = items.map((entry) => {
+    const item = isObject(entry) ? entry : {};
+    const alias = item.alias || item.name || 'NIO';
+    const auth = credential(item.auth, false);
+    const ua = item.ua || settings.NIO_UA || NIO_UA;
+    const label = typeof alias === 'string' ? alias : 'NIO';
+    return {
+      authorization: auth.authorization,
+      labels: [label],
+      dataDir,
+      valid: auth.valid && typeof ua === 'string' && /^[ -~]+$/.test(ua) && Boolean(ua.trim()),
+      nio: { label, ua, notifyDaily: enabled(settings.NIO_NOTIFY_DAILY) },
+    };
+  });
+  return { accounts, error: fileError };
+}
+
+function mergeAccounts(canonical, incoming) {
+  const merged = [];
+  const byAuth = new Map();
+  for (const account of [...canonical, ...incoming]) {
+    const existing = account.valid && byAuth.get(account.authorization);
+    if (existing) {
+      existing.labels.push(...account.labels);
+      if (!existing.nio && account.nio) existing.nio = account.nio;
+      continue;
+    }
+    merged.push(account);
+    if (account.valid) byAuth.set(account.authorization, account);
+  }
+  return merged;
+}
+
+function safeStat(value) {
+  if (typeof value === 'string' && /^\d{1,16}$/.test(value)) value = Number(value);
+  return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+function firstStat(sources, keys) {
+  for (const source of sources) {
+    for (const key of keys) {
+      const count = safeStat(source?.[key]);
+      if (count !== undefined) return count;
+    }
+  }
+  return undefined;
+}
+
+function extractCheckinStats(result) {
+  const data = result?.data;
+  const sources = [data?.stats, data, data?.award_info, result];
   return {
-    authority: 'gateway-front-external.nio.com',
+    continuousDays: firstStat(sources, ['continuous_checkin_days', 'continuousDays', 'consecutive_days', 'continuous_days', 'consecutive']),
+    accumulateDays: firstStat(sources, ['accumulate_days', 'accumulateDays', 'total_days', 'total']),
+    checkinTime: data?.stats?.checkin_time || data?.checkin_time || '',
+    tip: typeof data?.tip === 'string' ? data.tip : '',
+  };
+}
+
+function formatCheckinTime(timestamp) {
+  if (typeof timestamp !== 'number' && !(typeof timestamp === 'string' && /^\d+$/.test(timestamp))) return '';
+  const value = Number(timestamp);
+  const millis = value >= 1e12 ? value : value * 1000;
+  return value > 0 && Number.isFinite(new Date(millis).getTime()) ? stamp(new Date(millis)) : '';
+}
+
+function publicIdentity(result) {
+  const data = result.data;
+  const fields = [
+    'nickname', 'nick_name', 'nickName', 'username', 'user_name', 'userName', 'display_name',
+    'displayName', 'name', 'public_uid', 'publicUid', 'uid',
+  ];
+  for (const source of [data?.user, data?.account, data?.profile, data, result.user, result.account, result.profile, result]) {
+    if (!isObject(source)) continue;
+    for (const field of fields) {
+      const value = publicText(source[field], { uid: ['public_uid', 'publicUid', 'uid'].includes(field) });
+      if (value) return value;
+    }
+  }
+  return '';
+}
+
+function interpretCheckin(response) {
+  const status = response.statusCode;
+  if (status === 401 || status === 403) throw new Error('auth');
+  if (status === 429) throw new Error('rate-limit');
+  if (status !== 200) throw new Error(`http-${status}`);
+  let result;
+  try {
+    result = JSON.parse(response.text);
+  } catch {
+    throw new Error('non-json');
+  }
+  if (!isObject(result)) throw new Error('invalid-body');
+  const code = result.result_code;
+  const checked = result.data?.checked_in === true;
+  if (AUTH_CODES.includes(code)) {
+    const error = new Error('auth');
+    error.identity = publicIdentity(result);
+    throw error;
+  }
+  const already = ALREADY_CODES.includes(code);
+  const success = code === 'success';
+  const checkedField = result.data?.checked_in;
+  const responseState = typeof result.status === 'string' ? result.status.trim().toLowerCase() : '';
+  const contradictory = result.success === false || Boolean(result.error) ||
+    ['failed', 'failure', 'error', 'unauthorized', 'denied', 'forbidden'].includes(responseState) ||
+    (checkedField !== undefined && typeof checkedField !== 'boolean') ||
+    ((already || success) && checkedField === false);
+  const state = contradictory ? null :
+    already ? 'alreadyComplete' : success ? 'success' :
+      code === undefined && checked ? 'alreadyComplete' : null;
+  if (!state) {
+    const error = new Error('business');
+    error.detail = publicText(result.message || result.error || code);
+    error.identity = publicIdentity(result);
+    throw error;
+  }
+  const stats = extractCheckinStats(result);
+  return {
+    state,
+    result,
+    identity: publicIdentity(result),
+    streak: stats.continuousDays,
+    total: stats.accumulateDays,
+    time: formatCheckinTime(stats.checkinTime),
+    tip: publicText(stats.tip),
+  };
+}
+
+function request(url, { method = 'GET', headers = {}, body, timeout, limit }) {
+  return new Promise((resolve, reject) => {
+    const req = https.request(url, { method, headers, agent: false, rejectUnauthorized: true }, (res) => {
+      let size = 0;
+      const chunks = [];
+      res.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > limit) {
+          finish(new Error('response-too-large'));
+          req.destroy();
+          return;
+        }
+        chunks.push(chunk);
+      });
+      res.on('aborted', () => finish(new Error('network-error')));
+      res.on('error', () => finish(new Error('network-error')));
+      res.on('end', () => {
+        const decoders = { gzip: zlib.gunzipSync, deflate: zlib.inflateSync, br: zlib.brotliDecompressSync };
+        const encoding = (res.headers['content-encoding'] || 'identity').toLowerCase();
+        let data = Buffer.concat(chunks);
+        if (encoding !== 'identity') {
+          try {
+            data = decoders[encoding](data, { maxOutputLength: limit });
+          } catch {
+            finish(new Error('response-encoding'));
+            return;
+          }
+        }
+        finish(null, { statusCode: res.statusCode, headers: res.headers, text: data.toString('utf8') });
+      });
+    });
+    const timer = setTimeout(() => {
+      finish(new Error('timeout'));
+      req.destroy();
+    }, timeout);
+    function finish(error, response) {
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve(response);
+    }
+    req.on('error', (error) => finish(
+      ['timeout', 'response-too-large'].includes(error.message) ? error : new Error('network-error')
+    ));
+    req.end(body);
+  });
+}
+
+function checkinRequest(account, clock = Date.now()) {
+  const nio = account.canonical ? null : account.nio;
+  const url = new URL(ENDPOINT);
+  const body = 'event=checkin';
+  url.searchParams.set('app_id', '10086');
+  url.searchParams.set('timestamp', String(nio ? Math.floor(clock / 1000) : clock));
+  const headers = {
+    authorization: account.authorization,
     'content-type': 'application/x-www-form-urlencoded',
+    'content-length': String(Buffer.byteLength(body)),
+    accept: 'application/json',
+    'user-agent': nio?.ua || WEILAI_UA,
+  };
+  if (!nio) Object.assign(headers, {
+    authority: url.hostname,
     accept: 'application/json, text/plain, */*',
-    authorization,
     'sec-fetch-site': 'cross-site',
     priority: 'u=3, i',
     'accept-language': 'zh-CN,zh-Hans;q=0.9',
     'accept-encoding': 'gzip, deflate, br',
     'sec-fetch-mode': 'cors',
     origin: 'null',
-    'user-agent': UA,
     'sec-fetch-dest': 'empty',
+  });
+  return {
+    url, method: 'POST', body, headers,
+    timeout: nio ? 8000 : numberSetting(process.env.WEILAI_TIMEOUT_MS, 15000, 1000, 60000),
+    limit: nio ? 65536 : 1024 * 1024,
   };
 }
 
-function httpRequest(urlString, { method = 'GET', headers = {}, body = null } = {}) {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const deadline = Date.now() + timeoutMs();
-    const fail = (code) => {
-      if (settled) return;
-      settled = true;
-      reject(new Error(code));
-    };
-    let parsed;
-    try {
-      parsed = new URL(urlString);
-    } catch {
-      return fail('invalid-url');
-    }
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return fail('invalid-url');
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) return fail('timeout');
-    const lib = parsed.protocol === 'https:' ? https : http;
-    const payload = body == null ? null : Buffer.from(String(body), 'utf8');
-    const reqHeaders = { ...headers };
-    if (payload) reqHeaders['Content-Length'] = String(payload.length);
-    const req = lib.request(
-      {
-        protocol: parsed.protocol,
-        hostname: parsed.hostname,
-        port: parsed.port || (parsed.protocol === 'https:' ? 443 : 80),
-        path: parsed.pathname + parsed.search,
-        method,
-        headers: reqHeaders,
-        timeout: remaining,
-      },
-      (res) => {
-        const parts = [];
-        let size = 0;
-        res.on('data', (chunk) => {
-          size += chunk.length;
-          if (size > MAX_RESPONSE_BYTES) {
-            fail('response-too-large');
-            res.destroy();
-            req.destroy();
-            return;
-          }
-          parts.push(chunk);
-        });
-        res.on('error', () => fail('response-error'));
-        res.on('aborted', () => fail('response-aborted'));
-        res.on('end', () => {
-          if (settled) return;
-          settled = true;
-          resolve({
-            statusCode: res.statusCode || 0,
-            headers: res.headers,
-            text: Buffer.concat(parts).toString('utf8'),
-          });
-        });
-      }
-    );
-    req.on('timeout', () => {
-      fail('timeout');
-      req.destroy();
-    });
-    req.on('error', () => fail('network-error'));
-    if (payload) req.write(payload);
-    req.end();
-  });
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function interpretCheckin(response) {
-  let result;
-  try {
-    result = JSON.parse(response.text);
-  } catch {
-    throw new Error('checkin-non-json');
-  }
-  if (!result || typeof result !== 'object') throw new Error('checkin-invalid-body');
-
-  const { continuousDays, accumulateDays, checkinTime, tip } = extractCheckinStats(result);
-  const timeText = formatCheckinTime(checkinTime);
-  const statsParts = [];
-  if (timeText) statsParts.push(`签到时间 ${timeText}`);
-  if (continuousDays) statsParts.push(`连续签到 ${continuousDays} 天`);
-  if (accumulateDays) statsParts.push(`累计签到 ${accumulateDays} 天`);
-  const statsSuffix = statsParts.length ? `（${statsParts.join('；')}）` : '';
-
-  if (response.statusCode === 200 && result.result_code === 'success') {
-    return {
-      state: 'success',
-      tip: tip || '签到完成',
-      message: `${tip || '签到完成'}${statsSuffix}`,
-      result,
-    };
-  }
-  if (result.data && result.data.checked_in === true) {
-    return {
-      state: 'alreadyComplete',
-      tip: tip || '今日已签到',
-      message: `${tip || '今日已签到'}${statsSuffix}`,
-      result,
-    };
-  }
-  const errorMsg =
-    (typeof result.message === 'string' && result.message) ||
-    (typeof result.error === 'string' && result.error) ||
-    (typeof result.result_code === 'string' && result.result_code) ||
-    '签到失败';
-  throw new Error(`checkin-business:${errorMsg}`);
+function errorDetail(error) {
+  const reasons = {
+    auth: '认证失败，请重新登录蔚来并获取凭据',
+    'rate-limit': '服务端仍在限流',
+    timeout: '请求超时',
+    'network-error': '网络或响应读取失败',
+    'response-too-large': '响应超出大小限制',
+    'response-encoding': '无法解码响应',
+    'non-json': '签到接口返回非 JSON',
+    'invalid-body': '签到响应结构无效',
+    business: '接口未确认签到',
+  };
+  if (error.message === 'business' && error.detail) return `${reasons.business}（${error.detail}）`;
+  if (/^http-[1-5]\d\d$/.test(error.message)) return `签到接口返回 HTTP ${error.message.slice(5)}`;
+  return reasons[error.message] || '请求异常';
 }
 
 async function performCheckin(account) {
-  const retries = maxRetries();
-  let lastError = null;
+  const retries = account.canonical ? numberSetting(process.env.WEILAI_MAX_RETRIES, 3, 0, 5) : 2;
   for (let attempt = 0; attempt <= retries; attempt++) {
+    const start = Date.now();
+    let response;
     try {
-      if (attempt > 0) {
-        log(`⏳ 第 ${attempt + 1}/${retries + 1} 次重试…`);
-        await sleep(RETRY_DELAY_MS);
-      } else {
-        log(`🚗 开始签到（尝试 ${attempt + 1}/${retries + 1}）`);
+      const options = checkinRequest(account);
+      response = await request(options.url, options);
+      const { result: _raw, ...result } = interpretCheckin(response);
+      log(`  请求 ${attempt + 1}/${retries + 1} · HTTP ${response.statusCode} · 接口已确认 · 耗时 ${Date.now() - start}ms`);
+      return { ...result, outcome: result.state === 'success' ? 'success' : 'already_complete', detail: result.state === 'success' ? '签到已确认' : '今日已签到' };
+    } catch (error) {
+      const detail = errorDetail(error);
+      log(`  ⚠️ 请求 ${attempt + 1}/${retries + 1} · ${detail} · 耗时 ${Date.now() - start}ms`);
+      if (error.message !== 'rate-limit' || attempt >= retries) {
+        return {
+          outcome: 'failed', detail, identity: error.identity,
+          authFailed: error.message === 'auth', limited: error.message === 'rate-limit',
+        };
       }
-      const response = await httpRequest(buildCheckinUrl(), {
-        method: 'POST',
-        headers: buildHeaders(account.authorization),
-        body: 'event=checkin',
-      });
-      log(`响应状态码：${response.statusCode}；长度：${response.text ? response.text.length : 0} 字节`);
-      return interpretCheckin(response);
-    } catch (err) {
-      lastError = err;
-      const code = err && err.message ? String(err.message) : 'unknown';
-      if (attempt >= retries) break;
-      if (
-        code === 'timeout' ||
-        code === 'network-error' ||
-        code === 'response-error' ||
-        code === 'response-aborted' ||
-        code.startsWith('checkin-business:')
-      ) {
-        continue;
-      }
-      break;
+      const retryAfter = response?.headers['retry-after'];
+      const wait = numberSetting(retryAfter, 60, 1, 120, true) * 1000;
+      log(`  ⏳ 官方明确限流，${wait / 1000} 秒后重试`);
+      await sleep(wait);
     }
   }
-  throw lastError || new Error('checkin-failed');
 }
 
-async function sendNotify(body, dryRun) {
-  if (!notificationSelected()) return '已关闭';
-  if (dryRun) return '通知预演已跳过真实投递（断网）';
+function statePath(account) {
+  return path.join(account.dataDir, `state-${digest(account.authorization)}.json`);
+}
 
-  const jsCandidates = [
-    process.env.QINGLONG_NOTIFY_DIR && path.join(process.env.QINGLONG_NOTIFY_DIR, 'sendNotify.js'),
-    '/ql/data/scripts/sendNotify.js',
-    '/ql/scripts/sendNotify.js',
-  ].filter(Boolean);
-  const jsFile = jsCandidates.find((file) => fs.existsSync(file));
-  if (jsFile) {
-    const code = `
-      Promise.resolve()
-        .then(() => require(process.argv[1]).sendNotify(process.argv[2], process.argv[3]))
-        .catch(() => { process.exitCode = 1; });
-    `;
-    const env = { ...process.env };
-    delete env.WEILAI_TOKEN;
-    delete env.WEILAI_AUTHORIZATION;
-    delete env.weilai;
-    return new Promise((resolve) => {
-      execFile(
-        process.execPath,
-        ['-e', code, jsFile, TITLE, body],
-        { env, timeout: 10000, maxBuffer: 65536 },
-        (err) => resolve(err ? '通知失败（保留业务退出码）' : '通知已发送')
-      );
+function readState(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  } catch (error) {
+    if (error.code === 'ENOENT') return {};
+    throw error;
+  }
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || (stat.mode & 0o077) || (process.getuid && stat.uid !== process.getuid()) || stat.size > 65536) {
+      throw new Error('unsafe-state-file');
+    }
+    const state = JSON.parse(fs.readFileSync(fd, 'utf8'));
+    if (!isObject(state)) throw new Error('invalid-state');
+    return state;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function writeJson(file, content) {
+  const directory = path.dirname(file);
+  const temporary = path.join(directory, `.nio-${randomUUID()}.tmp`);
+  try {
+    const fd = fs.openSync(temporary, 'wx', 0o600);
+    try {
+      fs.writeFileSync(fd, JSON.stringify(content, null, 2) + '\n');
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(temporary, file);
+  } finally {
+    fs.rmSync(temporary, { force: true });
+  }
+}
+
+function writeHeartbeat(accounts) {
+  const groups = new Map();
+  for (const account of accounts) {
+    if (!account.valid || !account.nio) continue;
+    const directory = account.dataDir;
+    if (!groups.has(directory)) groups.set(directory, []);
+    let state = {};
+    try {
+      state = readState(statePath(account));
+    } catch {
+      log('  ⚠️ 心跳中省略无法读取的账号状态');
+    }
+    groups.get(directory).push({
+      alias: publicText(account.nio.label) || `账号 ${account.index}`,
+      day: /^\d{4}-\d{2}-\d{2}$/.test(state.day) ? state.day : null,
+      status: ['success', 'already', 'fail', 'auth_fail', 'rate_limited', 'no_token', 'unconfirmed'].includes(state.status) ? state.status : null,
+      streak: safeStat(state.streak) ?? null,
+      total: safeStat(state.total) ?? null,
+      last_run: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$/.test(state.last_run) ? state.last_run : null,
+      fail_streak: safeStat(state.fail_streak) ?? 0,
     });
   }
+  for (const [directory, rows] of groups) {
+    try {
+      fs.mkdirSync(directory, { mode: 0o700, recursive: true });
+      writeJson(path.join(directory, 'heartbeat.json'), { updated: isoCN(), accounts: rows });
+    } catch {
+      log('  ⚠️ 无法保存本地心跳');
+    }
+  }
+}
 
-  const pyCandidates = [
-    process.env.QINGLONG_NOTIFY_DIR && path.join(process.env.QINGLONG_NOTIFY_DIR, 'notify.py'),
-    '/ql/data/scripts/notify.py',
-    '/ql/scripts/notify.py',
-  ].filter(Boolean);
-  const pyFile = pyCandidates.find((file) => fs.existsSync(file));
-  if (pyFile) {
-    const env = { ...process.env };
-    delete env.WEILAI_TOKEN;
-    delete env.WEILAI_AUTHORIZATION;
-    delete env.weilai;
-    const script = `
-import importlib.util, sys
-spec = importlib.util.spec_from_file_location('ql_notify', sys.argv[1])
-mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)
-send = getattr(mod, 'send', None) or getattr(mod, 'notify', None)
-if callable(send):
-    send(sys.argv[2], sys.argv[3])
-else:
+async function runCheckin(account, { dryRun, force }) {
+  if (!account.valid) return { outcome: 'failed', detail: '凭据为空或请求头格式无效' };
+  if (dryRun) {
+    const policy = force ? '显式忽略当天已确认记录' : '使用当天本地回执去重';
+    return { outcome: 'skipped', detail: `DRY_RUN_OK · 凭据格式通过 · ${policy} · 未请求签到接口` };
+  }
+
+  const file = statePath(account);
+  const day = dayCN();
+  const lock = `${file}.${day}.ql-lock`;
+  try {
+    fs.mkdirSync(account.dataDir, { mode: 0o700, recursive: true });
+    fs.mkdirSync(lock, { mode: 0o700 });
+  } catch (error) {
+    const detail = error.code === 'EEXIST' ? '账号已有签到锁，已避免并发提交' : '无法建立账号签到锁';
+    return { outcome: 'failed', detail };
+  }
+  try {
+    const state = readState(file);
+    const sameDay = state.day === day;
+    const confirmed = sameDay && DONE.has(state.status);
+    if (confirmed && !force) {
+      return { outcome: 'already_complete', detail: '当天已有本地确认记录',
+        streak: safeStat(state.streak), total: safeStat(state.total) };
+    }
+    const justBeforeMidnight = state.request_state === 'pending' &&
+      Date.now() - Date.parse(state.last_run) < 10 * 60_000;
+    if (justBeforeMidnight || (sameDay && ['pending', 'unconfirmed', 'auth_failed', 'rate_limited'].includes(state.request_state))) {
+      return { outcome: 'failed', detail: '本账号当天已有待确认或受阻请求，请先在蔚来 App 查看状态' };
+    }
+    const attempts = (sameDay ? safeStat(state.attempts) || 0 : 0) + 1;
+    const intent = {
+      day, attempts, last_run: isoCN(),
+      status: confirmed ? state.status : 'unconfirmed',
+      request_state: 'pending',
+      fail_streak: safeStat(state.fail_streak) || 0,
+      streak: confirmed ? safeStat(state.streak) : undefined,
+      total: confirmed ? safeStat(state.total) : undefined,
+    };
+    // Record one authorized submission before sending it. An interrupted run stays unresolved.
+    writeJson(file, intent);
+    const result = await performCheckin(account);
+    const failed = result.outcome === 'failed';
+    const requestState = failed ? result.authFailed ? 'auth_failed' : result.limited ? 'rate_limited' : 'unconfirmed' : 'confirmed';
+    try {
+      writeJson(file, {
+        ...intent, request_state: requestState, last_run: isoCN(),
+        status: failed ? confirmed ? state.status : result.authFailed ? 'auth_fail' : result.limited ? 'rate_limited' : 'unconfirmed' :
+          result.outcome === 'success' ? 'success' : 'already',
+        fail_streak: failed ? intent.fail_streak + 1 : 0,
+        streak: result.streak ?? intent.streak,
+        total: result.total ?? intent.total,
+      });
+    } catch {
+      log('  ⚠️ 未能落盘最终回执，保留提交意图保护后续运行');
+    }
+    result.failStreak = failed ? intent.fail_streak + 1 : 0;
+    if (failed && !result.authFailed && !result.limited) result.detail += '；请在蔚来 App 核对当日状态';
+    return result;
+  } catch {
+    return { outcome: 'failed', detail: '无法读取状态或保存提交意图，未确认签到结果' };
+  } finally {
+    try {
+      fs.rmdirSync(lock);
+    } catch {
+      log('  ⚠️ 无法释放本地签到锁');
+    }
+  }
+}
+
+function resultText(result) {
+  const parts = [result.detail];
+  if (result.time) parts.push(`签到时间 ${result.time}`);
+  if (result.streak !== undefined) parts.push(`连续签到 ${result.streak} 天`);
+  if (result.total !== undefined) parts.push(`累计签到 ${result.total} 天`);
+  if (result.tip) parts.push(result.tip);
+  return parts.join(' · ');
+}
+
+const RELEASE_NAMES = [CATALOG_ID, 'scripts/weilai_auto_checkin.js', 'weilai_auto_checkin.js', 'weilai_auto_checkin'];
+const NIO_NAMES = [INCOMING_ID, 'scripts/task_2a402fce.py', 'task_2a402fce.py', 'task_2a402fce'];
+const LEGACY_NAMES = ['scripts/weilai_checkin.js', 'weilai_checkin.js', 'weilai-auto-checkin.js', 'weilai'];
+
+function notificationSelected(nioOnly = false) {
+  if (disabled(process.env.QINGLONG_NOTIFY)) return false;
+  if (enabled(process.env.QINGLONG_NOTIFY)) return true;
+  const selectors = process.env.QINGLONG_NOTIFY_SCRIPTS;
+  if (selectors === undefined) return false;
+  const names = nioOnly ? [...NIO_NAMES, ...RELEASE_NAMES] :
+    [...RELEASE_NAMES, ...NIO_NAMES, ...LEGACY_NAMES, path.basename(process.argv[1] || 'candidate.js'), 'candidate.js'];
+  return selectors.split(/[,;\s]+/).filter(Boolean).some((selector) => {
+    const pattern = selector.split(/([*?])/).map((part) => {
+      if (part === '*') return '.*';
+      if (part === '?') return '.';
+      return part.replace(/[.\\+^$${}()|[\]]/g, '\\$&');
+    }).join('');
+    return names.some((name) => new RegExp(`^${pattern}$`, 'i').test(name));
+  });
+}
+
+function execNotifier(executable, args, title, body) {
+  const env = { ...process.env };
+  for (const name of Object.keys(env)) {
+    if (name.startsWith('NIO_') || [CREDENTIAL_ENV, ...CREDENTIAL_ALIASES].includes(name)) delete env[name];
+  }
+  return new Promise((resolve) => {
+    const child = execFile(executable, args, { env, timeout: 10000, maxBuffer: 65536 },
+      (error) => resolve(error?.code === 2 || error?.code === 'ENOENT' ? 'unavailable' : error ? 'failed' : 'sent'));
+    child.stdin.on('error', () => {});
+    child.stdin.end(JSON.stringify([title, body]));
+  });
+}
+
+async function notifyPanel(body, title = TITLE) {
+  const api = globalThis.QLAPI;
+  if (typeof api?.systemNotify === 'function') {
+    let timer;
+    try {
+      const result = await Promise.race([
+        Promise.resolve().then(() => api.systemNotify({ title, content: body })),
+        new Promise((_, reject) => { timer = setTimeout(reject, 10000); }),
+      ]);
+      return result === false || (typeof result?.code === 'number' && ![0, 200].includes(result.code)) ? '通知失败' : '通知已发送';
+    } catch {
+      return '通知失败';
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const directories = [...new Set([process.env.QINGLONG_NOTIFY_DIR, '/ql/data/scripts', '/ql/scripts'].filter(Boolean))];
+  const js = `
+const fs = require('node:fs');
+let api;
+try { api = require(process.argv[1]); } catch { process.exit(2); }
+if (typeof api.sendNotify !== 'function') process.exit(2);
+const [title, body] = JSON.parse(fs.readFileSync(0, 'utf8'));
+Promise.resolve().then(() => api.sendNotify(title, body)).then(
+  (result) => { if (result === false) process.exitCode = 1; },
+  () => { process.exitCode = 1; }
+);`;
+  const python = `
+import importlib.util, json, sys
+try:
+    spec = importlib.util.spec_from_file_location('notify', sys.argv[1])
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    send = getattr(module, 'send', None) or getattr(module, 'notify', None)
+    if not callable(send):
+        sys.exit(2)
+except Exception:
+    sys.exit(2)
+try:
+    if send(*json.load(sys.stdin)) is False:
+        sys.exit(1)
+except Exception:
     sys.exit(1)
 `;
-    return new Promise((resolve) => {
-      execFile(
-        'python3',
-        ['-c', script, pyFile, TITLE, body],
-        { env, timeout: 10000, maxBuffer: 65536 },
-        (err) => resolve(err ? '通知失败（保留业务退出码）' : '通知已发送')
-      );
-    });
+  for (const [file, executable, flag, code] of [
+    ['sendNotify.js', process.execPath, '-e', js], ['notify.py', 'python3', '-c', python],
+  ]) {
+    for (const directory of directories) {
+      const notifier = path.resolve(directory, file);
+      if (!fs.existsSync(notifier)) continue;
+      const result = await execNotifier(executable, [flag, code, notifier], title, body);
+      if (result !== 'unavailable') return result === 'sent' ? '通知已发送' : '通知失败';
+    }
   }
-  return '通知不可用（未找到青龙 notify）';
+  return '通知组件不可用';
 }
 
-function reasonText(code) {
-  const map = {
-    timeout: '请求超时',
-    'response-too-large': '响应过大',
-    'network-error': '网络请求失败',
-    'response-error': '响应读取失败',
-    'response-aborted': '响应中断',
-    'invalid-url': '地址无效',
-    'checkin-non-json': '签到接口返回非 JSON',
-    'checkin-invalid-body': '签到接口返回结构异常',
-    'checkin-failed': '签到失败',
-  };
-  if (map[code]) return map[code];
-  if (String(code).startsWith('checkin-business:')) {
-    return `签到失败：${redact(String(code).slice('checkin-business:'.length))}`;
+async function sendNioReminders(results) {
+  if (!notificationSelected(true)) return null;
+  const reminders = [];
+  for (const { account, result } of results) {
+    if (!account?.nio) continue;
+    let detail;
+    if (result.authFailed) detail = '认证失败，请在蔚来 App 更新本人凭据';
+    else if ((result.failStreak || 0) >= 3) detail = '已连续三次或以上未确认签到，请在蔚来 App 核对';
+    else if (account.nio.notifyDaily && result.outcome === 'success') detail = '今日签到已确认';
+    if (detail) reminders.push(`账号 ${account.index} · ${detail}`);
   }
-  return '请求失败';
+  return reminders.length ? notifyPanel(reminders.join('\n'), '蔚来签到提醒') : null;
+}
+
+const CLI_OPTIONS = {
+  once: { type: 'boolean' },
+  force: { type: 'boolean' },
+  account: { type: 'string' },
+  list: { type: 'boolean' },
+  'self-test': { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
+};
+
+function readCommand(args) {
+  const { values } = parseArgs({ args, options: CLI_OPTIONS });
+  const modes = ['list', 'self-test', 'help'].filter((key) => values[key] !== undefined);
+  const mode = modes[0] || 'once';
+  if (modes.length > 1 || (values.account !== undefined && !values.account.trim())) {
+    throw new Error('invalid-command');
+  }
+  return { mode, alias: values.account, force: values.force === true };
+}
+
+function printHelp() {
+  console.log([
+    '用法：node 脚本文件 [--once | --list | --self-test] [--account 别名] [--force]',
+    '默认单次签到。--account 可匹配 NIO 别名或 WEILAI 备注。',
+    '--force 可跳过当天已确认的本地记录。当天未确认或认证受阻的请求继续保护。',
+    '--list 查看本地回执；--self-test 离线自检。',
+    'WEILAI_DRY_RUN=1 或 NIO_DRY_RUN=1 对整个任务禁用网络与写入。',
+  ].join('\n'));
+}
+
+function listAccount(account) {
+  if (!account.valid) return { outcome: 'failed', detail: '凭据为空或请求头格式无效' };
+  const state = readState(statePath(account));
+  const statuses = {
+    success: '签到已确认', already: '接口已确认当日已签', fail: '签到未确认',
+    auth_fail: '认证失败', rate_limited: '服务端限流', no_token: '缺少凭据', unconfirmed: '提交未确认',
+  };
+  const status = Object.hasOwn(statuses, state.status) ? statuses[state.status] : '暂无签到记录';
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(state.day) ? `（${state.day}）` : '';
+  return { outcome: 'success', detail: status + day, streak: safeStat(state.streak), total: safeStat(state.total) };
+}
+
+function selfTest() {
+  const cases = [
+    [200, { result_code: 'success', data: { checked_in: true, stats: { continuous_checkin_days: 12, accumulate_days: 0 } } }, 'success'],
+    [200, { result_code: 'credit_limit_reached' }, 'alreadyComplete'],
+    [200, { result_code: 'already_checked_in' }, 'alreadyComplete'],
+    [200, { result_code: 'repeat_checkin' }, 'alreadyComplete'],
+    [200, { data: { checked_in: true } }, 'alreadyComplete'],
+  ];
+  for (const [statusCode, body, state] of cases) {
+    assert.equal(interpretCheckin({ statusCode, text: JSON.stringify(body) }).state, state);
+  }
+  const errors = [
+    [200, '{"data":{"checked_in":1}}', /business/],
+    [200, '{"result_code":"token_expired","data":{"checked_in":true}}', /auth/],
+    [401, '{}', /auth/],
+    [429, '{}', /rate-limit/],
+    [302, '{"result_code":"success"}', /http-302/],
+    [500, '{"result_code":"already_checked_in"}', /http-500/],
+    [200, 'invalid', /non-json/],
+  ];
+  for (const [statusCode, text, reason] of errors) {
+    assert.throws(() => interpretCheckin({ statusCode, text }), reason);
+  }
+  const confirmed = interpretCheckin({ statusCode: 200, text: JSON.stringify(cases[0][1]) });
+  assert.equal(confirmed.streak, 12);
+  assert.equal(confirmed.total, 0);
+  assert.equal(publicIdentity({ data: { user: { publicUid: '123456789012' } } }), '123456789012');
+  const requestAccount = { canonical: true, authorization: 'Bearer offline-example' };
+  const liveClock = 1700000000000;
+  assert.equal(checkinRequest(requestAccount, liveClock).url.searchParams.get('timestamp'), '1700000000000');
+  const nioRequest = checkinRequest({ ...requestAccount, canonical: false, nio: { ua: NIO_UA } }, liveClock);
+  assert.equal(nioRequest.url.searchParams.get('timestamp'), '1700000000');
+  assert.equal(nioRequest.url.hostname, 'gateway-front-external.nio.com');
+  return { outcome: 'success', detail: '自检全部通过（未发送任何网络请求）' };
+}
+
+async function executeStage(account, task, work) {
+  const start = Date.now();
+  const alias = account?.labels.map((value) => publicText(value)).find(Boolean);
+  const who = account ? `账号 ${account.index}${alias ? `（${alias}）` : ''}` : '本地操作';
+  log(`  阶段 2.${account?.index || 1} · ${who} · ${task}`);
+  let result;
+  try {
+    result = await work();
+  } catch {
+    result = { outcome: 'failed', detail: '本地状态或配置操作失败' };
+  }
+  if (result.identity && account) log(`  账号 ${account.index} 官方身份 · ${result.identity}`);
+  const counts = { ...EMPTY_COUNTS, [result.outcome]: 1 };
+  log(`  ${OUTCOMES[result.outcome]} · ${resultText(result)} · 耗时 ${Date.now() - start}ms`);
+  log(`  ${who} 小计 · 总任务 1 | ${countsText(counts)} | 耗时 ${Date.now() - start}ms`);
+  return result;
+}
+
+function countsText(counts) {
+  return `成功 ${counts.success} | 已完成 ${counts.already_complete} | 跳过 ${counts.skipped} | 失败 ${counts.failed}`;
 }
 
 async function main() {
   const started = Date.now();
-  const dryRun = enabled(process.env[DRY_RUN_ENV]);
-  const accounts = parseAccounts(readCredentialRaw());
-  const summary = {
-    task: TITLE,
-    catalogId: CATALOG_ID,
-    mode: dryRun ? 'dry-run' : 'live',
-    accounts: accounts.length,
-    successfulAccounts: 0,
-    failedAccounts: 0,
-    tasks: { total: 0, success: 0, alreadyComplete: 0, skipped: 0, failure: 0 },
-    status: '',
-    notification: '',
-  };
-
-  console.log('========================================');
-  console.log(`【${TITLE}】`);
-  console.log(`开始时间：${nowText()}`);
-  console.log(`运行模式：${dryRun ? 'DRY_RUN（完全断网）' : 'LIVE'}`);
-  console.log(`账号数量：${accounts.length}`);
-  console.log('========================================');
-
-  log('阶段 1/3：配置检查');
-  const configStarted = Date.now();
-  let configurationError = false;
-  if (!accounts.length) {
-    configurationError = true;
-    log(
-      `❌ 配置错误：缺少 ${CREDENTIAL_ENV}（或兼容别名 ${CREDENTIAL_ALIASES.join(' / ')}）的非空账号行`
-    );
-  } else {
-    for (const account of accounts) {
-      if (!account.valid) {
-        configurationError = true;
-        log(
-          `❌ 配置错误：账号 ${account.index} 的 Authorization 无效；请填写真实 Bearer Token，勿使用示例占位`
-        );
-      }
-    }
+  const directory = __dirname;
+  let command = { mode: 'once' };
+  let dryRun = enabled(process.env.WEILAI_DRY_RUN) || enabled(process.env.NIO_DRY_RUN);
+  let accounts = [];
+  const results = [];
+  const configErrors = [];
+  let stage = Date.now();
+  try {
+    command = readCommand(process.argv.slice(2));
+  } catch {
+    configErrors.push('命令参数无效，请运行 --help 查看用法');
   }
-  log(
-    `阶段 1 完成：${configurationError ? '❌ 配置未通过' : '✅ 账号行已读取'} | 耗时 ${Date.now() - configStarted}ms`
-  );
 
-  if (!configurationError) {
-    log('阶段 2/3：账号签到');
-    for (let i = 0; i < accounts.length; i++) {
-      const account = accounts[i];
-      const began = Date.now();
-      const who = account.label ? `（${account.label}）` : '';
-      let checkinOutcome = 'failure';
-      summary.tasks.total += 1;
-
-      log(`账号 ${account.index}${who} | 子阶段 1/1：每日签到`);
+  const standalone = ['help', 'self-test'].includes(command.mode);
+  if (!standalone) {
+    let settings;
+    try {
+      settings = loadNioSettings(directory);
+      dryRun ||= enabled(settings.NIO_DRY_RUN);
+    } catch {
+      configErrors.push('无法读取 NIO 本地环境配置');
+    }
+    if (!standalone && settings) {
+      let dataDir;
       try {
-        if (dryRun) {
-          checkinOutcome = 'skipped';
-          log('⏭️ DRY_RUN_OK：Authorization 格式通过；未请求签到接口，未验证真实业务');
-        } else {
-          const result = await performCheckin(account);
-          showIdentity(result.result, account.index);
-          checkinOutcome = result.state;
-          if (result.state === 'success') log(`✅ ${redact(result.message)}`);
-          else log(`☑️ ${redact(result.message)}`);
-        }
-      } catch (err) {
-        checkinOutcome = 'failure';
-        log(`❌ ${reasonText(err && err.message)}；未确认签到成功`);
+        dataDir = stateDirectory(directory, settings);
+      } catch {
+        configErrors.push('无法读取 NIO 状态目录配置');
       }
-
-      if (checkinOutcome === 'success') summary.tasks.success += 1;
-      else if (checkinOutcome === 'alreadyComplete') summary.tasks.alreadyComplete += 1;
-      else if (checkinOutcome === 'skipped') summary.tasks.skipped += 1;
-      else summary.tasks.failure += 1;
-
-      const accountFailed = checkinOutcome === 'failure';
-      if (accountFailed) summary.failedAccounts += 1;
-      else summary.successfulAccounts += 1;
-
-      log(
-        `账号 ${account.index} 统计：总任务 1 | 成功 ${+(checkinOutcome === 'success')} | 已完成 ${+(
-          checkinOutcome === 'alreadyComplete'
-        )} | 跳过 ${+(checkinOutcome === 'skipped')} | 失败 ${+(checkinOutcome === 'failure')} | 耗时 ${
-          Date.now() - began
-        }ms`
-      );
-
-      if (!dryRun && i < accounts.length - 1) await sleep(ACCOUNT_GAP_MS);
+      if (dataDir) {
+        const canonical = parseAccounts(readCredentialRaw()).map(({ label, ...account }) => ({
+          ...account, labels: [label], canonical: true, dataDir,
+        }));
+        const incoming = loadNioAccounts(directory, settings, dataDir);
+        if (incoming.error) configErrors.push('NIO 账号文件或配置无效');
+        accounts = mergeAccounts(canonical, incoming.accounts);
+      }
+      if (command.alias !== undefined) accounts = accounts.filter((account) => account.labels.includes(command.alias));
+      accounts.forEach((account, index) => { account.index = index + 1; });
+      if (!accounts.length) configErrors.push('未找到账号，请检查凭据、账号文件或指定别名');
     }
   }
 
-  const exitCode = configurationError || summary.failedAccounts ? 1 : 0;
-  summary.status = configurationError
-    ? 'configuration-error'
-    : summary.failedAccounts
-      ? summary.successfulAccounts
-        ? 'partial-failure'
-        : 'failure'
-      : dryRun
-        ? 'dry-run'
-        : 'success';
+  const mode = standalone || command.mode === 'list' ? command.mode : dryRun ? 'dry-run' : 'live';
+  const scheduled = command.mode === 'once';
+  const task = { list: TASKS[1], 'self-test': TASKS[2] }[command.mode] || TASKS[0];
+  console.log(`========================================\n【${TITLE}】\n开始时间：${stamp(new Date(started))}\n运行模式：${dryRun ? 'DRY_RUN（完全断网） · ' : ''}${mode}\n账号数量：${accounts.length}\n========================================`);
+  log('阶段 1/3 · 配置检查');
+  for (const problem of configErrors) log(`  ❌ ${problem}`);
+  log(`阶段 1 完成 · ${configErrors.length ? '配置有误' : '配置已读取'} · 耗时 ${Date.now() - stage}ms`);
 
-  const body =
-    `状态：${summary.status}；账号总数：${summary.accounts}；成功数：${summary.successfulAccounts}；` +
-    `失败数：${summary.failedAccounts}；签到成功：${summary.tasks.success}；已完成：${summary.tasks.alreadyComplete}；` +
-    `预演跳过：${summary.tasks.skipped}`;
+  stage = Date.now();
+  log(`阶段 2/3 · ${task}`);
+  const processAccount = (account, work) => executeStage(account, task, work || (() =>
+    command.mode === 'list' ? listAccount(account) : runCheckin(account, { dryRun, force: command.force })
+  ));
+  try {
+    if (command.mode === 'help') printHelp();
+    else if (command.mode === 'self-test') {
+      results.push({ result: await executeStage(null, task, selfTest) });
+    } else {
+      const runnable = !configErrors.some((value) => value.startsWith('命令参数') || value.startsWith('无法读取 NIO'));
+      let stopping = false;
+      const stop = () => { stopping = true; };
+      process.on('SIGINT', stop);
+      process.on('SIGTERM', stop);
+      try {
+        for (const [index, account] of accounts.entries()) {
+          const result = await processAccount(account, !runnable || stopping ? () => ({
+            outcome: 'failed',
+            detail: stopping ? '收到停止信号，未处理此账号' : '配置有误，未处理此账号',
+          }) : undefined);
+          results.push({ account, result });
+          if (scheduled && runnable && !dryRun && !stopping && account.valid && index < accounts.length - 1) await sleep(2000);
+        }
+      } finally {
+        process.removeListener('SIGINT', stop);
+        process.removeListener('SIGTERM', stop);
+      }
+      if (scheduled && runnable && !dryRun) writeHeartbeat(accounts);
+    }
+  } catch {
+    configErrors.push('账号处理提前结束，部分结果未确认');
+    const done = new Set(results.map((entry) => entry.account));
+    for (const account of accounts) {
+      if (!done.has(account)) results.push({ account, result: { outcome: 'failed', detail: '账号处理提前结束' } });
+    }
+  }
+  log(`阶段 2 完成 · 耗时 ${Date.now() - stage}ms`);
 
-  log('阶段 3/3：脱敏总结通知');
-  const notifyStarted = Date.now();
-  summary.notification = await sendNotify(body, dryRun);
-  log(`阶段 3 完成：${summary.notification} | 耗时 ${Date.now() - notifyStarted}ms`);
+  const taskDetails = Object.fromEntries(TASKS.map((name) => [name, { ...EMPTY_COUNTS }]));
+  const accountCounts = { ...EMPTY_COUNTS };
+  for (const { account, result } of results) {
+    taskDetails[task][result.outcome]++;
+    if (account) accountCounts[result.outcome]++;
+  }
+  const counts = taskDetails[task];
+  const verified = accountCounts.success + accountCounts.already_complete;
+  let status = 'success';
+  if (configErrors.length) status = 'configuration-error';
+  else if (counts.failed) status = verified ? 'partial-failure' : 'failure';
+  else if (dryRun && scheduled) status = 'dry-run';
+  else if (scheduled && !verified) status = 'failure';
 
-  summary.durationMs = Date.now() - started;
-  summary.finishedAt = nowText();
+  const body = [
+    `账号总数 ${accounts.length} | ${countsText(accountCounts)}`,
+    ...TASKS.map((name) => `${name} · ${countsText(taskDetails[name])}`),
+    ...configErrors,
+    ...results.map(({ account, result }) => `${account ? `账号 ${account.index}` : '本地操作'} · ${resultText(result)}`),
+  ].join('\n');
+  stage = Date.now();
+  log('阶段 3/3 · 脱敏总结通知');
+  let notification = dryRun ? '通知预演已跳过真实投递（断网）' : '已关闭';
+  if (!dryRun && scheduled) {
+    try {
+      if (notificationSelected()) {
+        const safeBody = [body.split('\n')[0], ...TASKS.map((name) => `${name} · ${countsText(taskDetails[name])}`),
+          ...results.map(({ account, result }) => `账号 ${account.index} · ${resultText({
+            detail: result.authFailed ? '认证失败，请在蔚来 App 更新凭据' : OUTCOMES[result.outcome],
+            streak: result.streak, total: result.total,
+          })}`)].join('\n');
+        notification = await notifyPanel(safeBody);
+      }
+      const reminder = await sendNioReminders(results);
+      if (reminder) log(`  独立提醒 · ${reminder}`);
+    } catch {
+      notification = '通知失败';
+    }
+  }
+  log(`阶段 3 完成 · ${notification} · 耗时 ${Date.now() - stage}ms`);
+
+  const finished = new Date();
+  const durationMs = finished.getTime() - started;
   console.log('----------------------------------------');
-  log(body);
-  log(
-    `子任务统计：总数 ${summary.tasks.total} | 成功 ${summary.tasks.success} | 已完成 ${summary.tasks.alreadyComplete} | 跳过 ${summary.tasks.skipped} | 失败 ${summary.tasks.failure}`
-  );
-  log(
-    `总耗时：${summary.durationMs}ms | 完成时间：${summary.finishedAt} | 通知状态：${summary.notification} | 最终状态：${summary.status}`
-  );
-  console.log('TASK_SUMMARY=' + JSON.stringify(summary));
-  process.exitCode = exitCode;
+  for (const line of body.split('\n')) log(line);
+  log(`总耗时：${durationMs}ms | 完成时间：${stamp(finished)} | 通知状态：${notification}`);
+  log(`最终状态：${status}`);
+  console.log('TASK_SUMMARY=' + JSON.stringify({
+    task: TITLE, catalogId: CATALOG_ID, mode, status,
+    accounts: accounts.length, totalAccounts: accounts.length,
+    successfulAccounts: verified, successAccounts: verified, failedAccounts: accountCounts.failed,
+    skippedAccounts: accountCounts.skipped,
+    tasks: {
+      total: results.length, success: counts.success, alreadyComplete: counts.already_complete,
+      already: counts.already_complete, skipped: counts.skipped, failure: counts.failed, fail: counts.failed,
+    },
+    task_details: taskDetails,
+    durationMs, elapsedSeconds: Math.round(durationMs / 10) / 100, finishedAt: isoCN(finished), notification,
+  }));
+  process.exitCode = ['success', 'dry-run'].includes(status) ? 0 : 1;
 }
 
 if (require.main === module) {
   main().catch(() => {
-    process.exitCode = 1;
     console.error('任务执行异常（已脱敏）');
+    const taskDetails = Object.fromEntries(TASKS.map((name) => [name, { ...EMPTY_COUNTS }]));
+    console.log('TASK_SUMMARY=' + JSON.stringify({
+      task: TITLE, catalogId: CATALOG_ID, status: 'failure',
+      task_details: taskDetails, notification: '任务异常，未确认投递',
+    }));
+    process.exitCode = 1;
   });
 }
 
-module.exports = {
-  parseAccounts,
-  normalizeAuthorization,
-  extractCheckinStats,
-  interpretCheckin,
-  readCredentialRaw,
-};
+module.exports = { parseAccounts, normalizeAuthorization, extractCheckinStats, interpretCheckin, readCredentialRaw,
+  checkinRequest, mergeAccounts, runCheckin, readState, statePath, notificationSelected, sendNioReminders };

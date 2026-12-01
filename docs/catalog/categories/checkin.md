@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **404** 个脚本。返回 [`目录首页`](../README.md)。
+共 **397** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -21,14 +21,6 @@
 <td nowrap>10 10 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/10000.js.md">10000.js.md</a>（<code>docs/scripts/10000.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>2cycd 论坛自动签到</td>
-<td><code>scripts/2cycd.py</code></td>
-<td><code>python3 scripts/2cycd.py</code></td>
-<td nowrap>0 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/2cycd.py.md">2cycd.py.md</a>（<code>docs/scripts/2cycd.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>2cycdx自动签到</td>
@@ -143,14 +135,6 @@
 <td><a href="../../scripts/ahut.py.md">ahut.py.md</a>（<code>docs/scripts/ahut.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>AiCheckin 每日签到</td>
-<td><code>scripts/ai.py</code></td>
-<td><code>python3 scripts/ai.py</code></td>
-<td nowrap>54 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ai.py.md">ai.py.md</a>（<code>docs/scripts/ai.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>AI IDE 每日签到</td>
 <td><code>scripts/ai_ide.py</code></td>
 <td><code>python3 scripts/ai_ide.py</code></td>
@@ -253,14 +237,6 @@
 <td nowrap>31 7 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/astrbot_plugin_kuro.py.md">astrbot_plugin_kuro.py.md</a>（<code>docs/scripts/astrbot_plugin_kuro.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>魔搭社区每日签到</td>
-<td><code>scripts/astrbot_plugin_modelscope.py</code></td>
-<td><code>python3 scripts/astrbot_plugin_modelscope.py</code></td>
-<td nowrap>0 6 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/astrbot_plugin_modelscope.py.md">astrbot_plugin_modelscope.py.md</a>（<code>docs/scripts/astrbot_plugin_modelscope.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>中转站每日签到</td>
@@ -1095,14 +1071,6 @@
 <td><a href="../../scripts/greatsql_checkin.py.md">greatsql_checkin.py.md</a>（<code>docs/scripts/greatsql_checkin.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>Discuz 每日签到</td>
-<td><code>scripts/guoxpeng_daily_checkin_panel_sites.js</code></td>
-<td><code>node scripts/guoxpeng_daily_checkin_panel_sites.js</code></td>
-<td nowrap>46 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/guoxpeng_daily_checkin_panel_sites.js.md">guoxpeng_daily_checkin_panel_sites.js.md</a>（<code>docs/scripts/guoxpeng_daily_checkin_panel_sites.js.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>好豆每日签到</td>
 <td><code>scripts/haodou.py</code></td>
 <td><code>python3 scripts/haodou.py</code></td>
@@ -1915,7 +1883,7 @@
 <td><code>scripts/smzdm_checkin.js</code></td>
 <td><code>node scripts/smzdm_checkin.js</code></td>
 <td nowrap>15 1 * * *</td>
-<td nowrap>待检查</td>
+<td nowrap>已检查</td>
 <td><a href="../../scripts/smzdm_checkin.js.md">smzdm_checkin.js.md</a>（<code>docs/scripts/smzdm_checkin.js.md</code>）</td>
 </tr>
 <tr>
@@ -2375,14 +2343,6 @@
 <td><a href="../../scripts/sudojia_zxice.js.md">sudojia_zxice.js.md</a>（<code>docs/scripts/sudojia_zxice.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>微博超话签到</td>
-<td><code>scripts/supertopicsign.py</code></td>
-<td><code>python3 scripts/supertopicsign.py</code></td>
-<td nowrap>41 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/supertopicsign.py.md">supertopicsign.py.md</a>（<code>docs/scripts/supertopicsign.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>尚香书苑签到</td>
 <td><code>scripts/sxsy45_checkin.py</code></td>
 <td><code>python3 scripts/sxsy45_checkin.py</code></td>
@@ -2477,14 +2437,6 @@
 <td nowrap>7 9,18 * * 1-5</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/task_2a146615.py.md">task_2a146615.py.md</a>（<code>docs/scripts/task_2a146615.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>蔚来每日签到</td>
-<td><code>scripts/task_2a402fce.py</code></td>
-<td><code>python3 scripts/task_2a402fce.py</code></td>
-<td nowrap>38 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_2a402fce.py.md">task_2a402fce.py.md</a>（<code>docs/scripts/task_2a402fce.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>HayFrp每日签到</td>
@@ -2583,14 +2535,6 @@
 <td><a href="../../scripts/task_7d46e6b1.js.md">task_7d46e6b1.js.md</a>（<code>docs/scripts/task_7d46e6b1.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>MiniMax Code 每日签到</td>
-<td><code>scripts/task_8282652a.py</code></td>
-<td><code>python3 scripts/task_8282652a.py</code></td>
-<td nowrap>1 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_8282652a.py.md">task_8282652a.py.md</a>（<code>docs/scripts/task_8282652a.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>草榴社区每日签到</td>
 <td><code>scripts/task_845c9306.js</code></td>
 <td><code>node scripts/task_845c9306.js</code></td>
@@ -2623,7 +2567,7 @@
 <td><a href="../../scripts/task_8f5c26da.py.md">task_8f5c26da.py.md</a>（<code>docs/scripts/task_8f5c26da.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>百度贴吧关注吧签到</td>
+<td nowrap>百度贴吧每日签到</td>
 <td><code>scripts/task_98d86c7c.js</code></td>
 <td><code>node scripts/task_98d86c7c.js</code></td>
 <td nowrap>48 10 * * *</td>

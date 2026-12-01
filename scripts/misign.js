@@ -1,28 +1,18 @@
 #!/usr/bin/env node
 // name: Discuz k_misign 每日签到
 // cron: 19 8 * * *
+// qinglong-notification-tasks: 签到
 /**
  * Discuz k_misign 签到插件 · 青龙独立维护版
- *
  * 上游：lwhx/daily-checkin-panel · src/sites/misign.js
  * 仓库：https://github.com/lwhx/daily-checkin-panel.git
  * 分支：master · 提交：1ff7daeefbdfa2d444ab5bad989e4ad0ad4d9db5
+ * 上游：guoxpeng/daily-checkin-panel · src/sites/misign.js
+ * 仓库：https://github.com/guoxpeng/daily-checkin-panel.git
+ * 分支：master · 提交：37584baa09f78577e4782654a3d2c5e6cdef80b6
+ * Upstream attribution: guoxpeng/daily-checkin-panel contributors.
+ * Input source contains no separate copyright notice; original attribution retained above.
  * 授权：MIT
- *
- * 功能盘点（主来源 misign.js）：
- * - 打开 {base}/plugin.php?id=k_misign:sign；页面含「您的签到排名」视为今日已签到
- * - 否则提取 <a id="JD_sign"> 或含 k_misign 的签到链接并 GET 执行
- * - 再次打开签到页确认排名；可选读取 lxreward 奖励文案
- * - 凭据：论坛首页地址 + 浏览器登录后 Cookie；可选 User-Agent
- * - 同仓相关源（akile / http / hutue / index）属不同站点或注册表，不合并进本任务
- *
- * MISIGN_ACCOUNT（必填）：每行「论坛根地址|完整 Cookie」，仅在首个 | 处拆分，
- * 后续 Cookie 原文保留。不用 & 或 @ 分隔账号。
- * 获取：浏览器登录目标论坛 → F12 网络面板 → 复制本站请求头 Cookie。
- * 先确认签到页形如 plugin.php?id=k_misign:sign。
- * MISIGN_USER_AGENT（可选）：全局 UA；留空用默认浏览器 UA。
- * MISIGN_DRY_RUN=1：完全断网预演，只校验参数并模拟流程与通知。
- * QINGLONG_NOTIFY：auto（默认，本任务在名单内）/ 强制开 / 强制关。
  *
  * MIT License
  *
@@ -43,531 +33,698 @@
  * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
+ *
+ * 浏览器登录目标论坛，必要时先完成人机验证。在 F12 网络面板打开本站
+ * plugin.php?id=k_misign:sign 请求，复制请求头 Cookie 的值；地址填论坛安装首页。
+ * MISIGN_ACCOUNT 每行填「论坛地址|完整 Cookie」，仅拆第一个竖线。
+ * MISIGN_ACCOUNTS 也接受该简写或单行 JSON（base_url、cookie、可选 user_agent）。
+ * 无协议补 HTTPS；旧 MISIGN_ACCOUNT 兼容显式 HTTP，勿在不受信任网络使用。
+ * MISIGN_USER_AGENT 可设全局浏览器标识，账号 JSON 的 user_agent 优先。
+ * MISIGN_TIMEOUT_MS 可指定 1000～60000 毫秒；旧入口默认 20000，兼容入口默认 15000。
+ * MISIGN_DRY_RUN=1 完全断网预演。QINGLONG_NOTIFY 控制正式汇总投递。
+ * 已发布调度每天 08:19；合并来源原调度每天 09:46，输入文件旧示例为 08:15。
  */
 'use strict';
 
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
-
-const https = require('https');
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
-const { URL } = require('url');
+const zlib = require('zlib');
 const { execFile } = require('child_process');
+const { TextDecoder } = require('util');
 
 const TITLE = 'Discuz k_misign 每日签到';
+const TASK_NAME = '签到';
 const CATALOG_ID = 'a4947a6ba0940e49';
+const INCOMING_ID = '08bb0c214d8ab765';
 const DEFAULT_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
-const REQUEST_TIMEOUT_MS = 20000;
-const MAX_RESPONSE_BYTES = 1024 * 1024;
-const MAX_REDIRECTS = 5;
+const PROFILES = {
+  MISIGN_ACCOUNT: { timeout: 20000, bytes: 1024 * 1024, redirects: 5 },
+  MISIGN_ACCOUNTS: { timeout: 15000, bytes: 2 * 1024 * 1024, redirects: 3 },
+};
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+const COUNTS = ['success', 'already_complete', 'skipped', 'failed'];
+const ICONS = { success: '✅', already_complete: '☑️', skipped: '⏭️', failed: '❌' };
+const env = process.env;
+const enabled = (value) => /^(1|true|yes|on)$/i.test(value || '');
+const disabled = (value) => /^(0|false|no|off)$/i.test(value || '');
+const log = (message) => console.log(`[${new Date().toTimeString().slice(0, 8)}] ${message}`);
 
-const stamp = () => new Date().toLocaleTimeString('zh-CN', { hour12: false });
-const log = (text) => console.log(`[${stamp()}] ${text}`);
-const enabled = (value) => /^(1|true|yes|on)$/i.test(String(value || ''));
-const disabled = (value) => /^(0|false|no|off)$/i.test(String(value || ''));
+class TaskError extends Error {}
+function fail(message) {
+  throw new TaskError(message);
+}
 
-function notificationSelected() {
-  if (disabled(process.env.QINGLONG_NOTIFY)) return false;
-  if (enabled(process.env.QINGLONG_NOTIFY)) return true;
-  // auto / 未识别值：仅当显式名单命中本脚本时推送；未设置名单则不推送（默认仅上架）。
-  if (process.env.QINGLONG_NOTIFY_SCRIPTS === undefined) return false;
-  const raw = process.env.QINGLONG_NOTIFY_SCRIPTS;
-  if (raw.trim() === '') return false;
-  const selectors = raw.split(/[,;\s]+/).filter(Boolean);
-  if (selectors.includes('*')) return true;
-  const names = [
-    CATALOG_ID,
-    'scripts/misign.js',
-    'misign.js',
-    'candidate.js',
-    path.basename(__filename),
-  ];
-  return selectors.some((selector) => {
-    const pattern =
-      '^' +
-      selector
-        .split('*')
-        .map((part) =>
-          part
-            .split('?')
-            .map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-            .join('.')
-        )
-        .join('.*') +
-      '$';
-    return names.some((name) => new RegExp(pattern).test(name));
+function errorText(error) {
+  return error instanceof TaskError ? error.message : '执行异常，未确认签到成功';
+}
+
+function decodeEntities(value) {
+  return String(value || '').replace(/&(#x[0-9a-f]+|#\d+|amp|quot|apos|lt|gt|nbsp);/gi, (entity, name) => {
+    const named = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ' };
+    name = name.toLowerCase();
+    if (Object.hasOwn(named, name)) return named[name];
+    const code = name.startsWith('#x') ? parseInt(name.slice(2), 16) : Number(name.slice(1));
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
   });
 }
 
-function unesc(s) {
-  return String(s || '')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#039;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
+function markup(html) {
+  return html.replace(/<!--[\s\S]*?-->|<(script|style|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
 }
 
-function normBase(raw) {
-  let b = String(raw || '').trim().replace(/\/+$/, '');
-  if (!b) throw new Error('missing-base');
-  if (!/^https?:\/\//i.test(b)) b = 'https://' + b;
-  try {
-    const u = new URL(b);
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('invalid-base');
-    return u.origin + u.pathname.replace(/\/+$/, '');
-  } catch {
-    throw new Error('invalid-base');
+function visibleText(html) {
+  return decodeEntities(markup(html).replace(/<[^>]*>/g, '')).trim();
+}
+
+function attributes(tag) {
+  const fields = Object.create(null);
+  const body = tag.replace(/^<[\w:-]+\b/, '');
+  for (const match of body.matchAll(/([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>\x60]+)))?/g)) {
+    const key = match[1].toLowerCase();
+    if (!(key in fields)) fields[key] = decodeEntities(match[2] ?? match[3] ?? match[4] ?? '');
   }
+  return fields;
 }
 
-function parseAccounts(raw) {
-  const lines = String(raw || '')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  return lines.map((line, index) => {
-    const pipe = line.indexOf('|');
-    if (pipe <= 0 || pipe === line.length - 1) {
-      return { index: index + 1, configurationError: 'format', base: '', cookie: '' };
-    }
-    const baseRaw = line.slice(0, pipe).trim();
-    const cookie = line.slice(pipe + 1).trim();
-    let base = '';
-    try {
-      base = normBase(baseRaw);
-    } catch {
-      return { index: index + 1, configurationError: 'base', base: '', cookie };
-    }
-    return { index: index + 1, base, cookie, configurationError: null };
-  });
+function selectTags(html, tag) {
+  return [...html.matchAll(new RegExp(`<${tag}(?=[\\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>`, 'gi'))]
+    .map((match) => attributes(match[0]));
+}
+
+function normBase(raw, httpsOnly = false) {
+  if (typeof raw !== 'string' || !raw.trim()) fail('论坛地址未配置');
+  let value = raw.trim().replace(/\/+$/, '');
+  if (!/^[a-z][a-z\d+.-]*:\/\//i.test(value)) value = 'https://' + value;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    fail('论坛地址无效');
+  }
+  if (url.username || url.password || !/^https?:$/.test(url.protocol)) {
+    fail('论坛地址须为不含内嵌凭据的 HTTP 或 HTTPS 站点首页');
+  }
+  if (httpsOnly && (url.protocol !== 'https:' || /[?#]/.test(value))) {
+    fail('MISIGN_ACCOUNTS 须使用不含查询和片段的 HTTPS 站点首页');
+  }
+  return url.origin + url.pathname.replace(/\/+$/, '');
 }
 
 function cookieLooksValid(cookie) {
-  if (!cookie || /[\x00-\x1f\x7f]/.test(cookie)) return false;
-  return /^[^=;\s]+=\S/.test(cookie);
+  return !!cookie && !/[\x00-\x1f\x7f]/.test(cookie) && /^[^=;\s]+=\S/.test(cookie);
 }
 
-function resolveUrl(baseUrl, target) {
-  if (!target) return baseUrl;
-  try {
-    return new URL(target, baseUrl.endsWith('/') ? baseUrl : baseUrl + '/').toString();
-  } catch {
-    return null;
+function readFields(line, jsonAllowed) {
+  if (jsonAllowed && line.startsWith('{')) {
+    let fields;
+    try {
+      fields = JSON.parse(line);
+    } catch {
+      fail('账号 JSON 无效，请检查字段和引号');
+    }
+    if (!fields || Array.isArray(fields) || typeof fields !== 'object') fail('账号须填写 JSON 对象');
+    return fields;
   }
+  const pipe = line.indexOf('|');
+  if (pipe < 1 || pipe === line.length - 1) fail('账号须填写「论坛地址|Cookie」，兼容入口也支持单行 JSON');
+  return { base_url: line.slice(0, pipe), cookie: line.slice(pipe + 1) };
 }
 
-function httpRequest(urlString, { method = 'GET', headers = {}, cookie, ua, timeoutMs } = {}) {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    let redirects = 0;
-    const deadline = Date.now() + (timeoutMs || REQUEST_TIMEOUT_MS);
+function accountLines(raw) {
+  return String(raw || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+}
 
-    const fail = (code) => {
-      if (settled) return;
-      settled = true;
-      reject(new Error(code));
-    };
-
-    const go = (currentUrl, currentMethod) => {
-      let parsed;
-      try {
-        parsed = new URL(currentUrl);
-      } catch {
-        return fail('invalid-url');
-      }
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return fail('invalid-url');
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) return fail('timeout');
-      const lib = parsed.protocol === 'https:' ? https : http;
-      const reqHeaders = {
-        'User-Agent': ua || DEFAULT_UA,
-        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'zh-CN,zh;q=0.9',
-        Cookie: cookie,
-        Referer: `${parsed.protocol}//${parsed.host}/`,
-        ...headers,
-      };
-
-      const req = lib.request(
-        {
-          protocol: parsed.protocol,
-          hostname: parsed.hostname,
-          port: parsed.port || (parsed.protocol === 'https:' ? 443 : 80),
-          path: parsed.pathname + parsed.search,
-          method: currentMethod,
-          headers: reqHeaders,
-        },
-        (res) => {
-          const status = res.statusCode || 0;
-          if ([301, 302, 303, 307, 308].includes(status) && res.headers.location) {
-            redirects += 1;
-            if (redirects > MAX_REDIRECTS) {
-              res.resume();
-              return fail('too-many-redirects');
-            }
-            const next = resolveUrl(currentUrl, res.headers.location);
-            res.resume();
-            if (!next) return fail('invalid-url');
-            return go(next, 'GET');
-          }
-          let size = 0;
-          const chunks = [];
-          res.on('data', (chunk) => {
-            size += chunk.length;
-            if (size > MAX_RESPONSE_BYTES) {
-              req.destroy();
-              fail('response-too-large');
-            } else chunks.push(chunk);
-          });
-          res.on('error', () => fail('response-error'));
-          res.on('aborted', () => fail('response-aborted'));
-          res.on('end', () => {
-            if (settled) return;
-            settled = true;
-            resolve({
-              status,
-              html: Buffer.concat(chunks).toString('utf8'),
-              url: currentUrl,
-            });
-          });
-        }
-      );
-      const timer = setTimeout(() => {
-        req.destroy();
-        fail('timeout');
-      }, remaining);
-      req.on('close', () => clearTimeout(timer));
-      req.on('error', () => fail('network-error'));
-      req.end();
-    };
-
-    go(urlString, method);
+// 保留维护版已导出的简写账号解析接口。
+function parseAccounts(raw) {
+  return accountLines(raw).map((line, index) => {
+    const account = { index: index + 1, base: '', cookie: '', configurationError: 'format' };
+    try {
+      const fields = readFields(line, false);
+      account.cookie = fields.cookie.trim();
+      account.configurationError = 'base';
+      account.base = normBase(fields.base_url);
+      account.configurationError = null;
+    } catch {
+      // 兼容原接口，逐行返回配置错误。
+    }
+    return account;
   });
 }
 
-function extractIdentity(html, cookie) {
-  const secrets = cookie
-    .split(';')
-    .map((part) => {
-      const i = part.indexOf('=');
-      return i >= 0 ? part.slice(i + 1).trim() : '';
-    })
-    .filter((v) => v.length >= 4);
+function protectSecret(value, secrets) {
+  if (typeof value === 'string' && value) secrets.add(value);
+}
 
-  const patterns = [
-    /<strong\b[^>]*class=["'][^"']*\bvwmy\b[^"']*["'][^>]*>\s*<a\b[^>]*>([^<>]+)<\/a>/i,
-    /title=["']访问我的空间["'][^>]*>([^<]{1,40})<\/a>/i,
-    /欢迎您[，,:：\s]*<[^>]+>([^<]{1,40})</i,
-  ];
-  for (const re of patterns) {
-    const m = html.match(re);
-    if (!m) continue;
-    const text = unesc(String(m[1] || '').trim());
-    if (!text || text.length > 100 || /[\r\n\x00-\x1f\x7f]/.test(text)) continue;
-    if (/(?:\+?86[- ]?)?1[3-9]\d{9}/.test(text)) continue;
-    if (/cookie|token|session|authorization/i.test(text)) continue;
-    if (secrets.some((secret) => text.includes(secret))) continue;
-    return text;
+function redactBusinessText(value, secrets, publicUid = false) {
+  const text = String(value || '').trim();
+  if (!text || /[\x00-\x1f\x7f\u2028\u2029]/.test(text)) return '';
+  if (!publicUid && /(?:\+?86[ -]?)?1[3-9]\d{9}/.test(text)) return '';
+  if (/(?:cookie|token|session(?:id)?|formhash|authorization|password|(?:device|machine)[_-]?id|imei|(?:signature|sign))\s*[:=：]/i.test(text)) return '';
+  for (const secret of secrets) {
+    if (text === secret || (secret.length >= 4 && text.includes(secret))) return '';
   }
-  return null;
+  return text;
+}
+
+function configuredAccounts(timeout, secrets) {
+  const accounts = [];
+  const knownSessions = new Map();
+  for (const source of Object.keys(PROFILES)) {
+    const incoming = source === 'MISIGN_ACCOUNTS';
+    for (const line of accountLines(env[source])) {
+      const account = { index: accounts.length + 1, sources: new Set([source]) };
+      try {
+        const fields = readFields(line, incoming);
+        const cookie = typeof fields.cookie === 'string' ? fields.cookie.trim() : '';
+        protectSecret(cookie, secrets);
+        for (const part of cookie.split(';')) {
+          const equals = part.indexOf('=');
+          if (equals >= 0) protectSecret(part.slice(equals + 1).trim().replace(/^"(.*)"$/, '$1'), secrets);
+        }
+        const validCookie = incoming
+          ? cookie.includes('=') && !/[\x00-\x1f\x7f]/.test(cookie)
+          : cookieLooksValid(cookie);
+        if (!validCookie) fail('Cookie 格式无效，请复制浏览器请求头的完整值');
+        const base = new URL(normBase(fields.base_url, incoming) + '/');
+        const ua = (incoming ? fields.user_agent || env.MISIGN_USER_AGENT : env.MISIGN_USER_AGENT?.trim()) || DEFAULT_UA;
+        const invalidUa = incoming ? /[^\x20-\x7e]/ : /[^\t\x20-\x7e\x80-\xff]/;
+        if (typeof ua !== 'string' || invalidUa.test(ua)) fail('User-Agent 须为有效的单行请求头值');
+        const key = JSON.stringify([base.href, cookie]);
+        const existing = knownSessions.get(key);
+        if (existing) {
+          existing.sources.add(source);
+          continue;
+        }
+        const profile = PROFILES[source];
+        Object.assign(account, { cookie, ua, base, incoming, profile, timeout: timeout ?? profile.timeout });
+        account.sign = new URL('plugin.php?id=k_misign:sign', base);
+        knownSessions.set(key, account);
+      } catch (error) {
+        account.configurationError = errorText(error);
+      }
+      accounts.push(account);
+    }
+  }
+  return accounts;
 }
 
 function looksLikeLoginPage(html) {
-  return /mod=logging/i.test(html) && /action=login/i.test(html);
+  const page = markup(html);
+  const login = selectTags(page, 'form').some(({ id, action }) =>
+    /^loginform/i.test(id || '') || isLoginLink(action)
+  ) || (/<input\b[^>]*name=["']?password\b/i.test(page) && /<input\b[^>]*name=["']?username\b/i.test(page));
+  return login && !/action=logout|退出登录/i.test(page);
+}
+
+function isLoginLink(href) {
+  return /(?:[?&]mod=logging\b|[?&]action=login\b)/i.test(href || '');
+}
+
+function ensureAccess(html) {
+  if (/cf-chl-|challenge-platform|cf-turnstile|Please enable JavaScript and refresh the page/i.test(html)) {
+    fail('站点要求人机验证，请在浏览器完成后重新获取 Cookie');
+  }
+  if (looksLikeLoginPage(html)) fail('登录已失效，请在浏览器登录后重新获取 Cookie');
 }
 
 function alreadySigned(html) {
-  return /您的签到排名/.test(html);
+  return visibleText(html).includes('您的签到排名');
 }
 
 function extractSignHref(html) {
-  const m =
-    html.match(/<a[^>]*id=["']JD_sign["'][^>]*href=["']([^"']+)["']/i) ||
-    html.match(/href=["']([^"']*k_misign[^"']*)["']/i);
-  return m ? unesc(m[1]) : '';
+  const links = selectTags(markup(html), 'a');
+  return (links.find(({ id }) => /^jd_sign$/i.test(id || '')) ||
+    links.find(({ href }) => /k_misign/i.test(href || '')))?.href || '';
 }
 
 function extractReward(html) {
-  const rw = html.match(/id=["']lxreward["'][^>]*value=["']([^"']*)["']/i);
-  return rw ? unesc(rw[1]).trim() : '';
+  const input = selectTags(markup(html), 'input').find(({ id }) => id === 'lxreward');
+  return String(input?.value || '').trim();
 }
 
-async function checkinAccount(account, ua) {
-  const signUrl = account.base + '/plugin.php?id=k_misign:sign';
-  const get = (url) => httpRequest(url, { cookie: account.cookie, ua });
+function extractIdentity(html, secrets) {
+  const page = markup(html);
+  const userArea = page.match(/<div\b[^>]*\bid\s*=\s*["']um["'][^>]*>([\s\S]*?)<\/div>/i);
+  const userAnchor = userArea?.[1].match(/<strong\b[^>]*>\s*<a\b([^>]*)>([\s\S]*?)<\/a>/i);
+  const href = userAnchor ? attributes('<a ' + userAnchor[1] + '>').href : '';
+  const space = /[?&]mod=space\b/i.test(href || '');
+  const uid = space ? href.match(/[?&]uid=(\d+)(?=[&#]|$)/)?.[1] : '';
+  const candidates = [
+    space ? userAnchor[2] : '',
+    page.match(/<strong\b[^>]*class=["'][^"']*\bvwmy\b[^"']*["'][^>]*>\s*<a\b[^>]*>([\s\S]*?)<\/a>/i)?.[1],
+    page.match(/title=["']访问我的空间["'][^>]*>([\s\S]*?)<\/a>/i)?.[1],
+    page.match(/欢迎您[，,:：\s]*<[^>]+>([^<]{1,40})</i)?.[1],
+  ];
+  const nickname = candidates.map((value) => redactBusinessText(visibleText(value || ''), secrets))
+    .find((value) => value && value.length <= 100);
+  return { nickname, uid: redactBusinessText(uid, secrets, true) };
+}
 
-  let page = await get(signUrl);
-  const identity = extractIdentity(page.html, account.cookie);
+function safeUrl(url, account, allowWrite) {
+  if (url.origin !== account.base.origin || url.username || url.password || url.hash) {
+    fail('拒绝非同源或含内嵌凭据的签到地址，未向该地址发送 Cookie');
+  }
+  if (isLoginLink(url.search)) fail('登录已失效，请重新获取 Cookie');
+  if (url.pathname !== account.sign.pathname || url.searchParams.get('id') !== 'k_misign:sign') {
+    fail('拒绝非 k_misign 签到端点');
+  }
+  const keys = [...url.searchParams.keys()].map((key) => key.toLowerCase());
+  if (url.search.includes(';') || new Set(keys).size !== keys.length || keys.some((key) => !/^[a-z\d_]+$/.test(key))) {
+    fail('拒绝含重复或无效参数的签到地址');
+  }
+  const operation = url.searchParams.get('operation');
+  if (keys.includes('action') || (keys.includes('operation') && (!allowWrite || operation !== 'qiandao'))) {
+    fail('拒绝非当前阶段允许的签到操作');
+  }
+  return url;
+}
 
-  if (alreadySigned(page.html)) {
-    const reward = extractReward(page.html);
-    return {
-      ok: true,
-      state: 'alreadyComplete',
-      message: reward ? `今日已签到，无需重复（奖励栏：${reward}）` : '今日已签到，无需重复',
-      identity,
-    };
+function resolveSignLink(href, account) {
+  if (typeof href !== 'string' || !href.trim()) fail('签到链接为空');
+  let url;
+  try {
+    url = new URL(href, account.sign);
+    // 有些子目录安装的模板仍生成 /plugin.php，按旧入口规则在安装目录内解析。
+    if (/^\/plugin\.php\?/i.test(href) && url.pathname !== account.sign.pathname) {
+      url = new URL(href.slice(1), account.base);
+    }
+  } catch {
+    fail('签到链接无效');
   }
-  if (looksLikeLoginPage(page.html)) {
-    return {
-      ok: false,
-      state: 'failure',
-      message: 'Cookie 已失效，请重新登录后复制新的 Cookie',
-      identity,
-    };
-  }
+  return safeUrl(url, account, true);
+}
 
-  const href = extractSignHref(page.html);
-  if (!href) {
-    return {
-      ok: false,
-      state: 'failure',
-      message: '未找到签到按钮，该论坛可能不是 k_misign 插件或页面已改版',
-      identity,
-    };
+function findSignLink(html, account) {
+  const links = selectTags(markup(html), 'a');
+  const jd = links.find(({ id }) => /^jd_sign$/i.test(id || ''));
+  if (jd) return resolveSignLink(jd.href, account);
+  let legacyLink;
+  for (const { href } of links) {
+    if (!/k_misign/i.test(href || '')) continue;
+    try {
+      const url = resolveSignLink(href, account);
+      if (url.searchParams.get('operation') === 'qiandao') return url;
+      if (!account.incoming && !legacyLink) legacyLink = url;
+    } catch (error) {
+      if (!(error instanceof TaskError)) throw error;
+    }
   }
-  if (/mod=logging/i.test(href)) {
-    return {
-      ok: false,
-      state: 'failure',
-      message: 'Cookie 已失效，请重新登录后复制新的 Cookie',
-      identity,
-    };
-  }
+  if (legacyLink) return legacyLink;
+  fail('未找到有效签到按钮，请确认插件类型或页面是否改版');
+}
 
-  const signLink = /^https?:\/\//i.test(href)
-    ? href
-    : resolveUrl(account.base + '/', href.replace(/^\/+/, ''));
-  if (!signLink) {
-    return { ok: false, state: 'failure', message: '签到链接无效', identity };
-  }
-
-  await get(signLink);
-  page = await get(signUrl);
-  if (alreadySigned(page.html)) {
-    const reward = extractReward(page.html);
-    return {
-      ok: true,
-      state: 'success',
-      message: reward ? `签到成功：${reward}` : '签到成功',
-      identity: extractIdentity(page.html, account.cookie) || identity,
-    };
-  }
-  return {
-    ok: false,
-    state: 'failure',
-    message: '签到失败：确认页未显示签到排名',
-    identity,
+function request(url, account, signal) {
+  const client = url.protocol === 'https:' ? https : http;
+  const headers = {
+    'User-Agent': account.ua,
+    Accept: account.incoming ? 'text/html' : 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    Cookie: account.cookie,
+    Referer: account.incoming ? account.base.href : account.base.origin + '/',
   };
+  if (!account.incoming) headers['Accept-Language'] = 'zh-CN,zh;q=0.9';
+  return new Promise((resolve, reject) => {
+    const req = client.get(url, { headers, signal, agent: false }, resolve);
+    req.once('error', reject);
+  });
+}
+
+const decompressors = {
+  gzip: zlib.gunzip,
+  deflate: zlib.inflate,
+  br: zlib.brotliDecompress,
+};
+
+async function readPage(response, maxBytes) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response) {
+    size += chunk.length;
+    if (size > maxBytes) fail('响应超过大小限制，未确认签到成功');
+    chunks.push(chunk);
+  }
+  let data = Buffer.concat(chunks, size);
+  const encoding = String(response.headers['content-encoding'] || '').trim().toLowerCase();
+  if (encoding && encoding !== 'identity') {
+    if (!Object.hasOwn(decompressors, encoding)) fail('响应压缩格式不受支持');
+    data = await new Promise((resolve, reject) => {
+      decompressors[encoding](data, { maxOutputLength: maxBytes }, (error, result) => {
+        if (error) reject(new TaskError(error.code === 'ERR_BUFFER_TOO_LARGE'
+          ? '响应超过大小限制，未确认签到成功'
+          : '无法读取压缩响应，未确认签到成功'));
+        else resolve(result);
+      });
+    });
+  }
+  const charsetPattern = /charset\s*=\s*["']?([\w-]+)/i;
+  const meta = data.subarray(0, 4096).toString('ascii').match(/<meta\b[^>]*charset\s*=[^>]*>/i)?.[0];
+  const charset = String(response.headers['content-type'] || '').match(charsetPattern)?.[1] ||
+    meta?.match(charsetPattern)?.[1] || 'utf-8';
+  try {
+    return new TextDecoder(charset).decode(data);
+  } catch {
+    fail('响应字符编码不受支持');
+  }
+}
+
+async function getPage(url, account, allowWrite, dryRun, secrets) {
+  if (dryRun) fail('断网预演禁止发送请求');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), account.timeout);
+  try {
+    let current = url;
+    for (let redirect = 0; redirect <= account.profile.redirects; redirect++) {
+      safeUrl(current, account, allowWrite);
+      for (const [name, value] of current.searchParams) {
+        if (/(?:hash|token|session|sig|auth|password|secret|device|key)/i.test(name)) {
+          protectSecret(value, secrets);
+        }
+      }
+      const response = await request(current, account, controller.signal);
+      const status = response.statusCode;
+      if (REDIRECTS.has(status)) {
+        response.destroy();
+        const location = response.headers.location;
+        if (!location) fail('站点重定向缺少目标地址');
+        if (redirect === account.profile.redirects) fail('重定向次数超过限制');
+        let next;
+        try {
+          next = new URL(location, current);
+        } catch {
+          fail('重定向地址无效');
+        }
+        current = next;
+        continue;
+      }
+      const html = await readPage(response, account.profile.bytes);
+      if (controller.signal.aborted) fail('请求超时，结果未知，请稍后复核');
+      ensureAccess(html);
+      if (status === 401 || status === 403) fail(`站点拒绝访问（HTTP ${status}），请检查登录状态及人机验证`);
+      if (status < 200 || status >= 300) fail(`HTTP ${status}，未确认签到成功`);
+      if (!html.trim()) fail('站点返回空页面，未确认签到成功');
+      return html;
+    }
+  } catch (error) {
+    if (error instanceof TaskError) throw error;
+    if (controller.signal.aborted) fail('请求超时，结果未知，请稍后复核');
+    fail('网络请求或响应读取失败，未确认签到成功');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function runAccount(account, dryRun, secrets, settingsError) {
+  const label = `账号 ${account.index}`;
+  const started = Date.now();
+  const stages = ['读取签到状态', '提交签到', '核验签到与奖励'];
+  let stageNumber = 0;
+  let previousIdentity = {};
+
+  async function stage(name, action) {
+    const number = ++stageNumber;
+    const begin = Date.now();
+    log(`${label} | 阶段 ${number}/3 ${name} 开始`);
+    try {
+      const result = await action();
+      log(`${label} | 阶段 ${number}/3 ${name} 完成 | 耗时 ${Date.now() - begin}ms`);
+      return result;
+    } catch (error) {
+      log(`${label} | 阶段 ${number}/3 ${name} 失败 | 耗时 ${Date.now() - begin}ms`);
+      throw error;
+    }
+  }
+
+  function skipStage(reason) {
+    const name = stages[stageNumber++];
+    log(`${label} | 阶段 ${stageNumber}/3 ${name} ⏭️ ${reason} | 耗时 0ms`);
+  }
+
+  function showIdentity(html) {
+    const identity = extractIdentity(html, secrets);
+    if (identity.nickname && identity.nickname !== previousIdentity.nickname) {
+      log(`${label} | 官方身份：${identity.nickname}`);
+    }
+    if (identity.uid && identity.uid !== previousIdentity.uid) {
+      log(`${label} | 公开 UID：${identity.uid}`);
+    }
+    previousIdentity = {
+      nickname: identity.nickname || previousIdentity.nickname,
+      uid: identity.uid || previousIdentity.uid,
+    };
+  }
+
+  let state;
+  let message;
+  let reward;
+  let configurationError = false;
+  try {
+    const page = await stage(dryRun ? '配置检查' : stages[0], async () => {
+      if (settingsError || account.configurationError) {
+        configurationError = true;
+        fail(settingsError || account.configurationError);
+      }
+      safeUrl(account.sign, account, false);
+      if (dryRun) return null;
+      const html = await getPage(account.sign, account, false, dryRun, secrets);
+      showIdentity(html);
+      log(`${label} | ${alreadySigned(html) ? '检测到今日签到排名' : '尚未检测到今日签到排名'}`);
+      return html;
+    });
+    if (dryRun) {
+      skipStage('断网预演');
+      skipStage('断网预演');
+      state = 'skipped';
+      message = 'DRY_RUN_OK：论坛地址与 Cookie 格式通过，未请求网络，未验证真实业务';
+    } else if (alreadySigned(page)) {
+      skipStage('今日已签到，无需重复');
+      reward = await stage(stages[2], () => redactBusinessText(extractReward(page), secrets));
+      state = 'already_complete';
+      message = '今日已签到，无需重复';
+    } else {
+      await stage(stages[1], async () => {
+        const link = findSignLink(page, account);
+        await getPage(link, account, true, dryRun, secrets);
+        log(`${label} | 签到请求已返回，等待核验`);
+      });
+      reward = await stage(stages[2], async () => {
+        const html = await getPage(account.sign, account, false, dryRun, secrets);
+        showIdentity(html);
+        if (!alreadySigned(html)) fail('签到失败：确认页未显示您的签到排名');
+        return redactBusinessText(extractReward(html), secrets);
+      });
+      state = 'success';
+      message = '签到成功';
+    }
+  } catch (error) {
+    while (stageNumber < stages.length) skipStage('前置阶段失败');
+    state = 'failed';
+    message = errorText(error);
+  }
+
+  log(`${label} | ${ICONS[state]} ${message}${reward ? ` · 奖励：${reward}` : ''}`);
+  log(`${label} 统计：总任务 1 | 成功 ${+(state === 'success')} | 已完成 ${+(state === 'already_complete')} | 跳过 ${+(state === 'skipped')} | 失败 ${+(state === 'failed')} | 耗时 ${Date.now() - started}ms`);
+  return { account, state, message, reward, configurationError };
+}
+
+function selectedSources() {
+  const names = Object.keys(PROFILES);
+  if (disabled(env.QINGLONG_NOTIFY)) return [];
+  if (enabled(env.QINGLONG_NOTIFY)) return names;
+  if (env.QINGLONG_NOTIFY_SCRIPTS === undefined) return ['MISIGN_ACCOUNT'];
+  const selectors = env.QINGLONG_NOTIFY_SCRIPTS.split(/[,;\s]+/).filter(Boolean);
+  const shared = ['misign.js', 'candidate.js', 'scripts/misign.js', path.basename(__filename)];
+  const identities = {
+    MISIGN_ACCOUNT: [CATALOG_ID, ...shared],
+    MISIGN_ACCOUNTS: [
+      INCOMING_ID, ...shared, 'src/sites/misign.js', 'scripts/guoxpeng_daily_checkin_panel_sites.js',
+      'guoxpeng_daily_checkin_panel_sites.js', path.relative(process.cwd(), __filename).split(path.sep).join('/'),
+    ],
+  };
+  return names.filter((source) => selectors.some((selector) => {
+    const regex = new RegExp('^' + selector.replace(/[.+^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i');
+    return identities[source].some((identity) => regex.test(identity));
+  }));
 }
 
 async function sendNotify(body, dryRun) {
-  if (!notificationSelected()) return '已关闭';
-  if (dryRun) return '通知预演已跳过真实投递（断网）';
-
-  const jsCandidates = [
-    process.env.QINGLONG_NOTIFY_DIR && path.join(process.env.QINGLONG_NOTIFY_DIR, 'sendNotify.js'),
-    '/ql/data/scripts/sendNotify.js',
-    '/ql/scripts/sendNotify.js',
-  ].filter(Boolean);
-  const jsFile = jsCandidates.find((file) => fs.existsSync(file));
-  if (jsFile) {
-    const code = `
-      Promise.resolve()
-        .then(() => require(process.argv[1]).sendNotify(process.argv[2], process.argv[3]))
-        .catch(() => { process.exitCode = 1; });
-    `;
-    const env = { ...process.env };
-    delete env.MISIGN_ACCOUNT;
-    return new Promise((resolve) => {
-      execFile(
-        process.execPath,
-        ['-e', code, jsFile, TITLE, body],
-        { env, timeout: 10000, maxBuffer: 65536 },
-        (err) => resolve(err ? '通知失败（保留业务退出码）' : '通知已发送')
-      );
-    });
+  if (dryRun) {
+    log('通知预览（断网）\n' + body);
+    return '通知预演已跳过真实投递（断网）';
   }
 
-  const pyCandidates = [
-    process.env.QINGLONG_NOTIFY_DIR && path.join(process.env.QINGLONG_NOTIFY_DIR, 'notify.py'),
-    '/ql/data/scripts/notify.py',
-    '/ql/scripts/notify.py',
-  ].filter(Boolean);
-  const pyFile = pyCandidates.find((file) => fs.existsSync(file));
-  if (pyFile) {
-    const env = { ...process.env };
-    delete env.MISIGN_ACCOUNT;
-    const script = `
+  const api = globalThis.QLAPI;
+  if (typeof api?.systemNotify === 'function') {
+    let timer;
+    try {
+      const result = await Promise.race([
+        Promise.resolve().then(() => api.systemNotify({ title: TITLE, content: body })),
+        new Promise((resolve) => { timer = setTimeout(() => resolve(false), 10000); }),
+      ]);
+      return result === false || result?.success === false || result?.ok === false
+        ? '通知失败（保留业务退出码）' : '通知已发送';
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const dirs = [env.QINGLONG_NOTIFY_DIR, '/ql/data/scripts', '/ql/scripts'].filter(Boolean);
+  const findHelper = (name) => dirs.map((dir) => path.resolve(dir, name)).find((file) => fs.existsSync(file));
+  const jsFile = findHelper('sendNotify.js');
+  const pyFile = jsFile ? null : findHelper('notify.py');
+  if (!jsFile && !pyFile) return '通知不可用（未找到青龙通知模块）';
+  const safeEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith('MISIGN_')));
+  const js = `
+    Promise.resolve()
+      .then(() => require(process.argv[1]).sendNotify(process.argv[2], process.argv[3]))
+      .then(result => { if (result === false) process.exitCode = 1; })
+      .catch(() => { process.exitCode = 1; });
+  `;
+  const python = `
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location('ql_notify', sys.argv[1])
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 send = getattr(mod, 'send', None) or getattr(mod, 'notify', None)
-if callable(send):
-    send(sys.argv[2], sys.argv[3])
-else:
+if not callable(send) or send(sys.argv[2], sys.argv[3]) is False:
     sys.exit(1)
 `;
-    return new Promise((resolve) => {
-      execFile(
-        'python3',
-        ['-c', script, pyFile, TITLE, body],
-        { env, timeout: 10000, maxBuffer: 65536 },
-        (err) => resolve(err ? '通知失败（保留业务退出码）' : '通知已发送')
-      );
-    });
+  return new Promise((resolve) => {
+    execFile(
+      jsFile ? process.execPath : 'python3',
+      [jsFile ? '-e' : '-c', jsFile ? js : python, jsFile || pyFile, TITLE, body],
+      { env: safeEnv, timeout: 10000, killSignal: 'SIGKILL', maxBuffer: 65536 },
+      (error) => resolve(error ? '通知失败（保留业务退出码）' : '通知已发送')
+    );
+  });
+}
+
+function taskCounts(results) {
+  const counts = Object.fromEntries(COUNTS.map((key) => [key, 0]));
+  for (const result of results) counts[result.state]++;
+  return counts;
+}
+
+function formatCounts(counts) {
+  return `成功 ${counts.success}，已完成 ${counts.already_complete}，跳过 ${counts.skipped}，失败 ${counts.failed}`;
+}
+
+function runStatus(results, counts, dryRun, configurationError) {
+  if (configurationError || (results.length && results.every((result) => result.configurationError))) {
+    return 'configuration-error';
   }
-  return '通知不可用（未找到青龙 notify）';
+  if (counts.failed) return counts.failed === results.length ? 'failure' : 'partial-failure';
+  return dryRun ? 'dry-run' : 'success';
+}
+
+function formatSummary(results, counts, status, dryRun, configurationError) {
+  return [
+    `账号总数 ${results.length}，${formatCounts(counts)}`,
+    `${TASK_NAME}：${formatCounts(counts)}`,
+    ...results.map(({ account, state, message, reward }) =>
+      `账号 ${account.index} ${ICONS[state]} ${message}${reward ? ' · 奖励：' + reward : ''}`),
+    ...(configurationError ? [configurationError] : []),
+    `模式：${dryRun ? '断网预演' : '正式执行'} | 状态：${status}`,
+  ].join('\n');
 }
 
 async function main() {
-  const started = Date.now();
-  const dryRun = enabled(process.env.MISIGN_DRY_RUN);
-  const ua = String(process.env.MISIGN_USER_AGENT || '').trim() || DEFAULT_UA;
-  const accounts = parseAccounts(process.env.MISIGN_ACCOUNT);
-  const summary = {
+  const start = Date.now();
+  const dryRun = enabled(env.MISIGN_DRY_RUN);
+  const timeout = env.MISIGN_TIMEOUT_MS === undefined ? undefined : Number(env.MISIGN_TIMEOUT_MS);
+  const settingsError = timeout !== undefined && (!Number.isInteger(timeout) || timeout < 1000 || timeout > 60000)
+    ? 'MISIGN_TIMEOUT_MS 必须为 1000～60000 的整数'
+    : '';
+  const secrets = new Set();
+  log(`========== ${TITLE} ==========`);
+  log(`开始时间：${new Date(start).toISOString()} | 模式：${dryRun ? '断网预演' : '正式执行'}`);
+  let accounts = [];
+  const results = [];
+  let configurationError = '';
+  let executorFailed = false;
+  try {
+    accounts = configuredAccounts(timeout, secrets);
+    log(`账号数：${accounts.length}`);
+    if (!accounts.length) {
+      configurationError = '未配置 MISIGN_ACCOUNT 或 MISIGN_ACCOUNTS 的非空账号行';
+      log(`❌ 配置错误：${configurationError}`);
+    }
+    for (const account of accounts) {
+      results.push(await runAccount(account, dryRun, secrets, settingsError));
+    }
+  } catch {
+    executorFailed = true;
+    for (const account of accounts.slice(results.length)) {
+      results.push({ account, state: 'failed', message: '执行器异常，未确认签到成功' });
+    }
+    log('❌ 执行器异常，未确认签到成功');
+  }
+
+  const counts = taskCounts(results);
+  const status = executorFailed ? 'failure' : runStatus(results, counts, dryRun, configurationError);
+  const body = formatSummary(results, counts, status, dryRun, configurationError);
+  let notification = '已关闭';
+  const notifyStarted = Date.now();
+  log('汇总阶段：脱敏总结通知');
+  try {
+    const sources = new Set(selectedSources());
+    const notifiedResults = results.filter(({ account }) => [...account.sources].some((source) => sources.has(source)));
+    const missingConfigSource = env.MISIGN_ACCOUNT === undefined && env.MISIGN_ACCOUNTS !== undefined
+      ? 'MISIGN_ACCOUNTS' : 'MISIGN_ACCOUNT';
+    if (notifiedResults.length || (!results.length && sources.has(missingConfigSource))) {
+      const notifiedCounts = taskCounts(notifiedResults);
+      const notificationBody = notifiedResults.length === results.length ? body
+        : formatSummary(notifiedResults, notifiedCounts,
+          runStatus(notifiedResults, notifiedCounts, dryRun, ''), dryRun, '');
+      notification = await sendNotify(notificationBody, dryRun);
+    }
+  } catch {
+    notification = '通知失败（保留业务退出码）';
+  }
+  log(`汇总阶段完成：${notification} | 耗时 ${Date.now() - notifyStarted}ms`);
+  const finishedAt = new Date().toISOString();
+  const durationMs = Date.now() - start;
+  log('----------------------------------------');
+  for (const line of body.split('\n')) log(line);
+  log(`子任务统计：总数 ${results.length} | ${formatCounts(counts)}`);
+  log(`总耗时：${durationMs}ms | 完成时间：${finishedAt} | 通知状态：${notification} | 最终状态：${status}`);
+  console.log('TASK_SUMMARY=' + JSON.stringify({
     task: TITLE,
     catalogId: CATALOG_ID,
     mode: dryRun ? 'dry-run' : 'live',
     accounts: accounts.length,
-    successfulAccounts: 0,
-    failedAccounts: 0,
-    tasks: { total: 0, success: 0, alreadyComplete: 0, skipped: 0, failure: 0 },
-    status: '',
-    notification: '',
-  };
-
-  log(`========== ${TITLE} ==========`);
-  log(
-    `开始时间：${new Date(started).toISOString()} | 模式：${dryRun ? '断网预演' : '正式执行'} | 账号数：${accounts.length}`
-  );
-  log('阶段 1/3：配置检查');
-  const configStarted = Date.now();
-  let configurationError = false;
-
-  if (!accounts.length) {
-    configurationError = true;
-    log('❌ 配置错误：缺少 MISIGN_ACCOUNT 的非空账号行');
-  } else {
-    for (const account of accounts) {
-      if (account.configurationError === 'format') {
-        configurationError = true;
-        log(`❌ 配置错误：账号 ${account.index} 应为「论坛地址|Cookie」，且仅在首个 | 处拆分`);
-      } else if (account.configurationError === 'base') {
-        configurationError = true;
-        log(`❌ 配置错误：账号 ${account.index} 的论坛地址无效`);
-      } else if (!cookieLooksValid(account.cookie)) {
-        configurationError = true;
-        log(`❌ 配置错误：账号 ${account.index} 的 Cookie 格式无效`);
-      } else {
-        log(`账号 ${account.index}：论坛 ${account.base} · Cookie 字段已读入`);
-      }
-    }
-  }
-  log(
-    `阶段 1 完成：${configurationError ? '❌ 配置未通过' : '✅ 账号行已读取'} | 耗时 ${Date.now() - configStarted}ms`
-  );
-
-  if (!configurationError) {
-    for (const account of accounts) {
-      const began = Date.now();
-      summary.tasks.total++;
-      let outcome = 'failure';
-      log(`账号 ${account.index} | 阶段 2/3：打开签到页并执行 k_misign 签到`);
-      try {
-        if (dryRun) {
-          outcome = 'skipped';
-          log('⏭️ DRY_RUN_OK：论坛地址与 Cookie 格式通过；未请求网络，未验证真实业务');
-        } else {
-          const result = await checkinAccount(account, ua);
-          if (result.identity) log(`账号 ${account.index} | 官方身份：${result.identity}`);
-          if (result.ok && result.state === 'success') {
-            outcome = 'success';
-            log(`✅ ${result.message}`);
-          } else if (result.ok && result.state === 'alreadyComplete') {
-            outcome = 'alreadyComplete';
-            log(`☑️ ${result.message}`);
-          } else {
-            outcome = 'failure';
-            log(`❌ ${result.message}`);
-          }
-        }
-      } catch (err) {
-        const reasons = {
-          timeout: '请求超时',
-          'response-too-large': '响应过大',
-          'network-error': '网络请求失败',
-          'response-error': '响应读取失败',
-          'response-aborted': '响应中断',
-          'too-many-redirects': '重定向过多',
-          'invalid-url': '地址无效',
-        };
-        log(`❌ ${reasons[err.message] || '请求失败'}；未确认签到成功`);
-        outcome = 'failure';
-      }
-      summary.tasks[outcome]++;
-      if (outcome === 'failure') summary.failedAccounts++;
-      else summary.successfulAccounts++;
-      log(
-        `账号 ${account.index} 统计：总任务 1 | 成功 ${+(outcome === 'success')} | 已完成 ${+(outcome === 'alreadyComplete')} | 跳过 ${+(outcome === 'skipped')} | 失败 ${+(outcome === 'failure')} | 耗时 ${Date.now() - began}ms`
-      );
-    }
-  }
-
-  const exitCode = configurationError || summary.failedAccounts ? 1 : 0;
-  summary.status = configurationError
-    ? 'configuration-error'
-    : summary.failedAccounts
-      ? summary.successfulAccounts
-        ? 'partial-failure'
-        : 'failure'
-      : dryRun
-        ? 'dry-run'
-        : 'success';
-
-  const body =
-    `状态：${summary.status}；账号总数：${summary.accounts}；成功数：${summary.successfulAccounts}；` +
-    `失败数：${summary.failedAccounts}；签到成功：${summary.tasks.success}；已完成：${summary.tasks.alreadyComplete}；` +
-    `预演跳过：${summary.tasks.skipped}`;
-
-  log('阶段 3/3：脱敏总结通知');
-  const notifyStarted = Date.now();
-  summary.notification = await sendNotify(body, dryRun);
-  log(`阶段 3 完成：${summary.notification} | 耗时 ${Date.now() - notifyStarted}ms`);
-
-  summary.durationMs = Date.now() - started;
-  summary.finishedAt = new Date().toISOString();
-  log('----------------------------------------');
-  log(body);
-  log(
-    `子任务统计：总数 ${summary.tasks.total} | 成功 ${summary.tasks.success} | 已完成 ${summary.tasks.alreadyComplete} | 跳过 ${summary.tasks.skipped} | 失败 ${summary.tasks.failure}`
-  );
-  log(
-    `总耗时：${summary.durationMs}ms | 完成时间：${summary.finishedAt} | 通知状态：${summary.notification} | 最终状态：${summary.status}`
-  );
-  console.log('TASK_SUMMARY=' + JSON.stringify(summary));
-  process.exitCode = exitCode;
+    successfulAccounts: counts.success + counts.already_complete,
+    failedAccounts: counts.failed,
+    success: counts.success + counts.already_complete,
+    failed: counts.failed,
+    alreadyComplete: counts.already_complete,
+    skipped: counts.skipped,
+    tasks: {
+      total: results.length, success: counts.success, alreadyComplete: counts.already_complete,
+      skipped: counts.skipped, failure: counts.failed, failed: counts.failed,
+    },
+    task_details: { [TASK_NAME]: counts },
+    results: results.map(({ account, state, message, reward }) => ({
+      account: account.index,
+      status: state === 'skipped' ? 'dry-run' : state === 'failed' ? 'failure' : 'success',
+      outcome: state,
+      message,
+      ...(reward ? { reward } : {}),
+    })),
+    status,
+    notification,
+    durationMs,
+    elapsedMs: durationMs,
+    finishedAt,
+  }));
+  process.exitCode = /^(success|dry-run)$/.test(status) ? 0 : 1;
 }
 
-if (require.main === module) {
-  main().catch(() => {
-    process.exitCode = 1;
-    console.error('任务执行异常（已脱敏）');
-  });
-}
+if (require.main === module) main();
 
-module.exports = {
-  parseAccounts,
-  cookieLooksValid,
-  alreadySigned,
-  extractSignHref,
-  extractReward,
-  looksLikeLoginPage,
-  normBase,
-};
+module.exports = { parseAccounts, cookieLooksValid, alreadySigned, extractSignHref, extractReward, looksLikeLoginPage, normBase };
