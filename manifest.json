@@ -84320,7 +84320,10 @@
           "使用 --probe 只读查询今日签到状态、活动结束时间、连续签到天数、加油站余额和资源套餐周期剩余额度，两种余额分别显示并保留零值。",
           "使用 --streak-status 只读查看连登天数、下一兑换档位、距下一档天数、可兑换档位和补签卡余量。使用 --doctor 同时探测两种余额和连登进度。三种入口均不续期或领积分，可加 --json 输出脱敏逐账号结果。",
           "只读探测可逐行追加 GAOREN_ACCESS_TOKEN 账号。仅当访问令牌和有效用户请求头相同时合并重复凭据，其他账号独立查询。",
-          "使用 --tasks checkin,travel --no-depart 正常签到及领取已到达的旅行奖励，空闲时跳过派遣。要单次抽奖，显式选择 lottery 并设置 WORKBUDDY_LOTTERY_MAX_PER_RUN 为 1。"
+          "使用 --tasks checkin,travel --no-depart 正常签到及领取已到达的旅行奖励，空闲时跳过派遣。要单次抽奖，显式选择 lottery 并设置 WORKBUDDY_LOTTERY_MAX_PER_RUN 为 1。",
+          "国内成长任务达标领奖后回读服务端状态。领取回执提供实发积分或能量时，在脱敏日志和汇总中显示实际数值，保留零值。",
+          "使用 --wb-signin 签到或只读查询时，展示官方提供的下一连签奖励节点，并纳入逐账号 JSON 和任务汇总。",
+          "本人指定的明文登录文件暂不可读时最多尝试三次，仍按原有私有文件权限和明文凭据要求读取。"
         ],
         "sideEffects": [
           "国内默认任务可能每日签到、领取已完成成长任务奖励、领取已到达旅行奖励或派遣空闲 Buddy 旅行。",
@@ -84352,7 +84355,7 @@
       },
       "displayName": "WorkBuddy 国内版日常维护",
       "path": "scripts/workbuddy_daily.py",
-      "sha256": "d23f32c86fcd6ff9a2019490ffedd7916ca6254eb8f310e959a6fdbcfec89c2e",
+      "sha256": "8651de26bff922b58baf23e339c98a3e85f9850a920208cd293a584060e71b4a",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -84620,6 +84623,16 @@
             "originalPath": "scripts/wb_auto_checkin.py",
             "catalogId": "3ffcd8e7adf11a57",
             "sha256": "1169bd66ab23f6b7708dccd64ab7bd5a8c45d076f9d4b31c329be95840e56a43",
+            "license": "MIT"
+          },
+          {
+            "repository": "Retr0-Zhang/workbuddy-signin-pack",
+            "url": "https://github.com/Retr0-Zhang/workbuddy-signin-pack",
+            "branch": "main",
+            "commit": "83624a003ce31de7ea2a16bb9766b2535e7db1d0",
+            "originalPath": "signin.py",
+            "catalogId": "1273684c18c520a0",
+            "sha256": "59f33d1d1b898efa564f3dcbd7994c489fced83a7dc09187b8321b74c08ba061",
             "license": "MIT"
           }
         ]
@@ -84935,12 +84948,11 @@
           "required": true,
           "sensitive": true,
           "howToGet": "从本人已登录的 WorkBuddy 官方网络请求读取 X-User-Id 和 Authorization 中 Bearer 后的明文访问令牌。从本人官方授权响应取得可选明文刷新令牌、访问和刷新有效期及组织字段。凭据只填到青龙环境变量或本人私有缓存。 迁移本人 Maquer 或 CPA 的已有明文导出时，可使用导出的 auth 和 account 字段。若导出缺少 UID 且无法从令牌读取，请从同一账号的官方请求取得。 迁移原 macOS 签到脚本时，从本人已登录的官方签到请求重新取得明文访问令牌和同一会话的用户标识。加密信封不能直接使用。",
-          "format": "仅 --wb-signin 入口需要此项或兼容凭据。每个非空行一个 JSON 对象，填写同一账号的 uid、accessToken。可选 refreshToken、accessExpiresAt、refreshExpiresAt、domain、enterpriseId、endpoint。时间为秒或毫秒时间戳。接口默认为 https://copilot.tencent.com，也支持 https://www.codebuddy.cn 或 https://www.workbuddy.cn。保留单对象以及旧版带 name、state 的数组兼容。 新版可直接填官方明文导出的嵌套对象，auth 内含 accessToken、可选 refreshToken、expiresAt、domain，account 内含 uid、可选 enterpriseId；也可使用同字段的扁平对象，用 expiresAt 标识导出，未知填 0。disabled 可选，须为布尔值。嵌套与扁平均逐行填写，可同批保留原 JSON 账号。导出凭据以官方域名判定区域，国际版填写 workbuddy.ai 或其官方子域。--wb-signin credit、trial、refresh 各自独立运行，支持 --only N 选择原序号。 使用 WorkBuddy 官方网页签到接口时，可将 endpoint 设为 https://www.workbuddy.cn。使用 --wb-signin --check 仅查询签到状态。",
+          "format": "仅 --wb-signin 入口需要此项或兼容凭据。每个非空行一个 JSON 对象，填写同一账号的 uid、accessToken。可选 refreshToken、accessExpiresAt、refreshExpiresAt、domain、enterpriseId、endpoint。时间为秒或毫秒时间戳。接口默认为 https://copilot.tencent.com，也支持 https://www.codebuddy.cn 或 https://www.workbuddy.cn。保留单对象以及旧版带 name、state 的数组兼容。 新版可直接填官方明文导出的嵌套对象，auth 内含 accessToken、可选 refreshToken、expiresAt、domain，account 内含 uid、可选 enterpriseId；也可使用同字段的扁平对象，用 expiresAt 标识导出，未知填 0。disabled 可选，须为布尔值。嵌套与扁平均逐行填写，可同批保留原 JSON 账号。导出凭据以官方域名判定区域，国际版填写 workbuddy.ai 或其官方子域。--wb-signin credit、trial、refresh 各自独立运行，支持 --only N 选择原序号。 使用 WorkBuddy 官方网页签到接口时，可将 endpoint 设为 https://www.workbuddy.cn。使用 --wb-signin --check 仅查询签到状态。 旧变量 WORKBUDDY_ACCOUNTS 使用 JSON 形态时也可兼容此入口。",
           "alternatives": [
             "WORKBUDDY_AUTH",
             "WORKBUDDY_STATE",
             "WORKBUDDY_STATE_OUT",
-            "WORKBUDDY_ACCOUNTS",
             "WORKBUDDY_AUTH_FILE",
             "WORKBUDDY_SIGNIN_AUTH_FILES",
             "WB_AUTH_DIR"
@@ -85099,7 +85111,10 @@
         "使用 --probe 只读查询今日签到状态、活动结束时间、连续签到天数、加油站余额和资源套餐周期剩余额度，两种余额分别显示并保留零值。",
         "使用 --streak-status 只读查看连登天数、下一兑换档位、距下一档天数、可兑换档位和补签卡余量。使用 --doctor 同时探测两种余额和连登进度。三种入口均不续期或领积分，可加 --json 输出脱敏逐账号结果。",
         "只读探测可逐行追加 GAOREN_ACCESS_TOKEN 账号。仅当访问令牌和有效用户请求头相同时合并重复凭据，其他账号独立查询。",
-        "使用 --tasks checkin,travel --no-depart 正常签到及领取已到达的旅行奖励，空闲时跳过派遣。要单次抽奖，显式选择 lottery 并设置 WORKBUDDY_LOTTERY_MAX_PER_RUN 为 1。"
+        "使用 --tasks checkin,travel --no-depart 正常签到及领取已到达的旅行奖励，空闲时跳过派遣。要单次抽奖，显式选择 lottery 并设置 WORKBUDDY_LOTTERY_MAX_PER_RUN 为 1。",
+        "国内成长任务达标领奖后回读服务端状态。领取回执提供实发积分或能量时，在脱敏日志和汇总中显示实际数值，保留零值。",
+        "使用 --wb-signin 签到或只读查询时，展示官方提供的下一连签奖励节点，并纳入逐账号 JSON 和任务汇总。",
+        "本人指定的明文登录文件暂不可读时最多尝试三次，仍按原有私有文件权限和明文凭据要求读取。"
       ],
       "sideEffects": [
         "国内默认任务可能每日签到、领取已完成成长任务奖励、领取已到达旅行奖励或派遣空闲 Buddy 旅行。",
@@ -85135,20 +85150,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/132c582ed57df40f",
-        "candidateSha256": "0fac864974c4d0e165aff9ba1c0626fafe9d6fdcf39812dcdb261aa50cb93c65"
+        "candidateSha256": "e59121369d35c5d20de401dd35fbcb8ceb05675b0ccad68dce0784d1dd0b6969"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "0fac864974c4d0e165aff9ba1c0626fafe9d6fdcf39812dcdb261aa50cb93c65",
-        "releaseSha256": "d23f32c86fcd6ff9a2019490ffedd7916ca6254eb8f310e959a6fdbcfec89c2e",
+        "validatedSha256": "e59121369d35c5d20de401dd35fbcb8ceb05675b0ccad68dce0784d1dd0b6969",
+        "releaseSha256": "8651de26bff922b58baf23e339c98a3e85f9850a920208cd293a584060e71b4a",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-01T11:23:19.222228+00:00",
+          "approvedAt": "2026-12-01T11:55:58.451100+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "0fac864974c4d0e165aff9ba1c0626fafe9d6fdcf39812dcdb261aa50cb93c65",
-          "toCandidateSha256": "d23f32c86fcd6ff9a2019490ffedd7916ca6254eb8f310e959a6fdbcfec89c2e",
+          "fromCandidateSha256": "e59121369d35c5d20de401dd35fbcb8ceb05675b0ccad68dce0784d1dd0b6969",
+          "toCandidateSha256": "8651de26bff922b58baf23e339c98a3e85f9850a920208cd293a584060e71b4a",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

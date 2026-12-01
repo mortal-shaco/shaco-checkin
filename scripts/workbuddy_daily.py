@@ -35,6 +35,8 @@
 # 可从本人官方授权响应取得明文 refreshToken、有效期和配套组织字段。
 # 作者：88lin，https://github.com/88lin/workbuddy-auto-signin（MIT）。
 # 同应用参考：bm-panda/workbuddycheck，signin.py（88lin，MIT）。
+# 同应用参考：Retr0-Zhang/workbuddy-signin-pack，signin.py（作者 88lin，MIT）。
+# 达标领奖在回读确认后展示官方实发积分及能量；JSON 签到展示下一连签奖励节点。
 # --wb-signin auto/status/doctor 可用 WORKBUDDY_AUTH_FILE 读取本人明文登录文件。
 # 合并参考：77cinc/workbuddy-daily-checkin，workbuddy_daily_checkin.py（MIT）。
 # JSON 签到展示活动主题、每周进度和完整签到日期；明文登录文件兼容无 UID 的访问凭据。
@@ -587,7 +589,7 @@ def _claim_response_ok(response, payload):
     return success or already, data, message
 
 
-def claim(s, code, log):
+def _claim_task_receipt(s, code):
     """M15 领奖：chat 域 400 时自动降级 web 域（x-client-platform: web）。"""
     r = s.post(BASE + "/activity/growth/tasks/%s/claim" % code, json={}, timeout=20, verify=True)
     if r.status_code == 400:
@@ -601,14 +603,20 @@ def claim(s, code, log):
     except Exception:
         payload = {}
     ok, data, message = _claim_response_ok(r, payload)
-    if data.get("already_claimed") or any(marker in message for marker in ("already", "已领取", "已领过")):
+    already = bool(data.get("already_claimed")) or any(
+        marker in message for marker in ("already", "已领取", "已领过"))
+    return r.status_code, ok, already, data
+
+def claim(s, code, log):
+    http, ok, already, data = _claim_task_receipt(s, code)
+    if already:
         log("   🎁领奖[%s]: 已领过" % code)
     elif ok and data.get("credit") is not None:
         log("   🎁领奖[%s]: +%s积分+%s能量" % (code, data.get("credit"), data.get("energy")))
     elif ok:
         log("   🎁领奖[%s]: 已处理，回执未提供实际到账额" % code)
     else:
-        log("   领奖[%s]: 失败 HTTP %s" % (code, r.status_code))
+        log("   领奖[%s]: 失败 HTTP %s" % (code, http))
     return ok
 
 def report(s, uid, nick, events, base=None, headers=None):
@@ -3355,10 +3363,19 @@ def claim_ready(s):
             code = row.get('task_code', '')
             if not re.fullmatch(r'[A-Za-z0-9_.-]+', code):
                 raise SafeError('任务代码格式变化')
-            claim(s, code, recipe_log)
+            _, ok, already, receipt = _claim_task_receipt(s, code)
             if prog(s, code)[0] != 'claimed':
                 raise SafeError('领奖未落账')
             n += 1
+            if ok and not already:
+                amounts = []
+                for field, label in (('credit', '实发积分'), ('energy', '实发能量')):
+                    raw = _dig(receipt, field)
+                    value = credit_number(raw)
+                    if value is not None and value >= 0 and panel_text(str(raw)) and panel_text(str(value)):
+                        amounts.append(f'{label} {value}')
+                if amounts:
+                    business_result(f'第 {n} 项成长任务奖励：' + '，'.join(amounts))
     business_result('已回读确认领取%d项奖励' % n)
     return 'success' if n else 'alreadyComplete'
 
@@ -6858,7 +6875,16 @@ def signin_desktop_endpoint(path, auth):
 
 def signin_auth_file(path, *, desktop_auth=False):
     try:
-        row = signin_read_private_json(signin_private_open(path.expanduser(), os.O_RDONLY))
+        path = path.expanduser()
+        for attempt in range(3):
+            try:
+                row = signin_read_private_json(signin_private_open(path, os.O_RDONLY))
+                break
+            except PermissionError:
+                if attempt == 2:
+                    raise
+                timeline('明文登录文件暂不可读，短暂等待后重试')
+                time.sleep(2)
     except SafeError:
         raise
     except (OSError, RuntimeError, ValueError):
@@ -7087,6 +7113,11 @@ def signin_public_status(fields):
         value = daily_number(fields.get(key))
         if value != '-':
             result[key] = value
+    next_day = fields.get('next_streak_day')
+    if isinstance(next_day, str) and re.fullmatch(r'[0-9]{1,6}', next_day):
+        next_day = int(next_day)
+    if type(next_day) is int and 0 < next_day <= 999999:
+        result['next_streak_day'] = next_day
     raw_name = fields.get('activity_name')
     name = daily_safe_text(raw_name)[:160] if isinstance(raw_name, str) else ''
     if name:
@@ -7169,6 +7200,8 @@ def signin_business_fields(info, points=None):
                     连签奖励积分=number('streak_bonus_credit'), 活动期数=info.get('season'))
     if 'activity_name' in info:
         business_result('活动名称：' + info['activity_name'])
+    if 'next_streak_day' in info:
+        business_result(f'下一连签奖励节点：第 {info["next_streak_day"]} 天')
     if 'season' in info:
         timeline(f'活动期数：{info["season"]}')
     if 'theme_name' in info:

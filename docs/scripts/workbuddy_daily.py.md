@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/workbuddy_daily.py`
 - 青龙命令：`python3 scripts/workbuddy_daily.py`
 - 建议 Cron：`59 7,12 * * *`
-- 发布哈希：`d23f32c86fcd6ff9a2019490ffedd7916ca6254eb8f310e959a6fdbcfec89c2e`
+- 发布哈希：`8651de26bff922b58baf23e339c98a3e85f9850a920208cd293a584060e71b4a`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -92,6 +92,9 @@
 - 使用 --streak-status 只读查看连登天数、下一兑换档位、距下一档天数、可兑换档位和补签卡余量。使用 --doctor 同时探测两种余额和连登进度。三种入口均不续期或领积分，可加 --json 输出脱敏逐账号结果。
 - 只读探测可逐行追加 GAOREN_ACCESS_TOKEN 账号。仅当访问令牌和有效用户请求头相同时合并重复凭据，其他账号独立查询。
 - 使用 --tasks checkin,travel --no-depart 正常签到及领取已到达的旅行奖励，空闲时跳过派遣。要单次抽奖，显式选择 lottery 并设置 WORKBUDDY_LOTTERY_MAX_PER_RUN 为 1。
+- 国内成长任务达标领奖后回读服务端状态。领取回执提供实发积分或能量时，在脱敏日志和汇总中显示实际数值，保留零值。
+- 使用 --wb-signin 签到或只读查询时，展示官方提供的下一连签奖励节点，并纳入逐账号 JSON 和任务汇总。
+- 本人指定的明文登录文件暂不可读时最多尝试三次，仍按原有私有文件权限和明文凭据要求读取。
 
 ## 环境变量与参数
 
@@ -136,10 +139,10 @@
 
 ### `WORKBUDDY_SIGNIN_ACCOUNTS`
 
-- 必填：是（也可设置 `WORKBUDDY_AUTH`、`WORKBUDDY_STATE`、`WORKBUDDY_STATE_OUT`、`WORKBUDDY_ACCOUNTS`、`WORKBUDDY_AUTH_FILE`、`WORKBUDDY_SIGNIN_AUTH_FILES`、`WB_AUTH_DIR`）
+- 必填：是（也可设置 `WORKBUDDY_AUTH`、`WORKBUDDY_STATE`、`WORKBUDDY_STATE_OUT`、`WORKBUDDY_AUTH_FILE`、`WORKBUDDY_SIGNIN_AUTH_FILES`、`WB_AUTH_DIR`）
 - 敏感：是
 - 获取或设置：从本人已登录的 WorkBuddy 官方网络请求读取 X-User-Id 和 Authorization 中 Bearer 后的明文访问令牌。从本人官方授权响应取得可选明文刷新令牌、访问和刷新有效期及组织字段。凭据只填到青龙环境变量或本人私有缓存。 迁移本人 Maquer 或 CPA 的已有明文导出时，可使用导出的 auth 和 account 字段。若导出缺少 UID 且无法从令牌读取，请从同一账号的官方请求取得。 迁移原 macOS 签到脚本时，从本人已登录的官方签到请求重新取得明文访问令牌和同一会话的用户标识。加密信封不能直接使用。
-- 填写格式：仅 --wb-signin 入口需要此项或兼容凭据。每个非空行一个 JSON 对象，填写同一账号的 uid、accessToken。可选 refreshToken、accessExpiresAt、refreshExpiresAt、domain、enterpriseId、endpoint。时间为秒或毫秒时间戳。接口默认为 https://copilot.tencent.com，也支持 https://www.codebuddy.cn 或 https://www.workbuddy.cn。保留单对象以及旧版带 name、state 的数组兼容。 新版可直接填官方明文导出的嵌套对象，auth 内含 accessToken、可选 refreshToken、expiresAt、domain，account 内含 uid、可选 enterpriseId；也可使用同字段的扁平对象，用 expiresAt 标识导出，未知填 0。disabled 可选，须为布尔值。嵌套与扁平均逐行填写，可同批保留原 JSON 账号。导出凭据以官方域名判定区域，国际版填写 workbuddy.ai 或其官方子域。--wb-signin credit、trial、refresh 各自独立运行，支持 --only N 选择原序号。 使用 WorkBuddy 官方网页签到接口时，可将 endpoint 设为 https://www.workbuddy.cn。使用 --wb-signin --check 仅查询签到状态。
+- 填写格式：仅 --wb-signin 入口需要此项或兼容凭据。每个非空行一个 JSON 对象，填写同一账号的 uid、accessToken。可选 refreshToken、accessExpiresAt、refreshExpiresAt、domain、enterpriseId、endpoint。时间为秒或毫秒时间戳。接口默认为 https://copilot.tencent.com，也支持 https://www.codebuddy.cn 或 https://www.workbuddy.cn。保留单对象以及旧版带 name、state 的数组兼容。 新版可直接填官方明文导出的嵌套对象，auth 内含 accessToken、可选 refreshToken、expiresAt、domain，account 内含 uid、可选 enterpriseId；也可使用同字段的扁平对象，用 expiresAt 标识导出，未知填 0。disabled 可选，须为布尔值。嵌套与扁平均逐行填写，可同批保留原 JSON 账号。导出凭据以官方域名判定区域，国际版填写 workbuddy.ai 或其官方子域。--wb-signin credit、trial、refresh 各自独立运行，支持 --only N 选择原序号。 使用 WorkBuddy 官方网页签到接口时，可将 endpoint 设为 https://www.workbuddy.cn。使用 --wb-signin --check 仅查询签到状态。 旧变量 WORKBUDDY_ACCOUNTS 使用 JSON 形态时也可兼容此入口。
 
 ### 可选参数
 
@@ -468,7 +471,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `d23f32c86fcd6ff9a2019490ffedd7916ca6254eb8f310e959a6fdbcfec89c2e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
+SHA-256 `8651de26bff922b58baf23e339c98a3e85f9850a920208cd293a584060e71b4a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
 
 ## 副作用与风险
 
