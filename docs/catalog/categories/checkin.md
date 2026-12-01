@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **394** 个脚本。返回 [`目录首页`](../README.md)。
+共 **395** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -2469,6 +2469,14 @@
 <td nowrap>20 11 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/task_432db849.js.md">task_432db849.js.md</a>（<code>docs/scripts/task_432db849.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>职校家园实习签到</td>
+<td><code>scripts/task_44c372a3.py</code></td>
+<td><code>python3 scripts/task_44c372a3.py</code></td>
+<td nowrap>39 10 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/task_44c372a3.py.md">task_44c372a3.py.md</a>（<code>docs/scripts/task_44c372a3.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>三国杀社区签到</td>
