@@ -2,3169 +2,399 @@
 
 共 **394** 个脚本。返回 [`目录首页`](../README.md)。
 
-<table>
-<thead>
-<tr>
-<th nowrap>任务名称</th>
-<th>脚本</th>
-<th>青龙命令</th>
-<th nowrap>建议 Cron</th>
-<th nowrap>管理状态</th>
-<th>详单</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td nowrap>中国电信签到与金币查询</td>
-<td><code>scripts/10000.js</code></td>
-<td><code>node scripts/10000.js</code></td>
-<td nowrap>10 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/10000.js.md">10000.js.md</a>（<code>docs/scripts/10000.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>2cycdx自动签到</td>
-<td><code>scripts/2cycdx.py</code></td>
-<td><code>python3 scripts/2cycdx.py</code></td>
-<td nowrap>45 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/2cycdx.py.md">2cycdx.py.md</a>（<code>docs/scripts/2cycdx.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>51CTO博客每日签到</td>
-<td><code>scripts/51cto_sign.js</code></td>
-<td><code>node scripts/51cto_sign.js</code></td>
-<td nowrap>17 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/51cto_sign.js.md">51cto_sign.js.md</a>（<code>docs/scripts/51cto_sign.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>吾爱破解每日签到</td>
-<td><code>scripts/52pojie.js</code></td>
-<td><code>node scripts/52pojie.js</code></td>
-<td nowrap>8 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/52pojie.js.md">52pojie.js.md</a>（<code>docs/scripts/52pojie.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>吾爱破解每日签到</td>
-<td><code>scripts/52pojie.py</code></td>
-<td><code>python3 scripts/52pojie.py</code></td>
-<td nowrap>25 6 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/52pojie.py.md">52pojie.py.md</a>（<code>docs/scripts/52pojie.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>55188论坛签到</td>
-<td><code>scripts/55188auto.py</code></td>
-<td><code>python3 scripts/55188auto.py</code></td>
-<td nowrap>27 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/55188auto.py.md">55188auto.py.md</a>（<code>docs/scripts/55188auto.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>69云签到</td>
-<td><code>scripts/69yun_checkin.py</code></td>
-<td><code>python3 scripts/69yun_checkin.py</code></td>
-<td nowrap>20 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/69yun_checkin.py.md">69yun_checkin.py.md</a>（<code>docs/scripts/69yun_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>七日杀中文网每日签到</td>
-<td><code>scripts/7risha_checkin.js</code></td>
-<td><code>node scripts/7risha_checkin.js</code></td>
-<td nowrap>* * * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/7risha_checkin.js.md">7risha_checkin.js.md</a>（<code>docs/scripts/7risha_checkin.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>爱上ASMR每日签到</td>
-<td><code>scripts/a3asmr.js</code></td>
-<td><code>node scripts/a3asmr.js</code></td>
-<td nowrap>15 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/a3asmr.js.md">a3asmr.js.md</a>（<code>docs/scripts/a3asmr.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>微博黄婷婷超话每日任务</td>
-<td><code>scripts/account2_daily.py</code></td>
-<td><code>python3 scripts/account2_daily.py</code></td>
-<td nowrap>28 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/account2_daily.py.md">account2_daily.py.md</a>（<code>docs/scripts/account2_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>AcFun每日任务</td>
-<td><code>scripts/acfun.py</code></td>
-<td><code>python3 scripts/acfun.py</code></td>
-<td nowrap>9 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/acfun.py.md">acfun.py.md</a>（<code>docs/scripts/acfun.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>CordCloud 每日签到</td>
-<td><code>scripts/action.py</code></td>
-<td><code>python3 scripts/action.py</code></td>
-<td nowrap>38 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/action.py.md">action.py.md</a>（<code>docs/scripts/action.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>NewAPI 活动中心签到</td>
-<td><code>scripts/activity_checkin.py</code></td>
-<td><code>python3 scripts/activity_checkin.py</code></td>
-<td nowrap>22 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/activity_checkin.py.md">activity_checkin.py.md</a>（<code>docs/scripts/activity_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>AgentRouter签到</td>
-<td><code>scripts/agentrouter.py</code></td>
-<td><code>python3 scripts/agentrouter.py</code></td>
-<td nowrap>17 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/agentrouter.py.md">agentrouter.py.md</a>（<code>docs/scripts/agentrouter.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>安徽工业大学晚寝签到</td>
-<td><code>scripts/ahut.py</code></td>
-<td><code>python3 scripts/ahut.py</code></td>
-<td nowrap>20 21 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ahut.py.md">ahut.py.md</a>（<code>docs/scripts/ahut.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>AI IDE 每日签到</td>
-<td><code>scripts/ai_ide.py</code></td>
-<td><code>python3 scripts/ai_ide.py</code></td>
-<td nowrap>0 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ai_ide.py.md">ai_ide.py.md</a>（<code>docs/scripts/ai_ide.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>机场签到（速鹰666）</td>
-<td><code>scripts/airport.py</code></td>
-<td><code>python3 scripts/airport.py</code></td>
-<td nowrap>27 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/airport.py.md">airport.py.md</a>（<code>docs/scripts/airport.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>机场签到（HTM面板）</td>
-<td><code>scripts/airport_8a735e8a8b20.py</code></td>
-<td><code>python3 scripts/airport_8a735e8a8b20.py</code></td>
-<td nowrap>22 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/airport_8a735e8a8b20.py.md">airport_8a735e8a8b20.py.md</a>（<code>docs/scripts/airport_8a735e8a8b20.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>机场自动登录签到</td>
-<td><code>scripts/aitport.js</code></td>
-<td><code>node scripts/aitport.js</code></td>
-<td nowrap>1 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/aitport.js.md">aitport.js.md</a>（<code>docs/scripts/aitport.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>AkileCloud 签到与保活</td>
-<td><code>scripts/akile_checkin.py</code></td>
-<td><code>python3 scripts/akile_checkin.py</code></td>
-<td nowrap>44 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/akile_checkin.py.md">akile_checkin.py.md</a>（<code>docs/scripts/akile_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>阿里云社区</td>
-<td><code>scripts/aliyun_web.js</code></td>
-<td><code>node scripts/aliyun_web.js</code></td>
-<td nowrap>36 7,13 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/aliyun_web.js.md">aliyun_web.js.md</a>（<code>docs/scripts/aliyun_web.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>AnyRouter 每日签到</td>
-<td><code>scripts/anyrouter_signin.py</code></td>
-<td><code>python3 scripts/anyrouter_signin.py</code></td>
-<td nowrap>6 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/anyrouter_signin.py.md">anyrouter_signin.py.md</a>（<code>docs/scripts/anyrouter_signin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>奥拉星每日任务与积分</td>
-<td><code>scripts/aolaxing.py</code></td>
-<td><code>python3 scripts/aolaxing.py</code></td>
-<td nowrap>38 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/aolaxing.py.md">aolaxing.py.md</a>（<code>docs/scripts/aolaxing.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>APICloud每日签到</td>
-<td><code>scripts/apicloud.js</code></td>
-<td><code>node scripts/apicloud.js</code></td>
-<td nowrap>12 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/apicloud.js.md">apicloud.js.md</a>（<code>docs/scripts/apicloud.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>apk.tw每日签到</td>
-<td><code>scripts/apktw.py</code></td>
-<td><code>python3 scripts/apktw.py</code></td>
-<td nowrap>19 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/apktw.py.md">apktw.py.md</a>（<code>docs/scripts/apktw.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Arctime每日签到</td>
-<td><code>scripts/arctime_auto_sign.py</code></td>
-<td><code>python3 scripts/arctime_auto_sign.py</code></td>
-<td nowrap>56 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/arctime_auto_sign.py.md">arctime_auto_sign.py.md</a>（<code>docs/scripts/arctime_auto_sign.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>ArityFlow 独立子站签到</td>
-<td><code>scripts/arityflow_checkin.py</code></td>
-<td><code>python3 scripts/arityflow_checkin.py</code></td>
-<td nowrap>9 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/arityflow_checkin.py.md">arityflow_checkin.py.md</a>（<code>docs/scripts/arityflow_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>库街区每日签到</td>
-<td><code>scripts/astrbot_plugin_kuro.py</code></td>
-<td><code>python3 scripts/astrbot_plugin_kuro.py</code></td>
-<td nowrap>31 7 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/astrbot_plugin_kuro.py.md">astrbot_plugin_kuro.py.md</a>（<code>docs/scripts/astrbot_plugin_kuro.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>中转站每日签到</td>
-<td><code>scripts/astrbot_plugin_relay.py</code></td>
-<td><code>python3 scripts/astrbot_plugin_relay.py</code></td>
-<td nowrap>39 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/astrbot_plugin_relay.py.md">astrbot_plugin_relay.py.md</a>（<code>docs/scripts/astrbot_plugin_relay.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>微助教课堂签到</td>
-<td><code>scripts/asynccheckin.py</code></td>
-<td><code>python3 scripts/asynccheckin.py</code></td>
-<td nowrap>*/3 7-22 * * 1-5</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/asynccheckin.py.md">asynccheckin.py.md</a>（<code>docs/scripts/asynccheckin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>艾特校园圈</td>
-<td><code>scripts/atxyq.py</code></td>
-<td><code>python3 scripts/atxyq.py</code></td>
-<td nowrap>21 10,23 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/atxyq.py.md">atxyq.py.md</a>（<code>docs/scripts/atxyq.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>上海杨浦商城定时抢购</td>
-<td><code>scripts/auto_buy.py</code></td>
-<td><code>python3 scripts/auto_buy.py</code></td>
-<td nowrap>0 0 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/auto_buy.py.md">auto_buy.py.md</a>（<code>docs/scripts/auto_buy.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>厦门大学畅课自动签到</td>
-<td><code>scripts/auto_checkin.py</code></td>
-<td><code>python3 scripts/auto_checkin.py</code></td>
-<td nowrap>*/2 8-18 * * 1-5</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/auto_checkin.py.md">auto_checkin.py.md</a>（<code>docs/scripts/auto_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>掘金每日签到</td>
-<td><code>scripts/auto_juejin.js</code></td>
-<td><code>node scripts/auto_juejin.js</code></td>
-<td nowrap>36 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/auto_juejin.js.md">auto_juejin.js.md</a>（<code>docs/scripts/auto_juejin.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>天使动漫签到打工</td>
-<td><code>scripts/auto_sign.py</code></td>
-<td><code>python3 scripts/auto_sign.py</code></td>
-<td nowrap>31 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/auto_sign.py.md">auto_sign.py.md</a>（<code>docs/scripts/auto_sign.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>SakuraFRP每日签到</td>
-<td><code>scripts/auto_signin_http.py</code></td>
-<td><code>python3 scripts/auto_signin_http.py</code></td>
-<td nowrap>7 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/auto_signin_http.py.md">auto_signin_http.py.md</a>（<code>docs/scripts/auto_signin_http.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>旧版面板每日签到</td>
-<td><code>scripts/autock3.py</code></td>
-<td><code>python3 scripts/autock3.py</code></td>
-<td nowrap>50 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/autock3.py.md">autock3.py.md</a>（<code>docs/scripts/autock3.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>AutoClaw 国内版每日签到</td>
-<td><code>scripts/autoclaw_cn_daily.py</code></td>
-<td><code>python3 scripts/autoclaw_cn_daily.py</code></td>
-<td nowrap>15 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/autoclaw_cn_daily.py.md">autoclaw_cn_daily.py.md</a>（<code>docs/scripts/autoclaw_cn_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>E-Hentai 自动签到</td>
-<td><code>scripts/autosignin.py</code></td>
-<td><code>python3 scripts/autosignin.py</code></td>
-<td nowrap>18 */6 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/autosignin.py.md">autosignin.py.md</a>（<code>docs/scripts/autosignin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>广州信息技术职校微信签到</td>
-<td><code>scripts/autosignin_base.py</code></td>
-<td><code>python3 scripts/autosignin_base.py</code></td>
-<td nowrap>30 7 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/autosignin_base.py.md">autosignin_base.py.md</a>（<code>docs/scripts/autosignin_base.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>薄荷公益站每日签到</td>
-<td><code>scripts/background.js</code></td>
-<td><code>node scripts/background.js</code></td>
-<td nowrap>4 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/background.js.md">background.js.md</a>（<code>docs/scripts/background.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>巴哈姆特每日签到</td>
-<td><code>scripts/bahamutdailybonus.js</code></td>
-<td><code>node scripts/bahamutdailybonus.js</code></td>
-<td nowrap>15 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/bahamutdailybonus.js.md">bahamutdailybonus.js.md</a>（<code>docs/scripts/bahamutdailybonus.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Bailanjo 自动签到</td>
-<td><code>scripts/bailanjo_checkin.py</code></td>
-<td><code>python3 scripts/bailanjo_checkin.py</code></td>
-<td nowrap>31 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/bailanjo_checkin.py.md">bailanjo_checkin.py.md</a>（<code>docs/scripts/bailanjo_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Baipiao 每日签到</td>
-<td><code>scripts/baipiao_daily.py</code></td>
-<td><code>python3 scripts/baipiao_daily.py</code></td>
-<td nowrap>11 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/baipiao_daily.py.md">baipiao_daily.py.md</a>（<code>docs/scripts/baipiao_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>BreezeBlue 每日积分签到</td>
-<td><code>scripts/bb_checkin.py</code></td>
-<td><code>python3 scripts/bb_checkin.py</code></td>
-<td nowrap>2 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/bb_checkin.py.md">bb_checkin.py.md</a>（<code>docs/scripts/bb_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>B站每日任务</td>
-<td><code>scripts/bilibili.py</code></td>
-<td><code>python3 scripts/bilibili.py</code></td>
-<td nowrap>6 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/bilibili.py.md">bilibili.py.md</a>（<code>docs/scripts/bilibili.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Holmes AI 每日签到</td>
-<td><code>scripts/bot.py</code></td>
-<td><code>python3 scripts/bot.py</code></td>
-<td nowrap>14 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/bot.py.md">bot.py.md</a>（<code>docs/scripts/bot.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>BT吧签到</td>
-<td><code>scripts/btbar.py</code></td>
-<td><code>python3 scripts/btbar.py</code></td>
-<td nowrap>46 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/btbar.py.md">btbar.py.md</a>（<code>docs/scripts/btbar.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Buddy 加油站积分助手</td>
-<td><code>scripts/buddy_credits.py</code></td>
-<td><code>python3 scripts/buddy_credits.py</code></td>
-<td nowrap>21 8,12,16,20 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/buddy_credits.py.md">buddy_credits.py.md</a>（<code>docs/scripts/buddy_credits.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>布谷TV每日签到</td>
-<td><code>scripts/bugutv.py</code></td>
-<td><code>python3 scripts/bugutv.py</code></td>
-<td nowrap>12 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/bugutv.py.md">bugutv.py.md</a>（<code>docs/scripts/bugutv.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>霸王茶姬签到</td>
-<td><code>scripts/bwcj.py</code></td>
-<td><code>python3 scripts/bwcj.py</code></td>
-<td nowrap>31 9,18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/bwcj.py.md">bwcj.py.md</a>（<code>docs/scripts/bwcj.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>菜玩社区每日签到</td>
-<td><code>scripts/caigamer.js</code></td>
-<td><code>node scripts/caigamer.js</code></td>
-<td nowrap>0 20 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/caigamer.js.md">caigamer.js.md</a>（<code>docs/scripts/caigamer.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>菜鸟图库图币签到</td>
-<td><code>scripts/cainiao.py</code></td>
-<td><code>python3 scripts/cainiao.py</code></td>
-<td nowrap>27 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/cainiao.py.md">cainiao.py.md</a>（<code>docs/scripts/cainiao.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>成都地铁签到</td>
-<td><code>scripts/cdrail.py</code></td>
-<td><code>python3 scripts/cdrail.py</code></td>
-<td nowrap>3 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/cdrail.py.md">cdrail.py.md</a>（<code>docs/scripts/cdrail.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>机场账号每日签到</td>
-<td><code>scripts/cf_workers.js</code></td>
-<td><code>node scripts/worker.js</code></td>
-<td nowrap>42 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/cf_workers.js.md">cf_workers.js.md</a>（<code>docs/scripts/cf_workers.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>春风动力签到</td>
-<td><code>scripts/cfmoto_checkin.py</code></td>
-<td><code>task scripts/cfmoto_checkin.py</code></td>
-<td nowrap>5 0 * * *</td>
-<td nowrap>上架</td>
-<td><a href="../../scripts/cfmoto_checkin.py.md">cfmoto_checkin.py.md</a>（<code>docs/scripts/cfmoto_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>超星学习通巡课签到</td>
-<td><code>scripts/chaoxing_assistant.js</code></td>
-<td><code>node scripts/chaoxing_assistant.js</code></td>
-<td nowrap>*/10 7-22 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/chaoxing_assistant.js.md">chaoxing_assistant.js.md</a>（<code>docs/scripts/chaoxing_assistant.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>智谱清言每日签到</td>
-<td><code>scripts/chatglm_daily.py</code></td>
-<td><code>python3 scripts/chatglm_daily.py</code></td>
-<td nowrap>23 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/chatglm_daily.py.md">chatglm_daily.py.md</a>（<code>docs/scripts/chatglm_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>VManAPI 每日签到</td>
-<td><code>scripts/check_in.py</code></td>
-<td><code>python3 scripts/check_in.py</code></td>
-<td nowrap>23 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/check_in.py.md">check_in.py.md</a>（<code>docs/scripts/check_in.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>接龙管家打卡</td>
-<td><code>scripts/check_in_worker.py</code></td>
-<td><code>python3 scripts/check_in_worker.py</code></td>
-<td nowrap>37 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/check_in_worker.py.md">check_in_worker.py.md</a>（<code>docs/scripts/check_in_worker.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>LaTeX工作室签到</td>
-<td><code>scripts/checkin_latex.py</code></td>
-<td><code>python3 scripts/checkin_latex.py</code></td>
-<td nowrap>10 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/checkin_latex.py.md">checkin_latex.py.md</a>（<code>docs/scripts/checkin_latex.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>人人视频日常</td>
-<td><code>scripts/checkin_rrshipin.py</code></td>
-<td><code>python3 scripts/checkin_rrshipin.py</code></td>
-<td nowrap>14 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/checkin_rrshipin.py.md">checkin_rrshipin.py.md</a>（<code>docs/scripts/checkin_rrshipin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>奇瑞汽车App签到</td>
-<td><code>scripts/cheryappsignin.js</code></td>
-<td><code>node scripts/cheryappsignin.js</code></td>
-<td nowrap>38 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/cheryappsignin.js.md">cheryappsignin.js.md</a>（<code>docs/scripts/cheryappsignin.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>雪佛兰APP签到</td>
-<td><code>scripts/chevrolet.js</code></td>
-<td><code>node scripts/chevrolet.js</code></td>
-<td nowrap>55 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/chevrolet.js.md">chevrolet.js.md</a>（<code>docs/scripts/chevrolet.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>魔盒 CityBox 签到</td>
-<td><code>scripts/citybox.js</code></td>
-<td><code>node scripts/citybox.js</code></td>
-<td nowrap>15 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/citybox.js.md">citybox.js.md</a>（<code>docs/scripts/citybox.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>机场签到</td>
-<td><code>scripts/ck_airport.py</code></td>
-<td><code>python3 scripts/ck_airport.py</code></td>
-<td nowrap>16 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_airport.py.md">ck_airport.py.md</a>（<code>docs/scripts/ck_airport.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>爱企查每日任务</td>
-<td><code>scripts/ck_aqc.js</code></td>
-<td><code>node scripts/ck_aqc.js</code></td>
-<td nowrap>9 0-23/8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_aqc.js.md">ck_aqc.js.md</a>（<code>docs/scripts/ck_aqc.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>CCAVA每日签到</td>
-<td><code>scripts/ck_ccava.py</code></td>
-<td><code>python3 scripts/ck_ccava.py</code></td>
-<td nowrap>31 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_ccava.py.md">ck_ccava.py.md</a>（<code>docs/scripts/ck_ccava.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>CSDN签到与可选抽奖</td>
-<td><code>scripts/ck_csdn.py</code></td>
-<td><code>python3 scripts/ck_csdn.py</code></td>
-<td nowrap>38 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_csdn.py.md">ck_csdn.py.md</a>（<code>docs/scripts/ck_csdn.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>网易蜗牛读书</td>
-<td><code>scripts/ck_du163.js</code></td>
-<td><code>node scripts/ck_du163.js</code></td>
-<td nowrap>42 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_du163.js.md">ck_du163.js.md</a>（<code>docs/scripts/ck_du163.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Fa米家每日签到与发米粒查询</td>
-<td><code>scripts/ck_fmapp.py</code></td>
-<td><code>python3 scripts/ck_fmapp.py</code></td>
-<td nowrap>57 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_fmapp.py.md">ck_fmapp.py.md</a>（<code>docs/scripts/ck_fmapp.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>全民K歌每日任务</td>
-<td><code>scripts/ck_kgqq.py</code></td>
-<td><code>python3 scripts/ck_kgqq.py</code></td>
-<td nowrap>35 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_kgqq.py.md">ck_kgqq.py.md</a>（<code>docs/scripts/ck_kgqq.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>魅族社区签到</td>
-<td><code>scripts/ck_meizu.py</code></td>
-<td><code>python3 scripts/ck_meizu.py</code></td>
-<td nowrap>30 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_meizu.py.md">ck_meizu.py.md</a>（<code>docs/scripts/ck_meizu.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>芒果TV每日签到</td>
-<td><code>scripts/ck_mgtv.py</code></td>
-<td><code>python3 scripts/ck_mgtv.py</code></td>
-<td nowrap>36 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_mgtv.py.md">ck_mgtv.py.md</a>（<code>docs/scripts/ck_mgtv.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>一加手机社区官方论坛</td>
-<td><code>scripts/ck_oneplusbbs.py</code></td>
-<td><code>python3 scripts/ck_oneplusbbs.py</code></td>
-<td nowrap>40 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_oneplusbbs.py.md">ck_oneplusbbs.py.md</a>（<code>docs/scripts/ck_oneplusbbs.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>中山大学人脸签到</td>
-<td><code>scripts/cli.py</code></td>
-<td><code>python3 scripts/cli.py</code></td>
-<td nowrap>*/5 7-22 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/cli.py.md">cli.py.md</a>（<code>docs/scripts/cli.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>云原神每日签到</td>
-<td><code>scripts/cloud_genshin.py</code></td>
-<td><code>python3 scripts/cloud_genshin.py</code></td>
-<td nowrap>30 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/cloud_genshin.py.md">cloud_genshin.py.md</a>（<code>docs/scripts/cloud_genshin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>中国移动签到有礼</td>
-<td><code>scripts/cmcc_auto.py</code></td>
-<td><code>python3 scripts/cmcc_auto.py</code></td>
-<td nowrap>29 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/cmcc_auto.py.md">cmcc_auto.py.md</a>（<code>docs/scripts/cmcc_auto.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>科搭每日签到</td>
-<td><code>scripts/codar_daily.py</code></td>
-<td><code>python3 scripts/codar_daily.py</code></td>
-<td nowrap>17 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/codar_daily.py.md">codar_daily.py.md</a>（<code>docs/scripts/codar_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>鸿星尔克签到与积分查询</td>
-<td><code>scripts/comeonbabyy1_qiandao_jiaob_erke.py</code></td>
-<td><code>python3 scripts/comeonbabyy1_qiandao_jiaob_erke.py</code></td>
-<td nowrap>48 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/comeonbabyy1_qiandao_jiaob_erke.py.md">comeonbabyy1_qiandao_jiaob_erke.py.md</a>（<code>docs/scripts/comeonbabyy1_qiandao_jiaob_erke.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>华润通微信签到</td>
-<td><code>scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py</code></td>
-<td><code>python3 scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py</code></td>
-<td nowrap>54 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py.md">comeonbabyy1_qiandao_jiaob_huaruntong_wx.py.md</a>（<code>docs/scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Ole精品超市签到</td>
-<td><code>scripts/comeonbabyy1_qiandao_jiaob_ole.py</code></td>
-<td><code>python3 scripts/comeonbabyy1_qiandao_jiaob_ole.py</code></td>
-<td nowrap>53 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/comeonbabyy1_qiandao_jiaob_ole.py.md">comeonbabyy1_qiandao_jiaob_ole.py.md</a>（<code>docs/scripts/comeonbabyy1_qiandao_jiaob_ole.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>顺丰快递积分任务</td>
-<td><code>scripts/comeonbabyy1_qiandao_jiaob_sf.py</code></td>
-<td><code>python3 scripts/comeonbabyy1_qiandao_jiaob_sf.py</code></td>
-<td nowrap>56 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/comeonbabyy1_qiandao_jiaob_sf.py.md">comeonbabyy1_qiandao_jiaob_sf.py.md</a>（<code>docs/scripts/comeonbabyy1_qiandao_jiaob_sf.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>文体未来荟签到与积分查询</td>
-<td><code>scripts/comeonbabyy1_qiandao_jiaob_wentiweilaihui.py</code></td>
-<td><code>python3 scripts/comeonbabyy1_qiandao_jiaob_wentiweilaihui.py</code></td>
-<td nowrap>47 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/comeonbabyy1_qiandao_jiaob_wentiweilaihui.py.md">comeonbabyy1_qiandao_jiaob_wentiweilaihui.py.md</a>（<code>docs/scripts/comeonbabyy1_qiandao_jiaob_wentiweilaihui.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>ComicAI 每日签到</td>
-<td><code>scripts/comicai_ai_cookie.py</code></td>
-<td><code>python3 scripts/comicai_ai_cookie.py</code></td>
-<td nowrap>46 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/comicai_ai_cookie.py.md">comicai_ai_cookie.py.md</a>（<code>docs/scripts/comicai_ai_cookie.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>魅魔AI每日签到</td>
-<td><code>scripts/config.py</code></td>
-<td><code>python3 scripts/config.py</code></td>
-<td nowrap>26 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/config.py.md">config.py.md</a>（<code>docs/scripts/config.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>创想云国内站签到</td>
-<td><code>scripts/crealitycloud_checkin.py</code></td>
-<td><code>python3 scripts/crealitycloud_checkin.py</code></td>
-<td nowrap>44 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/crealitycloud_checkin.py.md">crealitycloud_checkin.py.md</a>（<code>docs/scripts/crealitycloud_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Croli 每日签到</td>
-<td><code>scripts/croli_daily.py</code></td>
-<td><code>python3 scripts/croli_daily.py</code></td>
-<td nowrap>15 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/croli_daily.py.md">croli_daily.py.md</a>（<code>docs/scripts/croli_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>携程旅行签到</td>
-<td><code>scripts/ctrip.js</code></td>
-<td><code>node scripts/ctrip.js</code></td>
-<td nowrap>11 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ctrip.js.md">ctrip.js.md</a>（<code>docs/scripts/ctrip.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>大潮App签到阅读</td>
-<td><code>scripts/dachao.py</code></td>
-<td><code>python3 scripts/dachao.py</code></td>
-<td nowrap>22 10,14,18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/dachao.py.md">dachao.py.md</a>（<code>docs/scripts/dachao.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>大海资源站每日签到</td>
-<td><code>scripts/dahai.js</code></td>
-<td><code>node scripts/dahai.js</code></td>
-<td nowrap>0 30 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/dahai.js.md">dahai.js.md</a>（<code>docs/scripts/dahai.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>WPS天天领福利（可选任务中心）</td>
-<td><code>scripts/daily_benefits.py</code></td>
-<td><code>python3 scripts/daily_benefits.py</code></td>
-<td nowrap>47 1 1 1 1</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/daily_benefits.py.md">daily_benefits.py.md</a>（<code>docs/scripts/daily_benefits.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>每日积分签到</td>
-<td><code>scripts/daily_checkin.js</code></td>
-<td><code>node scripts/daily_checkin.js</code></td>
-<td nowrap>30 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/daily_checkin.js.md">daily_checkin.js.md</a>（<code>docs/scripts/daily_checkin.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>PSY 每日签到</td>
-<td><code>scripts/daily_checkin.py</code></td>
-<td><code>python3 scripts/daily_checkin.py</code></td>
-<td nowrap>21 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/daily_checkin.py.md">daily_checkin.py.md</a>（<code>docs/scripts/daily_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>京东每日签到领京豆</td>
-<td><code>scripts/daily_sign.py</code></td>
-<td><code>python3 scripts/daily_sign.py</code></td>
-<td nowrap>40 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/daily_sign.py.md">daily_sign.py.md</a>（<code>docs/scripts/daily_sign.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>二重螺旋皎皎角每日任务</td>
-<td><code>scripts/daily_tasks.py</code></td>
-<td><code>python3 scripts/daily_tasks.py</code></td>
-<td nowrap>3 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/daily_tasks.py.md">daily_tasks.py.md</a>（<code>docs/scripts/daily_tasks.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>电子科大返校疫情健康打卡</td>
-<td><code>scripts/dailycheck.py</code></td>
-<td><code>python3 scripts/dailycheck.py</code></td>
-<td nowrap>33 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/dailycheck.py.md">dailycheck.py.md</a>（<code>docs/scripts/dailycheck.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>大蓝树每日签到</td>
-<td><code>scripts/dalanshu_checkin.js</code></td>
-<td><code>node scripts/dalanshu_checkin.js</code></td>
-<td nowrap>24 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/dalanshu_checkin.js.md">dalanshu_checkin.js.md</a>（<code>docs/scripts/dalanshu_checkin.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>大物是也签到</td>
-<td><code>scripts/dawushiye.py</code></td>
-<td><code>python3 scripts/dawushiye.py</code></td>
-<td nowrap>7 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/dawushiye.py.md">dawushiye.py.md</a>（<code>docs/scripts/dawushiye.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>PHPWind论坛每日任务</td>
-<td><code>scripts/day.py</code></td>
-<td><code>python3 scripts/day.py</code></td>
-<td nowrap>58 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/day.py.md">day.py.md</a>（<code>docs/scripts/day.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>DeepAI Code 每日 Theos 额度</td>
-<td><code>scripts/deepaicode_daily.py</code></td>
-<td><code>python3 scripts/deepaicode_daily.py</code></td>
-<td nowrap>15 13 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/deepaicode_daily.py.md">deepaicode_daily.py.md</a>（<code>docs/scripts/deepaicode_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>DeepFlood 签到</td>
-<td><code>scripts/deepflood_checkin.py</code></td>
-<td><code>python3 scripts/deepflood_checkin.py</code></td>
-<td nowrap>0 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/deepflood_checkin.py.md">deepflood_checkin.py.md</a>（<code>docs/scripts/deepflood_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>豆包天天领额度签到</td>
-<td><code>scripts/doubao_daily.py</code></td>
-<td><code>python3 scripts/doubao_daily.py</code></td>
-<td nowrap>23 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/doubao_daily.py.md">doubao_daily.py.md</a>（<code>docs/scripts/doubao_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>豆包工作每日奖励</td>
-<td><code>scripts/doubaowork_daily.py</code></td>
-<td><code>python3 scripts/doubaowork_daily.py</code></td>
-<td nowrap>7 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/doubaowork_daily.py.md">doubaowork_daily.py.md</a>（<code>docs/scripts/doubaowork_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Doyoudo每日签到发言</td>
-<td><code>scripts/doyoudo_auto_sign.py</code></td>
-<td><code>python3 scripts/doyoudo_auto_sign.py</code></td>
-<td nowrap>59 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/doyoudo_auto_sign.py.md">doyoudo_auto_sign.py.md</a>（<code>docs/scripts/doyoudo_auto_sign.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>百度 DuMate 每日奖励</td>
-<td><code>scripts/dumate_daily.py</code></td>
-<td><code>python3 scripts/dumate_daily.py</code></td>
-<td nowrap>6 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/dumate_daily.py.md">dumate_daily.py.md</a>（<code>docs/scripts/dumate_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>杜蕾斯会员中心</td>
-<td><code>scripts/durex.py</code></td>
-<td><code>python3 scripts/durex.py</code></td>
-<td nowrap>52 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/durex.py.md">durex.py.md</a>（<code>docs/scripts/durex.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>神经研究所每日任务</td>
-<td><code>scripts/easonfans_daily.py</code></td>
-<td><code>python3 scripts/easonfans_daily.py</code></td>
-<td nowrap>0 20 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/easonfans_daily.py.md">easonfans_daily.py.md</a>（<code>docs/scripts/easonfans_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>头歌平台课堂签到</td>
-<td><code>scripts/educoder.py</code></td>
-<td><code>python3 scripts/educoder.py</code></td>
-<td nowrap>54 8,10,14,16 * * 1-5</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/educoder.py.md">educoder.py.md</a>（<code>docs/scripts/educoder.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Elantran社区签到</td>
-<td><code>scripts/elantran_checkin.py</code></td>
-<td><code>python3 scripts/elantran_checkin.py</code></td>
-<td nowrap>28 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/elantran_checkin.py.md">elantran_checkin.py.md</a>（<code>docs/scripts/elantran_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>EMOS 每日签到</td>
-<td><code>scripts/emos_sign.py</code></td>
-<td><code>python3 scripts/emos_sign.py</code></td>
-<td nowrap>30 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/emos_sign.py.md">emos_sign.py.md</a>（<code>docs/scripts/emos_sign.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>终末地签到</td>
-<td><code>scripts/endfield_auto_signin.py</code></td>
-<td><code>python3 scripts/endfield_auto_signin.py</code></td>
-<td nowrap>35 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/endfield_auto_signin.py.md">endfield_auto_signin.py.md</a>（<code>docs/scripts/endfield_auto_signin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>恩山论坛签到</td>
-<td><code>scripts/enshan_checkin.py</code></td>
-<td><code>python3 scripts/enshan_checkin.py</code></td>
-<td nowrap>59 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/enshan_checkin.py.md">enshan_checkin.py.md</a>（<code>docs/scripts/enshan_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>EOP官网签到</td>
-<td><code>scripts/eop.py</code></td>
-<td><code>python3 scripts/eop.py</code></td>
-<td nowrap>11 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/eop.py.md">eop.py.md</a>（<code>docs/scripts/eop.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>鸿星尔克签到</td>
-<td><code>scripts/erke.py</code></td>
-<td><code>python3 scripts/erke.py</code></td>
-<td nowrap>12 1 1 1 1</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/erke.py.md">erke.py.md</a>（<code>docs/scripts/erke.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>M-SEC 每日签到与积分查询</td>
-<td><code>scripts/ez.py</code></td>
-<td><code>python3 scripts/ez.py</code></td>
-<td nowrap>44 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ez.py.md">ez.py.md</a>（<code>docs/scripts/ez.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>电子科大晚安成电打卡</td>
-<td><code>scripts/faq_daily_checkin.py</code></td>
-<td><code>python3 scripts/faq_daily_checkin.py</code></td>
-<td nowrap>25 21 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/faq_daily_checkin.py.md">faq_daily_checkin.py.md</a>（<code>docs/scripts/faq_daily_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>今日校园广东海洋大学签到</td>
-<td><code>scripts/fcpdaily_2_0.py</code></td>
-<td><code>python3 scripts/fcpdaily_2_0.py</code></td>
-<td nowrap>58 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/fcpdaily_2_0.py.md">fcpdaily_2_0.py.md</a>（<code>docs/scripts/fcpdaily_2_0.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>威锋网签到</td>
-<td><code>scripts/feng.js</code></td>
-<td><code>node scripts/feng.js</code></td>
-<td nowrap>16 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/feng.js.md">feng.js.md</a>（<code>docs/scripts/feng.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>FL 自动登录签到</td>
-<td><code>scripts/fl.js</code></td>
-<td><code>node scripts/fl.js</code></td>
-<td nowrap>52 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/fl.js.md">fl.js.md</a>（<code>docs/scripts/fl.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>飞客茶馆签到</td>
-<td><code>scripts/flyertea.js</code></td>
-<td><code>node scripts/flyertea.js</code></td>
-<td nowrap>18 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/flyertea.js.md">flyertea.js.md</a>（<code>docs/scripts/flyertea.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>飞牛Nas论坛签到</td>
-<td><code>scripts/fnnasclub.py</code></td>
-<td><code>python3 scripts/fnnasclub.py</code></td>
-<td nowrap>49 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/fnnasclub.py.md">fnnasclub.py.md</a>（<code>docs/scripts/fnnasclub.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Follow 每日签到</td>
-<td><code>scripts/follow.js</code></td>
-<td><code>node scripts/follow.js</code></td>
-<td nowrap>17 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/follow.js.md">follow.js.md</a>（<code>docs/scripts/follow.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Discuz 论坛日常维护</td>
-<td><code>scripts/forum_download.py</code></td>
-<td><code>python3 scripts/forum_download.py</code></td>
-<td nowrap>29 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/forum_download.py.md">forum_download.py.md</a>（<code>docs/scripts/forum_download.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>废文网签到</td>
-<td><code>scripts/fwxs_checkin.js</code></td>
-<td><code>node scripts/fwxs_checkin.js</code></td>
-<td nowrap>57 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/fwxs_checkin.js.md">fwxs_checkin.js.md</a>（<code>docs/scripts/fwxs_checkin.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>芬享汇每日签到</td>
-<td><code>scripts/fxh.js</code></td>
-<td><code>node scripts/fxh.js</code></td>
-<td nowrap>18 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/fxh.js.md">fxh.js.md</a>（<code>docs/scripts/fxh.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>智汇福大晚点名签到</td>
-<td><code>scripts/fzu.py</code></td>
-<td><code>python3 scripts/fzu.py</code></td>
-<td nowrap>35 21 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/fzu.py.md">fzu.py.md</a>（<code>docs/scripts/fzu.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>吉利汽车签到</td>
-<td><code>scripts/geely.js</code></td>
-<td><code>node scripts/geely.js</code></td>
-<td nowrap>37 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/geely.js.md">geely.js.md</a>（<code>docs/scripts/geely.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Mirror O3 Pro 每日签到</td>
-<td><code>scripts/github_actions_checkin.py</code></td>
-<td><code>python3 scripts/github_actions_checkin.py</code></td>
-<td nowrap>32 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/github_actions_checkin.py.md">github_actions_checkin.py.md</a>（<code>docs/scripts/github_actions_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>GLaDOS每日签到</td>
-<td><code>scripts/glados.py</code></td>
-<td><code>python3 scripts/glados.py</code></td>
-<td nowrap>58 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/glados.py.md">glados.py.md</a>（<code>docs/scripts/glados.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>GreatSQL论坛签到</td>
-<td><code>scripts/greatsql_checkin.py</code></td>
-<td><code>python3 scripts/greatsql_checkin.py</code></td>
-<td nowrap>13 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/greatsql_checkin.py.md">greatsql_checkin.py.md</a>（<code>docs/scripts/greatsql_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>好豆每日签到</td>
-<td><code>scripts/haodou.py</code></td>
-<td><code>python3 scripts/haodou.py</code></td>
-<td nowrap>14 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/haodou.py.md">haodou.py.md</a>（<code>docs/scripts/haodou.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>heapdump 每日签到</td>
-<td><code>scripts/heapdump.js</code></td>
-<td><code>node scripts/heapdump.js</code></td>
-<td nowrap>23 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/heapdump.js.md">heapdump.js.md</a>（<code>docs/scripts/heapdump.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>HiFiTi与HiFiHi签到</td>
-<td><code>scripts/hifiti_checkin.py</code></td>
-<td><code>python3 scripts/hifiti_checkin.py</code></td>
-<td nowrap>14 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/hifiti_checkin.py.md">hifiti_checkin.py.md</a>（<code>docs/scripts/hifiti_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>活力伊利</td>
-<td><code>scripts/hlyl.py</code></td>
-<td><code>python3 scripts/hlyl.py</code></td>
-<td nowrap>32 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/hlyl.py.md">hlyl.py.md</a>（<code>docs/scripts/hlyl.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>我在校园日检日报</td>
-<td><code>scripts/hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py</code></td>
-<td><code>python3 scripts/hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py</code></td>
-<td nowrap>3 8,12,18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py.md">hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py.md</a>（<code>docs/scripts/hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>HoYoLAB 多游戏每日签到</td>
-<td><code>scripts/hoyolab_checkin.py</code></td>
-<td><code>python3 scripts/hoyolab_checkin.py</code></td>
-<td nowrap>25 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/hoyolab_checkin.py.md">hoyolab_checkin.py.md</a>（<code>docs/scripts/hoyolab_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>沪上阿姨签到</td>
-<td><code>scripts/hsay.py</code></td>
-<td><code>python3 scripts/hsay.py</code></td>
-<td nowrap>21 9,18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/hsay.py.md">hsay.py.md</a>（<code>docs/scripts/hsay.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>华润通微信版签到</td>
-<td><code>scripts/huaruntong_wx.py</code></td>
-<td><code>python3 scripts/huaruntong_wx.py</code></td>
-<td nowrap>18 1 1 1 1</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/huaruntong_wx.py.md">huaruntong_wx.py.md</a>（<code>docs/scripts/huaruntong_wx.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>华住会签到</td>
-<td><code>scripts/huazhu.py</code></td>
-<td><code>python3 scripts/huazhu.py</code></td>
-<td nowrap>5 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/huazhu.py.md">huazhu.py.md</a>（<code>docs/scripts/huazhu.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>好游快爆游戏签到</td>
-<td><code>scripts/hykb_gamesign.js</code></td>
-<td><code>node scripts/hykb_gamesign.js</code></td>
-<td nowrap>50 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/hykb_gamesign.js.md">hykb_gamesign.js.md</a>（<code>docs/scripts/hykb_gamesign.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>iamtxt 每日签到</td>
-<td><code>scripts/iamtxtsignin.py</code></td>
-<td><code>python3 scripts/iamtxtsignin.py</code></td>
-<td nowrap>21 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/iamtxtsignin.py.md">iamtxtsignin.py.md</a>（<code>docs/scripts/iamtxtsignin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>ikuuu 签到</td>
-<td><code>scripts/ikuuu_checkin.py</code></td>
-<td><code>python3 scripts/ikuuu_checkin.py</code></td>
-<td nowrap>1 21 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ikuuu_checkin.py.md">ikuuu_checkin.py.md</a>（<code>docs/scripts/ikuuu_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>SF轻小说签到</td>
-<td><code>scripts/illustar0_sf_autocheckin.py</code></td>
-<td><code>python3 scripts/illustar0_sf_autocheckin.py</code></td>
-<td nowrap>16 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/illustar0_sf_autocheckin.py.md">illustar0_sf_autocheckin.py.md</a>（<code>docs/scripts/illustar0_sf_autocheckin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>爱奇艺签到</td>
-<td><code>scripts/iqiyi_checkin.py</code></td>
-<td><code>python3 scripts/iqiyi_checkin.py</code></td>
-<td nowrap>8 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/iqiyi_checkin.py.md">iqiyi_checkin.py.md</a>（<code>docs/scripts/iqiyi_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>ISVORO 每日签到</td>
-<td><code>scripts/isvoro_checkin.py</code></td>
-<td><code>python3 scripts/isvoro_checkin.py</code></td>
-<td nowrap>6 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/isvoro_checkin.py.md">isvoro_checkin.py.md</a>（<code>docs/scripts/isvoro_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>IT之家签到</td>
-<td><code>scripts/ithome.js</code></td>
-<td><code>node scripts/ithome.js</code></td>
-<td nowrap>36 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ithome.js.md">ithome.js.md</a>（<code>docs/scripts/ithome.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>机场面板每日签到</td>
-<td><code>scripts/jc_checkin.py</code></td>
-<td><code>python3 scripts/jc_checkin.py</code></td>
-<td nowrap>45 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/jc_checkin.py.md">jc_checkin.py.md</a>（<code>docs/scripts/jc_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>jcqd 多站签到</td>
-<td><code>scripts/jcqd.py</code></td>
-<td><code>python3 scripts/jcqd.py</code></td>
-<td nowrap>5 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/jcqd.py.md">jcqd.py.md</a>（<code>docs/scripts/jcqd.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>交易猫签到</td>
-<td><code>scripts/jiaoyimao.py</code></td>
-<td><code>python3 scripts/jiaoyimao.py</code></td>
-<td nowrap>35 6 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/jiaoyimao.py.md">jiaoyimao.py.md</a>（<code>docs/scripts/jiaoyimao.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>ikuuu 每日签到</td>
-<td><code>scripts/jihcang_daily.py</code></td>
-<td><code>python3 scripts/jihcang_daily.py</code></td>
-<td nowrap>45 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/jihcang_daily.py.md">jihcang_daily.py.md</a>（<code>docs/scripts/jihcang_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>精易论坛签到</td>
-<td><code>scripts/jingyiluntan_sign.py</code></td>
-<td><code>python3 scripts/jingyiluntan_sign.py</code></td>
-<td nowrap>2 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/jingyiluntan_sign.py.md">jingyiluntan_sign.py.md</a>（<code>docs/scripts/jingyiluntan_sign.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>技实习自动签到</td>
-<td><code>scripts/jishixi.js</code></td>
-<td><code>node scripts/jishixi.js</code></td>
-<td nowrap>42 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/jishixi.js.md">jishixi.js.md</a>（<code>docs/scripts/jishixi.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>杰士邦安心福利社</td>
-<td><code>scripts/jissbon.py</code></td>
-<td><code>python3 scripts/jissbon.py</code></td>
-<td nowrap>21 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/jissbon.py.md">jissbon.py.md</a>（<code>docs/scripts/jissbon.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>劲友家日常任务</td>
-<td><code>scripts/jyj.py</code></td>
-<td><code>python3 scripts/jyj.py</code></td>
-<td nowrap>12 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/jyj.py.md">jyj.py.md</a>（<code>docs/scripts/jyj.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Kakou AI 每日签到</td>
-<td><code>scripts/kakou_daily.py</code></td>
-<td><code>python3 scripts/kakou_daily.py</code></td>
-<td nowrap>16 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kakou_daily.py.md">kakou_daily.py.md</a>（<code>docs/scripts/kakou_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>看雪论坛签到</td>
-<td><code>scripts/kanxue.js</code></td>
-<td><code>node scripts/kanxue.js</code></td>
-<td nowrap>0 35 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kanxue.js.md">kanxue.js.md</a>（<code>docs/scripts/kanxue.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>夸父资源社签到</td>
-<td><code>scripts/kfzy.js</code></td>
-<td><code>node scripts/kfzy.js</code></td>
-<td nowrap>0 40 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kfzy.js.md">kfzy.js.md</a>（<code>docs/scripts/kfzy.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>酷狗概念版 VIP 签到</td>
-<td><code>scripts/kgcheckin_user.js</code></td>
-<td><code>node scripts/kgcheckin_user.js</code></td>
-<td nowrap>1 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kgcheckin_user.js.md">kgcheckin_user.js.md</a>（<code>docs/scripts/kgcheckin_user.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>全民K歌签到与奖励</td>
-<td><code>scripts/kgqq.py</code></td>
-<td><code>python3 scripts/kgqq.py</code></td>
-<td nowrap>13 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kgqq.py.md">kgqq.py.md</a>（<code>docs/scripts/kgqq.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>科技玩家签到</td>
-<td><code>scripts/kjwj.py</code></td>
-<td><code>python3 scripts/kjwj.py</code></td>
-<td nowrap>41 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kjwj.py.md">kjwj.py.md</a>（<code>docs/scripts/kjwj.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>快看漫画签到</td>
-<td><code>scripts/kkmh.js</code></td>
-<td><code>node scripts/kkmh.js</code></td>
-<td nowrap>19 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kkmh.js.md">kkmh.js.md</a>（<code>docs/scripts/kkmh.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>KukuAI 每日积分</td>
-<td><code>scripts/kuku_daily.py</code></td>
-<td><code>python3 scripts/kuku_daily.py</code></td>
-<td nowrap>0 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kuku_daily.py.md">kuku_daily.py.md</a>（<code>docs/scripts/kuku_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>库街区社区与游戏签到</td>
-<td><code>scripts/kurobbs.py</code></td>
-<td><code>python3 scripts/kurobbs.py</code></td>
-<td nowrap>43 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kurobbs.py.md">kurobbs.py.md</a>（<code>docs/scripts/kurobbs.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>库街区自动签到</td>
-<td><code>scripts/kurobbs_c0f8e834c99a.py</code></td>
-<td><code>python3 scripts/kurobbs_c0f8e834c99a.py</code></td>
-<td nowrap>55 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kurobbs_c0f8e834c99a.py.md">kurobbs_c0f8e834c99a.py.md</a>（<code>docs/scripts/kurobbs_c0f8e834c99a.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>鸣潮·库街区 每日签到</td>
-<td><code>scripts/kurobbs_sign.py</code></td>
-<td><code>python3 scripts/kurobbs_sign.py</code></td>
-<td nowrap>16 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kurobbs_sign.py.md">kurobbs_sign.py.md</a>（<code>docs/scripts/kurobbs_sign.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>科学刀论坛打卡签到</td>
-<td><code>scripts/kxdao.py</code></td>
-<td><code>python3 scripts/kxdao.py</code></td>
-<td nowrap>55 6 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kxdao.py.md">kxdao.py.md</a>（<code>docs/scripts/kxdao.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>老王FIP签到</td>
-<td><code>scripts/laowangfip_checkin.py</code></td>
-<td><code>python3 scripts/laowangfip_checkin.py</code></td>
-<td nowrap>7 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/laowangfip_checkin.py.md">laowangfip_checkin.py.md</a>（<code>docs/scripts/laowangfip_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Leaflow 签到</td>
-<td><code>scripts/leaflow_checkin_pyleaflow_checkin.py</code></td>
-<td><code>python3 scripts/leaflow_checkin_pyleaflow_checkin.py</code></td>
-<td nowrap>34 18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/leaflow_checkin_pyleaflow_checkin.py.md">leaflow_checkin_pyleaflow_checkin.py.md</a>（<code>docs/scripts/leaflow_checkin_pyleaflow_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>LeetCode 中文站每日一题自动打卡</td>
-<td><code>scripts/leetcode_daily.py</code></td>
-<td><code>python3 scripts/leetcode_daily.py</code></td>
-<td nowrap>30 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/leetcode_daily.py.md">leetcode_daily.py.md</a>（<code>docs/scripts/leetcode_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>量界智算签到</td>
-<td><code>scripts/liangjie.py</code></td>
-<td><code>python3 scripts/liangjie.py</code></td>
-<td nowrap>10 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/liangjie.py.md">liangjie.py.md</a>（<code>docs/scripts/liangjie.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>咔叽网单每日签到</td>
-<td><code>scripts/littlewuh_qinglongbox_dailycheckin_scripts.py</code></td>
-<td><code>python3 scripts/littlewuh_qinglongbox_dailycheckin_scripts.py</code></td>
-<td nowrap>16 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/littlewuh_qinglongbox_dailycheckin_scripts.py.md">littlewuh_qinglongbox_dailycheckin_scripts.py.md</a>（<code>docs/scripts/littlewuh_qinglongbox_dailycheckin_scripts.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>LobsterAI 每日签到</td>
-<td><code>scripts/lobsterai_checkin.py</code></td>
-<td><code>python3 scripts/lobsterai_checkin.py</code></td>
-<td nowrap>27 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/lobsterai_checkin.py.md">lobsterai_checkin.py.md</a>（<code>docs/scripts/lobsterai_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>龙湖天街签到</td>
-<td><code>scripts/longhu.py</code></td>
-<td><code>python3 scripts/longhu.py</code></td>
-<td nowrap>5 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/longhu.py.md">longhu.py.md</a>（<code>docs/scripts/longhu.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>洛谷每日打卡</td>
-<td><code>scripts/luogu_auto_punch.py</code></td>
-<td><code>python3 scripts/luogu_auto_punch.py</code></td>
-<td nowrap>27 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/luogu_auto_punch.py.md">luogu_auto_punch.py.md</a>（<code>docs/scripts/luogu_auto_punch.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>领克App每日签到分享</td>
-<td><code>scripts/lynkco_qinglong_single.py</code></td>
-<td><code>python3 scripts/lynkco_qinglong_single.py</code></td>
-<td nowrap>51 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/lynkco_qinglong_single.py.md">lynkco_qinglong_single.py.md</a>（<code>docs/scripts/lynkco_qinglong_single.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>影视飓风会员签到</td>
-<td><code>scripts/mediastorm_club.py</code></td>
-<td><code>python3 scripts/mediastorm_club.py</code></td>
-<td nowrap>3 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/mediastorm_club.py.md">mediastorm_club.py.md</a>（<code>docs/scripts/mediastorm_club.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>喵御宅每日签到</td>
-<td><code>scripts/mfuns_sign.py</code></td>
-<td><code>python3 scripts/mfuns_sign.py</code></td>
-<td nowrap>9 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/mfuns_sign.py.md">mfuns_sign.py.md</a>（<code>docs/scripts/mfuns_sign.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>HDSky签到</td>
-<td><code>scripts/mian.py</code></td>
-<td><code>python3 scripts/mian.py</code></td>
-<td nowrap>20 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/mian.py.md">mian.py.md</a>（<code>docs/scripts/mian.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>米饭APP日常维护</td>
-<td><code>scripts/mifan_optimized.py</code></td>
-<td><code>python3 scripts/mifan_optimized.py</code></td>
-<td nowrap>59 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/mifan_optimized.py.md">mifan_optimized.py.md</a>（<code>docs/scripts/mifan_optimized.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>MiniMax Code 每日签到</td>
-<td><code>scripts/minimax_daily.py</code></td>
-<td><code>python3 scripts/minimax_daily.py</code></td>
-<td nowrap>45 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/minimax_daily.py.md">minimax_daily.py.md</a>（<code>docs/scripts/minimax_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Discuz k_misign 每日签到</td>
-<td><code>scripts/misign.js</code></td>
-<td><code>node scripts/misign.js</code></td>
-<td nowrap>19 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/misign.js.md">misign.js.md</a>（<code>docs/scripts/misign.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>米游社游戏签到</td>
-<td><code>scripts/miyoushe_sign.py</code></td>
-<td><code>python3 scripts/miyoushe_sign.py</code></td>
-<td nowrap>11 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/miyoushe_sign.py.md">miyoushe_sign.py.md</a>（<code>docs/scripts/miyoushe_sign.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>ModelScope 魔搭每日签到</td>
-<td><code>scripts/modelscope_daily.py</code></td>
-<td><code>python3 scripts/modelscope_daily.py</code></td>
-<td nowrap>0 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/modelscope_daily.py.md">modelscope_daily.py.md</a>（<code>docs/scripts/modelscope_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>蘑菇钉实习打卡</td>
-<td><code>scripts/mogu_2_0.py</code></td>
-<td><code>python3 scripts/mogu_2_0.py</code></td>
-<td nowrap>1 18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/mogu_2_0.py.md">mogu_2_0.py.md</a>（<code>docs/scripts/mogu_2_0.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>MonkeyCode 每日签到</td>
-<td><code>scripts/monkeycode_daily.py</code></td>
-<td><code>python3 scripts/monkeycode_daily.py</code></td>
-<td nowrap>12 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/monkeycode_daily.py.md">monkeycode_daily.py.md</a>（<code>docs/scripts/monkeycode_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>mybt 每日签到与访问积分</td>
-<td><code>scripts/mybt.py</code></td>
-<td><code>python3 scripts/mybt.py</code></td>
-<td nowrap>2 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/mybt.py.md">mybt.py.md</a>（<code>docs/scripts/mybt.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>奶昔论坛签到</td>
-<td><code>scripts/naixi_qinglong.py</code></td>
-<td><code>python3 scripts/naixi_qinglong.py</code></td>
-<td nowrap>37 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/naixi_qinglong.py.md">naixi_qinglong.py.md</a>（<code>docs/scripts/naixi_qinglong.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>NDNU第二课堂签到签退</td>
-<td><code>scripts/ndnu.py</code></td>
-<td><code>python3 scripts/ndnu.py</code></td>
-<td nowrap>*/5 7-22 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ndnu.py.md">ndnu.py.md</a>（<code>docs/scripts/ndnu.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>网易云全能打卡</td>
-<td><code>scripts/netease_task.py</code></td>
-<td><code>python3 scripts/netease_task.py</code></td>
-<td nowrap>53 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/netease_task.py.md">netease_task.py.md</a>（<code>docs/scripts/netease_task.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>NewAPI 自动签到</td>
-<td><code>scripts/newapi.py</code></td>
-<td><code>python3 scripts/newapi.py</code></td>
-<td nowrap>18 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/newapi.py.md">newapi.py.md</a>（<code>docs/scripts/newapi.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>NGA 论坛签到</td>
-<td><code>scripts/nga_checkin.py</code></td>
-<td><code>python3 scripts/nga_checkin.py</code></td>
-<td nowrap>49 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/nga_checkin.py.md">nga_checkin.py.md</a>（<code>docs/scripts/nga_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>九号出行每日签到</td>
-<td><code>scripts/nine_bot_checkin.py</code></td>
-<td><code>python3 scripts/nine_bot_checkin.py</code></td>
-<td nowrap>0 7 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/nine_bot_checkin.py.md">nine_bot_checkin.py.md</a>（<code>docs/scripts/nine_bot_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>NodeOJ每日签到</td>
-<td><code>scripts/nodeoj.py</code></td>
-<td><code>python3 scripts/nodeoj.py</code></td>
-<td nowrap>1 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/nodeoj.py.md">nodeoj.py.md</a>（<code>docs/scripts/nodeoj.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>NodeSeek 论坛签到</td>
-<td><code>scripts/nodeseek_checkin.py</code></td>
-<td><code>python3 scripts/nodeseek_checkin.py</code></td>
-<td nowrap>41 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/nodeseek_checkin.py.md">nodeseek_checkin.py.md</a>（<code>docs/scripts/nodeseek_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>NSSCTF 签到</td>
-<td><code>scripts/nssctf_checkin.py</code></td>
-<td><code>python3 scripts/nssctf_checkin.py</code></td>
-<td nowrap>8 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/nssctf_checkin.py.md">nssctf_checkin.py.md</a>（<code>docs/scripts/nssctf_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>塔吉多（异环）自动签到</td>
-<td><code>scripts/nte.py</code></td>
-<td><code>python3 scripts/nte.py</code></td>
-<td nowrap>0 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/nte.py.md">nte.py.md</a>（<code>docs/scripts/nte.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>ODDBA社区签到与任务领取</td>
-<td><code>scripts/oddba_looter.py</code></td>
-<td><code>python3 scripts/oddba_looter.py</code></td>
-<td nowrap>21 0,12 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/oddba_looter.py.md">oddba_looter.py.md</a>（<code>docs/scripts/oddba_looter.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>OfficeAce 果办每日奖励</td>
-<td><code>scripts/officeace_daily.py</code></td>
-<td><code>python3 scripts/officeace_daily.py</code></td>
-<td nowrap>57 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/officeace_daily.py.md">officeace_daily.py.md</a>（<code>docs/scripts/officeace_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>华润通Ole签到</td>
-<td><code>scripts/ole.py</code></td>
-<td><code>python3 scripts/ole.py</code></td>
-<td nowrap>6 1 1 1 1</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ole.py.md">ole.py.md</a>（<code>docs/scripts/ole.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Oopz每日签到与星辉任务</td>
-<td><code>scripts/oopz_sign.py</code></td>
-<td><code>python3 scripts/oopz_sign.py</code></td>
-<td nowrap>25 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/oopz_sign.py.md">oopz_sign.py.md</a>（<code>docs/scripts/oopz_sign.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>OpenASI 每日签到</td>
-<td><code>scripts/openasi.py</code></td>
-<td><code>python3 scripts/openasi.py</code></td>
-<td nowrap>52 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/openasi.py.md">openasi.py.md</a>（<code>docs/scripts/openasi.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>欧文 Soul-Mates 每日签到</td>
-<td><code>scripts/ouwen.py</code></td>
-<td><code>python3 scripts/ouwen.py</code></td>
-<td nowrap>0 18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ouwen.py.md">ouwen.py.md</a>（<code>docs/scripts/ouwen.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>百果园小程序签到</td>
-<td><code>scripts/pagoda.js</code></td>
-<td><code>node scripts/pagoda.js</code></td>
-<td nowrap>34 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/pagoda.js.md">pagoda.js.md</a>（<code>docs/scripts/pagoda.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>PassNAT 签到</td>
-<td><code>scripts/passnat_checkin.py</code></td>
-<td><code>python3 scripts/passnat_checkin.py</code></td>
-<td nowrap>13 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/passnat_checkin.py.md">passnat_checkin.py.md</a>（<code>docs/scripts/passnat_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>哔咔漫画每日打卡</td>
-<td><code>scripts/pica_punch.py</code></td>
-<td><code>python3 scripts/pica_punch.py</code></td>
-<td nowrap>45 5 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/pica_punch.py.md">pica_punch.py.md</a>（<code>docs/scripts/pica_punch.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>PingMe签到与可选视频奖励</td>
-<td><code>scripts/pingmesignin.js</code></td>
-<td><code>node scripts/pingmesignin.js</code></td>
-<td nowrap>0 16 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/pingmesignin.js.md">pingmesignin.js.md</a>（<code>docs/scripts/pingmesignin.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>光盘打卡</td>
-<td><code>scripts/plate.py</code></td>
-<td><code>python3 scripts/plate.py</code></td>
-<td nowrap>29 7,12,18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/plate.py.md">plate.py.md</a>（<code>docs/scripts/plate.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>QQ 群聊每日打卡</td>
-<td><code>scripts/plugin.py</code></td>
-<td><code>python3 scripts/plugin.py</code></td>
-<td nowrap>26 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/plugin.py.md">plugin.py.md</a>（<code>docs/scripts/plugin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>PSNINE 每日祈祷</td>
-<td><code>scripts/psnine.py</code></td>
-<td><code>python3 scripts/psnine.py</code></td>
-<td nowrap>16 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/psnine.py.md">psnine.py.md</a>（<code>docs/scripts/psnine.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>PT 多站签到（SafeLine 兼容维护版）</td>
-<td><code>scripts/pt_sign_v5.js</code></td>
-<td><code>node scripts/pt_sign_v5.js</code></td>
-<td nowrap>46 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/pt_sign_v5.js.md">pt_sign_v5.js.md</a>（<code>docs/scripts/pt_sign_v5.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>PTTime 每日签到</td>
-<td><code>scripts/pttime.js</code></td>
-<td><code>node scripts/pttime.js</code></td>
-<td nowrap>27 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/pttime.js.md">pttime.js.md</a>（<code>docs/scripts/pttime.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>足下成长打卡</td>
-<td><code>scripts/punch.py</code></td>
-<td><code>python3 scripts/punch.py</code></td>
-<td nowrap>24 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/punch.py.md">punch.py.md</a>（<code>docs/scripts/punch.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>佛山职院企微学工签到</td>
-<td><code>scripts/python.py</code></td>
-<td><code>python3 scripts/python.py</code></td>
-<td nowrap>*/5 7-22 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/python.py.md">python.py.md</a>（<code>docs/scripts/python.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>青瓷签到与会话保活</td>
-<td><code>scripts/qc_sign.js</code></td>
-<td><code>node scripts/qc_sign.js</code></td>
-<td nowrap>53 * * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/qc_sign.js.md">qc_sign.js.md</a>（<code>docs/scripts/qc_sign.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>微微免费电话签到</td>
-<td><code>scripts/qiandao.py</code></td>
-<td><code>python3 scripts/qiandao.py</code></td>
-<td nowrap>33 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/qiandao.py.md">qiandao.py.md</a>（<code>docs/scripts/qiandao.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>领克签到与账户任务</td>
-<td><code>scripts/ql_lynk.py</code></td>
-<td><code>python3 scripts/ql_lynk.py</code></td>
-<td nowrap>56 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ql_lynk.py.md">ql_lynk.py.md</a>（<code>docs/scripts/ql_lynk.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Qoder每日签到</td>
-<td><code>scripts/qoder_airscript.js</code></td>
-<td><code>node scripts/qoder_airscript.js</code></td>
-<td nowrap>17 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/qoder_airscript.js.md">qoder_airscript.js.md</a>（<code>docs/scripts/qoder_airscript.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>QQ音乐超级会员福利站签到</td>
-<td><code>scripts/qqmusic_checkin.py</code></td>
-<td><code>python3 scripts/qqmusic_checkin.py</code></td>
-<td nowrap>22 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/qqmusic_checkin.py.md">qqmusic_checkin.py.md</a>（<code>docs/scripts/qqmusic_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>一亩三分地每日签到答题</td>
-<td><code>scripts/raw_requests.py</code></td>
-<td><code>python3 scripts/raw_requests.py</code></td>
-<td nowrap>51 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/raw_requests.py.md">raw_requests.py.md</a>（<code>docs/scripts/raw_requests.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Readfree 每日签到</td>
-<td><code>scripts/readfree.py</code></td>
-<td><code>python3 scripts/readfree.py</code></td>
-<td nowrap>26 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/readfree.py.md">readfree.py.md</a>（<code>docs/scripts/readfree.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Rousi 签到</td>
-<td><code>scripts/rousi_checkin.js</code></td>
-<td><code>node scripts/rousi_checkin.js</code></td>
-<td nowrap>42 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/rousi_checkin.js.md">rousi_checkin.js.md</a>（<code>docs/scripts/rousi_checkin.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>橙光每日任务</td>
-<td><code>scripts/rpg66.js</code></td>
-<td><code>node scripts/rpg66.js</code></td>
-<td nowrap>20 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/rpg66.js.md">rpg66.js.md</a>（<code>docs/scripts/rpg66.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>eatASMR每日签到</td>
-<td><code>scripts/scf_eat.py</code></td>
-<td><code>python3 scripts/scf_eat.py</code></td>
-<td nowrap>37 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/scf_eat.py.md">scf_eat.py.md</a>（<code>docs/scripts/scf_eat.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Trae Work 每日签到</td>
-<td><code>scripts/server_checkin.js</code></td>
-<td><code>node scripts/server_checkin.js</code></td>
-<td nowrap>21 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/server_checkin.js.md">server_checkin.js.md</a>（<code>docs/scripts/server_checkin.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>顺丰快递积分任务</td>
-<td><code>scripts/sf.py</code></td>
-<td><code>python3 scripts/sf.py</code></td>
-<td nowrap>16 1 1 1 1</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sf.py.md">sf.py.md</a>（<code>docs/scripts/sf.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>顺丰速运签到</td>
-<td><code>scripts/sfsu_checkin.py</code></td>
-<td><code>python3 scripts/sfsu_checkin.py</code></td>
-<td nowrap>17 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sfsu_checkin.py.md">sfsu_checkin.py.md</a>（<code>docs/scripts/sfsu_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>申工社每日任务</td>
-<td><code>scripts/sgs.py</code></td>
-<td><code>python3 scripts/sgs.py</code></td>
-<td nowrap>43 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sgs.py.md">sgs.py.md</a>（<code>docs/scripts/sgs.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>书亦烧仙草签到</td>
-<td><code>scripts/shuyi.py</code></td>
-<td><code>python3 scripts/shuyi.py</code></td>
-<td nowrap>51 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/shuyi.py.md">shuyi.py.md</a>（<code>docs/scripts/shuyi.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>上海云媒体积分任务</td>
-<td><code>scripts/shyp.py</code></td>
-<td><code>python3 scripts/shyp.py</code></td>
-<td nowrap>49 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/shyp.py.md">shyp.py.md</a>（<code>docs/scripts/shyp.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>上马官网每日签到</td>
-<td><code>scripts/sign_in.js</code></td>
-<td><code>node scripts/sign_in.js</code></td>
-<td nowrap>24 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sign_in.js.md">sign_in.js.md</a>（<code>docs/scripts/sign_in.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>森空岛每日任务</td>
-<td><code>scripts/skland_daily.py</code></td>
-<td><code>python3 scripts/skland_daily.py</code></td>
-<td nowrap>33 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/skland_daily.py.md">skland_daily.py.md</a>（<code>docs/scripts/skland_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>什么值得买签到</td>
-<td><code>scripts/smzdm_checkin.js</code></td>
-<td><code>node scripts/smzdm_checkin.js</code></td>
-<td nowrap>15 1 * * *</td>
-<td nowrap>已检查</td>
-<td><a href="../../scripts/smzdm_checkin.js.md">smzdm_checkin.js.md</a>（<code>docs/scripts/smzdm_checkin.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>SophNet 签到</td>
-<td><code>scripts/sophnet_checkin.py</code></td>
-<td><code>python3 scripts/sophnet_checkin.py</code></td>
-<td nowrap>3 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sophnet_checkin.py.md">sophnet_checkin.py.md</a>（<code>docs/scripts/sophnet_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>SouthPlus签到</td>
-<td><code>scripts/south.py</code></td>
-<td><code>python3 scripts/south.py</code></td>
-<td nowrap>25 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/south.py.md">south.py.md</a>（<code>docs/scripts/south.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>SSPanel 多站点签到</td>
-<td><code>scripts/sspanel_multi.py</code></td>
-<td><code>python3 scripts/sspanel_multi.py</code></td>
-<td nowrap>41 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sspanel_multi.py.md">sspanel_multi.py.md</a>（<code>docs/scripts/sspanel_multi.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>长江雨课堂课堂签到</td>
-<td><code>scripts/startup.py</code></td>
-<td><code>python3 scripts/startup.py</code></td>
-<td nowrap>*/5 8-18 * * 1-5</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/startup.py.md">startup.py.md</a>（<code>docs/scripts/startup.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Sub2API 每日签到</td>
-<td><code>scripts/sub2api_daily.py</code></td>
-<td><code>python3 scripts/sub2api_daily.py</code></td>
-<td nowrap>14 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sub2api_daily.py.md">sub2api_daily.py.md</a>（<code>docs/scripts/sub2api_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>33台词每日签到</td>
-<td><code>scripts/sudojia_33agilestudio.js</code></td>
-<td><code>node scripts/sudojia_33agilestudio.js</code></td>
-<td nowrap>24 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_33agilestudio.js.md">sudojia_33agilestudio.js.md</a>（<code>docs/scripts/sudojia_33agilestudio.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>所有女生会员签到</td>
-<td><code>scripts/sudojia_allgirls.js</code></td>
-<td><code>node scripts/sudojia_allgirls.js</code></td>
-<td nowrap>33 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_allgirls.js.md">sudojia_allgirls.js.md</a>（<code>docs/scripts/sudojia_allgirls.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>安慕希每日签到</td>
-<td><code>scripts/sudojia_amx.js</code></td>
-<td><code>node scripts/sudojia_amx.js</code></td>
-<td nowrap>25 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_amx.js.md">sudojia_amx.js.md</a>（<code>docs/scripts/sudojia_amx.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>多合一账号失效检测</td>
-<td><code>scripts/sudojia_authcheck.js</code></td>
-<td><code>node scripts/sudojia_authcheck.js</code></td>
-<td nowrap>32 12,21 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_authcheck.js.md">sudojia_authcheck.js.md</a>（<code>docs/scripts/sudojia_authcheck.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>香蕉视频每日任务</td>
-<td><code>scripts/sudojia_bananavideo.js</code></td>
-<td><code>node scripts/sudojia_bananavideo.js</code></td>
-<td nowrap>19 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_bananavideo.js.md">sudojia_bananavideo.js.md</a>（<code>docs/scripts/sudojia_bananavideo.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>贝因美每日签到</td>
-<td><code>scripts/sudojia_beiyinmei.js</code></td>
-<td><code>node scripts/sudojia_beiyinmei.js</code></td>
-<td nowrap>25 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_beiyinmei.js.md">sudojia_beiyinmei.js.md</a>（<code>docs/scripts/sudojia_beiyinmei.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>植物星球</td>
-<td><code>scripts/sudojia_botanystar.js</code></td>
-<td><code>node scripts/sudojia_botanystar.js</code></td>
-<td nowrap>33 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_botanystar.js.md">sudojia_botanystar.js.md</a>（<code>docs/scripts/sudojia_botanystar.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>霸王茶姬每日签到与积分提醒</td>
-<td><code>scripts/sudojia_bwtea.js</code></td>
-<td><code>node scripts/sudojia_bwtea.js</code></td>
-<td nowrap>53 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_bwtea.js.md">sudojia_bwtea.js.md</a>（<code>docs/scripts/sudojia_bwtea.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>七彩虹商城</td>
-<td><code>scripts/sudojia_colorful_mall.js</code></td>
-<td><code>node scripts/sudojia_colorful_mall.js</code></td>
-<td nowrap>22 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_colorful_mall.js.md">sudojia_colorful_mall.js.md</a>（<code>docs/scripts/sudojia_colorful_mall.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>飞蚂蚁旧衣回收</td>
-<td><code>scripts/sudojia_flyant.js</code></td>
-<td><code>node scripts/sudojia_flyant.js</code></td>
-<td nowrap>50 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_flyant.js.md">sudojia_flyant.js.md</a>（<code>docs/scripts/sudojia_flyant.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>飞牛私有云签到</td>
-<td><code>scripts/sudojia_fnnas.js</code></td>
-<td><code>node scripts/sudojia_fnnas.js</code></td>
-<td nowrap>54 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_fnnas.js.md">sudojia_fnnas.js.md</a>（<code>docs/scripts/sudojia_fnnas.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>厚工坊签到与任务</td>
-<td><code>scripts/sudojia_hgf.js</code></td>
-<td><code>node scripts/sudojia_hgf.js</code></td>
-<td nowrap>44 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_hgf.js.md">sudojia_hgf.js.md</a>（<code>docs/scripts/sudojia_hgf.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>海澜之家-游戏</td>
-<td><code>scripts/sudojia_hlzj_game.js</code></td>
-<td><code>node scripts/sudojia_hlzj_game.js</code></td>
-<td nowrap>20 8,15,20 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_hlzj_game.js.md">sudojia_hlzj_game.js.md</a>（<code>docs/scripts/sudojia_hlzj_game.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>媓钻护肤品</td>
-<td><code>scripts/sudojia_hzhfp.js</code></td>
-<td><code>node scripts/sudojia_hzhfp.js</code></td>
-<td nowrap>40 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_hzhfp.js.md">sudojia_hzhfp.js.md</a>（<code>docs/scripts/sudojia_hzhfp.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>玩拍由我俱乐部</td>
-<td><code>scripts/sudojia_instax.js</code></td>
-<td><code>node scripts/sudojia_instax.js</code></td>
-<td nowrap>26 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_instax.js.md">sudojia_instax.js.md</a>（<code>docs/scripts/sudojia_instax.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>江淮卡友</td>
-<td><code>scripts/sudojia_jhcard.js</code></td>
-<td><code>node scripts/sudojia_jhcard.js</code></td>
-<td nowrap>7 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_jhcard.js.md">sudojia_jhcard.js.md</a>（<code>docs/scripts/sudojia_jhcard.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>多娇江山</td>
-<td><code>scripts/sudojia_jiangshan.js</code></td>
-<td><code>node scripts/sudojia_jiangshan.js</code></td>
-<td nowrap>20 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_jiangshan.js.md">sudojia_jiangshan.js.md</a>（<code>docs/scripts/sudojia_jiangshan.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>金典有机生活+</td>
-<td><code>scripts/sudojia_jindian.js</code></td>
-<td><code>node scripts/sudojia_jindian.js</code></td>
-<td nowrap>18 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_jindian.js.md">sudojia_jindian.js.md</a>（<code>docs/scripts/sudojia_jindian.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>嘉立创硬件开源平台</td>
-<td><code>scripts/sudojia_jlc_yj.js</code></td>
-<td><code>node scripts/sudojia_jlc_yj.js</code></td>
-<td nowrap>31 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_jlc_yj.js.md">sudojia_jlc_yj.js.md</a>（<code>docs/scripts/sudojia_jlc_yj.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>稀土掘金每日签到</td>
-<td><code>scripts/sudojia_juejin.js</code></td>
-<td><code>node scripts/sudojia_juejin.js</code></td>
-<td nowrap>43 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_juejin.js.md">sudojia_juejin.js.md</a>（<code>docs/scripts/sudojia_juejin.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>植白说官方商城</td>
-<td><code>scripts/sudojia_kozbs.js</code></td>
-<td><code>node scripts/sudojia_kozbs.js</code></td>
-<td nowrap>28 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_kozbs.js.md">sudojia_kozbs.js.md</a>（<code>docs/scripts/sudojia_kozbs.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>开天工作室</td>
-<td><code>scripts/sudojia_ktgzs.js</code></td>
-<td><code>node scripts/sudojia_ktgzs.js</code></td>
-<td nowrap>35 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_ktgzs.js.md">sudojia_ktgzs.js.md</a>（<code>docs/scripts/sudojia_ktgzs.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>顾家家居签到</td>
-<td><code>scripts/sudojia_kukahome.js</code></td>
-<td><code>node scripts/sudojia_kukahome.js</code></td>
-<td nowrap>9 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_kukahome.js.md">sudojia_kukahome.js.md</a>（<code>docs/scripts/sudojia_kukahome.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>库街区每日签到</td>
-<td><code>scripts/sudojia_kuro.js</code></td>
-<td><code>node scripts/sudojia_kuro.js</code></td>
-<td nowrap>4 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_kuro.js.md">sudojia_kuro.js.md</a>（<code>docs/scripts/sudojia_kuro.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>老板电器服务微商城</td>
-<td><code>scripts/sudojia_laoban.js</code></td>
-<td><code>node scripts/sudojia_laoban.js</code></td>
-<td nowrap>6 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_laoban.js.md">sudojia_laoban.js.md</a>（<code>docs/scripts/sudojia_laoban.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>龙湖天街</td>
-<td><code>scripts/sudojia_longfor.js</code></td>
-<td><code>node scripts/sudojia_longfor.js</code></td>
-<td nowrap>39 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_longfor.js.md">sudojia_longfor.js.md</a>（<code>docs/scripts/sudojia_longfor.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>欣都龙城每日签到</td>
-<td><code>scripts/sudojia_mallcoo.js</code></td>
-<td><code>node scripts/sudojia_mallcoo.js</code></td>
-<td nowrap>9 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_mallcoo.js.md">sudojia_mallcoo.js.md</a>（<code>docs/scripts/sudojia_mallcoo.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>馬伍旺饮料厂</td>
-<td><code>scripts/sudojia_mawuwang.js</code></td>
-<td><code>node scripts/sudojia_mawuwang.js</code></td>
-<td nowrap>13 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_mawuwang.js.md">sudojia_mawuwang.js.md</a>（<code>docs/scripts/sudojia_mawuwang.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>美的会员</td>
-<td><code>scripts/sudojia_midea.js</code></td>
-<td><code>node scripts/sudojia_midea.js</code></td>
-<td nowrap>48 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_midea.js.md">sudojia_midea.js.md</a>（<code>docs/scripts/sudojia_midea.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>摩托范每日签到</td>
-<td><code>scripts/sudojia_moto.js</code></td>
-<td><code>node scripts/sudojia_moto.js</code></td>
-<td nowrap>26 0 * * *</td>
-<td nowrap>上架</td>
-<td><a href="../../scripts/sudojia_moto.js.md">sudojia_moto.js.md</a>（<code>docs/scripts/sudojia_moto.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>蜜雪冰城每日签到</td>
-<td><code>scripts/sudojia_mxbc.js</code></td>
-<td><code>node scripts/sudojia_mxbc.js</code></td>
-<td nowrap>22 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_mxbc.js.md">sudojia_mxbc.js.md</a>（<code>docs/scripts/sudojia_mxbc.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>奈雪点单</td>
-<td><code>scripts/sudojia_naixue.js</code></td>
-<td><code>node scripts/sudojia_naixue.js</code></td>
-<td nowrap>32 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_naixue.js.md">sudojia_naixue.js.md</a>（<code>docs/scripts/sudojia_naixue.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>南方航空</td>
-<td><code>scripts/sudojia_nfhk.js</code></td>
-<td><code>node scripts/sudojia_nfhk.js</code></td>
-<td nowrap>26 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_nfhk.js.md">sudojia_nfhk.js.md</a>（<code>docs/scripts/sudojia_nfhk.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>OPPO商城每日签到与任务领奖</td>
-<td><code>scripts/sudojia_opposhop.js</code></td>
-<td><code>node scripts/sudojia_opposhop.js</code></td>
-<td nowrap>12 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_opposhop.js.md">sudojia_opposhop.js.md</a>（<code>docs/scripts/sudojia_opposhop.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>胖哥俩肉蟹煲</td>
-<td><code>scripts/sudojia_pangge.js</code></td>
-<td><code>node scripts/sudojia_pangge.js</code></td>
-<td nowrap>7 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_pangge.js.md">sudojia_pangge.js.md</a>（<code>docs/scripts/sudojia_pangge.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>爷爷不泡茶</td>
-<td><code>scripts/sudojia_paotea.js</code></td>
-<td><code>node scripts/sudojia_paotea.js</code></td>
-<td nowrap>58 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_paotea.js.md">sudojia_paotea.js.md</a>（<code>docs/scripts/sudojia_paotea.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>上海杨浦</td>
-<td><code>scripts/sudojia_shmedia.js</code></td>
-<td><code>node scripts/sudojia_shmedia.js</code></td>
-<td nowrap>53 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_shmedia.js.md">sudojia_shmedia.js.md</a>（<code>docs/scripts/sudojia_shmedia.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>水费易签到</td>
-<td><code>scripts/sudojia_shuifei.js</code></td>
-<td><code>node scripts/sudojia_shuifei.js</code></td>
-<td nowrap>4 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_shuifei.js.md">sudojia_shuifei.js.md</a>（<code>docs/scripts/sudojia_shuifei.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>SSPANEL面板签到</td>
-<td><code>scripts/sudojia_sspanel.js</code></td>
-<td><code>node scripts/sudojia_sspanel.js</code></td>
-<td nowrap>34 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_sspanel.js.md">sudojia_sspanel.js.md</a>（<code>docs/scripts/sudojia_sspanel.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>星妈优选</td>
-<td><code>scripts/sudojia_starmom.js</code></td>
-<td><code>node scripts/sudojia_starmom.js</code></td>
-<td nowrap>42 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_starmom.js.md">sudojia_starmom.js.md</a>（<code>docs/scripts/sudojia_starmom.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>特步会员中心</td>
-<td><code>scripts/sudojia_tebu.js</code></td>
-<td><code>node scripts/sudojia_tebu.js</code></td>
-<td nowrap>37 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_tebu.js.md">sudojia_tebu.js.md</a>（<code>docs/scripts/sudojia_tebu.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>TILTA影像城</td>
-<td><code>scripts/sudojia_tilta.js</code></td>
-<td><code>node scripts/sudojia_tilta.js</code></td>
-<td nowrap>24 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_tilta.js.md">sudojia_tilta.js.md</a>（<code>docs/scripts/sudojia_tilta.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>图虫每日签到</td>
-<td><code>scripts/sudojia_tuchong.js</code></td>
-<td><code>node scripts/sudojia_tuchong.js</code></td>
-<td nowrap>2 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_tuchong.js.md">sudojia_tuchong.js.md</a>（<code>docs/scripts/sudojia_tuchong.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>V2EX每日签到</td>
-<td><code>scripts/sudojia_v2ex.js</code></td>
-<td><code>node scripts/sudojia_v2ex.js</code></td>
-<td nowrap>57 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_v2ex.js.md">sudojia_v2ex.js.md</a>（<code>docs/scripts/sudojia_v2ex.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>薇诺娜专柜商城</td>
-<td><code>scripts/sudojia_wnna.js</code></td>
-<td><code>node scripts/sudojia_wnna.js</code></td>
-<td nowrap>29 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_wnna.js.md">sudojia_wnna.js.md</a>（<code>docs/scripts/sudojia_wnna.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>新湖南每日签到</td>
-<td><code>scripts/sudojia_xhn.js</code></td>
-<td><code>node scripts/sudojia_xhn.js</code></td>
-<td nowrap>51 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_xhn.js.md">sudojia_xhn.js.md</a>（<code>docs/scripts/sudojia_xhn.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>享玩游戏APP</td>
-<td><code>scripts/sudojia_xiangwan.js</code></td>
-<td><code>node scripts/sudojia_xiangwan.js</code></td>
-<td nowrap>15 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_xiangwan.js.md">sudojia_xiangwan.js.md</a>（<code>docs/scripts/sudojia_xiangwan.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>小米社区-小程序</td>
-<td><code>scripts/sudojia_xiaomi_community.js</code></td>
-<td><code>node scripts/sudojia_xiaomi_community.js</code></td>
-<td nowrap>25 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_xiaomi_community.js.md">sudojia_xiaomi_community.js.md</a>（<code>docs/scripts/sudojia_xiaomi_community.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>心喜签到</td>
-<td><code>scripts/sudojia_xinxi.js</code></td>
-<td><code>node scripts/sudojia_xinxi.js</code></td>
-<td nowrap>20 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_xinxi.js.md">sudojia_xinxi.js.md</a>（<code>docs/scripts/sudojia_xinxi.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>兴攀农场</td>
-<td><code>scripts/sudojia_xpfarm.js</code></td>
-<td><code>node scripts/sudojia_xpfarm.js</code></td>
-<td nowrap>36 11,18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_xpfarm.js.md">sudojia_xpfarm.js.md</a>（<code>docs/scripts/sudojia_xpfarm.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>智能电视签到</td>
-<td><code>scripts/sudojia_znds.js</code></td>
-<td><code>node scripts/sudojia_znds.js</code></td>
-<td nowrap>31 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_znds.js.md">sudojia_znds.js.md</a>（<code>docs/scripts/sudojia_znds.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>甄稀冰淇淋每日签到</td>
-<td><code>scripts/sudojia_zxice.js</code></td>
-<td><code>node scripts/sudojia_zxice.js</code></td>
-<td nowrap>34 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_zxice.js.md">sudojia_zxice.js.md</a>（<code>docs/scripts/sudojia_zxice.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>尚香书苑签到</td>
-<td><code>scripts/sxsy45_checkin.py</code></td>
-<td><code>python3 scripts/sxsy45_checkin.py</code></td>
-<td nowrap>4 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sxsy45_checkin.py.md">sxsy45_checkin.py.md</a>（<code>docs/scripts/sxsy45_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>所有女生会员服务中心积分版</td>
-<td><code>scripts/synspoint.py</code></td>
-<td><code>python3 scripts/synspoint.py</code></td>
-<td nowrap>16 8,12 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/synspoint.py.md">synspoint.py.md</a>（<code>docs/scripts/synspoint.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>T00ls每日签到</td>
-<td><code>scripts/t00ls_sign.py</code></td>
-<td><code>python3 scripts/t00ls_sign.py</code></td>
-<td nowrap>21 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/t00ls_sign.py.md">t00ls_sign.py.md</a>（<code>docs/scripts/t00ls_sign.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Tabbit 国内版每日签到</td>
-<td><code>scripts/tabbit_cn_daily.py</code></td>
-<td><code>python3 scripts/tabbit_cn_daily.py</code></td>
-<td nowrap>18 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/tabbit_cn_daily.py.md">tabbit_cn_daily.py.md</a>（<code>docs/scripts/tabbit_cn_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>WorkBuddy 与 Trae 每日签到</td>
-<td><code>scripts/task_0120c7e1.py</code></td>
-<td><code>python3 scripts/task_0120c7e1.py</code></td>
-<td nowrap>22 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_0120c7e1.py.md">task_0120c7e1.py.md</a>（<code>docs/scripts/task_0120c7e1.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>欢太商城每日任务</td>
-<td><code>scripts/task_0b0caa60.py</code></td>
-<td><code>python3 scripts/task_0b0caa60.py</code></td>
-<td nowrap>46 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_0b0caa60.py.md">task_0b0caa60.py.md</a>（<code>docs/scripts/task_0b0caa60.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>每日打卡签到</td>
-<td><code>scripts/task_0c4949f3.py</code></td>
-<td><code>python3 scripts/task_0c4949f3.py</code></td>
-<td nowrap>34 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_0c4949f3.py.md">task_0c4949f3.py.md</a>（<code>docs/scripts/task_0c4949f3.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>掘金好好生活计划打卡</td>
-<td><code>scripts/task_0e52328d.py</code></td>
-<td><code>python3 scripts/task_0e52328d.py</code></td>
-<td nowrap>2 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_0e52328d.py.md">task_0e52328d.py.md</a>（<code>docs/scripts/task_0e52328d.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>OpenLayer每日签到</td>
-<td><code>scripts/task_1d90366e.js</code></td>
-<td><code>node scripts/task_1d90366e.js</code></td>
-<td nowrap>23 8,20 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_1d90366e.js.md">task_1d90366e.js.md</a>（<code>docs/scripts/task_1d90366e.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>网易云音乐每日签到</td>
-<td><code>scripts/task_2066e906.py</code></td>
-<td><code>python3 scripts/task_2066e906.py</code></td>
-<td nowrap>41 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_2066e906.py.md">task_2066e906.py.md</a>（<code>docs/scripts/task_2066e906.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>联想商城每日签到</td>
-<td><code>scripts/task_293255e8.py</code></td>
-<td><code>python3 scripts/task_293255e8.py</code></td>
-<td nowrap>22 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_293255e8.py.md">task_293255e8.py.md</a>（<code>docs/scripts/task_293255e8.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>eteams 考勤</td>
-<td><code>scripts/task_2a146615.py</code></td>
-<td><code>python3 scripts/task_2a146615.py</code></td>
-<td nowrap>7 9,18 * * 1-5</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_2a146615.py.md">task_2a146615.py.md</a>（<code>docs/scripts/task_2a146615.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>HayFrp每日签到</td>
-<td><code>scripts/task_2c89474a.js</code></td>
-<td><code>node scripts/task_2c89474a.js</code></td>
-<td nowrap>35 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_2c89474a.js.md">task_2c89474a.js.md</a>（<code>docs/scripts/task_2c89474a.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>蘑菇钉工学云打卡</td>
-<td><code>scripts/task_3827d2e0.js</code></td>
-<td><code>node scripts/task_3827d2e0.js</code></td>
-<td nowrap>3 8,18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_3827d2e0.js.md">task_3827d2e0.js.md</a>（<code>docs/scripts/task_3827d2e0.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>雨云签到与安全续费</td>
-<td><code>scripts/task_3aae8a25.py</code></td>
-<td><code>python3 scripts/task_3aae8a25.py</code></td>
-<td nowrap>47 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_3aae8a25.py.md">task_3aae8a25.py.md</a>（<code>docs/scripts/task_3aae8a25.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>表极客每日签到</td>
-<td><code>scripts/task_3dbb9600.py</code></td>
-<td><code>python3 scripts/task_3dbb9600.py</code></td>
-<td nowrap>28 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_3dbb9600.py.md">task_3dbb9600.py.md</a>（<code>docs/scripts/task_3dbb9600.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>赛博鸡蛋中转站签到</td>
-<td><code>scripts/task_432db849.js</code></td>
-<td><code>node scripts/task_432db849.js</code></td>
-<td nowrap>20 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_432db849.js.md">task_432db849.js.md</a>（<code>docs/scripts/task_432db849.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>三国杀社区签到</td>
-<td><code>scripts/task_4c362933.js</code></td>
-<td><code>node scripts/task_4c362933.js</code></td>
-<td nowrap>4 * * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_4c362933.js.md">task_4c362933.js.md</a>（<code>docs/scripts/task_4c362933.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>阅次元论坛签到</td>
-<td><code>scripts/task_5254d901.py</code></td>
-<td><code>python3 scripts/task_5254d901.py</code></td>
-<td nowrap>44 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_5254d901.py.md">task_5254d901.py.md</a>（<code>docs/scripts/task_5254d901.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>OA实习签到</td>
-<td><code>scripts/task_62e6cbbd.py</code></td>
-<td><code>python3 scripts/task_62e6cbbd.py</code></td>
-<td nowrap>34 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_62e6cbbd.py.md">task_62e6cbbd.py.md</a>（<code>docs/scripts/task_62e6cbbd.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>LinkHub 每日签到</td>
-<td><code>scripts/task_70123c59.py</code></td>
-<td><code>python3 scripts/task_70123c59.py</code></td>
-<td nowrap>54 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_70123c59.py.md">task_70123c59.py.md</a>（<code>docs/scripts/task_70123c59.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>班级魔法自动签到</td>
-<td><code>scripts/task_7be4b090.py</code></td>
-<td><code>python3 scripts/task_7be4b090.py</code></td>
-<td nowrap>44 8 * * 1-5</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_7be4b090.py.md">task_7be4b090.py.md</a>（<code>docs/scripts/task_7be4b090.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>AnyRouter 自动签到</td>
-<td><code>scripts/task_7d0a3609.py</code></td>
-<td><code>python3 scripts/task_7d0a3609.py</code></td>
-<td nowrap>42 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_7d0a3609.py.md">task_7d0a3609.py.md</a>（<code>docs/scripts/task_7d0a3609.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>云闪付签到</td>
-<td><code>scripts/task_7d46e6b1.js</code></td>
-<td><code>node scripts/task_7d46e6b1.js</code></td>
-<td nowrap>59 15 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_7d46e6b1.js.md">task_7d46e6b1.js.md</a>（<code>docs/scripts/task_7d46e6b1.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>草榴社区每日签到</td>
-<td><code>scripts/task_845c9306.js</code></td>
-<td><code>node scripts/task_845c9306.js</code></td>
-<td nowrap>31 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_845c9306.js.md">task_845c9306.js.md</a>（<code>docs/scripts/task_845c9306.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>棕色尘埃2网页商店签到</td>
-<td><code>scripts/task_8591af9a.py</code></td>
-<td><code>python3 scripts/task_8591af9a.py</code></td>
-<td nowrap>29 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_8591af9a.py.md">task_8591af9a.py.md</a>（<code>docs/scripts/task_8591af9a.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>PT站点每日签到</td>
-<td><code>scripts/task_874a3b5f.py</code></td>
-<td><code>python3 scripts/task_874a3b5f.py</code></td>
-<td nowrap>35 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_874a3b5f.py.md">task_874a3b5f.py.md</a>（<code>docs/scripts/task_874a3b5f.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>校趣多健康打卡</td>
-<td><code>scripts/task_8f5c26da.py</code></td>
-<td><code>python3 scripts/task_8f5c26da.py</code></td>
-<td nowrap>1 6 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_8f5c26da.py.md">task_8f5c26da.py.md</a>（<code>docs/scripts/task_8f5c26da.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>百度贴吧每日签到</td>
-<td><code>scripts/task_98d86c7c.js</code></td>
-<td><code>node scripts/task_98d86c7c.js</code></td>
-<td nowrap>48 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_98d86c7c.js.md">task_98d86c7c.js.md</a>（<code>docs/scripts/task_98d86c7c.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>MT论坛签到</td>
-<td><code>scripts/task_9a14e9eb.py</code></td>
-<td><code>python3 scripts/task_9a14e9eb.py</code></td>
-<td nowrap>39 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_9a14e9eb.py.md">task_9a14e9eb.py.md</a>（<code>docs/scripts/task_9a14e9eb.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>FF14石之家签到</td>
-<td><code>scripts/task_a4b5c493.py</code></td>
-<td><code>python3 scripts/task_a4b5c493.py</code></td>
-<td nowrap>47 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_a4b5c493.py.md">task_a4b5c493.py.md</a>（<code>docs/scripts/task_a4b5c493.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>AbyssWorld每日签到</td>
-<td><code>scripts/task_ad4c4f3a.js</code></td>
-<td><code>node scripts/task_ad4c4f3a.js</code></td>
-<td nowrap>39 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_ad4c4f3a.js.md">task_ad4c4f3a.js.md</a>（<code>docs/scripts/task_ad4c4f3a.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>米游社原神自动签到</td>
-<td><code>scripts/task_b59e3196.py</code></td>
-<td><code>python3 scripts/task_b59e3196.py</code></td>
-<td nowrap>56 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_b59e3196.py.md">task_b59e3196.py.md</a>（<code>docs/scripts/task_b59e3196.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>TJUPT每日签到</td>
-<td><code>scripts/task_b80894cb.py</code></td>
-<td><code>python3 scripts/task_b80894cb.py</code></td>
-<td nowrap>13 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_b80894cb.py.md">task_b80894cb.py.md</a>（<code>docs/scripts/task_b80894cb.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>今日校园辅导员签到</td>
-<td><code>scripts/task_c04cea4d.py</code></td>
-<td><code>python3 scripts/task_c04cea4d.py</code></td>
-<td nowrap>0 21 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_c04cea4d.py.md">task_c04cea4d.py.md</a>（<code>docs/scripts/task_c04cea4d.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>掘金签到与可选抽奖</td>
-<td><code>scripts/task_c2801fee.py</code></td>
-<td><code>python3 scripts/task_c2801fee.py</code></td>
-<td nowrap>40 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_c2801fee.py.md">task_c2801fee.py.md</a>（<code>docs/scripts/task_c2801fee.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>又拍云签到与每日任务</td>
-<td><code>scripts/task_d09de588.py</code></td>
-<td><code>python3 scripts/task_d09de588.py</code></td>
-<td nowrap>45 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_d09de588.py.md">task_d09de588.py.md</a>（<code>docs/scripts/task_d09de588.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>爱桌游每日签到</td>
-<td><code>scripts/task_d530fa58.py</code></td>
-<td><code>python3 scripts/task_d530fa58.py</code></td>
-<td nowrap>0 5 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_d530fa58.py.md">task_d530fa58.py.md</a>（<code>docs/scripts/task_d530fa58.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>今日校园东北大学秦皇岛分校签到</td>
-<td><code>scripts/task_d941771d.py</code></td>
-<td><code>python3 scripts/task_d941771d.py</code></td>
-<td nowrap>47 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_d941771d.py.md">task_d941771d.py.md</a>（<code>docs/scripts/task_d941771d.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Cafe123 每日签到</td>
-<td><code>scripts/task_dd37430b.js</code></td>
-<td><code>node scripts/task_dd37430b.js</code></td>
-<td nowrap>30 11 14 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_dd37430b.js.md">task_dd37430b.js.md</a>（<code>docs/scripts/task_dd37430b.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>93海山云论坛签到</td>
-<td><code>scripts/task_df720629.py</code></td>
-<td><code>python3 scripts/task_df720629.py</code></td>
-<td nowrap>34 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_df720629.py.md">task_df720629.py.md</a>（<code>docs/scripts/task_df720629.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>hao4k每日签到</td>
-<td><code>scripts/task_e5c5d07b.py</code></td>
-<td><code>python3 scripts/task_e5c5d07b.py</code></td>
-<td nowrap>55 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_e5c5d07b.py.md">task_e5c5d07b.py.md</a>（<code>docs/scripts/task_e5c5d07b.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>王者营地每日签到</td>
-<td><code>scripts/task_e7937ed1.js</code></td>
-<td><code>node scripts/task_e7937ed1.js</code></td>
-<td nowrap>59 15 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_e7937ed1.js.md">task_e7937ed1.js.md</a>（<code>docs/scripts/task_e7937ed1.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>FZQOJ每日签到</td>
-<td><code>scripts/task_ed4d6d4d.py</code></td>
-<td><code>python3 scripts/task_ed4d6d4d.py</code></td>
-<td nowrap>53 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_ed4d6d4d.py.md">task_ed4d6d4d.py.md</a>（<code>docs/scripts/task_ed4d6d4d.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>AI 积分签到</td>
-<td><code>scripts/task_ed929736.py</code></td>
-<td><code>python3 scripts/task_ed929736.py</code></td>
-<td nowrap>25 8,11,14,17,20,23 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_ed929736.py.md">task_ed929736.py.md</a>（<code>docs/scripts/task_ed929736.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>M-SEC 每日签到</td>
-<td><code>scripts/task_f37fb5e9.py</code></td>
-<td><code>python3 scripts/task_f37fb5e9.py</code></td>
-<td nowrap>6 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_f37fb5e9.py.md">task_f37fb5e9.py.md</a>（<code>docs/scripts/task_f37fb5e9.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>网易云音乐人签到</td>
-<td><code>scripts/task_f7e4fa18.py</code></td>
-<td><code>python3 scripts/task_f7e4fa18.py</code></td>
-<td nowrap>21 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_f7e4fa18.py.md">task_f7e4fa18.py.md</a>（<code>docs/scripts/task_f7e4fa18.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>重庆工程职院顶岗实习</td>
-<td><code>scripts/task_f8f6237c.py</code></td>
-<td><code>python3 scripts/task_f8f6237c.py</code></td>
-<td nowrap>49 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_f8f6237c.py.md">task_f8f6237c.py.md</a>（<code>docs/scripts/task_f8f6237c.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>起点阅读 App 签到</td>
-<td><code>scripts/task_fbfb17a0.py</code></td>
-<td><code>python3 scripts/task_fbfb17a0.py</code></td>
-<td nowrap>4 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_fbfb17a0.py.md">task_fbfb17a0.py.md</a>（<code>docs/scripts/task_fbfb17a0.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>易班打卡</td>
-<td><code>scripts/task_ff3e1720.py</code></td>
-<td><code>python3 scripts/task_ff3e1720.py</code></td>
-<td nowrap>29 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_ff3e1720.py.md">task_ff3e1720.py.md</a>（<code>docs/scripts/task_ff3e1720.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>安徽工业大学晚寝考勤</td>
-<td><code>scripts/task_ffb00b6d.py</code></td>
-<td><code>python3 scripts/task_ffb00b6d.py</code></td>
-<td nowrap>26 21 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_ffb00b6d.py.md">task_ffb00b6d.py.md</a>（<code>docs/scripts/task_ffb00b6d.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>塔斯汀每日签到</td>
-<td><code>scripts/tastin_checkin.py</code></td>
-<td><code>python3 scripts/tastin_checkin.py</code></td>
-<td nowrap>4 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/tastin_checkin.py.md">tastin_checkin.py.md</a>（<code>docs/scripts/tastin_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>星辰超级智能体签到</td>
-<td><code>scripts/teleagent_checkin.py</code></td>
-<td><code>python3 scripts/teleagent_checkin.py</code></td>
-<td nowrap>12 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/teleagent_checkin.py.md">teleagent_checkin.py.md</a>（<code>docs/scripts/teleagent_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Telegram每日Bot签到</td>
-<td><code>scripts/telegram_daily_checkin.py</code></td>
-<td><code>python3 scripts/telegram_daily_checkin.py</code></td>
-<td nowrap>33 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/telegram_daily_checkin.py.md">telegram_daily_checkin.py.md</a>（<code>docs/scripts/telegram_daily_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>腾讯视频签到</td>
-<td><code>scripts/tencent_video_checkin.py</code></td>
-<td><code>python3 scripts/tencent_video_checkin.py</code></td>
-<td nowrap>11 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/tencent_video_checkin.py.md">tencent_video_checkin.py.md</a>（<code>docs/scripts/tencent_video_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>塔吉多每日任务</td>
-<td><code>scripts/tjd_daily.py</code></td>
-<td><code>python3 scripts/tjd_daily.py</code></td>
-<td nowrap>24 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/tjd_daily.py.md">tjd_daily.py.md</a>（<code>docs/scripts/tjd_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>同程旅行签到</td>
-<td><code>scripts/tongcheng_trip.js</code></td>
-<td><code>node scripts/tongcheng_trip.js</code></td>
-<td nowrap>5 12 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/tongcheng_trip.js.md">tongcheng_trip.js.md</a>（<code>docs/scripts/tongcheng_trip.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>东方 Portal 每日签到</td>
-<td><code>scripts/touhouhelper.py</code></td>
-<td><code>python3 scripts/touhouhelper.py</code></td>
-<td nowrap>50 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/touhouhelper.py.md">touhouhelper.py.md</a>（<code>docs/scripts/touhouhelper.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Trae 每日签到与积分查询</td>
-<td><code>scripts/trae_checkin.py</code></td>
-<td><code>python3 scripts/trae_checkin.py</code></td>
-<td nowrap>7,23,37 * * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/trae_checkin.py.md">trae_checkin.py.md</a>（<code>docs/scripts/trae_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Trustoken 每日签到与奖励</td>
-<td><code>scripts/trustoken_daily.py</code></td>
-<td><code>python3 scripts/trustoken_daily.py</code></td>
-<td nowrap>10 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/trustoken_daily.py.md">trustoken_daily.py.md</a>（<code>docs/scripts/trustoken_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>塔斯汀汉堡签到</td>
-<td><code>scripts/tsthb_checkin.py</code></td>
-<td><code>python3 scripts/tsthb_checkin.py</code></td>
-<td nowrap>19 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/tsthb_checkin.py.md">tsthb_checkin.py.md</a>（<code>docs/scripts/tsthb_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>ViewTurbo 每日签到</td>
-<td><code>scripts/turbo.py</code></td>
-<td><code>python3 scripts/turbo.py</code></td>
-<td nowrap>10 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/turbo.py.md">turbo.py.md</a>（<code>docs/scripts/turbo.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>V次元论坛签到</td>
-<td><code>scripts/tybbs.py</code></td>
-<td><code>python3 scripts/tybbs.py</code></td>
-<td nowrap>30 6 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/tybbs.py.md">tybbs.py.md</a>（<code>docs/scripts/tybbs.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>赛马娘官网每日签到</td>
-<td><code>scripts/uma.py</code></td>
-<td><code>python3 scripts/uma.py</code></td>
-<td nowrap>8 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/uma.py.md">uma.py.md</a>（<code>docs/scripts/uma.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>维咔VikACG签到</td>
-<td><code>scripts/vikacg_checkin.py</code></td>
-<td><code>python3 scripts/vikacg_checkin.py</code></td>
-<td nowrap>59 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/vikacg_checkin.py.md">vikacg_checkin.py.md</a>（<code>docs/scripts/vikacg_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>万达电影签到与能量查询</td>
-<td><code>scripts/wanda.js</code></td>
-<td><code>node scripts/wanda.js</code></td>
-<td nowrap>52 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/wanda.js.md">wanda.js.md</a>（<code>docs/scripts/wanda.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>微博超话关注批量签到</td>
-<td><code>scripts/wb.py</code></td>
-<td><code>python3 scripts/wb.py</code></td>
-<td nowrap>20 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/wb.py.md">wb.py.md</a>（<code>docs/scripts/wb.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Web3Go每日签到</td>
-<td><code>scripts/web3go.js</code></td>
-<td><code>node scripts/web3go.js</code></td>
-<td nowrap>48 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/web3go.js.md">web3go.js.md</a>（<code>docs/scripts/web3go.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>CC98 WebVPN 每日签到</td>
-<td><code>scripts/webvpn_fixed_api.py</code></td>
-<td><code>python3 scripts/webvpn_fixed_api.py</code></td>
-<td nowrap>12 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/webvpn_fixed_api.py.md">webvpn_fixed_api.py.md</a>（<code>docs/scripts/webvpn_fixed_api.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>微博超话网页签到评论</td>
-<td><code>scripts/weibo_checkin.py</code></td>
-<td><code>python3 scripts/weibo_checkin.py</code></td>
-<td nowrap>28 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/weibo_checkin.py.md">weibo_checkin.py.md</a>（<code>docs/scripts/weibo_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>蔚来APP每日签到</td>
-<td><code>scripts/weilai_auto_checkin.js</code></td>
-<td><code>node scripts/weilai_auto_checkin.js</code></td>
-<td nowrap>8 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/weilai_auto_checkin.js.md">weilai_auto_checkin.js.md</a>（<code>docs/scripts/weilai_auto_checkin.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>华润通文体未来荟签到</td>
-<td><code>scripts/wentiweilaihui.py</code></td>
-<td><code>python3 scripts/wentiweilaihui.py</code></td>
-<td nowrap>31 1 1 1 1</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/wentiweilaihui.py.md">wentiweilaihui.py.md</a>（<code>docs/scripts/wentiweilaihui.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>网际快车每日签到</td>
-<td><code>scripts/wjkc.js</code></td>
-<td><code>node scripts/wjkc.js</code></td>
-<td nowrap>4 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/wjkc.js.md">wjkc.js.md</a>（<code>docs/scripts/wjkc.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>万能福利吧每日签到</td>
-<td><code>scripts/wnflb.js</code></td>
-<td><code>node scripts/wnflb.js</code></td>
-<td nowrap>0 45 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/wnflb.js.md">wnflb.js.md</a>（<code>docs/scripts/wnflb.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>WorkBuddy签到</td>
-<td><code>scripts/workbuddy.py</code></td>
-<td><code>python3 scripts/workbuddy.py</code></td>
-<td nowrap>45 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/workbuddy.py.md">workbuddy.py.md</a>（<code>docs/scripts/workbuddy.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>WorkBuddy 国内版日常维护</td>
-<td><code>scripts/workbuddy_daily.py</code></td>
-<td><code>python3 scripts/workbuddy_daily.py</code></td>
-<td nowrap>59 7,12 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/workbuddy_daily.py.md">workbuddy_daily.py.md</a>（<code>docs/scripts/workbuddy_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>科研通 AbleSci 每日签到</td>
-<td><code>scripts/worker.js</code></td>
-<td><code>node scripts/worker.js</code></td>
-<td nowrap>9 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/worker.js.md">worker.js.md</a>（<code>docs/scripts/worker.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>AI打卡机四平台签到</td>
-<td><code>scripts/wps_airscript.js</code></td>
-<td><code>node scripts/wps_airscript.js</code></td>
-<td nowrap>31 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/wps_airscript.js.md">wps_airscript.js.md</a>（<code>docs/scripts/wps_airscript.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>WPS打卡活动信息</td>
-<td><code>scripts/wps_clock_in.py</code></td>
-<td><code>python3 scripts/wps_clock_in.py</code></td>
-<td nowrap>43 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/wps_clock_in.py.md">wps_clock_in.py.md</a>（<code>docs/scripts/wps_clock_in.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>WPS 灵犀每日签到</td>
-<td><code>scripts/wpslingxi_daily.py</code></td>
-<td><code>python3 scripts/wpslingxi_daily.py</code></td>
-<td nowrap>19 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/wpslingxi_daily.py.md">wpslingxi_daily.py.md</a>（<code>docs/scripts/wpslingxi_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>网易云游戏自动签到</td>
-<td><code>scripts/wyycg.py</code></td>
-<td><code>python3 scripts/wyycg.py</code></td>
-<td nowrap>42 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/wyycg.py.md">wyycg.py.md</a>（<code>docs/scripts/wyycg.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>芯幻签到</td>
-<td><code>scripts/xhcyv_checkin.py</code></td>
-<td><code>python3 scripts/xhcyv_checkin.py</code></td>
-<td nowrap>5 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/xhcyv_checkin.py.md">xhcyv_checkin.py.md</a>（<code>docs/scripts/xhcyv_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>小米VIP会员签到</td>
-<td><code>scripts/xiaomi_sign.py</code></td>
-<td><code>python3 scripts/xiaomi_sign.py</code></td>
-<td nowrap>29 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/xiaomi_sign.py.md">xiaomi_sign.py.md</a>（<code>docs/scripts/xiaomi_sign.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>星驰每日签到</td>
-<td><code>scripts/xingchi_daily.py</code></td>
-<td><code>python3 scripts/xingchi_daily.py</code></td>
-<td nowrap>18 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/xingchi_daily.py.md">xingchi_daily.py.md</a>（<code>docs/scripts/xingchi_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>喜马拉雅每日签到</td>
-<td><code>scripts/xmly.js</code></td>
-<td><code>node scripts/xmly.js</code></td>
-<td nowrap>10 0 12 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/xmly.js.md">xmly.js.md</a>（<code>docs/scripts/xmly.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>新南方职培学院签到</td>
-<td><code>scripts/xnfedu_checkin.py</code></td>
-<td><code>python3 scripts/xnfedu_checkin.py</code></td>
-<td nowrap>13 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/xnfedu_checkin.py.md">xnfedu_checkin.py.md</a>（<code>docs/scripts/xnfedu_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>司机社签到</td>
-<td><code>scripts/xsijishe_checkin.py</code></td>
-<td><code>python3 scripts/xsijishe_checkin.py</code></td>
-<td nowrap>49 9,20 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/xsijishe_checkin.py.md">xsijishe_checkin.py.md</a>（<code>docs/scripts/xsijishe_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>学姐吧每日签到</td>
-<td><code>scripts/xuejieba.js</code></td>
-<td><code>node scripts/xuejieba.js</code></td>
-<td nowrap>0 50 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/xuejieba.js.md">xuejieba.js.md</a>（<code>docs/scripts/xuejieba.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>YBT签到</td>
-<td><code>scripts/ybt_sign.js</code></td>
-<td><code>node scripts/ybt_sign.js</code></td>
-<td nowrap>55 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ybt_sign.js.md">ybt_sign.js.md</a>（<code>docs/scripts/ybt_sign.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>益禾堂手机点单</td>
-<td><code>scripts/yht.py</code></td>
-<td><code>python3 scripts/yht.py</code></td>
-<td nowrap>27 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/yht.py.md">yht.py.md</a>（<code>docs/scripts/yht.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>羿文教育积分签到</td>
-<td><code>scripts/yiwenjiaoyu.py</code></td>
-<td><code>python3 scripts/yiwenjiaoyu.py</code></td>
-<td nowrap>52 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/yiwenjiaoyu.py.md">yiwenjiaoyu.py.md</a>（<code>docs/scripts/yiwenjiaoyu.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>有道云笔记每日空间奖励</td>
-<td><code>scripts/youdao.py</code></td>
-<td><code>python3 scripts/youdao.py</code></td>
-<td nowrap>55 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/youdao.py.md">youdao.py.md</a>（<code>docs/scripts/youdao.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>有道云笔记签到</td>
-<td><code>scripts/youdaonote.py</code></td>
-<td><code>python3 scripts/youdaonote.py</code></td>
-<td nowrap>50 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/youdaonote.py.md">youdaonote.py.md</a>（<code>docs/scripts/youdaonote.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Yurifans 每日签到</td>
-<td><code>scripts/yurifans.py</code></td>
-<td><code>python3 scripts/yurifans.py</code></td>
-<td nowrap>32 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/yurifans.py.md">yurifans.py.md</a>（<code>docs/scripts/yurifans.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>多看阅读</td>
-<td><code>scripts/yuxian158_check_duokan.py</code></td>
-<td><code>python3 scripts/yuxian158_check_duokan.py</code></td>
-<td nowrap>28 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/yuxian158_check_duokan.py.md">yuxian158_check_duokan.py.md</a>（<code>docs/scripts/yuxian158_check_duokan.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>极核ZEEHO每日签到</td>
-<td><code>scripts/zeeho_signin.py</code></td>
-<td><code>python3 scripts/zeeho_signin.py</code></td>
-<td nowrap>32 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/zeeho_signin.py.md">zeeho_signin.py.md</a>（<code>docs/scripts/zeeho_signin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>极氪每日签到与奖励领取</td>
-<td><code>scripts/zeekr_egern.js</code></td>
-<td><code>node scripts/zeekr_egern.js</code></td>
-<td nowrap>14 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/zeekr_egern.js.md">zeekr_egern.js.md</a>（<code>docs/scripts/zeekr_egern.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>zhcommerce每日签到</td>
-<td><code>scripts/zhcommerce_signin.py</code></td>
-<td><code>python3 scripts/zhcommerce_signin.py</code></td>
-<td nowrap>45 7 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/zhcommerce_signin.py.md">zhcommerce_signin.py.md</a>（<code>docs/scripts/zhcommerce_signin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Zippo会员中心</td>
-<td><code>scripts/zippo.py</code></td>
-<td><code>python3 scripts/zippo.py</code></td>
-<td nowrap>56 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/zippo.py.md">zippo.py.md</a>（<code>docs/scripts/zippo.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>知末签到</td>
-<td><code>scripts/znzmo.js</code></td>
-<td><code>node scripts/znzmo.js</code></td>
-<td nowrap>0 55 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/znzmo.js.md">znzmo.js.md</a>（<code>docs/scripts/znzmo.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>Zodgame签到与广告任务</td>
-<td><code>scripts/zodgame_test.py</code></td>
-<td><code>python3 scripts/zodgame_test.py</code></td>
-<td nowrap>35 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/zodgame_test.py.md">zodgame_test.py.md</a>（<code>docs/scripts/zodgame_test.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>STC国芯论坛签到</td>
-<td><code>scripts/zqlj_sign.py</code></td>
-<td><code>python3 scripts/zqlj_sign.py</code></td>
-<td nowrap>36 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/zqlj_sign.py.md">zqlj_sign.py.md</a>（<code>docs/scripts/zqlj_sign.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>掌上飞车签到与商城</td>
-<td><code>scripts/zsfc.js</code></td>
-<td><code>node scripts/zsfc.js</code></td>
-<td nowrap>51 0,21 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/zsfc.js.md">zsfc.js.md</a>（<code>docs/scripts/zsfc.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>智行火车每日签到与积分查询</td>
-<td><code>scripts/zxhc.js</code></td>
-<td><code>node scripts/zxhc.js</code></td>
-<td nowrap>24 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/zxhc.js.md">zxhc.js.md</a>（<code>docs/scripts/zxhc.js.md</code>）</td>
-</tr>
-</tbody>
-</table>
+| 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
+| --- | --- | --- | --- | --- | --- |
+| 中国电信签到与金币查询 | `scripts/10000.js` | `node scripts/10000.js` | `10 10 * * *` | 待检查 | [10000.js.md](../../scripts/10000.js.md)（`docs/scripts/10000.js.md`） |
+| 2cycdx自动签到 | `scripts/2cycdx.py` | `python3 scripts/2cycdx.py` | `45 0 * * *` | 待检查 | [2cycdx.py.md](../../scripts/2cycdx.py.md)（`docs/scripts/2cycdx.py.md`） |
+| 51CTO博客每日签到 | `scripts/51cto_sign.js` | `node scripts/51cto_sign.js` | `17 2 * * *` | 待检查 | [51cto_sign.js.md](../../scripts/51cto_sign.js.md)（`docs/scripts/51cto_sign.js.md`） |
+| 吾爱破解每日签到 | `scripts/52pojie.js` | `node scripts/52pojie.js` | `8 0 * * *` | 待检查 | [52pojie.js.md](../../scripts/52pojie.js.md)（`docs/scripts/52pojie.js.md`） |
+| 吾爱破解每日签到 | `scripts/52pojie.py` | `python3 scripts/52pojie.py` | `25 6 * * *` | 待检查 | [52pojie.py.md](../../scripts/52pojie.py.md)（`docs/scripts/52pojie.py.md`） |
+| 55188论坛签到 | `scripts/55188auto.py` | `python3 scripts/55188auto.py` | `27 8 * * *` | 待检查 | [55188auto.py.md](../../scripts/55188auto.py.md)（`docs/scripts/55188auto.py.md`） |
+| 69云签到 | `scripts/69yun_checkin.py` | `python3 scripts/69yun_checkin.py` | `20 0 * * *` | 待检查 | [69yun_checkin.py.md](../../scripts/69yun_checkin.py.md)（`docs/scripts/69yun_checkin.py.md`） |
+| 七日杀中文网每日签到 | `scripts/7risha_checkin.js` | `node scripts/7risha_checkin.js` | `* * * * *` | 待检查 | [7risha_checkin.js.md](../../scripts/7risha_checkin.js.md)（`docs/scripts/7risha_checkin.js.md`） |
+| 爱上ASMR每日签到 | `scripts/a3asmr.js` | `node scripts/a3asmr.js` | `15 9 * * *` | 待检查 | [a3asmr.js.md](../../scripts/a3asmr.js.md)（`docs/scripts/a3asmr.js.md`） |
+| 微博黄婷婷超话每日任务 | `scripts/account2_daily.py` | `python3 scripts/account2_daily.py` | `28 10 * * *` | 待检查 | [account2_daily.py.md](../../scripts/account2_daily.py.md)（`docs/scripts/account2_daily.py.md`） |
+| AcFun每日任务 | `scripts/acfun.py` | `python3 scripts/acfun.py` | `9 0 * * *` | 待检查 | [acfun.py.md](../../scripts/acfun.py.md)（`docs/scripts/acfun.py.md`） |
+| CordCloud 每日签到 | `scripts/action.py` | `python3 scripts/action.py` | `38 8 * * *` | 待检查 | [action.py.md](../../scripts/action.py.md)（`docs/scripts/action.py.md`） |
+| NewAPI 活动中心签到 | `scripts/activity_checkin.py` | `python3 scripts/activity_checkin.py` | `22 8 * * *` | 待检查 | [activity_checkin.py.md](../../scripts/activity_checkin.py.md)（`docs/scripts/activity_checkin.py.md`） |
+| AgentRouter签到 | `scripts/agentrouter.py` | `python3 scripts/agentrouter.py` | `17 1 * * *` | 待检查 | [agentrouter.py.md](../../scripts/agentrouter.py.md)（`docs/scripts/agentrouter.py.md`） |
+| 安徽工业大学晚寝签到 | `scripts/ahut.py` | `python3 scripts/ahut.py` | `20 21 * * *` | 待检查 | [ahut.py.md](../../scripts/ahut.py.md)（`docs/scripts/ahut.py.md`） |
+| AI IDE 每日签到 | `scripts/ai_ide.py` | `python3 scripts/ai_ide.py` | `0 11 * * *` | 待检查 | [ai_ide.py.md](../../scripts/ai_ide.py.md)（`docs/scripts/ai_ide.py.md`） |
+| 机场签到（速鹰666） | `scripts/airport.py` | `python3 scripts/airport.py` | `27 1 * * *` | 待检查 | [airport.py.md](../../scripts/airport.py.md)（`docs/scripts/airport.py.md`） |
+| 机场签到（HTM面板） | `scripts/airport_8a735e8a8b20.py` | `python3 scripts/airport_8a735e8a8b20.py` | `22 2 * * *` | 待检查 | [airport_8a735e8a8b20.py.md](../../scripts/airport_8a735e8a8b20.py.md)（`docs/scripts/airport_8a735e8a8b20.py.md`） |
+| 机场自动登录签到 | `scripts/aitport.js` | `node scripts/aitport.js` | `1 8 * * *` | 待检查 | [aitport.js.md](../../scripts/aitport.js.md)（`docs/scripts/aitport.js.md`） |
+| AkileCloud 签到与保活 | `scripts/akile_checkin.py` | `python3 scripts/akile_checkin.py` | `44 0 * * *` | 待检查 | [akile_checkin.py.md](../../scripts/akile_checkin.py.md)（`docs/scripts/akile_checkin.py.md`） |
+| 阿里云社区 | `scripts/aliyun_web.js` | `node scripts/aliyun_web.js` | `36 7,13 * * *` | 待检查 | [aliyun_web.js.md](../../scripts/aliyun_web.js.md)（`docs/scripts/aliyun_web.js.md`） |
+| AnyRouter 每日签到 | `scripts/anyrouter_signin.py` | `python3 scripts/anyrouter_signin.py` | `6 9 * * *` | 待检查 | [anyrouter_signin.py.md](../../scripts/anyrouter_signin.py.md)（`docs/scripts/anyrouter_signin.py.md`） |
+| 奥拉星每日任务与积分 | `scripts/aolaxing.py` | `python3 scripts/aolaxing.py` | `38 0 * * *` | 待检查 | [aolaxing.py.md](../../scripts/aolaxing.py.md)（`docs/scripts/aolaxing.py.md`） |
+| APICloud每日签到 | `scripts/apicloud.js` | `node scripts/apicloud.js` | `12 9 * * *` | 待检查 | [apicloud.js.md](../../scripts/apicloud.js.md)（`docs/scripts/apicloud.js.md`） |
+| apk.tw每日签到 | `scripts/apktw.py` | `python3 scripts/apktw.py` | `19 9 * * *` | 待检查 | [apktw.py.md](../../scripts/apktw.py.md)（`docs/scripts/apktw.py.md`） |
+| Arctime每日签到 | `scripts/arctime_auto_sign.py` | `python3 scripts/arctime_auto_sign.py` | `56 8 * * *` | 待检查 | [arctime_auto_sign.py.md](../../scripts/arctime_auto_sign.py.md)（`docs/scripts/arctime_auto_sign.py.md`） |
+| ArityFlow 独立子站签到 | `scripts/arityflow_checkin.py` | `python3 scripts/arityflow_checkin.py` | `9 10 * * *` | 待检查 | [arityflow_checkin.py.md](../../scripts/arityflow_checkin.py.md)（`docs/scripts/arityflow_checkin.py.md`） |
+| 库街区每日签到 | `scripts/astrbot_plugin_kuro.py` | `python3 scripts/astrbot_plugin_kuro.py` | `31 7 * * *` | 待检查 | [astrbot_plugin_kuro.py.md](../../scripts/astrbot_plugin_kuro.py.md)（`docs/scripts/astrbot_plugin_kuro.py.md`） |
+| 中转站每日签到 | `scripts/astrbot_plugin_relay.py` | `python3 scripts/astrbot_plugin_relay.py` | `39 9 * * *` | 待检查 | [astrbot_plugin_relay.py.md](../../scripts/astrbot_plugin_relay.py.md)（`docs/scripts/astrbot_plugin_relay.py.md`） |
+| 微助教课堂签到 | `scripts/asynccheckin.py` | `python3 scripts/asynccheckin.py` | `*/3 7-22 * * 1-5` | 待检查 | [asynccheckin.py.md](../../scripts/asynccheckin.py.md)（`docs/scripts/asynccheckin.py.md`） |
+| 艾特校园圈 | `scripts/atxyq.py` | `python3 scripts/atxyq.py` | `21 10,23 * * *` | 待检查 | [atxyq.py.md](../../scripts/atxyq.py.md)（`docs/scripts/atxyq.py.md`） |
+| 上海杨浦商城定时抢购 | `scripts/auto_buy.py` | `python3 scripts/auto_buy.py` | `0 0 10 * * *` | 待检查 | [auto_buy.py.md](../../scripts/auto_buy.py.md)（`docs/scripts/auto_buy.py.md`） |
+| 厦门大学畅课自动签到 | `scripts/auto_checkin.py` | `python3 scripts/auto_checkin.py` | `*/2 8-18 * * 1-5` | 待检查 | [auto_checkin.py.md](../../scripts/auto_checkin.py.md)（`docs/scripts/auto_checkin.py.md`） |
+| 掘金每日签到 | `scripts/auto_juejin.js` | `node scripts/auto_juejin.js` | `36 10 * * *` | 待检查 | [auto_juejin.js.md](../../scripts/auto_juejin.js.md)（`docs/scripts/auto_juejin.js.md`） |
+| 天使动漫签到打工 | `scripts/auto_sign.py` | `python3 scripts/auto_sign.py` | `31 9 * * *` | 待检查 | [auto_sign.py.md](../../scripts/auto_sign.py.md)（`docs/scripts/auto_sign.py.md`） |
+| SakuraFRP每日签到 | `scripts/auto_signin_http.py` | `python3 scripts/auto_signin_http.py` | `7 9 * * *` | 待检查 | [auto_signin_http.py.md](../../scripts/auto_signin_http.py.md)（`docs/scripts/auto_signin_http.py.md`） |
+| 旧版面板每日签到 | `scripts/autock3.py` | `python3 scripts/autock3.py` | `50 10 * * *` | 待检查 | [autock3.py.md](../../scripts/autock3.py.md)（`docs/scripts/autock3.py.md`） |
+| AutoClaw 国内版每日签到 | `scripts/autoclaw_cn_daily.py` | `python3 scripts/autoclaw_cn_daily.py` | `15 8 * * *` | 待检查 | [autoclaw_cn_daily.py.md](../../scripts/autoclaw_cn_daily.py.md)（`docs/scripts/autoclaw_cn_daily.py.md`） |
+| E-Hentai 自动签到 | `scripts/autosignin.py` | `python3 scripts/autosignin.py` | `18 */6 * * *` | 待检查 | [autosignin.py.md](../../scripts/autosignin.py.md)（`docs/scripts/autosignin.py.md`） |
+| 广州信息技术职校微信签到 | `scripts/autosignin_base.py` | `python3 scripts/autosignin_base.py` | `30 7 * * *` | 待检查 | [autosignin_base.py.md](../../scripts/autosignin_base.py.md)（`docs/scripts/autosignin_base.py.md`） |
+| 薄荷公益站每日签到 | `scripts/background.js` | `node scripts/background.js` | `4 8 * * *` | 待检查 | [background.js.md](../../scripts/background.js.md)（`docs/scripts/background.js.md`） |
+| 巴哈姆特每日签到 | `scripts/bahamutdailybonus.js` | `node scripts/bahamutdailybonus.js` | `15 10 * * *` | 待检查 | [bahamutdailybonus.js.md](../../scripts/bahamutdailybonus.js.md)（`docs/scripts/bahamutdailybonus.js.md`） |
+| Bailanjo 自动签到 | `scripts/bailanjo_checkin.py` | `python3 scripts/bailanjo_checkin.py` | `31 2 * * *` | 待检查 | [bailanjo_checkin.py.md](../../scripts/bailanjo_checkin.py.md)（`docs/scripts/bailanjo_checkin.py.md`） |
+| Baipiao 每日签到 | `scripts/baipiao_daily.py` | `python3 scripts/baipiao_daily.py` | `11 11 * * *` | 待检查 | [baipiao_daily.py.md](../../scripts/baipiao_daily.py.md)（`docs/scripts/baipiao_daily.py.md`） |
+| BreezeBlue 每日积分签到 | `scripts/bb_checkin.py` | `python3 scripts/bb_checkin.py` | `2 11 * * *` | 待检查 | [bb_checkin.py.md](../../scripts/bb_checkin.py.md)（`docs/scripts/bb_checkin.py.md`） |
+| B站每日任务 | `scripts/bilibili.py` | `python3 scripts/bilibili.py` | `6 2 * * *` | 待检查 | [bilibili.py.md](../../scripts/bilibili.py.md)（`docs/scripts/bilibili.py.md`） |
+| Holmes AI 每日签到 | `scripts/bot.py` | `python3 scripts/bot.py` | `14 8 * * *` | 待检查 | [bot.py.md](../../scripts/bot.py.md)（`docs/scripts/bot.py.md`） |
+| BT吧签到 | `scripts/btbar.py` | `python3 scripts/btbar.py` | `46 8 * * *` | 待检查 | [btbar.py.md](../../scripts/btbar.py.md)（`docs/scripts/btbar.py.md`） |
+| Buddy 加油站积分助手 | `scripts/buddy_credits.py` | `python3 scripts/buddy_credits.py` | `21 8,12,16,20 * * *` | 待检查 | [buddy_credits.py.md](../../scripts/buddy_credits.py.md)（`docs/scripts/buddy_credits.py.md`） |
+| 布谷TV每日签到 | `scripts/bugutv.py` | `python3 scripts/bugutv.py` | `12 1 * * *` | 待检查 | [bugutv.py.md](../../scripts/bugutv.py.md)（`docs/scripts/bugutv.py.md`） |
+| 霸王茶姬签到 | `scripts/bwcj.py` | `python3 scripts/bwcj.py` | `31 9,18 * * *` | 待检查 | [bwcj.py.md](../../scripts/bwcj.py.md)（`docs/scripts/bwcj.py.md`） |
+| 菜玩社区每日签到 | `scripts/caigamer.js` | `node scripts/caigamer.js` | `0 20 11 * * *` | 待检查 | [caigamer.js.md](../../scripts/caigamer.js.md)（`docs/scripts/caigamer.js.md`） |
+| 菜鸟图库图币签到 | `scripts/cainiao.py` | `python3 scripts/cainiao.py` | `27 10 * * *` | 待检查 | [cainiao.py.md](../../scripts/cainiao.py.md)（`docs/scripts/cainiao.py.md`） |
+| 成都地铁签到 | `scripts/cdrail.py` | `python3 scripts/cdrail.py` | `3 1 * * *` | 待检查 | [cdrail.py.md](../../scripts/cdrail.py.md)（`docs/scripts/cdrail.py.md`） |
+| 机场账号每日签到 | `scripts/cf_workers.js` | `node scripts/worker.js` | `42 10 * * *` | 待检查 | [cf_workers.js.md](../../scripts/cf_workers.js.md)（`docs/scripts/cf_workers.js.md`） |
+| 春风动力签到 | `scripts/cfmoto_checkin.py` | `task scripts/cfmoto_checkin.py` | `5 0 * * *` | 上架 | [cfmoto_checkin.py.md](../../scripts/cfmoto_checkin.py.md)（`docs/scripts/cfmoto_checkin.py.md`） |
+| 超星学习通巡课签到 | `scripts/chaoxing_assistant.js` | `node scripts/chaoxing_assistant.js` | `*/10 7-22 * * *` | 待检查 | [chaoxing_assistant.js.md](../../scripts/chaoxing_assistant.js.md)（`docs/scripts/chaoxing_assistant.js.md`） |
+| 智谱清言每日签到 | `scripts/chatglm_daily.py` | `python3 scripts/chatglm_daily.py` | `23 1 * * *` | 待检查 | [chatglm_daily.py.md](../../scripts/chatglm_daily.py.md)（`docs/scripts/chatglm_daily.py.md`） |
+| VManAPI 每日签到 | `scripts/check_in.py` | `python3 scripts/check_in.py` | `23 8 * * *` | 待检查 | [check_in.py.md](../../scripts/check_in.py.md)（`docs/scripts/check_in.py.md`） |
+| 接龙管家打卡 | `scripts/check_in_worker.py` | `python3 scripts/check_in_worker.py` | `37 9 * * *` | 待检查 | [check_in_worker.py.md](../../scripts/check_in_worker.py.md)（`docs/scripts/check_in_worker.py.md`） |
+| LaTeX工作室签到 | `scripts/checkin_latex.py` | `python3 scripts/checkin_latex.py` | `10 1 * * *` | 待检查 | [checkin_latex.py.md](../../scripts/checkin_latex.py.md)（`docs/scripts/checkin_latex.py.md`） |
+| 人人视频日常 | `scripts/checkin_rrshipin.py` | `python3 scripts/checkin_rrshipin.py` | `14 10 * * *` | 待检查 | [checkin_rrshipin.py.md](../../scripts/checkin_rrshipin.py.md)（`docs/scripts/checkin_rrshipin.py.md`） |
+| 奇瑞汽车App签到 | `scripts/cheryappsignin.js` | `node scripts/cheryappsignin.js` | `38 9 * * *` | 待检查 | [cheryappsignin.js.md](../../scripts/cheryappsignin.js.md)（`docs/scripts/cheryappsignin.js.md`） |
+| 雪佛兰APP签到 | `scripts/chevrolet.js` | `node scripts/chevrolet.js` | `55 0 * * *` | 待检查 | [chevrolet.js.md](../../scripts/chevrolet.js.md)（`docs/scripts/chevrolet.js.md`） |
+| 魔盒 CityBox 签到 | `scripts/citybox.js` | `node scripts/citybox.js` | `15 0 * * *` | 待检查 | [citybox.js.md](../../scripts/citybox.js.md)（`docs/scripts/citybox.js.md`） |
+| 机场签到 | `scripts/ck_airport.py` | `python3 scripts/ck_airport.py` | `16 2 * * *` | 待检查 | [ck_airport.py.md](../../scripts/ck_airport.py.md)（`docs/scripts/ck_airport.py.md`） |
+| 爱企查每日任务 | `scripts/ck_aqc.js` | `node scripts/ck_aqc.js` | `9 0-23/8 * * *` | 待检查 | [ck_aqc.js.md](../../scripts/ck_aqc.js.md)（`docs/scripts/ck_aqc.js.md`） |
+| CCAVA每日签到 | `scripts/ck_ccava.py` | `python3 scripts/ck_ccava.py` | `31 1 * * *` | 待检查 | [ck_ccava.py.md](../../scripts/ck_ccava.py.md)（`docs/scripts/ck_ccava.py.md`） |
+| CSDN签到与可选抽奖 | `scripts/ck_csdn.py` | `python3 scripts/ck_csdn.py` | `38 1 * * *` | 待检查 | [ck_csdn.py.md](../../scripts/ck_csdn.py.md)（`docs/scripts/ck_csdn.py.md`） |
+| 网易蜗牛读书 | `scripts/ck_du163.js` | `node scripts/ck_du163.js` | `42 2 * * *` | 待检查 | [ck_du163.js.md](../../scripts/ck_du163.js.md)（`docs/scripts/ck_du163.js.md`） |
+| Fa米家每日签到与发米粒查询 | `scripts/ck_fmapp.py` | `python3 scripts/ck_fmapp.py` | `57 1 * * *` | 待检查 | [ck_fmapp.py.md](../../scripts/ck_fmapp.py.md)（`docs/scripts/ck_fmapp.py.md`） |
+| 全民K歌每日任务 | `scripts/ck_kgqq.py` | `python3 scripts/ck_kgqq.py` | `35 2 * * *` | 待检查 | [ck_kgqq.py.md](../../scripts/ck_kgqq.py.md)（`docs/scripts/ck_kgqq.py.md`） |
+| 魅族社区签到 | `scripts/ck_meizu.py` | `python3 scripts/ck_meizu.py` | `30 1 * * *` | 待检查 | [ck_meizu.py.md](../../scripts/ck_meizu.py.md)（`docs/scripts/ck_meizu.py.md`） |
+| 芒果TV每日签到 | `scripts/ck_mgtv.py` | `python3 scripts/ck_mgtv.py` | `36 0 * * *` | 待检查 | [ck_mgtv.py.md](../../scripts/ck_mgtv.py.md)（`docs/scripts/ck_mgtv.py.md`） |
+| 一加手机社区官方论坛 | `scripts/ck_oneplusbbs.py` | `python3 scripts/ck_oneplusbbs.py` | `40 2 * * *` | 待检查 | [ck_oneplusbbs.py.md](../../scripts/ck_oneplusbbs.py.md)（`docs/scripts/ck_oneplusbbs.py.md`） |
+| 中山大学人脸签到 | `scripts/cli.py` | `python3 scripts/cli.py` | `*/5 7-22 * * *` | 待检查 | [cli.py.md](../../scripts/cli.py.md)（`docs/scripts/cli.py.md`） |
+| 云原神每日签到 | `scripts/cloud_genshin.py` | `python3 scripts/cloud_genshin.py` | `30 9 * * *` | 待检查 | [cloud_genshin.py.md](../../scripts/cloud_genshin.py.md)（`docs/scripts/cloud_genshin.py.md`） |
+| 中国移动签到有礼 | `scripts/cmcc_auto.py` | `python3 scripts/cmcc_auto.py` | `29 10 * * *` | 待检查 | [cmcc_auto.py.md](../../scripts/cmcc_auto.py.md)（`docs/scripts/cmcc_auto.py.md`） |
+| 科搭每日签到 | `scripts/codar_daily.py` | `python3 scripts/codar_daily.py` | `17 11 * * *` | 待检查 | [codar_daily.py.md](../../scripts/codar_daily.py.md)（`docs/scripts/codar_daily.py.md`） |
+| 鸿星尔克签到与积分查询 | `scripts/comeonbabyy1_qiandao_jiaob_erke.py` | `python3 scripts/comeonbabyy1_qiandao_jiaob_erke.py` | `48 9 * * *` | 待检查 | [comeonbabyy1_qiandao_jiaob_erke.py.md](../../scripts/comeonbabyy1_qiandao_jiaob_erke.py.md)（`docs/scripts/comeonbabyy1_qiandao_jiaob_erke.py.md`） |
+| 华润通微信签到 | `scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py` | `python3 scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py` | `54 9 * * *` | 待检查 | [comeonbabyy1_qiandao_jiaob_huaruntong_wx.py.md](../../scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py.md)（`docs/scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py.md`） |
+| Ole精品超市签到 | `scripts/comeonbabyy1_qiandao_jiaob_ole.py` | `python3 scripts/comeonbabyy1_qiandao_jiaob_ole.py` | `53 9 * * *` | 待检查 | [comeonbabyy1_qiandao_jiaob_ole.py.md](../../scripts/comeonbabyy1_qiandao_jiaob_ole.py.md)（`docs/scripts/comeonbabyy1_qiandao_jiaob_ole.py.md`） |
+| 顺丰快递积分任务 | `scripts/comeonbabyy1_qiandao_jiaob_sf.py` | `python3 scripts/comeonbabyy1_qiandao_jiaob_sf.py` | `56 9 * * *` | 待检查 | [comeonbabyy1_qiandao_jiaob_sf.py.md](../../scripts/comeonbabyy1_qiandao_jiaob_sf.py.md)（`docs/scripts/comeonbabyy1_qiandao_jiaob_sf.py.md`） |
+| 文体未来荟签到与积分查询 | `scripts/comeonbabyy1_qiandao_jiaob_wentiweilaihui.py` | `python3 scripts/comeonbabyy1_qiandao_jiaob_wentiweilaihui.py` | `47 9 * * *` | 待检查 | [comeonbabyy1_qiandao_jiaob_wentiweilaihui.py.md](../../scripts/comeonbabyy1_qiandao_jiaob_wentiweilaihui.py.md)（`docs/scripts/comeonbabyy1_qiandao_jiaob_wentiweilaihui.py.md`） |
+| ComicAI 每日签到 | `scripts/comicai_ai_cookie.py` | `python3 scripts/comicai_ai_cookie.py` | `46 1 * * *` | 待检查 | [comicai_ai_cookie.py.md](../../scripts/comicai_ai_cookie.py.md)（`docs/scripts/comicai_ai_cookie.py.md`） |
+| 魅魔AI每日签到 | `scripts/config.py` | `python3 scripts/config.py` | `26 9 * * *` | 待检查 | [config.py.md](../../scripts/config.py.md)（`docs/scripts/config.py.md`） |
+| 创想云国内站签到 | `scripts/crealitycloud_checkin.py` | `python3 scripts/crealitycloud_checkin.py` | `44 2 * * *` | 待检查 | [crealitycloud_checkin.py.md](../../scripts/crealitycloud_checkin.py.md)（`docs/scripts/crealitycloud_checkin.py.md`） |
+| Croli 每日签到 | `scripts/croli_daily.py` | `python3 scripts/croli_daily.py` | `15 11 * * *` | 待检查 | [croli_daily.py.md](../../scripts/croli_daily.py.md)（`docs/scripts/croli_daily.py.md`） |
+| 携程旅行签到 | `scripts/ctrip.js` | `node scripts/ctrip.js` | `11 10 * * *` | 待检查 | [ctrip.js.md](../../scripts/ctrip.js.md)（`docs/scripts/ctrip.js.md`） |
+| 大潮App签到阅读 | `scripts/dachao.py` | `python3 scripts/dachao.py` | `22 10,14,18 * * *` | 待检查 | [dachao.py.md](../../scripts/dachao.py.md)（`docs/scripts/dachao.py.md`） |
+| 大海资源站每日签到 | `scripts/dahai.js` | `node scripts/dahai.js` | `0 30 11 * * *` | 待检查 | [dahai.js.md](../../scripts/dahai.js.md)（`docs/scripts/dahai.js.md`） |
+| WPS天天领福利（可选任务中心） | `scripts/daily_benefits.py` | `python3 scripts/daily_benefits.py` | `47 1 1 1 1` | 待检查 | [daily_benefits.py.md](../../scripts/daily_benefits.py.md)（`docs/scripts/daily_benefits.py.md`） |
+| 每日积分签到 | `scripts/daily_checkin.js` | `node scripts/daily_checkin.js` | `30 11 * * *` | 待检查 | [daily_checkin.js.md](../../scripts/daily_checkin.js.md)（`docs/scripts/daily_checkin.js.md`） |
+| PSY 每日签到 | `scripts/daily_checkin.py` | `python3 scripts/daily_checkin.py` | `21 8 * * *` | 待检查 | [daily_checkin.py.md](../../scripts/daily_checkin.py.md)（`docs/scripts/daily_checkin.py.md`） |
+| 京东每日签到领京豆 | `scripts/daily_sign.py` | `python3 scripts/daily_sign.py` | `40 8 * * *` | 待检查 | [daily_sign.py.md](../../scripts/daily_sign.py.md)（`docs/scripts/daily_sign.py.md`） |
+| 二重螺旋皎皎角每日任务 | `scripts/daily_tasks.py` | `python3 scripts/daily_tasks.py` | `3 8 * * *` | 待检查 | [daily_tasks.py.md](../../scripts/daily_tasks.py.md)（`docs/scripts/daily_tasks.py.md`） |
+| 电子科大返校疫情健康打卡 | `scripts/dailycheck.py` | `python3 scripts/dailycheck.py` | `33 9 * * *` | 待检查 | [dailycheck.py.md](../../scripts/dailycheck.py.md)（`docs/scripts/dailycheck.py.md`） |
+| 大蓝树每日签到 | `scripts/dalanshu_checkin.js` | `node scripts/dalanshu_checkin.js` | `24 9 * * *` | 待检查 | [dalanshu_checkin.js.md](../../scripts/dalanshu_checkin.js.md)（`docs/scripts/dalanshu_checkin.js.md`） |
+| 大物是也签到 | `scripts/dawushiye.py` | `python3 scripts/dawushiye.py` | `7 8 * * *` | 待检查 | [dawushiye.py.md](../../scripts/dawushiye.py.md)（`docs/scripts/dawushiye.py.md`） |
+| PHPWind论坛每日任务 | `scripts/day.py` | `python3 scripts/day.py` | `58 8 * * *` | 待检查 | [day.py.md](../../scripts/day.py.md)（`docs/scripts/day.py.md`） |
+| DeepAI Code 每日 Theos 额度 | `scripts/deepaicode_daily.py` | `python3 scripts/deepaicode_daily.py` | `15 13 * * *` | 待检查 | [deepaicode_daily.py.md](../../scripts/deepaicode_daily.py.md)（`docs/scripts/deepaicode_daily.py.md`） |
+| DeepFlood 签到 | `scripts/deepflood_checkin.py` | `python3 scripts/deepflood_checkin.py` | `0 0 * * *` | 待检查 | [deepflood_checkin.py.md](../../scripts/deepflood_checkin.py.md)（`docs/scripts/deepflood_checkin.py.md`） |
+| 豆包天天领额度签到 | `scripts/doubao_daily.py` | `python3 scripts/doubao_daily.py` | `23 9 * * *` | 待检查 | [doubao_daily.py.md](../../scripts/doubao_daily.py.md)（`docs/scripts/doubao_daily.py.md`） |
+| 豆包工作每日奖励 | `scripts/doubaowork_daily.py` | `python3 scripts/doubaowork_daily.py` | `7 11 * * *` | 待检查 | [doubaowork_daily.py.md](../../scripts/doubaowork_daily.py.md)（`docs/scripts/doubaowork_daily.py.md`） |
+| Doyoudo每日签到发言 | `scripts/doyoudo_auto_sign.py` | `python3 scripts/doyoudo_auto_sign.py` | `59 8 * * *` | 待检查 | [doyoudo_auto_sign.py.md](../../scripts/doyoudo_auto_sign.py.md)（`docs/scripts/doyoudo_auto_sign.py.md`） |
+| 百度 DuMate 每日奖励 | `scripts/dumate_daily.py` | `python3 scripts/dumate_daily.py` | `6 11 * * *` | 待检查 | [dumate_daily.py.md](../../scripts/dumate_daily.py.md)（`docs/scripts/dumate_daily.py.md`） |
+| 杜蕾斯会员中心 | `scripts/durex.py` | `python3 scripts/durex.py` | `52 0 * * *` | 待检查 | [durex.py.md](../../scripts/durex.py.md)（`docs/scripts/durex.py.md`） |
+| 神经研究所每日任务 | `scripts/easonfans_daily.py` | `python3 scripts/easonfans_daily.py` | `0 20 * * *` | 待检查 | [easonfans_daily.py.md](../../scripts/easonfans_daily.py.md)（`docs/scripts/easonfans_daily.py.md`） |
+| 头歌平台课堂签到 | `scripts/educoder.py` | `python3 scripts/educoder.py` | `54 8,10,14,16 * * 1-5` | 待检查 | [educoder.py.md](../../scripts/educoder.py.md)（`docs/scripts/educoder.py.md`） |
+| Elantran社区签到 | `scripts/elantran_checkin.py` | `python3 scripts/elantran_checkin.py` | `28 9 * * *` | 待检查 | [elantran_checkin.py.md](../../scripts/elantran_checkin.py.md)（`docs/scripts/elantran_checkin.py.md`） |
+| EMOS 每日签到 | `scripts/emos_sign.py` | `python3 scripts/emos_sign.py` | `30 8 * * *` | 待检查 | [emos_sign.py.md](../../scripts/emos_sign.py.md)（`docs/scripts/emos_sign.py.md`） |
+| 终末地签到 | `scripts/endfield_auto_signin.py` | `python3 scripts/endfield_auto_signin.py` | `35 8 * * *` | 待检查 | [endfield_auto_signin.py.md](../../scripts/endfield_auto_signin.py.md)（`docs/scripts/endfield_auto_signin.py.md`） |
+| 恩山论坛签到 | `scripts/enshan_checkin.py` | `python3 scripts/enshan_checkin.py` | `59 1 * * *` | 待检查 | [enshan_checkin.py.md](../../scripts/enshan_checkin.py.md)（`docs/scripts/enshan_checkin.py.md`） |
+| EOP官网签到 | `scripts/eop.py` | `python3 scripts/eop.py` | `11 9 * * *` | 待检查 | [eop.py.md](../../scripts/eop.py.md)（`docs/scripts/eop.py.md`） |
+| 鸿星尔克签到 | `scripts/erke.py` | `python3 scripts/erke.py` | `12 1 1 1 1` | 待检查 | [erke.py.md](../../scripts/erke.py.md)（`docs/scripts/erke.py.md`） |
+| M-SEC 每日签到与积分查询 | `scripts/ez.py` | `python3 scripts/ez.py` | `44 9 * * *` | 待检查 | [ez.py.md](../../scripts/ez.py.md)（`docs/scripts/ez.py.md`） |
+| 电子科大晚安成电打卡 | `scripts/faq_daily_checkin.py` | `python3 scripts/faq_daily_checkin.py` | `25 21 * * *` | 待检查 | [faq_daily_checkin.py.md](../../scripts/faq_daily_checkin.py.md)（`docs/scripts/faq_daily_checkin.py.md`） |
+| 今日校园广东海洋大学签到 | `scripts/fcpdaily_2_0.py` | `python3 scripts/fcpdaily_2_0.py` | `58 9 * * *` | 待检查 | [fcpdaily_2_0.py.md](../../scripts/fcpdaily_2_0.py.md)（`docs/scripts/fcpdaily_2_0.py.md`） |
+| 威锋网签到 | `scripts/feng.js` | `node scripts/feng.js` | `16 10 * * *` | 待检查 | [feng.js.md](../../scripts/feng.js.md)（`docs/scripts/feng.js.md`） |
+| FL 自动登录签到 | `scripts/fl.js` | `node scripts/fl.js` | `52 10 * * *` | 待检查 | [fl.js.md](../../scripts/fl.js.md)（`docs/scripts/fl.js.md`） |
+| 飞客茶馆签到 | `scripts/flyertea.js` | `node scripts/flyertea.js` | `18 10 * * *` | 待检查 | [flyertea.js.md](../../scripts/flyertea.js.md)（`docs/scripts/flyertea.js.md`） |
+| 飞牛Nas论坛签到 | `scripts/fnnasclub.py` | `python3 scripts/fnnasclub.py` | `49 1 * * *` | 待检查 | [fnnasclub.py.md](../../scripts/fnnasclub.py.md)（`docs/scripts/fnnasclub.py.md`） |
+| Follow 每日签到 | `scripts/follow.js` | `node scripts/follow.js` | `17 10 * * *` | 待检查 | [follow.js.md](../../scripts/follow.js.md)（`docs/scripts/follow.js.md`） |
+| Discuz 论坛日常维护 | `scripts/forum_download.py` | `python3 scripts/forum_download.py` | `29 2 * * *` | 待检查 | [forum_download.py.md](../../scripts/forum_download.py.md)（`docs/scripts/forum_download.py.md`） |
+| 废文网签到 | `scripts/fwxs_checkin.js` | `node scripts/fwxs_checkin.js` | `57 1 * * *` | 待检查 | [fwxs_checkin.js.md](../../scripts/fwxs_checkin.js.md)（`docs/scripts/fwxs_checkin.js.md`） |
+| 芬享汇每日签到 | `scripts/fxh.js` | `node scripts/fxh.js` | `18 1 * * *` | 待检查 | [fxh.js.md](../../scripts/fxh.js.md)（`docs/scripts/fxh.js.md`） |
+| 智汇福大晚点名签到 | `scripts/fzu.py` | `python3 scripts/fzu.py` | `35 21 * * *` | 待检查 | [fzu.py.md](../../scripts/fzu.py.md)（`docs/scripts/fzu.py.md`） |
+| 吉利汽车签到 | `scripts/geely.js` | `node scripts/geely.js` | `37 0 * * *` | 待检查 | [geely.js.md](../../scripts/geely.js.md)（`docs/scripts/geely.js.md`） |
+| Mirror O3 Pro 每日签到 | `scripts/github_actions_checkin.py` | `python3 scripts/github_actions_checkin.py` | `32 9 * * *` | 待检查 | [github_actions_checkin.py.md](../../scripts/github_actions_checkin.py.md)（`docs/scripts/github_actions_checkin.py.md`） |
+| GLaDOS每日签到 | `scripts/glados.py` | `python3 scripts/glados.py` | `58 0 * * *` | 待检查 | [glados.py.md](../../scripts/glados.py.md)（`docs/scripts/glados.py.md`） |
+| GreatSQL论坛签到 | `scripts/greatsql_checkin.py` | `python3 scripts/greatsql_checkin.py` | `13 10 * * *` | 待检查 | [greatsql_checkin.py.md](../../scripts/greatsql_checkin.py.md)（`docs/scripts/greatsql_checkin.py.md`） |
+| 好豆每日签到 | `scripts/haodou.py` | `python3 scripts/haodou.py` | `14 9 * * *` | 待检查 | [haodou.py.md](../../scripts/haodou.py.md)（`docs/scripts/haodou.py.md`） |
+| heapdump 每日签到 | `scripts/heapdump.js` | `node scripts/heapdump.js` | `23 10 * * *` | 待检查 | [heapdump.js.md](../../scripts/heapdump.js.md)（`docs/scripts/heapdump.js.md`） |
+| HiFiTi与HiFiHi签到 | `scripts/hifiti_checkin.py` | `python3 scripts/hifiti_checkin.py` | `14 1 * * *` | 待检查 | [hifiti_checkin.py.md](../../scripts/hifiti_checkin.py.md)（`docs/scripts/hifiti_checkin.py.md`） |
+| 活力伊利 | `scripts/hlyl.py` | `python3 scripts/hlyl.py` | `32 0 * * *` | 待检查 | [hlyl.py.md](../../scripts/hlyl.py.md)（`docs/scripts/hlyl.py.md`） |
+| 我在校园日检日报 | `scripts/hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py` | `python3 scripts/hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py` | `3 8,12,18 * * *` | 待检查 | [hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py.md](../../scripts/hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py.md)（`docs/scripts/hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py.md`） |
+| HoYoLAB 多游戏每日签到 | `scripts/hoyolab_checkin.py` | `python3 scripts/hoyolab_checkin.py` | `25 8 * * *` | 待检查 | [hoyolab_checkin.py.md](../../scripts/hoyolab_checkin.py.md)（`docs/scripts/hoyolab_checkin.py.md`） |
+| 沪上阿姨签到 | `scripts/hsay.py` | `python3 scripts/hsay.py` | `21 9,18 * * *` | 待检查 | [hsay.py.md](../../scripts/hsay.py.md)（`docs/scripts/hsay.py.md`） |
+| 华润通微信版签到 | `scripts/huaruntong_wx.py` | `python3 scripts/huaruntong_wx.py` | `18 1 1 1 1` | 待检查 | [huaruntong_wx.py.md](../../scripts/huaruntong_wx.py.md)（`docs/scripts/huaruntong_wx.py.md`） |
+| 华住会签到 | `scripts/huazhu.py` | `python3 scripts/huazhu.py` | `5 9 * * *` | 待检查 | [huazhu.py.md](../../scripts/huazhu.py.md)（`docs/scripts/huazhu.py.md`） |
+| 好游快爆游戏签到 | `scripts/hykb_gamesign.js` | `node scripts/hykb_gamesign.js` | `50 1 * * *` | 待检查 | [hykb_gamesign.js.md](../../scripts/hykb_gamesign.js.md)（`docs/scripts/hykb_gamesign.js.md`） |
+| iamtxt 每日签到 | `scripts/iamtxtsignin.py` | `python3 scripts/iamtxtsignin.py` | `21 10 * * *` | 待检查 | [iamtxtsignin.py.md](../../scripts/iamtxtsignin.py.md)（`docs/scripts/iamtxtsignin.py.md`） |
+| ikuuu 签到 | `scripts/ikuuu_checkin.py` | `python3 scripts/ikuuu_checkin.py` | `1 21 * * *` | 待检查 | [ikuuu_checkin.py.md](../../scripts/ikuuu_checkin.py.md)（`docs/scripts/ikuuu_checkin.py.md`） |
+| SF轻小说签到 | `scripts/illustar0_sf_autocheckin.py` | `python3 scripts/illustar0_sf_autocheckin.py` | `16 9 * * *` | 待检查 | [illustar0_sf_autocheckin.py.md](../../scripts/illustar0_sf_autocheckin.py.md)（`docs/scripts/illustar0_sf_autocheckin.py.md`） |
+| 爱奇艺签到 | `scripts/iqiyi_checkin.py` | `python3 scripts/iqiyi_checkin.py` | `8 1 * * *` | 待检查 | [iqiyi_checkin.py.md](../../scripts/iqiyi_checkin.py.md)（`docs/scripts/iqiyi_checkin.py.md`） |
+| ISVORO 每日签到 | `scripts/isvoro_checkin.py` | `python3 scripts/isvoro_checkin.py` | `6 10 * * *` | 待检查 | [isvoro_checkin.py.md](../../scripts/isvoro_checkin.py.md)（`docs/scripts/isvoro_checkin.py.md`） |
+| IT之家签到 | `scripts/ithome.js` | `node scripts/ithome.js` | `36 1 * * *` | 待检查 | [ithome.js.md](../../scripts/ithome.js.md)（`docs/scripts/ithome.js.md`） |
+| 机场面板每日签到 | `scripts/jc_checkin.py` | `python3 scripts/jc_checkin.py` | `45 2 * * *` | 待检查 | [jc_checkin.py.md](../../scripts/jc_checkin.py.md)（`docs/scripts/jc_checkin.py.md`） |
+| jcqd 多站签到 | `scripts/jcqd.py` | `python3 scripts/jcqd.py` | `5 1 * * *` | 待检查 | [jcqd.py.md](../../scripts/jcqd.py.md)（`docs/scripts/jcqd.py.md`） |
+| 交易猫签到 | `scripts/jiaoyimao.py` | `python3 scripts/jiaoyimao.py` | `35 6 * * *` | 待检查 | [jiaoyimao.py.md](../../scripts/jiaoyimao.py.md)（`docs/scripts/jiaoyimao.py.md`） |
+| ikuuu 每日签到 | `scripts/jihcang_daily.py` | `python3 scripts/jihcang_daily.py` | `45 9 * * *` | 待检查 | [jihcang_daily.py.md](../../scripts/jihcang_daily.py.md)（`docs/scripts/jihcang_daily.py.md`） |
+| 精易论坛签到 | `scripts/jingyiluntan_sign.py` | `python3 scripts/jingyiluntan_sign.py` | `2 2 * * *` | 待检查 | [jingyiluntan_sign.py.md](../../scripts/jingyiluntan_sign.py.md)（`docs/scripts/jingyiluntan_sign.py.md`） |
+| 技实习自动签到 | `scripts/jishixi.js` | `node scripts/jishixi.js` | `42 8 * * *` | 待检查 | [jishixi.js.md](../../scripts/jishixi.js.md)（`docs/scripts/jishixi.js.md`） |
+| 杰士邦安心福利社 | `scripts/jissbon.py` | `python3 scripts/jissbon.py` | `21 2 * * *` | 待检查 | [jissbon.py.md](../../scripts/jissbon.py.md)（`docs/scripts/jissbon.py.md`） |
+| 劲友家日常任务 | `scripts/jyj.py` | `python3 scripts/jyj.py` | `12 2 * * *` | 待检查 | [jyj.py.md](../../scripts/jyj.py.md)（`docs/scripts/jyj.py.md`） |
+| Kakou AI 每日签到 | `scripts/kakou_daily.py` | `python3 scripts/kakou_daily.py` | `16 11 * * *` | 待检查 | [kakou_daily.py.md](../../scripts/kakou_daily.py.md)（`docs/scripts/kakou_daily.py.md`） |
+| 看雪论坛签到 | `scripts/kanxue.js` | `node scripts/kanxue.js` | `0 35 11 * * *` | 待检查 | [kanxue.js.md](../../scripts/kanxue.js.md)（`docs/scripts/kanxue.js.md`） |
+| 夸父资源社签到 | `scripts/kfzy.js` | `node scripts/kfzy.js` | `0 40 11 * * *` | 待检查 | [kfzy.js.md](../../scripts/kfzy.js.md)（`docs/scripts/kfzy.js.md`） |
+| 酷狗概念版 VIP 签到 | `scripts/kgcheckin_user.js` | `node scripts/kgcheckin_user.js` | `1 1 * * *` | 待检查 | [kgcheckin_user.js.md](../../scripts/kgcheckin_user.js.md)（`docs/scripts/kgcheckin_user.js.md`） |
+| 全民K歌签到与奖励 | `scripts/kgqq.py` | `python3 scripts/kgqq.py` | `13 2 * * *` | 待检查 | [kgqq.py.md](../../scripts/kgqq.py.md)（`docs/scripts/kgqq.py.md`） |
+| 科技玩家签到 | `scripts/kjwj.py` | `python3 scripts/kjwj.py` | `41 2 * * *` | 待检查 | [kjwj.py.md](../../scripts/kjwj.py.md)（`docs/scripts/kjwj.py.md`） |
+| 快看漫画签到 | `scripts/kkmh.js` | `node scripts/kkmh.js` | `19 10 * * *` | 待检查 | [kkmh.js.md](../../scripts/kkmh.js.md)（`docs/scripts/kkmh.js.md`） |
+| KukuAI 每日积分 | `scripts/kuku_daily.py` | `python3 scripts/kuku_daily.py` | `0 8 * * *` | 待检查 | [kuku_daily.py.md](../../scripts/kuku_daily.py.md)（`docs/scripts/kuku_daily.py.md`） |
+| 库街区社区与游戏签到 | `scripts/kurobbs.py` | `python3 scripts/kurobbs.py` | `43 9 * * *` | 待检查 | [kurobbs.py.md](../../scripts/kurobbs.py.md)（`docs/scripts/kurobbs.py.md`） |
+| 库街区自动签到 | `scripts/kurobbs_c0f8e834c99a.py` | `python3 scripts/kurobbs_c0f8e834c99a.py` | `55 9 * * *` | 待检查 | [kurobbs_c0f8e834c99a.py.md](../../scripts/kurobbs_c0f8e834c99a.py.md)（`docs/scripts/kurobbs_c0f8e834c99a.py.md`） |
+| 鸣潮·库街区 每日签到 | `scripts/kurobbs_sign.py` | `python3 scripts/kurobbs_sign.py` | `16 1 * * *` | 待检查 | [kurobbs_sign.py.md](../../scripts/kurobbs_sign.py.md)（`docs/scripts/kurobbs_sign.py.md`） |
+| 科学刀论坛打卡签到 | `scripts/kxdao.py` | `python3 scripts/kxdao.py` | `55 6 * * *` | 待检查 | [kxdao.py.md](../../scripts/kxdao.py.md)（`docs/scripts/kxdao.py.md`） |
+| 老王FIP签到 | `scripts/laowangfip_checkin.py` | `python3 scripts/laowangfip_checkin.py` | `7 10 * * *` | 待检查 | [laowangfip_checkin.py.md](../../scripts/laowangfip_checkin.py.md)（`docs/scripts/laowangfip_checkin.py.md`） |
+| Leaflow 签到 | `scripts/leaflow_checkin_pyleaflow_checkin.py` | `python3 scripts/leaflow_checkin_pyleaflow_checkin.py` | `34 18 * * *` | 待检查 | [leaflow_checkin_pyleaflow_checkin.py.md](../../scripts/leaflow_checkin_pyleaflow_checkin.py.md)（`docs/scripts/leaflow_checkin_pyleaflow_checkin.py.md`） |
+| LeetCode 中文站每日一题自动打卡 | `scripts/leetcode_daily.py` | `python3 scripts/leetcode_daily.py` | `30 0 * * *` | 待检查 | [leetcode_daily.py.md](../../scripts/leetcode_daily.py.md)（`docs/scripts/leetcode_daily.py.md`） |
+| 量界智算签到 | `scripts/liangjie.py` | `python3 scripts/liangjie.py` | `10 9 * * *` | 待检查 | [liangjie.py.md](../../scripts/liangjie.py.md)（`docs/scripts/liangjie.py.md`） |
+| 咔叽网单每日签到 | `scripts/littlewuh_qinglongbox_dailycheckin_scripts.py` | `python3 scripts/littlewuh_qinglongbox_dailycheckin_scripts.py` | `16 2 * * *` | 待检查 | [littlewuh_qinglongbox_dailycheckin_scripts.py.md](../../scripts/littlewuh_qinglongbox_dailycheckin_scripts.py.md)（`docs/scripts/littlewuh_qinglongbox_dailycheckin_scripts.py.md`） |
+| LobsterAI 每日签到 | `scripts/lobsterai_checkin.py` | `python3 scripts/lobsterai_checkin.py` | `27 0 * * *` | 待检查 | [lobsterai_checkin.py.md](../../scripts/lobsterai_checkin.py.md)（`docs/scripts/lobsterai_checkin.py.md`） |
+| 龙湖天街签到 | `scripts/longhu.py` | `python3 scripts/longhu.py` | `5 8 * * *` | 待检查 | [longhu.py.md](../../scripts/longhu.py.md)（`docs/scripts/longhu.py.md`） |
+| 洛谷每日打卡 | `scripts/luogu_auto_punch.py` | `python3 scripts/luogu_auto_punch.py` | `27 11 * * *` | 待检查 | [luogu_auto_punch.py.md](../../scripts/luogu_auto_punch.py.md)（`docs/scripts/luogu_auto_punch.py.md`） |
+| 领克App每日签到分享 | `scripts/lynkco_qinglong_single.py` | `python3 scripts/lynkco_qinglong_single.py` | `51 9 * * *` | 待检查 | [lynkco_qinglong_single.py.md](../../scripts/lynkco_qinglong_single.py.md)（`docs/scripts/lynkco_qinglong_single.py.md`） |
+| 影视飓风会员签到 | `scripts/mediastorm_club.py` | `python3 scripts/mediastorm_club.py` | `3 9 * * *` | 待检查 | [mediastorm_club.py.md](../../scripts/mediastorm_club.py.md)（`docs/scripts/mediastorm_club.py.md`） |
+| 喵御宅每日签到 | `scripts/mfuns_sign.py` | `python3 scripts/mfuns_sign.py` | `9 9 * * *` | 待检查 | [mfuns_sign.py.md](../../scripts/mfuns_sign.py.md)（`docs/scripts/mfuns_sign.py.md`） |
+| HDSky签到 | `scripts/mian.py` | `python3 scripts/mian.py` | `20 9 * * *` | 待检查 | [mian.py.md](../../scripts/mian.py.md)（`docs/scripts/mian.py.md`） |
+| 米饭APP日常维护 | `scripts/mifan_optimized.py` | `python3 scripts/mifan_optimized.py` | `59 0 * * *` | 待检查 | [mifan_optimized.py.md](../../scripts/mifan_optimized.py.md)（`docs/scripts/mifan_optimized.py.md`） |
+| MiniMax Code 每日签到 | `scripts/minimax_daily.py` | `python3 scripts/minimax_daily.py` | `45 10 * * *` | 待检查 | [minimax_daily.py.md](../../scripts/minimax_daily.py.md)（`docs/scripts/minimax_daily.py.md`） |
+| Discuz k_misign 每日签到 | `scripts/misign.js` | `node scripts/misign.js` | `19 8 * * *` | 待检查 | [misign.js.md](../../scripts/misign.js.md)（`docs/scripts/misign.js.md`） |
+| 米游社游戏签到 | `scripts/miyoushe_sign.py` | `python3 scripts/miyoushe_sign.py` | `11 8 * * *` | 待检查 | [miyoushe_sign.py.md](../../scripts/miyoushe_sign.py.md)（`docs/scripts/miyoushe_sign.py.md`） |
+| ModelScope 魔搭每日签到 | `scripts/modelscope_daily.py` | `python3 scripts/modelscope_daily.py` | `0 9 * * *` | 待检查 | [modelscope_daily.py.md](../../scripts/modelscope_daily.py.md)（`docs/scripts/modelscope_daily.py.md`） |
+| 蘑菇钉实习打卡 | `scripts/mogu_2_0.py` | `python3 scripts/mogu_2_0.py` | `1 18 * * *` | 待检查 | [mogu_2_0.py.md](../../scripts/mogu_2_0.py.md)（`docs/scripts/mogu_2_0.py.md`） |
+| MonkeyCode 每日签到 | `scripts/monkeycode_daily.py` | `python3 scripts/monkeycode_daily.py` | `12 11 * * *` | 待检查 | [monkeycode_daily.py.md](../../scripts/monkeycode_daily.py.md)（`docs/scripts/monkeycode_daily.py.md`） |
+| mybt 每日签到与访问积分 | `scripts/mybt.py` | `python3 scripts/mybt.py` | `2 8 * * *` | 待检查 | [mybt.py.md](../../scripts/mybt.py.md)（`docs/scripts/mybt.py.md`） |
+| 奶昔论坛签到 | `scripts/naixi_qinglong.py` | `python3 scripts/naixi_qinglong.py` | `37 10 * * *` | 待检查 | [naixi_qinglong.py.md](../../scripts/naixi_qinglong.py.md)（`docs/scripts/naixi_qinglong.py.md`） |
+| NDNU第二课堂签到签退 | `scripts/ndnu.py` | `python3 scripts/ndnu.py` | `*/5 7-22 * * *` | 待检查 | [ndnu.py.md](../../scripts/ndnu.py.md)（`docs/scripts/ndnu.py.md`） |
+| 网易云全能打卡 | `scripts/netease_task.py` | `python3 scripts/netease_task.py` | `53 1 * * *` | 待检查 | [netease_task.py.md](../../scripts/netease_task.py.md)（`docs/scripts/netease_task.py.md`） |
+| NewAPI 自动签到 | `scripts/newapi.py` | `python3 scripts/newapi.py` | `18 8 * * *` | 待检查 | [newapi.py.md](../../scripts/newapi.py.md)（`docs/scripts/newapi.py.md`） |
+| NGA 论坛签到 | `scripts/nga_checkin.py` | `python3 scripts/nga_checkin.py` | `49 0 * * *` | 待检查 | [nga_checkin.py.md](../../scripts/nga_checkin.py.md)（`docs/scripts/nga_checkin.py.md`） |
+| 九号出行每日签到 | `scripts/nine_bot_checkin.py` | `python3 scripts/nine_bot_checkin.py` | `0 7 * * *` | 待检查 | [nine_bot_checkin.py.md](../../scripts/nine_bot_checkin.py.md)（`docs/scripts/nine_bot_checkin.py.md`） |
+| NodeOJ每日签到 | `scripts/nodeoj.py` | `python3 scripts/nodeoj.py` | `1 10 * * *` | 待检查 | [nodeoj.py.md](../../scripts/nodeoj.py.md)（`docs/scripts/nodeoj.py.md`） |
+| NodeSeek 论坛签到 | `scripts/nodeseek_checkin.py` | `python3 scripts/nodeseek_checkin.py` | `41 0 * * *` | 待检查 | [nodeseek_checkin.py.md](../../scripts/nodeseek_checkin.py.md)（`docs/scripts/nodeseek_checkin.py.md`） |
+| NSSCTF 签到 | `scripts/nssctf_checkin.py` | `python3 scripts/nssctf_checkin.py` | `8 8 * * *` | 待检查 | [nssctf_checkin.py.md](../../scripts/nssctf_checkin.py.md)（`docs/scripts/nssctf_checkin.py.md`） |
+| 塔吉多（异环）自动签到 | `scripts/nte.py` | `python3 scripts/nte.py` | `0 1 * * *` | 待检查 | [nte.py.md](../../scripts/nte.py.md)（`docs/scripts/nte.py.md`） |
+| ODDBA社区签到与任务领取 | `scripts/oddba_looter.py` | `python3 scripts/oddba_looter.py` | `21 0,12 * * *` | 待检查 | [oddba_looter.py.md](../../scripts/oddba_looter.py.md)（`docs/scripts/oddba_looter.py.md`） |
+| OfficeAce 果办每日奖励 | `scripts/officeace_daily.py` | `python3 scripts/officeace_daily.py` | `57 0 * * *` | 待检查 | [officeace_daily.py.md](../../scripts/officeace_daily.py.md)（`docs/scripts/officeace_daily.py.md`） |
+| 华润通Ole签到 | `scripts/ole.py` | `python3 scripts/ole.py` | `6 1 1 1 1` | 待检查 | [ole.py.md](../../scripts/ole.py.md)（`docs/scripts/ole.py.md`） |
+| Oopz每日签到与星辉任务 | `scripts/oopz_sign.py` | `python3 scripts/oopz_sign.py` | `25 9 * * *` | 待检查 | [oopz_sign.py.md](../../scripts/oopz_sign.py.md)（`docs/scripts/oopz_sign.py.md`） |
+| OpenASI 每日签到 | `scripts/openasi.py` | `python3 scripts/openasi.py` | `52 9 * * *` | 待检查 | [openasi.py.md](../../scripts/openasi.py.md)（`docs/scripts/openasi.py.md`） |
+| 欧文 Soul-Mates 每日签到 | `scripts/ouwen.py` | `python3 scripts/ouwen.py` | `0 18 * * *` | 待检查 | [ouwen.py.md](../../scripts/ouwen.py.md)（`docs/scripts/ouwen.py.md`） |
+| 百果园小程序签到 | `scripts/pagoda.js` | `node scripts/pagoda.js` | `34 1 * * *` | 待检查 | [pagoda.js.md](../../scripts/pagoda.js.md)（`docs/scripts/pagoda.js.md`） |
+| PassNAT 签到 | `scripts/passnat_checkin.py` | `python3 scripts/passnat_checkin.py` | `13 1 * * *` | 待检查 | [passnat_checkin.py.md](../../scripts/passnat_checkin.py.md)（`docs/scripts/passnat_checkin.py.md`） |
+| 哔咔漫画每日打卡 | `scripts/pica_punch.py` | `python3 scripts/pica_punch.py` | `45 5 * * *` | 待检查 | [pica_punch.py.md](../../scripts/pica_punch.py.md)（`docs/scripts/pica_punch.py.md`） |
+| PingMe签到与可选视频奖励 | `scripts/pingmesignin.js` | `node scripts/pingmesignin.js` | `0 16 * * *` | 待检查 | [pingmesignin.js.md](../../scripts/pingmesignin.js.md)（`docs/scripts/pingmesignin.js.md`） |
+| 光盘打卡 | `scripts/plate.py` | `python3 scripts/plate.py` | `29 7,12,18 * * *` | 待检查 | [plate.py.md](../../scripts/plate.py.md)（`docs/scripts/plate.py.md`） |
+| QQ 群聊每日打卡 | `scripts/plugin.py` | `python3 scripts/plugin.py` | `26 11 * * *` | 待检查 | [plugin.py.md](../../scripts/plugin.py.md)（`docs/scripts/plugin.py.md`） |
+| PSNINE 每日祈祷 | `scripts/psnine.py` | `python3 scripts/psnine.py` | `16 0 * * *` | 待检查 | [psnine.py.md](../../scripts/psnine.py.md)（`docs/scripts/psnine.py.md`） |
+| PT 多站签到（SafeLine 兼容维护版） | `scripts/pt_sign_v5.js` | `node scripts/pt_sign_v5.js` | `46 2 * * *` | 待检查 | [pt_sign_v5.js.md](../../scripts/pt_sign_v5.js.md)（`docs/scripts/pt_sign_v5.js.md`） |
+| PTTime 每日签到 | `scripts/pttime.js` | `node scripts/pttime.js` | `27 9 * * *` | 待检查 | [pttime.js.md](../../scripts/pttime.js.md)（`docs/scripts/pttime.js.md`） |
+| 足下成长打卡 | `scripts/punch.py` | `python3 scripts/punch.py` | `24 11 * * *` | 待检查 | [punch.py.md](../../scripts/punch.py.md)（`docs/scripts/punch.py.md`） |
+| 佛山职院企微学工签到 | `scripts/python.py` | `python3 scripts/python.py` | `*/5 7-22 * * *` | 待检查 | [python.py.md](../../scripts/python.py.md)（`docs/scripts/python.py.md`） |
+| 青瓷签到与会话保活 | `scripts/qc_sign.js` | `node scripts/qc_sign.js` | `53 * * * *` | 待检查 | [qc_sign.js.md](../../scripts/qc_sign.js.md)（`docs/scripts/qc_sign.js.md`） |
+| 微微免费电话签到 | `scripts/qiandao.py` | `python3 scripts/qiandao.py` | `33 10 * * *` | 待检查 | [qiandao.py.md](../../scripts/qiandao.py.md)（`docs/scripts/qiandao.py.md`） |
+| 领克签到与账户任务 | `scripts/ql_lynk.py` | `python3 scripts/ql_lynk.py` | `56 10 * * *` | 待检查 | [ql_lynk.py.md](../../scripts/ql_lynk.py.md)（`docs/scripts/ql_lynk.py.md`） |
+| Qoder每日签到 | `scripts/qoder_airscript.js` | `node scripts/qoder_airscript.js` | `17 8 * * *` | 待检查 | [qoder_airscript.js.md](../../scripts/qoder_airscript.js.md)（`docs/scripts/qoder_airscript.js.md`） |
+| QQ音乐超级会员福利站签到 | `scripts/qqmusic_checkin.py` | `python3 scripts/qqmusic_checkin.py` | `22 9 * * *` | 待检查 | [qqmusic_checkin.py.md](../../scripts/qqmusic_checkin.py.md)（`docs/scripts/qqmusic_checkin.py.md`） |
+| 一亩三分地每日签到答题 | `scripts/raw_requests.py` | `python3 scripts/raw_requests.py` | `51 8 * * *` | 待检查 | [raw_requests.py.md](../../scripts/raw_requests.py.md)（`docs/scripts/raw_requests.py.md`） |
+| Readfree 每日签到 | `scripts/readfree.py` | `python3 scripts/readfree.py` | `26 10 * * *` | 待检查 | [readfree.py.md](../../scripts/readfree.py.md)（`docs/scripts/readfree.py.md`） |
+| Rousi 签到 | `scripts/rousi_checkin.js` | `node scripts/rousi_checkin.js` | `42 0 * * *` | 待检查 | [rousi_checkin.js.md](../../scripts/rousi_checkin.js.md)（`docs/scripts/rousi_checkin.js.md`） |
+| 橙光每日任务 | `scripts/rpg66.js` | `node scripts/rpg66.js` | `20 10 * * *` | 待检查 | [rpg66.js.md](../../scripts/rpg66.js.md)（`docs/scripts/rpg66.js.md`） |
+| eatASMR每日签到 | `scripts/scf_eat.py` | `python3 scripts/scf_eat.py` | `37 8 * * *` | 待检查 | [scf_eat.py.md](../../scripts/scf_eat.py.md)（`docs/scripts/scf_eat.py.md`） |
+| Trae Work 每日签到 | `scripts/server_checkin.js` | `node scripts/server_checkin.js` | `21 11 * * *` | 待检查 | [server_checkin.js.md](../../scripts/server_checkin.js.md)（`docs/scripts/server_checkin.js.md`） |
+| 顺丰快递积分任务 | `scripts/sf.py` | `python3 scripts/sf.py` | `16 1 1 1 1` | 待检查 | [sf.py.md](../../scripts/sf.py.md)（`docs/scripts/sf.py.md`） |
+| 顺丰速运签到 | `scripts/sfsu_checkin.py` | `python3 scripts/sfsu_checkin.py` | `17 0 * * *` | 待检查 | [sfsu_checkin.py.md](../../scripts/sfsu_checkin.py.md)（`docs/scripts/sfsu_checkin.py.md`） |
+| 申工社每日任务 | `scripts/sgs.py` | `python3 scripts/sgs.py` | `43 0 * * *` | 待检查 | [sgs.py.md](../../scripts/sgs.py.md)（`docs/scripts/sgs.py.md`） |
+| 书亦烧仙草签到 | `scripts/shuyi.py` | `python3 scripts/shuyi.py` | `51 0 * * *` | 待检查 | [shuyi.py.md](../../scripts/shuyi.py.md)（`docs/scripts/shuyi.py.md`） |
+| 上海云媒体积分任务 | `scripts/shyp.py` | `python3 scripts/shyp.py` | `49 9 * * *` | 待检查 | [shyp.py.md](../../scripts/shyp.py.md)（`docs/scripts/shyp.py.md`） |
+| 上马官网每日签到 | `scripts/sign_in.js` | `node scripts/sign_in.js` | `24 8 * * *` | 待检查 | [sign_in.js.md](../../scripts/sign_in.js.md)（`docs/scripts/sign_in.js.md`） |
+| 森空岛每日任务 | `scripts/skland_daily.py` | `python3 scripts/skland_daily.py` | `33 1 * * *` | 待检查 | [skland_daily.py.md](../../scripts/skland_daily.py.md)（`docs/scripts/skland_daily.py.md`） |
+| 什么值得买签到 | `scripts/smzdm_checkin.js` | `node scripts/smzdm_checkin.js` | `15 1 * * *` | 已检查 | [smzdm_checkin.js.md](../../scripts/smzdm_checkin.js.md)（`docs/scripts/smzdm_checkin.js.md`） |
+| SophNet 签到 | `scripts/sophnet_checkin.py` | `python3 scripts/sophnet_checkin.py` | `3 10 * * *` | 待检查 | [sophnet_checkin.py.md](../../scripts/sophnet_checkin.py.md)（`docs/scripts/sophnet_checkin.py.md`） |
+| SouthPlus签到 | `scripts/south.py` | `python3 scripts/south.py` | `25 10 * * *` | 待检查 | [south.py.md](../../scripts/south.py.md)（`docs/scripts/south.py.md`） |
+| SSPanel 多站点签到 | `scripts/sspanel_multi.py` | `python3 scripts/sspanel_multi.py` | `41 10 * * *` | 待检查 | [sspanel_multi.py.md](../../scripts/sspanel_multi.py.md)（`docs/scripts/sspanel_multi.py.md`） |
+| 长江雨课堂课堂签到 | `scripts/startup.py` | `python3 scripts/startup.py` | `*/5 8-18 * * 1-5` | 待检查 | [startup.py.md](../../scripts/startup.py.md)（`docs/scripts/startup.py.md`） |
+| Sub2API 每日签到 | `scripts/sub2api_daily.py` | `python3 scripts/sub2api_daily.py` | `14 11 * * *` | 待检查 | [sub2api_daily.py.md](../../scripts/sub2api_daily.py.md)（`docs/scripts/sub2api_daily.py.md`） |
+| 33台词每日签到 | `scripts/sudojia_33agilestudio.js` | `node scripts/sudojia_33agilestudio.js` | `24 0 * * *` | 待检查 | [sudojia_33agilestudio.js.md](../../scripts/sudojia_33agilestudio.js.md)（`docs/scripts/sudojia_33agilestudio.js.md`） |
+| 所有女生会员签到 | `scripts/sudojia_allgirls.js` | `node scripts/sudojia_allgirls.js` | `33 2 * * *` | 待检查 | [sudojia_allgirls.js.md](../../scripts/sudojia_allgirls.js.md)（`docs/scripts/sudojia_allgirls.js.md`） |
+| 安慕希每日签到 | `scripts/sudojia_amx.js` | `node scripts/sudojia_amx.js` | `25 0 * * *` | 待检查 | [sudojia_amx.js.md](../../scripts/sudojia_amx.js.md)（`docs/scripts/sudojia_amx.js.md`） |
+| 多合一账号失效检测 | `scripts/sudojia_authcheck.js` | `node scripts/sudojia_authcheck.js` | `32 12,21 * * *` | 待检查 | [sudojia_authcheck.js.md](../../scripts/sudojia_authcheck.js.md)（`docs/scripts/sudojia_authcheck.js.md`） |
+| 香蕉视频每日任务 | `scripts/sudojia_bananavideo.js` | `node scripts/sudojia_bananavideo.js` | `19 0 * * *` | 待检查 | [sudojia_bananavideo.js.md](../../scripts/sudojia_bananavideo.js.md)（`docs/scripts/sudojia_bananavideo.js.md`） |
+| 贝因美每日签到 | `scripts/sudojia_beiyinmei.js` | `node scripts/sudojia_beiyinmei.js` | `25 2 * * *` | 待检查 | [sudojia_beiyinmei.js.md](../../scripts/sudojia_beiyinmei.js.md)（`docs/scripts/sudojia_beiyinmei.js.md`） |
+| 植物星球 | `scripts/sudojia_botanystar.js` | `node scripts/sudojia_botanystar.js` | `33 0 * * *` | 待检查 | [sudojia_botanystar.js.md](../../scripts/sudojia_botanystar.js.md)（`docs/scripts/sudojia_botanystar.js.md`） |
+| 霸王茶姬每日签到与积分提醒 | `scripts/sudojia_bwtea.js` | `node scripts/sudojia_bwtea.js` | `53 0 * * *` | 待检查 | [sudojia_bwtea.js.md](../../scripts/sudojia_bwtea.js.md)（`docs/scripts/sudojia_bwtea.js.md`） |
+| 七彩虹商城 | `scripts/sudojia_colorful_mall.js` | `node scripts/sudojia_colorful_mall.js` | `22 0 * * *` | 待检查 | [sudojia_colorful_mall.js.md](../../scripts/sudojia_colorful_mall.js.md)（`docs/scripts/sudojia_colorful_mall.js.md`） |
+| 飞蚂蚁旧衣回收 | `scripts/sudojia_flyant.js` | `node scripts/sudojia_flyant.js` | `50 0 * * *` | 待检查 | [sudojia_flyant.js.md](../../scripts/sudojia_flyant.js.md)（`docs/scripts/sudojia_flyant.js.md`） |
+| 飞牛私有云签到 | `scripts/sudojia_fnnas.js` | `node scripts/sudojia_fnnas.js` | `54 1 * * *` | 待检查 | [sudojia_fnnas.js.md](../../scripts/sudojia_fnnas.js.md)（`docs/scripts/sudojia_fnnas.js.md`） |
+| 厚工坊签到与任务 | `scripts/sudojia_hgf.js` | `node scripts/sudojia_hgf.js` | `44 1 * * *` | 待检查 | [sudojia_hgf.js.md](../../scripts/sudojia_hgf.js.md)（`docs/scripts/sudojia_hgf.js.md`） |
+| 海澜之家-游戏 | `scripts/sudojia_hlzj_game.js` | `node scripts/sudojia_hlzj_game.js` | `20 8,15,20 * * *` | 待检查 | [sudojia_hlzj_game.js.md](../../scripts/sudojia_hlzj_game.js.md)（`docs/scripts/sudojia_hlzj_game.js.md`） |
+| 媓钻护肤品 | `scripts/sudojia_hzhfp.js` | `node scripts/sudojia_hzhfp.js` | `40 0 * * *` | 待检查 | [sudojia_hzhfp.js.md](../../scripts/sudojia_hzhfp.js.md)（`docs/scripts/sudojia_hzhfp.js.md`） |
+| 玩拍由我俱乐部 | `scripts/sudojia_instax.js` | `node scripts/sudojia_instax.js` | `26 2 * * *` | 待检查 | [sudojia_instax.js.md](../../scripts/sudojia_instax.js.md)（`docs/scripts/sudojia_instax.js.md`） |
+| 江淮卡友 | `scripts/sudojia_jhcard.js` | `node scripts/sudojia_jhcard.js` | `7 0 * * *` | 待检查 | [sudojia_jhcard.js.md](../../scripts/sudojia_jhcard.js.md)（`docs/scripts/sudojia_jhcard.js.md`） |
+| 多娇江山 | `scripts/sudojia_jiangshan.js` | `node scripts/sudojia_jiangshan.js` | `20 2 * * *` | 待检查 | [sudojia_jiangshan.js.md](../../scripts/sudojia_jiangshan.js.md)（`docs/scripts/sudojia_jiangshan.js.md`） |
+| 金典有机生活+ | `scripts/sudojia_jindian.js` | `node scripts/sudojia_jindian.js` | `18 0 * * *` | 待检查 | [sudojia_jindian.js.md](../../scripts/sudojia_jindian.js.md)（`docs/scripts/sudojia_jindian.js.md`） |
+| 嘉立创硬件开源平台 | `scripts/sudojia_jlc_yj.js` | `node scripts/sudojia_jlc_yj.js` | `31 0 * * *` | 待检查 | [sudojia_jlc_yj.js.md](../../scripts/sudojia_jlc_yj.js.md)（`docs/scripts/sudojia_jlc_yj.js.md`） |
+| 稀土掘金每日签到 | `scripts/sudojia_juejin.js` | `node scripts/sudojia_juejin.js` | `43 2 * * *` | 待检查 | [sudojia_juejin.js.md](../../scripts/sudojia_juejin.js.md)（`docs/scripts/sudojia_juejin.js.md`） |
+| 植白说官方商城 | `scripts/sudojia_kozbs.js` | `node scripts/sudojia_kozbs.js` | `28 0 * * *` | 待检查 | [sudojia_kozbs.js.md](../../scripts/sudojia_kozbs.js.md)（`docs/scripts/sudojia_kozbs.js.md`） |
+| 开天工作室 | `scripts/sudojia_ktgzs.js` | `node scripts/sudojia_ktgzs.js` | `35 0 * * *` | 待检查 | [sudojia_ktgzs.js.md](../../scripts/sudojia_ktgzs.js.md)（`docs/scripts/sudojia_ktgzs.js.md`） |
+| 顾家家居签到 | `scripts/sudojia_kukahome.js` | `node scripts/sudojia_kukahome.js` | `9 2 * * *` | 待检查 | [sudojia_kukahome.js.md](../../scripts/sudojia_kukahome.js.md)（`docs/scripts/sudojia_kukahome.js.md`） |
+| 库街区每日签到 | `scripts/sudojia_kuro.js` | `node scripts/sudojia_kuro.js` | `4 2 * * *` | 待检查 | [sudojia_kuro.js.md](../../scripts/sudojia_kuro.js.md)（`docs/scripts/sudojia_kuro.js.md`） |
+| 老板电器服务微商城 | `scripts/sudojia_laoban.js` | `node scripts/sudojia_laoban.js` | `6 1 * * *` | 待检查 | [sudojia_laoban.js.md](../../scripts/sudojia_laoban.js.md)（`docs/scripts/sudojia_laoban.js.md`） |
+| 龙湖天街 | `scripts/sudojia_longfor.js` | `node scripts/sudojia_longfor.js` | `39 1 * * *` | 待检查 | [sudojia_longfor.js.md](../../scripts/sudojia_longfor.js.md)（`docs/scripts/sudojia_longfor.js.md`） |
+| 欣都龙城每日签到 | `scripts/sudojia_mallcoo.js` | `node scripts/sudojia_mallcoo.js` | `9 1 * * *` | 待检查 | [sudojia_mallcoo.js.md](../../scripts/sudojia_mallcoo.js.md)（`docs/scripts/sudojia_mallcoo.js.md`） |
+| 馬伍旺饮料厂 | `scripts/sudojia_mawuwang.js` | `node scripts/sudojia_mawuwang.js` | `13 0 * * *` | 待检查 | [sudojia_mawuwang.js.md](../../scripts/sudojia_mawuwang.js.md)（`docs/scripts/sudojia_mawuwang.js.md`） |
+| 美的会员 | `scripts/sudojia_midea.js` | `node scripts/sudojia_midea.js` | `48 0 * * *` | 待检查 | [sudojia_midea.js.md](../../scripts/sudojia_midea.js.md)（`docs/scripts/sudojia_midea.js.md`） |
+| 摩托范每日签到 | `scripts/sudojia_moto.js` | `node scripts/sudojia_moto.js` | `26 0 * * *` | 上架 | [sudojia_moto.js.md](../../scripts/sudojia_moto.js.md)（`docs/scripts/sudojia_moto.js.md`） |
+| 蜜雪冰城每日签到 | `scripts/sudojia_mxbc.js` | `node scripts/sudojia_mxbc.js` | `22 1 * * *` | 待检查 | [sudojia_mxbc.js.md](../../scripts/sudojia_mxbc.js.md)（`docs/scripts/sudojia_mxbc.js.md`） |
+| 奈雪点单 | `scripts/sudojia_naixue.js` | `node scripts/sudojia_naixue.js` | `32 1 * * *` | 待检查 | [sudojia_naixue.js.md](../../scripts/sudojia_naixue.js.md)（`docs/scripts/sudojia_naixue.js.md`） |
+| 南方航空 | `scripts/sudojia_nfhk.js` | `node scripts/sudojia_nfhk.js` | `26 1 * * *` | 待检查 | [sudojia_nfhk.js.md](../../scripts/sudojia_nfhk.js.md)（`docs/scripts/sudojia_nfhk.js.md`） |
+| OPPO商城每日签到与任务领奖 | `scripts/sudojia_opposhop.js` | `node scripts/sudojia_opposhop.js` | `12 0 * * *` | 待检查 | [sudojia_opposhop.js.md](../../scripts/sudojia_opposhop.js.md)（`docs/scripts/sudojia_opposhop.js.md`） |
+| 胖哥俩肉蟹煲 | `scripts/sudojia_pangge.js` | `node scripts/sudojia_pangge.js` | `7 1 * * *` | 待检查 | [sudojia_pangge.js.md](../../scripts/sudojia_pangge.js.md)（`docs/scripts/sudojia_pangge.js.md`） |
+| 爷爷不泡茶 | `scripts/sudojia_paotea.js` | `node scripts/sudojia_paotea.js` | `58 1 * * *` | 待检查 | [sudojia_paotea.js.md](../../scripts/sudojia_paotea.js.md)（`docs/scripts/sudojia_paotea.js.md`） |
+| 上海杨浦 | `scripts/sudojia_shmedia.js` | `node scripts/sudojia_shmedia.js` | `53 1 * * *` | 待检查 | [sudojia_shmedia.js.md](../../scripts/sudojia_shmedia.js.md)（`docs/scripts/sudojia_shmedia.js.md`） |
+| 水费易签到 | `scripts/sudojia_shuifei.js` | `node scripts/sudojia_shuifei.js` | `4 0 * * *` | 待检查 | [sudojia_shuifei.js.md](../../scripts/sudojia_shuifei.js.md)（`docs/scripts/sudojia_shuifei.js.md`） |
+| SSPANEL面板签到 | `scripts/sudojia_sspanel.js` | `node scripts/sudojia_sspanel.js` | `34 0 * * *` | 待检查 | [sudojia_sspanel.js.md](../../scripts/sudojia_sspanel.js.md)（`docs/scripts/sudojia_sspanel.js.md`） |
+| 星妈优选 | `scripts/sudojia_starmom.js` | `node scripts/sudojia_starmom.js` | `42 0 * * *` | 待检查 | [sudojia_starmom.js.md](../../scripts/sudojia_starmom.js.md)（`docs/scripts/sudojia_starmom.js.md`） |
+| 特步会员中心 | `scripts/sudojia_tebu.js` | `node scripts/sudojia_tebu.js` | `37 1 * * *` | 待检查 | [sudojia_tebu.js.md](../../scripts/sudojia_tebu.js.md)（`docs/scripts/sudojia_tebu.js.md`） |
+| TILTA影像城 | `scripts/sudojia_tilta.js` | `node scripts/sudojia_tilta.js` | `24 1 * * *` | 待检查 | [sudojia_tilta.js.md](../../scripts/sudojia_tilta.js.md)（`docs/scripts/sudojia_tilta.js.md`） |
+| 图虫每日签到 | `scripts/sudojia_tuchong.js` | `node scripts/sudojia_tuchong.js` | `2 0 * * *` | 待检查 | [sudojia_tuchong.js.md](../../scripts/sudojia_tuchong.js.md)（`docs/scripts/sudojia_tuchong.js.md`） |
+| V2EX每日签到 | `scripts/sudojia_v2ex.js` | `node scripts/sudojia_v2ex.js` | `57 9 * * *` | 待检查 | [sudojia_v2ex.js.md](../../scripts/sudojia_v2ex.js.md)（`docs/scripts/sudojia_v2ex.js.md`） |
+| 薇诺娜专柜商城 | `scripts/sudojia_wnna.js` | `node scripts/sudojia_wnna.js` | `29 0 * * *` | 待检查 | [sudojia_wnna.js.md](../../scripts/sudojia_wnna.js.md)（`docs/scripts/sudojia_wnna.js.md`） |
+| 新湖南每日签到 | `scripts/sudojia_xhn.js` | `node scripts/sudojia_xhn.js` | `51 1 * * *` | 待检查 | [sudojia_xhn.js.md](../../scripts/sudojia_xhn.js.md)（`docs/scripts/sudojia_xhn.js.md`） |
+| 享玩游戏APP | `scripts/sudojia_xiangwan.js` | `node scripts/sudojia_xiangwan.js` | `15 2 * * *` | 待检查 | [sudojia_xiangwan.js.md](../../scripts/sudojia_xiangwan.js.md)（`docs/scripts/sudojia_xiangwan.js.md`） |
+| 小米社区-小程序 | `scripts/sudojia_xiaomi_community.js` | `node scripts/sudojia_xiaomi_community.js` | `25 1 * * *` | 待检查 | [sudojia_xiaomi_community.js.md](../../scripts/sudojia_xiaomi_community.js.md)（`docs/scripts/sudojia_xiaomi_community.js.md`） |
+| 心喜签到 | `scripts/sudojia_xinxi.js` | `node scripts/sudojia_xinxi.js` | `20 1 * * *` | 待检查 | [sudojia_xinxi.js.md](../../scripts/sudojia_xinxi.js.md)（`docs/scripts/sudojia_xinxi.js.md`） |
+| 兴攀农场 | `scripts/sudojia_xpfarm.js` | `node scripts/sudojia_xpfarm.js` | `36 11,18 * * *` | 待检查 | [sudojia_xpfarm.js.md](../../scripts/sudojia_xpfarm.js.md)（`docs/scripts/sudojia_xpfarm.js.md`） |
+| 智能电视签到 | `scripts/sudojia_znds.js` | `node scripts/sudojia_znds.js` | `31 2 * * *` | 待检查 | [sudojia_znds.js.md](../../scripts/sudojia_znds.js.md)（`docs/scripts/sudojia_znds.js.md`） |
+| 甄稀冰淇淋每日签到 | `scripts/sudojia_zxice.js` | `node scripts/sudojia_zxice.js` | `34 2 * * *` | 待检查 | [sudojia_zxice.js.md](../../scripts/sudojia_zxice.js.md)（`docs/scripts/sudojia_zxice.js.md`） |
+| 尚香书苑签到 | `scripts/sxsy45_checkin.py` | `python3 scripts/sxsy45_checkin.py` | `4 10 * * *` | 待检查 | [sxsy45_checkin.py.md](../../scripts/sxsy45_checkin.py.md)（`docs/scripts/sxsy45_checkin.py.md`） |
+| 所有女生会员服务中心积分版 | `scripts/synspoint.py` | `python3 scripts/synspoint.py` | `16 8,12 * * *` | 待检查 | [synspoint.py.md](../../scripts/synspoint.py.md)（`docs/scripts/synspoint.py.md`） |
+| T00ls每日签到 | `scripts/t00ls_sign.py` | `python3 scripts/t00ls_sign.py` | `21 1 * * *` | 待检查 | [t00ls_sign.py.md](../../scripts/t00ls_sign.py.md)（`docs/scripts/t00ls_sign.py.md`） |
+| Tabbit 国内版每日签到 | `scripts/tabbit_cn_daily.py` | `python3 scripts/tabbit_cn_daily.py` | `18 9 * * *` | 待检查 | [tabbit_cn_daily.py.md](../../scripts/tabbit_cn_daily.py.md)（`docs/scripts/tabbit_cn_daily.py.md`） |
+| WorkBuddy 与 Trae 每日签到 | `scripts/task_0120c7e1.py` | `python3 scripts/task_0120c7e1.py` | `22 11 * * *` | 待检查 | [task_0120c7e1.py.md](../../scripts/task_0120c7e1.py.md)（`docs/scripts/task_0120c7e1.py.md`） |
+| 欢太商城每日任务 | `scripts/task_0b0caa60.py` | `python3 scripts/task_0b0caa60.py` | `46 10 * * *` | 待检查 | [task_0b0caa60.py.md](../../scripts/task_0b0caa60.py.md)（`docs/scripts/task_0b0caa60.py.md`） |
+| 每日打卡签到 | `scripts/task_0c4949f3.py` | `python3 scripts/task_0c4949f3.py` | `34 10 * * *` | 待检查 | [task_0c4949f3.py.md](../../scripts/task_0c4949f3.py.md)（`docs/scripts/task_0c4949f3.py.md`） |
+| 掘金好好生活计划打卡 | `scripts/task_0e52328d.py` | `python3 scripts/task_0e52328d.py` | `2 1 * * *` | 待检查 | [task_0e52328d.py.md](../../scripts/task_0e52328d.py.md)（`docs/scripts/task_0e52328d.py.md`） |
+| OpenLayer每日签到 | `scripts/task_1d90366e.js` | `node scripts/task_1d90366e.js` | `23 8,20 * * *` | 待检查 | [task_1d90366e.js.md](../../scripts/task_1d90366e.js.md)（`docs/scripts/task_1d90366e.js.md`） |
+| 网易云音乐每日签到 | `scripts/task_2066e906.py` | `python3 scripts/task_2066e906.py` | `41 8 * * *` | 待检查 | [task_2066e906.py.md](../../scripts/task_2066e906.py.md)（`docs/scripts/task_2066e906.py.md`） |
+| 联想商城每日签到 | `scripts/task_293255e8.py` | `python3 scripts/task_293255e8.py` | `22 10 * * *` | 待检查 | [task_293255e8.py.md](../../scripts/task_293255e8.py.md)（`docs/scripts/task_293255e8.py.md`） |
+| eteams 考勤 | `scripts/task_2a146615.py` | `python3 scripts/task_2a146615.py` | `7 9,18 * * 1-5` | 待检查 | [task_2a146615.py.md](../../scripts/task_2a146615.py.md)（`docs/scripts/task_2a146615.py.md`） |
+| HayFrp每日签到 | `scripts/task_2c89474a.js` | `node scripts/task_2c89474a.js` | `35 1 * * *` | 待检查 | [task_2c89474a.js.md](../../scripts/task_2c89474a.js.md)（`docs/scripts/task_2c89474a.js.md`） |
+| 蘑菇钉工学云打卡 | `scripts/task_3827d2e0.js` | `node scripts/task_3827d2e0.js` | `3 8,18 * * *` | 待检查 | [task_3827d2e0.js.md](../../scripts/task_3827d2e0.js.md)（`docs/scripts/task_3827d2e0.js.md`） |
+| 雨云签到与安全续费 | `scripts/task_3aae8a25.py` | `python3 scripts/task_3aae8a25.py` | `47 0 * * *` | 待检查 | [task_3aae8a25.py.md](../../scripts/task_3aae8a25.py.md)（`docs/scripts/task_3aae8a25.py.md`） |
+| 表极客每日签到 | `scripts/task_3dbb9600.py` | `python3 scripts/task_3dbb9600.py` | `28 11 * * *` | 待检查 | [task_3dbb9600.py.md](../../scripts/task_3dbb9600.py.md)（`docs/scripts/task_3dbb9600.py.md`） |
+| 赛博鸡蛋中转站签到 | `scripts/task_432db849.js` | `node scripts/task_432db849.js` | `20 11 * * *` | 待检查 | [task_432db849.js.md](../../scripts/task_432db849.js.md)（`docs/scripts/task_432db849.js.md`） |
+| 三国杀社区签到 | `scripts/task_4c362933.js` | `node scripts/task_4c362933.js` | `4 * * * *` | 待检查 | [task_4c362933.js.md](../../scripts/task_4c362933.js.md)（`docs/scripts/task_4c362933.js.md`） |
+| 阅次元论坛签到 | `scripts/task_5254d901.py` | `python3 scripts/task_5254d901.py` | `44 8 * * *` | 待检查 | [task_5254d901.py.md](../../scripts/task_5254d901.py.md)（`docs/scripts/task_5254d901.py.md`） |
+| OA实习签到 | `scripts/task_62e6cbbd.py` | `python3 scripts/task_62e6cbbd.py` | `34 8 * * *` | 待检查 | [task_62e6cbbd.py.md](../../scripts/task_62e6cbbd.py.md)（`docs/scripts/task_62e6cbbd.py.md`） |
+| LinkHub 每日签到 | `scripts/task_70123c59.py` | `python3 scripts/task_70123c59.py` | `54 8 * * *` | 待检查 | [task_70123c59.py.md](../../scripts/task_70123c59.py.md)（`docs/scripts/task_70123c59.py.md`） |
+| 班级魔法自动签到 | `scripts/task_7be4b090.py` | `python3 scripts/task_7be4b090.py` | `44 8 * * 1-5` | 待检查 | [task_7be4b090.py.md](../../scripts/task_7be4b090.py.md)（`docs/scripts/task_7be4b090.py.md`） |
+| AnyRouter 自动签到 | `scripts/task_7d0a3609.py` | `python3 scripts/task_7d0a3609.py` | `42 9 * * *` | 待检查 | [task_7d0a3609.py.md](../../scripts/task_7d0a3609.py.md)（`docs/scripts/task_7d0a3609.py.md`） |
+| 云闪付签到 | `scripts/task_7d46e6b1.js` | `node scripts/task_7d46e6b1.js` | `59 15 8 * * *` | 待检查 | [task_7d46e6b1.js.md](../../scripts/task_7d46e6b1.js.md)（`docs/scripts/task_7d46e6b1.js.md`） |
+| 草榴社区每日签到 | `scripts/task_845c9306.js` | `node scripts/task_845c9306.js` | `31 8 * * *` | 待检查 | [task_845c9306.js.md](../../scripts/task_845c9306.js.md)（`docs/scripts/task_845c9306.js.md`） |
+| 棕色尘埃2网页商店签到 | `scripts/task_8591af9a.py` | `python3 scripts/task_8591af9a.py` | `29 9 * * *` | 待检查 | [task_8591af9a.py.md](../../scripts/task_8591af9a.py.md)（`docs/scripts/task_8591af9a.py.md`） |
+| PT站点每日签到 | `scripts/task_874a3b5f.py` | `python3 scripts/task_874a3b5f.py` | `35 9 * * *` | 待检查 | [task_874a3b5f.py.md](../../scripts/task_874a3b5f.py.md)（`docs/scripts/task_874a3b5f.py.md`） |
+| 校趣多健康打卡 | `scripts/task_8f5c26da.py` | `python3 scripts/task_8f5c26da.py` | `1 6 * * *` | 待检查 | [task_8f5c26da.py.md](../../scripts/task_8f5c26da.py.md)（`docs/scripts/task_8f5c26da.py.md`） |
+| 百度贴吧每日签到 | `scripts/task_98d86c7c.js` | `node scripts/task_98d86c7c.js` | `48 10 * * *` | 上架 | [task_98d86c7c.js.md](../../scripts/task_98d86c7c.js.md)（`docs/scripts/task_98d86c7c.js.md`） |
+| MT论坛签到 | `scripts/task_9a14e9eb.py` | `python3 scripts/task_9a14e9eb.py` | `39 0 * * *` | 待检查 | [task_9a14e9eb.py.md](../../scripts/task_9a14e9eb.py.md)（`docs/scripts/task_9a14e9eb.py.md`） |
+| FF14石之家签到 | `scripts/task_a4b5c493.py` | `python3 scripts/task_a4b5c493.py` | `47 2 * * *` | 待检查 | [task_a4b5c493.py.md](../../scripts/task_a4b5c493.py.md)（`docs/scripts/task_a4b5c493.py.md`） |
+| AbyssWorld每日签到 | `scripts/task_ad4c4f3a.js` | `node scripts/task_ad4c4f3a.js` | `39 8 * * *` | 待检查 | [task_ad4c4f3a.js.md](../../scripts/task_ad4c4f3a.js.md)（`docs/scripts/task_ad4c4f3a.js.md`） |
+| 米游社原神自动签到 | `scripts/task_b59e3196.py` | `python3 scripts/task_b59e3196.py` | `56 1 * * *` | 待检查 | [task_b59e3196.py.md](../../scripts/task_b59e3196.py.md)（`docs/scripts/task_b59e3196.py.md`） |
+| TJUPT每日签到 | `scripts/task_b80894cb.py` | `python3 scripts/task_b80894cb.py` | `13 9 * * *` | 待检查 | [task_b80894cb.py.md](../../scripts/task_b80894cb.py.md)（`docs/scripts/task_b80894cb.py.md`） |
+| 今日校园辅导员签到 | `scripts/task_c04cea4d.py` | `python3 scripts/task_c04cea4d.py` | `0 21 * * *` | 待检查 | [task_c04cea4d.py.md](../../scripts/task_c04cea4d.py.md)（`docs/scripts/task_c04cea4d.py.md`） |
+| 掘金签到与可选抽奖 | `scripts/task_c2801fee.py` | `python3 scripts/task_c2801fee.py` | `40 10 * * *` | 待检查 | [task_c2801fee.py.md](../../scripts/task_c2801fee.py.md)（`docs/scripts/task_c2801fee.py.md`） |
+| 又拍云签到与每日任务 | `scripts/task_d09de588.py` | `python3 scripts/task_d09de588.py` | `45 8 * * *` | 待检查 | [task_d09de588.py.md](../../scripts/task_d09de588.py.md)（`docs/scripts/task_d09de588.py.md`） |
+| 爱桌游每日签到 | `scripts/task_d530fa58.py` | `python3 scripts/task_d530fa58.py` | `0 5 * * *` | 待检查 | [task_d530fa58.py.md](../../scripts/task_d530fa58.py.md)（`docs/scripts/task_d530fa58.py.md`） |
+| 今日校园东北大学秦皇岛分校签到 | `scripts/task_d941771d.py` | `python3 scripts/task_d941771d.py` | `47 10 * * *` | 待检查 | [task_d941771d.py.md](../../scripts/task_d941771d.py.md)（`docs/scripts/task_d941771d.py.md`） |
+| Cafe123 每日签到 | `scripts/task_dd37430b.js` | `node scripts/task_dd37430b.js` | `30 11 14 * * *` | 待检查 | [task_dd37430b.js.md](../../scripts/task_dd37430b.js.md)（`docs/scripts/task_dd37430b.js.md`） |
+| 93海山云论坛签到 | `scripts/task_df720629.py` | `python3 scripts/task_df720629.py` | `34 9 * * *` | 待检查 | [task_df720629.py.md](../../scripts/task_df720629.py.md)（`docs/scripts/task_df720629.py.md`） |
+| hao4k每日签到 | `scripts/task_e5c5d07b.py` | `python3 scripts/task_e5c5d07b.py` | `55 8 * * *` | 待检查 | [task_e5c5d07b.py.md](../../scripts/task_e5c5d07b.py.md)（`docs/scripts/task_e5c5d07b.py.md`） |
+| 王者营地每日签到 | `scripts/task_e7937ed1.js` | `node scripts/task_e7937ed1.js` | `59 15 8 * * *` | 待检查 | [task_e7937ed1.js.md](../../scripts/task_e7937ed1.js.md)（`docs/scripts/task_e7937ed1.js.md`） |
+| FZQOJ每日签到 | `scripts/task_ed4d6d4d.py` | `python3 scripts/task_ed4d6d4d.py` | `53 8 * * *` | 待检查 | [task_ed4d6d4d.py.md](../../scripts/task_ed4d6d4d.py.md)（`docs/scripts/task_ed4d6d4d.py.md`） |
+| AI 积分签到 | `scripts/task_ed929736.py` | `python3 scripts/task_ed929736.py` | `25 8,11,14,17,20,23 * * *` | 待检查 | [task_ed929736.py.md](../../scripts/task_ed929736.py.md)（`docs/scripts/task_ed929736.py.md`） |
+| M-SEC 每日签到 | `scripts/task_f37fb5e9.py` | `python3 scripts/task_f37fb5e9.py` | `6 8 * * *` | 待检查 | [task_f37fb5e9.py.md](../../scripts/task_f37fb5e9.py.md)（`docs/scripts/task_f37fb5e9.py.md`） |
+| 网易云音乐人签到 | `scripts/task_f7e4fa18.py` | `python3 scripts/task_f7e4fa18.py` | `21 9 * * *` | 待检查 | [task_f7e4fa18.py.md](../../scripts/task_f7e4fa18.py.md)（`docs/scripts/task_f7e4fa18.py.md`） |
+| 重庆工程职院顶岗实习 | `scripts/task_f8f6237c.py` | `python3 scripts/task_f8f6237c.py` | `49 8 * * *` | 待检查 | [task_f8f6237c.py.md](../../scripts/task_f8f6237c.py.md)（`docs/scripts/task_f8f6237c.py.md`） |
+| 起点阅读 App 签到 | `scripts/task_fbfb17a0.py` | `python3 scripts/task_fbfb17a0.py` | `4 1 * * *` | 待检查 | [task_fbfb17a0.py.md](../../scripts/task_fbfb17a0.py.md)（`docs/scripts/task_fbfb17a0.py.md`） |
+| 易班打卡 | `scripts/task_ff3e1720.py` | `python3 scripts/task_ff3e1720.py` | `29 11 * * *` | 待检查 | [task_ff3e1720.py.md](../../scripts/task_ff3e1720.py.md)（`docs/scripts/task_ff3e1720.py.md`） |
+| 安徽工业大学晚寝考勤 | `scripts/task_ffb00b6d.py` | `python3 scripts/task_ffb00b6d.py` | `26 21 * * *` | 待检查 | [task_ffb00b6d.py.md](../../scripts/task_ffb00b6d.py.md)（`docs/scripts/task_ffb00b6d.py.md`） |
+| 塔斯汀每日签到 | `scripts/tastin_checkin.py` | `python3 scripts/tastin_checkin.py` | `4 11 * * *` | 待检查 | [tastin_checkin.py.md](../../scripts/tastin_checkin.py.md)（`docs/scripts/tastin_checkin.py.md`） |
+| 星辰超级智能体签到 | `scripts/teleagent_checkin.py` | `python3 scripts/teleagent_checkin.py` | `12 10 * * *` | 待检查 | [teleagent_checkin.py.md](../../scripts/teleagent_checkin.py.md)（`docs/scripts/teleagent_checkin.py.md`） |
+| Telegram每日Bot签到 | `scripts/telegram_daily_checkin.py` | `python3 scripts/telegram_daily_checkin.py` | `33 8 * * *` | 待检查 | [telegram_daily_checkin.py.md](../../scripts/telegram_daily_checkin.py.md)（`docs/scripts/telegram_daily_checkin.py.md`） |
+| 腾讯视频签到 | `scripts/tencent_video_checkin.py` | `python3 scripts/tencent_video_checkin.py` | `11 1 * * *` | 待检查 | [tencent_video_checkin.py.md](../../scripts/tencent_video_checkin.py.md)（`docs/scripts/tencent_video_checkin.py.md`） |
+| 塔吉多每日任务 | `scripts/tjd_daily.py` | `python3 scripts/tjd_daily.py` | `24 2 * * *` | 待检查 | [tjd_daily.py.md](../../scripts/tjd_daily.py.md)（`docs/scripts/tjd_daily.py.md`） |
+| 同程旅行签到 | `scripts/tongcheng_trip.js` | `node scripts/tongcheng_trip.js` | `5 12 * * *` | 待检查 | [tongcheng_trip.js.md](../../scripts/tongcheng_trip.js.md)（`docs/scripts/tongcheng_trip.js.md`） |
+| 东方 Portal 每日签到 | `scripts/touhouhelper.py` | `python3 scripts/touhouhelper.py` | `50 8 * * *` | 待检查 | [touhouhelper.py.md](../../scripts/touhouhelper.py.md)（`docs/scripts/touhouhelper.py.md`） |
+| Trae 每日签到与积分查询 | `scripts/trae_checkin.py` | `python3 scripts/trae_checkin.py` | `7,23,37 * * * *` | 待检查 | [trae_checkin.py.md](../../scripts/trae_checkin.py.md)（`docs/scripts/trae_checkin.py.md`） |
+| Trustoken 每日签到与奖励 | `scripts/trustoken_daily.py` | `python3 scripts/trustoken_daily.py` | `10 11 * * *` | 待检查 | [trustoken_daily.py.md](../../scripts/trustoken_daily.py.md)（`docs/scripts/trustoken_daily.py.md`） |
+| 塔斯汀汉堡签到 | `scripts/tsthb_checkin.py` | `python3 scripts/tsthb_checkin.py` | `19 1 * * *` | 待检查 | [tsthb_checkin.py.md](../../scripts/tsthb_checkin.py.md)（`docs/scripts/tsthb_checkin.py.md`） |
+| ViewTurbo 每日签到 | `scripts/turbo.py` | `python3 scripts/turbo.py` | `10 8 * * *` | 待检查 | [turbo.py.md](../../scripts/turbo.py.md)（`docs/scripts/turbo.py.md`） |
+| V次元论坛签到 | `scripts/tybbs.py` | `python3 scripts/tybbs.py` | `30 6 * * *` | 待检查 | [tybbs.py.md](../../scripts/tybbs.py.md)（`docs/scripts/tybbs.py.md`） |
+| 赛马娘官网每日签到 | `scripts/uma.py` | `python3 scripts/uma.py` | `8 10 * * *` | 待检查 | [uma.py.md](../../scripts/uma.py.md)（`docs/scripts/uma.py.md`） |
+| 维咔VikACG签到 | `scripts/vikacg_checkin.py` | `python3 scripts/vikacg_checkin.py` | `59 9 * * *` | 待检查 | [vikacg_checkin.py.md](../../scripts/vikacg_checkin.py.md)（`docs/scripts/vikacg_checkin.py.md`） |
+| 万达电影签到与能量查询 | `scripts/wanda.js` | `node scripts/wanda.js` | `52 1 * * *` | 待检查 | [wanda.js.md](../../scripts/wanda.js.md)（`docs/scripts/wanda.js.md`） |
+| 微博超话关注批量签到 | `scripts/wb.py` | `python3 scripts/wb.py` | `20 8 * * *` | 待检查 | [wb.py.md](../../scripts/wb.py.md)（`docs/scripts/wb.py.md`） |
+| Web3Go每日签到 | `scripts/web3go.js` | `node scripts/web3go.js` | `48 8 * * *` | 待检查 | [web3go.js.md](../../scripts/web3go.js.md)（`docs/scripts/web3go.js.md`） |
+| CC98 WebVPN 每日签到 | `scripts/webvpn_fixed_api.py` | `python3 scripts/webvpn_fixed_api.py` | `12 8 * * *` | 待检查 | [webvpn_fixed_api.py.md](../../scripts/webvpn_fixed_api.py.md)（`docs/scripts/webvpn_fixed_api.py.md`） |
+| 微博超话网页签到评论 | `scripts/weibo_checkin.py` | `python3 scripts/weibo_checkin.py` | `28 8 * * *` | 待检查 | [weibo_checkin.py.md](../../scripts/weibo_checkin.py.md)（`docs/scripts/weibo_checkin.py.md`） |
+| 蔚来APP每日签到 | `scripts/weilai_auto_checkin.js` | `node scripts/weilai_auto_checkin.js` | `8 9 * * *` | 待检查 | [weilai_auto_checkin.js.md](../../scripts/weilai_auto_checkin.js.md)（`docs/scripts/weilai_auto_checkin.js.md`） |
+| 华润通文体未来荟签到 | `scripts/wentiweilaihui.py` | `python3 scripts/wentiweilaihui.py` | `31 1 1 1 1` | 待检查 | [wentiweilaihui.py.md](../../scripts/wentiweilaihui.py.md)（`docs/scripts/wentiweilaihui.py.md`） |
+| 网际快车每日签到 | `scripts/wjkc.js` | `node scripts/wjkc.js` | `4 9 * * *` | 待检查 | [wjkc.js.md](../../scripts/wjkc.js.md)（`docs/scripts/wjkc.js.md`） |
+| 万能福利吧每日签到 | `scripts/wnflb.js` | `node scripts/wnflb.js` | `0 45 11 * * *` | 待检查 | [wnflb.js.md](../../scripts/wnflb.js.md)（`docs/scripts/wnflb.js.md`） |
+| WorkBuddy签到 | `scripts/workbuddy.py` | `python3 scripts/workbuddy.py` | `45 1 * * *` | 待检查 | [workbuddy.py.md](../../scripts/workbuddy.py.md)（`docs/scripts/workbuddy.py.md`） |
+| WorkBuddy 国内版日常维护 | `scripts/workbuddy_daily.py` | `python3 scripts/workbuddy_daily.py` | `59 7,12 * * *` | 待检查 | [workbuddy_daily.py.md](../../scripts/workbuddy_daily.py.md)（`docs/scripts/workbuddy_daily.py.md`） |
+| 科研通 AbleSci 每日签到 | `scripts/worker.js` | `node scripts/worker.js` | `9 8 * * *` | 待检查 | [worker.js.md](../../scripts/worker.js.md)（`docs/scripts/worker.js.md`） |
+| AI打卡机四平台签到 | `scripts/wps_airscript.js` | `node scripts/wps_airscript.js` | `31 10 * * *` | 待检查 | [wps_airscript.js.md](../../scripts/wps_airscript.js.md)（`docs/scripts/wps_airscript.js.md`） |
+| WPS打卡活动信息 | `scripts/wps_clock_in.py` | `python3 scripts/wps_clock_in.py` | `43 1 * * *` | 待检查 | [wps_clock_in.py.md](../../scripts/wps_clock_in.py.md)（`docs/scripts/wps_clock_in.py.md`） |
+| WPS 灵犀每日签到 | `scripts/wpslingxi_daily.py` | `python3 scripts/wpslingxi_daily.py` | `19 11 * * *` | 待检查 | [wpslingxi_daily.py.md](../../scripts/wpslingxi_daily.py.md)（`docs/scripts/wpslingxi_daily.py.md`） |
+| 网易云游戏自动签到 | `scripts/wyycg.py` | `python3 scripts/wyycg.py` | `42 1 * * *` | 待检查 | [wyycg.py.md](../../scripts/wyycg.py.md)（`docs/scripts/wyycg.py.md`） |
+| 芯幻签到 | `scripts/xhcyv_checkin.py` | `python3 scripts/xhcyv_checkin.py` | `5 10 * * *` | 待检查 | [xhcyv_checkin.py.md](../../scripts/xhcyv_checkin.py.md)（`docs/scripts/xhcyv_checkin.py.md`） |
+| 小米VIP会员签到 | `scripts/xiaomi_sign.py` | `python3 scripts/xiaomi_sign.py` | `29 8 * * *` | 待检查 | [xiaomi_sign.py.md](../../scripts/xiaomi_sign.py.md)（`docs/scripts/xiaomi_sign.py.md`） |
+| 星驰每日签到 | `scripts/xingchi_daily.py` | `python3 scripts/xingchi_daily.py` | `18 11 * * *` | 待检查 | [xingchi_daily.py.md](../../scripts/xingchi_daily.py.md)（`docs/scripts/xingchi_daily.py.md`） |
+| 喜马拉雅每日签到 | `scripts/xmly.js` | `node scripts/xmly.js` | `10 0 12 * * *` | 待检查 | [xmly.js.md](../../scripts/xmly.js.md)（`docs/scripts/xmly.js.md`） |
+| 新南方职培学院签到 | `scripts/xnfedu_checkin.py` | `python3 scripts/xnfedu_checkin.py` | `13 8 * * *` | 待检查 | [xnfedu_checkin.py.md](../../scripts/xnfedu_checkin.py.md)（`docs/scripts/xnfedu_checkin.py.md`） |
+| 司机社签到 | `scripts/xsijishe_checkin.py` | `python3 scripts/xsijishe_checkin.py` | `49 9,20 * * *` | 待检查 | [xsijishe_checkin.py.md](../../scripts/xsijishe_checkin.py.md)（`docs/scripts/xsijishe_checkin.py.md`） |
+| 学姐吧每日签到 | `scripts/xuejieba.js` | `node scripts/xuejieba.js` | `0 50 11 * * *` | 待检查 | [xuejieba.js.md](../../scripts/xuejieba.js.md)（`docs/scripts/xuejieba.js.md`） |
+| YBT签到 | `scripts/ybt_sign.js` | `node scripts/ybt_sign.js` | `55 1 * * *` | 待检查 | [ybt_sign.js.md](../../scripts/ybt_sign.js.md)（`docs/scripts/ybt_sign.js.md`） |
+| 益禾堂手机点单 | `scripts/yht.py` | `python3 scripts/yht.py` | `27 2 * * *` | 待检查 | [yht.py.md](../../scripts/yht.py.md)（`docs/scripts/yht.py.md`） |
+| 羿文教育积分签到 | `scripts/yiwenjiaoyu.py` | `python3 scripts/yiwenjiaoyu.py` | `52 8 * * *` | 待检查 | [yiwenjiaoyu.py.md](../../scripts/yiwenjiaoyu.py.md)（`docs/scripts/yiwenjiaoyu.py.md`） |
+| 有道云笔记每日空间奖励 | `scripts/youdao.py` | `python3 scripts/youdao.py` | `55 0 * * *` | 待检查 | [youdao.py.md](../../scripts/youdao.py.md)（`docs/scripts/youdao.py.md`） |
+| 有道云笔记签到 | `scripts/youdaonote.py` | `python3 scripts/youdaonote.py` | `50 9 * * *` | 待检查 | [youdaonote.py.md](../../scripts/youdaonote.py.md)（`docs/scripts/youdaonote.py.md`） |
+| Yurifans 每日签到 | `scripts/yurifans.py` | `python3 scripts/yurifans.py` | `32 10 * * *` | 待检查 | [yurifans.py.md](../../scripts/yurifans.py.md)（`docs/scripts/yurifans.py.md`） |
+| 多看阅读 | `scripts/yuxian158_check_duokan.py` | `python3 scripts/yuxian158_check_duokan.py` | `28 2 * * *` | 待检查 | [yuxian158_check_duokan.py.md](../../scripts/yuxian158_check_duokan.py.md)（`docs/scripts/yuxian158_check_duokan.py.md`） |
+| 极核ZEEHO每日签到 | `scripts/zeeho_signin.py` | `python3 scripts/zeeho_signin.py` | `32 8 * * *` | 待检查 | [zeeho_signin.py.md](../../scripts/zeeho_signin.py.md)（`docs/scripts/zeeho_signin.py.md`） |
+| 极氪每日签到与奖励领取 | `scripts/zeekr_egern.js` | `node scripts/zeekr_egern.js` | `14 0 * * *` | 待检查 | [zeekr_egern.js.md](../../scripts/zeekr_egern.js.md)（`docs/scripts/zeekr_egern.js.md`） |
+| zhcommerce每日签到 | `scripts/zhcommerce_signin.py` | `python3 scripts/zhcommerce_signin.py` | `45 7 * * *` | 待检查 | [zhcommerce_signin.py.md](../../scripts/zhcommerce_signin.py.md)（`docs/scripts/zhcommerce_signin.py.md`） |
+| Zippo会员中心 | `scripts/zippo.py` | `python3 scripts/zippo.py` | `56 0 * * *` | 待检查 | [zippo.py.md](../../scripts/zippo.py.md)（`docs/scripts/zippo.py.md`） |
+| 知末签到 | `scripts/znzmo.js` | `node scripts/znzmo.js` | `0 55 11 * * *` | 待检查 | [znzmo.js.md](../../scripts/znzmo.js.md)（`docs/scripts/znzmo.js.md`） |
+| Zodgame签到与广告任务 | `scripts/zodgame_test.py` | `python3 scripts/zodgame_test.py` | `35 2 * * *` | 待检查 | [zodgame_test.py.md](../../scripts/zodgame_test.py.md)（`docs/scripts/zodgame_test.py.md`） |
+| STC国芯论坛签到 | `scripts/zqlj_sign.py` | `python3 scripts/zqlj_sign.py` | `36 8 * * *` | 待检查 | [zqlj_sign.py.md](../../scripts/zqlj_sign.py.md)（`docs/scripts/zqlj_sign.py.md`） |
+| 掌上飞车签到与商城 | `scripts/zsfc.js` | `node scripts/zsfc.js` | `51 0,21 * * *` | 待检查 | [zsfc.js.md](../../scripts/zsfc.js.md)（`docs/scripts/zsfc.js.md`） |
+| 智行火车每日签到与积分查询 | `scripts/zxhc.js` | `node scripts/zxhc.js` | `24 10 * * *` | 待检查 | [zxhc.js.md](../../scripts/zxhc.js.md)（`docs/scripts/zxhc.js.md`） |

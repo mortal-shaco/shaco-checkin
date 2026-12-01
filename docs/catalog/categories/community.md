@@ -2,33 +2,7 @@
 
 共 **2** 个脚本。返回 [`目录首页`](../README.md)。
 
-<table>
-<thead>
-<tr>
-<th nowrap>任务名称</th>
-<th>脚本</th>
-<th>青龙命令</th>
-<th nowrap>建议 Cron</th>
-<th nowrap>管理状态</th>
-<th>详单</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td nowrap>小牛电动社区任务（安全维护版）</td>
-<td><code>scripts/sudojia_xniu.js</code></td>
-<td><code>node scripts/sudojia_xniu.js</code></td>
-<td nowrap>40 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/sudojia_xniu.js.md">sudojia_xniu.js.md</a>（<code>docs/scripts/sudojia_xniu.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>绿联社区自动回复</td>
-<td><code>scripts/ugreen_auto_reply.py</code></td>
-<td><code>python3 scripts/ugreen_auto_reply.py</code></td>
-<td nowrap>2 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ugreen_auto_reply.py.md">ugreen_auto_reply.py.md</a>（<code>docs/scripts/ugreen_auto_reply.py.md</code>）</td>
-</tr>
-</tbody>
-</table>
+| 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
+| --- | --- | --- | --- | --- | --- |
+| 小牛电动社区任务（安全维护版） | `scripts/sudojia_xniu.js` | `node scripts/sudojia_xniu.js` | `40 1 * * *` | 待检查 | [sudojia_xniu.js.md](../../scripts/sudojia_xniu.js.md)（`docs/scripts/sudojia_xniu.js.md`） |
+| 绿联社区自动回复 | `scripts/ugreen_auto_reply.py` | `python3 scripts/ugreen_auto_reply.py` | `2 10 * * *` | 待检查 | [ugreen_auto_reply.py.md](../../scripts/ugreen_auto_reply.py.md)（`docs/scripts/ugreen_auto_reply.py.md`） |

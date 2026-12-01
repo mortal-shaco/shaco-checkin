@@ -2,121 +2,18 @@
 
 共 **13** 个脚本。返回 [`目录首页`](../README.md)。
 
-<table>
-<thead>
-<tr>
-<th nowrap>任务名称</th>
-<th>脚本</th>
-<th>青龙命令</th>
-<th nowrap>建议 Cron</th>
-<th nowrap>管理状态</th>
-<th>详单</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td nowrap>139云盘云朵任务</td>
-<td><code>scripts/139_yunduo.py</code></td>
-<td><code>python3 scripts/139_yunduo.py</code></td>
-<td nowrap>11 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/139_yunduo.py.md">139_yunduo.py.md</a>（<code>docs/scripts/139_yunduo.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>天翼云盘每日签到及抽奖</td>
-<td><code>scripts/189.py</code></td>
-<td><code>python3 scripts/189.py</code></td>
-<td nowrap>44 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/189.py.md">189.py.md</a>（<code>docs/scripts/189.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>阿里云盘签到</td>
-<td><code>scripts/aliyunpan_checkin.py</code></td>
-<td><code>python3 scripts/aliyunpan_checkin.py</code></td>
-<td nowrap>47 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/aliyunpan_checkin.py.md">aliyunpan_checkin.py.md</a>（<code>docs/scripts/aliyunpan_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>百度站点提交</td>
-<td><code>scripts/baidu.py</code></td>
-<td><code>python3 scripts/baidu.py</code></td>
-<td nowrap>36 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/baidu.py.md">baidu.py.md</a>（<code>docs/scripts/baidu.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>百度网盘签到</td>
-<td><code>scripts/checkin_baiduwp.py</code></td>
-<td><code>python3 scripts/checkin_baiduwp.py</code></td>
-<td nowrap>1 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/checkin_baiduwp.py.md">checkin_baiduwp.py.md</a>（<code>docs/scripts/checkin_baiduwp.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>百度站点提交</td>
-<td><code>scripts/ck_baidu.py</code></td>
-<td><code>python3 scripts/ck_baidu.py</code></td>
-<td nowrap>6 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_baidu.py.md">ck_baidu.py.md</a>（<code>docs/scripts/ck_baidu.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>百度搜索资源平台</td>
-<td><code>scripts/ck_baidu_url_submit.py</code></td>
-<td><code>python3 scripts/ck_baidu_url_submit.py</code></td>
-<td nowrap>8 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_baidu_url_submit.py.md">ck_baidu_url_submit.py.md</a>（<code>docs/scripts/ck_baidu_url_submit.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>时光相册每日签到</td>
-<td><code>scripts/ck_everphoto.py</code></td>
-<td><code>python3 scripts/ck_everphoto.py</code></td>
-<td nowrap>3 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_everphoto.py.md">ck_everphoto.py.md</a>（<code>docs/scripts/ck_everphoto.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>每日任务聚合</td>
-<td><code>scripts/polymerization.js</code></td>
-<td><code>node scripts/polymerization.js</code></td>
-<td nowrap>41 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/polymerization.js.md">polymerization.js.md</a>（<code>docs/scripts/polymerization.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>夸克网盘每日签到</td>
-<td><code>scripts/quark_signin.py</code></td>
-<td><code>python3 scripts/quark_signin.py</code></td>
-<td nowrap>13 18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/quark_signin.py.md">quark_signin.py.md</a>（<code>docs/scripts/quark_signin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>夸克网盘签到</td>
-<td><code>scripts/task_352588bd.py</code></td>
-<td><code>python3 scripts/task_352588bd.py</code></td>
-<td nowrap>58 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_352588bd.py.md">task_352588bd.py.md</a>（<code>docs/scripts/task_352588bd.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>百度知道签到</td>
-<td><code>scripts/task_51f65d9b.py</code></td>
-<td><code>python3 scripts/task_51f65d9b.py</code></td>
-<td nowrap>30 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_51f65d9b.py.md">task_51f65d9b.py.md</a>（<code>docs/scripts/task_51f65d9b.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>天翼云盘签到</td>
-<td><code>scripts/ty_netdisk_checkin.py</code></td>
-<td><code>python3 scripts/ty_netdisk_checkin.py</code></td>
-<td nowrap>6 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ty_netdisk_checkin.py.md">ty_netdisk_checkin.py.md</a>（<code>docs/scripts/ty_netdisk_checkin.py.md</code>）</td>
-</tr>
-</tbody>
-</table>
+| 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
+| --- | --- | --- | --- | --- | --- |
+| 139云盘云朵任务 | `scripts/139_yunduo.py` | `python3 scripts/139_yunduo.py` | `11 0 * * *` | 待检查 | [139_yunduo.py.md](../../scripts/139_yunduo.py.md)（`docs/scripts/139_yunduo.py.md`） |
+| 天翼云盘每日签到及抽奖 | `scripts/189.py` | `python3 scripts/189.py` | `44 10 * * *` | 待检查 | [189.py.md](../../scripts/189.py.md)（`docs/scripts/189.py.md`） |
+| 阿里云盘签到 | `scripts/aliyunpan_checkin.py` | `python3 scripts/aliyunpan_checkin.py` | `47 1 * * *` | 待检查 | [aliyunpan_checkin.py.md](../../scripts/aliyunpan_checkin.py.md)（`docs/scripts/aliyunpan_checkin.py.md`） |
+| 百度站点提交 | `scripts/baidu.py` | `python3 scripts/baidu.py` | `36 2 * * *` | 待检查 | [baidu.py.md](../../scripts/baidu.py.md)（`docs/scripts/baidu.py.md`） |
+| 百度网盘签到 | `scripts/checkin_baiduwp.py` | `python3 scripts/checkin_baiduwp.py` | `1 11 * * *` | 待检查 | [checkin_baiduwp.py.md](../../scripts/checkin_baiduwp.py.md)（`docs/scripts/checkin_baiduwp.py.md`） |
+| 百度站点提交 | `scripts/ck_baidu.py` | `python3 scripts/ck_baidu.py` | `6 0 * * *` | 待检查 | [ck_baidu.py.md](../../scripts/ck_baidu.py.md)（`docs/scripts/ck_baidu.py.md`） |
+| 百度搜索资源平台 | `scripts/ck_baidu_url_submit.py` | `python3 scripts/ck_baidu_url_submit.py` | `8 2 * * *` | 待检查 | [ck_baidu_url_submit.py.md](../../scripts/ck_baidu_url_submit.py.md)（`docs/scripts/ck_baidu_url_submit.py.md`） |
+| 时光相册每日签到 | `scripts/ck_everphoto.py` | `python3 scripts/ck_everphoto.py` | `3 0 * * *` | 待检查 | [ck_everphoto.py.md](../../scripts/ck_everphoto.py.md)（`docs/scripts/ck_everphoto.py.md`） |
+| 每日任务聚合 | `scripts/polymerization.js` | `node scripts/polymerization.js` | `41 9 * * *` | 待检查 | [polymerization.js.md](../../scripts/polymerization.js.md)（`docs/scripts/polymerization.js.md`） |
+| 夸克网盘每日签到 | `scripts/quark_signin.py` | `python3 scripts/quark_signin.py` | `13 18 * * *` | 待检查 | [quark_signin.py.md](../../scripts/quark_signin.py.md)（`docs/scripts/quark_signin.py.md`） |
+| 夸克网盘签到 | `scripts/task_352588bd.py` | `python3 scripts/task_352588bd.py` | `58 10 * * *` | 待检查 | [task_352588bd.py.md](../../scripts/task_352588bd.py.md)（`docs/scripts/task_352588bd.py.md`） |
+| 百度知道签到 | `scripts/task_51f65d9b.py` | `python3 scripts/task_51f65d9b.py` | `30 10 * * *` | 待检查 | [task_51f65d9b.py.md](../../scripts/task_51f65d9b.py.md)（`docs/scripts/task_51f65d9b.py.md`） |
+| 天翼云盘签到 | `scripts/ty_netdisk_checkin.py` | `python3 scripts/ty_netdisk_checkin.py` | `6 1 * * *` | 待检查 | [ty_netdisk_checkin.py.md](../../scripts/ty_netdisk_checkin.py.md)（`docs/scripts/ty_netdisk_checkin.py.md`） |

@@ -2,121 +2,18 @@
 
 共 **13** 个脚本。返回 [`目录首页`](../README.md)。
 
-<table>
-<thead>
-<tr>
-<th nowrap>任务名称</th>
-<th>脚本</th>
-<th>青龙命令</th>
-<th nowrap>建议 Cron</th>
-<th nowrap>管理状态</th>
-<th>详单</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td nowrap>Kakou AI 每日签到</td>
-<td><code>scripts/kakou_daily.py</code></td>
-<td><code>python3 scripts/kakou_daily.py</code></td>
-<td nowrap>16 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kakou_daily.py.md">kakou_daily.py.md</a>（<code>docs/scripts/kakou_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>看雪论坛签到</td>
-<td><code>scripts/kanxue.js</code></td>
-<td><code>node scripts/kanxue.js</code></td>
-<td nowrap>0 35 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kanxue.js.md">kanxue.js.md</a>（<code>docs/scripts/kanxue.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>夸父资源社签到</td>
-<td><code>scripts/kfzy.js</code></td>
-<td><code>node scripts/kfzy.js</code></td>
-<td nowrap>0 40 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kfzy.js.md">kfzy.js.md</a>（<code>docs/scripts/kfzy.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>酷狗概念版 VIP 签到</td>
-<td><code>scripts/kgcheckin_user.js</code></td>
-<td><code>node scripts/kgcheckin_user.js</code></td>
-<td nowrap>1 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kgcheckin_user.js.md">kgcheckin_user.js.md</a>（<code>docs/scripts/kgcheckin_user.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>全民K歌签到与奖励</td>
-<td><code>scripts/kgqq.py</code></td>
-<td><code>python3 scripts/kgqq.py</code></td>
-<td nowrap>13 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kgqq.py.md">kgqq.py.md</a>（<code>docs/scripts/kgqq.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>科技玩家签到</td>
-<td><code>scripts/kjwj.py</code></td>
-<td><code>python3 scripts/kjwj.py</code></td>
-<td nowrap>41 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kjwj.py.md">kjwj.py.md</a>（<code>docs/scripts/kjwj.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>快看漫画签到</td>
-<td><code>scripts/kkmh.js</code></td>
-<td><code>node scripts/kkmh.js</code></td>
-<td nowrap>19 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kkmh.js.md">kkmh.js.md</a>（<code>docs/scripts/kkmh.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>快手奖励任务</td>
-<td><code>scripts/kuaishou_reward_status.py</code></td>
-<td><code>python3 scripts/kuaishou_reward_status.py</code></td>
-<td nowrap>22 8,14,20 * * *</td>
-<td nowrap>上架</td>
-<td><a href="../../scripts/kuaishou_reward_status.py.md">kuaishou_reward_status.py.md</a>（<code>docs/scripts/kuaishou_reward_status.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>KukuAI 每日积分</td>
-<td><code>scripts/kuku_daily.py</code></td>
-<td><code>python3 scripts/kuku_daily.py</code></td>
-<td nowrap>0 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kuku_daily.py.md">kuku_daily.py.md</a>（<code>docs/scripts/kuku_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>库街区社区与游戏签到</td>
-<td><code>scripts/kurobbs.py</code></td>
-<td><code>python3 scripts/kurobbs.py</code></td>
-<td nowrap>43 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kurobbs.py.md">kurobbs.py.md</a>（<code>docs/scripts/kurobbs.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>库街区自动签到</td>
-<td><code>scripts/kurobbs_c0f8e834c99a.py</code></td>
-<td><code>python3 scripts/kurobbs_c0f8e834c99a.py</code></td>
-<td nowrap>55 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kurobbs_c0f8e834c99a.py.md">kurobbs_c0f8e834c99a.py.md</a>（<code>docs/scripts/kurobbs_c0f8e834c99a.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>鸣潮·库街区 每日签到</td>
-<td><code>scripts/kurobbs_sign.py</code></td>
-<td><code>python3 scripts/kurobbs_sign.py</code></td>
-<td nowrap>16 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kurobbs_sign.py.md">kurobbs_sign.py.md</a>（<code>docs/scripts/kurobbs_sign.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>科学刀论坛打卡签到</td>
-<td><code>scripts/kxdao.py</code></td>
-<td><code>python3 scripts/kxdao.py</code></td>
-<td nowrap>55 6 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kxdao.py.md">kxdao.py.md</a>（<code>docs/scripts/kxdao.py.md</code>）</td>
-</tr>
-</tbody>
-</table>
+| 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
+| --- | --- | --- | --- | --- | --- |
+| Kakou AI 每日签到 | `scripts/kakou_daily.py` | `python3 scripts/kakou_daily.py` | `16 11 * * *` | 待检查 | [kakou_daily.py.md](../../scripts/kakou_daily.py.md)（`docs/scripts/kakou_daily.py.md`） |
+| 看雪论坛签到 | `scripts/kanxue.js` | `node scripts/kanxue.js` | `0 35 11 * * *` | 待检查 | [kanxue.js.md](../../scripts/kanxue.js.md)（`docs/scripts/kanxue.js.md`） |
+| 夸父资源社签到 | `scripts/kfzy.js` | `node scripts/kfzy.js` | `0 40 11 * * *` | 待检查 | [kfzy.js.md](../../scripts/kfzy.js.md)（`docs/scripts/kfzy.js.md`） |
+| 酷狗概念版 VIP 签到 | `scripts/kgcheckin_user.js` | `node scripts/kgcheckin_user.js` | `1 1 * * *` | 待检查 | [kgcheckin_user.js.md](../../scripts/kgcheckin_user.js.md)（`docs/scripts/kgcheckin_user.js.md`） |
+| 全民K歌签到与奖励 | `scripts/kgqq.py` | `python3 scripts/kgqq.py` | `13 2 * * *` | 待检查 | [kgqq.py.md](../../scripts/kgqq.py.md)（`docs/scripts/kgqq.py.md`） |
+| 科技玩家签到 | `scripts/kjwj.py` | `python3 scripts/kjwj.py` | `41 2 * * *` | 待检查 | [kjwj.py.md](../../scripts/kjwj.py.md)（`docs/scripts/kjwj.py.md`） |
+| 快看漫画签到 | `scripts/kkmh.js` | `node scripts/kkmh.js` | `19 10 * * *` | 待检查 | [kkmh.js.md](../../scripts/kkmh.js.md)（`docs/scripts/kkmh.js.md`） |
+| 快手奖励任务 | `scripts/kuaishou_reward_status.py` | `python3 scripts/kuaishou_reward_status.py` | `22 8,14,20 * * *` | 上架 | [kuaishou_reward_status.py.md](../../scripts/kuaishou_reward_status.py.md)（`docs/scripts/kuaishou_reward_status.py.md`） |
+| KukuAI 每日积分 | `scripts/kuku_daily.py` | `python3 scripts/kuku_daily.py` | `0 8 * * *` | 待检查 | [kuku_daily.py.md](../../scripts/kuku_daily.py.md)（`docs/scripts/kuku_daily.py.md`） |
+| 库街区社区与游戏签到 | `scripts/kurobbs.py` | `python3 scripts/kurobbs.py` | `43 9 * * *` | 待检查 | [kurobbs.py.md](../../scripts/kurobbs.py.md)（`docs/scripts/kurobbs.py.md`） |
+| 库街区自动签到 | `scripts/kurobbs_c0f8e834c99a.py` | `python3 scripts/kurobbs_c0f8e834c99a.py` | `55 9 * * *` | 待检查 | [kurobbs_c0f8e834c99a.py.md](../../scripts/kurobbs_c0f8e834c99a.py.md)（`docs/scripts/kurobbs_c0f8e834c99a.py.md`） |
+| 鸣潮·库街区 每日签到 | `scripts/kurobbs_sign.py` | `python3 scripts/kurobbs_sign.py` | `16 1 * * *` | 待检查 | [kurobbs_sign.py.md](../../scripts/kurobbs_sign.py.md)（`docs/scripts/kurobbs_sign.py.md`） |
+| 科学刀论坛打卡签到 | `scripts/kxdao.py` | `python3 scripts/kxdao.py` | `55 6 * * *` | 待检查 | [kxdao.py.md](../../scripts/kxdao.py.md)（`docs/scripts/kxdao.py.md`） |

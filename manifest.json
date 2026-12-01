@@ -14945,7 +14945,8 @@
         "optionalEnv": [
           "CHERY_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "CHERY_DRY_RUN": "1"
@@ -31352,7 +31353,8 @@
         "optionalEnv": [
           "HELLOGITHUB_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "HELLOGITHUB_DRY_RUN": "1"
@@ -47628,7 +47630,8 @@
           "OPENASI_TOKEN"
         ],
         "optionalEnv": [
-          "OPENASI_DRY_RUN"
+          "OPENASI_DRY_RUN",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "OPENASI_DRY_RUN": "1"
@@ -72738,7 +72741,7 @@
       },
       "displayName": "百度贴吧每日签到",
       "path": "scripts/task_98d86c7c.js",
-      "sha256": "c74be9253b54daddde0471bdd8479095dd8912354199cee8629788187fbdc419",
+      "sha256": "92f0a18bf6b1449df22d7ae08934f80d3fc345b162d4c799b7a2016856e25824",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -73142,15 +73145,15 @@
       "packaging": {
         "type": "qinglong-release-normalization",
         "validatedSha256": "6b66a84cb40e32ff97fef78dcd448bac4878886d8e37986c6c0318f591bcf584",
-        "releaseSha256": "c74be9253b54daddde0471bdd8479095dd8912354199cee8629788187fbdc419",
-        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "releaseSha256": "92f0a18bf6b1449df22d7ae08934f80d3fc345b162d4c799b7a2016856e25824",
+        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-01T06:31:26.156512+00:00",
-          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "approvedAt": "2026-12-01T07:21:12.467444+00:00",
+          "reason": "仅调整通知资格、投递路径或汇总内容，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
           "fromCandidateSha256": "6b66a84cb40e32ff97fef78dcd448bac4878886d8e37986c6c0318f591bcf584",
-          "toCandidateSha256": "c74be9253b54daddde0471bdd8479095dd8912354199cee8629788187fbdc419",
+          "toCandidateSha256": "92f0a18bf6b1449df22d7ae08934f80d3fc345b162d4c799b7a2016856e25824",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

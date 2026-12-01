@@ -2,73 +2,12 @@
 
 共 **7** 个脚本。返回 [`目录首页`](../README.md)。
 
-<table>
-<thead>
-<tr>
-<th nowrap>任务名称</th>
-<th>脚本</th>
-<th>青龙命令</th>
-<th nowrap>建议 Cron</th>
-<th nowrap>管理状态</th>
-<th>详单</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td nowrap>芯幻签到</td>
-<td><code>scripts/xhcyv_checkin.py</code></td>
-<td><code>python3 scripts/xhcyv_checkin.py</code></td>
-<td nowrap>5 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/xhcyv_checkin.py.md">xhcyv_checkin.py.md</a>（<code>docs/scripts/xhcyv_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>小米VIP会员签到</td>
-<td><code>scripts/xiaomi_sign.py</code></td>
-<td><code>python3 scripts/xiaomi_sign.py</code></td>
-<td nowrap>29 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/xiaomi_sign.py.md">xiaomi_sign.py.md</a>（<code>docs/scripts/xiaomi_sign.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>星驰每日签到</td>
-<td><code>scripts/xingchi_daily.py</code></td>
-<td><code>python3 scripts/xingchi_daily.py</code></td>
-<td nowrap>18 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/xingchi_daily.py.md">xingchi_daily.py.md</a>（<code>docs/scripts/xingchi_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>喜马拉雅每日签到</td>
-<td><code>scripts/xmly.js</code></td>
-<td><code>node scripts/xmly.js</code></td>
-<td nowrap>10 0 12 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/xmly.js.md">xmly.js.md</a>（<code>docs/scripts/xmly.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>新南方职培学院签到</td>
-<td><code>scripts/xnfedu_checkin.py</code></td>
-<td><code>python3 scripts/xnfedu_checkin.py</code></td>
-<td nowrap>13 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/xnfedu_checkin.py.md">xnfedu_checkin.py.md</a>（<code>docs/scripts/xnfedu_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>司机社签到</td>
-<td><code>scripts/xsijishe_checkin.py</code></td>
-<td><code>python3 scripts/xsijishe_checkin.py</code></td>
-<td nowrap>49 9,20 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/xsijishe_checkin.py.md">xsijishe_checkin.py.md</a>（<code>docs/scripts/xsijishe_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>学姐吧每日签到</td>
-<td><code>scripts/xuejieba.js</code></td>
-<td><code>node scripts/xuejieba.js</code></td>
-<td nowrap>0 50 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/xuejieba.js.md">xuejieba.js.md</a>（<code>docs/scripts/xuejieba.js.md</code>）</td>
-</tr>
-</tbody>
-</table>
+| 任务名称 | 脚本 | 青龙命令 | 建议 Cron | 管理状态 | 详单 |
+| --- | --- | --- | --- | --- | --- |
+| 芯幻签到 | `scripts/xhcyv_checkin.py` | `python3 scripts/xhcyv_checkin.py` | `5 10 * * *` | 待检查 | [xhcyv_checkin.py.md](../../scripts/xhcyv_checkin.py.md)（`docs/scripts/xhcyv_checkin.py.md`） |
+| 小米VIP会员签到 | `scripts/xiaomi_sign.py` | `python3 scripts/xiaomi_sign.py` | `29 8 * * *` | 待检查 | [xiaomi_sign.py.md](../../scripts/xiaomi_sign.py.md)（`docs/scripts/xiaomi_sign.py.md`） |
+| 星驰每日签到 | `scripts/xingchi_daily.py` | `python3 scripts/xingchi_daily.py` | `18 11 * * *` | 待检查 | [xingchi_daily.py.md](../../scripts/xingchi_daily.py.md)（`docs/scripts/xingchi_daily.py.md`） |
+| 喜马拉雅每日签到 | `scripts/xmly.js` | `node scripts/xmly.js` | `10 0 12 * * *` | 待检查 | [xmly.js.md](../../scripts/xmly.js.md)（`docs/scripts/xmly.js.md`） |
+| 新南方职培学院签到 | `scripts/xnfedu_checkin.py` | `python3 scripts/xnfedu_checkin.py` | `13 8 * * *` | 待检查 | [xnfedu_checkin.py.md](../../scripts/xnfedu_checkin.py.md)（`docs/scripts/xnfedu_checkin.py.md`） |
+| 司机社签到 | `scripts/xsijishe_checkin.py` | `python3 scripts/xsijishe_checkin.py` | `49 9,20 * * *` | 待检查 | [xsijishe_checkin.py.md](../../scripts/xsijishe_checkin.py.md)（`docs/scripts/xsijishe_checkin.py.md`） |
+| 学姐吧每日签到 | `scripts/xuejieba.js` | `node scripts/xuejieba.js` | `0 50 11 * * *` | 待检查 | [xuejieba.js.md](../../scripts/xuejieba.js.md)（`docs/scripts/xuejieba.js.md`） |
