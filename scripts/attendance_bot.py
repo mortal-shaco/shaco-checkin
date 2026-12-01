@@ -2,7 +2,9 @@
 # name: hadirIn 群考勤提醒
 # cron: 0,30 * * * *
 # SPDX-License-Identifier: MIT
+# qinglong-notification-tasks: 拉取群回复,处理提醒和致谢
 # 上游：iggusti/hadirIn，attendance_bot.py（33d35f1bfeebe58d1a7365f82186a54842337f2c）。
+# 上游更新：iggusti/hadirIn，attendance_bot.py（6dbbe8c6f5b374f0c544fec38ba58d291fa22235）。
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
 # in the Software without restriction, including without limitation the rights
@@ -23,12 +25,17 @@
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
+import asyncio
 import datetime as dt
 import fcntl
 import fnmatch
 import hashlib
+import http.client
+import importlib
+import inspect
 import json
 import os
+import random
 import re
 import subprocess
 import sys
@@ -38,7 +45,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,6 +60,125 @@ DISABLED = {"0", "false", "no", "off"}
 ICONS = {"success": "✅", "alreadyComplete": "☑️", "skipped": "⏭️", "failure": "❌"}
 LEGACY = ("BOT_TOKEN", "CHAT_ID", "ILHAM_ID", "NIA_ID", "NIA_ID_2")
 ACCOUNT_SECRETS = ("HADIRIN_ACCOUNTS", *LEGACY, "GH_TOKEN", "REPO")
+RELEASE_FILENAME = "attendance_bot.py"
+TASKS = ("拉取群回复", "处理提醒和致谢")
+SUMMARY_KEYS = {"success": "success", "alreadyComplete": "already_complete",
+                "skipped": "skipped", "failure": "failed"}
+
+
+FIRST_REMINDERS = [
+    # English
+    "⏰ Friendly check-in reminder\n\nHi {who}, hope your day’s going well! Have you had a chance to check in today? Just drop a quick reply here when you can ✅",
+    "⏰ A little check-in nudge\n\nHey {who}, just checking in with a smile 😊 Have you done your check-in yet? A quick reply here would be lovely ✅",
+    "⏰ Gentle reminder\n\nHi {who}, hope you’re having a nice afternoon! Don’t forget to check in — just send a quick message here when you’re ready ✅",
+    "⏰ Warm check-in time\n\nHey {who}, sending a little reminder your way! Have you checked in today? Let us know with a quick reply 💛",
+    "⏰ Quick hello & reminder\n\nHi {who}, hope everything’s going smoothly! When you get a moment, please check in with a short reply here ✅",
+    "⏰ Friendly ping\n\nHey {who}, just a warm little ping! Have you checked in for today? A quick “done” here would be perfect 😊",
+    "⏰ Sweet reminder\n\nHi {who}, hope you’re doing great today! Please remember to check in — we’d love to hear from you here ✅",
+    "⏰ Check-in time\n\nHey {who}, hope your afternoon is treating you kindly! Have you checked in yet? Drop a quick reply when you can 🌼",
+    "⏰ Little reminder from home\n\nHi {who}, just a cozy reminder to check in today. A small reply here is all we need ✅",
+    "⏰ Afternoon check-in\n\nHey {who}, hope you’re having a good one! Please check in when you have a moment — we’re cheering for you 💫",
+    # Indonesian
+    "⏰ Pengingat check-in hangat\n\nHai {who}, semoga harimu menyenangkan ya! Sudah sempat check-in belum? Balas sebentar di sini kalau sudah ✅",
+    "⏰ Ngingetin dengan sayang\n\nHai {who}, semoga soremu enak! Jangan lupa check-in ya, cukup balas singkat di grup ini 😊",
+    "⏰ Pengingat kecil buat kamu\n\nHalo {who}, semoga hari ini baik-baik saja! Sudah check-in belum? Yuk, balas di sini sebentar ya ✅",
+    "⏰ Check-in yuk\n\nHai {who}, semoga lagi lancar-lancar ya! Kalau sudah check-in, kabari dengan balasan singkat di sini ya 💛",
+    "⏰ Pengingat sore yang hangat\n\nHalo {who}, semoga soremu nyaman! Sudah absen/check-in hari ini? Tinggal balas sebentar di sini ya ✅",
+    "⏰ Halo dari rumah\n\nHai {who}, ngingetin dengan lembut nih 😊 Sudah check-in belum? Balas cepat di sini ya kalau sudah ✅",
+    "⏰ Pengingat manis\n\nHalo {who}, semoga harimu penuh hal baik! Jangan lupa check-in ya, cukup satu balasan singkat di sini 🌼",
+    "⏰ Yuk check-in\n\nHai {who}, semoga semuanya berjalan baik! Sudah check-in hari ini? Kasih kabar sebentar di sini ya ✅",
+    "⏰ Reminder hangat\n\nHalo {who}, semoga sore ini menyenangkan! Kalau sudah check-in, yuk balas singkat di grup ini ya 💫",
+    "⏰ Sapa hangat sore ini\n\nHai {who}, cuma mau ngingetin dengan sayang: sudah check-in belum? Balas di sini ya kalau sudah ✅",
+    # Arabic
+    "⏰ تذكير لطيف بالحضور\n\nمرحبًا {who}، أتمنى أن يكون يومكم جميلًا! هل سجّلتم الحضور اليوم؟ ردّوا هنا سريعًا عندما تستطيعون ✅",
+    "⏰ تذكير دافئ\n\nأهلًا {who}، أتمنى لكم مساءً لطيفًا! لا تنسوا تسجيل الحضور، يكفي رد قصير هنا 😊",
+    "⏰ لمسة تذكير محبّة\n\nمرحبًا {who}، نذكّركم بلطف بتسجيل الحضور اليوم. ردّوا علينا هنا عندما يتسنّى لكم ✅",
+    "⏰ وقت تسجيل الحضور\n\nأهلًا {who}، أتمنى أن يكون يومكم سلسًا! هل سجّلتم حضوركم؟ ننتظر ردًا قصيرًا منكم هنا 💛",
+    "⏰ تذكير صغير وودود\n\nمرحبًا {who}، مجرد تذكير لطيف! إذا سجلتم الحضور، أرسلوا ردًا سريعًا هنا ✅",
+    "⏰ تحية وتذكير\n\nأهلًا {who}، أتمنى لكم وقتًا طيبًا! هل تم تسجيل الحضور اليوم؟ ردّوا هنا بكلمة قصيرة 🌼",
+    "⏰ تذكير المساء\n\nمرحبًا {who}، نرسل لكم تذكيرًا دافئًا بتسجيل الحضور. بانتظار ردكم اللطيف هنا ✅",
+    "⏰ تنبيه لطيف\n\nأهلًا {who}، نتمنى لكم يومًا سعيدًا! لا تنسوا تسجيل الحضور، وردّ بسيط هنا يكفي 😊",
+    "⏰ تذكير بحب\n\nمرحبًا {who}، فقط نذكّركم بلطف: هل سجّلتم الحضور؟ يسعدنا ردّكم هنا ✅",
+    "⏰ رسالة صغيرة ودافئة\n\nأهلًا {who}، أتمنى أن يكون كل شيء بخير! سجلتم الحضور؟ اتركوا لنا ردًا سريعًا هنا 💫",
+]
+
+FOLLOWUP_REMINDERS = [
+    # English
+    "⏰ Just a friendly nudge\n\nStill waiting to hear from: {who}.\nNo worries — just send a quick reply here when you’re ready ✅",
+    "⏰ Gentle follow-up\n\nHaven’t heard from {who} yet.\nWhenever you get a chance, a quick check-in reply here would be great 😊",
+    "⏰ Little reminder\n\nStill waiting on: {who}.\nHope everything’s okay! Please drop a quick check-in message when you can 💛",
+    "⏰ Warm nudge\n\nWe’re still missing a check-in from: {who}.\nJust a small reply here is all that’s needed ✅",
+    "⏰ Friendly check-in ping\n\n{who}, we’re still waiting to hear from you.\nNo rush — just pop in a quick reply when you’re free 🌼",
+    "⏰ Soft reminder\n\nStill no check-in from: {who}.\nSending a gentle nudge your way — please reply here when you can ✅",
+    "⏰ Quick follow-up\n\nWe haven’t heard from {who} yet.\nA tiny reply here will do the trick! 😊",
+    "⏰ Cozy reminder\n\nStill waiting for: {who}.\nHope your day is going well — please check in with a quick message here 💫",
+    "⏰ Just checking in again\n\n{who}, we’re still looking out for your check-in.\nSend a quick reply here whenever it’s convenient ✅",
+    "⏰ Kind reminder\n\nStill missing: {who}.\nNo pressure, just a little reminder to check in when you can 💛",
+    # Indonesian
+    "⏰ Ngingetin lagi dengan lembut\n\nYang belum balas: {who}.\nNggak apa-apa, kapan sempat langsung balas singkat di sini ya ✅",
+    "⏰ Follow-up hangat\n\nMasih nunggu kabar dari: {who}.\nSemoga semuanya baik — jangan lupa check-in ya 😊",
+    "⏰ Reminder kecil lagi\n\nBelum ada balasan dari: {who}.\nKalau sudah sempat, yuk balas sebentar di sini ya 💛",
+    "⏰ Nudge sayang\n\nYang belum check-in: {who}.\nSantai aja, tapi jangan lupa kabari di sini ya kalau sudah ✅",
+    "⏰ Masih nunggu nih\n\nKami masih menunggu balasan dari: {who}.\nBalas singkat saja di sini kalau sudah check-in ya 🌼",
+    "⏰ Pengingat lembut\n\nBelum dengar kabar dari: {who}.\nSemoga harinya lancar! Jangan lupa balas di sini ya ✅",
+    "⏰ Cek-in lagi yuk\n\nYang masih belum balas: {who}.\nTinggal satu balasan singkat kok, ditunggu ya 😊",
+    "⏰ Reminder hangat sore ini\n\nMasih belum ada check-in dari: {who}.\nKalau sudah siap, balas cepat di sini ya 💫",
+    "⏰ Ngingetin pelan-pelan\n\nBelum check-in: {who}.\nNggak buru-buru kok, tapi jangan lupa ya. Balas di sini kalau sudah ✅",
+    "⏰ Masih ditunggu\n\nKami masih nunggu {who} untuk check-in.\nKabarin lewat balasan singkat di sini ya, terima kasih 💛",
+    # Arabic
+    "⏰ تذكير لطيف مرة أخرى\n\nما زلنا ننتظر رد: {who}.\nلا بأس، ردّوا هنا عندما تكونون جاهزين ✅",
+    "⏰ متابعة ودودة\n\nلم يصلنا تسجيل حضور من: {who}.\nنتمنى أن يكون كل شيء بخير! ننتظر ردًا قصيرًا منكم 😊",
+    "⏰ تذكير بسيط\n\nما زال الانتظار لـ: {who}.\nعندما يتسنّى لكم الوقت، أرسلوا ردًا سريعًا هنا 💛",
+    "⏰ دفعة لطيفة\n\nننتظر تسجيل الحضور من: {who}.\nيكفي رد قصير هنا عندما تكونون مستعدين ✅",
+    "⏰ تذكير ناعم\n\nلم نسمع بعد من: {who}.\nأرسلوا لنا رسالة قصيرة هنا عند الإمكان 🌼",
+    "⏰ متابعة دافئة\n\nما زلنا بانتظار: {who}.\nتذكير لطيف فقط — ردّوا هنا عندما يناسبكم ✅",
+    "⏰ تنبيه ودي\n\nلا يزال {who} لم يسجل الحضور.\nرد صغير هنا سيكون كافيًا 😊",
+    "⏰ رسالة تذكير لطيفة\n\nننتظر ردًا من: {who}.\nنتمنى لكم وقتًا طيبًا، ولا تنسوا الرد هنا 💫",
+    "⏰ نذكّركم بلطف\n\nما زال ناقصنا تسجيل حضور: {who}.\nبانتظار ردكم القصير هنا ✅",
+    "⏰ تذكير محبّة\n\nلا يزال {who} على قائمة الانتظار.\nردّوا لنا هنا بكلمة بسيطة عندما تستطيعون 💛",
+]
+
+THANK_YOU_MESSAGES = [
+    # English
+    "✅ All checked in!\n\nThank you, Ilham and Nia — really appreciate you both. Have a lovely rest of your day!",
+    "✅ Everyone’s checked in!\n\nThanks so much, Ilham and Nia! So glad to hear from you both. Have a cozy evening 💛",
+    "✅ All done!\n\nBig thanks to Ilham and Nia for checking in. Wishing you both a wonderful rest of the day!",
+    "✅ Check-in complete!\n\nThank you, Ilham and Nia — you’re the best! Have a warm and relaxing evening 😊",
+    "✅ All set!\n\nThanks, Ilham and Nia! Appreciate you both checking in. Enjoy the rest of your day 🌼",
+    "✅ We’re all good!\n\nThank you both, Ilham and Nia. So happy to have you checked in — have a lovely evening!",
+    "✅ Done and dusted!\n\nThanks a lot, Ilham and Nia! Really appreciate the quick check-in. Have a great rest of your day 💫",
+    "✅ All checked in!\n\nWarm thanks to Ilham and Nia. Hope the rest of your evening is peaceful and nice!",
+    "✅ Complete!\n\nThank you, Ilham and Nia, for checking in. Sending you both good vibes for the rest of the day 😊",
+    "✅ All here!\n\nThanks, Ilham and Nia! Lovely to hear from you both — have a beautiful evening 💛",
+    # Indonesian
+    "✅ Sudah lengkap!\n\nTerima kasih, Ilham dan Nia — senang banget sudah check-in semua. Semoga malamnya menyenangkan ya!",
+    "✅ Semua sudah hadir!\n\nMakasih banyak, Ilham dan Nia! Kalian keren. Selamat lanjut istirahat dan semoga harinya indah 💛",
+    "✅ Check-in beres!\n\nTerima kasih ya, Ilham dan Nia. Senang dengar kabarnya — semoga sisa harinya hangat dan nyaman 😊",
+    "✅ Lengkap semua!\n\nMakasih Ilham dan Nia sudah check-in. Semoga malam kalian menyenangkan dan penuh ketenangan 🌼",
+    "✅ Sudah absen semua!\n\nTerima kasih banyak, Ilham dan Nia! Semoga sisa hari ini berjalan baik dan menyenangkan ya 💫",
+    "✅ Sip, lengkap!\n\nMakasih ya Ilham dan Nia sudah kabari. Semoga malamnya enak dan hati tetap hangat 😊",
+    "✅ Semua sudah check-in!\n\nTerima kasih, Ilham dan Nia. Senang semuanya sudah lengkap — selamat menikmati sisa hari ini!",
+    "✅ Beres semua!\n\nMakasih banyak buat Ilham dan Nia. Semoga malam ini tenang, nyaman, dan menyenangkan 💛",
+    "✅ Lengkap!\n\nTerima kasih Ilham dan Nia sudah check-in hari ini. Semoga sisa harinya manis dan menyenangkan ya 🌼",
+    "✅ Sudah komplit!\n\nMakasih ya, Ilham dan Nia! Senang banget kalian sudah check-in. Semoga malamnya indah 💫",
+    # Arabic
+    "✅ تم تسجيل الحضور!\n\nشكرًا لكما، إلهام ونيا — سعدنا جدًا بردّكما. نتمنى لكما بقية يوم لطيفة!",
+    "✅ اكتمل الحضور!\n\nشكرًا جزيلًا، إلهام ونيا! سعدنا بسماع أخباركما. نتمنى لكما أمسية جميلة 💛",
+    "✅ تمّت المتابعة!\n\nشكرًا لكما، إلهام ونيا، على تسجيل الحضور. نتمنى لكما بقية يوم هادئة وممتعة 😊",
+    "✅ الجميع حاضر!\n\nشكرًا إلهام ونيا! نقدّر تجاوبكما. نتمنى لكما أمسية دافئة وجميلة 🌼",
+    "✅ اكتمل كل شيء!\n\nشكرًا من القلب، إلهام ونيا. سعدنا بتسجيل حضوركما — أتمنى لكما وقتًا ممتعًا 💫",
+    "✅ تم الحضور!\n\nشكرًا لكما، إلهام ونيا. وجودكما يسعدنا دائمًا — نتمنى لكما بقية يوم رائعة!",
+    "✅ اكتمل التسجيل!\n\nشكرًا جزيلاً إلهام ونيا! نتمنى لكما مساءً هادئًا وسعيدًا 😊",
+    "✅ كل شيء تمام!\n\nشكرًا لكما، إلهام ونيا، على الرد السريع. أتمنى لكما بقية يوم مليئة بالراحة 💛",
+    "✅ تم!\n\nشكرًا إلهام ونيا، سعدنا بتسجيل حضوركما اليوم. نتمنى لكما أمسية لطيفة وجميلة 🌼",
+    "✅ الحضور مكتمل!\n\nشكرًا لكما، إلهام ونيا. ممتنون لكما — نتمنى لكما بقية يوم سعيدة 💫",
+]
+
+
+def daily_pick(options, today, purpose):
+    """Pick one message variant deterministically for the given day."""
+    return random.Random(f"{today}:{purpose}").choice(options)
+
 
 
 class TaskError(Exception):
@@ -146,9 +272,9 @@ class Telegram:
                         raise TaskError(f"Telegram HTTP {status}，请求结果无法确认") from None
                     try:
                         data = self.read_response(error)
-                    except (TaskError, OSError, ValueError):
+                    except (TaskError, OSError, ValueError, http.client.HTTPException, RecursionError):
                         data = {}
-            except (OSError, ValueError):
+            except (OSError, ValueError, http.client.HTTPException, RecursionError):
                 raise TaskError("Telegram 连接失败、超时或返回无效数据") from None
 
             code = data.get("error_code")
@@ -167,7 +293,8 @@ class Telegram:
             if 400 <= status < 500 or (
                 data.get("ok") is False and type(code) is int and 400 <= code < 500 and code != 408
             ):
-                raise Rejected(f"Telegram 拒绝请求（错误码 {code if type(code) is int else status}）")
+                safe_code = code if type(code) is int and 400 <= code < 500 else status
+                raise Rejected(f"Telegram 拒绝请求（错误码 {safe_code}）")
             raise TaskError("Telegram 未确认业务成功")
 
 
@@ -260,7 +387,7 @@ def public_identity(user, account):
         if (
             isinstance(value, str) and value and value.isprintable()
             and account.token not in value
-            and not re.search(r"(?:\+?\d[ ().-]*){7,}", value)
+            and not re.search(r"\d+:[A-Za-z0-9_-]+|(?<!\w)\+?(?:\d[ ().-]*){7,}(?!\w)", value)
         ):
             return value
     return ""
@@ -304,7 +431,21 @@ def collect_replies(api, account, state, now, save, show_identities):
     raise TaskError("Telegram 仍有待处理更新，本轮暂缓发送")
 
 
-def send_attendance(api, account, state, now, first_run, force, save, show_identities):
+def attendance_message(state, action, first_run, missing, multilingual):
+    if action == "thanks":
+        if multilingual:
+            return daily_pick(THANK_YOU_MESSAGES, state["date"], "thanks")
+        return "✅ Both check-ins confirmed.\nThank you, Ilham and Nia — have a productive day."
+    who = ", ".join(missing)
+    if multilingual:
+        options, purpose = (FIRST_REMINDERS, "first") if first_run else (FOLLOWUP_REMINDERS, "followup")
+        return daily_pick(options, state["date"], purpose).format(who=who)
+    if first_run:
+        return f"⏰ Attendance reminder 16:30 WIB\n\nHave you checked in today, {who}?\nReply in the group ✅"
+    return f"⏰ Attendance reminder\n\nStill no reply from: {who}.\nHave you checked in? Reply in the group ✅"
+
+
+def send_attendance(api, account, state, now, first_run, force, save, show_identities, multilingual):
     missing = [name for name in PEOPLE if name not in state["replied"]]
     slot = int(now.timestamp() // SLOT_SECONDS)
     saved = state.get("pending")
@@ -314,17 +455,12 @@ def send_attendance(api, account, state, now, first_run, force, save, show_ident
         if state["thanked"]:
             return "alreadyComplete", "两位成员已回复，已发送过致谢", False
         action = "thanks"
-        message = "✅ Both check-ins confirmed.\nThank you, Ilham and Nia — have a productive day."
     elif slot <= state["last_slot"] and not force:
         return "alreadyComplete", "当前半小时时段已发送提醒", False
     else:
         action = "reminder"
-        who = ", ".join(missing)
-        if first_run:
-            message = f"⏰ Attendance reminder 16:30 WIB\n\nHave you checked in today, {who}?\nReply in the group ✅"
-        else:
-            message = f"⏰ Attendance reminder\n\nStill no reply from: {who}.\nHave you checked in? Reply in the group ✅"
 
+    message = attendance_message(state, action, first_run, missing, multilingual)
     state["pending"] = {"action": action, "slot": slot}
     save(state)
     try:
@@ -349,19 +485,20 @@ def send_attendance(api, account, state, now, first_run, force, save, show_ident
     identity = public_identity(sender, account) if show_identities and isinstance(sender, dict) else ""
     detail = "群内致谢已确认" if action == "thanks" else f"群内提醒已确认（待回复 {len(missing)} 人）"
     if identity:
-        detail += f"，发送身份 {identity}"
+        log(f"✅ 发送身份 {identity}")
     return "success", detail, True
 
 
-def stage(counts, number, title, operation):
+def stage(results, number, operation, simulated=False):
     started = time.monotonic()
-    log(f"阶段 {number}/2 · {title}")
+    name = TASKS[number - 1]
+    log(f"阶段 {number}/{len(TASKS)} · {'模拟' if simulated else ''}{name}")
     try:
         status, detail = operation()
     except (TaskError, OSError) as error:
         status = "failure"
         detail = str(error) if isinstance(error, TaskError) else "本地状态读取或写入失败"
-    counts[status] += 1
+    results[name] = (status, detail)
     log(f"{ICONS[status]} {detail}（{time.monotonic() - started:.2f} 秒）")
     return status != "failure"
 
@@ -373,7 +510,7 @@ def compatibility_line(now, state, sent, dry_run):
           f"slot: {int(now.timestamp() // SLOT_SECONDS)} | sent: {sent} | dry_run: {dry_run}")
 
 
-def dry_account(account, counts, now):
+def dry_account(account, results, now, multilingual):
     simulated = dt.datetime.combine(now.date(), START, tzinfo=WIB)
     state = new_day(simulated, 0)
     api = OfflineTelegram(account)
@@ -392,34 +529,43 @@ def dry_account(account, counts, now):
         def save(value):
             pass
 
-        first, _, _ = send_attendance(api, account, state, simulated, True, False, save, False)
-        repeated, _, _ = send_attendance(api, account, state, simulated, False, False, save, False)
+        def simulate(at, first_run=False):
+            status, _, _ = send_attendance(api, account, state, at, first_run, False, save, False, multilingual)
+            return status
+
+        first = simulate(simulated, first_run=True)
+        repeated = simulate(simulated)
         next_slot = simulated + dt.timedelta(seconds=SLOT_SECONDS)
-        escalation, _, _ = send_attendance(api, account, state, next_slot, False, False, save, False)
+        escalation = simulate(next_slot)
         api.updates = [{"update_id": 1, "edited_message": {
             "chat": {"id": account.chat}, "date": int(simulated.timestamp()),
             "from": {"id": next(reversed(account.participants))},
         }}]
         collect_replies(api, account, state, simulated, save, False)
-        thanks, _, _ = send_attendance(api, account, state, next_slot, False, False, save, False)
-        repeated_thanks, _, _ = send_attendance(api, account, state, next_slot, False, False, save, False)
+        thanks = simulate(next_slot)
+        repeated_thanks = simulate(next_slot)
         if (
             (first, repeated, escalation, thanks, repeated_thanks)
             != ("success", "alreadyComplete", "success", "success", "alreadyComplete")
-            or len(api.sent) != 3 or "today, Nia?" not in api.sent[0]
-            or "Still no reply from: Nia." not in api.sent[1] or not state["thanked"]
+            or len(api.sent) != 3 or not state["thanked"]
         ):
             raise TaskError("离线提醒、致谢或去重验证失败")
+        if multilingual:
+            for actual, variants in zip(api.sent, (FIRST_REMINDERS, FOLLOWUP_REMINDERS, THANK_YOU_MESSAGES)):
+                if actual not in [variant.format(who="Nia") for variant in variants]:
+                    raise TaskError("离线多语种文案验证失败")
+        elif "today, Nia?" not in api.sent[0] or "Still no reply from: Nia." not in api.sent[1]:
+            raise TaskError("离线原有提醒文案验证失败")
         return "success", "离线首轮提醒、后续提醒、致谢与去重验证通过"
 
-    if stage(counts, 1, "模拟拉取群回复", poll):
-        stage(counts, 2, "模拟处理提醒和致谢", send)
+    if stage(results, 1, poll, simulated=True):
+        stage(results, 2, send, simulated=True)
     else:
-        stage(counts, 2, "模拟处理提醒和致谢", lambda: ("skipped", "回复阶段失败"))
+        stage(results, 2, lambda: ("skipped", "回复阶段失败"), simulated=True)
     compatibility_line(now, new_day(now, 0), False, True)
 
 
-def live_account(account, counts, now, force):
+def live_account(account, results, now, force, multilingual):
     with local_state(account) as (saved, save):
         first_run = saved is None or saved["date"] != now.date().isoformat()
         state = new_day(now, saved["offset"] if saved else 0) if first_run else saved
@@ -437,13 +583,13 @@ def live_account(account, counts, now, force):
                 return "skipped", "已超过本日考勤时段"
             if not notification_enabled():
                 return "skipped", "通知已关闭，未发送群提醒或致谢"
-            status, detail, sent = send_attendance(api, account, state, now, first_run, force, save, True)
+            status, detail, sent = send_attendance(api, account, state, now, first_run, force, save, True, multilingual)
             return status, detail
 
-        if stage(counts, 1, "拉取群回复", poll):
-            stage(counts, 2, "处理提醒和致谢", send)
+        if stage(results, 1, poll):
+            stage(results, 2, send)
         else:
-            stage(counts, 2, "处理提醒和致谢", lambda: ("skipped", "回复阶段失败"))
+            stage(results, 2, lambda: ("skipped", "回复阶段失败"))
         compatibility_line(now, state, sent, False)
 
 
@@ -455,14 +601,16 @@ def notification_enabled():
     if selection is None:
         return switch in ENABLED
     script = Path(__file__).absolute()
-    relative = next((script.relative_to(parent).as_posix() for parent in script.parents
-                     if parent.name == "scripts"), "")
-    return any(
-        selector in (CATALOG_ID, "*")
-        or "/" in selector and selector == relative
-        or "/" not in selector and fnmatch.fnmatchcase(script.name, selector)
-        for selector in re.split(r"[,;\s]+", selection) if selector
-    )
+    identities = {CATALOG_ID, RELEASE_FILENAME, Path(RELEASE_FILENAME).stem, f"scripts/{RELEASE_FILENAME}",
+                  script.name, script.stem}
+    for parent in script.parents:
+        if parent.name == "scripts":
+            identities.add(script.relative_to(parent).as_posix())
+            identities.add(script.relative_to(parent.parent).as_posix())
+            break
+    return any(fnmatch.fnmatchcase(identity.lower(), selector)
+               for selector in re.split(r"[,;\s]+", selection.lower()) if selector
+               for identity in identities)
 
 
 PY_NOTIFY = """
@@ -498,14 +646,64 @@ Promise.resolve(notify.sendNotify(title, body)).then(result => {
 """
 
 
-def notify(summary, dry_run):
+def notification_body(summary):
+    lines = [f"账号总数 {summary['accounts']}，成功 {summary['succeeded']}，"
+             f"失败 {summary['failed']}，跳过 {summary['skippedAccounts']}。"]
+    for name, counts in summary["task_details"].items():
+        lines.append(f"{name}｜成功 {counts['success']}，已完成 {counts['already_complete']}，"
+                     f"跳过 {counts['skipped']}，失败 {counts['failed']}。")
+    if summary["configurationErrors"]:
+        lines.append(f"配置错误 {summary['configurationErrors']} 项。")
+    for account in summary["account_results"]:
+        details = "；".join(f"{name}：{result['detail']}" for name, result in account["tasks"].items())
+        lines.append(f"账号 {account['index']}｜{details}。")
+    return "\n".join(lines)
+
+
+def panel_api_notify(body):
+    """Return None only when the panel does not provide systemNotify."""
+    with open(os.devnull, "w") as sink, redirect_stdout(sink), redirect_stderr(sink):
+        try:
+            api = QLAPI  # The panel may inject its API into the script runtime.
+        except NameError:
+            try:
+                api = importlib.import_module("QLAPI")
+            except ModuleNotFoundError as error:
+                if error.name == "QLAPI":
+                    return None
+                raise
+        send = getattr(api, "systemNotify", None)
+        if not callable(send):
+            return None
+
+        args = (TITLE, body)
+        try:
+            signature = inspect.signature(send)
+        except (TypeError, ValueError):
+            pass
+        else:
+            try:
+                signature.bind(*args)
+            except TypeError:
+                args = ({"title": TITLE, "content": body},)
+        result = send(*args)
+        if inspect.isawaitable(result):
+            async def wait_for_delivery():
+                return await asyncio.wait_for(result, timeout=30)
+
+            result = asyncio.run(wait_for_delivery())
+    return "通知失败" if result is False else "调用完成"
+
+
+def notify(body, dry_run):
     if not notification_enabled():
         return "已关闭"
-    body = (f"{summary['status']}｜账号总数 {summary['accounts']}，成功 {summary['succeeded']}，"
-            f"失败 {summary['failed']}，跳过 {summary['skippedAccounts']}。")
     if dry_run:
         log(f"⏭️ 通知预演 · {body}")
         return "已预演"
+    panel_status = panel_api_notify(body)
+    if panel_status is not None:
+        return panel_status
     custom = os.getenv("QINGLONG_NOTIFY_DIR", "").strip()
     directories = ([Path(custom).expanduser()] if custom else []) + [
         Path("/ql/data/scripts"), Path("/ql/scripts")
@@ -545,8 +743,11 @@ def main():
     clock = time.monotonic()
     dry_run = enabled("HADIRIN_DRY_RUN") or enabled("DRY_RUN")
     force = enabled("FORCE")
+    style = os.getenv("HADIRIN_MESSAGE_STYLE", "classic").strip().lower() or "classic"
     scheduled_skip = not dry_run and not force and (start.weekday() >= 5 or not START <= start.time() < END)
     totals = Counter({key: 0 for key in ICONS})
+    task_details = {name: dict.fromkeys(SUMMARY_KEYS.values(), 0) for name in TASKS}
+    account_results = []
     passed = failed = skipped = configuration_errors = 0
     print(f"========== {TITLE} ==========")
     log(f"开始时间 {start:%Y-%m-%d %H:%M:%S} WIB")
@@ -565,32 +766,43 @@ def main():
 
     for index, (token, fields) in enumerate(rows, start=1):
         account_started = time.monotonic()
-        counts = Counter()
+        results = {}
         log(f"账号 {index}/{len(rows)}")
         if scheduled_skip:
-            stage(counts, 1, "拉取群回复", lambda: ("skipped", "当前不在考勤时段"))
-            stage(counts, 2, "处理提醒和致谢", lambda: ("skipped", "本轮无需发送群消息"))
+            stage(results, 1, lambda: ("skipped", "当前不在考勤时段"))
+            stage(results, 2, lambda: ("skipped", "本轮无需发送群消息"))
             compatibility_line(start, new_day(start, 0), False, False)
         else:
             try:
                 account = parse_account(token, fields)
                 if tokens[token] > 1:
                     raise TaskError("账号配置重复使用同一机器人令牌")
+                if style not in ("classic", "multilingual"):
+                    raise TaskError("HADIRIN_MESSAGE_STYLE 仅支持 classic 或 multilingual")
             except TaskError as error:
                 configuration_errors += 1
-                log(f"❌ 配置错误：{error}")
-                stage(counts, 1, "拉取群回复", lambda: ("failure", "账号配置无效"))
-                stage(counts, 2, "处理提醒和致谢", lambda: ("skipped", "账号配置无效"))
+                stage(results, 1, lambda: ("failure", f"配置错误：{error}"))
+                stage(results, 2, lambda: ("skipped", "账号配置无效"))
             else:
                 try:
                     if dry_run:
-                        dry_account(account, counts, start)
+                        dry_account(account, results, start, style == "multilingual")
                     else:
-                        live_account(account, counts, start, force)
-                except (TaskError, OSError, ValueError) as error:
-                    detail = str(error) if isinstance(error, TaskError) else "本地状态不可用"
-                    stage(counts, 1, "准备考勤状态", lambda: ("failure", detail))
-                    stage(counts, 2, "处理提醒和致谢", lambda: ("skipped", "无法准备本地状态"))
+                        live_account(account, results, start, force, style == "multilingual")
+                except Exception as error:
+                    detail = str(error) if isinstance(error, TaskError) else "考勤处理异常，无法确认结果"
+                    if TASKS[0] not in results:
+                        stage(results, 1, lambda: ("failure", detail))
+                        stage(results, 2, lambda: ("skipped", "无法准备或核验考勤状态"))
+                    else:
+                        stage(results, 2, lambda: ("failure", detail))
+        counts = Counter(status for status, _ in results.values())
+        account_tasks = {}
+        for name, (outcome, detail) in results.items():
+            key = SUMMARY_KEYS[outcome]
+            task_details[name][key] += 1
+            account_tasks[name] = {"status": key, "detail": detail}
+        account_results.append({"index": index, "tasks": account_tasks})
         totals.update(counts)
         if counts["failure"]:
             failed += 1
@@ -613,10 +825,12 @@ def main():
         "status": status, "mode": "dry-run" if dry_run else "live", "accounts": len(rows),
         "succeeded": passed, "failed": failed, "skippedAccounts": skipped,
         "configurationErrors": configuration_errors, "tasks": dict(totals), "exitCode": exit_code,
+        "task_details": task_details, "account_results": account_results,
         "startedAt": start.isoformat(timespec="seconds"),
     }
+    body = notification_body(summary)
     try:
-        summary["notification"] = "无需通知" if scheduled_skip else notify(summary, dry_run)
+        summary["notification"] = "无需通知" if scheduled_skip else notify(body, dry_run)
     except Exception:
         summary["notification"] = "通知失败"
     finish = dt.datetime.now(WIB)
