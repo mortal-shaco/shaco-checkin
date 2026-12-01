@@ -1,6 +1,6 @@
 # 字母索引 · C
 
-共 **48** 个脚本。返回 [`目录首页`](../README.md)。
+共 **49** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -41,7 +41,7 @@
 <tr>
 <td nowrap>机场账号每日签到</td>
 <td><code>scripts/cf_workers.js</code></td>
-<td><code>node scripts/cf_workers.js</code></td>
+<td><code>node scripts/worker.js</code></td>
 <td nowrap>42 10 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/cf_workers.js.md">cf_workers.js.md</a>（<code>docs/scripts/cf_workers.js.md</code>）</td>
@@ -117,6 +117,14 @@
 <td nowrap>1,11,41 6,12,18 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/chenwujian_every_day.py.md">chenwujian_every_day.py.md</a>（<code>docs/scripts/chenwujian_every_day.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>奇瑞汽车App签到</td>
+<td><code>scripts/cheryappsignin.js</code></td>
+<td><code>node scripts/cheryappsignin.js</code></td>
+<td nowrap>38 9 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/cheryappsignin.js.md">cheryappsignin.js.md</a>（<code>docs/scripts/cheryappsignin.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>雪佛兰APP签到</td>

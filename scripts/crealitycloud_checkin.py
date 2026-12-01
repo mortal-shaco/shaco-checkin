@@ -2,13 +2,16 @@
 # -*- coding: utf-8 -*-
 # name: 创想云国内站签到
 # cron: 44 2 * * *
-# qinglong-notification-tasks: 参数检查,登录,查询签到状态,签到,连续天数与奖励,身份与积分查询
+# qinglong-notification-tasks: 参数检查,登录,查询签到状态,签到,连续天数与奖励,身份与积分查询,查询商城库存
 # SPDX-License-Identifier: MIT
 # 上游作者及来源：xz0609/crealitycloud-checkin-ql
 # https://github.com/xz0609/crealitycloud-checkin-ql (ba2872b75372f62157b1f0cdcdf57ed59f9bd1fb)
 # 上游：miaomiao-r1/creality-cloud-automation，creality_checkin.py
 # https://github.com/miaomiao-r1/creality-cloud-automation/blob/d4b4349eb03aa137429a00815c0749d6dff74235/creality_checkin.py
-# MIT License (上游按任务元数据采用 MIT；原文件无独立版权声明)
+# 商城库存查询参考：miaomiao-r1/creality-cloud-automation，MIT。
+# https://github.com/miaomiao-r1/creality-cloud-automation/blob/e25837fd2a37d2dcaa560aa2037a89c82e2df384/watch_goods.py
+# Copyright (c) 2026 creality-cloud-automation contributors
+# MIT License
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
 # in the Software without restriction, including without limitation the rights
@@ -33,7 +36,8 @@
 - model_user_id|model_token。从登录后的浏览器开发者工具「应用→Cookie」
   复制这两个值，失效后重新登录获取。仅拆分第一个竖线。
 Cookie 账号可用 CREALITY_DEVICE_IDS 逐行配对浏览器请求头中的 __CXY_DUID_。
-使用 --check 或 CREALITY_CHECK_ONLY=1 仅查询，CREALITY_DRY_RUN=1 完全离线预演。
+使用 --check 或 CREALITY_CHECK_ONLY=1 仅查询签到，CREALITY_DRY_RUN=1 完全离线预演。
+--stock 独立运行商城库存查询，读取 CREALITY_STOCK_GOODS_IDS 中明确填写的商品 ID。
 """
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
@@ -464,34 +468,37 @@ class PasswordSession:
         return self.request(USER_INFO_URL, PROFILE, allow_refresh=False)
 
 
+def web_headers(account):
+    return {
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "zh-CN,zh;q=0.9",
+        "Content-Type": "application/json",
+        "Origin": WEB_ORIGIN,
+        "Referer": WEB_ORIGIN + "/",
+        "User-Agent": WEB_UA,
+        "Cookie": f"model_token={account.credential}; model_user_id={account.identity}",
+        "__CXY_APP_ID_": APP_ID_CN,
+        "__CXY_APP_VER_": APP_VER_CN,
+        "__CXY_BRAND_": "creality",
+        "__CXY_PLATFORM_": "2",
+        "__CXY_OS_VER_": "not set",
+        "__CXY_OS_LANG_": "0",
+        "__CXY_APP_CH_": "nuxt_proxy_pc",
+        "__CXY_DUID_": account.device,
+        "__CXY_TIMEZONE_": "28800",
+        "__CXY_REQUESTID_": _uuid(),
+        "__CXY_TOKEN_": account.credential,
+        "__CXY_UID_": account.identity,
+    }
+
+
 class CookieSession:
     def __init__(self, account):
         self.account = account
         self.opener = build_opener()
 
     def request(self, url, action):
-        account = self.account
-        headers = {
-            "Accept": "application/json, text/plain, */*",
-            "Accept-Language": "zh-CN,zh;q=0.9",
-            "Content-Type": "application/json",
-            "Origin": WEB_ORIGIN,
-            "Referer": WEB_ORIGIN + "/",
-            "User-Agent": WEB_UA,
-            "Cookie": f"model_token={account.credential}; model_user_id={account.identity}",
-            "__CXY_APP_ID_": APP_ID_CN,
-            "__CXY_APP_VER_": APP_VER_CN,
-            "__CXY_BRAND_": "creality",
-            "__CXY_PLATFORM_": "2",
-            "__CXY_OS_VER_": "not set",
-            "__CXY_OS_LANG_": "0",
-            "__CXY_APP_CH_": "nuxt_proxy_pc",
-            "__CXY_DUID_": account.device,
-            "__CXY_TIMEZONE_": "28800",
-            "__CXY_REQUESTID_": _uuid(),
-            "__CXY_TOKEN_": account.credential,
-            "__CXY_UID_": account.identity,
-        }
+        headers = web_headers(self.account)
         body = http_request(url, headers=headers, data={}, opener=self.opener, timeout=20)
         try:
             return require_ok(body, action)
@@ -885,7 +892,195 @@ def prepare_rows(rows, dry, configuration_error):
     return entries, secrets, jitter, attempts, retry_delay
 
 
+STOCK_URL = WEB_ORIGIN + "/api/rest/lottery/eshop/goods/list"
+STOCK_TASK = "查询商城库存"
+STOCK_PAGE_SIZE = 20
+STOCK_MAX_PAGES = 20
+STOCK_ID = re.compile(r"[0-9]{1,24}")
+STOCK_LABELS = {
+    "in_stock": "有货", "out_of_stock": "缺货", "delisted": "已下架",
+    "not_listed": "当前完整目录未找到", "unknown": "未知",
+}
+
+
+def selected_goods():
+    tokens = re.split(r"[,\s]+", os.getenv("CREALITY_STOCK_GOODS_IDS", "").strip())
+    goods = list(dict.fromkeys(tokens))
+    if not 1 <= len(goods) <= 25 or any(not STOCK_ID.fullmatch(x) for x in goods):
+        raise ApiError("CREALITY_STOCK_GOODS_IDS 须填写 1 至 25 个数字商品 ID", 1)
+    return goods
+
+
+def stock_page(account, page):
+    if env_flag("CREALITY_DRY_RUN"):
+        raise ApiError("断网预演禁止业务网络请求")
+    body = json.dumps({"page": page, "pageSize": STOCK_PAGE_SIZE}).encode("utf-8")
+    request = urllib.request.Request(STOCK_URL, data=body, headers=web_headers(account), method="POST")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), SafeRedirect(),
+                                         urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+    try:
+        with opener.open(request, timeout=20) as response:
+            if response.status != 200:
+                raise ApiError("商城库存查询 HTTP 响应无效")
+            raw = response.read(MAX_RESPONSE + 1)
+    except urllib.error.HTTPError as error:
+        status = error.code
+        error.close()
+        raise ApiError(f"商城库存查询 HTTP 状态异常：{status}") from None
+    except (OSError, http.client.HTTPException, ValueError):
+        raise ApiError("商城库存查询网络或 TLS 验证失败") from None
+    if len(raw) > MAX_RESPONSE:
+        raise ApiError("商城库存响应超出大小限制")
+    try:
+        body = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise ApiError("商城库存响应格式无效") from None
+    if not isinstance(body, dict):
+        raise ApiError("商城库存响应格式无效")
+    return result_dict(require_ok(body, STOCK_TASK))
+
+
+def stock_status(row):
+    status, quantity = row.get("stockStatus"), row.get("currentQuanity")
+    if type(status) is not int:
+        return "unknown", None
+    if status == 0:
+        return "delisted", None
+    if status != 1 or (quantity is not None and (type(quantity) is not int or quantity < 0)):
+        return "unknown", None
+    return ("in_stock" if quantity is None or quantity > 0 else "out_of_stock"), quantity
+
+
+def query_stock(account, goods):
+    found, seen = {}, set()
+    wanted = set(goods)
+    total = None
+    reliable_total = True
+    complete = False
+    issue = None
+    for page in range(1, STOCK_MAX_PAGES + 1):
+        try:
+            result = stock_page(account, page)
+        except ApiError as error:
+            issue = error
+            break
+        rows, count = result.get("list"), result.get("totalCount")
+        if not isinstance(rows, list) or len(rows) > STOCK_PAGE_SIZE:
+            issue = ApiError("商城商品列表格式无效")
+            break
+        if type(count) is not int or count < 0 or (total is not None and total != count):
+            reliable_total = False
+        total = count if type(count) is int and count >= 0 else None
+        current = {}
+        for row in rows:
+            value = row.get("id") if isinstance(row, dict) else None
+            key = str(value) if type(value) in (int, str) else ""
+            if not STOCK_ID.fullmatch(key) or key in current or key in seen:
+                issue = ApiError("商城目录含无效或重复商品，无法确认未找到的商品")
+                break
+            current[key] = row
+        if issue:
+            break
+        found.update({key: stock_status(current[key]) for key in wanted & current.keys()})
+        seen.update(current)
+        if wanted <= found.keys():
+            break
+        if reliable_total and total == len(seen):
+            complete = True
+            break
+        if not rows:
+            break
+    fallback = "not_listed" if complete else "unknown"
+    results = []
+    for goods_id in goods:
+        status, quantity = found.get(goods_id, (fallback, None))
+        results.append({"id": goods_id, "status": status, "quantity": quantity})
+    if issue is None and any(row["status"] == "unknown" for row in results):
+        issue = ApiError("目录分页或库存状态不完整，未确认的商品标记为未知")
+    return results, issue
+
+
+def stock_main():
+    started = time.monotonic()
+    start_time = datetime.now(CHINA_TZ).isoformat(timespec="seconds")
+    dry = False
+    configuration_error = None
+    rows = [account_fields(line) for line in load_rows()]
+    cookie_count = sum(method == "cookie" for method, _, _ in rows)
+    devices = [line.strip() for line in os.getenv("CREALITY_DEVICE_IDS", "").split("\n") if line.strip()]
+    try:
+        dry = env_flag("CREALITY_DRY_RUN")
+        if sys.argv[1:] != ["--stock"]:
+            raise ApiError("--stock 须独立使用", 1)
+        goods = selected_goods()
+        if not cookie_count:
+            raise ApiError("商城库存模式需要 model_user_id|model_token 格式的 Cookie 账号", 1)
+        if devices and len(devices) != cookie_count:
+            raise ApiError("CREALITY_DEVICE_IDS 的非空行数须与 Cookie 账号数相同", 1)
+    except ApiError as error:
+        configuration_error = error
+    log(f"========== 创想云商城库存 ========== · 模式：{'离线预演' if dry else '只读查询'}")
+    log(f"开始时间：{start_time}（北京时间）")
+    log(f"账号总数：{len(rows)}")
+    counts = dict.fromkeys(STATUS, 0)
+    results, details = [], []
+    exit_code = 1 if configuration_error else 0
+    if configuration_error:
+        counts["failed"] += 1
+        details.append(f"配置错误：{configuration_error}")
+    else:
+        devices = iter(devices)
+        for index, fields in enumerate(rows, 1):
+            result = {"account": index, "goods": []}
+            status = "skipped" if dry or fields[0] != "cookie" else "success"
+            log(f"账号 {index} · 阶段 1/1 · {STOCK_TASK}")
+            try:
+                if fields[0] != "cookie":
+                    line = "跳过密码账号，商城库存模式只使用现有 Cookie"
+                else:
+                    account = prepare_account(fields, dry, next(devices, ""))
+                    if dry:
+                        line = "DRY_RUN_OK：已校验商品及凭据格式，跳过库存请求"
+                    else:
+                        result["goods"], issue = query_stock(account, goods)
+                        line = "；".join(f"商品 {row['id']} {STOCK_LABELS[row['status']]}"
+                                       + (f"，数量 {row['quantity']}" if row["quantity"] is not None else "")
+                                       for row in result["goods"])
+                        if issue:
+                            status = "failed"
+                            exit_code = max(exit_code, issue.exit_code)
+                            line += f"；{issue}"
+            except ApiError as error:
+                status, line = "failed", str(error)
+                exit_code = max(exit_code, error.exit_code)
+            result["status"] = status
+            results.append(result)
+            counts[status] += 1
+            details.append(f"账号 {index} · {STATUS[status][1]} · {line}")
+    status = ("configuration-error" if configuration_error else
+              "partial-failure" if exit_code and counts["success"] else "failure" if exit_code else
+              "dry-run" if dry else "success")
+    body = f"商城库存查询 · 账号总数 {len(rows)} · {count_text(counts)}"
+    log(body)
+    for detail in details:
+        log(detail)
+    delivery = notify("\n".join([body, *details]), dry or configuration_error is not None)
+    finished = datetime.now(CHINA_TZ).isoformat(timespec="seconds")
+    log(f"完成时间：{finished}（北京时间） · 执行结果：{status} · 通知：{delivery}")
+    summary = dict(task=LEGACY_TITLE, mode="stock", status=status, dry_run=dry, exit_code=exit_code,
+                   accounts_total=len(rows), accounts_success=counts["success"],
+                   accounts_failed=sum(result["status"] == "failed" for result in results),
+                   accounts_skipped=counts["skipped"],
+                   task_details={STOCK_TASK: counts}, results=results, notification=delivery,
+                   startTime=start_time, finishTime=finished,
+                   elapsedSeconds=round(time.monotonic() - started, 2))
+    print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
+    return exit_code
+
+
 def main():
+    if "--stock" in sys.argv[1:]:
+        return stock_main()
     started = time.monotonic()
     start_time = datetime.now(CHINA_TZ).isoformat(timespec="seconds")
     rows = load_rows()

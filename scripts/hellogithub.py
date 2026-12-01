@@ -27,14 +27,18 @@
 """公开月刊提醒，无需 HelloGitHub 账号或凭据。
 必填 HELLOGITHUB_STATE_FILE：持久化 JSON 文件的绝对路径，可沿用旧版
 脚本目录/config/.hellogithub_bot_state.json（保留 last_sent_volume）。
+分段提醒中断后，使用同一状态文件保存的公开正文从未提交的页继续。
 青龙通知渠道在 notify.py 中配置；QINGLONG_NOTIFY_DIR 可指定其所在目录。
 HELLOGITHUB_DRY_RUN=1：仅使用内置公开模拟数据，不联网、不发通知、不写状态。
-QINGLONG_NOTIFY=0：禁用通知；有新刊时无法完成提醒，退出非零且不写状态。
+QINGLONG_NOTIFY=0：禁用通知；有新刊时无法完成提醒，退出非零且不推进期号。
 """
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
+from contextlib import contextmanager
+import fcntl
+import hashlib
 import importlib.util
 import json
 import os
@@ -50,6 +54,8 @@ from urllib.request import Request, urlopen
 PERIODICAL_API = "https://abroad.hellogithub.com/v1/periodical/"
 PERIODICAL_PAGE_URL = "https://hellogithub.com/periodical"
 MAX_MESSAGE_LENGTH = 3900
+SOURCE_SHA256 = "5dda3eca4213ee9669c3436dd206a270fe1484a39f74e010af37d1f96f150abd"
+CHECKPOINT_VERSION = 1
 DRY = os.environ.get("HELLOGITHUB_DRY_RUN", "0").lower() in {"1", "true", "yes", "on"}
 
 def now():
@@ -217,24 +223,60 @@ def state_path():
         raise TaskError("配置错误：HELLOGITHUB_STATE_FILE 必须是持久化 JSON 文件的绝对路径")
     return Path(value)
 
-def load_state(path):
-    if not path.exists():
-        return 0
+@contextmanager
+def state_lock(path):
     try:
-        volume = json.loads(path.read_text(encoding="utf-8"))["last_sent_volume"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        descriptor = os.open(path.with_name(path.name + ".lock"), os.O_CREAT | os.O_RDWR, 0o600)
+    except OSError:
+        raise TaskError("无法建立月刊状态锁，未发送通知") from None
+    with os.fdopen(descriptor, "rb") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        except OSError:
+            raise TaskError("无法锁定月刊状态文件，未发送通知") from None
+        yield
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+def load_state(path):
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+        volume = document["last_sent_volume"]
         if type(volume) is not int or volume < 0:
             raise ValueError()
-        return volume
+        pending = document.get("pending")
+        if pending is not None:
+            if not isinstance(pending, dict) or pending.keys() != {
+                "version", "volume", "delivery_config", "pages_hash", "pages", "submitted_pages",
+            }:
+                raise ValueError()
+            version, issue, pages, submitted = (pending[key] for key in ("version", "volume", "pages", "submitted_pages"))
+            if (type(version) is not int or version != CHECKPOINT_VERSION
+                    or type(issue) is not int or issue <= volume
+                    or not isinstance(pages, list) or any(not isinstance(page, str) or not 0 < len(page) <= MAX_MESSAGE_LENGTH for page in pages)
+                    or type(submitted) is not int or not 0 < submitted < len(pages)
+                    or pending["pages_hash"] != digest(pages)
+                    or not isinstance(pending["delivery_config"], str) or not re.fullmatch(r"[a-f0-9]{64}", pending["delivery_config"])):
+                raise ValueError()
+        return volume, pending
+    except FileNotFoundError:
+        return 0, None
     except Exception:
         raise TaskError("历史状态损坏或无法读取，停止以避免重复通知") from None
 
-def save_state(path, num):
-    path.parent.mkdir(parents=True, exist_ok=True)
+def save_state(path, num, pending=None):
     name = None
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
             name = stream.name
-            json.dump({"last_sent_volume": num, "updated_at": now().isoformat(), "last_run": now().strftime("%Y-%m-%d %H:%M:%S")}, stream, ensure_ascii=False)
+            timestamp = now()
+            document = {"last_sent_volume": num, "updated_at": timestamp.isoformat(), "last_run": timestamp.strftime("%Y-%m-%d %H:%M:%S")}
+            if pending is not None:
+                document["pending"] = pending
+            json.dump(document, stream)
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(name, path)
@@ -244,22 +286,40 @@ def save_state(path, num):
         if name and Path(name).exists():
             Path(name).unlink()
 
+def notifier_paths():
+    directory = os.environ.get("QINGLONG_NOTIFY_DIR")
+    paths = [Path(directory) / "notify.py"] if directory else []
+    return paths + [Path(__file__).parent / "notify.py", Path("/ql/data/scripts/notify.py"), Path("/ql/scripts/notify.py")]
+
+def delivery_config():
+    switches = [os.environ.get("QINGLONG_NOTIFY", "1"), os.environ.get("QINGLONG_NOTIFY_SCRIPTS", ""),
+                os.environ.get("QINGLONG_NOTIFY_DIR", "")]
+    adapter = next((path for path in notifier_paths() if path.is_file()), None)
+    if adapter is None:
+        try:
+            spec = importlib.util.find_spec("notify")
+        except (ImportError, ValueError):
+            spec = None
+        if spec and spec.origin and Path(spec.origin).is_file():
+            adapter = Path(spec.origin)
+    if adapter is None:
+        signature = None
+    else:
+        information = adapter.stat()
+        signature = (str(adapter.resolve()), information.st_size, information.st_mtime_ns)
+    return digest((SOURCE_SHA256, CHECKPOINT_VERSION, switches, signature))
+
 def notify(title, body):
     if DRY:
         return "预演跳过（不联网）"
     if os.environ.get("QINGLONG_NOTIFY", "1").lower() in {"0", "false", "no", "off"}:
         return "已禁用"
-    paths = []
-    directory = os.environ.get("QINGLONG_NOTIFY_DIR")
-    if directory:
-        paths.append(Path(directory) / "notify.py")
-    paths.extend([Path(__file__).parent / "notify.py", Path("/ql/data/scripts/notify.py"), Path("/ql/scripts/notify.py")])
     try:
         # 助手导入和发送阶段的输出均可能包含渠道配置，禁止透传。
         import contextlib
         with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
             module = None
-            for path in paths:
+            for path in notifier_paths():
                 if path.is_file():
                     spec = importlib.util.spec_from_file_location("qinglong_notify", path)
                     module = importlib.util.module_from_spec(spec)
@@ -309,26 +369,42 @@ def main():
             log(f"DRY_RUN_OK：模拟生成 {pages_count} 条月刊消息；HTTP、通知、状态写入均未执行")
             status = "dry-run"
         else:
-            last = run("读取历史状态", lambda: load_state(path))
-            volume, lastmod = run("查询最新期号", latest_info)
-            log(f"最新期号：{volume}；已提醒期号：{last}")
-            if volume <= last:
-                count["alreadyComplete"] += 1
-                log("☑️ 没有新刊发布")
-            else:
-                content = run("获取完整月刊", lambda: get_content(volume))
-                pages = run("生成全部项目分段报告", lambda: create_report_pages(content, lastmod))
-                pages_count = len(pages)
-                for index, page in enumerate(pages, 1):
-                    def send_page():
-                        result = notify(f"HelloGitHub 第 {volume} 期 ({index}/{len(pages)})", page)
-                        if result != "已提交通知助手":
-                            raise TaskError("月刊通知未提交，保留原有期号")
-                        log(f"第 {index}/{len(pages)} 条：{len(page)} 字符，已提交通知助手（不代表渠道已送达）")
-                    run(f"发送月刊 {index}/{len(pages)}", send_page)
-                    if index < len(pages):
-                        time.sleep(2)
-                run("保存已发送期号", lambda: save_state(path, volume))
+            with state_lock(path):
+                last, pending = run("读取历史状态", lambda: load_state(path))
+                volume, lastmod = run("查询最新期号", latest_info)
+                log(f"最新期号：{volume}；已提醒期号：{last}")
+                if pending and volume < pending["volume"]:
+                    raise TaskError("月刊接口返回的期号早于待续发记录，保留已提交进度")
+                if volume <= last:
+                    count["alreadyComplete"] += 1
+                    log("☑️ 没有新刊发布")
+                else:
+                    config = delivery_config()
+                    if pending and pending["volume"] == volume:
+                        if pending["delivery_config"] != config:
+                            raise TaskError("来源或通知配置已变更，无法安全续发；保留已提交进度")
+                        pages = pending["pages"]
+                        submitted = pending["submitted_pages"]
+                        log(f"从已保存的月刊正文恢复，跳过已提交的 {submitted} 条")
+                    else:
+                        content = run("获取完整月刊", lambda: get_content(volume))
+                        pages = run("生成全部项目分段报告", lambda: create_report_pages(content, lastmod))
+                        submitted = 0
+                        pending = {"version": CHECKPOINT_VERSION, "volume": volume, "delivery_config": config,
+                                   "pages_hash": digest(pages), "pages": pages, "submitted_pages": 0}
+                    pages_count = len(pages)
+                    for index, page in enumerate(pages[submitted:], submitted + 1):
+                        def send_page():
+                            result = notify(f"HelloGitHub 第 {volume} 期 ({index}/{pages_count})", page)
+                            if result != "已提交通知助手":
+                                raise TaskError("月刊通知未提交，保留原有期号和已提交进度")
+                            if index < pages_count:
+                                save_state(path, last, {**pending, "submitted_pages": index})
+                            log(f"第 {index}/{pages_count} 条：{len(page)} 字符，已提交通知助手（不代表渠道已送达）")
+                        run(f"发送月刊 {index}/{pages_count}", send_page)
+                        if index < pages_count:
+                            time.sleep(2)
+                    run("保存已发送期号", lambda: save_state(path, volume))
             log("HELLOGITHUB_SUCCESS：公开月刊检查完成")
     except TaskError as error:
         log(f"❌ {error}")

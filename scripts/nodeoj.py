@@ -38,7 +38,7 @@
 - NODEOJ_DRY_RUN 完全断网预演、超时、时间轴日志、TASK_SUMMARY
 - 标准库 urllib 实现 HTTP；任一账号失败整体非零退出
 
-建议 Cron：0 10 * * *（与上游 README 华为云早上 10 点示例一致）。
+沿用已发布的每日 10:01 定时。签到请求只发往固定的 NodeOJ HTTPS 地址，拒绝跳转。
 不打印 Cookie、ssid、Token 或原始响应。本脚本不发布帖子、评论或分享文字。
 """
 
@@ -56,7 +56,6 @@ import os
 import re
 import sys
 import time
-import traceback
 import urllib.error
 import urllib.request
 from datetime import datetime
@@ -111,6 +110,11 @@ AUTH_FAIL_PATTERNS = (
 
 class SafeError(Exception):
     """仅携带可安全打印的说明。"""
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        return None
 
 
 def _now() -> datetime:
@@ -241,6 +245,8 @@ def load_accounts() -> Tuple[List[str], str]:
 
 
 def http_get(url: str, cookie_header: str, timeout: int) -> Tuple[int, str, str]:
+    if url != SIGN_URL:
+        raise SafeError("拒绝向非固定签到地址发送会话凭据")
     request = urllib.request.Request(
         url,
         method="GET",
@@ -251,17 +257,16 @@ def http_get(url: str, cookie_header: str, timeout: int) -> Tuple[int, str, str]
         },
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=timeout) as response:
             status = int(getattr(response, "status", 200) or 200)
             content_type = str(response.headers.get("Content-Type") or "")
             raw = response.read(MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as exc:
-        body = exc.read(MAX_RESPONSE_BYTES + 1) if hasattr(exc, "read") else b""
-        if len(body) > MAX_RESPONSE_BYTES:
-            raise SafeError("响应体过大，已中止解析") from exc
-        content_type = str(exc.headers.get("Content-Type") if exc.headers else "")
-        text = body.decode("utf-8", errors="replace")
-        raise SafeError(f"HTTP {exc.code}: {redact(text, [])[:120] or '请求失败'}") from exc
+        code = exc.code
+        exc.close()
+        if 300 <= code < 400:
+            raise SafeError(f"签到地址发生跳转（HTTP {code}），未继续请求") from None
+        raise SafeError(f"签到 HTTP {code}，请求失败") from None
     except urllib.error.URLError as exc:
         raise SafeError(f"网络错误: {type(exc.reason).__name__ if exc.reason else 'URLError'}") from exc
     except TimeoutError as exc:
@@ -306,10 +311,9 @@ def do_signin(ssid: str, timeout: int) -> Tuple[str, str]:
         payload = json.loads(body)
     except json.JSONDecodeError:
         # 某些失败场景可能直接返回 HTML 但未声明 Content-Type
-        snippet = clean_text(body)[:80]
         if "<html" in body.lower() or "<!doctype" in body.lower():
             return "auth_fail", "登陆失败，请检查 ssid Cookie"
-        return "failure", f"响应不是合法 JSON（{snippet or '空响应'}）"
+        return "failure", "响应不是合法 JSON"
     if not isinstance(payload, dict):
         return "failure", "响应 JSON 结构异常"
     status_raw = payload.get("status")
@@ -575,8 +579,7 @@ def main() -> int:
         config_error = True
         exit_code = 2
         summary_status = "configuration-error"
-        log(f"{ICON_FAIL} 未处理异常: {type(exc).__name__}: {exc}")
-        traceback.print_exc()
+        log(f"{ICON_FAIL} 未处理异常: {type(exc).__name__}（已隐藏原始错误内容）")
 
     task_end = _now()
     elapsed_ms = int((task_end - task_start).total_seconds() * 1000)

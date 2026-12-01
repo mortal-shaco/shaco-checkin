@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/checkin_baiduwp.py`
 - 青龙命令：`python3 scripts/checkin_baiduwp.py`
 - 建议 Cron：`1 11 * * *`
-- 发布哈希：`3f060bdde837d509d698fc09fafabb82fb1f160c56e6088fcf8f50163d61b272`
+- 发布哈希：`a6edeb9639387c68c3b8f961c6eadb9f615629be61eaec05b08c09dd2a00058a`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -17,11 +17,12 @@
 - 逐阶段脱敏日志、账号统计和单行 TASK_SUMMARY 结构化汇总
 - 按全局开关及脚本名单调用青龙通知，通知故障保留业务退出码
 - 接口提供非敏感昵称、用户名或公开 UID 时显示账号身份
-- 用 BAIDUWP_TASKS 选择签到、答题或会员查询，默认执行全部
+- 用 BAIDUWP_TASKS 选择签到、答题或会员查询，默认仅执行这三项网页任务
 - 识别旧订阅的 Cookie、预演开关和随机延迟设置
 - 在通知摘要和 TASK_SUMMARY 中报告每项任务的结果与实际查询值
 - 旧独立入口 scripts/baiduwangpan_checkin.py 已合并。原 02:27 的任务迁移到 scripts/checkin_baiduwp.py，并只保留一条青龙任务。若使用每日任务聚合的 BAIDUWP 账号行，可取出 Cookie 填入 BAIDUWP_COOKIE，并移除聚合配置中该账号的 BAIDUWP 行，避免重复执行。
 - 两套 Cookie 环境变量同时配置时合并不同账号，按解析出的 BDUSS 值去重。相同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同时优先使用旧环境变量。
+- 显式单独选择 mobile-status 时，只读展示 App 今日签到状态、累计天数、已领份数、达标未领完的档位及下一档；使用本人账号同一行 Cookie 中已有的 BAIDUCUID。
 
 ## 环境变量与参数
 
@@ -34,7 +35,7 @@
 - 必填：是（也可设置 `BAIDU_COOKIE`）
 - 敏感：是
 - 获取或设置：在浏览器登录 https://pan.baidu.com，在开发者工具的网络面板选中本人已登录请求，复制完整 Cookie 请求头值，建议保留 BDUSS 和 STOKEN。也兼容仅填 BDUSS 的值，服务端要求额外凭据时需重新获取完整 Cookie。请勿分享凭据。
-- 填写格式：每个非空行一个账号，填完整 Cookie 或单个 BDUSS 值。凭据中的等号保留。也可同时设置 BAIDU_COOKIE，两处账号按准确的 BDUSS 值去重。旧 && 账号分隔需迁移为换行。
+- 填写格式：每个非空行一个账号，填完整 Cookie 或单个 BDUSS 值。凭据中的等号保留。也可同时设置 BAIDU_COOKIE，两处账号按准确的 BDUSS 值去重。旧 && 账号分隔需迁移为换行。 选择只读 App 状态查询时，必须使用本人同一账号含唯一有效 BAIDUCUID 的完整 Cookie；两行凭据不会拼接。
 
 ### 可选参数
 
@@ -43,14 +44,14 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：原 02:27 任务使用的完整 Cookie 可直接用于新任务。在本人已登录的百度网盘请求中复制 Cookie 请求头，建议包含 BDUSS 和 STOKEN。
-- 填写格式：每个非空行一个账号，每行须包含 BDUSS 字段。与 BAIDUWP_COOKIE 同时使用时保留两处的不同账号；同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同则使用 BAIDU_COOKIE。
+- 填写格式：每个非空行一个账号，每行须包含 BDUSS 字段。与 BAIDUWP_COOKIE 同时使用时保留两处的不同账号；同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同则使用 BAIDU_COOKIE。 选择只读 App 状态查询时，必须使用本人同一账号含唯一有效 BAIDUCUID 的完整 Cookie；两行凭据不会拼接。
 
 ### `BAIDUWP_TASKS`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：需要限定本轮执行的任务时填写。留空依次执行签到、答题和会员查询。
-- 填写格式：逗号、分号或空白分隔，不区分大小写。签到接受 sign、signin、checkin；答题接受 question、quiz、answer；会员查询接受 member、vip、summary。重复任务合并，按原顺序执行；未知选项使配置校验失败。
+- 获取或设置：需要限定本轮执行的任务时填写。留空依次执行签到、答题和会员查询。 只查看 App 签到状态及累计奖励时，单独填写 mobile-status。
+- 填写格式：逗号、分号或空白分隔，不区分大小写。签到接受 sign、signin、checkin；答题接受 question、quiz、answer；会员查询接受 member、vip、summary。重复任务合并，按原顺序执行；未知选项使配置校验失败。 mobile-status 只读，必须单独配置且不执行签到、答题或领奖。
 
 ### `BAIDUWP_DRY_RUN`
 
@@ -111,7 +112,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `3f060bdde837d509d698fc09fafabb82fb1f160c56e6088fcf8f50163d61b272`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/39580db6919e11a5`。
+SHA-256 `a6edeb9639387c68c3b8f961c6eadb9f615629be61eaec05b08c09dd2a00058a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/39580db6919e11a5`。
 
 ## 副作用与风险
 

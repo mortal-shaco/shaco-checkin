@@ -221,6 +221,18 @@ def plan_tier(status):
 
 
 def quota_summary(status):
+    def counter(value):
+        if isinstance(value, str):
+            digits = value.strip()
+            if not digits.isascii() or not digits.isdigit():
+                return None
+            digits = digits.lstrip("0") or "0"
+            if len(digits) > 19:
+                return None
+            value = int(digits)
+        # Keep values within a signed 64-bit counter and reject booleans.
+        return value if type(value) is int and 0 <= value <= (1 << 63) - 1 else None
+
     windows = status.get("rate_limit_windows") if isinstance(status, dict) else None
     if not isinstance(windows, list):
         return ""
@@ -228,19 +240,18 @@ def quota_summary(status):
     for item in windows:
         if not isinstance(item, dict):
             continue
-        try:
-            show = int(item.get("show_enable") or 0)
-            limit = int(item.get("call_limit") or 0)
-            used = int(item.get("calls_used") or 0)
-            hours = int(item.get("window_hours") or 0)
-        except Exception:
+        show = item.get("show_enable")
+        limit = counter(item.get("call_limit"))
+        if (show is not True and counter(show) != 1) or not limit:
             continue
-        if show != 1 or limit <= 0:
-            continue
-        text = "已用 %s/%s 次" % (used, limit)
-        if hours > 0:
+        used = counter(item.get("calls_used"))
+        hours = counter(item.get("window_hours"))
+        text = "用量未知，上限 %s 次" % limit if used is None else "已用 %s/%s 次" % (used, limit)
+        if hours:
             text += "（每 %s 小时滚动）" % hours
-        reset = plan_expiry(item.get("reset_at_display"))
+        reset_value = item.get("reset_at_display")
+        reset_text = reset_value.strip() if isinstance(reset_value, str) else ""
+        reset = plan_expiry(reset_text) if 0 < len(reset_text) <= 64 else None
         if reset is not None:
             text += "，%s 重置" % reset.isoformat(timespec='seconds')
         summaries.append(text)

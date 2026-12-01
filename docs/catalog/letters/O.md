@@ -1,6 +1,6 @@
 # 字母索引 · O
 
-共 **5** 个脚本。返回 [`目录首页`](../README.md)。
+共 **6** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -45,6 +45,14 @@
 <td nowrap>25 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/oopz_sign.py.md">oopz_sign.py.md</a>（<code>docs/scripts/oopz_sign.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>OpenASI 每日签到</td>
+<td><code>scripts/openasi.py</code></td>
+<td><code>python3 scripts/openasi.py</code></td>
+<td nowrap>52 9 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/openasi.py.md">openasi.py.md</a>（<code>docs/scripts/openasi.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>欧文 Soul-Mates 每日签到</td>

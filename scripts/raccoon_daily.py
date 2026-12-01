@@ -412,7 +412,10 @@ def daily_total(data):
         if not isinstance(item, dict):
             raise TaskError("账单条目结构异常")
         try:
-            points = int(item.get("points") or 0)
+            raw_points = item.get("points")
+            if isinstance(raw_points, bool) or (isinstance(raw_points, float) and not raw_points.is_integer()):
+                raise ValueError("points must be an integer")
+            points = int(raw_points or 0)
             if points <= 0:
                 continue
             stamp = datetime.fromisoformat(str(item.get("created_at", "")).replace("Z", "+00:00"))

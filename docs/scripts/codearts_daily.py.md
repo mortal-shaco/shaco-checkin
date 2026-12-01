@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/codearts_daily.py`
 - 青龙命令：`python3 scripts/codearts_daily.py`
 - 建议 Cron：`16 8 * * *`
-- 发布哈希：`043cf59c880b92902306734d482aca5fcbb332c37cfc7a04cafb3d30d17b8f5b`
+- 发布哈希：`d17c98b85a55654b87bd3d70086a51b20c6cb29773924d6c890792b26d788ba4`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -12,10 +12,10 @@
 - 查询每日登录积分及新人一次性注册礼；领取、确认并回读官方活动状态，只有 CONFIRMED/CONSUMED 且不可领取才确认到账。
 - 按当前来源支持 DESKTOP 渠道、中文请求头、追踪标识及包含 Host 的 SDK-HMAC-SHA256 签名；解析 code=0/200 与 data/result 数据。
 - 通过真正的 userBenefitId 确认到账；支持字段别名和已领取记录恢复；缺少确认 ID 时拒绝重放领取或猜测 ID。
-- 保留北京时间每日 08:15 定时及 --preview、--only N、--force、--no-notify；预览只查询活动，不续期、不读写台账。
+- 保留北京时间每日 08:16 定时及 --preview、--only N、--force、--no-notify；预览只查询活动，不续期、不读写台账。
 - 每行一个账号，支持单行 JSON、AK|SK|STS、既有字段别名、账号独立失败隔离及整体非零失败码。
 - 凭据到期前十五分钟可自动续期；支持 oauth_context.client_id；识别 STS5.1806 等终态并落盘标记；续期成功但凭据落盘失败亦标终态；ops 空 200 响应按会话过期处理。
-- 领取前保存幂等键；每天最多六轮写尝试且间隔十分钟，--force 可显式绕过；兼容版本二台账迁移到版本三，保留幂等记录与新人结清标记。
+- 领取前保存幂等键。普通运行每天最多六轮且间隔十分钟；--force 可显式跳过本地限流。强制提交仍累计次数，同日保留领取与确认记录，次日按原台账规则重置。
 - 官方返回昵称、用户名、显示名或公开 UID 时显示非凭据身份；抑制手机号、凭据、原始响应和任意异常详情。
 - 完全断网预演在内存模拟同一业务执行链，覆盖签名、领取、确认、回读，不代表真实账号业务成功。
 - 各结果均生成脱敏通知摘要，支持全局开关、选择名单、青龙 Python/JavaScript 通知模块及原有四种备用通知渠道；通知失败不改变业务退出码。
@@ -110,7 +110,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `043cf59c880b92902306734d482aca5fcbb332c37cfc7a04cafb3d30d17b8f5b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b896028c3fdcd52d`。
+SHA-256 `d17c98b85a55654b87bd3d70086a51b20c6cb29773924d6c890792b26d788ba4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b896028c3fdcd52d`。
 
 ## 副作用与风险
 
@@ -121,4 +121,4 @@ SHA-256 `043cf59c880b92902306734d482aca5fcbb332c37cfc7a04cafb3d30d17b8f5b`；基
 
 ## 许可证与来源
 
-上游 `L0NE-6/CodeArts-Daily` / `codearts_daily.py` / `c337a9340877cdf7afef0a679f3d020d28183140`。
+上游 `L0NE-6/CodeArts-Daily` / `codearts_daily.py` / `d29eb03f76aeed7ac6f31504e9b1365b59b01f2d`。

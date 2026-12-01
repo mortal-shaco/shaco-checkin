@@ -38,6 +38,7 @@
 189_DRAW_SIGNIN / 189_DRAW_PHOTOS=0 可关闭对应抽奖，默认均开启。
 TY189_TASKS 默认 sign,draw,photos，可用逗号选择子集，顺序固定为签到和两类抽奖。
 抽奖同时受原有 189_DRAW_SIGNIN / 189_DRAW_PHOTOS 开关约束，任一关闭即跳过。
+抽奖回执有明确失败提示时不报中奖，哪怕响应也带有奖品名称。
 沿用已发布计划每日 10:44 运行；原始来源没有 cron。
 兼容 TY189_ACCOUNTS / TY189_DRY_RUN；对应 189_* 变量存在时优先，空值也不回退。
 兼容 CLOUD189_ACCOUNTS / CLOUD189_DRY_RUN；优先级为 189_*、TY189_*、CLOUD189_*。
@@ -75,6 +76,14 @@ SUBMIT = 'https://open.e.189.cn/api/logbox/oauth2/loginSubmit.do'
 SIGN = 'https://api.cloud.189.cn/mkt/userSign.action'
 DRAW = 'https://m.cloud.189.cn/v2/drawPrizeMarketDetails.action'
 UA = 'Mozilla/5.0 (Linux; Android 5.1.1; SM-G930K) AppleWebKit/537.36 Mobile Safari/537.36 Ecloud/8.6.3'
+DRAW_FAILURE = re.compile(
+    r'(?:^|[：:，,。；;！!（(]|但(?:是)?|不过|然而)\s*(?:(?:今日|今天|本次|当前|您|该账号)\s*)*'
+    r'(?:失败|(?:抽奖|签到|领奖|领取(?:奖品)?|请求)(?:失败|未成功|异常|超时)|'
+    r'(?:没有|暂无|无)(?:可用的?)?抽奖(?:资格|机会)|'
+    r'(?:抽奖)?资格不足|(?:抽奖)?次数(?:不足|已用完|已耗尽)|'
+    r'(?:已|已经)(?:抽奖|抽取)|(?:请先|尚未|未)登录|登录(?:失效|过期)|凭据失效|'
+    r'活动(?:未开始|已(?:经)?结束)|功能暂不可用|服务繁忙)(?=$|[\s：:，,。；;！!？?）)])'
+)
 
 
 class TaskError(Exception):
@@ -268,8 +277,10 @@ class Client:
         data = self.json('GET', DRAW, params={'taskId': task, 'activityId': 'ACT_SIGNIN'},
                          headers={'Referer': 'https://m.cloud.189.cn/zhuanti/2016/sign/index.jsp?albumBackupOpened=1'})
         self.check_business_codes(data)
-        # 规范来源使用 prizeName，jemii/tyy 使用 description，先检查失败码。
-        if 'errorCode' in data:
+        # prizeName 与 description 均可承载奖品，但不能覆盖同一回执的明确拒绝。
+        if ('errorCode' in data or data.get('success') is False or data.get('ok') is False
+                or any(isinstance(value, str) and DRAW_FAILURE.search(value.strip())
+                       for value in (data.get(key) for key in ('msg', 'message', 'description', 'prizeName')))):
             raise TaskError('抽奖接口返回错误，未确认中奖')
         prize = data.get('prizeName')
         if not isinstance(prize, str) or not prize.strip():

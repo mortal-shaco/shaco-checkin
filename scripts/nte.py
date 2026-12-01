@@ -3,6 +3,8 @@
 # cron: 0 1 * * *
 # 来源: Candy-QAQ/NTE-Auto-Sign, nte.py 与 qinglong.py
 # 上游提交: 38d77e1f7dc784f2baeb49c41cd4352deadf2b24
+# 本次上游核对: 2790ba4b5d90c7ddbf84dd0a626caef19797e054
+# qinglong-notification-tasks: 账号配置,断网预演,刷新用户中心令牌,社区签到,发现游戏角色,游戏角色签到及奖励查询,云异环时长查询
 # SPDX-License-Identifier: MIT
 # 上游提供的文件未含额外版权声明；保留原作者归属。
 
@@ -27,9 +29,10 @@
 """每日社区/游戏签到及可选云异环时长查询。
 NTE_TOKEN 每个非空行一个账号，兼容 TOKEN。可使用纯 refreshToken，
 或 JSON 对象组合 refreshToken、uid、deviceId、gameId、roleIds、
-cloudToken、cloudUserId、cloudDeviceId。无任何默认凭据文件读写。
+cloudToken、cloudUserId、cloudDeviceId。可选字段的 null 表示未填写。
 请在本人官方客户端登录，获取用户中心 refreshToken 响应；云端使用
 云异环登录响应 token/userId。不要将这些响应或设备标识公开。
+NTE_TOKEN_CACHE 可填写私有缓存文件路径，正式执行时保存轮换后的凭据。
 NTE_DRY_RUN=1 只验证配置，不请求接口或通知服务。
 """
 # qinglong-notification-policy: begin
@@ -37,71 +40,61 @@ import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 import hashlib
-import importlib
-import importlib.util
 import json
 import logging
 import os
 import re
 import secrets
+import stat
 import string
+import subprocess
 import sys
+import tempfile
 import time
 import uuid
+from collections import namedtuple
+from contextlib import ExitStack, contextmanager
 from datetime import datetime
+from fnmatch import fnmatchcase
 from pathlib import Path
 from urllib import parse, request, error
 
 game_id_env = os.environ.get('TGD_GAME_ID')
 sign_game_ids_env = os.environ.get('TGD_SIGN_GAME_IDS')
 role_ids_env = os.environ.get('TGD_ROLE_IDS')
-DRY = os.environ.get('NTE_DRY_RUN', '0').lower() in {'1','true','yes','on'}
+ENABLED = {'1', 'true', 'yes', 'on'}
+DISABLED = {'0', 'false', 'no', 'off'}
+DRY = os.environ.get('NTE_DRY_RUN', '0').strip().lower() in ENABLED
 SECRETS = set()
+
+TITLE = '塔吉多（异环）自动签到'
+CONFIG, PREVIEW, REFRESH, COMMUNITY, DISCOVERY, GAME, CLOUD = TASKS = (
+    '账号配置', '断网预演', '刷新用户中心令牌', '社区签到', '发现游戏角色',
+    '游戏角色签到及奖励查询', '云异环时长查询',
+)
+ICONS = dict(success='✅', already_complete='☑️', skipped='⏭️', failed='❌')
+Outcome = namedtuple('Outcome', 'status message')
 
 DEFAULT_GAME_ID = '1289'
 COMMUNITY_ID = '1'
-APP_ID = '10550'
-USER_CENTER_APP_ID = '10551'
-SECRET = '89155cc4e8634ec5b1b6364013b23e3e'
-DEVICETYPE = 'LGE-AN10'
-TYPE = '16'
-DEVICENAME = 'LGE-AN10'
-VERSIONCODE = '1'
-AREACODEID = '1'
-DEVICESYS = '12'
-DEVICEMODEL = 'LGE-AN10'
-SDKVERSION = '4.129.0'
-BID = 'com.pwrd.htassistant'
-CHANNELID = '1'
 USER_CENTER_APPVERSION = '1.2.5'
 USER_CENTER_DS_SECRET = 'pUds3dfMkl'
 OKHTTP_UA = 'okhttp/4.12.0'
-WEBVIEW_UA = 'Mozilla/5.0 (Linux; Android 15; TB321FU Build/AQ3A.240912.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/148.0.7778.28 Safari/537.36'
 CLOUD_APP_ID = '10597'
 CLOUD_SECRET = 'f1b7f11fc3774f898e387368cce4da04'
 CLOUD_DEVICE_TYPE = 'TB321FU'
 CLOUD_DEVICE_NAME = 'TB321FU'
 CLOUD_DEVICE_SYS = '15'
 CLOUD_DEVICE_MODEL = 'TB321FU'
-CLOUD_VERSION_CODE = '32'
 CLOUD_APP_VERSION = '1.1.0'
-CLOUD_LOGIN_SDK_VERSION = '4.327.1'
 CLOUD_GAME_SDK_VERSION = '1.34.0'
 CLOUD_BID = 'com.pwrd.cloud.yh.laohu'
 CLOUD_CHANNEL_ID = '1'
 CLOUD_NETWORK = 'wifi'
 CLOUD_PROVIDER = '0'
-CLOUD_LOGIN_UA = 'LaohuSDK/4.327.1 (android os 15;mobile  manufacturer LENOVO; model TB321FU)'
 CLOUD_GAME_UA = 'okhttp/${project.version}'
 REQUEST_HEADERS_BASE = {'platform': 'android', 'Content-Type': 'application/x-www-form-urlencoded'}
-CLOUD_LOGIN_HEADERS = {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8', 'User-Agent': CLOUD_LOGIN_UA}
 CLOUD_GAME_HEADERS = {'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': CLOUD_GAME_UA}
-SEND_CAPTCHA_URL = 'https://user.laohu.com/m/newApi/sendPhoneCaptchaWithOutLogin'
-CHECK_CAPTCHA_URL = 'https://user.laohu.com/m/newApi/checkPhoneCaptchaWithOutLogin'
-LOGIN_URL = 'https://user.laohu.com/openApi/sms/new/login'
-SECURE_PASSWORD_LOGIN_URL = 'https://user.laohu.com/openApi/secureLogin'
-CLOUD_QUERY_PASSWORD_URL = 'https://user.laohu.com/m/newApi/query/whetherSetPassword'
-USER_CENTER_LOGIN_URL = 'https://bbs-api.tajiduo.com/usercenter/api/login'
 REFRESH_TOKEN_URL = 'https://bbs-api.tajiduo.com/usercenter/api/refreshToken'
 GET_GAME_ROLES_URL = 'https://bbs-api.tajiduo.com/usercenter/api/v2/getGameRoles'
 APP_SIGNIN_URL = 'https://bbs-api.tajiduo.com/apihub/api/signin'
@@ -122,9 +115,6 @@ def generate_signature_with_secret(params, secret):
     sorted_keys = sorted(params.keys())
     values = ''.join((str(params[key]) for key in sorted_keys))
     return hashlib.md5((values + secret).encode('utf-8')).hexdigest()
-
-def generate_signature(params):
-    return generate_signature_with_secret(params, SECRET)
 
 def _user_center_ds():
     timestamp = str(int(time.time()))
@@ -155,7 +145,7 @@ def _parse_role_ids(role_text):
     if not role_text:
         return []
     if isinstance(role_text, list):
-        return _dedup_list([str(i).strip() for i in role_text if str(i).strip()])
+        return _dedup_list([str(i).strip() for i in role_text if i is not None])
     text = str(role_text).replace('\n', ',')
     return _dedup_list([i.strip() for i in text.split(',') if i.strip()])
 
@@ -163,36 +153,125 @@ def _request_form(url, data, headers):
     return HTTP.post(url, data=parse.urlencode(data), headers=headers)
 
 def parse_account_line(line):
-    line = line.strip()
-    if not line:
-        return None
     try:
         raw = json.loads(line)
     except json.JSONDecodeError:
-        return {'refreshToken': line, 'uid': '', 'deviceId': _random_device_id(), 'gameId': _default_game_id(), 'roleIds': []}
+        if line.startswith(('{', '[')):
+            raise ValueError('账号 JSON 格式无效') from None
+        raw = {'refreshToken': line}
     if not isinstance(raw, dict):
-        raise ValueError('账号内容必须是JSON对象')
-    refresh_token = str(raw.get('refreshToken') or raw.get('token') or '').strip()
+        raise ValueError('账号内容必须是 JSON 对象')
+    remember(raw)
     cloud_raw = raw.get('cloud')
     if not isinstance(cloud_raw, dict):
         cloud_raw = {}
+    for data, keys in (
+        (raw, ('refreshToken', 'token', 'uid', 'deviceId', 'deviceid', 'gameId', 'game_id',
+               'cloudToken', 'cloud_token', 'cloudUserId', 'cloud_user_id', 'cloudUid',
+               'cloudDeviceId', 'cloud_device_id')),
+        (cloud_raw, ('token', 'userId', 'uid', 'deviceId')),
+    ):
+        if any(data.get(key) is not None and type(data[key]) not in (str, int) for key in keys):
+            raise ValueError('凭据和标识字段应为字符串、整数或 null')
+
+    refresh_token = str(raw.get('refreshToken') or raw.get('token') or '').strip()
     cloud_token = str(raw.get('cloudToken') or raw.get('cloud_token') or cloud_raw.get('token') or '').strip()
     cloud_user_id = str(raw.get('cloudUserId') or raw.get('cloud_user_id') or raw.get('cloudUid') or cloud_raw.get('userId') or cloud_raw.get('uid') or '').strip()
-    if not refresh_token and (not (cloud_token and cloud_user_id)):
+    if bool(cloud_token) != bool(cloud_user_id):
+        raise ValueError('云端凭据必须成对提供')
+    if not (refresh_token or cloud_token):
         raise ValueError('账号缺少 refreshToken 或 cloudToken/cloudUserId')
     uid = str(raw.get('uid') or '').strip()
     device_id = str(raw.get('deviceId') or raw.get('deviceid') or '').strip() or _random_device_id()
-    cloud_device_id = str(raw.get('cloudDeviceId') or raw.get('cloud_device_id') or cloud_raw.get('deviceId') or '').strip() or device_id
+    cloud_device_id = str(raw.get('cloudDeviceId') or raw.get('cloud_device_id') or cloud_raw.get('deviceId') or '').strip()
     game_id = str(raw.get('gameId') or raw.get('game_id') or _default_game_id()).strip() or _default_game_id()
     role_ids = _parse_role_ids(raw.get('roleIds') or raw.get('role_ids') or raw.get('roleId'))
     account = {'refreshToken': refresh_token, 'uid': uid, 'deviceId': device_id, 'gameId': game_id, 'roleIds': role_ids}
     if cloud_token:
-        account['cloudToken'] = cloud_token
-    if cloud_user_id:
-        account['cloudUserId'] = cloud_user_id
-    if cloud_token or cloud_user_id:
-        account['cloudDeviceId'] = cloud_device_id
+        account.update(cloudToken=cloud_token, cloudUserId=cloud_user_id, cloudDeviceId=cloud_device_id)
+    remember(account)
     return account
+
+
+def _source_key(row):
+    # 保持与上游 v1 相同的账号键，JSON 键顺序和空白不影响匹配。
+    try:
+        source = json.dumps(json.loads(row), sort_keys=True, ensure_ascii=False)
+    except (json.JSONDecodeError, RecursionError):
+        source = row
+    return hashlib.sha256(source.encode('utf-8', errors='surrogatepass')).hexdigest()
+
+
+class TokenCache:
+    fields = ('refreshToken', 'deviceId', 'uid')
+
+    def __init__(self, path):
+        self.path = Path(path).expanduser().absolute()
+        self.data = {'version': 1, 'accounts': {}}
+
+    @contextmanager
+    def open(self):
+        # 锁文件独立于原子替换的目标文件，直到本次处理结束才释放。
+        import fcntl
+        flags = getattr(os, 'O_NOFOLLOW', 0) | os.O_NONBLOCK
+        lock_path = self.path.with_name(self.path.name + '.lock')
+        with os.fdopen(os.open(lock_path, os.O_CREAT | os.O_RDWR | flags, 0o600), 'rb') as lock:
+            if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
+                raise ValueError('缓存锁必须是普通文件')
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                fd = os.open(self.path, os.O_RDONLY | flags)
+            except FileNotFoundError:
+                pass
+            else:
+                with os.fdopen(fd, encoding='utf-8') as src:
+                    if not stat.S_ISREG(os.fstat(src.fileno()).st_mode):
+                        raise ValueError('缓存必须是普通文件')
+                    self.data = json.load(src)
+                if (not isinstance(self.data, dict) or type(self.data.get('version')) is not int
+                        or self.data['version'] != 1 or not isinstance(self.data.get('accounts'), dict)):
+                    raise ValueError('缓存版本或结构无效')
+            # 先验证原子写入可用，再调用可能使旧令牌失效的刷新接口。
+            self._write()
+            yield self
+
+    def _write(self):
+        fd, tmp = tempfile.mkstemp(prefix='.nte-cache-', suffix='.tmp', dir=self.path.parent)
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8') as dst:
+                json.dump(self.data, dst, ensure_ascii=True)
+                dst.flush()
+                os.fsync(dst.fileno())
+            os.replace(tmp, self.path)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+
+    def restore(self, key, account):
+        entry = self.data['accounts'].get(key, {})
+        if not isinstance(entry, dict):
+            raise ValueError('缓存账号记录无效')
+        for field in self.fields:
+            value = entry.get(field)
+            if value is not None and type(value) not in (str, int):
+                raise ValueError('缓存凭据字段无效')
+            if value is not None and str(value).strip():
+                account[field] = str(value).strip()
+        remember(account)
+
+    def persist(self, key, account):
+        entries = self.data['accounts']
+        previous = entries.get(key)
+        entries[key] = {**(previous or {}), **{field: account[field] for field in self.fields}}
+        try:
+            self._write()
+        except (OSError, ValueError):
+            if previous is None:
+                del entries[key]
+            else:
+                entries[key] = previous
+            raise
+
 
 def _is_already_signed(message):
     for key in ['已签到', '签到过', '重复签到']:
@@ -209,12 +288,14 @@ def refresh_access_token(account):
     if not _is_ok(resp):
         raise RuntimeError(f"刷新token失败：{resp.get('message') or resp.get('msg') or '业务请求失败'}")
     data = resp.get('data') or {}
+    if not isinstance(data, dict):
+        raise RuntimeError('刷新令牌返回的凭据字段结构异常')
     access_token = data.get('accessToken')
     refresh_token = data.get('refreshToken')
-    if not access_token or not refresh_token:
-        raise RuntimeError(f"刷新token返回缺少accessToken/refreshToken：{'响应字段异常'}")
+    if any(not isinstance(value, str) or not value.strip() for value in (access_token, refresh_token)):
+        raise RuntimeError('刷新令牌返回缺少有效的 accessToken/refreshToken')
     account['refreshToken'] = refresh_token
-    if data.get('uid'):
+    if type(data.get('uid')) in (str, int) and data['uid']:
         account['uid'] = str(data['uid'])
     return access_token
 
@@ -239,13 +320,16 @@ def app_signin(access_token, uid, device_id):
     resp = _safe_json(response, '社区签到')
     if _is_ok(resp):
         data = resp.get('data') or {}
+        if not isinstance(data, dict):
+            raise RuntimeError('社区签到奖励字段结构异常')
         exp = data.get('exp', 0)
         coin = data.get('goldCoin', 0)
-        return (True, f'社区签到成功，获得{exp}经验，{coin}金币')
+        return Outcome('success', f'社区签到成功，获得{_reward_amount(exp)}经验，{_reward_amount(coin)}金币')
     msg = str(resp.get('msg') or resp.get('message') or '业务请求失败')
     if _is_already_signed(msg):
-        return (True, '社区今日已签到')
-    return (False, msg)
+        # 上游没有社区签到状态查询，重复签到文案不能单独核验成功。
+        return Outcome('failed', '社区返回重复签到，但缺少可核验状态')
+    return Outcome('failed', msg)
 
 def get_game_sign_state(access_token, game_id):
     response = HTTP.get(GAME_SIGNIN_STATE_URL, headers={'Authorization': access_token}, params={'gameId': game_id})
@@ -275,22 +359,27 @@ def get_game_sign_rewards(access_token, role_id, game_id):
                 return items
     raise RuntimeError(f"查询游戏签到奖励返回结构异常(gameId={game_id})：{'响应字段异常'}")
 
+def _reward_amount(value):
+    if type(value) in (int, float) or isinstance(value, str) and value.strip():
+        return str(value)
+    return '未返回'
+
+
 def _format_reward_item_text(item):
     if not isinstance(item, dict):
         return ''
-    name = str(item.get('name') or item.get('itemName') or item.get('title') or '').strip()
-    if not name:
+    name = item.get('name') or item.get('itemName') or item.get('title')
+    if not isinstance(name, str) or not name.strip():
         return ''
     num = item.get('num')
     if num is None:
         num = item.get('count')
     if num is None:
         num = item.get('quantity')
-    if num is None or str(num).strip() == '':
-        return name
-    return f'{name}x{num}'
+    quantity = _reward_amount(num)
+    return name.strip() if quantity == '未返回' else f'{name.strip()}x{quantity}'
 
-def _today_reward_text(access_token, role_id, game_id, state_data=None):
+def _sign_details(access_token, role_id, game_id, state_data=None):
     state = state_data if isinstance(state_data, dict) else get_game_sign_state(access_token, game_id)
     try:
         days = int(state.get('days') or 0)
@@ -298,26 +387,31 @@ def _today_reward_text(access_token, role_id, game_id, state_data=None):
         return ''
     if days <= 0:
         return ''
-    rewards = get_game_sign_rewards(access_token, role_id, game_id)
+    duration = f'，累计签到{days}天'
+    try:
+        rewards = get_game_sign_rewards(access_token, role_id, game_id)
+    except RuntimeError as ex:
+        logging.warning(f'⚠️ 读取游戏签到道具失败：{ex}')
+        return duration
     if len(rewards) < days:
-        return ''
-    return _format_reward_item_text(rewards[days - 1])
+        return duration
+    reward = _format_reward_item_text(rewards[days - 1])
+    return f'{duration}，今日道具：{reward}' if reward else duration
 
 def game_signin(access_token, role_id, game_id):
 
     def _state_of(gid):
         try:
             return get_game_sign_state(access_token, gid)
-        except Exception as ex:
-            logging.warning(f'查询游戏签到状态失败(gameId={gid})：{ex}')
+        except Exception:
+            logging.warning('⚠️ 查询游戏签到状态失败')
             return None
 
     def _reward_suffix(gid, state_data=None):
         try:
-            reward_text = _today_reward_text(access_token, role_id, gid, state_data=state_data)
-            return f'，今日道具：{reward_text}' if reward_text else ''
-        except Exception as ex:
-            logging.warning(f'读取游戏签到道具失败(gameId={gid}, roleId={role_id})：{ex}')
+            return _sign_details(access_token, role_id, gid, state_data=state_data)
+        except Exception:
+            logging.warning('⚠️ 查询游戏签到奖励详情失败')
             return ''
     headers = {**REQUEST_HEADERS_BASE, 'authorization': access_token, 'appversion': USER_CENTER_APPVERSION, 'User-Agent': OKHTTP_UA}
     errors = []
@@ -325,16 +419,16 @@ def game_signin(access_token, role_id, game_id):
         response = _request_form(GAME_SIGNIN_URL, {'roleId': role_id, 'gameId': sign_game_id}, headers)
         resp = _safe_json(response, f'游戏签到(gameId={sign_game_id})')
         if _is_ok(resp):
-            return (True, f'签到成功（gameId={sign_game_id}）{_reward_suffix(sign_game_id)}')
+            return Outcome('success', f'签到成功（gameId={sign_game_id}）{_reward_suffix(sign_game_id)}')
         msg = str(resp.get('msg') or resp.get('message') or '业务请求失败')
         if _is_already_signed(msg):
             state_data = _state_of(sign_game_id)
             if state_data and (state_data.get('todaySign') is True or type(state_data.get('todaySign')) is int and state_data['todaySign'] == 1):
-                return (True, f'今日已签到（gameId={sign_game_id}）{_reward_suffix(sign_game_id, state_data=state_data)}')
+                return Outcome('already_complete', f'今日已签到（gameId={sign_game_id}）{_reward_suffix(sign_game_id, state_data=state_data)}')
             errors.append(f'gameId={sign_game_id} 返回“{msg}”但状态未签到')
             continue
         errors.append(f'gameId={sign_game_id}: {msg}')
-    return (False, '；'.join(errors) if errors else '游戏签到失败')
+    return Outcome('failed', '；'.join(errors) if errors else '游戏签到失败')
 
 def _cloud_game_params(account):
     cloud_token = str(account.get('cloudToken') or '').strip()
@@ -454,7 +548,10 @@ def remember(value, key=''):
     elif isinstance(value, list):
         for item in value:
             remember(item, key)
-    elif value is not None and any(x in key for x in ('token','password','device','phone','captcha','authorization','session','cookie','sign')):
+    elif value is not None and (
+        key in {'sign', 'signature', 'ds', 'authorization'}
+        or any(x in key for x in ('token', 'password', 'device', 'phone', 'captcha', 'session', 'cookie'))
+    ):
         SECRETS.add(str(value))
 
 
@@ -477,26 +574,15 @@ def _safe_json(response, endpoint):
         for section in ('data', 'result'):
             data = resp.get(section)
             if isinstance(data, dict):
-                for key in ('nickname', 'nickName', 'username', 'displayName', 'uid', 'userId'):
-                    if data.get(key) is not None:
+                for key in ('nickname', 'nickName', 'username', 'userName', 'displayName', 'uid', 'userId'):
+                    if type(data.get(key)) in (str, int) and data[key] != '':
                         log(f'官方账号身份 {key}：{data[key]}')
                 roles = data.get('roles')
                 if isinstance(roles, list):
                     for role in roles:
-                        if isinstance(role, dict) and role.get('roleName'):
+                        if isinstance(role, dict) and isinstance(role.get('roleName'), str) and role['roleName']:
                             log(f'官方角色名称：{role["roleName"]}')
     return resp
-
-
-# 社区重复签到同样要求官方状态查询确认，不能仅凭业务文案退出成功。
-_original_app_signin = app_signin
-
-def app_signin(access_token, uid, device_id):
-    ok, msg = _original_app_signin(access_token, uid, device_id)
-    if ok and msg == '社区今日已签到':
-        # 上游没有提供社区独立状态查询接口，明确失败闭合。
-        return False, '社区返回重复签到，但缺少可核验状态；未验证成功'
-    return ok, msg
 
 
 # 未找到可验证的“领取”接口；保留 getUserInfo 与 untreatedCount 查询能力。
@@ -513,163 +599,262 @@ def cloud_query(account):
         except (TypeError, ValueError):
             raise RuntimeError('云端时长字段类型异常') from None
         return str(result)
-    log('云异环：剩余' + number('remainedDuration') + '分钟，免费' + number('remainedFreeDuration') + '分钟，充值' + number('remainedRechargeDuration') + '分钟')
+    parts = ['云异环剩余' + number('remainedDuration') + '分钟，免费' + number('remainedFreeDuration') + '分钟，充值' + number('remainedRechargeDuration') + '分钟']
     for key, title in (('perDayFirstLoginGiveDuration', '每日首登分钟数'), ('firstGameGiveDuration', '首次游戏赠送分钟数'), ('remainedVipDuration', 'VIP剩余天数')):
         if key in info:
-            log(f'{title}：{number(key)}')
-    count = cloud_untreated_count(account)
-    log(f'待领取消息：{count}个；本任务未调用领取接口')
-    return True, '云异环时长查询成功'
+            parts.append(f'{title}：{number(key)}')
+    try:
+        count = cloud_untreated_count(account)
+    except RuntimeError as ex:
+        return Outcome('failed', '，'.join(parts + [str(ex)]))
+    parts.append(f'待领取消息：{count}个')
+    return Outcome('success', '，'.join(parts))
+
+
+def notification_enabled():
+    switch = os.environ.get('QINGLONG_NOTIFY', 'auto').strip().lower()
+    if switch in DISABLED:
+        return False
+    if switch in ENABLED:
+        return True
+    selection = os.environ.get('QINGLONG_NOTIFY_SCRIPTS')
+    if selection is None:
+        return True
+    selectors = re.split(r'[,;\s]+', selection.strip().lower())
+    identities = ('6919295133257387', 'scripts/nte.py', 'nte.py', 'nte')
+    return any(fnmatchcase(identity, selector) for selector in selectors for identity in identities)
 
 
 def notify_summary(body):
-    if os.environ.get('QINGLONG_NOTIFY', '1').lower() in {'0','false','no','off'}:
-        return '已关闭'
+    if not notification_enabled():
+        return '已关闭或未选中本脚本'
     if DRY:
-        log('通知预演：' + body)
         return '预演已生成（断网不投递）'
-    import subprocess
-    # 使用子进程隔离通知模块输出，防止异常打印配置；限制投递耗时。
-    helper = r'''
-import importlib, importlib.util, os, sys
+    # 隔离通知组件的标准输出和异常，避免回显配置并限制投递耗时。
+    helper = r"""
+import asyncio, builtins, importlib, importlib.util, inspect, sys, os
 from pathlib import Path
-try:
+
+def find_sender():
+    qlapi = getattr(builtins, 'QLAPI', None)
+    if qlapi is None:
+        try:
+            qlapi = importlib.import_module('QLAPI')
+        except ModuleNotFoundError as ex:
+            if ex.name != 'QLAPI':
+                raise
+    sender = getattr(qlapi, 'systemNotify', None)
+    if callable(sender):
+        return sender
     try:
-        mod = importlib.import_module('notify')
-    except ImportError:
-        candidates = []
-        if os.environ.get('QINGLONG_NOTIFY_DIR'):
-            candidates.append(Path(os.environ['QINGLONG_NOTIFY_DIR']) / 'notify.py')
-        candidates += [Path('/ql/data/scripts/notify.py'), Path('/ql/scripts/notify.py')]
-        mod = None
-        for path in candidates:
-            if path.is_file():
-                spec = importlib.util.spec_from_file_location('ql_notification', str(path))
-                mod = importlib.util.module_from_spec(spec)
-                sys.path.insert(0, str(path.parent))
-                spec.loader.exec_module(mod)
-                break
-        if mod is None:
-            sys.exit(2)
-    mod.send('塔吉多（异环）自动签到', sys.stdin.read())
+        sender = getattr(importlib.import_module('notify'), 'send', None)
+    except ModuleNotFoundError as ex:
+        if ex.name != 'notify':
+            raise
+    if callable(sender):
+        return sender
+    paths = []
+    if os.environ.get('QINGLONG_NOTIFY_DIR'):
+        paths.append(Path(os.environ['QINGLONG_NOTIFY_DIR']) / 'notify.py')
+    paths.extend([Path('/ql/data/scripts/notify.py'), Path('/ql/scripts/notify.py')])
+    for path in paths:
+        if path.is_file():
+            spec = importlib.util.spec_from_file_location('ql_notification', str(path))
+            module = importlib.util.module_from_spec(spec)
+            sys.path.insert(0, str(path.parent))
+            spec.loader.exec_module(module)
+            sender = getattr(module, 'send', None)
+            if callable(sender):
+                return sender
+    return None
+
+try:
+    sender = find_sender()
+    if sender is None:
+        sys.exit(2)
+    result = sender(sys.argv[1], sys.stdin.read())
+    if inspect.isawaitable(result):
+        result = asyncio.run(result)
+    sys.exit(2 if result is False else 0)
 except Exception:
     sys.exit(2)
-'''
+"""
+    env = os.environ.copy()
+    for key in ('NTE_TOKEN', 'TOKEN', 'NTE_TOKEN_CACHE'):
+        env.pop(key, None)
     try:
-        result = subprocess.run([sys.executable, '-c', helper], input=body, text=True,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        result = subprocess.run([sys.executable, '-c', helper, TITLE], input=body, text=True,
+                                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
         return '已调用通知模块' if result.returncode == 0 else '通知不可用或投递失败'
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, ValueError, subprocess.TimeoutExpired):
         return '通知不可用或投递超时'
+
+
+def run_account(index, row, refresh, task_details, notes):
+    started = time.monotonic()
+    stats = dict(total=0, success=0, alreadyComplete=0, skipped=0, failure=0)
+
+    def stage(title, action=None, skip=''):
+        begin = time.monotonic()
+        stats['total'] += 1
+        sequence = stats['total']
+        log(f'账号 {index} / 阶段 {sequence}：{title}')
+        value = None
+        if action is None:
+            outcome = Outcome('skipped', skip)
+        else:
+            try:
+                value = action()
+                outcome = value if isinstance(value, Outcome) else Outcome('success', f'{title}完成')
+            except Exception as ex:
+                if isinstance(ex, RuntimeError) or title == CONFIG and isinstance(ex, ValueError):
+                    detail = str(ex)
+                else:
+                    detail = '请求或响应处理异常'
+                outcome = Outcome('failed', detail)
+        status, message = outcome
+        log(f'{ICONS[status]} {message}')
+        task_details[title][status] += 1
+        counter = {'already_complete': 'alreadyComplete', 'failed': 'failure'}.get(status, status)
+        stats[counter] += 1
+        if status == 'failed' or (isinstance(value, Outcome) and title != PREVIEW):
+            notes[title].append(f'账号 {index}：{redact(message)}')
+        log(f'账号 {index} / 阶段 {sequence} 耗时 {time.monotonic()-begin:.2f} 秒')
+        return value if status in {'success', 'already_complete'} else None
+
+    account = stage(CONFIG, lambda: parse_account_line(row))
+    if account is not None:
+        if DRY:
+            stage(PREVIEW, lambda: Outcome('success', 'DRY_RUN_OK：凭据格式通过；不登录、不签到、不查询、不保存凭据'))
+            log(f'计划：社区/游戏签到={bool(account["refreshToken"])}，云时长查询={bool(account.get("cloudToken"))}；gameId={account["gameId"]}；显式角色数={len(account["roleIds"])}')
+            for task in (REFRESH, COMMUNITY, DISCOVERY, GAME, CLOUD):
+                stage(task, skip='断网预演')
+        else:
+            if account['refreshToken']:
+                access = stage(REFRESH, lambda: refresh(row, account))
+                if access:
+                    uid = account['uid']
+                    if uid:
+                        stage(COMMUNITY, lambda: app_signin(access, uid, account['deviceId']))
+                    else:
+                        stage(COMMUNITY, lambda: Outcome('failed', '缺少 uid，请在账号对象中补充'))
+                    roles = _dedup_list(account['roleIds'] + _parse_role_ids(role_ids_env))
+                    if roles:
+                        stage(DISCOVERY, skip='已配置角色')
+                    elif uid:
+                        roles = stage(DISCOVERY, lambda: get_game_role_ids(access, uid, account['deviceId'], account['gameId'])) or []
+                    else:
+                        stage(DISCOVERY, skip='缺少 uid')
+                    if not roles:
+                        stage(GAME, lambda: Outcome('failed', '未找到角色，请核对账号角色配置'))
+                    for role in roles:
+                        stage(GAME, lambda: game_signin(access, role, account['gameId']))
+                else:
+                    for task in (COMMUNITY, DISCOVERY, GAME):
+                        stage(task, skip='用户中心令牌未能刷新')
+            else:
+                for task in (REFRESH, COMMUNITY, DISCOVERY, GAME):
+                    stage(task, skip='未配置塔吉多凭据')
+            if account.get('cloudToken'):
+                stage(CLOUD, lambda: cloud_query(account))
+            else:
+                stage(CLOUD, skip='未配置云异环凭据')
+
+    elapsed = round(time.monotonic()-started, 2)
+    log(f'账号 {index} 统计：总任务 {stats["total"]}，成功 {stats["success"]}，已完成 {stats["alreadyComplete"]}，跳过 {stats["skipped"]}，失败 {stats["failure"]}，耗时 {elapsed} 秒')
+    return dict(account=index, ok=stats['failure'] == 0, statistics=stats, durationSeconds=elapsed), account is None
 
 
 def main():
     started = time.monotonic()
-    log('========== 塔吉多（异环）自动签到 ==========')
+    log(f'========== {TITLE} ==========')
     log(f'开始时间：{datetime.now():%Y-%m-%d %H:%M:%S}；模式：{"断网预演" if DRY else "正式执行"}')
     root = logging.getLogger()
     root.handlers = [SafeLog()]
     root.setLevel(logging.INFO)
-    rows = [line.strip() for line in (os.environ.get('NTE_TOKEN') or os.environ.get('TOKEN') or '').splitlines() if line.strip()]
+    env = os.environ.get('NTE_TOKEN') or os.environ.get('TOKEN') or ''
+    rows = [line.strip() for line in env.splitlines() if line.strip()]
+    cache_path = os.environ.get('NTE_TOKEN_CACHE', '').strip()
+    cache_enabled = not DRY and bool(cache_path) and cache_path.lower() not in DISABLED
+    if cache_enabled:
+        unique_rows = {_source_key(row): row for row in rows}
+        if len(unique_rows) < len(rows):
+            log(f'已合并 {len(rows) - len(unique_rows)} 条完全相同的账号配置')
+        rows = list(unique_rows.values())
     log(f'账号总数：{len(rows)}')
+    task_details = {task: dict.fromkeys(ICONS, 0) for task in TASKS}
+    notes = {task: [] for task in TASKS}
     results = []
     config_error = not rows
     if config_error:
-        log('❌ 配置错误：请添加 NTE_TOKEN，每个非空行一个账号')
-    for i, row in enumerate(rows, 1):
-        account_start = time.monotonic()
-        stats = dict(total=0, success=0, alreadyComplete=0, skipped=0, failure=0)
-        sequence = 0
-        def stage(title, fn):
-            nonlocal sequence
-            sequence += 1
-            stats['total'] += 1
-            begin = time.monotonic()
-            log(f'账号 {i} / 阶段 {sequence}：{title}')
+        message = '请添加 NTE_TOKEN，每个非空行一个账号'
+        notes[CONFIG].append(message)
+        log('❌ 配置错误：' + message)
+
+    with ExitStack() as stack:
+        cache = None
+        cache_unavailable = False
+
+        def refresh(row, account):
+            nonlocal cache, cache_unavailable
+            if not cache_enabled:
+                return refresh_access_token(account)
+            if cache_unavailable:
+                raise RuntimeError('令牌缓存不可用，请检查文件、权限或并发任务')
             try:
-                value = fn()
-                if isinstance(value, tuple):
-                    ok, message = value
-                    if not ok:
-                        log('❌ 业务结果：' + message)
-                        raise RuntimeError('业务未验证成功')
-                    status = 'alreadyComplete' if '今日已签到' in message else 'success'
-                    log(f'{"☑️" if status == "alreadyComplete" else "✅"} {message}')
-                else:
-                    status = 'success'
-                    log('✅ ' + title + '完成')
-                stats[status] += 1
-                return value
-            except Exception as ex:
-                stats['failure'] += 1
-                # 不输出异常正文：第三方/格式异常可能夹带凭据。
-                detail = str(ex) if isinstance(ex, RuntimeError) else '配置或响应字段类型不合法'
-                log(f'❌ {title}失败（{type(ex).__name__}）：{detail}；请核对凭据、参数和接口业务状态')
-                return None
-            finally:
-                log(f'账号 {i} / 阶段 {sequence} 耗时 {time.monotonic()-begin:.2f} 秒')
-        def parse_config():
-            if row.startswith(('{', '[')):
-                raw = json.loads(row)
-                if not isinstance(raw, dict):
-                    raise ValueError('账号必须为 JSON 对象')
-                remember(raw)
-                for key in ('refreshToken', 'token', 'cloudToken', 'cloud_token', 'cloudUserId', 'cloud_user_id', 'uid', 'deviceId', 'cloudDeviceId'):
-                    if key in raw and not isinstance(raw[key], (str, int)):
-                        raise ValueError('账号字段类型不合法')
-            else:
-                SECRETS.add(row)
-            account = parse_account_line(row)
-            remember(account)
-            if bool(account.get('cloudToken')) != bool(account.get('cloudUserId')):
-                raise ValueError('云端凭据必须成对提供')
-            return account
-        account = stage('读取并校验账号配置', parse_config)
-        if account is None:
-            config_error = True
-        elif DRY:
-            stage('断网预演', lambda: (True, 'DRY_RUN_OK：凭据格式通过；不登录、不签到、不查询、不保存凭据'))
-            log(f'计划：社区/游戏签到={bool(account.get("refreshToken"))}，云时长查询={bool(account.get("cloudToken"))}；gameId={account["gameId"]}；显式角色数={len(account["roleIds"])}')
-        else:
-            if account.get('refreshToken'):
-                access = stage('刷新用户中心令牌', lambda: refresh_access_token(account))
-                if access:
-                    uid = account.get('uid')
-                    if uid:
-                        stage('社区签到', lambda: app_signin(access, uid, account['deviceId']))
-                    else:
-                        stage('社区签到参数检查', lambda: (False, '缺少 uid'))
-                    roles = _dedup_list(account['roleIds'] + _parse_role_ids(role_ids_env))
-                    if not roles and uid:
-                        roles = stage('发现游戏角色', lambda: get_game_role_ids(access, uid, account['deviceId'], account['gameId'])) or []
-                    if not roles:
-                        stage('游戏角色参数检查', lambda: (False, '未找到角色'))
-                    for role in roles:
-                        stage('游戏角色签到及奖励查询', lambda role=role: game_signin(access, role, account['gameId']))
-                else:
-                    stats['skipped'] += 2
-                    stats['total'] += 2
-                    log('⏭️ 刷新失败，社区和游戏签到跳过')
-            if account.get('cloudToken'):
-                stage('查询云异环时长及待领取数量', lambda: cloud_query(account))
-        elapsed = round(time.monotonic()-account_start, 2)
-        ok = stats['failure'] == 0
-        log(f'账号 {i} 统计：总任务 {stats["total"]}，成功 {stats["success"]}，已完成 {stats["alreadyComplete"]}，跳过 {stats["skipped"]}，失败 {stats["failure"]}，耗时 {elapsed} 秒')
-        results.append(dict(account=i, ok=ok, statistics=stats, durationSeconds=elapsed))
-    success = sum(r['ok'] for r in results)
+                if cache is None:
+                    cache = stack.enter_context(TokenCache(cache_path).open())
+            except (OSError, ValueError, RuntimeError, ImportError):
+                cache_unavailable = True
+                raise RuntimeError('令牌缓存不可用，请检查文件、权限或并发任务') from None
+            key = _source_key(row)
+            try:
+                cache.restore(key, account)
+            except ValueError:
+                raise RuntimeError('账号令牌缓存记录无效') from None
+            access = refresh_access_token(account)
+            try:
+                cache.persist(key, account)
+            except (OSError, ValueError):
+                raise RuntimeError('轮换后的令牌未能写入缓存，请重新登录并核对缓存权限') from None
+            return access
+
+        for index, row in enumerate(rows, 1):
+            result, invalid = run_account(index, row, refresh, task_details, notes)
+            results.append(result)
+            config_error |= invalid
+
+    success = sum(result['ok'] for result in results)
     failed = len(results) - success
-    exit_code = 1 if config_error or failed else 0
-    status = ('configuration-error' if config_error else 'partial-failure' if failed and success else 'failure' if failed else 'dry-run' if DRY else 'success')
-    totals = {k: sum(r['statistics'][k] for r in results) for k in ('total','success','alreadyComplete','skipped','failure')}
-    body = f'状态：{status}；账号总数 {len(rows)}，成功 {success}，失败 {failed}；子任务成功 {totals["success"]}，已完成 {totals["alreadyComplete"]}，失败 {totals["failure"]}'
-    notification = notify_summary(body)
+    exit_code = int(config_error or failed > 0)
+    if config_error:
+        status = 'configuration-error'
+    elif failed:
+        status = 'partial-failure' if success else 'failure'
+    else:
+        status = 'dry-run' if DRY else 'success'
+    totals = {key: sum(result['statistics'][key] for result in results)
+              for key in ('total', 'success', 'alreadyComplete', 'skipped', 'failure')}
+
+    body = [f'账号总数 {len(rows)}，成功 {success}，失败 {failed}。状态：{status}']
+    for task, counts in task_details.items():
+        body.append(f'{task}：成功 {counts["success"]}，已完成 {counts["already_complete"]}，跳过 {counts["skipped"]}，失败 {counts["failed"]}')
+        body.extend(notes[task])
+    notification = notify_summary('\n'.join(body))
     log('----------------------------------------')
-    log('最终任务统计：' + body)
+    log('最终任务统计')
+    for line in body:
+        log(line)
     log(f'子任务总数 {totals["total"]}，跳过 {totals["skipped"]}；通知状态：{notification}')
     finished = datetime.now().isoformat(timespec='seconds')
     duration = round(time.monotonic()-started, 2)
     log(f'完成时间：{finished}；总耗时 {duration} 秒；最终状态：{status}；退出码：{exit_code}')
-    print('TASK_SUMMARY=' + json.dumps(dict(applicationKey='nte', mode='dry-run' if DRY else 'live', status=status, accountCount=len(rows), successCount=success, failureCount=failed, statistics=totals, accounts=results, notification=notification, durationSeconds=duration, finishTime=finished, exitCode=exit_code), ensure_ascii=False, separators=(',', ':')))
+    summary = dict(applicationKey='nte', mode='dry-run' if DRY else 'live', status=status,
+                   accountCount=len(rows), successCount=success, failureCount=failed,
+                   statistics=totals, accounts=results, task_details=task_details,
+                   notification=notification, durationSeconds=duration, finishTime=finished,
+                   exitCode=exit_code)
+    print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
     return exit_code
 
 

@@ -19,7 +19,8 @@
  * 从本人站点登录页取得域名，使用注册邮箱和密码；密码原样保留。
  * 单账号兼容 JC/DOMAIN、ZH/USER、MM/PASS（优先前者）。
  * CF_WORKERS_DRY_RUN=1 完全断网预演，包括通知；不会验证真实业务。
- * 上游未提供 cron；默认北京时间每日 08:00，可在青龙任务中调整。
+ * 北京时间每日 10:42，可在青龙任务中调整。
+ * 会话 Cookie 仅在本站 HTTPS 和对应路径有效，失效或删除后停止复用。
  * 手动执行本文件等价于安全的手动签到，不再监听包含密码的 HTTP 路径。
  * QINGLONG_NOTIFY=auto 默认仅通知选中脚本，1 强制开启，0 关闭；
  * QINGLONG_NOTIFY_SCRIPTS 支持目录路径、文件名、通配符及来源编号，
@@ -34,6 +35,7 @@ process.env.QINGLONG_NOTIFY = '0';
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { isIP } = require('node:net');
 const TITLE = '机场账号每日签到';
 const dry = process.env.CF_WORKERS_DRY_RUN === '1';
 const started = Date.now();
@@ -98,11 +100,78 @@ async function request(url, options = {}, json = true) {
     fail(controller.signal.aborted ? '请求超时' : '网络请求失败');
   } finally { clearTimeout(timer); }
 }
-function cookies(headers, jar) {
-  const values = typeof headers.getSetCookie === 'function' ? headers.getSetCookie() : (headers.get('set-cookie') || '').split(/,\s*(?=[^;,=\s]+\s*=)/);
-  for (const value of values) {
-    const pair = value.split(';', 1)[0]; const eq = pair.indexOf('=');
-    if (eq > 0) jar.set(pair.slice(0, eq).trim(), pair.slice(eq + 1));
+const COOKIE_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const COOKIE_VALUE = /^(?:[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]*|"[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]*")$/;
+
+class SiteCookies {
+  constructor(origin) {
+    this.origin = origin;
+    this.entries = new Map();
+  }
+
+  receive(url, headers, now = Date.now()) {
+    const target = new URL(url);
+    if (target.protocol !== 'https:' || target.origin !== this.origin) return;
+    const values = typeof headers.getSetCookie === 'function' ? headers.getSetCookie()
+      : (headers.get('set-cookie') || '').split(/,\s*(?=[!#$%&'*+\-.^_`|~0-9A-Za-z]+\s*=)/);
+    for (const value of values) {
+      const [pair, ...attributes] = value.split(';');
+      const equal = pair.indexOf('=');
+      const name = pair.slice(0, equal).trim();
+      const content = pair.slice(equal + 1).trim();
+      if (equal <= 0 || !COOKIE_NAME.test(name) || !COOKIE_VALUE.test(content)) continue;
+
+      const defaultPath = target.pathname.slice(0, target.pathname.lastIndexOf('/')) || '/';
+      let domain = target.hostname;
+      let cookiePath = defaultPath;
+      let maxAge;
+      let expiresAt;
+      for (const attribute of attributes) {
+        const index = attribute.indexOf('=');
+        if (index < 0) continue;
+        const key = attribute.slice(0, index).trim().toLowerCase();
+        const text = attribute.slice(index + 1).trim();
+        if (key === 'domain' && text) domain = text.toLowerCase().replace(/^\./, '');
+        else if (key === 'path') cookiePath = text.startsWith('/') ? text : defaultPath;
+        else if (key === 'max-age' && /^-?[0-9]+$/.test(text)) maxAge = Number(text);
+        else if (key === 'expires') {
+          const timestamp = Date.parse(text);
+          if (Number.isFinite(timestamp)) expiresAt = timestamp;
+        }
+      }
+      // Parent-domain cookies may be used only on the origin that issued them.
+      const isParentDomain = !isIP(target.hostname.replace(/^\[|\]$/g, ''))
+        && domain.includes('.') && target.hostname.endsWith(`.${domain}`);
+      if (domain !== target.hostname && !isParentDomain) continue;
+      if (maxAge !== undefined) expiresAt = maxAge <= 0 ? now : now + maxAge * 1000;
+
+      const storageKey = JSON.stringify([name, domain, cookiePath]);
+      if (expiresAt !== undefined && expiresAt <= now) this.entries.delete(storageKey);
+      else this.entries.set(storageKey, { name, content, cookiePath, expiresAt });
+    }
+  }
+
+  header(url, required = false, now = Date.now()) {
+    const target = new URL(url);
+    const valid = [];
+    if (target.protocol === 'https:' && target.origin === this.origin) {
+      for (const [key, entry] of this.entries) {
+        if (entry.expiresAt !== undefined && entry.expiresAt <= now) {
+          this.entries.delete(key);
+          continue;
+        }
+        const scope = entry.cookiePath;
+        if (target.pathname === scope || (target.pathname.startsWith(scope)
+            && (scope.endsWith('/') || target.pathname[scope.length] === '/'))) {
+          valid.push(entry);
+        }
+      }
+    }
+    if (required && !valid.some(entry => entry.content && entry.content !== '""')) {
+      fail('没有适用于该请求的未失效会话 Cookie，已停止签到');
+    }
+    valid.sort((a, b) => b.cookiePath.length - a.cookiePath.length);
+    return valid.map(entry => `${entry.name}=${entry.content}`).join('; ');
   }
 }
 function identity(data, account) {
@@ -135,28 +204,40 @@ async function runAccount(load, index) {
       }
       stats.status = 'dry-run';
     } else {
-      const jar = new Map();
-      const headers = () => ({ 'User-Agent': 'Mozilla/5.0 Chrome/129.0.0.0 Safari/537.36', Accept: 'application/json, text/plain, */*', Origin: a.domain, Referer: `${a.domain}/auth/login`, Cookie: [...jar].map(([k,v]) => `${k}=${v}`).join('; ') });
-      await step('获取初始会话', async () => cookies((await request(`${a.domain}/auth/login`, { headers: headers() }, false)).headers, jar));
+      const jar = new SiteCookies(a.domain);
+      const loginUrl = `${a.domain}/auth/login`;
+      const verifyUrl = `${a.domain}/user`;
+      const checkinUrl = `${a.domain}/user/checkin`;
+      const headers = (url, required = false) => ({ 'User-Agent': 'Mozilla/5.0 Chrome/129.0.0.0 Safari/537.36', Accept: 'application/json, text/plain, */*', Origin: a.domain, Referer: loginUrl, Cookie: jar.header(url, required) });
+      await step('获取初始会话', async () => jar.receive(loginUrl, (await request(loginUrl, { headers: headers(loginUrl) }, false)).headers));
       await step('邮箱密码登录', async () => {
-        const r = await request(`${a.domain}/auth/login`, { method: 'POST', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify({ email: a.email, passwd: a.password, remember_me: 'on', code: '' }) });
+        const r = await request(loginUrl, { method: 'POST', headers: { ...headers(loginUrl), 'Content-Type': 'application/json' }, body: JSON.stringify({ email: a.email, passwd: a.password, remember_me: 'on', code: '' }) });
         if (r.data.ret !== 1) fail('登录业务校验失败，请核对凭据或验证码要求');
-        cookies(r.headers, jar); if (!jar.size) fail('登录后无有效会话 Cookie');
+        jar.receive(loginUrl, r.headers);
+        jar.header(checkinUrl, true);
         identity(r.data, a);
       });
       await step('验证会话', async () => {
         // 参考同应用版本：等待会话传播并更新 Cookie；不将异常状态视为成功。
         for (let attempt = 1; attempt <= 6; attempt++) {
           await sleep(attempt === 1 ? 1500 : 2000);
+          const verifyHeaders = headers(verifyUrl, true);
+          let response;
           try {
-            const r = await request(`${a.domain}/user`, { headers: headers() }, false);
-            cookies(r.headers, jar); return;
-          } catch (e) { if (attempt === 6) throw e; log(`账号 ${index} 会话检查 ${attempt}/6 未就绪`); }
+            response = await request(verifyUrl, { headers: verifyHeaders }, false);
+          } catch (e) {
+            if (attempt === 6) throw e;
+            log(`账号 ${index} 会话检查 ${attempt}/6 未就绪`);
+            continue;
+          }
+          jar.receive(verifyUrl, response.headers);
+          jar.header(checkinUrl, true);
+          return;
         }
       });
       await step('签到', async () => {
         await sleep(1000);
-        const r = await request(`${a.domain}/user/checkin`, { method: 'POST', headers: { ...headers(), Referer: `${a.domain}/user/panel`, 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+        const r = await request(checkinUrl, { method: 'POST', headers: { ...headers(checkinUrl, true), Referer: `${a.domain}/user/panel`, 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
         identity(r.data, a);
         if (r.data.ret === 1) { log(`账号 ${index} ✅ 签到业务成功`); return; }
         // ret=0 不是通用成功码，只接纳明确的当天已签到响应。

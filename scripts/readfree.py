@@ -61,6 +61,32 @@ TIMEOUT = 20
 LIMIT = 2 * 1024 * 1024
 TRUE = {'1', 'true', 'yes', 'on'}
 FALSE = {'0', 'false', 'no', 'off'}
+RESULT_BLOCKS = {'article', 'blockquote', 'dd', 'div', 'dl', 'dt', 'li', 'main', 'p', 'section', 'td', 'th'}
+VOID_TAGS = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'}
+NON_RESULT_TAGS = {
+    'a', 'aside', 'button', 'code', 'footer', 'form', 'head', 'header', 'h1', 'h2', 'h3',
+    'h4', 'h5', 'h6', 'label', 'nav', 'noscript', 'pre', 'script', 'style', 'template', 'title',
+}
+NON_VISIBLE_TAGS = {'head', 'noscript', 'script', 'style', 'template', 'title'}
+NON_RESULT_LABELS = {
+    'ad', 'ads', 'advert', 'advertisement', 'banner', 'breadcrumb', 'docs', 'faq', 'footer',
+    'guide', 'header', 'help', 'hidden', 'instructions', 'marketing', 'nav', 'navigation',
+    'promo', 'promotion', 'sidebar', 'slogan', 'tooltip',
+}
+STATUS_PREFIX = r'(?:(?:签到结果|签到状态|提示)[：:]|恭喜(?:您|你)?[，,]?)?(?:您|你)?'
+STATUS_DAY = r'(?:今天|今日|本日)'
+STATUS_REWARD = (r'(?:[，,。！!；;](?:(?:已|共)?(?:获得|增加|奖励)了?[0-9]+(?:个|点)?(?:积分|书币|经验)'
+                 r'|\+[0-9]+(?:积分|书币|经验)|(?:积分|书币|经验)\+[0-9]+))?')
+SUCCESS_RESULT = re.compile(STATUS_PREFIX + rf'(?:{STATUS_DAY}|本次)?(?:签到成功|成功签到)(?:了|啦)?{STATUS_REWARD}')
+ALREADY_RESULT = re.compile(
+    STATUS_PREFIX + rf'(?:{STATUS_DAY}(?:您|你)?已(?:经)?|已(?:经)?(?:于|在)?{STATUS_DAY})'
+    r'(?:完成)?签到(?:过(?:了)?|了)?'
+)
+FAILURE_RESULT = re.compile(
+    r'(?:^|[。！!；;])' + STATUS_PREFIX + rf'(?:{STATUS_DAY}|本次)?(?:您|你)?'
+    r'(?:签到失败|签到错误|登录失败|请先登录|签到(?:尚未|还未|未能|未|没有|不)成功|'
+    r'(?:尚未|还未|还没有|还没|没有|没能|未能|未)(?:成功|完成)?签到(?:成功)?)(?:了)?(?=$|[：:，,。！!；;])'
+)
 
 
 class TaskError(Exception):
@@ -72,34 +98,66 @@ def log(text):
 
 
 class Page(HTMLParser):
-    def __init__(self, html):
+    def __init__(self, html, url=BASE + '/'):
         super().__init__(convert_charrefs=True)
-        self.inputs, self.links, self.images, self.parts = {}, [], [], []
-        self.hidden = 0
+        self.url = url
+        self.inputs, self.links, self.images = {}, [], []
+        self.result_blocks, self._parts, self._elements = [], [], []
+        self._excluded = 0
+        self._not_rendered = 0
         self.feed(html)
+        self.close()
+        self._flush_result()
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
-        if tag in ('script', 'style'):
-            self.hidden += 1
         if tag == 'input' and attrs.get('name'):
             self.inputs[attrs['name']] = attrs.get('value', '')
-        if tag == 'a':
-            self.links.append(attrs.get('href', ''))
-        if tag == 'img' and 'captcha' in attrs.get('class', '').split():
+        if tag == 'img' and 'captcha' in (attrs.get('class') or '').split():
             self.images.append(attrs.get('src', ''))
+        if tag in VOID_TAGS:
+            return
+        if len(self._elements) >= 128:
+            raise TaskError('页面元素嵌套过深，无法确认签到结果')
+        labels = ' '.join(attrs.get(name) or '' for name in ('class', 'id', 'role', 'aria-label'))
+        style = re.sub(r'\s+', '', (attrs.get('style') or '').lower())
+        hidden = bool(
+            tag in NON_VISIBLE_TAGS
+            or 'hidden' in attrs
+            or (attrs.get('aria-hidden') or '').lower() == 'true'
+            or re.search(r'(?:^|;)(?:display:none|visibility:hidden)(?:!important)?(?:;|$)', style)
+        )
+        excluded = hidden or tag in NON_RESULT_TAGS or bool(
+            NON_RESULT_LABELS.intersection(re.findall(r'[a-z]+', labels.lower()))
+        )
+        if tag == 'a' and not hidden and not self._not_rendered:
+            self.links.append(attrs.get('href', ''))
+        if tag in RESULT_BLOCKS and not excluded and not self._excluded:
+            self._flush_result()
+        self._elements.append((tag, excluded, hidden))
+        self._excluded += excluded
+        self._not_rendered += hidden
 
     def handle_endtag(self, tag):
-        if tag in ('script', 'style') and self.hidden:
-            self.hidden -= 1
+        for index in range(len(self._elements) - 1, -1, -1):
+            if self._elements[index][0] == tag:
+                if tag in RESULT_BLOCKS and not self._excluded:
+                    self._flush_result()
+                removed = self._elements[index:]
+                self._excluded -= sum(excluded for _, excluded, _ in removed)
+                self._not_rendered -= sum(hidden for _, _, hidden in removed)
+                del self._elements[index:]
+                break
 
     def handle_data(self, data):
-        if not self.hidden:
-            self.parts.append(data)
+        if not self._excluded:
+            self._parts.append(data)
 
-    @property
-    def text(self):
-        return ' '.join(' '.join(self.parts).split())
+    def _flush_result(self):
+        text = re.sub(r'\s+', '', ''.join(self._parts))
+        if text:
+            self.result_blocks.append(text)
+        self._parts.clear()
 
 
 class NoRedirect(request.HTTPRedirectHandler):
@@ -157,7 +215,7 @@ class Client:
                     return raw
                 encoding = response.headers.get_content_charset() or 'utf-8'
                 try:
-                    return Page(raw.decode(encoding, errors='replace'))
+                    return Page(raw.decode(encoding, errors='replace'), url)
                 except (LookupError, ValueError):
                     raise TaskError('页面解析失败') from None
         raise TaskError('重定向次数过多')
@@ -190,9 +248,11 @@ class Client:
         authenticated(page)
         # Only display a public identity actually returned in an official profile link.
         for href in page.links:
-            url = parse.urlsplit(parse.urljoin(BASE, href))
+            url = same_site_link(page.url, href)
+            if url is None:
+                continue
             match = re.fullmatch(r'/accounts/profile/([^/]+)/(?:checkin/)?', url.path)
-            if url.hostname == 'readfree.me' and match:
+            if match:
                 identity = parse.unquote(match.group(1))
                 if identity == username and safe_identity(identity):
                     log('官方公开用户名：' + identity)
@@ -205,22 +265,46 @@ def safe_identity(value):
             and len(value) <= 80)
 
 
+def same_site_link(base, href):
+    if not href or '\\' in href or any(ord(char) < 32 or ord(char) == 127 for char in href):
+        return None
+    href = href.strip()
+    if not href or href.startswith('///'):
+        return None
+    try:
+        if parse.urlsplit(href).scheme and not href.lower().startswith('https://'):
+            return None
+        url = parse.urlsplit(parse.urljoin(base, href))
+        if (url.scheme == 'https' and url.hostname == 'readfree.me' and url.port in (None, 443)
+                and url.username is None and url.password is None):
+            return url
+    except ValueError:
+        return None
+    return None
+
+
 def authenticated(page):
+    links = (same_site_link(page.url, href) for href in page.links)
     if ('password' in page.inputs or 'captcha_0' in page.inputs
-            or not any(parse.urlsplit(link).path.rstrip('/') == '/accounts/logout'
-                       for link in page.links)):
+            or not any(url is not None and url.path.rstrip('/') == '/accounts/logout' for url in links)):
         raise TaskError('未确认登录状态，Cookie 可能失效或页面结构已改变')
 
 
 def check_result(page):
     authenticated(page)
-    text = page.text
-    if re.search(r'签到失败|签到错误|登录失败|请先登录|未签到|尚未签到|签到未成功', text):
+    if any(FAILURE_RESULT.search(text) for text in page.result_blocks):
         raise TaskError('页面返回失败或未签到状态')
-    if re.search(r'(?:今天|今日|本日).{0,8}(?:已经|已)签到|(?:已经|已).{0,4}(?:今天|今日).{0,4}签到', text):
-        return 'already'
-    if re.search(r'签到成功|成功签到', text):
-        return 'success'
+    outcomes = set()
+    for block in page.result_blocks:
+        text = block.rstrip('。！!；;．.')
+        if ALREADY_RESULT.fullmatch(text):
+            outcomes.add('already')
+        if SUCCESS_RESULT.fullmatch(text):
+            outcomes.add('success')
+    if len(outcomes) == 1:
+        return outcomes.pop()
+    if outcomes:
+        raise TaskError('页面同时返回相互冲突的签到状态')
     raise TaskError('未发现明确签到成功或今日已签到标记，拒绝仅凭 HTTP 200 报喜')
 
 

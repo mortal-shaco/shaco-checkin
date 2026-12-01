@@ -4,19 +4,18 @@
 - 脚本路径：`scripts/officeace_daily.py`
 - 青龙命令：`python3 scripts/officeace_daily.py`
 - 建议 Cron：`57 0 * * *`
-- 发布哈希：`b0330cfb084bcdcde1ca17c2752b8ab8c0449e21c4f3fcb0a0852892c30e8a0d`
+- 发布哈希：`6216f70b4d36af3d69b68423742926a39e8088fbf5e39e14c8ee86baa1ae7eb6`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 默认领取每日签到奖励和一次性新人礼，保留 V11-HMAC-SHA256 签名接口
-- --query 只读查询奖励额度积分
-- --only 指定账号，支持换行多账号和兼容单账号参数
-- 配套凭据及 HTTPS 地址检查和凭据获取说明
-- 业务码、奖励列表与积分读数校验；任一账号失败非零退出
-- 完全离线预演配置、签名及执行计划
-- 阶段时间轴日志、官方非敏感身份、账号统计和 TASK_SUMMARY 汇总
-- 青龙脱敏结果通知与企业微信、PushPlus 兼容推送，通知失败保留业务退出码
+- 默认使用 V11-HMAC-SHA256 接口领取每日签到奖励和一次性新人礼，支持配置幂等重试次数。
+- 独立读取领取前后账面数据，按活动计算新增积分并展示奖励额度。
+- 使用 --query 只读查询奖励额度，使用 --only 序号运行指定账号。
+- 支持换行多账号和五个兼容单账号变量，检查配套凭据、网关地址、业务响应和积分字段。
+- 在离线预演中验证配置、签名和执行计划，独立处理账号，任一账号失败时非零退出。
+- 输出带时间戳的阶段日志、官方非敏感身份、匿名账号统计及 TASK_SUMMARY。
+- 集中生成脱敏结果通知，优先走青龙面板配置，兼容企业微信和 PushPlus。通知失败时保留业务退出码。
 
 ## 环境变量与参数
 
@@ -28,8 +27,8 @@
 
 - 必填：是
 - 敏感：是
-- 获取或设置：从已登录果办客户端或控制台授权控制面请求获取同一账号的临时 AK、SK、security_token、project_id 和网关地址；上游说明约两小时有效，运行前刷新。桌面 models.json 的 Basic 网关凭据不能用于签到。
-- 填写格式：每个非空行一个账号：AK|SK|security_token|project_id|base_url，兼容前置备注。全部配套字段非空，地址为 HTTPS 根地址或 /v2；不使用 & 或 @ 分隔账号。
+- 获取或设置：登录自己的果办客户端或控制台，从已授权的临时凭据签发结果取得同一账号的 AK、SK 和 security_token，再核对控制面请求的 X-Project-ID 和 HTTPS 网关地址。临时凭据据上游说明约两小时有效，请运行前刷新。桌面 models.json 的 Basic 凭据仅用于模型网关。
+- 填写格式：每个非空行填写同一账号的五个非空字段 AK|SK|security_token|project_id|base_url。兼容最前面的备注字段。网关使用 HTTPS 根地址或 /v2，账号之间以换行分隔。
 
 ### 可选参数
 
@@ -37,35 +36,35 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：从已登录果办客户端或控制台授权控制面请求获取同一账号的临时 AK、SK、security_token、project_id 和网关地址；上游说明约两小时有效，运行前刷新。桌面 models.json 的 Basic 网关凭据不能用于签到。 仅在 OFFICEACE_TOKENS 为空时使用全部五个兼容单账号变量。
+- 获取或设置：登录自己的果办客户端或控制台，从已授权的临时凭据签发结果取得同一账号的 AK、SK 和 security_token，再核对控制面请求的 X-Project-ID 和 HTTPS 网关地址。临时凭据据上游说明约两小时有效，请运行前刷新。桌面 models.json 的 Basic 凭据仅用于模型网关。 OFFICEACE_TOKENS 为空时同时填写全部五个兼容单账号变量。
 - 填写格式：临时 AK
 
 ### `OFFICEACE_SK`
 
 - 必填：否
 - 敏感：是
-- 获取或设置：从已登录果办客户端或控制台授权控制面请求获取同一账号的临时 AK、SK、security_token、project_id 和网关地址；上游说明约两小时有效，运行前刷新。桌面 models.json 的 Basic 网关凭据不能用于签到。 仅在 OFFICEACE_TOKENS 为空时使用全部五个兼容单账号变量。
+- 获取或设置：登录自己的果办客户端或控制台，从已授权的临时凭据签发结果取得同一账号的 AK、SK 和 security_token，再核对控制面请求的 X-Project-ID 和 HTTPS 网关地址。临时凭据据上游说明约两小时有效，请运行前刷新。桌面 models.json 的 Basic 凭据仅用于模型网关。 OFFICEACE_TOKENS 为空时同时填写全部五个兼容单账号变量。
 - 填写格式：临时 SK
 
 ### `OFFICEACE_STS`
 
 - 必填：否
 - 敏感：是
-- 获取或设置：从已登录果办客户端或控制台授权控制面请求获取同一账号的临时 AK、SK、security_token、project_id 和网关地址；上游说明约两小时有效，运行前刷新。桌面 models.json 的 Basic 网关凭据不能用于签到。 仅在 OFFICEACE_TOKENS 为空时使用全部五个兼容单账号变量。
+- 获取或设置：登录自己的果办客户端或控制台，从已授权的临时凭据签发结果取得同一账号的 AK、SK 和 security_token，再核对控制面请求的 X-Project-ID 和 HTTPS 网关地址。临时凭据据上游说明约两小时有效，请运行前刷新。桌面 models.json 的 Basic 凭据仅用于模型网关。 OFFICEACE_TOKENS 为空时同时填写全部五个兼容单账号变量。
 - 填写格式：临时 security_token
 
 ### `OFFICEACE_PROJECT_ID`
 
 - 必填：否
 - 敏感：是
-- 获取或设置：从已登录果办客户端或控制台授权控制面请求获取同一账号的临时 AK、SK、security_token、project_id 和网关地址；上游说明约两小时有效，运行前刷新。桌面 models.json 的 Basic 网关凭据不能用于签到。 仅在 OFFICEACE_TOKENS 为空时使用全部五个兼容单账号变量。
+- 获取或设置：登录自己的果办客户端或控制台，从已授权的临时凭据签发结果取得同一账号的 AK、SK 和 security_token，再核对控制面请求的 X-Project-ID 和 HTTPS 网关地址。临时凭据据上游说明约两小时有效，请运行前刷新。桌面 models.json 的 Basic 凭据仅用于模型网关。 OFFICEACE_TOKENS 为空时同时填写全部五个兼容单账号变量。
 - 填写格式：项目 ID
 
 ### `OFFICEACE_BASE_URL`
 
 - 必填：否
 - 敏感：是
-- 获取或设置：从已登录果办客户端或控制台授权控制面请求获取同一账号的临时 AK、SK、security_token、project_id 和网关地址；上游说明约两小时有效，运行前刷新。桌面 models.json 的 Basic 网关凭据不能用于签到。 仅在 OFFICEACE_TOKENS 为空时使用全部五个兼容单账号变量。
+- 获取或设置：登录自己的果办客户端或控制台，从已授权的临时凭据签发结果取得同一账号的 AK、SK 和 security_token，再核对控制面请求的 X-Project-ID 和 HTTPS 网关地址。临时凭据据上游说明约两小时有效，请运行前刷新。桌面 models.json 的 Basic 凭据仅用于模型网关。 OFFICEACE_TOKENS 为空时同时填写全部五个兼容单账号变量。
 - 填写格式：网关地址
 
 ### `OFFICEACE_DRY_RUN`
@@ -79,7 +78,7 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：设置幂等奖励请求的额外重试次数。
+- 获取或设置：设置幂等奖励请求在首次失败后的额外重试次数。
 - 填写格式：0 到 5 的整数，默认 2
 
 ### `QINGLONG_NOTIFY`
@@ -88,6 +87,13 @@
 - 敏感：否
 - 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
 - 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
+
+### `QINGLONG_NOTIFY_SCRIPTS`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
+- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
 ### `QINGLONG_NOTIFY_DIR`
 
@@ -100,7 +106,7 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：旧版兼容通知关闭开关。
+- 获取或设置：沿用旧版通知关闭开关，优先于青龙全局开关和脚本选择列表。
 - 填写格式：1、true、yes、on 关闭全部推送
 
 ### `QYWX_TOKEN`
@@ -124,13 +130,6 @@
 - 获取或设置：从自己的 PushPlus 管理页面获取推送令牌。
 - 填写格式：推送令牌，通过 HTTPS 投递
 
-### `QINGLONG_NOTIFY_SCRIPTS`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
-- 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
-
 ## 参数获取方法
 
 完整获取说明已写在上方各变量条目中。禁止使用来源不明的第三方提取页，或把凭据粘贴到聊天、Issue 与公开日志。
@@ -141,13 +140,13 @@
 
 ## 验证与兼容性
 
-SHA-256 `b0330cfb084bcdcde1ca17c2752b8ab8c0449e21c4f3fcb0a0852892c30e8a0d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/61204ec3f68839fd`。
+SHA-256 `6216f70b4d36af3d69b68423742926a39e8088fbf5e39e14c8ee86baa1ae7eb6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/61204ec3f68839fd`。
 
 ## 副作用与风险
 
-- 默认领取每日签到奖励和新人礼，可能增加积分；查询和预演不领取
-- 实时模式通知开启且组件或兼容推送已配置时发送脱敏任务通知
+- 默认领取每日签到奖励和新人礼，可能增加账号积分。
+- 实时任务在通知开启且通知组件或兼容推送已配置时发送脱敏汇总。
 
 ## 许可证与来源
 
-上游 `L0NE-6/OfficeAce-Daily` / `officeace_daily.py` / `a6759a929b20a64fa44914f5115a1d3fc230ce54`。
+上游 `L0NE-6/OfficeAce-Daily` / `officeace_daily.py` / `e26b9207bdf0213bb8de256befa69c923b12c760`。

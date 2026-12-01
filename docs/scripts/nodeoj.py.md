@@ -4,12 +4,12 @@
 - 脚本路径：`scripts/nodeoj.py`
 - 青龙命令：`python3 scripts/nodeoj.py`
 - 建议 Cron：`1 10 * * *`
-- 发布哈希：`186f41c0a3a1f0ed160a90fbae79cdb2c43cbee6dab8df86ba7148c7937ab996`
+- 发布哈希：`4daac6283a4dcd5c1597222544b69e118e64852899c93e9d6e807c9f508e8de8`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
 
-- 使用 NodeOJ ssid Cookie 调用欧皇签到接口完成每日签到
+- 只向固定的 NodeOJ HTTPS 地址发送 ssid 并完成欧皇签到，拒绝跳转，不记录 HTTP 失败正文
 - 识别今日已签到为已完成成功，HTML/登录失败与业务失败分别判定
 - 支持每行一个 ssid 的多账号独立处理，任一账号失败时整体非零退出
 - 提供完全断网预演、时间轴脱敏日志、账号与任务统计及单行 TASK_SUMMARY
@@ -89,7 +89,7 @@ NODEOJ_SSID 每个非空行一个账号 ssid；也可粘贴含 ssid= 的 Cookie 
 
 ## 验证与兼容性
 
-SHA-256 `186f41c0a3a1f0ed160a90fbae79cdb2c43cbee6dab8df86ba7148c7937ab996`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/046c5c66d83d3094`。
+SHA-256 `4daac6283a4dcd5c1597222544b69e118e64852899c93e9d6e807c9f508e8de8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/046c5c66d83d3094`。
 
 ## 副作用与风险
 

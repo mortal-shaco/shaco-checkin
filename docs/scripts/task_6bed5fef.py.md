@@ -4,14 +4,14 @@
 - 脚本路径：`scripts/task_6bed5fef.py`
 - 青龙命令：`python3 scripts/task_6bed5fef.py`
 - 建议 Cron：`*/5 * * * *`
-- 发布哈希：`6199d122b9d3d1f8ea1f690c68d862f960f72f9dedf48473804dc9677ad8d828`
+- 发布哈希：`8c8034283ce929d44401f73f06d723bbddd678f8efbb8e02ada80a68d4f1f842`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
 
 - 使用 Moodle 用户名密码登录指定站点
 - 读取课程页作业（assign）活动列表
-- 与本地缓存比对检测作业新增或移除
+- 按站点、账号和课程隔离作业 ID 缓存并比对新增或移除，独立记录空基线
 - 展示课程名称与公开身份（若页面返回）
 - 多账号逐行独立处理与失败汇总
 - 完全断网预演、时间轴日志与单行 TASK_SUMMARY
@@ -35,7 +35,7 @@
 ### `UO_MOODLE_USERNAME`
 
 - 必填：否
-- 敏感：否
+- 敏感：是
 - 获取或设置：兼容上游单账号别名；仅当 UO_MOODLE_ACCOUNTS 为空时与密码、课程 ID 成对使用
 - 填写格式：Moodle 登录用户名
 
@@ -58,14 +58,14 @@
 - 必填：否
 - 敏感：否
 - 获取或设置：仅当 Moodle 根地址与默认站点不同时覆盖
-- 填写格式：https:// 开头的 Moodle 根地址，默认 https://moodle.math.uni.opole.pl
+- 填写格式：无用户名、密码、查询或片段的 HTTPS Moodle 根地址，默认 https://moodle.math.uni.opole.pl
 
 ### `UO_MOODLE_STATE_DIR`
 
 - 必填：否
 - 敏感：否
 - 获取或设置：需要持久化作业 ID 缓存到指定目录时设置；青龙容器建议指向可写数据目录
-- 填写格式：本地目录路径；默认脚本旁 uo_moodle_state
+- 填写格式：本地目录路径；默认脚本旁 uo_moodle_state。保留旧 course-*.txt 原件供手动恢复，新版本为每个站点、账号和课程重新建立基线。
 
 ### `UO_MOODLE_TIMEOUT`
 
@@ -112,12 +112,12 @@ UO_MOODLE_ACCOUNTS 中每个非空行是一个独立账号，格式 username|pas
 
 ## 验证与兼容性
 
-SHA-256 `6199d122b9d3d1f8ea1f690c68d862f960f72f9dedf48473804dc9677ad8d828`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6bed5fef3c9bac1c`。
+SHA-256 `8c8034283ce929d44401f73f06d723bbddd678f8efbb8e02ada80a68d4f1f842`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6bed5fef3c9bac1c`。
 
 ## 副作用与风险
 
 - 实际执行时登录 Moodle 并创建会话 Cookie
-- 作业列表相对缓存发生变化或首次运行时写入本地作业 ID 状态文件
+- 作业列表发生变化或首次运行时原子更新本地状态文件，按同一账号和课程串行处理；旧版未绑定账号的缓存保留原件
 - 启用青龙通知时会向已配置渠道发送脱敏任务汇总
 
 ## 许可证与来源

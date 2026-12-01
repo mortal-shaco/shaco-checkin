@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **401** 个脚本。返回 [`目录首页`](../README.md)。
+共 **404** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -481,7 +481,7 @@
 <tr>
 <td nowrap>机场账号每日签到</td>
 <td><code>scripts/cf_workers.js</code></td>
-<td><code>node scripts/cf_workers.js</code></td>
+<td><code>node scripts/worker.js</code></td>
 <td nowrap>42 10 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/cf_workers.js.md">cf_workers.js.md</a>（<code>docs/scripts/cf_workers.js.md</code>）</td>
@@ -541,6 +541,14 @@
 <td nowrap>14 10 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/checkin_rrshipin.py.md">checkin_rrshipin.py.md</a>（<code>docs/scripts/checkin_rrshipin.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>奇瑞汽车App签到</td>
+<td><code>scripts/cheryappsignin.js</code></td>
+<td><code>node scripts/cheryappsignin.js</code></td>
+<td nowrap>38 9 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/cheryappsignin.js.md">cheryappsignin.js.md</a>（<code>docs/scripts/cheryappsignin.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>雪佛兰APP签到</td>
@@ -813,6 +821,14 @@
 <td nowrap>33 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/dailycheck.py.md">dailycheck.py.md</a>（<code>docs/scripts/dailycheck.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>大蓝树每日签到</td>
+<td><code>scripts/dalanshu_checkin.js</code></td>
+<td><code>node scripts/dalanshu_checkin.js</code></td>
+<td nowrap>24 9 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/dalanshu_checkin.js.md">dalanshu_checkin.js.md</a>（<code>docs/scripts/dalanshu_checkin.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>大物是也签到</td>
@@ -1645,6 +1661,14 @@
 <td nowrap>25 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/oopz_sign.py.md">oopz_sign.py.md</a>（<code>docs/scripts/oopz_sign.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>OpenASI 每日签到</td>
+<td><code>scripts/openasi.py</code></td>
+<td><code>python3 scripts/openasi.py</code></td>
+<td nowrap>52 9 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/openasi.py.md">openasi.py.md</a>（<code>docs/scripts/openasi.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>欧文 Soul-Mates 每日签到</td>

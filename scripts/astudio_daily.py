@@ -736,7 +736,10 @@ def run_account(result: AccountResult, account: Account, client: AStudioClient, 
         growth = []
         if result.delta is not None and result.delta > 0:
             growth.append("通用积分 +" + format_decimal(result.delta))
-        if claim and result.spark_delta is not None and result.spark_delta > 0:
+        if (
+            result.spark_delta is not None and result.spark_delta > 0
+            and (claim or not touch_failures)
+        ):
             growth.append("星火积分 +" + format_decimal(result.spark_delta))
 
         if claim_failed:

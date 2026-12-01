@@ -2,15 +2,15 @@
 
 - 管理状态：`待检查`（与本地脚本管理一致：待检查 / 已检查 / 上架）
 - 脚本路径：`scripts/cf_workers.js`
-- 青龙命令：`node scripts/cf_workers.js`
+- 青龙命令：`node scripts/worker.js`
 - 建议 Cron：`42 10 * * *`
-- 发布哈希：`55c40b8dbd442840671ec8b9ca182a08a60248fa44671f83f2a0724066f490e2`
+- 发布哈希：`4ba6e2e092fdc116a1c9413aadbf1ec2ccf2c3851b6c562eeef70df3477708cb`
 - 许可证：`Apache-2.0`
 
 ## 脚本功能
 
 - 邮箱密码登录并每日签到
-- 初始会话获取、Cookie 合并和会话就绪检查
+- 获取初始会话，按本站 HTTPS、Cookie 域名和路径合并有效会话；删除和过期值不再复用
 - 青龙定时和终端手动执行、多账号独立处理与旧参数兼容
 - 断网预演、业务成功校验、超时及脱敏结构化日志
 - 按青龙通知策略发送汇总，可选官方 Telegram 通知
@@ -124,7 +124,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `55c40b8dbd442840671ec8b9ca182a08a60248fa44671f83f2a0724066f490e2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a497ca3639ff7639`。
+SHA-256 `4ba6e2e092fdc116a1c9413aadbf1ec2ccf2c3851b6c562eeef70df3477708cb`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a497ca3639ff7639`。
 
 ## 副作用与风险
 

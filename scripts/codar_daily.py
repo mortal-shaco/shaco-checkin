@@ -390,18 +390,24 @@ def _retry_after(headers: Mapping[str, str], payload: Any) -> Optional[int]:
 
 
 def _extract_signed(payload: Any) -> Optional[bool]:
-    """Read a boolean signed state from the vendor's status envelope."""
+    """Accept only an unambiguous Boolean state across the status envelope."""
     node = payload
+    observed = None
     for _ in range(8):
         if isinstance(node, bool):
-            return node
+            return node if observed is None or node is observed else None
         if not isinstance(node, Mapping):
-            return None
-        values = [node[key] for key in SIGNED_FIELDS if key in node]
-        if values:
-            states = {value for value in values if isinstance(value, bool)}
-            return states.pop() if len(states) == 1 else None
-        node = node.get("data")
+            return observed
+        for key in SIGNED_FIELDS:
+            if key not in node:
+                continue
+            value = node[key]
+            if not isinstance(value, bool) or (observed is not None and value is not observed):
+                return None
+            observed = value
+        if "data" not in node:
+            return observed
+        node = node["data"]
     return None
 
 
@@ -991,7 +997,7 @@ def check_account(
                 prepared,
                 "STATUS_UNRECOGNIZED",
                 False,
-                "状态接口没有返回明确的 isSigned/signed/hasSigned/has_signed 布尔值",
+                "状态接口未提供明确且一致的签到布尔值",
                 before_state=initial.state,
                 http_status=initial.http_status,
                 retry_after=initial.retry_after,

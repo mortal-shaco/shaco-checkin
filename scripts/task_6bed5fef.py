@@ -34,6 +34,7 @@ username|password|course_id；先按最后一个 | 取出课程 ID，再按第�
 （仅当规范变量为空时生效）。
 UO_MOODLE_BASE_URL：Moodle 根地址，默认 https://moodle.math.uni.opole.pl
 UO_MOODLE_STATE_DIR：作业 ID 缓存目录，默认脚本旁 uo_moodle_state
+新缓存按站点、账号和课程隔离。旧 course-*.txt 缓存保留，不自动作为任何账号的基线。
 UO_MOODLE_TIMEOUT：单次 HTTPS 请求超时秒数，默认 20，范围 5..60
 UO_MOODLE_DRY_RUN=1：完全断网预演，只校验配置与流程，不发起网络请求、不写状态
 建议 Cron：*/5 * * * *（对应上游默认约 5 分钟检查一次）。
@@ -47,7 +48,10 @@ import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
+from contextlib import contextmanager
+import fcntl
 import fnmatch
+import hashlib
 import html
 import http.cookiejar
 import importlib.util
@@ -57,6 +61,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -148,7 +153,7 @@ def plain(value: str) -> str:
 def redact(text: str, secrets: List[str]) -> str:
     result = str(text or "")
     for secret in sorted(
-        {item for item in secrets if item and len(item) >= 4},
+        {item for item in secrets if item},
         key=len,
         reverse=True,
     ):
@@ -169,13 +174,30 @@ def resolve_timeout() -> float:
     return value
 
 
+def moodle_site(base_url: str) -> Tuple[str, int, str]:
+    try:
+        parsed = urllib.parse.urlsplit(base_url)
+        port = parsed.port
+    except ValueError:
+        raise SafeError("Moodle 根地址的主机或端口无效") from None
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or port == 0
+        or any(char.isspace() for char in base_url)
+        or any(char in base_url for char in "?#\\")
+    ):
+        raise SafeError("{} 须为无凭据、查询或片段的 HTTPS Moodle 根地址".format(BASE_URL_ENV))
+    return parsed.hostname, 443 if port is None else port, parsed.path.rstrip("/")
+
+
 def resolve_base_url() -> str:
     raw = env(BASE_URL_ENV, DEFAULT_BASE_URL).rstrip("/")
-    if not raw:
-        raise SafeError("{} 不能为空".format(BASE_URL_ENV))
-    parsed = urllib.parse.urlparse(raw)
-    if parsed.scheme != "https" or not parsed.netloc:
-        raise SafeError("{} 须为 https:// 开头的 Moodle 根地址".format(BASE_URL_ENV))
+    moodle_site(raw)
     return raw
 
 
@@ -196,7 +218,7 @@ def parse_account_line(line: str) -> Dict[str, str]:
         )
     left, course_id = text.rsplit("|", 1)
     course_id = course_id.strip()
-    if not course_id or not course_id.isdigit():
+    if not re.fullmatch(r"[0-9]+", course_id) or not course_id.lstrip("0"):
         raise SafeError("课程 ID 须为正整数字符串")
     if "|" not in left:
         raise SafeError("账号行缺少密码字段，格式 username|password|course_id")
@@ -211,7 +233,6 @@ def parse_account_line(line: str) -> Dict[str, str]:
         "username": username,
         "password": password,
         "course_id": course_id,
-        "label": "{}#{}".format(username, course_id),
     }
 
 
@@ -245,26 +266,60 @@ def load_accounts() -> List[Dict[str, str]]:
     )
 
 
-def state_file_for(course_id: str, state_dir: Path) -> Path:
-    safe = re.sub(r"[^0-9A-Za-z_-]+", "_", course_id)
-    return state_dir / "course-{}.txt".format(safe)
+def state_file_for(base_url: str, username: str, course_id: str, state_dir: Path) -> Path:
+    key = json.dumps((moodle_site(base_url), username, course_id.lstrip("0")), separators=(",", ":"))
+    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    return state_dir / "v1-{}.json".format(digest)
 
 
-def read_ids(path: Path) -> List[str]:
-    if not path.is_file():
-        return []
-    ids: List[str] = []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        item = line.strip()
-        if item:
-            ids.append(item)
+@contextmanager
+def state_lock(path: Path):
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    descriptor = os.open(path.with_suffix(".lock"), os.O_CREAT | os.O_RDWR, 0o600)
+    with os.fdopen(descriptor, "rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def read_ids(path: Path) -> Optional[List[str]]:
+    malformed = "作业缓存格式无效，已保留原文件供检查"
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (ValueError, RecursionError):
+        raise SafeError(malformed) from None
+    if (
+        not isinstance(document, dict)
+        or document.keys() != {"version", "assignmentIds"}
+        or type(document["version"]) is not int
+        or document["version"] != 1
+    ):
+        raise SafeError(malformed)
+    ids = document.get("assignmentIds")
+    if (
+        not isinstance(ids, list)
+        or any(not isinstance(item, str) or not item.isdecimal() for item in ids)
+        or len(set(ids)) != len(ids)
+    ):
+        raise SafeError(malformed)
     return ids
 
 
 def write_ids(path: Path, ids: List[str]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    content = os.linesep.join(ids) + (os.linesep if ids else "")
-    path.write_text(content, encoding="utf-8")
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=".moodle-state-", delete=False) as temporary:
+            temporary_path = Path(temporary.name)
+            json.dump({"version": 1, "assignmentIds": ids}, temporary)
+            temporary.write("\n")
+            temporary.flush()
+            os.fsync(temporary.fileno())
+        temporary_path.replace(path)
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
 
 
 def ids_differ(left: List[str], right: List[str]) -> bool:
@@ -541,11 +596,10 @@ def notify(body: str, dry_run: bool) -> str:
 
 
 class AccountResult:
-    def __init__(self, number: int, label: str) -> None:
+    def __init__(self, number: int) -> None:
         self.number = number
         self.status = "failure"
         self.identity = "账号{}".format(number)
-        self.label = label
         self.stats = {key: 0 for key in STATES}
         self.started = time.monotonic()
         self.message = ""
@@ -564,6 +618,7 @@ def run_account(
     username = account["username"]
     password = account["password"]
     course_id = account["course_id"]
+    state_path = state_file_for(base_url, username, course_id, state_dir)
     secrets = [password, username]
     stages = [
         (1, "校验账号与课程参数"),
@@ -571,11 +626,7 @@ def run_account(
         (3, "读取课程作业并比对缓存"),
     ]
     total_stages = len(stages)
-    log(
-        "账号 {}（{}）：开始处理；子任务 {} 项".format(
-            result.number, result.label, total_stages
-        )
-    )
+    log("账号 {}：开始处理；子任务 {} 项".format(result.number, total_stages))
     client: Optional[MoodleClient] = None
     for index, name in stages:
         tick = time.monotonic()
@@ -590,15 +641,11 @@ def run_account(
             continue
         try:
             if index == 1:
-                if not course_id.isdigit():
-                    raise SafeError("课程 ID 无效")
-                state_path = state_file_for(course_id, state_dir)
                 result.stats["success"] += 1
                 log(
-                    "{} 用户名、课程 ID={}，状态文件 {}；耗时 {:.2f} 秒".format(
+                    "{} 账号参数有效，课程 ID={}；耗时 {:.2f} 秒".format(
                         ICONS["success"],
                         course_id,
-                        state_path.name,
                         time.monotonic() - tick,
                     )
                 )
@@ -613,57 +660,46 @@ def run_account(
                 )
             else:
                 assert client is not None
-                _, html_text = client.course_page(course_id)
-                if COOKIE_CONSENT_HINT in html_text:
-                    client.login(username, password)
+                with state_lock(state_path):
+                    previous_ids = read_ids(state_path)
                     _, html_text = client.course_page(course_id)
-                course_name = extract_course_name(html_text)
-                if course_name:
-                    log("课程名称：{}".format(course_name))
-                else:
-                    log("未解析到课程名称，继续比对作业列表")
-                identity = extract_identity(html_text, secrets)
-                if identity:
-                    result.identity = identity
-                    log("账号 {} 官方身份：{}".format(result.number, identity))
-                else:
-                    result.identity = username
-                    log(
-                        "账号 {}：页面未返回公开身份，使用用户名标识".format(
-                            result.number
-                        )
-                    )
-                assignments = search_assignments(html_text, base_url)
-                current_ids = [item.id for item in assignments]
-                result.assignment_count = len(assignments)
-                state_path = state_file_for(course_id, state_dir)
-                previous_ids = read_ids(state_path)
-                changed = ids_differ(current_ids, previous_ids)
-                result.changed = changed
-                if not previous_ids and current_ids:
-                    # 首次建立缓存：写入并视为成功基线，避免误报“全部新增”
-                    write_ids(state_path, current_ids)
-                    result.stats["success"] += 1
-                    result.status = "success"
-                    result.message = "首次缓存 {} 个作业 ID".format(len(current_ids))
-                    log("{} {}".format(ICONS["success"], result.message))
-                elif changed:
-                    short_list = "；".join(item.short() for item in assignments) or "无"
-                    write_ids(state_path, current_ids)
-                    result.stats["success"] += 1
-                    result.status = "success"
-                    result.message = "作业列表已变更，当前 {} 项".format(
-                        len(assignments)
-                    )
-                    log("{} {}".format(ICONS["success"], result.message))
-                    log("当前作业短列表：{}".format(short_list[:500]))
-                else:
-                    result.stats["alreadyComplete"] += 1
-                    result.status = "alreadyComplete"
-                    result.message = "无新作业（{} 项，与缓存一致）".format(
-                        len(assignments)
-                    )
-                    log("{} {}".format(ICONS["alreadyComplete"], result.message))
+                    if COOKIE_CONSENT_HINT in html_text:
+                        client.login(username, password)
+                        _, html_text = client.course_page(course_id)
+                    course_name = extract_course_name(html_text)
+                    if course_name:
+                        log("课程名称：{}".format(redact(course_name, secrets)))
+                    else:
+                        log("未解析到课程名称，继续比对作业列表")
+                    identity = extract_identity(html_text, secrets)
+                    if identity:
+                        result.identity = identity
+                        log("账号 {} 官方身份：{}".format(result.number, identity))
+                    else:
+                        log("账号 {}：页面未返回公开身份，使用账号序号".format(result.number))
+                    assignments = search_assignments(html_text, base_url)
+                    current_ids = [item.id for item in assignments]
+                    result.assignment_count = len(assignments)
+                    if previous_ids is None:
+                        write_ids(state_path, current_ids)
+                        result.stats["success"] += 1
+                        result.status = "success"
+                        result.message = "首次缓存 {} 个作业 ID".format(len(current_ids))
+                        log("{} {}".format(ICONS["success"], result.message))
+                    elif ids_differ(current_ids, previous_ids):
+                        write_ids(state_path, current_ids)
+                        result.changed = True
+                        result.stats["success"] += 1
+                        result.status = "success"
+                        result.message = "作业列表已变更，当前 {} 项".format(len(assignments))
+                        log("{} {}".format(ICONS["success"], result.message))
+                        short_list = "；".join(item.short() for item in assignments) or "无"
+                        log("当前作业短列表：{}".format(redact(short_list, secrets)[:500]))
+                    else:
+                        result.stats["alreadyComplete"] += 1
+                        result.status = "alreadyComplete"
+                        result.message = "无新作业（{} 项，与缓存一致）".format(len(assignments))
+                        log("{} {}".format(ICONS["alreadyComplete"], result.message))
                 log(
                     "{} 阶段完成；耗时 {:.2f} 秒".format(
                         ICONS["success"], time.monotonic() - tick
@@ -764,7 +800,7 @@ def main() -> int:
     results: List[AccountResult] = []
     if config_error is None:
         for number, account in enumerate(accounts_data, 1):
-            item = AccountResult(number, account.get("label") or "Moodle")
+            item = AccountResult(number)
             results.append(item)
             run_account(
                 item,

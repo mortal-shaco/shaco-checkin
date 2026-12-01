@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/nte.py`
 - 青龙命令：`python3 scripts/nte.py`
 - 建议 Cron：`0 1 * * *`
-- 发布哈希：`788589b0828a3310b8d7ef877beb002624ef83571a7195892fda7cfef0977013`
+- 发布哈希：`1967ffac350c5017ccb1d61a9d1d40a1e70483b3e2b90e2e86c3f3d4b338709f`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -16,19 +16,21 @@
 - 查询签到累计天数和今日道具奖励；查询失败给出警告，不替代签到业务状态。
 - 查询云异环剩余、免费、充值时长，展示每日首登、首次游戏赠送、VIP剩余和待领取消息数量。
 - 多账号独立执行、断网预演、阶段日志、官方非敏感身份展示、结构化汇总与青龙脱敏通知。
+- 兼容可选凭据和标识为 null 的单行 JSON，支持仅配置云异环账号。
+- 显式启用后兼容上游 v1 令牌缓存，通过文件锁和原子替换保存各账号轮换后的凭据。
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `NTE_TOKEN`
 
-- 必填：是
+- 必填：是（也可设置 `TOKEN`）
 - 敏感：是
-- 获取或设置：在本人官方塔吉多客户端登录，从用户中心刷新响应获取 refreshToken 和 uid；从绑定角色列表取得 roleId。云异环凭据来自本人客户端登录响应的 token 和 userId。deviceId 来自本人对应客户端请求，不要公开抓包内容。纯令牌模式依赖刷新响应返回 uid，否则请在账号对象中补充。
-- 填写格式：每个非空行一个账号：纯 refreshToken 或单行 JSON 对象。对象支持 refreshToken（兼容 token）、uid、deviceId、gameId、roleIds；可添加 cloudToken、cloudUserId、cloudDeviceId；云凭据必须成对提供，也可仅提供云账号。兼容 cloud_token、cloud_user_id、cloudUid、cloud 对象的 token/userId/uid/deviceId，以及 deviceid、cloud_device_id、game_id、role_ids、roleId。roleIds 为数组或逗号分隔角色列表；账号之间只用换行，不使用逗号、& 或 @。
+- 获取或设置：在本人官方塔吉多客户端登录，从用户中心刷新响应取得 refreshToken 和 uid，从绑定角色列表取得 roleId。云异环凭据取自本人官方云客户端登录响应的 token 和 userId。deviceId 取自本人对应客户端的请求。纯令牌模式依赖刷新响应返回 uid，缺失时可在账号对象中补充。请保管凭据和设备标识。
+- 填写格式：每个非空行一个账号。支持纯 refreshToken 或单行 JSON 对象。对象使用 refreshToken（兼容 token）、uid、deviceId、gameId、roleIds。云异环可独立配置或随塔吉多账号一起配置，cloudToken 与 cloudUserId 须成对填写，可选 cloudDeviceId。可选凭据和标识字段的 null 表示未填写。兼容 cloud_token、cloud_user_id、cloudUid、cloud_device_id、deviceid、game_id、role_ids、roleId，以及 cloud 对象内的 token、userId、uid、deviceId。roleIds 支持数组或逗号分隔的角色编号。账号之间只用换行分隔。
 
 ### 可选参数
 
@@ -36,7 +38,7 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：旧版兼容输入，获取方法同 NTE_TOKEN；仅在 NTE_TOKEN 未设置时读取。
+- 获取或设置：旧版兼容输入，获取方法同 NTE_TOKEN。NTE_TOKEN 未设置或为空时读取本变量。
 - 填写格式：每个非空行一个账号，格式同 NTE_TOKEN。
 
 ### `TGD_GAME_ID`
@@ -60,6 +62,13 @@
 - 获取或设置：在本人塔吉多绑定角色后，从角色列表响应取得 roleId。多账号推荐在各账号 JSON 中设置 roleIds。
 - 填写格式：逗号分隔角色编号，追加到各账号角色列表；留空自动发现。
 
+### `NTE_TOKEN_CACHE`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：需要跨次保留轮换令牌时，在青龙宿主上准备仅任务运行账号可访问的目录，并填写缓存文件路径。若已有上游 v1 缓存，可配置原路径。缓存含账号凭据，请限制访问权限。
+- 填写格式：填写已有目录下的文件路径。留空或设为 0、false、no、off 时关闭。正式运行中的刷新成功后只更新匹配记录的 refreshToken、deviceId、uid。游戏、角色与云配置由账号环境变量提供。断网预演跳过缓存。
+
 ### `NTE_DRY_RUN`
 
 - 必填：否
@@ -74,13 +83,6 @@
 - 获取或设置：青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。
 - 填写格式：留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。
 
-### `QINGLONG_NOTIFY_DIR`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：可选：填写青龙现有通知模块目录；不可用时保留业务退出码。
-- 填写格式：包含 notify.py 的目录；未设置时尝试 import notify、/ql/data/scripts/notify.py、/ql/scripts/notify.py。
-
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
@@ -88,25 +90,33 @@
 - 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
 - 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
+### `QINGLONG_NOTIFY_DIR`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：仅在需要指定青龙通知模块时填写 notify.py 所在的目录。脚本优先调用 QLAPI.systemNotify。
+- 填写格式：填写包含 notify.py 的目录。其他查找位置为可导入的 notify、/ql/data/scripts/notify.py 和 /ql/scripts/notify.py。
+
 ## 参数获取方法
 
 完整获取说明已写在上方各变量条目中。禁止使用来源不明的第三方提取页，或把凭据粘贴到聊天、Issue 与公开日志。
 
 ## 多账号
 
-每个非空行一个账号，同账号配套凭据放在一个 JSON 对象中。各账号独立执行；任一账号失败则进程非零退出。
+每个非空行一个账号，同账号配套凭据放进单行 JSON。各账号独立执行，任一账号失败时整体非零退出。启用轮换缓存时，相同的账号配置只处理一次。
 
 ## 验证与兼容性
 
-SHA-256 `788589b0828a3310b8d7ef877beb002624ef83571a7195892fda7cfef0977013`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6919295133257387`。
+SHA-256 `1967ffac350c5017ccb1d61a9d1d40a1e70483b3e2b90e2e86c3f3d4b338709f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6919295133257387`。
 
 ## 副作用与风险
 
 - 刷新用户中心令牌，可能轮换服务端会话凭据。
 - 社区签到，可能增加经验和金币。
 - 游戏角色签到，可能发放签到道具。
-- 正式执行结束时通过已有青龙通知模块发送脱敏任务摘要。
+- 显式配置 NTE_TOKEN_CACHE 且正式执行塔吉多任务时，写入带访问限制的本地缓存与锁文件。轮换后更新对应记录的 refreshToken、deviceId 和 uid。
+- 正式执行结束且通知开启时，通过已配置的青龙渠道投递一次脱敏摘要。
 
 ## 许可证与来源
 
-上游 `Candy-QAQ/NTE-Auto-Sign` / `nte.py` / `38d77e1f7dc784f2baeb49c41cd4352deadf2b24`。
+上游 `Candy-QAQ/NTE-Auto-Sign` / `nte.py` / `2790ba4b5d90c7ddbf84dd0a626caef19797e054`。

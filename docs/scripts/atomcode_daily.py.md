@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/atomcode_daily.py`
 - 青龙命令：`python3 scripts/atomcode_daily.py`
 - 建议 Cron：`3 11 * * *`
-- 发布哈希：`e86fa4759cb36bf96282841e20934bc52e9abff2612f275d2332156582bb1e8c`
+- 发布哈希：`8ca1de8bb9ea5377a209d52d25ecdb485836fd8bfae949d91fd494df8eda730c`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -18,6 +18,7 @@
 - 按行处理多账号，支持 --only N、--query、--no-notify、旧单账号变量及显式 JSON 或 TOML 凭据文件。任一选中账号失败时任务整体非零。
 - 通过青龙发送一次脱敏汇总，覆盖成功、部分失败、失败及配置错误。优先使用 QLAPI.systemNotify，通知错误保留业务退出码。
 - 断网预演仅在内存核验账号格式并生成汇总，跳过凭据文件、状态文件、续期、领取和外部通知。正式请求使用带超时、TLS 校验和禁止重定向的独立 HTTP 实现。
+- 额度摘要区分明确零次和未知用量，并保留有效上限、滚动窗口与重置时间。
 
 ## 环境变量与参数
 
@@ -135,7 +136,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e86fa4759cb36bf96282841e20934bc52e9abff2612f275d2332156582bb1e8c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e10a36a978f215b9`。
+SHA-256 `8ca1de8bb9ea5377a209d52d25ecdb485836fd8bfae949d91fd494df8eda730c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e10a36a978f215b9`。
 
 ## 副作用与风险
 

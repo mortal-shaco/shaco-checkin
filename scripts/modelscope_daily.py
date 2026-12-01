@@ -24,6 +24,7 @@
 备注可留空（cn:|会话值）；只在第一个 | 处分割，其余字符属于会话值。国内站与国际站凭据分别配置。
 单账号旧变量 MODELSCOPE_CN_TOKEN / MODELSCOPE_INTL_TOKEN 仍可用，且仅在对应多账号变量为空时使用。
 登录对应站点后，在浏览器开发者工具的 Cookie 中取得 m_session_id；不要在日志中粘贴该值。
+国内站若同账号当天的两类奖励均已确认到账，使用配置备注标识账号并继续查询余额和用量。
 --query 保留原行为：调用登录信息接口，可能触发签到，再查询余额等信息。
 --only N 只运行第 N 个账号；--no-notify 或 MODELSCOPE_NO_NOTIFY=1 关闭推送。
 MODELSCOPE_PROXY 配置 HTTP(S) 代理；MODELSCOPE_VERIFY_DELAY 默认为 2 秒。
@@ -187,8 +188,11 @@ def envelope_ok(payload):
     return str(code) == "200" if code is not None else False
 
 
+BEIJING_TZ = dt.timezone(dt.timedelta(hours=8))
+
+
 def today_cn():
-    return dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date().isoformat()
+    return dt.datetime.now(BEIJING_TZ).date().isoformat()
 
 
 def daily_records_for_day(records, day):
@@ -196,6 +200,33 @@ def daily_records_for_day(records, day):
             and str(row.get("type") or "").upper() == "EARN"
             and str(row.get("gmt_created") or "")[:10] == day
             and str(row.get("rule_key") or "").lower() in DAILY_RULES] if isinstance(records, list) else []
+
+
+def reward_ledger_complete(records, day):
+    """Require a positive posting for each known daily reward before skipping login."""
+    posted_rules = set()
+    total = 0.0
+    for record in records:
+        rule = str(record.get("rule_key") or "").lower()
+        if rule not in DAILY_RULES or str(record.get("type") or "").upper() != "EARN":
+            return False
+        raw_date = record.get("gmt_created")
+        raw_amount = record.get("total_amount")
+        if (not isinstance(raw_date, str) or isinstance(raw_amount, bool)
+                or not re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)?", raw_date)):
+            return False
+        try:
+            stamp = dt.datetime.fromisoformat(raw_date.replace("Z", "+00:00"))
+            if stamp.tzinfo is not None:
+                stamp = stamp.astimezone(BEIJING_TZ)
+            amount = float(raw_amount)
+        except (TypeError, ValueError, OverflowError):
+            return False
+        if stamp.date().isoformat() != day or not math.isfinite(amount) or amount <= 0:
+            return False
+        posted_rules.add(rule)
+        total += amount
+    return posted_rules == set(DAILY_RULES) and math.isfinite(total)
 
 
 class NoRedirect(request.HTTPRedirectHandler):
@@ -322,25 +353,44 @@ class ModelScopeClient:
 
         before = []
         before_error = ""
+        ledger_day = None
+        before_complete = False
         if self.region == "cn":
             before, before_error = step(1, "签到前账单回读", self.daily_earn, optional=True)
             before = before or []
-        payload, _ = step(2, "调用登录签到接口", self.login_info)
-        if not envelope_ok(payload):
-            raise ModelScopeError("每日签到业务结果未成功")
-        identity = envelope_data(payload)
-        self.identity = clean_public(first_text(identity, ("NickName", "Name", "nickname", "name", "userName", "username", "displayName", "uid", "HavanaId")), self.secrets, limit=None)
-        if self.identity and stage:
-            stage(2, "官方账号身份", "成功", self.identity)
+            if not query_only:
+                ledger_day = today_cn()
+                before_complete = reward_ledger_complete(before, ledger_day)
+        if before_complete:
+            self.identity = ""
+            self.stats["total"] += 1
+            self.stats["skipped"] += 1
+            if stage:
+                stage(2, "调用登录签到接口", "跳过", "同账号的今日两类奖励均已到账；使用配置备注标识账号")
+        else:
+            payload, _ = step(2, "调用登录签到接口", self.login_info)
+            if not envelope_ok(payload):
+                raise ModelScopeError("每日签到业务结果未成功")
+            identity = envelope_data(payload)
+            self.identity = clean_public(first_text(identity, ("NickName", "Name", "nickname", "name", "userName", "username", "displayName", "uid", "HavanaId")), self.secrets, limit=None)
+            if self.identity and stage:
+                stage(2, "官方账号身份", "成功", self.identity)
         parts = []
         confirmed = True
+        reused_before = False
         if self.region == "cn":
-            daily = list(before)
+            partial_before = bool(before) and not query_only and not before_complete
+            reused_before = bool(before) and not partial_before
+            daily = list(before) if reused_before else []
             after_error = ""
+
+            def verified_readback(records):
+                return bool(records) and (not partial_before or reward_ledger_complete(records, ledger_day))
+
             if not daily:
                 daily, after_error = step(3, "签到后账单回读", self.daily_earn, optional=True)
                 daily = daily or []
-                if not daily:
+                if not verified_readback(daily):
                     try:
                         delay = max(0, min(30, int(os.getenv("MODELSCOPE_VERIFY_DELAY", "2"))))
                     except ValueError:
@@ -349,7 +399,7 @@ class ModelScopeClient:
                         time.sleep(delay)
                     daily, after_error = step(4, "延迟账单核验", self.daily_earn, optional=True)
                     daily = daily or []
-            if daily:
+            if verified_readback(daily):
                 try:
                     credit = sum(float(row.get("total_amount") or 0) for row in daily)
                     if not math.isfinite(credit):
@@ -359,13 +409,24 @@ class ModelScopeClient:
                 titles = [clean_public(row.get("title") or row.get("rule_key") or "", self.secrets) for row in daily]
                 titles = [title for title in titles if title]
                 amount = int(credit) if credit == int(credit) else credit
-                parts.append("%s %s 魔粒%s" % ("今日已领取" if before else "签到到账", amount,
+                if reused_before:
+                    outcome = "今日已领取"
+                elif partial_before:
+                    outcome = "签到后账单确认今日合计已到账"
+                else:
+                    outcome = "签到到账"
+                parts.append("%s %s 魔粒%s" % (outcome, amount,
                              "（%s）" % " + ".join(titles) if titles else ""))
             else:
                 confirmed = False
-                parts.append("登录已触达，但今日未查到到账记录%s" %
-                             ("（账单查询失败：%s）" % (after_error or before_error) if (after_error or before_error)
-                              else "（账号可能不在活动范围）"))
+                message = ("签到前账单不完整，签到后仍未确认今日两类奖励均已到账"
+                           if partial_before else "登录已触达，但今日未查到到账记录")
+                error = after_error or before_error
+                if error:
+                    message += "（账单查询失败：%s）" % error
+                elif not partial_before:
+                    message += "（账号可能不在活动范围）"
+                parts.append(message)
         elif query_only:
             parts.append("登录态有效")
         else:
@@ -373,7 +434,7 @@ class ModelScopeClient:
         if self.identity:
             parts.append(self.identity)
         self.stats["total"] += 1
-        result_key = "alreadyComplete" if confirmed and before else "success" if confirmed else "failed"
+        result_key = "alreadyComplete" if confirmed and reused_before else "success" if confirmed else "failed"
         self.stats[result_key] += 1
         if stage:
             stage(5, "签到到账核验" if self.region == "cn" else "国际站登录结果核验",

@@ -4,12 +4,12 @@
 - 脚本路径：`scripts/raccoon_daily.py`
 - 青龙命令：`python3 scripts/raccoon_daily.py`
 - 建议 Cron：`2 9 * * *`
-- 发布哈希：`b896d73ad4a9c9e23c1cb17f1e989a9a1896265b0013f65e63e8b3cfa57e55c0`
+- 发布哈希：`4b8a9fca07588567d2f87789f31b60bb4f029c80a127a0c4edcf88bee894b567`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 每日触发小浣熊积分发放，严格校验 HTTP 与业务码，并以北京时间今日正积分账单确认成功。
+- 每日触发小浣熊积分发放并核对北京时间当天的正整数积分账单。保留整数数字、等值整数浮点数和整数字符串；布尔值、非整数或非有限数值无法作为到账凭证。
 - 查询今日积分入账；--query 只查询，不触发每日发放、不领取首次登录奖励；必要的认证续期和私密缓存写入仍可能发生。
 - 分别领取首次电脑端和手机端登录奖励；保留独立台账及旧版台账兼容，已结算奖励不重复请求，--skip-onboarding 可关闭。
 - 支持原有 token 和备注|token 输入，合入配套 refresh_token、可选组织身份 office_identity、临期五分钟自动续期、缓存优先与环境凭据兜底、轮换私密保存及认证失败后一次重试。
@@ -142,7 +142,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b896d73ad4a9c9e23c1cb17f1e989a9a1896265b0013f65e63e8b3cfa57e55c0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d4bfc257a45d9e8d`。
+SHA-256 `4b8a9fca07588567d2f87789f31b60bb4f029c80a127a0c4edcf88bee894b567`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d4bfc257a45d9e8d`。
 
 ## 副作用与风险
 
@@ -154,4 +154,4 @@ SHA-256 `b896d73ad4a9c9e23c1cb17f1e989a9a1896265b0013f65e63e8b3cfa57e55c0`；基
 
 ## 许可证与来源
 
-上游 `L0NE-6/Raccoon-Daily` / `raccoon_daily.py` / `4e99a3b53829faf3ae228755b0f4c32859d25425`。
+上游 `L0NE-6/Raccoon-Daily` / `raccoon_daily.py` / `1f74049b1273c8471efb410a23146f90a2d672a8`。

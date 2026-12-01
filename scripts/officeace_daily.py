@@ -5,19 +5,23 @@
 # License: MIT
 # 原始来源: L0NE-6/OfficeAce-Daily, officeace_daily.py
 # 参考: officeace_get_token.py（仅采纳凭据获取说明，不读取桌面配置）
+# 参考: tests/test_officeace_readback.py（独立回读的结果判定）
+# qinglong-notification-tasks: 参数检查,只读查询积分,每日签到和新人礼领取
 """OfficeAce（华为云果办 / OfficeClaw）每日签到维护版。
 
 每日领取当天奖励和一次性新人礼；--query 只查询，--only N 选择账号。
 OFFICEACE_TOKENS 每个非空行一个账号：AK|SK|security_token|project_id|base_url，
 兼容 备注|AK|SK|security_token|project_id|base_url。不支持 & 分隔账号。
 也接受单账号 OFFICEACE_AK/SK/STS/PROJECT_ID/BASE_URL。
-请从已登录果办客户端或控制台的授权控制面请求取得同一账号的临时凭据、
-项目 ID 和网关地址；临时凭据上游说明约两小时有效，请运行前刷新。
+在已登录的果办客户端或控制台中，从同一账号获授权的临时凭据签发结果
+取得 AK、SK 和 security_token，核对控制面请求的 X-Project-ID 和 HTTPS 网关地址。
+临时凭据上游说明约两小时有效，请运行前刷新。
 桌面 models.json 中的 Basic 网关 key/secret 仅用于转发，不能用于签到。
 默认领取奖励；不发帖、不消费积分、不更改账号配置。
 OFFICEACE_DRY_RUN=1 完全离线，只验证配置、签名和任务计划。
 OFFICEACE_RETRIES 默认 2（首次之外的重试次数，最大 5）。
-QINGLONG_NOTIFY 未设置时按上架状态；NO_NOTIFY=1 兼容关闭通知。
+QINGLONG_NOTIFY 默认 auto，仅在自动模式读取 QINGLONG_NOTIFY_SCRIPTS。
+NO_NOTIFY=1 或 QINGLONG_NOTIFY=0 优先关闭通知。
 支持 QYWX_TOKEN/WECHAT_WEBHOOK、PLUSPLUS_TOKEN 的可选兼容推送。
 Python 3.8+，业务 HTTP 与签名仅用标准库，通知组件可选。
 """
@@ -26,9 +30,15 @@ import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 import argparse
+import asyncio
+import builtins
+from contextlib import redirect_stderr, redirect_stdout
+from fnmatch import fnmatchcase
 import hashlib
 import hmac as _hmaclib
+import importlib
 import importlib.util
+import inspect
 import json
 import math
 import os
@@ -42,10 +52,21 @@ import urllib.request
 
 TIMEOUT = 20
 MAX_RESPONSE = 1048576
+TITLE = 'OfficeAce 果办每日奖励'
+SCRIPT_SELECTORS = ('61204ec3f68839fd', 'scripts/officeace_daily.py', 'officeace_daily.py', 'officeace_daily')
+CONFIG, QUERY, AWARD = TASKS = ('参数检查', '只读查询积分', '每日签到和新人礼领取')
+STATUS_ICONS = {'success': '✅', 'already_complete': '☑️', 'skipped': '⏭️', 'failed': '❌'}
+ON_VALUES = ('1', 'true', 'yes', 'on')
+OFF_VALUES = ('0', 'false', 'no', 'off')
 
 
 def log(message):
-    print("[%s] %s" % (time.strftime("%H:%M:%S"), message), flush=True)
+    line = "[%s] %s" % (time.strftime("%H:%M:%S"), message)
+    try:
+        print(line, flush=True)
+    except UnicodeEncodeError:
+        encoding = sys.stdout.encoding or 'utf-8'
+        print(line.encode(encoding, 'backslashreplace').decode(encoding), flush=True)
 
 
 class TaskError(Exception):
@@ -64,7 +85,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def enabled(name):
-    return os.getenv(name, "").strip().lower() in ("1", "true", "yes", "on")
+    return os.getenv(name, '').strip().lower() in ON_VALUES
 
 
 SDK_ALGORITHM = "SDK-HMAC-SHA256"
@@ -141,7 +162,7 @@ def _canonical_query(raw_query):
 
 def _split_path_query(url):
     if "://" not in url:
-        raise ValueError("地址缺少 scheme：%s" % url)
+        raise ValueError("地址缺少协议")
     rest = url.split("://", 1)[1]
     rest = rest.split("#", 1)[0]
     path_query = rest[rest.index("/"):] if "/" in rest else "/"
@@ -250,9 +271,14 @@ def sign(credential, method, url, headers=None, body=b"", algorithm=V11_ALGORITH
                          "signed_headers": signed_headers, "signature": signature}
 
 def gateway_base(value):
-    parsed = urllib.parse.urlsplit(value)
-    if (parsed.scheme != 'https' or not parsed.hostname or parsed.username or
-            parsed.password or parsed.query or parsed.fragment or
+    if any(c.isspace() or not c.isprintable() or c in '\\|?#' for c in value):
+        raise TaskError('网关地址含非法字符')
+    try:
+        parsed = urllib.parse.urlsplit(value)
+    except ValueError:
+        raise TaskError('网关地址格式错误') from None
+    if (parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None or
+            parsed.password is not None or
             parsed.path.rstrip('/') not in ('', '/v2')):
         raise TaskError('网关地址必须为无认证信息的 HTTPS 根地址或 /v2 地址')
     try:
@@ -263,15 +289,14 @@ def gateway_base(value):
 
 
 def parse_line(line):
-    # 有固定字段数量，限制拆分次数，末尾地址文本不会被截断。
-    parts = line.split('|', 5)
-    if len(parts) == 6:
-        parts = parts[1:]  # 备注不打印，避免备注含敏感信息
+    if line.count('|') == 5:
+        _, line = line.split('|', 1)  # 可选备注，仅移除首字段
+    parts = line.split('|', 4)
     if len(parts) != 5 or not all(p.strip() for p in parts):
         raise TaskError('账号格式错误：需要 AK|SK|STS|项目 ID|网关地址 五个非空字段')
     ak, sk, sts, project, base = (p.strip() for p in parts)
-    if any('\r' in p or '\n' in p for p in (ak, sk, sts, project)):
-        raise TaskError('凭据字段含非法换行')
+    if any(not p.isprintable() for p in (ak, sk, sts, project)):
+        raise TaskError('凭据字段含非法控制字符')
     return Credential(ak, sk, sts, project), gateway_base(base)
 
 
@@ -334,181 +359,377 @@ def validate_subscription(data):
     return data
 
 
-def control(credential, base, claim=False):
+def control_request(credential, base, claim=False):
     path = '/v1/subscription/bonus/claim' if claim else '/v1/subscription'
     method = 'POST' if claim else 'GET'
     payload = b'{}' if claim else b''
     headers = {'x-subscription-type': 'v2'}
     if claim:
         headers['Content-Type'] = 'application/json'
-    headers, _ = sign(credential, method, base + path, headers, payload)
-    return validate_subscription(request_json(base + path, method, payload if claim else None, headers))
+    url = base + path
+    headers, _ = sign(credential, method, url, headers, payload)
+    return url, method, payload if claim else None, headers
+
+
+def control(credential, base, claim=False):
+    return validate_subscription(request_json(*control_request(credential, base, claim)))
 
 
 def total(data, field):
-    return sum(float(x[field]) for x in data['bonus_skus'])
+    return math.fsum(float(x[field]) for x in data['bonus_skus'])
 
 
-def show_identity(data, credential):
+def activity_balances(data):
+    balances = {}
+    for item in data['bonus_skus']:
+        key = next(item[k].strip() for k in ('activity_id', 'cbc_resource_id', 'activity_name')
+                   if isinstance(item.get(k), str) and item[k].strip())
+        balances.setdefault(key, []).append(float(item['current_value']))
+    return {key: math.fsum(values) for key, values in balances.items()}
+
+
+def claimed_delta(previous, current):
+    gained = math.fsum(max(0, value - previous.get(key, 0)) for key, value in current.items())
+    decreased = any(current.get(key, 0) < value for key, value in previous.items())
+    return gained, decreased
+
+
+def show_identity(data, credential, base):
     # 仅显示官方非敏感身份字段；不显示备注、手机号、设备和原始响应。
-    for key in ('nickname', 'username', 'display_name', 'public_uid'):
+    sensitive = (credential.access_key_id, credential.secret_access_key,
+                 credential.security_token, credential.project_id, base)
+    for key in ('nickname', 'username', 'display_name', 'public_uid', 'displayName', 'publicUid'):
         value = data.get(key)
         if isinstance(value, (str, int)) and not isinstance(value, bool):
             text = str(value)
-            if any(secret in text for secret in (credential.access_key_id, credential.secret_access_key,
-                                                 credential.security_token, credential.project_id)):
+            if not text.strip() or any(secret in text for secret in sensitive):
                 continue
             if re.search(r'(?<!\d)1[3-9]\d{9}(?!\d)', text):
                 continue
-            log('官方账号身份：' + ''.join(c for c in text if c.isprintable()))
+            log('官方账号身份：' + (text if text.isprintable() else json.dumps(text, ensure_ascii=True)))
+
+
+def notification_enabled():
+    mode = os.getenv('QINGLONG_NOTIFY', 'auto').strip().lower()
+    if enabled('NO_NOTIFY') or mode in OFF_VALUES:
+        return False
+    if mode in ON_VALUES:
+        return True
+    if mode not in ('', 'auto'):
+        return False
+    selection = os.getenv('QINGLONG_NOTIFY_SCRIPTS')
+    if selection is None:
+        return True  # 发布脚本沿用打包时的默认范围
+    selectors = re.split(r'[,;\s]+', selection.strip().lower())
+    return any(fnmatchcase(identity, selector)
+               for selector in selectors for identity in SCRIPT_SELECTORS)
+
+
+def notification_sender():
+    api = globals().get('QLAPI', getattr(builtins, 'QLAPI', None))
+    if api is None:
+        try:
+            api = importlib.import_module('QLAPI')
+        except (Exception, SystemExit):
+            api = None
+    sender = api.get('systemNotify') if isinstance(api, dict) else getattr(api, 'systemNotify', None)
+    if callable(sender):
+        return sender
+
+    try:
+        sender = getattr(importlib.import_module('notify'), 'send', None)
+        if callable(sender):
+            return sender
+    except (Exception, SystemExit):
+        pass
+    roots = [os.getenv('QINGLONG_NOTIFY_DIR', ''), '/ql/data/scripts', '/ql/scripts']
+    for root in filter(None, roots):
+        path = Path(root) / 'notify.py'
+        if not path.is_file():
+            continue
+        try:
+            spec = importlib.util.spec_from_file_location('qinglong_notify', str(path))
+            notify = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(notify)
+            sender = getattr(notify, 'send', None)
+            if callable(sender):
+                return sender
+        except (Exception, SystemExit):
+            continue
+    return None
+
+
+async def wait_for_notification(result):
+    return await asyncio.wait_for(result, timeout=TIMEOUT)
+
+
+def counts_text(counts):
+    return '成功 {success}，已完成 {already_complete}，跳过 {skipped}，失败 {failed}'.format(**counts)
+
+
+def notification_body(summary):
+    lines = ['账号总数 %d，成功 %d，跳过 %d，失败 %d，状态 %s' % (
+        summary['accounts'], summary['success'], summary['skippedAccounts'],
+        summary['failed'], summary['status'])]
+    for task, counts in summary['task_details'].items():
+        lines.append('%s：%s' % (task, counts_text(counts)))
+    if 'configurationError' in summary:
+        lines.append('配置错误：' + summary['configurationError'])
+    for account in summary['account_details']:
+        details = [outcome['detail'] for outcome in account['tasks'].values()
+                   if outcome['state'] != 'skipped']
+        lines.append('账号 %d：%s' % (account['index'], '；'.join(details)))
+    return '\n'.join(lines)
 
 
 def notify_summary(summary, dry):
-    if os.getenv('QINGLONG_NOTIFY', '1').strip().lower() in ('0', 'false', 'no', 'off') or enabled('NO_NOTIFY'):
-        return '已关闭'
+    body = notification_body(summary)
     if dry:
-        log('通知预演：脱敏总结已生成；离线模式不调用通知组件')
+        log('通知预演：脱敏总结已生成，预演不调用通知组件')
         return '离线预演'
-    title = 'OfficeAce 果办每日奖励'
-    body = '账号总数 %d，成功 %d，失败 %d，状态 %s' % (
-        summary['accounts'], summary['success'], summary['failed'], summary['status'])
+    if summary['status'] == 'help' or not notification_enabled():
+        return '已关闭'
+
     delivered = False
     try:
-        # 青龙的通知组件可选，业务脚本无需私有仓库或客户端。
-        try:
-            import notify
-        except ImportError:
-            notify = None
-            roots = [os.getenv('QINGLONG_NOTIFY_DIR', ''), '/ql/data/scripts', '/ql/scripts']
-            for root in roots:
-                path = Path(root) / 'notify.py' if root else None
-                if path and path.is_file():
-                    spec = importlib.util.spec_from_file_location('qinglong_notify', str(path))
-                    notify = importlib.util.module_from_spec(spec)
-                    spec.loader.exec_module(notify)
-                    break
-        if notify and callable(getattr(notify, 'send', None)):
-            notify.send(title, body)
-            delivered = True
-    except Exception:
+        # 面板组件的输出可能包含原始响应，统一由本脚本记录脱敏投递结果。
+        with open(os.devnull, 'w') as sink, redirect_stdout(sink), redirect_stderr(sink):
+            sender = notification_sender()
+            if sender is not None:
+                result = sender(TITLE, body)
+                if inspect.isawaitable(result):
+                    result = asyncio.run(wait_for_notification(result))
+                delivered = result is not False
+        if sender is not None and not delivered:
+            log('⚠️ 青龙通知失败，保留业务退出码')
+    except (Exception, SystemExit):
         log('⚠️ 青龙通知失败，保留业务退出码')
-    for channel in ('wechat', 'pushplus'):
-        key = (os.getenv('QYWX_TOKEN', '') or os.getenv('WECHAT_WEBHOOK', '')).strip() if channel == 'wechat' else os.getenv('PLUSPLUS_TOKEN', '').strip()
+
+    wechat_key = os.getenv('QYWX_TOKEN', '').strip() or os.getenv('WECHAT_WEBHOOK', '').strip()
+    pushplus_token = os.getenv('PLUSPLUS_TOKEN', '').strip()
+    for channel, key in (('企业微信', wechat_key), ('PushPlus', pushplus_token)):
         if not key:
             continue
         try:
-            if channel == 'wechat':
-                key = key.split('key=')[-1]
+            if channel == '企业微信':
+                key = key.split('key=', 1)[-1]
                 url = 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=' + urllib.parse.quote(key, safe='')
-                payload = {'msgtype': 'text', 'text': {'content': title + '\n' + body}}
+                raw = body.encode('utf-8')
+                text = body if len(raw) <= 1800 else raw[:1770].decode('utf-8', 'ignore') + '\n其余明细见日志'
+                payload = {'msgtype': 'text', 'text': {'content': TITLE + '\n' + text}}
+                response_code, success_code = 'errcode', '0'
             else:
                 url = 'https://www.pushplus.plus/send'
-                payload = {'token': key, 'title': title, 'content': body, 'template': 'txt'}
+                payload = {'token': key, 'title': TITLE, 'content': body, 'template': 'txt'}
+                response_code, success_code = 'code', '200'
             response = request_json(url, 'POST', json.dumps(payload).encode(), {'Content-Type': 'application/json'})
-            if not isinstance(response, dict) or response.get('errcode' if channel == 'wechat' else 'code') != (0 if channel == 'wechat' else 200):
+            if not isinstance(response, dict) or str(response.get(response_code)) != success_code:
                 raise TaskError('推送业务失败')
             delivered = True
         except Exception:
-            log('⚠️ 兼容推送失败，保留业务退出码')
+            log('⚠️ %s 兼容推送失败，保留业务退出码' % channel)
     if not delivered:
         log('⚠️ 通知组件不可用或投递失败，保留业务退出码')
     return '已调用' if delivered else '不可用或失败'
 
 
+def task_outcome(state, detail, **results):
+    return {'state': state, 'detail': detail, **results}
+
+
+def error_text(error):
+    return str(error) if isinstance(error, TaskError) else '执行异常（已隐藏详细信息）'
+
+
+def claim_with_retries(credential, base, retries):
+    for attempt in range(retries + 1):
+        try:
+            return control(credential, base, claim=True)
+        except TaskError:
+            if attempt == retries:
+                raise
+            log('⚠️ 幂等奖励请求未确认，重试 %d/%d' % (attempt + 1, retries))
+            time.sleep(1)
+
+
+def run_account(index, line, query, dry, retries):
+    started = time.monotonic()
+    outcomes = {task: task_outcome('skipped', '本次未执行') for task in TASKS}
+    active_task = CONFIG
+
+    def stage(number, name, action):
+        stage_start = time.monotonic()
+        log('账号 %d · 阶段 %d：%s' % (index, number, name))
+        try:
+            result = action()
+        except Exception as error:
+            log('❌ 账号 %d · 阶段 %d：%s，耗时 %.2f 秒' % (
+                index, number, error_text(error), time.monotonic() - stage_start))
+            raise
+        log('✅ 账号 %d · 阶段 %d 完成，耗时 %.2f 秒' % (
+            index, number, time.monotonic() - stage_start))
+        return result
+
+    try:
+        credential, base = stage(1, '核验配套凭据和 HTTPS 地址', lambda: parse_line(line))
+        outcomes[CONFIG] = task_outcome('success', '配套凭据和 HTTPS 地址格式通过')
+        active_task = QUERY if query else AWARD
+
+        def read_subscription():
+            data = control(credential, base)
+            show_identity(data, credential, base)
+            return data
+
+        if dry:
+            def check_signing_plan():
+                control_request(credential, base)
+                if not query:
+                    control_request(credential, base, claim=True)
+
+            stage(2, '离线验证 V11 签名与任务计划', check_signing_plan)
+            message = '只读查询' if query else '每日签到和新人礼领取'
+            log('DRY_RUN_OK 账号 %d：%s，未发出请求' % (index, message))
+            outcomes[active_task] = task_outcome('skipped', '预演已验证配置和签名，业务请求未执行')
+        elif query:
+            data = stage(2, QUERY, read_subscription)
+            quota = total(data, 'points')
+            message = '当前奖励额度合计 %g 积分' % quota
+            log('✅ 账号 %d：%s' % (index, message))
+            outcomes[QUERY] = task_outcome('success', message, quota=quota)
+        else:
+            # 先确认基线能够比较，避免在无有效账面读数时发起领取。
+            previous = stage(2, '读取领取前积分', lambda: activity_balances(read_subscription()))
+
+            receipt = None
+            request_error = None
+            try:
+                receipt = stage(3, '提交每日奖励和新人礼领取请求',
+                                lambda: claim_with_retries(credential, base, retries))
+                show_identity(receipt, credential, base)
+            except Exception as error:
+                request_error = error_text(error)
+
+            try:
+                after = stage(4, '独立查询领取后积分', read_subscription)
+                gained, decreased = claimed_delta(previous, activity_balances(after))
+                quota = total(after, 'points')
+            except Exception as error:
+                raise TaskError('领取结果未确认，领取后回读无法核对：' + error_text(error)) from None
+
+            if request_error:
+                outcome = task_outcome('failed', '领取响应未通过校验：%s，账面新增 %g 积分，奖励额度合计 %g' %
+                                       (request_error, gained, quota), gained=gained, quota=quota)
+            elif gained > 0:
+                outcome = task_outcome('success', '领取成功：+%g 积分（奖励额度合计 %g）' %
+                                       (gained, quota), gained=gained, quota=quota)
+            elif decreased or receipt['bonus_skus']:
+                message = '账面额度下降，未确认新增积分' if decreased else '领取回执含奖励条目，账面未确认新增积分'
+                outcome = task_outcome('failed', message + '（奖励额度合计 %g）' % quota,
+                                       gained=gained, quota=quota)
+            else:
+                outcome = task_outcome('already_complete', '已领取或今日无可领奖励（奖励额度合计 %g）' %
+                                       quota, gained=gained, quota=quota)
+            outcomes[AWARD] = outcome
+            log('%s 账号 %d：%s' % (STATUS_ICONS[outcome['state']], index, outcome['detail']))
+    except Exception as error:
+        message = error_text(error)
+        outcomes[active_task] = task_outcome('failed', message)
+        log('❌ 账号 %d：%s' % (index, message))
+
+    counts = {state: sum(outcome['state'] == state for outcome in outcomes.values()) for state in STATUS_ICONS}
+    log('账号 %d 统计：总任务 %d，%s，耗时 %.2f 秒' % (
+        index, len(TASKS), counts_text(counts), time.monotonic() - started))
+    return {'index': index, 'tasks': outcomes}
+
+
 def main():
     started = time.monotonic()
     dry = enabled('OFFICEACE_DRY_RUN')
-    log('════════ OfficeAce 果办每日奖励 ════════')
+    log('════════ ' + TITLE + ' ════════')
     log('开始时间：' + time.strftime('%Y-%m-%d %H:%M:%S'))
     log('运行模式：' + ('离线预演' if dry else '实时执行'))
-    summary = {'accounts': 0, 'success': 0, 'failed': 0, 'tasks': {'success': 0, 'alreadyComplete': 0, 'skipped': 0, 'failed': 0}, 'dryRun': dry}
-    config_error = False
+
+    account_details = []
+    config_error = None
+    help_only = False
     try:
         parser = SafeArgumentParser(description='果办每日奖励领取；--query 仅查询')
         parser.add_argument('--query', action='store_true')
         parser.add_argument('--only', type=int)
         args = parser.parse_args()
-        retries = int(os.getenv('OFFICEACE_RETRIES', '2'))
+        try:
+            retries = int(os.getenv('OFFICEACE_RETRIES', '2'))
+        except ValueError:
+            raise TaskError('OFFICEACE_RETRIES 必须为 0 到 5 的整数') from None
         if not 0 <= retries <= 5:
-            raise TaskError('OFFICEACE_RETRIES 必须为 0 到 5')
+            raise TaskError('OFFICEACE_RETRIES 必须为 0 到 5 的整数')
+
         lines = account_lines()
         if not lines:
             raise TaskError('未配置 OFFICEACE_TOKENS 或兼容单账号凭据')
         if args.only is not None and not 1 <= args.only <= len(lines):
             raise TaskError('--only 账号序号超出范围')
-        selected = [(i, s) for i, s in enumerate(lines, 1) if args.only is None or args.only == i]
-        summary['accounts'] = len(selected)
+        selected = [(i, line) for i, line in enumerate(lines, 1) if args.only is None or args.only == i]
         log('账号数：%d' % len(selected))
         for index, line in selected:
-            acct_start = time.monotonic()
-            counts = {'success': 0, 'alreadyComplete': 0, 'skipped': 0, 'failed': 0}
-            def stage(number, name, action, category='success'):
-                t = time.monotonic()
-                log('账号 %d · 阶段 %d：%s' % (index, number, name))
-                try:
-                    result = action()
-                except Exception:
-                    counts['failed'] += 1
-                    log('❌ 阶段 %d 失败，耗时 %.2f 秒' % (number, time.monotonic() - t))
-                    raise
-                counts[category] += 1
-                log('✅ 阶段 %d 完成，耗时 %.2f 秒' % (number, time.monotonic() - t))
-                return result
-            try:
-                credential, base = stage(1, '核验配套凭据和 HTTPS 地址', lambda: parse_line(line))
-                if dry:
-                    stage(2, '离线验证 V11 签名与任务计划', lambda: sign(credential, 'GET' if args.query else 'POST', base + ('/v1/subscription' if args.query else '/v1/subscription/bonus/claim'), {'x-subscription-type': 'v2'}, b'' if args.query else b'{}'))
-                    log('DRY_RUN_OK 账号 %d：%s，未发出请求' % (index, '只读查询' if args.query else '每日签到和新人礼领取'))
-                    counts['skipped'] += 1
-                elif args.query:
-                    data = stage(2, '只读查询积分', lambda: control(credential, base))
-                    show_identity(data, credential)
-                    log('当前奖励额度合计 %g 积分' % total(data, 'points'))
-                else:
-                    before = stage(2, '读取领取前积分', lambda: control(credential, base))
-                    show_identity(before, credential)
-                    def claim():
-                        for attempt in range(retries + 1):
-                            try:
-                                return control(credential, base, True)
-                            except TaskError:
-                                if attempt == retries:
-                                    raise
-                                log('⚠️ 幂等奖励请求未确认，重试 %d/%d' % (attempt + 1, retries))
-                                time.sleep(1)
-                    after = stage(3, '领取每日奖励和新人礼并核验响应', claim)
-                    show_identity(after, credential)
-                    gained = total(after, 'current_value') - total(before, 'current_value')
-                    if gained < 0:
-                        counts['success'] -= 1
-                        counts['failed'] += 1
-                        raise TaskError('领取后累计积分下降，不能确认成功')
-                    if gained == 0:
-                        counts['success'] -= 1
-                        counts['alreadyComplete'] += 1
-                        log('☑️ 今天没有可领的奖励（或已领过）')
-                    else:
-                        log('领取成功：+%g 积分（奖励额度合计 %g）' % (gained, total(after, 'points')))
-                summary['success'] += 1
-            except Exception as exc:
-                summary['failed'] += 1
-                log('❌ 账号 %d：%s' % (index, str(exc) if isinstance(exc, TaskError) else '执行异常（已隐藏详细信息）'))
-            for k in counts:
-                summary['tasks'][k] += counts[k]
-            log('账号 %d 统计：总任务 %d，成功 %d，已完成 %d，跳过 %d，失败 %d，耗时 %.2f 秒' % (index, sum(counts.values()), counts['success'], counts['alreadyComplete'], counts['skipped'], counts['failed'], time.monotonic() - acct_start))
-    except (TaskError, ValueError, SystemExit) as exc:
-        config_error = True
-        log('❌ 配置错误：' + (str(exc) if isinstance(exc, TaskError) else '参数格式错误'))
-        log('账号数：%d' % summary['accounts'])
-    summary['status'] = 'configuration-error' if config_error else ('partial-failure' if summary['failed'] and summary['success'] else 'failure' if summary['failed'] else 'dry-run' if dry else 'success')
+            account_details.append(run_account(index, line, args.query, dry, retries))
+    except TaskError as error:
+        config_error = str(error)
+        log('账号数：0')
+        log('❌ 配置错误：' + config_error)
+    except SystemExit as error:
+        help_only = error.code == 0
+        log('账号数：0')
+        if not help_only:
+            config_error = '命令行参数错误'
+            log('❌ 配置错误：' + config_error)
+
+    task_details = {
+        task: {state: sum(account['tasks'][task]['state'] == state for account in account_details)
+               for state in STATUS_ICONS}
+        for task in TASKS
+    }
+    if config_error:
+        task_details[CONFIG]['failed'] += 1
+    counts = {state: sum(task[state] for task in task_details.values()) for state in STATUS_ICONS}
+    failed = sum(any(task['state'] == 'failed' for task in account['tasks'].values())
+                 for account in account_details)
+    passed = len(account_details) - failed
+    if config_error:
+        status = 'configuration-error'
+    elif help_only:
+        status = 'help'
+    elif failed:
+        status = 'partial-failure' if passed else 'failure'
+    else:
+        status = 'dry-run' if dry else 'success'
+
+    summary = {
+        'accounts': len(account_details), 'success': 0 if dry else passed,
+        'skippedAccounts': passed if dry else 0, 'failed': failed,
+        'tasks': {'success': counts['success'], 'alreadyComplete': counts['already_complete'],
+                  'skipped': counts['skipped'], 'failed': counts['failed']},
+        'task_details': task_details, 'account_details': account_details,
+        'dryRun': dry, 'status': status,
+    }
+    if config_error:
+        summary['configurationError'] = config_error
     summary['notification'] = notify_summary(summary, dry)
     summary['elapsedSeconds'] = round(time.monotonic() - started, 2)
     summary['finishTime'] = time.strftime('%Y-%m-%d %H:%M:%S')
     log('----------------------------------------')
-    log('任务统计：账号 %d，成功 %d，失败 %d；子任务 %s；耗时 %.2f 秒' % (summary['accounts'], summary['success'], summary['failed'], json.dumps(summary['tasks'], ensure_ascii=False), summary['elapsedSeconds']))
-    log('完成时间：%s；通知状态：%s；最终状态：%s' % (summary['finishTime'], summary['notification'], summary['status']))
-    print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')), flush=True)
-    return 1 if config_error or summary['failed'] else 0
+    log('任务统计：账号 %d，成功 %d，跳过 %d，失败 %d，耗时 %.2f 秒' % (
+        summary['accounts'], summary['success'], summary['skippedAccounts'],
+        summary['failed'], summary['elapsedSeconds']))
+    for task, task_counts in task_details.items():
+        log('%s：%s' % (task, counts_text(task_counts)))
+    log('完成时间：%s；通知状态：%s；最终状态：%s' % (
+        summary['finishTime'], summary['notification'], status))
+    try:
+        print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')), flush=True)
+    except UnicodeEncodeError:
+        print('TASK_SUMMARY=' + json.dumps(summary, separators=(',', ':')), flush=True)
+    return 1 if config_error or failed else 0
 
 
 if __name__ == '__main__':

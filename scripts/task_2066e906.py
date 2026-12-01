@@ -172,10 +172,21 @@ def check_in(aes, opener):
         return Outcome("already_complete", "今日已签到")
     if data["code"] != 200:
         reject(data["code"])
+    if data.get("error") or any(
+        isinstance(message, str) and re.search(
+            r"不支持|未登录|请(?:重新)?登录|(?:登录|会话)(?:已)?(?:过期|失效)|失败|异常|错误"
+            r"|\b(?:unsupported|not supported|not logged in|login required|failed|error)\b",
+            message,
+            re.IGNORECASE,
+        )
+        for message in (data.get("msg"), data.get("message"))
+    ):
+        raise TaskError("服务返回签到拒绝信息")
+    # 上游从成功响应的顶层 point 读取本次签到经验。
     points = data.get("point")
-    if type(points) is int and 0 <= points <= 100000:
-        return Outcome("success", f"签到成功，经验 +{points}", points)
-    return Outcome("success", "签到成功")
+    if type(points) is not int or not 0 <= points <= 100000:
+        raise TaskError("服务未返回有效签到经验")
+    return Outcome("success", f"签到成功，经验 +{points}", points)
 
 
 def run_stage(number, name, action):

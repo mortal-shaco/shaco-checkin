@@ -4,12 +4,12 @@
 - 脚本路径：`scripts/codar_daily.py`
 - 青龙命令：`python3 scripts/codar_daily.py`
 - 建议 Cron：`17 11 * * *`
-- 发布哈希：`ba7c7b7952a3ef5cc24ca4cf0000ee9fd6167c9cf0ff2cdd8b2a87b28c9ea2bb`
+- 发布哈希：`84c5c034e26ed54bd5bff60e61d24a3341c3ee2d30ffe1a1893ad652aebee41b`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 查询科搭每日签到状态，已签到时跳过重复提交。
+- 查询科搭每日签到状态。已签到时跳过重复提交；状态字段冲突或不是布尔值时，报告状态未识别。
 - 确认尚未签到后提交一次签到，并回读服务端状态核验结果。
 - 使用 --status 或 status 仅查询签到状态。
 - 识别凭据过期、账号受限、请求限流和服务端建议的等待时间。
@@ -110,7 +110,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `ba7c7b7952a3ef5cc24ca4cf0000ee9fd6167c9cf0ff2cdd8b2a87b28c9ea2bb`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/19236dfbb2b7bda1`。
+SHA-256 `84c5c034e26ed54bd5bff60e61d24a3341c3ee2d30ffe1a1893ad652aebee41b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/19236dfbb2b7bda1`。
 
 ## 副作用与风险
 

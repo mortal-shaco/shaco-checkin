@@ -743,8 +743,8 @@ def fresh_ledger():
 def ledger_of(store, identity):
     """读台账并归一到北京时间「今天」。
 
-    读不懂的台账一律拒绝（版本不对 / 日期越界 / attempts 越界）：当成空台账重来
-    会把上一轮的幂等键丢掉，崩溃后重试会被上游当成另一笔领取。
+    拒绝无效版本、日期或次数，避免将破损记录当成空台账而丢失幂等键。
+    手动强制提交会继续累计次数，因此有效台账可能超过普通运行的每日上限。
     """
     ledger = fresh_ledger()
     entry = (store.get("accounts") or {}).get(identity)
@@ -760,7 +760,7 @@ def ledger_of(store, identity):
     attempts = stored.get("attempts") if isinstance(stored, dict) else None
     if (not isinstance(stored, dict) or stored.get("version") not in (2, LEDGER_VERSION)
             or not isinstance(day, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day)
-            or type(attempts) is not int or not 0 <= attempts <= MAX_ATTEMPTS_PER_DAY):
+            or type(attempts) is not int or attempts < 0):
         raise RuntimeError("本地领取台账无效，未发送领取请求；请备份并核查记录，勿直接删除幂等记录")
     try:
         datetime.strptime(day, "%Y-%m-%d")

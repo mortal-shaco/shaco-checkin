@@ -423,7 +423,7 @@ def _result(account, result, *, message=None, http_status=None, allowance=None,
         "enabled": allowance.get("enabled"), "granted": allowance.get("granted"),
         "balance": allowance.get("balance"), "refresh_at": allowance.get("refresh_at"),
         "previous_refresh_at": previous_refresh_at, "lane_version": allowance.get("lane_version"),
-        "claimed": result in ("CLAIMED", "GRANT_ACTIVE"),
+        "claimed": result == "CLAIMED",
     }
 
 

@@ -446,7 +446,7 @@
           "抽奖成功后显示脱敏奖品名称，过滤已知凭据、会话及手机号。",
           "通过青龙 notify.py 的标准 send 接口发送脱敏摘要，兼容现有 JavaScript 发送器和合并来源选择器。",
           "兼容 TY189_TASKS 选择每日签到、签到抽奖和相册签到抽奖的非空子集，保留原独立开关的关闭效果。",
-          "抽奖保留 prizeName 奖品展示，并兼容上游 description 奖励说明字段，失败码优先拒绝。"
+          "抽奖保留 prizeName 奖品展示，并兼容上游 description 奖励说明字段；明确失败码和拒绝提示优先于看似成功的奖品字段。"
         ],
         "sideEffects": [
           "登录建立账号会话。",
@@ -461,7 +461,7 @@
       },
       "displayName": "天翼云盘每日签到及抽奖",
       "path": "scripts/189.py",
-      "sha256": "f3bdcd2d4ece48450efc305835519ace2b48c11285cf8b943d3a8bdda987f2ea",
+      "sha256": "27a2bee79328138c180a3df5472d7699d4b75c2d9595c13672739a243a344b3f",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -636,7 +636,7 @@
         "抽奖成功后显示脱敏奖品名称，过滤已知凭据、会话及手机号。",
         "通过青龙 notify.py 的标准 send 接口发送脱敏摘要，兼容现有 JavaScript 发送器和合并来源选择器。",
         "兼容 TY189_TASKS 选择每日签到、签到抽奖和相册签到抽奖的非空子集，保留原独立开关的关闭效果。",
-        "抽奖保留 prizeName 奖品展示，并兼容上游 description 奖励说明字段，失败码优先拒绝。"
+        "抽奖保留 prizeName 奖品展示，并兼容上游 description 奖励说明字段；明确失败码和拒绝提示优先于看似成功的奖品字段。"
       ],
       "sideEffects": [
         "登录建立账号会话。",
@@ -655,20 +655,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/e9e87f29cf49ea77",
-        "candidateSha256": "a2ff83e37c48ca17b96ae42a44065547bf365ae38da4598a5b7267c3b7585b32"
+        "candidateSha256": "1c5694970eed137f3637910824b857bb2746c0726a3d199ddb2777c36fd99c25"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "a2ff83e37c48ca17b96ae42a44065547bf365ae38da4598a5b7267c3b7585b32",
-        "releaseSha256": "f3bdcd2d4ece48450efc305835519ace2b48c11285cf8b943d3a8bdda987f2ea",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "1c5694970eed137f3637910824b857bb2746c0726a3d199ddb2777c36fd99c25",
+        "releaseSha256": "27a2bee79328138c180a3df5472d7699d4b75c2d9595c13672739a243a344b3f",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.744184+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "a2ff83e37c48ca17b96ae42a44065547bf365ae38da4598a5b7267c3b7585b32",
-          "toCandidateSha256": "f3bdcd2d4ece48450efc305835519ace2b48c11285cf8b943d3a8bdda987f2ea",
+          "approvedAt": "2026-11-30T11:35:09.983310+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "1c5694970eed137f3637910824b857bb2746c0726a3d199ddb2777c36fd99c25",
+          "toCandidateSha256": "27a2bee79328138c180a3df5472d7699d4b75c2d9595c13672739a243a344b3f",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -7351,16 +7351,23 @@
         "dryRunEnv": {
           "ASTUDIO_DRY_RUN": "1"
         },
-        "liveEnv": {},
+        "liveEnv": {
+          "ASTUDIO_WAIT_SECONDS": "2.5",
+          "ASTUDIO_TIMEOUT": "20"
+        },
         "successPatterns": [
-          "\"status\":\"success\",\"accountCount\":"
+          "观察到余额变化",
+          "查询完成",
+          "TASK_SUMMARY=",
+          "\"status\":\"success\""
         ],
         "features": [
           "默认按原定时读取每日登录活动配置、通过会员与积分汇总接口触发网页会话活跃，并前后比较通用积分。",
           "使用 ASTUDIO_TASK=claim 可显式启用登录初始化与每日奖励领取，同时核对通用和星火积分。分别报告余额增长、服务端确认领取及无待领取奖励。",
           "支持只读查询，显示每日登录活动、可用积分和活动积分到期时间。查询模式跳过全部活跃和领取接口。",
           "支持多账号、显式账号文件、按序号或范围筛选、可选代理与请求超时。",
-          "显示接口提供的公开昵称、用户名、显示名称或公开 UID，提供断网预演、分阶段统计、单行 TASK_SUMMARY 和青龙通知。"
+          "显示接口提供的公开昵称、用户名、显示名称或公开 UID，提供断网预演、分阶段统计、单行 TASK_SUMMARY 和青龙通知。",
+          "每日登录观测使用已有两次余额查询识别通用积分或星火积分增长，摘要保留发放来源未核实说明。"
         ],
         "sideEffects": [
           "默认调用 membership/me 和 points/summary 触发网页会话活跃，可能促使服务端发放当日登录积分。",
@@ -7374,7 +7381,7 @@
       },
       "displayName": "AStudio 每日登录积分观测",
       "path": "scripts/astudio_daily.py",
-      "sha256": "c6ea314a8bfc04fe10262ae2d0d7451a051310dad64f0251033e3c8838473b13",
+      "sha256": "f533e80fbb4627ba308a12c0910de4e661fa2e1f0c58782f3d8a740ccf96fa45",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -7490,7 +7497,8 @@
         "使用 ASTUDIO_TASK=claim 可显式启用登录初始化与每日奖励领取，同时核对通用和星火积分。分别报告余额增长、服务端确认领取及无待领取奖励。",
         "支持只读查询，显示每日登录活动、可用积分和活动积分到期时间。查询模式跳过全部活跃和领取接口。",
         "支持多账号、显式账号文件、按序号或范围筛选、可选代理与请求超时。",
-        "显示接口提供的公开昵称、用户名、显示名称或公开 UID，提供断网预演、分阶段统计、单行 TASK_SUMMARY 和青龙通知。"
+        "显示接口提供的公开昵称、用户名、显示名称或公开 UID，提供断网预演、分阶段统计、单行 TASK_SUMMARY 和青龙通知。",
+        "每日登录观测使用已有两次余额查询识别通用积分或星火积分增长，摘要保留发放来源未核实说明。"
       ],
       "sideEffects": [
         "默认调用 membership/me 和 points/summary 触发网页会话活跃，可能促使服务端发放当日登录积分。",
@@ -7508,20 +7516,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/56e1597cff520f65",
-        "candidateSha256": "3b980b72ce83ad5f5473baa079c650c2bb681e5579c3959951ae2b68b4f1b328"
+        "candidateSha256": "0b96400412bf3b545a12cc6c94e7f07a66f3496ac9277f3804b78a324f2f479e"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "3b980b72ce83ad5f5473baa079c650c2bb681e5579c3959951ae2b68b4f1b328",
-        "releaseSha256": "c6ea314a8bfc04fe10262ae2d0d7451a051310dad64f0251033e3c8838473b13",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "0b96400412bf3b545a12cc6c94e7f07a66f3496ac9277f3804b78a324f2f479e",
+        "releaseSha256": "f533e80fbb4627ba308a12c0910de4e661fa2e1f0c58782f3d8a740ccf96fa45",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.772165+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "3b980b72ce83ad5f5473baa079c650c2bb681e5579c3959951ae2b68b4f1b328",
-          "toCandidateSha256": "c6ea314a8bfc04fe10262ae2d0d7451a051310dad64f0251033e3c8838473b13",
+          "approvedAt": "2026-11-30T13:57:21.587895+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "0b96400412bf3b545a12cc6c94e7f07a66f3496ac9277f3804b78a324f2f479e",
+          "toCandidateSha256": "f533e80fbb4627ba308a12c0910de4e661fa2e1f0c58782f3d8a740ccf96fa45",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -7780,7 +7788,8 @@
           "访问令牌将到期或收到 HTTP 401/403 时按需续期，鉴权失败时续期后重试一次。兼容轮换续期令牌，可显式启用权限为 0600 的原子状态保存。",
           "按行处理多账号，支持 --only N、--query、--no-notify、旧单账号变量及显式 JSON 或 TOML 凭据文件。任一选中账号失败时任务整体非零。",
           "通过青龙发送一次脱敏汇总，覆盖成功、部分失败、失败及配置错误。优先使用 QLAPI.systemNotify，通知错误保留业务退出码。",
-          "断网预演仅在内存核验账号格式并生成汇总，跳过凭据文件、状态文件、续期、领取和外部通知。正式请求使用带超时、TLS 校验和禁止重定向的独立 HTTP 实现。"
+          "断网预演仅在内存核验账号格式并生成汇总，跳过凭据文件、状态文件、续期、领取和外部通知。正式请求使用带超时、TLS 校验和禁止重定向的独立 HTTP 实现。",
+          "额度摘要区分明确零次和未知用量，并保留有效上限、滚动窗口与重置时间。"
         ],
         "sideEffects": [
           "无有效套餐且启用领取时，向已配置的 HTTPS AtomCode CodingPlan 服务提交免费套餐申请。",
@@ -7795,7 +7804,7 @@
       },
       "displayName": "AtomCode 免费套餐领取",
       "path": "scripts/atomcode_daily.py",
-      "sha256": "e86fa4759cb36bf96282841e20934bc52e9abff2612f275d2332156582bb1e8c",
+      "sha256": "8ca1de8bb9ea5377a209d52d25ecdb485836fd8bfae949d91fd494df8eda730c",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -7934,7 +7943,8 @@
         "访问令牌将到期或收到 HTTP 401/403 时按需续期，鉴权失败时续期后重试一次。兼容轮换续期令牌，可显式启用权限为 0600 的原子状态保存。",
         "按行处理多账号，支持 --only N、--query、--no-notify、旧单账号变量及显式 JSON 或 TOML 凭据文件。任一选中账号失败时任务整体非零。",
         "通过青龙发送一次脱敏汇总，覆盖成功、部分失败、失败及配置错误。优先使用 QLAPI.systemNotify，通知错误保留业务退出码。",
-        "断网预演仅在内存核验账号格式并生成汇总，跳过凭据文件、状态文件、续期、领取和外部通知。正式请求使用带超时、TLS 校验和禁止重定向的独立 HTTP 实现。"
+        "断网预演仅在内存核验账号格式并生成汇总，跳过凭据文件、状态文件、续期、领取和外部通知。正式请求使用带超时、TLS 校验和禁止重定向的独立 HTTP 实现。",
+        "额度摘要区分明确零次和未知用量，并保留有效上限、滚动窗口与重置时间。"
       ],
       "sideEffects": [
         "无有效套餐且启用领取时，向已配置的 HTTPS AtomCode CodingPlan 服务提交免费套餐申请。",
@@ -7953,20 +7963,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/e10a36a978f215b9",
-        "candidateSha256": "36a6637ef8521f00a36946d54609cb2175e62ff758e4151f5185b2eef8e159ea"
+        "candidateSha256": "a2b92d6d2c7d38d032dd4186f65d95ee08d78098df375fffb4cc0b7e83b8a262"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "36a6637ef8521f00a36946d54609cb2175e62ff758e4151f5185b2eef8e159ea",
-        "releaseSha256": "e86fa4759cb36bf96282841e20934bc52e9abff2612f275d2332156582bb1e8c",
+        "validatedSha256": "a2b92d6d2c7d38d032dd4186f65d95ee08d78098df375fffb4cc0b7e83b8a262",
+        "releaseSha256": "8ca1de8bb9ea5377a209d52d25ecdb485836fd8bfae949d91fd494df8eda730c",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T04:22:25.686334+00:00",
+          "approvedAt": "2026-11-30T14:11:37.980732+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "36a6637ef8521f00a36946d54609cb2175e62ff758e4151f5185b2eef8e159ea",
-          "toCandidateSha256": "e86fa4759cb36bf96282841e20934bc52e9abff2612f275d2332156582bb1e8c",
+          "fromCandidateSha256": "a2b92d6d2c7d38d032dd4186f65d95ee08d78098df375fffb4cc0b7e83b8a262",
+          "toCandidateSha256": "8ca1de8bb9ea5377a209d52d25ecdb485836fd8bfae949d91fd494df8eda730c",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -13757,7 +13767,7 @@
         ],
         "features": [
           "邮箱密码登录并每日签到",
-          "初始会话获取、Cookie 合并和会话就绪检查",
+          "获取初始会话，按本站 HTTPS、Cookie 域名和路径合并有效会话；删除和过期值不再复用",
           "青龙定时和终端手动执行、多账号独立处理与旧参数兼容",
           "断网预演、业务成功校验、超时及脱敏结构化日志",
           "按青龙通知策略发送汇总，可选官方 Telegram 通知"
@@ -13774,7 +13784,7 @@
       },
       "displayName": "机场账号每日签到",
       "path": "scripts/cf_workers.js",
-      "sha256": "55c40b8dbd442840671ec8b9ca182a08a60248fa44671f83f2a0724066f490e2",
+      "sha256": "4ba6e2e092fdc116a1c9413aadbf1ec2ccf2c3851b6c562eeef70df3477708cb",
       "stage": "released",
       "license": "Apache-2.0",
       "licenseGate": "allowed-permissive",
@@ -13797,7 +13807,7 @@
         ]
       },
       "cron": "42 10 * * *",
-      "command": "node scripts/cf_workers.js",
+      "command": "node scripts/worker.js",
       "environment": [
         {
           "name": "CF_WORKERS_ACCOUNTS",
@@ -13899,7 +13909,7 @@
       "dependencies": [],
       "features": [
         "邮箱密码登录并每日签到",
-        "初始会话获取、Cookie 合并和会话就绪检查",
+        "获取初始会话，按本站 HTTPS、Cookie 域名和路径合并有效会话；删除和过期值不再复用",
         "青龙定时和终端手动执行、多账号独立处理与旧参数兼容",
         "断网预演、业务成功校验、超时及脱敏结构化日志",
         "按青龙通知策略发送汇总，可选官方 Telegram 通知"
@@ -13920,20 +13930,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/a497ca3639ff7639",
-        "candidateSha256": "d7ccaf78b37452d24404f5dcb82a9ebbda2260fcec02ca4bd51dedfa67513b6a"
+        "candidateSha256": "0b0001c43872ecdc7288fb7497219a8c87bd5b6e7a9f1715ecd930e49f5c943f"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "d7ccaf78b37452d24404f5dcb82a9ebbda2260fcec02ca4bd51dedfa67513b6a",
-        "releaseSha256": "55c40b8dbd442840671ec8b9ca182a08a60248fa44671f83f2a0724066f490e2",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "0b0001c43872ecdc7288fb7497219a8c87bd5b6e7a9f1715ecd930e49f5c943f",
+        "releaseSha256": "4ba6e2e092fdc116a1c9413aadbf1ec2ccf2c3851b6c562eeef70df3477708cb",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.795133+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "d7ccaf78b37452d24404f5dcb82a9ebbda2260fcec02ca4bd51dedfa67513b6a",
-          "toCandidateSha256": "55c40b8dbd442840671ec8b9ca182a08a60248fa44671f83f2a0724066f490e2",
+          "approvedAt": "2026-11-30T11:20:38.139537+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "0b0001c43872ecdc7288fb7497219a8c87bd5b6e7a9f1715ecd930e49f5c943f",
+          "toCandidateSha256": "4ba6e2e092fdc116a1c9413aadbf1ec2ccf2c3851b6c562eeef70df3477708cb",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -14883,11 +14893,12 @@
           "逐阶段脱敏日志、账号统计和单行 TASK_SUMMARY 结构化汇总",
           "按全局开关及脚本名单调用青龙通知，通知故障保留业务退出码",
           "接口提供非敏感昵称、用户名或公开 UID 时显示账号身份",
-          "用 BAIDUWP_TASKS 选择签到、答题或会员查询，默认执行全部",
+          "用 BAIDUWP_TASKS 选择签到、答题或会员查询，默认仅执行这三项网页任务",
           "识别旧订阅的 Cookie、预演开关和随机延迟设置",
           "在通知摘要和 TASK_SUMMARY 中报告每项任务的结果与实际查询值",
           "旧独立入口 scripts/baiduwangpan_checkin.py 已合并。原 02:27 的任务迁移到 scripts/checkin_baiduwp.py，并只保留一条青龙任务。若使用每日任务聚合的 BAIDUWP 账号行，可取出 Cookie 填入 BAIDUWP_COOKIE，并移除聚合配置中该账号的 BAIDUWP 行，避免重复执行。",
-          "两套 Cookie 环境变量同时配置时合并不同账号，按解析出的 BDUSS 值去重。相同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同时优先使用旧环境变量。"
+          "两套 Cookie 环境变量同时配置时合并不同账号，按解析出的 BDUSS 值去重。相同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同时优先使用旧环境变量。",
+          "显式单独选择 mobile-status 时，只读展示 App 今日签到状态、累计天数、已领份数、达标未领完的档位及下一档；使用本人账号同一行 Cookie 中已有的 BAIDUCUID。"
         ],
         "sideEffects": [
           "提交每日签到，可能增加会员成长值",
@@ -14901,7 +14912,7 @@
       },
       "displayName": "百度网盘签到",
       "path": "scripts/checkin_baiduwp.py",
-      "sha256": "3f060bdde837d509d698fc09fafabb82fb1f160c56e6088fcf8f50163d61b272",
+      "sha256": "a6edeb9639387c68c3b8f961c6eadb9f615629be61eaec05b08c09dd2a00058a",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -14909,7 +14920,29 @@
         "repository": "f1shQAQ/ql-scripts",
         "branch": "main",
         "commit": "4da5a00e796875916fa2d1275de8ce812bae0d25",
-        "originalPath": "checkin_baiduwp.py"
+        "originalPath": "checkin_baiduwp.py",
+        "related": [
+          {
+            "catalogId": "ad348164a8fced54",
+            "sha256": "8874e2b93014dbaf124c1fff84049f795673bc2c1f5a8cbab891998d7c5c90a3",
+            "repository": "awakaze/cf-netdisk-signin",
+            "url": "https://github.com/awakaze/cf-netdisk-signin",
+            "branch": "main",
+            "commit": "c49e5ced1b95958e8fe2c719ebb21ee56851fddd",
+            "originalPath": "src/core.js",
+            "license": "MIT"
+          },
+          {
+            "repository": "awakaze/cf-netdisk-signin",
+            "url": "https://github.com/awakaze/cf-netdisk-signin",
+            "branch": "main",
+            "commit": "c49e5ced1b95958e8fe2c719ebb21ee56851fddd",
+            "originalPath": "src/worker.js",
+            "catalogId": "611e6b8585e6a10f",
+            "sha256": "9612d0a14b5a984b6b72e4f70aa37a11df5d6ac69cd1d5950c3e36ff17f0526e",
+            "license": "MIT"
+          }
+        ]
       },
       "cron": "1 11 * * *",
       "command": "python3 scripts/checkin_baiduwp.py",
@@ -14922,21 +14955,21 @@
             "BAIDU_COOKIE"
           ],
           "howToGet": "在浏览器登录 https://pan.baidu.com，在开发者工具的网络面板选中本人已登录请求，复制完整 Cookie 请求头值，建议保留 BDUSS 和 STOKEN。也兼容仅填 BDUSS 的值，服务端要求额外凭据时需重新获取完整 Cookie。请勿分享凭据。",
-          "format": "每个非空行一个账号，填完整 Cookie 或单个 BDUSS 值。凭据中的等号保留。也可同时设置 BAIDU_COOKIE，两处账号按准确的 BDUSS 值去重。旧 && 账号分隔需迁移为换行。"
+          "format": "每个非空行一个账号，填完整 Cookie 或单个 BDUSS 值。凭据中的等号保留。也可同时设置 BAIDU_COOKIE，两处账号按准确的 BDUSS 值去重。旧 && 账号分隔需迁移为换行。 选择只读 App 状态查询时，必须使用本人同一账号含唯一有效 BAIDUCUID 的完整 Cookie；两行凭据不会拼接。"
         },
         {
           "name": "BAIDU_COOKIE",
           "required": false,
           "sensitive": true,
           "howToGet": "原 02:27 任务使用的完整 Cookie 可直接用于新任务。在本人已登录的百度网盘请求中复制 Cookie 请求头，建议包含 BDUSS 和 STOKEN。",
-          "format": "每个非空行一个账号，每行须包含 BDUSS 字段。与 BAIDUWP_COOKIE 同时使用时保留两处的不同账号；同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同则使用 BAIDU_COOKIE。"
+          "format": "每个非空行一个账号，每行须包含 BDUSS 字段。与 BAIDUWP_COOKIE 同时使用时保留两处的不同账号；同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同则使用 BAIDU_COOKIE。 选择只读 App 状态查询时，必须使用本人同一账号含唯一有效 BAIDUCUID 的完整 Cookie；两行凭据不会拼接。"
         },
         {
           "name": "BAIDUWP_TASKS",
           "required": false,
           "sensitive": false,
-          "howToGet": "需要限定本轮执行的任务时填写。留空依次执行签到、答题和会员查询。",
-          "format": "逗号、分号或空白分隔，不区分大小写。签到接受 sign、signin、checkin；答题接受 question、quiz、answer；会员查询接受 member、vip、summary。重复任务合并，按原顺序执行；未知选项使配置校验失败。"
+          "howToGet": "需要限定本轮执行的任务时填写。留空依次执行签到、答题和会员查询。 只查看 App 签到状态及累计奖励时，单独填写 mobile-status。",
+          "format": "逗号、分号或空白分隔，不区分大小写。签到接受 sign、signin、checkin；答题接受 question、quiz、answer；会员查询接受 member、vip、summary。重复任务合并，按原顺序执行；未知选项使配置校验失败。 mobile-status 只读，必须单独配置且不执行签到、答题或领奖。"
         },
         {
           "name": "BAIDUWP_DRY_RUN",
@@ -15003,11 +15036,12 @@
         "逐阶段脱敏日志、账号统计和单行 TASK_SUMMARY 结构化汇总",
         "按全局开关及脚本名单调用青龙通知，通知故障保留业务退出码",
         "接口提供非敏感昵称、用户名或公开 UID 时显示账号身份",
-        "用 BAIDUWP_TASKS 选择签到、答题或会员查询，默认执行全部",
+        "用 BAIDUWP_TASKS 选择签到、答题或会员查询，默认仅执行这三项网页任务",
         "识别旧订阅的 Cookie、预演开关和随机延迟设置",
         "在通知摘要和 TASK_SUMMARY 中报告每项任务的结果与实际查询值",
         "旧独立入口 scripts/baiduwangpan_checkin.py 已合并。原 02:27 的任务迁移到 scripts/checkin_baiduwp.py，并只保留一条青龙任务。若使用每日任务聚合的 BAIDUWP 账号行，可取出 Cookie 填入 BAIDUWP_COOKIE，并移除聚合配置中该账号的 BAIDUWP 行，避免重复执行。",
-        "两套 Cookie 环境变量同时配置时合并不同账号，按解析出的 BDUSS 值去重。相同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同时优先使用旧环境变量。"
+        "两套 Cookie 环境变量同时配置时合并不同账号，按解析出的 BDUSS 值去重。相同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同时优先使用旧环境变量。",
+        "显式单独选择 mobile-status 时，只读展示 App 今日签到状态、累计天数、已领份数、达标未领完的档位及下一档；使用本人账号同一行 Cookie 中已有的 BAIDUCUID。"
       ],
       "sideEffects": [
         "提交每日签到，可能增加会员成长值",
@@ -15031,20 +15065,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/39580db6919e11a5",
-        "candidateSha256": "2ea2083fd24cd40e9e03945f27b1c5542626e6e676be26a880b394261001d4c6"
+        "candidateSha256": "ea23fd130c8b5a3ac7f867cf8e55af910ea7414959032ac173f6440fb867dfe2"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "2ea2083fd24cd40e9e03945f27b1c5542626e6e676be26a880b394261001d4c6",
-        "releaseSha256": "3f060bdde837d509d698fc09fafabb82fb1f160c56e6088fcf8f50163d61b272",
+        "validatedSha256": "ea23fd130c8b5a3ac7f867cf8e55af910ea7414959032ac173f6440fb867dfe2",
+        "releaseSha256": "a6edeb9639387c68c3b8f961c6eadb9f615629be61eaec05b08c09dd2a00058a",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T06:24:41.914256+00:00",
+          "approvedAt": "2026-11-30T13:43:11.345413+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "2ea2083fd24cd40e9e03945f27b1c5542626e6e676be26a880b394261001d4c6",
-          "toCandidateSha256": "3f060bdde837d509d698fc09fafabb82fb1f160c56e6088fcf8f50163d61b272",
+          "fromCandidateSha256": "ea23fd130c8b5a3ac7f867cf8e55af910ea7414959032ac173f6440fb867dfe2",
+          "toCandidateSha256": "a6edeb9639387c68c3b8f961c6eadb9f615629be61eaec05b08c09dd2a00058a",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -15495,6 +15529,137 @@
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
           "fromCandidateSha256": "bd2904373d6cc61b4f7c60fa86d53d580fcaf0e0576bfbe6838c6882ec34c307",
           "toCandidateSha256": "387f4f3813bff62ad8ecb0611c464f8efdb3df5aa9f631b4a5f85bea024f5fa3",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
+      "catalogId": "e9cc833e5fcd615b",
+      "applicationKey": "fmz200/wool_scripts::chery",
+      "checkProfile": {
+        "requiredEnv": [
+          "fmz200_chery_account"
+        ],
+        "optionalEnv": [
+          "CHERY_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "CHERY_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "最终状态 签到成功"
+        ],
+        "features": [
+          "使用已有授权值执行奇瑞汽车 App 每日签到。",
+          "支持换行和原版 JSON 数组两种多账号配置，逐个核验签到结果。",
+          "支持断网预演、脱敏日志和结构化汇总，可在正式运行结束后发送一次青龙通知。"
+        ],
+        "sideEffects": [
+          "向奇瑞平台提交每日签到，每个授权值在每次运行中最多提交一次。",
+          "通知开启时向青龙配置的渠道提交一次脱敏任务汇总。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "奇瑞汽车App签到",
+      "path": "scripts/cheryappsignin.js",
+      "sha256": "3d59fb34c9b27b388e6a1f4123d258976dfac99bd575d97fc4f5dc409ae7e3e7",
+      "stage": "released",
+      "license": "GPL-3.0-only",
+      "licenseGate": "allowed-copyleft",
+      "source": {
+        "repository": "fmz200/wool_scripts",
+        "branch": "main",
+        "commit": "d875bc946ed8a6a9606ef40d29bf55a7c8435e08",
+        "originalPath": "Scripts/chery/cheryAppSignin.js"
+      },
+      "cron": "38 9 * * *",
+      "command": "node scripts/cheryappsignin.js",
+      "environment": [
+        {
+          "name": "fmz200_chery_account",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "在青龙面板的环境变量中填写运行者已合法持有的奇瑞汽车 App 授权值。",
+          "format": "沿用 JSON 数组，每个账号对象填写 access_token 字段。也可直接填写授权值，每个账号占一行，空行忽略。授权值使用不含空白的可见 ASCII 字符。以左方括号或左花括号开头的值请写入 JSON 数组。"
+        },
+        {
+          "name": "CHERY_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙面板的环境变量中设为 1 可断网检查账号格式。",
+          "format": "填写 1 启用预演，正式签到时删除该变量。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "面板通知接口不可用时，可填写青龙通知模块所在目录。",
+          "format": "填写包含 sendNotify.js 的目录路径。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行填一个授权值，旧版 JSON 数组仍可使用。同一账号只填写一个授权值。按输入顺序逐一处理，重复授权值会跳过。有任何账号失败时返回非零退出码。"
+      },
+      "dependencies": [],
+      "features": [
+        "使用已有授权值执行奇瑞汽车 App 每日签到。",
+        "支持换行和原版 JSON 数组两种多账号配置，逐个核验签到结果。",
+        "支持断网预演、脱敏日志和结构化汇总，可在正式运行结束后发送一次青龙通知。"
+      ],
+      "sideEffects": [
+        "向奇瑞平台提交每日签到，每个授权值在每次运行中最多提交一次。",
+        "通知开启时向青龙配置的渠道提交一次脱敏任务汇总。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/e9cc833e5fcd615b",
+        "candidateSha256": "9469cf6d26c70815352da6081602001b17a6181b00b6d763278d15ee2334c179"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "9469cf6d26c70815352da6081602001b17a6181b00b6d763278d15ee2334c179",
+        "releaseSha256": "3d59fb34c9b27b388e6a1f4123d258976dfac99bd575d97fc4f5dc409ae7e3e7",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-30T16:50:52.232189+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "9469cf6d26c70815352da6081602001b17a6181b00b6d763278d15ee2334c179",
+          "toCandidateSha256": "3d59fb34c9b27b388e6a1f4123d258976dfac99bd575d97fc4f5dc409ae7e3e7",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -19253,7 +19418,7 @@
           "\"server_confirmed\":true"
         ],
         "features": [
-          "查询科搭每日签到状态，已签到时跳过重复提交。",
+          "查询科搭每日签到状态。已签到时跳过重复提交；状态字段冲突或不是布尔值时，报告状态未识别。",
           "确认尚未签到后提交一次签到，并回读服务端状态核验结果。",
           "使用 --status 或 status 仅查询签到状态。",
           "识别凭据过期、账号受限、请求限流和服务端建议的等待时间。",
@@ -19270,7 +19435,7 @@
       },
       "displayName": "科搭每日签到",
       "path": "scripts/codar_daily.py",
-      "sha256": "ba7c7b7952a3ef5cc24ca4cf0000ee9fd6167c9cf0ff2cdd8b2a87b28c9ea2bb",
+      "sha256": "84c5c034e26ed54bd5bff60e61d24a3341c3ee2d30ffe1a1893ad652aebee41b",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -19380,7 +19545,7 @@
       },
       "dependencies": [],
       "features": [
-        "查询科搭每日签到状态，已签到时跳过重复提交。",
+        "查询科搭每日签到状态。已签到时跳过重复提交；状态字段冲突或不是布尔值时，报告状态未识别。",
         "确认尚未签到后提交一次签到，并回读服务端状态核验结果。",
         "使用 --status 或 status 仅查询签到状态。",
         "识别凭据过期、账号受限、请求限流和服务端建议的等待时间。",
@@ -19401,20 +19566,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/19236dfbb2b7bda1",
-        "candidateSha256": "d750181c558f06dbfe492131d7e85e107b005952b981c44912e5ef935405999d"
+        "candidateSha256": "2013e3e284a72585e924f4277156dbd3f398ac56a65d755a4c5c525a128777db"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "d750181c558f06dbfe492131d7e85e107b005952b981c44912e5ef935405999d",
-        "releaseSha256": "ba7c7b7952a3ef5cc24ca4cf0000ee9fd6167c9cf0ff2cdd8b2a87b28c9ea2bb",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "2013e3e284a72585e924f4277156dbd3f398ac56a65d755a4c5c525a128777db",
+        "releaseSha256": "84c5c034e26ed54bd5bff60e61d24a3341c3ee2d30ffe1a1893ad652aebee41b",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.815623+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "d750181c558f06dbfe492131d7e85e107b005952b981c44912e5ef935405999d",
-          "toCandidateSha256": "ba7c7b7952a3ef5cc24ca4cf0000ee9fd6167c9cf0ff2cdd8b2a87b28c9ea2bb",
+          "approvedAt": "2026-11-30T13:07:58.334025+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "2013e3e284a72585e924f4277156dbd3f398ac56a65d755a4c5c525a128777db",
+          "toCandidateSha256": "84c5c034e26ed54bd5bff60e61d24a3341c3ee2d30ffe1a1893ad652aebee41b",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -19456,10 +19621,10 @@
           "查询每日登录积分及新人一次性注册礼；领取、确认并回读官方活动状态，只有 CONFIRMED/CONSUMED 且不可领取才确认到账。",
           "按当前来源支持 DESKTOP 渠道、中文请求头、追踪标识及包含 Host 的 SDK-HMAC-SHA256 签名；解析 code=0/200 与 data/result 数据。",
           "通过真正的 userBenefitId 确认到账；支持字段别名和已领取记录恢复；缺少确认 ID 时拒绝重放领取或猜测 ID。",
-          "保留北京时间每日 08:15 定时及 --preview、--only N、--force、--no-notify；预览只查询活动，不续期、不读写台账。",
+          "保留北京时间每日 08:16 定时及 --preview、--only N、--force、--no-notify；预览只查询活动，不续期、不读写台账。",
           "每行一个账号，支持单行 JSON、AK|SK|STS、既有字段别名、账号独立失败隔离及整体非零失败码。",
           "凭据到期前十五分钟可自动续期；支持 oauth_context.client_id；识别 STS5.1806 等终态并落盘标记；续期成功但凭据落盘失败亦标终态；ops 空 200 响应按会话过期处理。",
-          "领取前保存幂等键；每天最多六轮写尝试且间隔十分钟，--force 可显式绕过；兼容版本二台账迁移到版本三，保留幂等记录与新人结清标记。",
+          "领取前保存幂等键。普通运行每天最多六轮且间隔十分钟；--force 可显式跳过本地限流。强制提交仍累计次数，同日保留领取与确认记录，次日按原台账规则重置。",
           "官方返回昵称、用户名、显示名或公开 UID 时显示非凭据身份；抑制手机号、凭据、原始响应和任意异常详情。",
           "完全断网预演在内存模拟同一业务执行链，覆盖签名、领取、确认、回读，不代表真实账号业务成功。",
           "各结果均生成脱敏通知摘要，支持全局开关、选择名单、青龙 Python/JavaScript 通知模块及原有四种备用通知渠道；通知失败不改变业务退出码。",
@@ -19479,14 +19644,14 @@
       },
       "displayName": "CodeArts 每日福利领取",
       "path": "scripts/codearts_daily.py",
-      "sha256": "043cf59c880b92902306734d482aca5fcbb332c37cfc7a04cafb3d30d17b8f5b",
+      "sha256": "d17c98b85a55654b87bd3d70086a51b20c6cb29773924d6c890792b26d788ba4",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "L0NE-6/CodeArts-Daily",
         "branch": "main",
-        "commit": "c337a9340877cdf7afef0a679f3d020d28183140",
+        "commit": "d29eb03f76aeed7ac6f31504e9b1365b59b01f2d",
         "originalPath": "codearts_daily.py"
       },
       "cron": "16 8 * * *",
@@ -19575,10 +19740,10 @@
         "查询每日登录积分及新人一次性注册礼；领取、确认并回读官方活动状态，只有 CONFIRMED/CONSUMED 且不可领取才确认到账。",
         "按当前来源支持 DESKTOP 渠道、中文请求头、追踪标识及包含 Host 的 SDK-HMAC-SHA256 签名；解析 code=0/200 与 data/result 数据。",
         "通过真正的 userBenefitId 确认到账；支持字段别名和已领取记录恢复；缺少确认 ID 时拒绝重放领取或猜测 ID。",
-        "保留北京时间每日 08:15 定时及 --preview、--only N、--force、--no-notify；预览只查询活动，不续期、不读写台账。",
+        "保留北京时间每日 08:16 定时及 --preview、--only N、--force、--no-notify；预览只查询活动，不续期、不读写台账。",
         "每行一个账号，支持单行 JSON、AK|SK|STS、既有字段别名、账号独立失败隔离及整体非零失败码。",
         "凭据到期前十五分钟可自动续期；支持 oauth_context.client_id；识别 STS5.1806 等终态并落盘标记；续期成功但凭据落盘失败亦标终态；ops 空 200 响应按会话过期处理。",
-        "领取前保存幂等键；每天最多六轮写尝试且间隔十分钟，--force 可显式绕过；兼容版本二台账迁移到版本三，保留幂等记录与新人结清标记。",
+        "领取前保存幂等键。普通运行每天最多六轮且间隔十分钟；--force 可显式跳过本地限流。强制提交仍累计次数，同日保留领取与确认记录，次日按原台账规则重置。",
         "官方返回昵称、用户名、显示名或公开 UID 时显示非凭据身份；抑制手机号、凭据、原始响应和任意异常详情。",
         "完全断网预演在内存模拟同一业务执行链，覆盖签名、领取、确认、回读，不代表真实账号业务成功。",
         "各结果均生成脱敏通知摘要，支持全局开关、选择名单、青龙 Python/JavaScript 通知模块及原有四种备用通知渠道；通知失败不改变业务退出码。",
@@ -19602,20 +19767,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/b896028c3fdcd52d",
-        "candidateSha256": "8fa77d697d6c3e30cb571ff67ea5212ad0f73a711e254740d4860444d4988f65"
+        "candidateSha256": "d66e3152cb18b9498fb2d532c9e79c8cb7444a21d52157eaf50ca12d461f2212"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "8fa77d697d6c3e30cb571ff67ea5212ad0f73a711e254740d4860444d4988f65",
-        "releaseSha256": "043cf59c880b92902306734d482aca5fcbb332c37cfc7a04cafb3d30d17b8f5b",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "d66e3152cb18b9498fb2d532c9e79c8cb7444a21d52157eaf50ca12d461f2212",
+        "releaseSha256": "d17c98b85a55654b87bd3d70086a51b20c6cb29773924d6c890792b26d788ba4",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.816365+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "8fa77d697d6c3e30cb571ff67ea5212ad0f73a711e254740d4860444d4988f65",
-          "toCandidateSha256": "043cf59c880b92902306734d482aca5fcbb332c37cfc7a04cafb3d30d17b8f5b",
+          "approvedAt": "2026-11-30T13:19:32.860654+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "d66e3152cb18b9498fb2d532c9e79c8cb7444a21d52157eaf50ca12d461f2212",
+          "toCandidateSha256": "d17c98b85a55654b87bd3d70086a51b20c6cb29773924d6c890792b26d788ba4",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -20846,7 +21011,8 @@
           "CREALITY_RETRY_DELAY",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_SCRIPTS",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "CREALITY_STOCK_GOODS_IDS"
         ],
         "dryRunEnv": {
           "CREALITY_DRY_RUN": "1"
@@ -20862,7 +21028,8 @@
           "支持仅查询模式；Cookie 账号使用官方网页接口，在确认今日未签到后最多发出一次签到请求，结果未确认时只复查状态。",
           "分别保留两种账号的随机延时设置，支持 Cookie 账号按配置复查状态，沿用已发布脚本的每日调度。",
           "每行一个账号，隔离各账号的失败，提供断网预演、按阶段脱敏日志和单行 TASK_SUMMARY 结构化汇总。",
-          "按青龙通知设置在全部账号结束后发送一次脱敏汇总，记录账号统计、按任务排列的结果和安全可展示的业务详情。"
+          "按青龙通知设置在全部账号结束后发送一次脱敏汇总，记录账号统计、按任务排列的结果和安全可展示的业务详情。",
+          "使用 --stock 与指定 ID 独立查询创想云商城库存，报告有货、缺货、已下架、目录未找到或未知。仅使用原 Cookie 账号，分页不完整时保留未知结果。"
         ],
         "sideEffects": [
           "密码登录和 OAuth 授权换取会话会在官方服务端建立登录态。",
@@ -20876,7 +21043,7 @@
       },
       "displayName": "创想云国内站签到",
       "path": "scripts/crealitycloud_checkin.py",
-      "sha256": "933639e04e70b457c7a7c0f0795da14997e14c91ebd516f02f74ec3b1df02e01",
+      "sha256": "32216dd3cf1de929606466671e8b7229e4e3102d5da8faa1ed4d80f2fa49b119",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -20890,10 +21057,20 @@
             "repository": "miaomiao-r1/creality-cloud-automation",
             "url": "https://github.com/miaomiao-r1/creality-cloud-automation",
             "branch": "main",
-            "commit": "d4b4349eb03aa137429a00815c0749d6dff74235",
+            "commit": "e25837fd2a37d2dcaa560aa2037a89c82e2df384",
             "originalPath": "creality_checkin.py",
             "catalogId": "be14b63644299b26",
             "sha256": "0c92e462e85b27657329d2b52d71d226225ac79d7b79c83823cc5a989d8d701b",
+            "license": "MIT"
+          },
+          {
+            "catalogId": "4aa5aad90fe04c36",
+            "sha256": "87cd5a5ce932bf3fa13874acb847f791fcdf9d8741bb4f2f37d55c9156bee76e",
+            "repository": "miaomiao-r1/creality-cloud-automation",
+            "url": "https://github.com/miaomiao-r1/creality-cloud-automation",
+            "branch": "main",
+            "commit": "e25837fd2a37d2dcaa560aa2037a89c82e2df384",
+            "originalPath": "watch_goods.py",
             "license": "MIT"
           }
         ]
@@ -20984,6 +21161,13 @@
           "sensitive": false,
           "howToGet": "仅在需要使用自定义青龙通知辅助脚本时填写 notify.py 所在目录。优先使用青龙面板的通知接口。",
           "format": "可选本地目录，还可从脚本目录、/ql/data/scripts 或 /ql/scripts 查找 notify.py。"
+        },
+        {
+          "name": "CREALITY_STOCK_GOODS_IDS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "仅使用 --stock 独立查库存时设置。填入本人在创想云商城商品链接或浏览器开发者工具商品列表响应中确认的商品 ID。可按需要在青龙另建每 5 分钟执行的只读任务，命令为 python3 scripts/crealitycloud_checkin.py --stock。",
+          "format": "以英文逗号、换行或空格分隔 1 至 25 个数字 ID，每个最长 24 位。常规定时签到无需设置。该入口跳过密码账号，复用现有 Cookie 账号及设备配置。"
         }
       ],
       "multiAccount": {
@@ -20999,7 +21183,8 @@
         "支持仅查询模式；Cookie 账号使用官方网页接口，在确认今日未签到后最多发出一次签到请求，结果未确认时只复查状态。",
         "分别保留两种账号的随机延时设置，支持 Cookie 账号按配置复查状态，沿用已发布脚本的每日调度。",
         "每行一个账号，隔离各账号的失败，提供断网预演、按阶段脱敏日志和单行 TASK_SUMMARY 结构化汇总。",
-        "按青龙通知设置在全部账号结束后发送一次脱敏汇总，记录账号统计、按任务排列的结果和安全可展示的业务详情。"
+        "按青龙通知设置在全部账号结束后发送一次脱敏汇总，记录账号统计、按任务排列的结果和安全可展示的业务详情。",
+        "使用 --stock 与指定 ID 独立查询创想云商城库存，报告有货、缺货、已下架、目录未找到或未知。仅使用原 Cookie 账号，分页不完整时保留未知结果。"
       ],
       "sideEffects": [
         "密码登录和 OAuth 授权换取会话会在官方服务端建立登录态。",
@@ -21017,20 +21202,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/f9739e4f6c54dce7",
-        "candidateSha256": "af74024a88db6ee80ce635810dfd3d1b6783a8f52b5ac6c6de15b5b23a0c5915"
+        "candidateSha256": "8f0cb17ab17c47e16042b86e9ddff7aa678037c5f2cc94e4e579992d3e6e4038"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "af74024a88db6ee80ce635810dfd3d1b6783a8f52b5ac6c6de15b5b23a0c5915",
-        "releaseSha256": "933639e04e70b457c7a7c0f0795da14997e14c91ebd516f02f74ec3b1df02e01",
+        "validatedSha256": "8f0cb17ab17c47e16042b86e9ddff7aa678037c5f2cc94e4e579992d3e6e4038",
+        "releaseSha256": "32216dd3cf1de929606466671e8b7229e4e3102d5da8faa1ed4d80f2fa49b119",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T05:46:36.445217+00:00",
+          "approvedAt": "2026-11-30T11:20:38.164273+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "af74024a88db6ee80ce635810dfd3d1b6783a8f52b5ac6c6de15b5b23a0c5915",
-          "toCandidateSha256": "933639e04e70b457c7a7c0f0795da14997e14c91ebd516f02f74ec3b1df02e01",
+          "fromCandidateSha256": "8f0cb17ab17c47e16042b86e9ddff7aa678037c5f2cc94e4e579992d3e6e4038",
+          "toCandidateSha256": "32216dd3cf1de929606466671e8b7229e4e3102d5da8faa1ed4d80f2fa49b119",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -23836,6 +24021,148 @@
       }
     },
     {
+      "catalogId": "8ddb25965a21948f",
+      "applicationKey": "fmz200/wool_scripts::dalanshu",
+      "checkProfile": {
+        "requiredEnv": [
+          "fmz200_dalanshu_authorization"
+        ],
+        "optionalEnv": [
+          "DALANSHU_DRY_RUN",
+          "DALANSHU_DRY_RUN_CASE",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "DALANSHU_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "最终状态：成功（正式执行）"
+        ],
+        "features": [
+          "每日执行大蓝树签到并识别当日已签到状态。",
+          "汇总签到新增经验、总经验和当前等级。",
+          "按账号独立执行并输出脱敏汇总，正式执行时可按青龙配置发送一次通知。",
+          "支持离线演练签到到账、已签到和失败结果。"
+        ],
+        "sideEffects": [
+          "正式执行时，为配置账号提交当日签到。",
+          "正式执行且通知启用时，向青龙配置的渠道发送一条脱敏任务汇总。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "大蓝树每日签到",
+      "path": "scripts/dalanshu_checkin.js",
+      "sha256": "63bf8efec4318b7c9be42dcc427f53b022344360d46db1c96135934218d55d51",
+      "stage": "released",
+      "license": "GPL-3.0-only",
+      "licenseGate": "allowed-copyleft",
+      "source": {
+        "repository": "fmz200/wool_scripts",
+        "branch": "main",
+        "commit": "d875bc946ed8a6a9606ef40d29bf55a7c8435e08",
+        "originalPath": "Scripts/dalanshu/dalanshu_checkin.js"
+      },
+      "cron": "24 9 * * *",
+      "command": "node scripts/dalanshu_checkin.js",
+      "environment": [
+        {
+          "name": "fmz200_dalanshu_authorization",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "在青龙面板的环境变量中添加本项，并填入已合法取得的完整授权值。",
+          "format": "每行填写一个账号的完整 Authorization 值。授权值带有认证方案前缀时保留前缀与空格，不添加请求头名称。"
+        },
+        {
+          "name": "DALANSHU_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙面板的环境变量中将本项设为 1 可启用离线演练。正式签到时留空。",
+          "format": "使用 1、true、yes 或 on 启用离线演练。"
+        },
+        {
+          "name": "DALANSHU_DRY_RUN_CASE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要演练特定接口结果时，在青龙面板的环境变量中填写本项。未设置时模拟签到成功。",
+          "format": "填写 success 模拟到账，already 或 already-ok 模拟已签到，invalid-response 模拟无效响应，missing-reward 模拟奖励字段缺失，business-failure 模拟业务失败，expired 模拟凭据失效。仅在离线演练时生效。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "面板通知接口不可用且已有自定义通知脚本时，可在青龙面板的环境变量中填写其所在目录。",
+          "format": "填写包含 sendNotify.js 的本地目录。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行对应一个账号，按输入顺序独立完成签到。任一账号失败时，任务返回非零退出码。"
+      },
+      "dependencies": [],
+      "features": [
+        "每日执行大蓝树签到并识别当日已签到状态。",
+        "汇总签到新增经验、总经验和当前等级。",
+        "按账号独立执行并输出脱敏汇总，正式执行时可按青龙配置发送一次通知。",
+        "支持离线演练签到到账、已签到和失败结果。"
+      ],
+      "sideEffects": [
+        "正式执行时，为配置账号提交当日签到。",
+        "正式执行且通知启用时，向青龙配置的渠道发送一条脱敏任务汇总。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/8ddb25965a21948f",
+        "candidateSha256": "60530ccfe90e123ac37550bc6df906edf34084ec9e04ce42a28cf3a185fceb1c"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "60530ccfe90e123ac37550bc6df906edf34084ec9e04ce42a28cf3a185fceb1c",
+        "releaseSha256": "63bf8efec4318b7c9be42dcc427f53b022344360d46db1c96135934218d55d51",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-30T16:34:06.010035+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "60530ccfe90e123ac37550bc6df906edf34084ec9e04ce42a28cf3a185fceb1c",
+          "toCandidateSha256": "63bf8efec4318b7c9be42dcc427f53b022344360d46db1c96135934218d55d51",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "e787b4b7d6d30c4b",
       "applicationKey": "dawushiye",
       "checkProfile": {
@@ -24359,7 +24686,8 @@
           "触发并核验 DeepAI Code 每日 Theos 额度，显示发放量、余额及刷新时间。",
           "使用本地基线区分首次观察、已领取和进入新周期，并对认证失败、频率限制及额度不可用分别报告。",
           "支持逐行配置多个账号及按序号单独运行账号。官方响应包含公开账号身份时，在日志中显示。",
-          "提供离线配置预演、脱敏的时间轴日志及任务统计，支持通过青龙通知组件发送脱敏汇总。"
+          "提供离线配置预演、脱敏的时间轴日志及任务统计，支持通过青龙通知组件发送脱敏汇总。",
+          "逐账号机器摘要仅将已确认进入新的刷新周期标记为已领取，首次观察保留成功和建立基线的结果。"
         ],
         "sideEffects": [
           "正式运行时，携带设备指纹发起的首次认证请求可能触发当日签到和 Theos 额度发放。",
@@ -24373,7 +24701,7 @@
       },
       "displayName": "DeepAI Code 每日 Theos 额度",
       "path": "scripts/deepaicode_daily.py",
-      "sha256": "fb5d21e0248006d7e8289d1ca8d80989c0618f51f272d55ae1ba4c7f98d82e7f",
+      "sha256": "21cbb33e5e6b6458dc9202cfdbbf60079f64b5f287ee0c88ec386b8435b92b49",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -24479,7 +24807,8 @@
         "触发并核验 DeepAI Code 每日 Theos 额度，显示发放量、余额及刷新时间。",
         "使用本地基线区分首次观察、已领取和进入新周期，并对认证失败、频率限制及额度不可用分别报告。",
         "支持逐行配置多个账号及按序号单独运行账号。官方响应包含公开账号身份时，在日志中显示。",
-        "提供离线配置预演、脱敏的时间轴日志及任务统计，支持通过青龙通知组件发送脱敏汇总。"
+        "提供离线配置预演、脱敏的时间轴日志及任务统计，支持通过青龙通知组件发送脱敏汇总。",
+        "逐账号机器摘要仅将已确认进入新的刷新周期标记为已领取，首次观察保留成功和建立基线的结果。"
       ],
       "sideEffects": [
         "正式运行时，携带设备指纹发起的首次认证请求可能触发当日签到和 Theos 额度发放。",
@@ -24497,20 +24826,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/1371cb769ebb603d",
-        "candidateSha256": "3d43e76ec0e500dfc63218a71af1fe424b55db8a764721cdfbb6012f7ab73480"
+        "candidateSha256": "fc7757653bb1573b400bb32e536b43c04a1ed96bb8a0c4378befb648b7a76f89"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "3d43e76ec0e500dfc63218a71af1fe424b55db8a764721cdfbb6012f7ab73480",
-        "releaseSha256": "fb5d21e0248006d7e8289d1ca8d80989c0618f51f272d55ae1ba4c7f98d82e7f",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "fc7757653bb1573b400bb32e536b43c04a1ed96bb8a0c4378befb648b7a76f89",
+        "releaseSha256": "21cbb33e5e6b6458dc9202cfdbbf60079f64b5f287ee0c88ec386b8435b92b49",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.832730+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "3d43e76ec0e500dfc63218a71af1fe424b55db8a764721cdfbb6012f7ab73480",
-          "toCandidateSha256": "fb5d21e0248006d7e8289d1ca8d80989c0618f51f272d55ae1ba4c7f98d82e7f",
+          "approvedAt": "2026-11-30T14:23:18.844585+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "fc7757653bb1573b400bb32e536b43c04a1ed96bb8a0c4378befb648b7a76f89",
+          "toCandidateSha256": "21cbb33e5e6b6458dc9202cfdbbf60079f64b5f287ee0c88ec386b8435b92b49",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -31787,8 +32116,7 @@
         "optionalEnv": [
           "HELLOGITHUB_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "QINGLONG_NOTIFY_DIR"
         ],
         "dryRunEnv": {
           "HELLOGITHUB_DRY_RUN": "1"
@@ -31801,8 +32129,8 @@
           "HELLOGITHUB_SUCCESS"
         ],
         "features": [
-          "每月 1 日 08:00 查询 HelloGitHub 最新月刊及发布时间",
-          "比较持久化期号，跳过已经提醒的月刊",
+          "每月 1 日 08:31 查询 HelloGitHub 最新月刊及发布时间",
+          "比较持久化期号，跳过已经提醒的月刊。分段中断后在来源和通知配置摘要匹配时，从下一页恢复原公开正文。",
           "动态提取页面构建标识并读取完整分类项目内容",
           "展示刊名、简介、发布时间、期号、项目与分类数量、项目名称、语言、描述、星标、复刻、关注数及项目链接",
           "按最多 3900 字符分段推送全部内容，保留在线阅读和上游 GitHub 链接",
@@ -31811,7 +32139,7 @@
         ],
         "sideEffects": [
           "正式运行时提交月刊内容及任务总结到青龙通知渠道",
-          "所有月刊消息提交成功后原子更新本地已发送期号状态文件"
+          "使用本地文件锁串行处理同一状态文件。每页被通知助手接受后原子保存进度，完成时更新已发送期号。"
         ]
       },
       "postReview": {
@@ -31820,14 +32148,14 @@
       },
       "displayName": "HelloGitHub月刊提醒",
       "path": "scripts/hellogithub.py",
-      "sha256": "b707dfb6233341a68d8ec50d5a9b1844032a3beda376a9620f93d71b1a23df94",
+      "sha256": "4b05caab8bb8433b2695b32828c3b16a65fac939c5f71083e2ba6932b24620a1",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "CN-Grace/QinglongScripts",
         "branch": "main",
-        "commit": "a40a2b080e0160bd8e0b0b807081115537b87153",
+        "commit": "c91987e9899285cc7a7589e7ef0a901c54a2850f",
         "originalPath": "HelloGithub.py"
       },
       "cron": "31 8 1 * *",
@@ -31838,7 +32166,7 @@
           "required": true,
           "sensitive": false,
           "howToGet": "选择青龙脚本可写的持久化目录，自行指定 JSON 状态文件；迁移时填旧脚本目录/config/.hellogithub_bot_state.json 的绝对路径，以保留已发送期号。公开月刊接口无需账号凭据。",
-          "format": "单个绝对文件路径；文件不存在时从未发送开始，文件损坏时停止。"
+          "format": "单个绝对文件路径；文件不存在时从未发送开始，文件损坏时停止。分段未完成时在同一文件保存公开正文和已提交进度。"
         },
         {
           "name": "HELLOGITHUB_DRY_RUN",
@@ -31877,8 +32205,8 @@
       },
       "dependencies": [],
       "features": [
-        "每月 1 日 08:00 查询 HelloGitHub 最新月刊及发布时间",
-        "比较持久化期号，跳过已经提醒的月刊",
+        "每月 1 日 08:31 查询 HelloGitHub 最新月刊及发布时间",
+        "比较持久化期号，跳过已经提醒的月刊。分段中断后在来源和通知配置摘要匹配时，从下一页恢复原公开正文。",
         "动态提取页面构建标识并读取完整分类项目内容",
         "展示刊名、简介、发布时间、期号、项目与分类数量、项目名称、语言、描述、星标、复刻、关注数及项目链接",
         "按最多 3900 字符分段推送全部内容，保留在线阅读和上游 GitHub 链接",
@@ -31887,7 +32215,7 @@
       ],
       "sideEffects": [
         "正式运行时提交月刊内容及任务总结到青龙通知渠道",
-        "所有月刊消息提交成功后原子更新本地已发送期号状态文件"
+        "使用本地文件锁串行处理同一状态文件。每页被通知助手接受后原子保存进度，完成时更新已发送期号。"
       ],
       "review": {
         "staticPassed": true,
@@ -31900,20 +32228,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/e249d85fcb6de594",
-        "candidateSha256": "26b0a6de7f546a29b525ff621d705b6b8f8415ffe9608fcaf318549df631990f"
+        "candidateSha256": "da926a3eaa1a8cc0ce1cd0815384e8b18658cd13abbfc1d412fe2d48d538d2b9"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "26b0a6de7f546a29b525ff621d705b6b8f8415ffe9608fcaf318549df631990f",
-        "releaseSha256": "b707dfb6233341a68d8ec50d5a9b1844032a3beda376a9620f93d71b1a23df94",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "da926a3eaa1a8cc0ce1cd0815384e8b18658cd13abbfc1d412fe2d48d538d2b9",
+        "releaseSha256": "4b05caab8bb8433b2695b32828c3b16a65fac939c5f71083e2ba6932b24620a1",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.859961+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "26b0a6de7f546a29b525ff621d705b6b8f8415ffe9608fcaf318549df631990f",
-          "toCandidateSha256": "b707dfb6233341a68d8ec50d5a9b1844032a3beda376a9620f93d71b1a23df94",
+          "approvedAt": "2026-11-30T11:45:44.060348+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "da926a3eaa1a8cc0ce1cd0815384e8b18658cd13abbfc1d412fe2d48d538d2b9",
+          "toCandidateSha256": "4b05caab8bb8433b2695b32828c3b16a65fac939c5f71083e2ba6932b24620a1",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -43864,16 +44192,17 @@
         ],
         "features": [
           "国内站与国际站每日登录签到，保留每天 9 点定时；国内站查询当日魔粒账单，国际站按官方登录接口业务成功确认，明确提示无账单回读。",
-          "国内站按北京时间筛选 EARN 类型、daily_active 与 aliyun_bindlogin 规则；保留签到前、签到后及延迟回读，区分今日已领取与签到到账，并显示到账数量和账单标题。",
+          "国内站按北京时间确认当日 EARN 账单。普通运行在同一账号的 daily_active 和 aliyun_bindlogin 都有明确到账时跳过重复登录，仍展示今日已领取、余额和用量。其余账单按原流程核验。",
           "查询可用及总魔粒余额、今日推理调用用量；保留辅助查询失败提示和不阻断签到主任务的边界。",
-          "显示官方返回的昵称、用户名或公开 UID，保留自定义账号备注；不输出凭据、手机号或原始响应。",
+          "实际调用登录接口时显示官方返回的昵称、用户名或公开 UID。根据完整当天账单跳过登录时使用配置备注标识账号；全程不输出凭据、手机号或原始响应。",
           "规范多账号与四种旧凭据变量兼容，保留 --query、--only N、--no-notify；--query 仍调用可能触发签到的登录信息接口。",
           "自带标准库 HTTPS 请求、超时、响应大小限制、代理与 TLS 校验；拒绝重定向，区分 401 凭据失效与 403 风控。",
           "完全断网预演、逐账号隔离、部分失败非零退出、带时间戳的阶段日志和每次恰好一条 TASK_SUMMARY 结构化汇总。",
-          "青龙 notify.py 或 sendNotify.js 通知发现及 PushPlus、Bark、企业微信、钉钉兼容渠道，遵守统一清单与开关，通知失败保留业务退出码；预演仅生成通知摘要。"
+          "青龙 notify.py 或 sendNotify.js 通知发现及 PushPlus、Bark、企业微信、钉钉兼容渠道，遵守统一清单与开关，通知失败保留业务退出码；预演仅生成通知摘要。",
+          "国内站签到前已有部分账单时，沿用签到后账单查询及一次有界延迟复查，以同日两类奖励记录核对完整到账。"
         ],
         "sideEffects": [
-          "正式执行时调用登录信息接口可能触发当日签到并领取魔粒；--query 亦保留该行为。",
+          "登录信息接口可能触发当日签到并领取魔粒。国内站普通运行在两类今日奖励均有准确正额账单时跳过重复登录；--query 和国际站保留既有登录行为。",
           "启用通知时通过青龙及已配置的兼容渠道发送脱敏任务汇总；无网络预演不发送。"
         ]
       },
@@ -43883,14 +44212,14 @@
       },
       "displayName": "ModelScope 魔搭每日签到",
       "path": "scripts/modelscope_daily.py",
-      "sha256": "5faaa1c287795c7871af3f84afbe1defd8600e050f154d45d560d2aec5bfcd2d",
+      "sha256": "4ac17195c99cde9eb7cf75da4f91d161522e5476258740e630413998b8173547",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "L0NE-6/ModelScope-Daily",
         "branch": "main",
-        "commit": "98a3863d33212879f5513ea57c535f2e6dff9717",
+        "commit": "19f2c88f26f16aab074f91877cd0820ae12b8007",
         "originalPath": "modelscope_daily.py"
       },
       "cron": "0 9 * * *",
@@ -44024,16 +44353,17 @@
       "dependencies": [],
       "features": [
         "国内站与国际站每日登录签到，保留每天 9 点定时；国内站查询当日魔粒账单，国际站按官方登录接口业务成功确认，明确提示无账单回读。",
-        "国内站按北京时间筛选 EARN 类型、daily_active 与 aliyun_bindlogin 规则；保留签到前、签到后及延迟回读，区分今日已领取与签到到账，并显示到账数量和账单标题。",
+        "国内站按北京时间确认当日 EARN 账单。普通运行在同一账号的 daily_active 和 aliyun_bindlogin 都有明确到账时跳过重复登录，仍展示今日已领取、余额和用量。其余账单按原流程核验。",
         "查询可用及总魔粒余额、今日推理调用用量；保留辅助查询失败提示和不阻断签到主任务的边界。",
-        "显示官方返回的昵称、用户名或公开 UID，保留自定义账号备注；不输出凭据、手机号或原始响应。",
+        "实际调用登录接口时显示官方返回的昵称、用户名或公开 UID。根据完整当天账单跳过登录时使用配置备注标识账号；全程不输出凭据、手机号或原始响应。",
         "规范多账号与四种旧凭据变量兼容，保留 --query、--only N、--no-notify；--query 仍调用可能触发签到的登录信息接口。",
         "自带标准库 HTTPS 请求、超时、响应大小限制、代理与 TLS 校验；拒绝重定向，区分 401 凭据失效与 403 风控。",
         "完全断网预演、逐账号隔离、部分失败非零退出、带时间戳的阶段日志和每次恰好一条 TASK_SUMMARY 结构化汇总。",
-        "青龙 notify.py 或 sendNotify.js 通知发现及 PushPlus、Bark、企业微信、钉钉兼容渠道，遵守统一清单与开关，通知失败保留业务退出码；预演仅生成通知摘要。"
+        "青龙 notify.py 或 sendNotify.js 通知发现及 PushPlus、Bark、企业微信、钉钉兼容渠道，遵守统一清单与开关，通知失败保留业务退出码；预演仅生成通知摘要。",
+        "国内站签到前已有部分账单时，沿用签到后账单查询及一次有界延迟复查，以同日两类奖励记录核对完整到账。"
       ],
       "sideEffects": [
-        "正式执行时调用登录信息接口可能触发当日签到并领取魔粒；--query 亦保留该行为。",
+        "登录信息接口可能触发当日签到并领取魔粒。国内站普通运行在两类今日奖励均有准确正额账单时跳过重复登录；--query 和国际站保留既有登录行为。",
         "启用通知时通过青龙及已配置的兼容渠道发送脱敏任务汇总；无网络预演不发送。"
       ],
       "review": {
@@ -44047,20 +44377,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/2d3c603c8a58ed00",
-        "candidateSha256": "12d0356e8f91d81512f5784678cbb8ac6b263f63fe160bee4d5b4ba1e2c11f62"
+        "candidateSha256": "1a095a907b0edd20dcbf9991d86e3ee9c10fe917c21b07f513a2a8ccc42a8a18"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "12d0356e8f91d81512f5784678cbb8ac6b263f63fe160bee4d5b4ba1e2c11f62",
-        "releaseSha256": "5faaa1c287795c7871af3f84afbe1defd8600e050f154d45d560d2aec5bfcd2d",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "1a095a907b0edd20dcbf9991d86e3ee9c10fe917c21b07f513a2a8ccc42a8a18",
+        "releaseSha256": "4ac17195c99cde9eb7cf75da4f91d161522e5476258740e630413998b8173547",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.903449+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "12d0356e8f91d81512f5784678cbb8ac6b263f63fe160bee4d5b4ba1e2c11f62",
-          "toCandidateSha256": "5faaa1c287795c7871af3f84afbe1defd8600e050f154d45d560d2aec5bfcd2d",
+          "approvedAt": "2026-11-30T14:35:53.716797+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "1a095a907b0edd20dcbf9991d86e3ee9c10fe917c21b07f513a2a8ccc42a8a18",
+          "toCandidateSha256": "4ac17195c99cde9eb7cf75da4f91d161522e5476258740e630413998b8173547",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -46306,7 +46636,7 @@
           "\"exitCode\":0"
         ],
         "features": [
-          "使用 NodeOJ ssid Cookie 调用欧皇签到接口完成每日签到",
+          "只向固定的 NodeOJ HTTPS 地址发送 ssid 并完成欧皇签到，拒绝跳转，不记录 HTTP 失败正文",
           "识别今日已签到为已完成成功，HTML/登录失败与业务失败分别判定",
           "支持每行一个 ssid 的多账号独立处理，任一账号失败时整体非零退出",
           "提供完全断网预演、时间轴脱敏日志、账号与任务统计及单行 TASK_SUMMARY",
@@ -46322,7 +46652,7 @@
       },
       "displayName": "NodeOJ每日签到",
       "path": "scripts/nodeoj.py",
-      "sha256": "186f41c0a3a1f0ed160a90fbae79cdb2c43cbee6dab8df86ba7148c7937ab996",
+      "sha256": "4daac6283a4dcd5c1597222544b69e118e64852899c93e9d6e807c9f508e8de8",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -46399,7 +46729,7 @@
       },
       "dependencies": [],
       "features": [
-        "使用 NodeOJ ssid Cookie 调用欧皇签到接口完成每日签到",
+        "只向固定的 NodeOJ HTTPS 地址发送 ssid 并完成欧皇签到，拒绝跳转，不记录 HTTP 失败正文",
         "识别今日已签到为已完成成功，HTML/登录失败与业务失败分别判定",
         "支持每行一个 ssid 的多账号独立处理，任一账号失败时整体非零退出",
         "提供完全断网预演、时间轴脱敏日志、账号与任务统计及单行 TASK_SUMMARY",
@@ -46419,20 +46749,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/046c5c66d83d3094",
-        "candidateSha256": "5c053c2f1956d36e8f50d3af6e632857935bea908feb26331d89d9f94bf3c6ca"
+        "candidateSha256": "bb8c0e55e3bfaff5f7fea942ad817dc913912e2915ba6f33f446dda73c425bee"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "5c053c2f1956d36e8f50d3af6e632857935bea908feb26331d89d9f94bf3c6ca",
-        "releaseSha256": "186f41c0a3a1f0ed160a90fbae79cdb2c43cbee6dab8df86ba7148c7937ab996",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "bb8c0e55e3bfaff5f7fea942ad817dc913912e2915ba6f33f446dda73c425bee",
+        "releaseSha256": "4daac6283a4dcd5c1597222544b69e118e64852899c93e9d6e807c9f508e8de8",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.910192+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "5c053c2f1956d36e8f50d3af6e632857935bea908feb26331d89d9f94bf3c6ca",
-          "toCandidateSha256": "186f41c0a3a1f0ed160a90fbae79cdb2c43cbee6dab8df86ba7148c7937ab996",
+          "approvedAt": "2026-11-30T12:07:18.490585+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "bb8c0e55e3bfaff5f7fea942ad817dc913912e2915ba6f33f446dda73c425bee",
+          "toCandidateSha256": "4daac6283a4dcd5c1597222544b69e118e64852899c93e9d6e807c9f508e8de8",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -46840,21 +47170,18 @@
           "TGD_GAME_ID",
           "TGD_SIGN_GAME_IDS",
           "TGD_ROLE_IDS",
+          "NTE_TOKEN_CACHE",
           "NTE_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
         ],
         "dryRunEnv": {
           "NTE_DRY_RUN": "1"
         },
-        "liveEnv": {
-          "QINGLONG_NOTIFY": "1",
-          "TGD_GAME_ID": "1289"
-        },
+        "liveEnv": {},
         "successPatterns": [
-          "\"status\":\"success\"",
-          "\"exitCode\":0"
+          "TASK_SUMMARY=.*\"mode\":\"live\",\"status\":\"success\".*\"exitCode\":0\\}"
         ],
         "features": [
           "刷新用户中心令牌，保留 1.2.5 客户端请求头及 ds 签名。",
@@ -46863,13 +47190,16 @@
           "游戏角色签到，保留游戏编号回退链；重复签到要求官方状态明确确认 todaySign。",
           "查询签到累计天数和今日道具奖励；查询失败给出警告，不替代签到业务状态。",
           "查询云异环剩余、免费、充值时长，展示每日首登、首次游戏赠送、VIP剩余和待领取消息数量。",
-          "多账号独立执行、断网预演、阶段日志、官方非敏感身份展示、结构化汇总与青龙脱敏通知。"
+          "多账号独立执行、断网预演、阶段日志、官方非敏感身份展示、结构化汇总与青龙脱敏通知。",
+          "兼容可选凭据和标识为 null 的单行 JSON，支持仅配置云异环账号。",
+          "显式启用后兼容上游 v1 令牌缓存，通过文件锁和原子替换保存各账号轮换后的凭据。"
         ],
         "sideEffects": [
           "刷新用户中心令牌，可能轮换服务端会话凭据。",
           "社区签到，可能增加经验和金币。",
           "游戏角色签到，可能发放签到道具。",
-          "正式执行结束时通过已有青龙通知模块发送脱敏任务摘要。"
+          "显式配置 NTE_TOKEN_CACHE 且正式执行塔吉多任务时，写入带访问限制的本地缓存与锁文件。轮换后更新对应记录的 refreshToken、deviceId 和 uid。",
+          "正式执行结束且通知开启时，通过已配置的青龙渠道投递一次脱敏摘要。"
         ]
       },
       "postReview": {
@@ -46878,23 +47208,23 @@
       },
       "displayName": "塔吉多（异环）自动签到",
       "path": "scripts/nte.py",
-      "sha256": "788589b0828a3310b8d7ef877beb002624ef83571a7195892fda7cfef0977013",
+      "sha256": "1967ffac350c5017ccb1d61a9d1d40a1e70483b3e2b90e2e86c3f3d4b338709f",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "Candy-QAQ/NTE-Auto-Sign",
         "branch": "main",
-        "commit": "38d77e1f7dc784f2baeb49c41cd4352deadf2b24",
+        "commit": "2790ba4b5d90c7ddbf84dd0a626caef19797e054",
         "originalPath": "nte.py",
         "related": [
           {
             "catalogId": "6539e18e6672a234",
-            "sha256": "82edd6dbf0d8eeabc665a5ecb91671adaa1f64f13ae12276c51ed7893bee1881",
+            "sha256": "f0a6e8bf806ea23629fefae25b37e6458a52b4e4ca7de4ea73cae57c782d8303",
             "repository": "Candy-QAQ/NTE-Auto-Sign",
             "url": "https://github.com/Candy-QAQ/NTE-Auto-Sign.git",
             "branch": "main",
-            "commit": "38d77e1f7dc784f2baeb49c41cd4352deadf2b24",
+            "commit": "2790ba4b5d90c7ddbf84dd0a626caef19797e054",
             "originalPath": "qinglong.py",
             "license": "MIT"
           }
@@ -46907,14 +47237,17 @@
           "name": "NTE_TOKEN",
           "required": true,
           "sensitive": true,
-          "howToGet": "在本人官方塔吉多客户端登录，从用户中心刷新响应获取 refreshToken 和 uid；从绑定角色列表取得 roleId。云异环凭据来自本人客户端登录响应的 token 和 userId。deviceId 来自本人对应客户端请求，不要公开抓包内容。纯令牌模式依赖刷新响应返回 uid，否则请在账号对象中补充。",
-          "format": "每个非空行一个账号：纯 refreshToken 或单行 JSON 对象。对象支持 refreshToken（兼容 token）、uid、deviceId、gameId、roleIds；可添加 cloudToken、cloudUserId、cloudDeviceId；云凭据必须成对提供，也可仅提供云账号。兼容 cloud_token、cloud_user_id、cloudUid、cloud 对象的 token/userId/uid/deviceId，以及 deviceid、cloud_device_id、game_id、role_ids、roleId。roleIds 为数组或逗号分隔角色列表；账号之间只用换行，不使用逗号、& 或 @。"
+          "howToGet": "在本人官方塔吉多客户端登录，从用户中心刷新响应取得 refreshToken 和 uid，从绑定角色列表取得 roleId。云异环凭据取自本人官方云客户端登录响应的 token 和 userId。deviceId 取自本人对应客户端的请求。纯令牌模式依赖刷新响应返回 uid，缺失时可在账号对象中补充。请保管凭据和设备标识。",
+          "format": "每个非空行一个账号。支持纯 refreshToken 或单行 JSON 对象。对象使用 refreshToken（兼容 token）、uid、deviceId、gameId、roleIds。云异环可独立配置或随塔吉多账号一起配置，cloudToken 与 cloudUserId 须成对填写，可选 cloudDeviceId。可选凭据和标识字段的 null 表示未填写。兼容 cloud_token、cloud_user_id、cloudUid、cloud_device_id、deviceid、game_id、role_ids、roleId，以及 cloud 对象内的 token、userId、uid、deviceId。roleIds 支持数组或逗号分隔的角色编号。账号之间只用换行分隔。",
+          "alternatives": [
+            "TOKEN"
+          ]
         },
         {
           "name": "TOKEN",
           "required": false,
           "sensitive": true,
-          "howToGet": "旧版兼容输入，获取方法同 NTE_TOKEN；仅在 NTE_TOKEN 未设置时读取。",
+          "howToGet": "旧版兼容输入，获取方法同 NTE_TOKEN。NTE_TOKEN 未设置或为空时读取本变量。",
           "format": "每个非空行一个账号，格式同 NTE_TOKEN。"
         },
         {
@@ -46939,6 +47272,13 @@
           "format": "逗号分隔角色编号，追加到各账号角色列表；留空自动发现。"
         },
         {
+          "name": "NTE_TOKEN_CACHE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要跨次保留轮换令牌时，在青龙宿主上准备仅任务运行账号可访问的目录，并填写缓存文件路径。若已有上游 v1 缓存，可配置原路径。缓存含账号凭据，请限制访问权限。",
+          "format": "填写已有目录下的文件路径。留空或设为 0、false、no、off 时关闭。正式运行中的刷新成功后只更新匹配记录的 refreshToken、deviceId、uid。游戏、角色与云配置由账号环境变量提供。断网预演跳过缓存。"
+        },
+        {
           "name": "NTE_DRY_RUN",
           "required": false,
           "sensitive": false,
@@ -46953,24 +47293,24 @@
           "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
         },
         {
-          "name": "QINGLONG_NOTIFY_DIR",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "可选：填写青龙现有通知模块目录；不可用时保留业务退出码。",
-          "format": "包含 notify.py 的目录；未设置时尝试 import notify、/ql/data/scripts/notify.py、/ql/scripts/notify.py。"
-        },
-        {
           "name": "QINGLONG_NOTIFY_SCRIPTS",
           "required": false,
           "sensitive": false,
           "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
           "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "仅在需要指定青龙通知模块时填写 notify.py 所在的目录。脚本优先调用 QLAPI.systemNotify。",
+          "format": "填写包含 notify.py 的目录。其他查找位置为可导入的 notify、/ql/data/scripts/notify.py 和 /ql/scripts/notify.py。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行一个账号，同账号配套凭据放在一个 JSON 对象中。各账号独立执行；任一账号失败则进程非零退出。"
+        "rule": "每个非空行一个账号，同账号配套凭据放进单行 JSON。各账号独立执行，任一账号失败时整体非零退出。启用轮换缓存时，相同的账号配置只处理一次。"
       },
       "dependencies": [],
       "features": [
@@ -46980,13 +47320,16 @@
         "游戏角色签到，保留游戏编号回退链；重复签到要求官方状态明确确认 todaySign。",
         "查询签到累计天数和今日道具奖励；查询失败给出警告，不替代签到业务状态。",
         "查询云异环剩余、免费、充值时长，展示每日首登、首次游戏赠送、VIP剩余和待领取消息数量。",
-        "多账号独立执行、断网预演、阶段日志、官方非敏感身份展示、结构化汇总与青龙脱敏通知。"
+        "多账号独立执行、断网预演、阶段日志、官方非敏感身份展示、结构化汇总与青龙脱敏通知。",
+        "兼容可选凭据和标识为 null 的单行 JSON，支持仅配置云异环账号。",
+        "显式启用后兼容上游 v1 令牌缓存，通过文件锁和原子替换保存各账号轮换后的凭据。"
       ],
       "sideEffects": [
         "刷新用户中心令牌，可能轮换服务端会话凭据。",
         "社区签到，可能增加经验和金币。",
         "游戏角色签到，可能发放签到道具。",
-        "正式执行结束时通过已有青龙通知模块发送脱敏任务摘要。"
+        "显式配置 NTE_TOKEN_CACHE 且正式执行塔吉多任务时，写入带访问限制的本地缓存与锁文件。轮换后更新对应记录的 refreshToken、deviceId 和 uid。",
+        "正式执行结束且通知开启时，通过已配置的青龙渠道投递一次脱敏摘要。"
       ],
       "review": {
         "staticPassed": true,
@@ -46999,20 +47342,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/6919295133257387",
-        "candidateSha256": "44b3e9817214e01d674b189c4b2b38af6bb6fcb0012f2887f471080a78e635b1"
+        "candidateSha256": "1b77460f62501bee5a38327005317800745d4e6bc9789012b0327393da2bd406"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "44b3e9817214e01d674b189c4b2b38af6bb6fcb0012f2887f471080a78e635b1",
-        "releaseSha256": "788589b0828a3310b8d7ef877beb002624ef83571a7195892fda7cfef0977013",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "1b77460f62501bee5a38327005317800745d4e6bc9789012b0327393da2bd406",
+        "releaseSha256": "1967ffac350c5017ccb1d61a9d1d40a1e70483b3e2b90e2e86c3f3d4b338709f",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.913541+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "44b3e9817214e01d674b189c4b2b38af6bb6fcb0012f2887f471080a78e635b1",
-          "toCandidateSha256": "788589b0828a3310b8d7ef877beb002624ef83571a7195892fda7cfef0977013",
+          "approvedAt": "2026-11-30T18:13:18.551177+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "1b77460f62501bee5a38327005317800745d4e6bc9789012b0327393da2bd406",
+          "toCandidateSha256": "1967ffac350c5017ccb1d61a9d1d40a1e70483b3e2b90e2e86c3f3d4b338709f",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -47250,39 +47593,37 @@
           "OFFICEACE_DRY_RUN",
           "OFFICEACE_RETRIES",
           "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
           "QINGLONG_NOTIFY_DIR",
           "NO_NOTIFY",
           "QYWX_TOKEN",
           "WECHAT_WEBHOOK",
-          "PLUSPLUS_TOKEN",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "PLUSPLUS_TOKEN"
         ],
         "dryRunEnv": {
           "OFFICEACE_DRY_RUN": "1"
         },
         "liveEnv": {
-          "OFFICEACE_RETRIES": "2",
-          "QINGLONG_NOTIFY": "1"
+          "OFFICEACE_RETRIES": "2"
         },
         "successPatterns": [
           "领取成功：",
-          "今天没有可领的奖励（或已领过）",
+          "已领取或今日无可领奖励",
           "当前奖励额度合计",
           "\"status\":\"success\""
         ],
         "features": [
-          "默认领取每日签到奖励和一次性新人礼，保留 V11-HMAC-SHA256 签名接口",
-          "--query 只读查询奖励额度积分",
-          "--only 指定账号，支持换行多账号和兼容单账号参数",
-          "配套凭据及 HTTPS 地址检查和凭据获取说明",
-          "业务码、奖励列表与积分读数校验；任一账号失败非零退出",
-          "完全离线预演配置、签名及执行计划",
-          "阶段时间轴日志、官方非敏感身份、账号统计和 TASK_SUMMARY 汇总",
-          "青龙脱敏结果通知与企业微信、PushPlus 兼容推送，通知失败保留业务退出码"
+          "默认使用 V11-HMAC-SHA256 接口领取每日签到奖励和一次性新人礼，支持配置幂等重试次数。",
+          "独立读取领取前后账面数据，按活动计算新增积分并展示奖励额度。",
+          "使用 --query 只读查询奖励额度，使用 --only 序号运行指定账号。",
+          "支持换行多账号和五个兼容单账号变量，检查配套凭据、网关地址、业务响应和积分字段。",
+          "在离线预演中验证配置、签名和执行计划，独立处理账号，任一账号失败时非零退出。",
+          "输出带时间戳的阶段日志、官方非敏感身份、匿名账号统计及 TASK_SUMMARY。",
+          "集中生成脱敏结果通知，优先走青龙面板配置，兼容企业微信和 PushPlus。通知失败时保留业务退出码。"
         ],
         "sideEffects": [
-          "默认领取每日签到奖励和新人礼，可能增加积分；查询和预演不领取",
-          "实时模式通知开启且组件或兼容推送已配置时发送脱敏任务通知"
+          "默认领取每日签到奖励和新人礼，可能增加账号积分。",
+          "实时任务在通知开启且通知组件或兼容推送已配置时发送脱敏汇总。"
         ]
       },
       "postReview": {
@@ -47291,14 +47632,14 @@
       },
       "displayName": "OfficeAce 果办每日奖励",
       "path": "scripts/officeace_daily.py",
-      "sha256": "b0330cfb084bcdcde1ca17c2752b8ab8c0449e21c4f3fcb0a0852892c30e8a0d",
+      "sha256": "6216f70b4d36af3d69b68423742926a39e8088fbf5e39e14c8ee86baa1ae7eb6",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "L0NE-6/OfficeAce-Daily",
         "branch": "main",
-        "commit": "a6759a929b20a64fa44914f5115a1d3fc230ce54",
+        "commit": "e26b9207bdf0213bb8de256befa69c923b12c760",
         "originalPath": "officeace_daily.py",
         "related": [
           {
@@ -47307,8 +47648,18 @@
             "repository": "L0NE-6/OfficeAce-Daily",
             "url": "https://github.com/L0NE-6/OfficeAce-Daily.git",
             "branch": "main",
-            "commit": "a6759a929b20a64fa44914f5115a1d3fc230ce54",
+            "commit": "e26b9207bdf0213bb8de256befa69c923b12c760",
             "originalPath": "officeace_get_token.py",
+            "license": "MIT"
+          },
+          {
+            "catalogId": "518e691570ab1c1a",
+            "sha256": "07d14cd5eeb25164a083a88dac603508385c5a68c0d0566954f97b5cce13ade4",
+            "repository": "L0NE-6/OfficeAce-Daily",
+            "url": "https://github.com/L0NE-6/OfficeAce-Daily.git",
+            "branch": "main",
+            "commit": "e26b9207bdf0213bb8de256befa69c923b12c760",
+            "originalPath": "tests/test_officeace_readback.py",
             "license": "MIT"
           }
         ]
@@ -47320,42 +47671,42 @@
           "name": "OFFICEACE_TOKENS",
           "required": true,
           "sensitive": true,
-          "howToGet": "从已登录果办客户端或控制台授权控制面请求获取同一账号的临时 AK、SK、security_token、project_id 和网关地址；上游说明约两小时有效，运行前刷新。桌面 models.json 的 Basic 网关凭据不能用于签到。",
-          "format": "每个非空行一个账号：AK|SK|security_token|project_id|base_url，兼容前置备注。全部配套字段非空，地址为 HTTPS 根地址或 /v2；不使用 & 或 @ 分隔账号。"
+          "howToGet": "登录自己的果办客户端或控制台，从已授权的临时凭据签发结果取得同一账号的 AK、SK 和 security_token，再核对控制面请求的 X-Project-ID 和 HTTPS 网关地址。临时凭据据上游说明约两小时有效，请运行前刷新。桌面 models.json 的 Basic 凭据仅用于模型网关。",
+          "format": "每个非空行填写同一账号的五个非空字段 AK|SK|security_token|project_id|base_url。兼容最前面的备注字段。网关使用 HTTPS 根地址或 /v2，账号之间以换行分隔。"
         },
         {
           "name": "OFFICEACE_AK",
           "required": false,
           "sensitive": true,
-          "howToGet": "从已登录果办客户端或控制台授权控制面请求获取同一账号的临时 AK、SK、security_token、project_id 和网关地址；上游说明约两小时有效，运行前刷新。桌面 models.json 的 Basic 网关凭据不能用于签到。 仅在 OFFICEACE_TOKENS 为空时使用全部五个兼容单账号变量。",
+          "howToGet": "登录自己的果办客户端或控制台，从已授权的临时凭据签发结果取得同一账号的 AK、SK 和 security_token，再核对控制面请求的 X-Project-ID 和 HTTPS 网关地址。临时凭据据上游说明约两小时有效，请运行前刷新。桌面 models.json 的 Basic 凭据仅用于模型网关。 OFFICEACE_TOKENS 为空时同时填写全部五个兼容单账号变量。",
           "format": "临时 AK"
         },
         {
           "name": "OFFICEACE_SK",
           "required": false,
           "sensitive": true,
-          "howToGet": "从已登录果办客户端或控制台授权控制面请求获取同一账号的临时 AK、SK、security_token、project_id 和网关地址；上游说明约两小时有效，运行前刷新。桌面 models.json 的 Basic 网关凭据不能用于签到。 仅在 OFFICEACE_TOKENS 为空时使用全部五个兼容单账号变量。",
+          "howToGet": "登录自己的果办客户端或控制台，从已授权的临时凭据签发结果取得同一账号的 AK、SK 和 security_token，再核对控制面请求的 X-Project-ID 和 HTTPS 网关地址。临时凭据据上游说明约两小时有效，请运行前刷新。桌面 models.json 的 Basic 凭据仅用于模型网关。 OFFICEACE_TOKENS 为空时同时填写全部五个兼容单账号变量。",
           "format": "临时 SK"
         },
         {
           "name": "OFFICEACE_STS",
           "required": false,
           "sensitive": true,
-          "howToGet": "从已登录果办客户端或控制台授权控制面请求获取同一账号的临时 AK、SK、security_token、project_id 和网关地址；上游说明约两小时有效，运行前刷新。桌面 models.json 的 Basic 网关凭据不能用于签到。 仅在 OFFICEACE_TOKENS 为空时使用全部五个兼容单账号变量。",
+          "howToGet": "登录自己的果办客户端或控制台，从已授权的临时凭据签发结果取得同一账号的 AK、SK 和 security_token，再核对控制面请求的 X-Project-ID 和 HTTPS 网关地址。临时凭据据上游说明约两小时有效，请运行前刷新。桌面 models.json 的 Basic 凭据仅用于模型网关。 OFFICEACE_TOKENS 为空时同时填写全部五个兼容单账号变量。",
           "format": "临时 security_token"
         },
         {
           "name": "OFFICEACE_PROJECT_ID",
           "required": false,
           "sensitive": true,
-          "howToGet": "从已登录果办客户端或控制台授权控制面请求获取同一账号的临时 AK、SK、security_token、project_id 和网关地址；上游说明约两小时有效，运行前刷新。桌面 models.json 的 Basic 网关凭据不能用于签到。 仅在 OFFICEACE_TOKENS 为空时使用全部五个兼容单账号变量。",
+          "howToGet": "登录自己的果办客户端或控制台，从已授权的临时凭据签发结果取得同一账号的 AK、SK 和 security_token，再核对控制面请求的 X-Project-ID 和 HTTPS 网关地址。临时凭据据上游说明约两小时有效，请运行前刷新。桌面 models.json 的 Basic 凭据仅用于模型网关。 OFFICEACE_TOKENS 为空时同时填写全部五个兼容单账号变量。",
           "format": "项目 ID"
         },
         {
           "name": "OFFICEACE_BASE_URL",
           "required": false,
           "sensitive": true,
-          "howToGet": "从已登录果办客户端或控制台授权控制面请求获取同一账号的临时 AK、SK、security_token、project_id 和网关地址；上游说明约两小时有效，运行前刷新。桌面 models.json 的 Basic 网关凭据不能用于签到。 仅在 OFFICEACE_TOKENS 为空时使用全部五个兼容单账号变量。",
+          "howToGet": "登录自己的果办客户端或控制台，从已授权的临时凭据签发结果取得同一账号的 AK、SK 和 security_token，再核对控制面请求的 X-Project-ID 和 HTTPS 网关地址。临时凭据据上游说明约两小时有效，请运行前刷新。桌面 models.json 的 Basic 凭据仅用于模型网关。 OFFICEACE_TOKENS 为空时同时填写全部五个兼容单账号变量。",
           "format": "网关地址"
         },
         {
@@ -47369,7 +47720,7 @@
           "name": "OFFICEACE_RETRIES",
           "required": false,
           "sensitive": false,
-          "howToGet": "设置幂等奖励请求的额外重试次数。",
+          "howToGet": "设置幂等奖励请求在首次失败后的额外重试次数。",
           "format": "0 到 5 的整数，默认 2"
         },
         {
@@ -47378,6 +47729,13 @@
           "sensitive": false,
           "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
           "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
         },
         {
           "name": "QINGLONG_NOTIFY_DIR",
@@ -47390,7 +47748,7 @@
           "name": "NO_NOTIFY",
           "required": false,
           "sensitive": false,
-          "howToGet": "旧版兼容通知关闭开关。",
+          "howToGet": "沿用旧版通知关闭开关，优先于青龙全局开关和脚本选择列表。",
           "format": "1、true、yes、on 关闭全部推送"
         },
         {
@@ -47413,13 +47771,6 @@
           "sensitive": true,
           "howToGet": "从自己的 PushPlus 管理页面获取推送令牌。",
           "format": "推送令牌，通过 HTTPS 投递"
-        },
-        {
-          "name": "QINGLONG_NOTIFY_SCRIPTS",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
-          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
         }
       ],
       "multiAccount": {
@@ -47429,18 +47780,17 @@
       },
       "dependencies": [],
       "features": [
-        "默认领取每日签到奖励和一次性新人礼，保留 V11-HMAC-SHA256 签名接口",
-        "--query 只读查询奖励额度积分",
-        "--only 指定账号，支持换行多账号和兼容单账号参数",
-        "配套凭据及 HTTPS 地址检查和凭据获取说明",
-        "业务码、奖励列表与积分读数校验；任一账号失败非零退出",
-        "完全离线预演配置、签名及执行计划",
-        "阶段时间轴日志、官方非敏感身份、账号统计和 TASK_SUMMARY 汇总",
-        "青龙脱敏结果通知与企业微信、PushPlus 兼容推送，通知失败保留业务退出码"
+        "默认使用 V11-HMAC-SHA256 接口领取每日签到奖励和一次性新人礼，支持配置幂等重试次数。",
+        "独立读取领取前后账面数据，按活动计算新增积分并展示奖励额度。",
+        "使用 --query 只读查询奖励额度，使用 --only 序号运行指定账号。",
+        "支持换行多账号和五个兼容单账号变量，检查配套凭据、网关地址、业务响应和积分字段。",
+        "在离线预演中验证配置、签名和执行计划，独立处理账号，任一账号失败时非零退出。",
+        "输出带时间戳的阶段日志、官方非敏感身份、匿名账号统计及 TASK_SUMMARY。",
+        "集中生成脱敏结果通知，优先走青龙面板配置，兼容企业微信和 PushPlus。通知失败时保留业务退出码。"
       ],
       "sideEffects": [
-        "默认领取每日签到奖励和新人礼，可能增加积分；查询和预演不领取",
-        "实时模式通知开启且组件或兼容推送已配置时发送脱敏任务通知"
+        "默认领取每日签到奖励和新人礼，可能增加账号积分。",
+        "实时任务在通知开启且通知组件或兼容推送已配置时发送脱敏汇总。"
       ],
       "review": {
         "staticPassed": true,
@@ -47453,20 +47803,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/61204ec3f68839fd",
-        "candidateSha256": "24733f11f9b386cbd668978df42e4c7a7140f8ef4480651d0aa73abe3d2ebb22"
+        "candidateSha256": "083a335c41d407c6150e91dd7f7baa11729dada7f7d9ece02f84044a6e275e3f"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "24733f11f9b386cbd668978df42e4c7a7140f8ef4480651d0aa73abe3d2ebb22",
-        "releaseSha256": "b0330cfb084bcdcde1ca17c2752b8ab8c0449e21c4f3fcb0a0852892c30e8a0d",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "083a335c41d407c6150e91dd7f7baa11729dada7f7d9ece02f84044a6e275e3f",
+        "releaseSha256": "6216f70b4d36af3d69b68423742926a39e8088fbf5e39e14c8ee86baa1ae7eb6",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.914841+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "24733f11f9b386cbd668978df42e4c7a7140f8ef4480651d0aa73abe3d2ebb22",
-          "toCandidateSha256": "b0330cfb084bcdcde1ca17c2752b8ab8c0449e21c4f3fcb0a0852892c30e8a0d",
+          "approvedAt": "2026-11-30T18:32:33.309268+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "083a335c41d407c6150e91dd7f7baa11729dada7f7d9ece02f84044a6e275e3f",
+          "toCandidateSha256": "6216f70b4d36af3d69b68423742926a39e8088fbf5e39e14c8ee86baa1ae7eb6",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -47835,6 +48185,126 @@
           "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
           "fromCandidateSha256": "74d263d0edefc09d6d1e12fb1b80b6a4287e219ef2108d1077e63279ef243a7c",
           "toCandidateSha256": "8a1c27c23cc44de9fc1ff66141a32ec2cc6bd4016d1208b63f1a929f28b1be45",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
+      "catalogId": "2209eb63ba0ac304",
+      "applicationKey": "openasi",
+      "checkProfile": {
+        "requiredEnv": [
+          "OPENASI_TOKEN"
+        ],
+        "optionalEnv": [
+          "OPENASI_DRY_RUN"
+        ],
+        "dryRunEnv": {
+          "OPENASI_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "状态 success"
+        ],
+        "features": [
+          "查询本人账号今天是否已签到。",
+          "仅在服务明确返回尚未签到时提交一次签到。",
+          "支持多账号、断网预演和青龙汇总通知。"
+        ],
+        "sideEffects": [
+          "每个确认尚未签到的账号最多提交一次当日签到。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "OpenASI 每日签到",
+      "path": "scripts/openasi.py",
+      "sha256": "f743c59fb51479f8da7050c24f6ea51daebc6bf351c0fdc1957131f4ae8edf0f",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "photopai67/openasi-auto-checkin",
+        "branch": "main",
+        "commit": "fc14ca9e36d5c19d43b039d03a9af81afbadf38c",
+        "originalPath": "src/openasi_checkin/api.py"
+      },
+      "cron": "52 9 * * *",
+      "command": "python3 scripts/openasi.py",
+      "environment": [
+        {
+          "name": "OPENASI_TOKEN",
+          "required": true,
+          "sensitive": true,
+          "format": "每行填一条原始会话令牌，省略 Bearer 前缀",
+          "howToGet": "登录 OpenASI 后，使用本人账号当前有效的会话令牌，在青龙面板环境变量中填写。令牌失效后更新该变量。"
+        },
+        {
+          "name": "OPENASI_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "format": "1 启用断网预演，0 正常运行",
+          "howToGet": "在青龙面板添加可选变量。先用断网预演确认填写格式。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行配置一个账号的令牌，重复令牌只运行一次。"
+      },
+      "dependencies": [],
+      "features": [
+        "查询本人账号今天是否已签到。",
+        "仅在服务明确返回尚未签到时提交一次签到。",
+        "支持多账号、断网预演和青龙汇总通知。"
+      ],
+      "sideEffects": [
+        "每个确认尚未签到的账号最多提交一次当日签到。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/2209eb63ba0ac304",
+        "candidateSha256": "0752be628f7cfd5019b4fa65d3a383bce90c3d8ed4703f3258ee3708c5360638"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "0752be628f7cfd5019b4fa65d3a383bce90c3d8ed4703f3258ee3708c5360638",
+        "releaseSha256": "f743c59fb51479f8da7050c24f6ea51daebc6bf351c0fdc1957131f4ae8edf0f",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-11-30T17:39:11.842254+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "0752be628f7cfd5019b4fa65d3a383bce90c3d8ed4703f3258ee3708c5360638",
+          "toCandidateSha256": "f743c59fb51479f8da7050c24f6ea51daebc6bf351c0fdc1957131f4ae8edf0f",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -52196,7 +52666,7 @@
           "\"exitCode\":0"
         ],
         "features": [
-          "每日触发小浣熊积分发放，严格校验 HTTP 与业务码，并以北京时间今日正积分账单确认成功。",
+          "每日触发小浣熊积分发放并核对北京时间当天的正整数积分账单。保留整数数字、等值整数浮点数和整数字符串；布尔值、非整数或非有限数值无法作为到账凭证。",
           "查询今日积分入账；--query 只查询，不触发每日发放、不领取首次登录奖励；必要的认证续期和私密缓存写入仍可能发生。",
           "分别领取首次电脑端和手机端登录奖励；保留独立台账及旧版台账兼容，已结算奖励不重复请求，--skip-onboarding 可关闭。",
           "支持原有 token 和备注|token 输入，合入配套 refresh_token、可选组织身份 office_identity、临期五分钟自动续期、缓存优先与环境凭据兜底、轮换私密保存及认证失败后一次重试。",
@@ -52220,19 +52690,19 @@
       },
       "displayName": "小浣熊每日积分",
       "path": "scripts/raccoon_daily.py",
-      "sha256": "b896d73ad4a9c9e23c1cb17f1e989a9a1896265b0013f65e63e8b3cfa57e55c0",
+      "sha256": "4b8a9fca07588567d2f87789f31b60bb4f029c80a127a0c4edcf88bee894b567",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "L0NE-6/Raccoon-Daily",
         "branch": "main",
-        "commit": "4e99a3b53829faf3ae228755b0f4c32859d25425",
+        "commit": "1f74049b1273c8471efb410a23146f90a2d672a8",
         "originalPath": "raccoon_daily.py",
         "related": [
           {
             "catalogId": "8854dd56226e18b4",
-            "sha256": "ea8d5d634267aad7f70342a208908b722f00b6fe057211d57ca5e98061a6455c",
+            "sha256": "f44d7bfb3fd1ce6cebee46b92436ad6aae456966b60f0c4f1628511fe546a791",
             "repository": "L0NE-6/Raccoon-Daily",
             "url": "https://github.com/L0NE-6/Raccoon-Daily.git",
             "branch": "main",
@@ -52358,7 +52828,7 @@
       },
       "dependencies": [],
       "features": [
-        "每日触发小浣熊积分发放，严格校验 HTTP 与业务码，并以北京时间今日正积分账单确认成功。",
+        "每日触发小浣熊积分发放并核对北京时间当天的正整数积分账单。保留整数数字、等值整数浮点数和整数字符串；布尔值、非整数或非有限数值无法作为到账凭证。",
         "查询今日积分入账；--query 只查询，不触发每日发放、不领取首次登录奖励；必要的认证续期和私密缓存写入仍可能发生。",
         "分别领取首次电脑端和手机端登录奖励；保留独立台账及旧版台账兼容，已结算奖励不重复请求，--skip-onboarding 可关闭。",
         "支持原有 token 和备注|token 输入，合入配套 refresh_token、可选组织身份 office_identity、临期五分钟自动续期、缓存优先与环境凭据兜底、轮换私密保存及认证失败后一次重试。",
@@ -52386,20 +52856,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/d4bfc257a45d9e8d",
-        "candidateSha256": "55f6b2186a723fa54c84266b87b2ba82845b0cbf1b539932c8845d6491f14b43"
+        "candidateSha256": "9c05d2f5b95bc04aba7e41fe103c27a2fd8f3a7055d7be0156af423bf0ac8bbf"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "55f6b2186a723fa54c84266b87b2ba82845b0cbf1b539932c8845d6491f14b43",
-        "releaseSha256": "b896d73ad4a9c9e23c1cb17f1e989a9a1896265b0013f65e63e8b3cfa57e55c0",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "9c05d2f5b95bc04aba7e41fe103c27a2fd8f3a7055d7be0156af423bf0ac8bbf",
+        "releaseSha256": "4b8a9fca07588567d2f87789f31b60bb4f029c80a127a0c4edcf88bee894b567",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.930862+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "55f6b2186a723fa54c84266b87b2ba82845b0cbf1b539932c8845d6491f14b43",
-          "toCandidateSha256": "b896d73ad4a9c9e23c1cb17f1e989a9a1896265b0013f65e63e8b3cfa57e55c0",
+          "approvedAt": "2026-11-30T12:53:41.341447+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "9c05d2f5b95bc04aba7e41fe103c27a2fd8f3a7055d7be0156af423bf0ac8bbf",
+          "toCandidateSha256": "4b8a9fca07588567d2f87789f31b60bb4f029c80a127a0c4edcf88bee894b567",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -52630,8 +53100,8 @@
         ],
         "features": [
           "使用每行一个账号的 JSON 配置，支持 Cookie 签到和显式开启的交互验证码登录。",
-          "检查个人签到主页登录状态；从官方返回的个人主页链接核对并显示公开用户名，不输出凭据。",
-          "在同一 HTTPS 会话中执行每日签到，仅明确成功或今日已签到页面标记判为通过。",
+          "检查个人签到主页登录状态，退出链接必须属于同一 Readfree HTTPS 网站；仅从本站个人主页链接核对并显示公开用户名。",
+          "在同一 HTTPS 会话中执行每日签到，只有可见页面正文中的独立成功或今日已签到结果才算通过；否定、冲突和未能确认的结果按失败处理。",
           "提供完全断网预演、分账号分阶段日志、统计与唯一 TASK_SUMMARY 机器汇总。",
           "按青龙全局开关和脚本名单发送脱敏通知；通知不可用时保留业务退出码。"
         ],
@@ -52647,7 +53117,7 @@
       },
       "displayName": "Readfree 每日签到",
       "path": "scripts/readfree.py",
-      "sha256": "adb176df850d9a8ff0f30f0e70671d5357f5d0326248964ad4d6f22a5abbbd00",
+      "sha256": "579a1d3c238a288fc78a22a2bed97cf130e167b266fc2a48a833ae3fd313f782",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -52711,8 +53181,8 @@
       "dependencies": [],
       "features": [
         "使用每行一个账号的 JSON 配置，支持 Cookie 签到和显式开启的交互验证码登录。",
-        "检查个人签到主页登录状态；从官方返回的个人主页链接核对并显示公开用户名，不输出凭据。",
-        "在同一 HTTPS 会话中执行每日签到，仅明确成功或今日已签到页面标记判为通过。",
+        "检查个人签到主页登录状态，退出链接必须属于同一 Readfree HTTPS 网站；仅从本站个人主页链接核对并显示公开用户名。",
+        "在同一 HTTPS 会话中执行每日签到，只有可见页面正文中的独立成功或今日已签到结果才算通过；否定、冲突和未能确认的结果按失败处理。",
         "提供完全断网预演、分账号分阶段日志、统计与唯一 TASK_SUMMARY 机器汇总。",
         "按青龙全局开关和脚本名单发送脱敏通知；通知不可用时保留业务退出码。"
       ],
@@ -52732,20 +53202,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/1aac1845bed1f454",
-        "candidateSha256": "1135391387f8f0b539cba83bf4599853aa32bdae6e98f56c910a76843062c77e"
+        "candidateSha256": "78ade5a352745473e1a26a3b5d73805ba9ed5841893dda4be15b58a58ae746b9"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "1135391387f8f0b539cba83bf4599853aa32bdae6e98f56c910a76843062c77e",
-        "releaseSha256": "adb176df850d9a8ff0f30f0e70671d5357f5d0326248964ad4d6f22a5abbbd00",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "78ade5a352745473e1a26a3b5d73805ba9ed5841893dda4be15b58a58ae746b9",
+        "releaseSha256": "579a1d3c238a288fc78a22a2bed97cf130e167b266fc2a48a833ae3fd313f782",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.932481+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "1135391387f8f0b539cba83bf4599853aa32bdae6e98f56c910a76843062c77e",
-          "toCandidateSha256": "adb176df850d9a8ff0f30f0e70671d5357f5d0326248964ad4d6f22a5abbbd00",
+          "approvedAt": "2026-11-30T11:02:17.334949+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "78ade5a352745473e1a26a3b5d73805ba9ed5841893dda4be15b58a58ae746b9",
+          "toCandidateSha256": "579a1d3c238a288fc78a22a2bed97cf130e167b266fc2a48a833ae3fd313f782",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -56129,6 +56599,7 @@
           "SOPHNET_TIMEOUT",
           "SOPHNET_PROXY",
           "SOPHNET_DEBUG",
+          "SOPHNET_INTERACT",
           "SOPHNET_NOTIFY",
           "SOPHNET_NOTIFY_ONLY_FAIL",
           "QINGLONG_NOTIFY",
@@ -56138,31 +56609,25 @@
         "dryRunEnv": {
           "SOPHNET_DRY_RUN": "1"
         },
-        "liveEnv": {
-          "SOPHNET_TIMEOUT": "30",
-          "SOPHNET_DEBUG": "false",
-          "QINGLONG_NOTIFY": "auto"
-        },
+        "liveEnv": {},
         "successPatterns": [
-          "✅ 签到成功",
-          "☑️ 今日已签到",
           "最终状态 success"
         ],
         "features": [
-          "通过刷新令牌兑换访问令牌，无需浏览器自动化或验证码。",
-          "签到前查询福利状态，今日已签到时跳过签到写入。",
-          "每日签到领取 Token 奖励，严格校验 HTTP 与业务状态，业务码 1 表示今日已签到。",
-          "显示可提现 Token、连续签到天数和累计签到天数；签到确认后统计查询失败会告警并保留签到成功结果。",
-          "官方返回昵称、用户名、显示名称或公开 UID 时展示安全的账号身份。",
-          "保留每日 08:10 调度、原凭据变量、超时、显式代理、脱敏调试和通知选项。",
-          "每行一个账号独立运行，任一账号失败导致整体非零退出。",
-          "无第三方业务依赖、无网络预演、分阶段时间轴日志、账号及任务统计和唯一单行 TASK_SUMMARY JSON。",
-          "通过青龙通知模块发送脱敏汇总，支持全局开关和选择名单；断网预演模拟通知，通知故障不改变业务退出码。"
+          "使用刷新令牌兑换访问令牌，无需浏览器自动化或验证码。",
+          "每日签到前查询福利状态，今日已签到时跳过签到写入；同时校验 HTTP 和业务状态。",
+          "展示可提现 Token、连续签到天数和累计签到天数。签到确认后统计查询失败时记录警告并保留签到结果。",
+          "官方接口返回昵称、用户名、显示名称或公开 UID 时展示账号身份。",
+          "可选查询交互任务进度，补领已经完成但尚未发放的奖励，并复查到账情况。",
+          "每日 10:03 执行，每行一个账号，独立处理；任一账号执行失败则整体非零退出。",
+          "支持请求超时、显式代理、脱敏调试和完全断网预演，使用 Python 标准库处理业务请求。",
+          "输出分阶段日志、账号统计和单行 TASK_SUMMARY。通知启用时通过青龙渠道统一发送脱敏汇总。"
         ],
         "sideEffects": [
-          "使用刷新令牌换取新的访问令牌，可能改变服务端会话状态。",
-          "执行每日签到并领取 Token 奖励。",
-          "启用通知时通过青龙通知模块发送脱敏结果摘要。"
+          "刷新访问令牌可能更新服务端会话。",
+          "执行每日签到并领取签到 Token 奖励。",
+          "显式启用交互奖励补领时，领取服务端已确认完成但尚未发放的奖励。",
+          "启用通知的正式执行通过青龙渠道发送脱敏汇总。"
         ]
       },
       "postReview": {
@@ -56171,14 +56636,14 @@
       },
       "displayName": "SophNet 签到",
       "path": "scripts/sophnet_checkin.py",
-      "sha256": "d719954df004d712adb21ec530084d35a053ae65dae02b81590d5bfb0418bbae",
+      "sha256": "d89543eec80be4e93948842e957d940cf8bca8a093bc78ad9f17cad54e2f3075",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "zephyr-xiao/qinglong-script",
         "branch": "main",
-        "commit": "faba139086e3fc0c3f86b0cc9281b126947353e3",
+        "commit": "67bb94726b69c08f6714daee200dc8b3a65a7650",
         "originalPath": "sophnet_checkin/sophnet_checkin.py"
       },
       "cron": "3 10 * * *",
@@ -56189,14 +56654,14 @@
           "required": true,
           "sensitive": true,
           "howToGet": "登录 https://www.sophnet.com 后，在该页面浏览器开发者工具控制台执行 localStorage.getItem('sophnet-auth-tab-sync-v1')，解析返回 JSON 并读取 p.refreshToken。凭据失效后重新登录获取，不要共享或记录该值。",
-          "format": "每个非空行一个账号的 refreshToken，忽略空行及行首尾空白，整行保留，不使用 & 或 @ 分隔账号。"
+          "format": "每个非空行填写一个账号的 refreshToken，去掉行首尾空白后整行作为凭据。多个账号请换行，不使用 & 或 @ 分隔。"
         },
         {
           "name": "SOPHNET_DRY_RUN",
           "required": false,
           "sensitive": false,
           "howToGet": "需要断网预演时设置，默认关闭。",
-          "format": "1、true、yes、on 开启；预演仅校验本地配置和流程，不验证真实凭据，也不调用通知模块。"
+          "format": "1、true、yes、on 开启。仅校验本地配置并演示阶段，所有业务步骤均记为跳过，不调用网络或通知模块。"
         },
         {
           "name": "SOPHNET_TIMEOUT",
@@ -56220,6 +56685,13 @@
           "format": "true/false；只记录请求方法、固定接口路径和 HTTP 状态，不记录响应或凭据。"
         },
         {
+          "name": "SOPHNET_INTERACT",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙环境变量中按需设置。仅在需要补领交互奖励时开启，默认关闭。",
+          "format": "1、true、yes、on 开启。查询实际交互进度，仅补领服务端确认已完成且尚未发放的奖励。"
+        },
+        {
           "name": "SOPHNET_NOTIFY",
           "required": false,
           "sensitive": false,
@@ -56231,7 +56703,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "沿用上游配置，默认 false。",
-          "format": "true/false；auto 模式下正式执行全部成功时可静默，配置错误和预演仍纳入通知流程。"
+          "format": "true 或 false。全局开关为 auto 时，正式执行全部成功则静默，配置错误仍可发送通知。"
         },
         {
           "name": "QINGLONG_NOTIFY",
@@ -56252,7 +56724,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "可选，填写青龙提供的通知模块所在目录。",
-          "format": "目录中放置 notify.py 或 sendNotify.js；同时自动发现可导入的 notify 和 /ql/data/scripts、/ql/scripts。使用 JavaScript 通知时需要青龙的 Node.js。"
+          "format": "可选目录。优先使用青龙运行时提供的 QLAPI.systemNotify。该接口不可用时，查找可导入的 notify，或在配置目录与青龙脚本目录查找 notify.py 和 sendNotify.js。仅使用 JavaScript 通知时需要青龙的 Node.js。"
         }
       ],
       "multiAccount": {
@@ -56262,20 +56734,20 @@
       },
       "dependencies": [],
       "features": [
-        "通过刷新令牌兑换访问令牌，无需浏览器自动化或验证码。",
-        "签到前查询福利状态，今日已签到时跳过签到写入。",
-        "每日签到领取 Token 奖励，严格校验 HTTP 与业务状态，业务码 1 表示今日已签到。",
-        "显示可提现 Token、连续签到天数和累计签到天数；签到确认后统计查询失败会告警并保留签到成功结果。",
-        "官方返回昵称、用户名、显示名称或公开 UID 时展示安全的账号身份。",
-        "保留每日 08:10 调度、原凭据变量、超时、显式代理、脱敏调试和通知选项。",
-        "每行一个账号独立运行，任一账号失败导致整体非零退出。",
-        "无第三方业务依赖、无网络预演、分阶段时间轴日志、账号及任务统计和唯一单行 TASK_SUMMARY JSON。",
-        "通过青龙通知模块发送脱敏汇总，支持全局开关和选择名单；断网预演模拟通知，通知故障不改变业务退出码。"
+        "使用刷新令牌兑换访问令牌，无需浏览器自动化或验证码。",
+        "每日签到前查询福利状态，今日已签到时跳过签到写入；同时校验 HTTP 和业务状态。",
+        "展示可提现 Token、连续签到天数和累计签到天数。签到确认后统计查询失败时记录警告并保留签到结果。",
+        "官方接口返回昵称、用户名、显示名称或公开 UID 时展示账号身份。",
+        "可选查询交互任务进度，补领已经完成但尚未发放的奖励，并复查到账情况。",
+        "每日 10:03 执行，每行一个账号，独立处理；任一账号执行失败则整体非零退出。",
+        "支持请求超时、显式代理、脱敏调试和完全断网预演，使用 Python 标准库处理业务请求。",
+        "输出分阶段日志、账号统计和单行 TASK_SUMMARY。通知启用时通过青龙渠道统一发送脱敏汇总。"
       ],
       "sideEffects": [
-        "使用刷新令牌换取新的访问令牌，可能改变服务端会话状态。",
-        "执行每日签到并领取 Token 奖励。",
-        "启用通知时通过青龙通知模块发送脱敏结果摘要。"
+        "刷新访问令牌可能更新服务端会话。",
+        "执行每日签到并领取签到 Token 奖励。",
+        "显式启用交互奖励补领时，领取服务端已确认完成但尚未发放的奖励。",
+        "启用通知的正式执行通过青龙渠道发送脱敏汇总。"
       ],
       "review": {
         "staticPassed": true,
@@ -56288,20 +56760,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/da2b7014b2824de3",
-        "candidateSha256": "2d9dfd2561b8fea3df0bee7d765fd6df2ffa82a0c959ceaf849a9d36215d031e"
+        "candidateSha256": "9d49318ae263f6c8d00e9526e63dac227be5af83fc1fe315b6ac90d4af905db0"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "2d9dfd2561b8fea3df0bee7d765fd6df2ffa82a0c959ceaf849a9d36215d031e",
-        "releaseSha256": "d719954df004d712adb21ec530084d35a053ae65dae02b81590d5bfb0418bbae",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "9d49318ae263f6c8d00e9526e63dac227be5af83fc1fe315b6ac90d4af905db0",
+        "releaseSha256": "d89543eec80be4e93948842e957d940cf8bca8a093bc78ad9f17cad54e2f3075",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.944368+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "2d9dfd2561b8fea3df0bee7d765fd6df2ffa82a0c959ceaf849a9d36215d031e",
-          "toCandidateSha256": "d719954df004d712adb21ec530084d35a053ae65dae02b81590d5bfb0418bbae",
+          "approvedAt": "2026-11-30T13:33:38.924497+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "9d49318ae263f6c8d00e9526e63dac227be5af83fc1fe315b6ac90d4af905db0",
+          "toCandidateSha256": "d89543eec80be4e93948842e957d940cf8bca8a093bc78ad9f17cad54e2f3075",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -68422,7 +68894,7 @@
         ],
         "features": [
           "使用中国大陆手机号和密码登录网易云音乐，按账号执行每日签到。",
-          "显示服务返回的公开账号身份、已签到状态和本次获得的签到经验。",
+          "显示服务返回的公开账号身份、已签到状态和本次获得的签到经验，按响应中的有效经验值确认新签到成功。",
           "支持多账号离线预演、逐阶段日志和结构化结果汇总。",
           "开启面板通知后，在实跑结束时发送一次脱敏结果。"
         ],
@@ -68438,7 +68910,7 @@
       },
       "displayName": "网易云音乐每日签到",
       "path": "scripts/task_2066e906.py",
-      "sha256": "393353036680cc849c2b7b572359c0ec51ec4f0c9c132958763d40fd64ec2cc0",
+      "sha256": "3505565aead8760d313a085f4d160ba7f96ddbb1fc9d80dbc016a48fdc92c41d",
       "stage": "released",
       "license": "Apache-2.0",
       "licenseGate": "allowed-permissive",
@@ -68497,7 +68969,7 @@
       ],
       "features": [
         "使用中国大陆手机号和密码登录网易云音乐，按账号执行每日签到。",
-        "显示服务返回的公开账号身份、已签到状态和本次获得的签到经验。",
+        "显示服务返回的公开账号身份、已签到状态和本次获得的签到经验，按响应中的有效经验值确认新签到成功。",
         "支持多账号离线预演、逐阶段日志和结构化结果汇总。",
         "开启面板通知后，在实跑结束时发送一次脱敏结果。"
       ],
@@ -68517,20 +68989,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/2066e906a13b0cdc",
-        "candidateSha256": "e8ac8f75fb2817f96488495e4f91430b7df3b7b768fa806e7ab715583077ba09"
+        "candidateSha256": "18e85f6630349fc485102dab5ab6d901a7dc1ab5e7d6ad7ba4b7d770f933a14c"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "e8ac8f75fb2817f96488495e4f91430b7df3b7b768fa806e7ab715583077ba09",
-        "releaseSha256": "393353036680cc849c2b7b572359c0ec51ec4f0c9c132958763d40fd64ec2cc0",
+        "validatedSha256": "18e85f6630349fc485102dab5ab6d901a7dc1ab5e7d6ad7ba4b7d770f933a14c",
+        "releaseSha256": "3505565aead8760d313a085f4d160ba7f96ddbb1fc9d80dbc016a48fdc92c41d",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T09:16:35.153028+00:00",
+          "approvedAt": "2026-11-30T10:10:01.123749+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "e8ac8f75fb2817f96488495e4f91430b7df3b7b768fa806e7ab715583077ba09",
-          "toCandidateSha256": "393353036680cc849c2b7b572359c0ec51ec4f0c9c132958763d40fd64ec2cc0",
+          "fromCandidateSha256": "18e85f6630349fc485102dab5ab6d901a7dc1ab5e7d6ad7ba4b7d770f933a14c",
+          "toCandidateSha256": "3505565aead8760d313a085f4d160ba7f96ddbb1fc9d80dbc016a48fdc92c41d",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -71281,7 +71753,7 @@
         "features": [
           "使用 Moodle 用户名密码登录指定站点",
           "读取课程页作业（assign）活动列表",
-          "与本地缓存比对检测作业新增或移除",
+          "按站点、账号和课程隔离作业 ID 缓存并比对新增或移除，独立记录空基线",
           "展示课程名称与公开身份（若页面返回）",
           "多账号逐行独立处理与失败汇总",
           "完全断网预演、时间轴日志与单行 TASK_SUMMARY",
@@ -71289,7 +71761,7 @@
         ],
         "sideEffects": [
           "实际执行时登录 Moodle 并创建会话 Cookie",
-          "作业列表相对缓存发生变化或首次运行时写入本地作业 ID 状态文件",
+          "作业列表发生变化或首次运行时原子更新本地状态文件，按同一账号和课程串行处理；旧版未绑定账号的缓存保留原件",
           "启用青龙通知时会向已配置渠道发送脱敏任务汇总"
         ]
       },
@@ -71299,7 +71771,7 @@
       },
       "displayName": "奥波莱大学Moodle作业监控",
       "path": "scripts/task_6bed5fef.py",
-      "sha256": "6199d122b9d3d1f8ea1f690c68d862f960f72f9dedf48473804dc9677ad8d828",
+      "sha256": "8c8034283ce929d44401f73f06d723bbddd678f8efbb8e02ada80a68d4f1f842",
       "stage": "released",
       "license": "GPL-3.0-only",
       "licenseGate": "allowed-copyleft",
@@ -71322,7 +71794,7 @@
         {
           "name": "UO_MOODLE_USERNAME",
           "required": false,
-          "sensitive": false,
+          "sensitive": true,
           "howToGet": "兼容上游单账号别名；仅当 UO_MOODLE_ACCOUNTS 为空时与密码、课程 ID 成对使用",
           "format": "Moodle 登录用户名"
         },
@@ -71345,14 +71817,14 @@
           "required": false,
           "sensitive": false,
           "howToGet": "仅当 Moodle 根地址与默认站点不同时覆盖",
-          "format": "https:// 开头的 Moodle 根地址，默认 https://moodle.math.uni.opole.pl"
+          "format": "无用户名、密码、查询或片段的 HTTPS Moodle 根地址，默认 https://moodle.math.uni.opole.pl"
         },
         {
           "name": "UO_MOODLE_STATE_DIR",
           "required": false,
           "sensitive": false,
           "howToGet": "需要持久化作业 ID 缓存到指定目录时设置；青龙容器建议指向可写数据目录",
-          "format": "本地目录路径；默认脚本旁 uo_moodle_state"
+          "format": "本地目录路径；默认脚本旁 uo_moodle_state。保留旧 course-*.txt 原件供手动恢复，新版本为每个站点、账号和课程重新建立基线。"
         },
         {
           "name": "UO_MOODLE_TIMEOUT",
@@ -71399,7 +71871,7 @@
       "features": [
         "使用 Moodle 用户名密码登录指定站点",
         "读取课程页作业（assign）活动列表",
-        "与本地缓存比对检测作业新增或移除",
+        "按站点、账号和课程隔离作业 ID 缓存并比对新增或移除，独立记录空基线",
         "展示课程名称与公开身份（若页面返回）",
         "多账号逐行独立处理与失败汇总",
         "完全断网预演、时间轴日志与单行 TASK_SUMMARY",
@@ -71407,7 +71879,7 @@
       ],
       "sideEffects": [
         "实际执行时登录 Moodle 并创建会话 Cookie",
-        "作业列表相对缓存发生变化或首次运行时写入本地作业 ID 状态文件",
+        "作业列表发生变化或首次运行时原子更新本地状态文件，按同一账号和课程串行处理；旧版未绑定账号的缓存保留原件",
         "启用青龙通知时会向已配置渠道发送脱敏任务汇总"
       ],
       "review": {
@@ -71421,20 +71893,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/6bed5fef3c9bac1c",
-        "candidateSha256": "53c1dc2d94f39fcb9791eb23b262a09d1643622e8c041e6bbc9a24b3f074d9b1"
+        "candidateSha256": "3974f48dddacdfb0761de3e28d233eb504fc8e75c0e839e25037ce3883c91f37"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "releaseSha256": "6199d122b9d3d1f8ea1f690c68d862f960f72f9dedf48473804dc9677ad8d828",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
-        "validatedSha256": "53c1dc2d94f39fcb9791eb23b262a09d1643622e8c041e6bbc9a24b3f074d9b1",
+        "validatedSha256": "3974f48dddacdfb0761de3e28d233eb504fc8e75c0e839e25037ce3883c91f37",
+        "releaseSha256": "8c8034283ce929d44401f73f06d723bbddd678f8efbb8e02ada80a68d4f1f842",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.998404+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "53c1dc2d94f39fcb9791eb23b262a09d1643622e8c041e6bbc9a24b3f074d9b1",
-          "toCandidateSha256": "6199d122b9d3d1f8ea1f690c68d862f960f72f9dedf48473804dc9677ad8d828",
+          "approvedAt": "2026-11-30T10:47:53.574363+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "3974f48dddacdfb0761de3e28d233eb504fc8e75c0e839e25037ce3883c91f37",
+          "toCandidateSha256": "8c8034283ce929d44401f73f06d723bbddd678f8efbb8e02ada80a68d4f1f842",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -85010,7 +85482,8 @@
           "WORKBUDDY_INTL_TOKENS",
           "BUDDY_COOKIE",
           "WB_DAILY_CHECKIN_TOKEN",
-          "WORKBUDDY_ACCOUNTS"
+          "WORKBUDDY_ACCOUNTS",
+          "WORKBUDDY_SIGNIN_ACCOUNTS"
         ],
         "optionalEnv": [
           "WB_ACCESS_TOKEN",
@@ -85047,15 +85520,22 @@
           "WB_EXPIRES_AT",
           "WB_DOMAIN",
           "WORKBUDDY_DOMAIN",
-          "WORKBUDDY_AUTH_DOMAIN"
+          "WORKBUDDY_AUTH_DOMAIN",
+          "WORKBUDDY_LOTTERY_MAX_PER_RUN",
+          "WORKBUDDY_AUTH",
+          "WORKBUDDY_STATE",
+          "WORKBUDDY_STATE_OUT",
+          "WORKBUDDY_SIGNIN_DRY_RUN",
+          "WORKBUDDY_AUTH_FILE",
+          "WORKBUDDY_EXPERT_MODEL",
+          "WORKBUDDY_SIGNIN_AUTH_FILES"
         ],
         "dryRunEnv": {
           "WORKBUDDY_DRY_RUN": "1"
         },
         "liveEnv": {},
         "successPatterns": [
-          "最终状态：success",
-          "TASK_SUMMARY="
+          "TASK_SUMMARY=.*\"status\":\"success\""
         ],
         "features": [
           "国内默认任务保持每日签到、已达标成长奖励领取、猫猫旅行、Buddy信息和徽章查询；积分、用量、成长等级、能量、任务状态及两类连签保持可查询。",
@@ -85067,7 +85547,7 @@
           "链式任务第一至六环保留原小程序进度、接受、间隔抖动、回读及领奖；第七环优先PC任务列表、接受和桌面灵感事件，未下发时保留原小程序回退链。",
           "新增显式选择的无畏契约拼豆专家及中国电商运营专家、抖音策略师、商家宣传页与海报设计师、直播电商教练；合法任务深链优先专家ID、精确市场查询、静态专家市场及已审核ID回退，保持真实对话与事件回退链。",
           "新增显式授权的 daily_activity：事件上报后按热力图计分回读；可配置真实对话回退；不读写上游私有状态路径。",
-          "国内夜猫子 black_cat 保持北京时间23:00至次日08:00窗口，应单独以30 23 * * *运行并显式选中及授权；默认日常调度沿用发布计划 19 7,12 * * *。",
+          "国内夜猫子 black_cat 保持北京时间23:00至次日08:00窗口，应单独以30 23 * * *运行并显式选中及授权；默认日常调度沿用发布计划 59 7,12 * * *。",
           "国际 --intl 保持独立凭据、活动状态探测、当日领奖与回读；关闭活动仅按已知业务码41000或明确状态处理。",
           "国际保活须显式授权；保留四模型及自定义模型回退链，采用参考中5.8.4请求头，每次生成会话与追踪标识，SSE需有效回答及完成标志才成功；保活与领奖分开核验。",
           "国际 --intl --trial 保持独立的一次性专家加油包领取，HTTP及业务码核验，14051表示已领；与日报、刷新和保活开关互斥，不加入默认日常任务。",
@@ -85085,7 +85565,7 @@
           "合并 Cookie 认证的加油站每日签到；--buddy-cookie 为独立入口，--check 仅查询，保留主题、今日状态、连续天数与累计积分；领取后回读核验，已签跳过。",
           "仅配置 BUDDY_COOKIE 且无参数、无原令牌变量时兼容直接运行；同时配置凭据时默认维持原日常任务，Cookie 入口拒绝混入国际、成长或续期参数。",
           "Cookie 逐行独立账号，内存会话支持服务端轮换、删除和过期；有限超时与响应大小限制、禁重定向、断网预演、脱敏日志及通知；无需浏览器或私有模块。",
-          "日常保持发布计划 19 7,12 * * *；Cookie 入口可独立以 54 10 * * * 运行；夜猫子及开学季调度保持既有约定。",
+          "日常保持发布计划 59 7,12 * * *；Cookie 入口可独立以 54 10 * * * 运行；夜猫子及开学季调度保持既有约定。",
           "合并每日积分独立入口 --daily-checkin，兼容 --token 与 WB_DAILY_CHECKIN_TOKEN；仅配置此变量时支持无参数执行，与其他凭据同时配置时显式选择。",
           "保留用户、组织、租户请求头与可选本人本机登录文件；无需安装客户端，环境凭据即可独立执行。",
           "国内签到及新入口按原顺序回退两个官方状态接口；状态未知时停止领取，写请求仅一次并回读今日已签。",
@@ -85107,7 +85587,32 @@
           "独立每日积分入口支持 --check-only 只读查看活动与签到状态和余额，并可用 --diagnose 验证凭据和签到状态；保留脱敏逐账号 JSON 和唯一任务汇总。",
           "兼容签到活动余额的单复数、嵌套及旧字段，保留零值；并继续独立显示官方资源查询的账户余额。签到请求只发送一次，成功或已签业务回执须通过状态回读核验。",
           "独立 --task-scopes 使用国内访问令牌，只读查询桌面、小程序和等级任务视图。分别统计官方返回条数，提示桌面常见每日任务可能轮换或迁移。等级里程碑独立统计。",
-          "国内日常签到只提交一次领取。若请求期间其他会话已签到，收到 HTTP 200 和已签到业务码 10001 后仍须回读今日已签，才能记为已完成。"
+          "国内日常签到只提交一次领取。若请求期间其他会话已签到，收到 HTTP 200 和已签到业务码 10001 后仍须回读今日已签，才能记为已完成。",
+          "显式选择国内抽奖时展示可安全显示的官方奖品、实物奖填写地址提示和抽奖前可用次数；可设置单轮抽奖上限。连登兑换展示官方回执提供的实发积分、能量、补签卡和抽奖次数，保留零值。",
+          "国内签到遇到 HTTP 400 和业务码10001 的明确回执时仍回读官方今日状态，确认已签到才记为已完成。",
+          "各业务入口使用同一套有序的逐任务统计和脱敏结果。青龙通知启用时优先使用 QLAPI.systemNotify，接口不可用时使用已有通知模块；断网预演中跳过的业务计为跳过。",
+          "新增 --wb-signin [auto|status|doctor] 签到入口。支持逐行 JSON、旧账号数组和单对象凭据，以及本人私有缓存。",
+          "doctor 完全离线，检查配置并输出凭据剩余有效期。status 仅读取官方签到状态和积分。auto 在明确开放且未签到时提交一次领取，并回读确认今日状态。官方明确关闭或不具备资格时跳过领取。",
+          "JSON 签到仅在访问凭据临期或官方读取返回认证失败且满足配置条件时续期，使用账号标识与认证范围匹配缓存，确认官方回执并原子保存。已拒绝的缓存访问凭据可在读取阶段尝试同一账号的原始访问凭据。",
+          "JSON 签到输出脱敏的逐账号 JSON 和汇总。支持活动名称、今日积分、连签天数、累计积分、连签奖励日和核验后的领取积分。",
+          "现有 JSON 签到兼容新版 Maquer 与 CPA 的明文 auth/account 和扁平凭据导出。支持区域、组织、有效期和禁用状态，同批处理原格式与导出格式。",
+          "--wb-signin credit 可用同一配置只读查询国内和国际积分日报，输出每个账号已核验的套餐数量、总量、剩余和用量。",
+          "--wb-signin trial 独立领取国际版一次性试用包。--wb-signin refresh 独立续期，可用 --only N 为单个账号执行，不串联签到和领奖。",
+          "导出凭据按区域使用官方接口和刷新请求头，兼容状态字段的大小写差异。官方确认会话失效时提示重新登录。",
+          "现有 JSON 签到入口的 auto、status 和 doctor 可读取本人指定的明文 WorkBuddy 或 CodeBuddy 登录文件。可和逐行配置同批检查，各账号独立处理，重复账号按官方认证范围合并。doctor 完全离线。",
+          "国内日常和 JSON 签到兼容仅带积分的官方领取回执，支持零积分；国内日常也兼容官方 HTTP 200 的 JSON 空值已签回执。均只提交一次领取，并回读确认今日已签到。",
+          "显式开启国内盲盒任务时，为每个单次开启请求生成独立去重标识，按官方回执验证结果，可显示安全的 Buddy 名称。",
+          "JSON 签到入口支持 --wb-signin --check 只读查询，状态日志、逐账号 JSON 和脱敏汇总展示官方提供的活动截止时间。",
+          "JSON 签到仅在领取回读确认今日已签后报告回执积分，兼容回执的 today_credit 字段与零值；回读未提供连签天数或累计积分时展示已核验回执中的相应字段。",
+          "国内成长查询接受官方返回的积分数值和数字字符串，保留零值，汇总已验证的积分余额、付费状态及成长任务完成数量。Buddy 查询显示可安全展示的名称、稀有度和性格。",
+          "国内使用 --query --activity-summary 额外只读统计官方热力图覆盖日期和活跃天数，跳过签到、任务变更及令牌续期。",
+          "显式选择六项国内专家体验之一时，在该任务接单和对话前核对官方活动起止时间。获得事件授权后，可用 WORKBUDDY_EXPERT_MODEL 指定模型，留空保持既有模型和回退链。",
+          "现有 --wb-signin 签到和只读查询展示官方响应提供的活动主题、连签奖励积分、本周逐日签到进度和本期完整有效签到日期。逐账号 JSON 包含同一批脱敏展示字段，通知汇总含日历记录数。",
+          "明文登录文件仅含访问令牌时也可参与现有文件账号签到和自检。有用户标识时沿用配套请求头，缺失时按源脚本的兼容方式处理。",
+          "JSON 签到入口支持逐行指定多份本人明文登录文件，和逐行环境账号及旧版单文件设置同批执行。保留文件账号的官方认证范围与既有只读来源规则，单份无效文件不会阻止其他账号。",
+          "独立只读任务视图分别统计桌面和小程序任务的完成、待处理、状态未识别及未解锁情况，提示需本人处理的已知任务和未适配数量，并将脱敏结果纳入任务汇总。",
+          "多份明文凭据在同一官方认证范围内使用完全相同的访问令牌时，即使其中一份缺少用户标识，也只执行一次有副作用的操作。",
+          "显式 --wb-signin auto --scheduled 在北京时间主签到时间前跳过本轮，在读取认证文件和缓存、处理账号前结束。可用 --start-time HH:MM 调整主签到时间，默认 09:00。--wb-signin --show-status 执行现有只读 status，关闭本轮通知。"
         ],
         "sideEffects": [
           "国内默认任务可能每日签到、领取已完成成长任务奖励、领取已到达旅行奖励或派遣空闲 Buddy 旅行。",
@@ -85126,7 +85631,10 @@
           "显式 --travel-auto 在已到达旅行领奖后满足派遣条件时可派遣下一次旅行。",
           "仅 --local-daily run 且服务端确认尚未签到时领取每日积分。",
           "仅显式选择 accept 时批量接取待接成长任务，改变任务接受状态。",
-          "独立每日积分入口配置明文长效令牌时向官方插件网关申请访问令牌，服务端可能同时轮换长效令牌；新凭据仅保存在本轮进程内存。"
+          "独立每日积分入口配置明文长效令牌时向官方插件网关申请访问令牌，服务端可能同时轮换长效令牌；新凭据仅保存在本轮进程内存。",
+          "显式选择 JSON 签到或仅配置该入口凭据时，auto 可为确认符合条件的账号领取每日积分。确需续期且已指定私有缓存时请求轮换访问凭据并原子写入缓存及使用私有锁文件。",
+          "显式执行 --wb-signin refresh 时可能轮换所选账号的官方认证凭据，并将核验结果原子保存到本人指定的私有缓存。",
+          "显式执行 --wb-signin trial 时可能领取符合条件的国际版账号的一次性试用包。"
         ]
       },
       "postReview": {
@@ -85135,7 +85643,7 @@
       },
       "displayName": "WorkBuddy 国内版日常维护",
       "path": "scripts/workbuddy_daily.py",
-      "sha256": "677b4f0238e504ec74f34742013825abf2312a774c98d833719849022a862cba",
+      "sha256": "9a76af36d012df3841f386cd57af2d52becab83bf4f1ae8353f41f6b7e04b6ca",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -85162,14 +85670,14 @@
             "commit": "433e0ecb9914868f14f74da27e90bfbfba549377",
             "originalPath": "workbuddy_checkin.py",
             "catalogId": "67cfcdcca45c59e8",
-            "sha256": "ae56c902bf1f41648b272bf41cdb114290d62b9a8a61505446b8b522bf68737c",
+            "sha256": "dc53ac5ecc2864689ffe63aafdee0bc3a45db1fbe164bdd8fd60f3a843f1ad80",
             "license": "MIT"
           },
           {
             "repository": "xmgzxmgz/workbuddy-checkin-qinglong",
             "url": "https://github.com/xmgzxmgz/workbuddy-checkin-qinglong",
             "branch": "main",
-            "commit": "00db9305443aceb8e2cdbdbd35d3565b5327a4b3",
+            "commit": "8cb7a3b5bdb59cb8fc12f49955c1cbff66b4e9ec",
             "originalPath": "workbuddy_checkin.py",
             "catalogId": "b7be1757b89d9cf8",
             "sha256": "5e23733c68fa6d3f51954d868e43e3e185658136b2cb953f992c949e5a352364",
@@ -85189,7 +85697,7 @@
             "repository": "Xriou/buddy-checkin",
             "url": "https://github.com/Xriou/buddy-checkin",
             "branch": "main",
-            "commit": "86fec15268382debdc578c33d4e0630d3ca48904",
+            "commit": "0a339059c05e1ec1f325c8a9d23a3efe6cc519ed",
             "originalPath": "checkin.py",
             "catalogId": "f02d352e0599ff52",
             "sha256": "1ec81bb806c43262fdf6671b482784c3a6965de870fc3bc22b3154eafcbed5bd",
@@ -85229,7 +85737,7 @@
             "repository": "suows/workbuddy-auto-checkin",
             "url": "https://github.com/suows/workbuddy-auto-checkin",
             "branch": "main",
-            "commit": "6a6f16a5763bec8f87368e4c6ebd2bef3adb4eb1",
+            "commit": "bce139c627a234da0e6fcc68d7e137dcdde568f3",
             "originalPath": "scripts/checkin.py",
             "catalogId": "923f799da19cb2f5",
             "sha256": "02ffd821cc05fb9a2a4f9a8e1030a71b3adcda27efc6cd4a008320387651de89",
@@ -85289,10 +85797,90 @@
             "repository": "123qwe-jl/workbuddy-checkin",
             "url": "https://github.com/123qwe-jl/workbuddy-checkin.git",
             "branch": "main",
-            "commit": "35a3df5ead3252a2ce366a2867e4b859205b858e",
+            "commit": "97a0d7a99f4a974c70318c085a94255ddbf0d9db",
             "originalPath": "scripts/workbuddy_checkin.py",
             "catalogId": "8c708da8ec0eff30",
             "sha256": "5e40aed45d2f8d30fcd9687c937236409326bb73530abb9dabb7a60a4b09e78d",
+            "license": "MIT"
+          },
+          {
+            "repository": "135790135790a/WorkBuddy-",
+            "url": "https://github.com/135790135790a/WorkBuddy-",
+            "branch": "main",
+            "commit": "25a10ce2c4a629734f7acd41e7150d1c6cf7e354",
+            "originalPath": "signin.py",
+            "catalogId": "27115853c207b226",
+            "sha256": "dd96efd84e0365a3f63e0cc2ace410858418c4a262aa36ed1b2bb673bb17658b",
+            "license": "MIT"
+          },
+          {
+            "repository": "ArkURL/workbuddy-daily-sign",
+            "url": "https://github.com/ArkURL/workbuddy-daily-sign",
+            "branch": "main",
+            "commit": "a69f92a55a9fb133cb30738314ad0513ebce4321",
+            "originalPath": "wb_signin.py",
+            "catalogId": "bdde845f8a0569dc",
+            "sha256": "217fa41a5cc3658346080feada7ca016720d275d38057e69d74328bad4777817",
+            "license": "MIT"
+          },
+          {
+            "repository": "bm-panda/workbuddycheck",
+            "url": "https://github.com/bm-panda/workbuddycheck.git",
+            "branch": "main",
+            "commit": "c70dc8377ae103716eb6aedcb12c1296cd222012",
+            "originalPath": "signin.py",
+            "catalogId": "22a7d03aa5378b13",
+            "sha256": "363775d16b20c7042d56f7f28b907772dbb5ffad7eee4c83ac1f67f4be154d94",
+            "license": "MIT"
+          },
+          {
+            "repository": "libaiabcd/workbuddy-credit-keeper",
+            "url": "https://github.com/libaiabcd/workbuddy-credit-keeper",
+            "branch": "main",
+            "commit": "59cafbea4e971deda8df34d5faf6cffa5e9f8422",
+            "originalPath": "buddy-checkin.js",
+            "catalogId": "ff4873678b05ed91",
+            "sha256": "f74c1c9c397582607e2d2e04875b5c02c6876adfab3e00c10cf250e4900906fe",
+            "license": "MIT"
+          },
+          {
+            "repository": "HAO202012/workbuddy-auto-sign",
+            "url": "https://github.com/HAO202012/workbuddy-auto-sign",
+            "branch": "clean-template",
+            "commit": "d0f4da02bbc1954638cab50708abd6faefd14317",
+            "originalPath": "daily.py",
+            "catalogId": "409769d33539842a",
+            "sha256": "58323e5efd78a95b622af65605387b27c96e271d9c5e798fe244a977d5d2cdd5",
+            "license": "MIT"
+          },
+          {
+            "repository": "77cinc/workbuddy-daily-checkin",
+            "url": "https://github.com/77cinc/workbuddy-daily-checkin.git",
+            "branch": "main",
+            "commit": "10a3e402e5573886d61bd5af9128c8a92fc83665",
+            "originalPath": "workbuddy_daily_checkin.py",
+            "catalogId": "05824bbd249597d0",
+            "sha256": "f9ad1a71b0cbff1c4d7145a93a36f73397af2d7a5753e9c4a6e9d15cf2bd1df5",
+            "license": "MIT"
+          },
+          {
+            "repository": "xz0609/workbuddy-checkin-ql",
+            "url": "https://github.com/xz0609/workbuddy-checkin-ql",
+            "branch": "ql",
+            "commit": "5266e544ff5e2d9145d795a37934545ac13ee27a",
+            "originalPath": "workbuddy_checkin.py",
+            "catalogId": "e11cb51f5b22f132",
+            "sha256": "f780628eb230493b4d46b32caa7706ca423ecc725ba39e31a152294d02d182ad",
+            "license": "MIT"
+          },
+          {
+            "repository": "ZlaxeyX/workbuddy-auto-checkin",
+            "url": "https://github.com/ZlaxeyX/workbuddy-auto-checkin",
+            "branch": "main",
+            "commit": "9acf5cb0bf14381fa879138bc43683d844075229",
+            "originalPath": "checkin.py",
+            "catalogId": "4d26e9325522688d",
+            "sha256": "4b7c323f3b7933cabd5321c5ebc198e36819633b5a6c0570cc916bc09fd07646",
             "license": "MIT"
           }
         ]
@@ -85305,21 +85893,28 @@
           "required": true,
           "sensitive": true,
           "howToGet": "从本人已登录的官方网页开发者工具网络面板取得请求 Authorization 的 Bearer 值，或本人官方授权登录响应取得明文 accessToken、refreshToken；不复制加密信封，不依赖程序解密，不在日志中公开。",
-          "format": "国内版规范变量。每个非空行一个账号：AT:RT、手机号:AT:RT、手机号:RT 或单个 JWT；仅在首字段与配套字段处各切分一次，后续令牌文本完整保留。--task-scopes 必须有 AT，可使用同一格式或旧访问令牌变量。国际版 --intl、Cookie 加油站与独立每日积分入口使用各自的凭据。"
+          "format": "国内版规范变量。每个非空行一个账号：AT:RT、手机号:AT:RT、手机号:RT 或单个 JWT；仅在首字段与配套字段处各切分一次，后续令牌文本完整保留。--task-scopes 必须有 AT，可使用同一格式或旧访问令牌变量。国际版 --intl、Cookie 加油站与独立每日积分入口使用各自的凭据。",
+          "alternatives": [
+            "WB_ACCESS_TOKEN",
+            "WB_ACCESS_TOKENS"
+          ]
         },
         {
           "name": "WORKBUDDY_INTL_TOKENS",
           "required": true,
           "sensitive": true,
           "howToGet": "从本人 www.workbuddy.ai 官方授权登录响应获取明文 AT、可选 RT 和公开 UID；与国内版不通用。",
-          "format": "国际版 --intl 时必填；每个非空行 AT 或 备注|AT|uid|RT；国内版无需设置。"
+          "format": "国际版 --intl 时必填；每个非空行 AT 或 备注|AT|uid|RT；国内版无需设置。 也可用 WORKBUDDY_TOKEN 配置单账号。",
+          "alternatives": [
+            "WORKBUDDY_TOKEN"
+          ]
         },
         {
           "name": "WB_ACCESS_TOKEN",
           "required": false,
           "sensitive": true,
           "howToGet": "从本人已登录的官方网页开发者工具网络面板取得请求 Authorization 的 Bearer 值，或本人官方授权登录响应取得明文 accessToken、refreshToken；不复制加密信封，不依赖程序解密，不在日志中公开。 旧变量仅在规范变量为空时兼容。",
-          "format": "可选旧别名；每行 AT 或 uid:AT；兼容 Bearer 前缀。也可用于显式 --daily-checkin；同一账号的配套过期时间建议写入规范变量的单行 JSON。"
+          "format": "可选旧别名，每行 AT 或 uid:AT，兼容 Bearer 前缀。也可用于显式 --daily-checkin；该入口的配套过期时间可写入 WB_DAILY_CHECKIN_TOKEN 的单行 JSON。"
         },
         {
           "name": "WB_ACCESS_TOKENS",
@@ -85361,7 +85956,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "在青龙环境变量中自行设置。",
-          "format": "1、true、yes 或 on 开启完全断网预演，包括 --task-scopes 的诊断计划；默认关闭。"
+          "format": "1、true、yes 或 on 开启完全断网预演，包括 --task-scopes 的诊断计划；默认关闭。 同时适用于 JSON 签到入口。"
         },
         {
           "name": "WORKBUDDY_INTL_DRY_RUN",
@@ -85480,7 +86075,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "本人已有青龙通知模块所在目录；也会自动发现标准目录或 import notify.send。",
-          "format": "可选目录路径，包含 notify.py 或 sendNotify.js；通知模块缺失或失败不改变业务退出码。"
+          "format": "可选通知模块目录，仅在青龙 QLAPI.systemNotify 不可用时查找 notify.py 或 sendNotify.js。通知故障不改变业务退出码。"
         },
         {
           "name": "BUDDY_COOKIE",
@@ -85501,7 +86096,13 @@
           "required": true,
           "sensitive": true,
           "howToGet": "在本人已登录的 WorkBuddy 客户端登录信息中读取 auth.accessToken 或 auth.access_token；也可从本人向 https://www.codebuddy.cn 发起的已认证请求中获取 Authorization 的 Bearer 令牌部分。不要分享或公开这些值。macOS 文件位于 ~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info；Windows 位于 LOCALAPPDATA 或 APPDATA 下相同相对路径；Linux 位于 XDG_DATA_HOME 或 ~/.local/share 下相同相对路径。可在无客户端的青龙环境直接填写令牌，无需复制客户端或安装额外程序。长效令牌从本人 WorkBuddy 官方授权登录响应获取明文 refreshToken；加密信封不能直接使用。",
-          "format": "独立 --daily-checkin 入口的规范变量。每个非空行填写原始访问令牌、uid+token（仅在第一个加号分割），或单行 JSON。JSON 可用 token 或 refreshToken，均填写明文，二者同时设置时优先兑换长效令牌。可在同一行填写 uid、org、domain（租户请求头字段）和 expiresAt（短效令牌的秒或毫秒时间戳）。支持 --token 优先传入，也可在环境变量均未配置时使用本人本机明文登录文件。"
+          "format": "独立 --daily-checkin 入口的规范变量。每个非空行填写原始访问令牌、uid+token（仅在第一个加号分割），或单行 JSON。JSON 可用 token 或 refreshToken，均填写明文，二者同时设置时优先兑换长效令牌。可在同一行填写 uid、org、domain（租户请求头字段）和 expiresAt（短效令牌的秒或毫秒时间戳）。支持 --token 优先传入，也可在环境变量均未配置时使用本人本机明文登录文件。",
+          "alternatives": [
+            "WB_REFRESH_TOKEN",
+            "WB_ACCESS_TOKEN",
+            "WORKBUDDY_ACCESS_TOKEN",
+            "WORKBUDDY_TOKEN"
+          ]
         },
         {
           "name": "WB_DAILY_CHECKIN_DRY_RUN",
@@ -85514,15 +86115,18 @@
           "name": "WORKBUDDY_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "在本人已登录的 WorkBuddy 会话开发者工具 Network 中查看 checkin-activity-status 请求，复制 X-User-Id 及 Authorization 的 Bearer 后的访问令牌。无法打开开发者工具时向官方客户端支持查询本人访问令牌的获取方式；不扫描进程，不上传请求。",
-          "format": "每个非空行一个 uid|accessToken，仅按首个 | 分隔；令牌过期后重新获取。"
+          "howToGet": "在本人已登录的 WorkBuddy 会话开发者工具 Network 中查看 checkin-activity-status 请求，复制 X-User-Id 及 Authorization 的 Bearer 后的访问令牌。无法打开开发者工具时向官方客户端支持查询本人访问令牌的获取方式；不扫描进程，不上传请求。 若迁移上游 JSON 配置，从本人官方请求及授权响应取得同一账号字段，详见 WORKBUDDY_SIGNIN_ACCOUNTS。",
+          "format": "每个非空行一个 uid|accessToken，仅按首个 | 分隔；令牌过期后重新获取。 JSON 是 --wb-signin 的旧版兼容格式；与 --local-daily 的竖线格式分别识别。",
+          "alternatives": [
+            "WORKBUDDY_ACCESS_TOKEN"
+          ]
         },
         {
           "name": "WORKBUDDY_ACCESS_TOKEN",
           "required": false,
           "sensitive": true,
           "howToGet": "兼容上游单账号变量，与 WORKBUDDY_UID 配套；从本人官方请求的 Authorization 中获取 Bearer 后的值。合并变量非空时优先使用合并变量。",
-          "format": "单个访问令牌，不含 Bearer 前缀。也可用于显式 --daily-checkin；原仅配置此变量的自动入口保持不变。"
+          "format": "单个访问令牌，不含 Bearer 前缀。在 --local-daily 中须配套 WORKBUDDY_UID；也可用于显式 --daily-checkin。仅配置该变量时保持原自动入口。"
         },
         {
           "name": "WORKBUDDY_UID",
@@ -85579,12 +86183,83 @@
           "sensitive": false,
           "howToGet": "查看本人 WorkBuddy 官方会话中签到请求使用的主机名。旧版兼容配置，无需设置即可使用默认官方接口。",
           "format": "仅用于兼容签到和自检，按 WB_DOMAIN、WORKBUDDY_DOMAIN、WORKBUDDY_AUTH_DOMAIN 顺序读取。填 www.codebuddy.cn、www.workbuddy.cn 或 copilot.tencent.com，可带协议前缀；实际请求始终使用 HTTPS。"
+        },
+        {
+          "name": "WORKBUDDY_LOTTERY_MAX_PER_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "显式选择国内成长任务 lottery 后，在青龙环境变量中按需设置。",
+          "format": "单轮、单账号的抽奖次数上限，整数1至100；设置为1可沿用来源单轮抽一次的方式。留空保持维护版原有抽奖行为。"
+        },
+        {
+          "name": "WORKBUDDY_SIGNIN_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "从本人已登录的 WorkBuddy 官方网络请求读取 X-User-Id 和 Authorization 中 Bearer 后的明文访问令牌。从本人官方授权响应取得可选明文刷新令牌、访问和刷新有效期及组织字段。凭据只填到青龙环境变量或本人私有缓存。 迁移本人 Maquer 或 CPA 的已有明文导出时，可使用导出的 auth 和 account 字段。若导出缺少 UID 且无法从令牌读取，请从同一账号的官方请求取得。 迁移原 macOS 签到脚本时，从本人已登录的官方签到请求重新取得明文访问令牌和同一会话的用户标识。加密信封不能直接使用。",
+          "format": "仅 --wb-signin 入口需要此项或兼容凭据。每个非空行一个 JSON 对象，填写同一账号的 uid、accessToken。可选 refreshToken、accessExpiresAt、refreshExpiresAt、domain、enterpriseId、endpoint。时间为秒或毫秒时间戳。接口默认为 https://copilot.tencent.com，也支持 https://www.codebuddy.cn 或 https://www.workbuddy.cn。保留单对象以及旧版带 name、state 的数组兼容。 新版可直接填官方明文导出的嵌套对象，auth 内含 accessToken、可选 refreshToken、expiresAt、domain，account 内含 uid、可选 enterpriseId；也可使用同字段的扁平对象，用 expiresAt 标识导出，未知填 0。disabled 可选，须为布尔值。嵌套与扁平均逐行填写，可同批保留原 JSON 账号。导出凭据以官方域名判定区域，国际版填写 workbuddy.ai 或其官方子域。--wb-signin credit、trial、refresh 各自独立运行，支持 --only N 选择原序号。 使用 WorkBuddy 官方网页签到接口时，可将 endpoint 设为 https://www.workbuddy.cn。使用 --wb-signin --check 仅查询签到状态。",
+          "alternatives": [
+            "WORKBUDDY_AUTH",
+            "WORKBUDDY_STATE",
+            "WORKBUDDY_STATE_OUT",
+            "WORKBUDDY_ACCOUNTS",
+            "WORKBUDDY_AUTH_FILE",
+            "WORKBUDDY_SIGNIN_AUTH_FILES"
+          ]
+        },
+        {
+          "name": "WORKBUDDY_AUTH",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "从本人已登录的 WorkBuddy 官方网络请求读取 X-User-Id 和 Authorization 中 Bearer 后的明文访问令牌。从本人官方授权响应取得可选明文刷新令牌、访问和刷新有效期及组织字段。凭据只填到青龙环境变量或本人私有缓存。",
+          "format": "上游签到凭据兼容变量，接受单个 JSON 对象、旧账号数组或每行一个账号对象。规范变量优先，其次是旧版 JSON 格式 WORKBUDDY_ACCOUNTS。"
+        },
+        {
+          "name": "WORKBUDDY_STATE",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "指定本人私有目录内的 JSON 凭据缓存路径。可以沿用上游状态文件，先确认文件由本人拥有、权限为 0600。",
+          "format": "可选。仅用于 JSON 签到。已有缓存可独立提供账号。若同时有环境账号，按账号标识、官方域名、企业和租户匹配后选用缓存凭据。未配置输出路径时也是续期保存位置。 也用于显式 --wb-signin refresh。原导出仅作为逐行配置输入，续期写入此处或指定的输出缓存。"
+        },
+        {
+          "name": "WORKBUDDY_STATE_OUT",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "指定本人私有目录中的 JSON 续期输出路径。目录必须已存在且只能由本人写入。",
+          "format": "可选。已有缓存可独立提供账号，也是优先使用的续期输出位置。已有文件必须为本人拥有的 0600 普通文件。仅确需续期时保存令牌并使用同目录的私有锁，适用于青龙的类 Unix 环境。 也可用于 --wb-signin refresh 的显式续期。"
+        },
+        {
+          "name": "WORKBUDDY_SIGNIN_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙环境变量中自行设置，也可用 --wb-signin --dry-run。",
+          "format": "1、true、yes 或 on 开启完全断网预演，默认关闭。预演读取明确指定的凭据并验证格式，跳过续期、签到和真实通知。 也适用于 credit、trial 和 refresh；预演 refresh 时仍需有效格式的刷新凭据及私有缓存路径。"
+        },
+        {
+          "name": "WORKBUDDY_AUTH_FILE",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "从本人已登录的 WorkBuddy 或 CodeBuddy 客户端导出明文登录信息。在系统应用数据目录的 CodeBuddyExtension/Data/Public/auth 子目录查找 workbuddy-desktop.info 或 Tencent-Cloud.coding-copilot.info，或使用本人官方授权会话提供的同格式明文信息。由本人在青龙可访问的私有目录保存一份权限为 0600 的副本并填写路径。遇到加密信封请改用本人官方会话提供的明文变量。",
+          "format": "本人拥有的 0600 普通 JSON 文件路径。必填 auth.accessToken，可选 account.uid、auth.endpoint、auth.domain、auth.expiresAt 及 account.enterpriseId。未填 account.uid 时优先读取令牌中的用户标识，仍缺失时省略用户请求头。仅用于 --wb-signin auto、status 或 doctor，可和逐行配置在同一轮运行中使用。脚本只读打开文件，文件账号不会续期或写入私有缓存。 多文件使用 WORKBUDDY_SIGNIN_AUTH_FILES。"
+        },
+        {
+          "name": "WORKBUDDY_EXPERT_MODEL",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "如需自定义模型，从本人账号可用的 WorkBuddy 官方模型列表选择名称。只影响已显式选中并授权的六项专家体验任务，模型调用可能消耗积分。",
+          "format": "单个模型名称，以英文字母或数字开头，可含英文字母、数字、点号、下划线、冒号、斜杠或连字符，最多九十六个字符。留空沿用原模型配置。"
+        },
+        {
+          "name": "WORKBUDDY_SIGNIN_AUTH_FILES",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "从本人 WorkBuddy 官方已授权会话取得明文登录信息，在本人私有目录保存权限为 0600 的副本。已有明文 auths 账号文件可逐个指定。遇到加密信封时从官方会话重新取得明文凭据。",
+          "format": "每个非空行写一个文件路径。文件内容为含 auth 和可选 account 的 JSON，auth.accessToken 必填。文件与逐行 JSON 凭据、旧版单文件路径可同时配置。仅用于 --wb-signin auto、status、doctor，按明确的认证范围合并重复账号。仅配置这一变量时可直接运行，也可用 --wb-signin status 只读查询。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行一个账号；国内配套 AT/RT 放入 WORKBUDDY_REFRESH_TOKEN 同一行，按首字段分隔保留后续令牌；国际凭据独立逐行配置。账号依次独立处理，任一账号或阶段失败整体非零退出；禁止用 &、@ 或逗号分隔账号。Cookie 入口 BUDDY_COOKIE 每个非空行一个账号，整行请求头值保留，分号及等号属于同一账号的 Cookie 字段。每日积分入口每行原始令牌、uid+token 或同一账号的单行 JSON，仅首个+分割，保留后续令牌文本。--local-daily 入口使用 WORKBUDDY_ACCOUNTS，每个非空行 uid|accessToken，仅分割首个 |，账号独立执行，任一失败进程非零退出。独立每日积分入口可将明文长效令牌、访问令牌和配套字段写入同一行 JSON；旧变量 WB_REFRESH_TOKEN 每行填写一个长效令牌。"
+        "rule": "每个非空行一个账号；国内配套 AT/RT 放入 WORKBUDDY_REFRESH_TOKEN 同一行，按首字段分隔保留后续令牌；国际凭据独立逐行配置。账号依次独立处理，任一账号或阶段失败整体非零退出；禁止用 &、@ 或逗号分隔账号。Cookie 入口 BUDDY_COOKIE 每个非空行一个账号，整行请求头值保留，分号及等号属于同一账号的 Cookie 字段。每日积分入口每行原始令牌、uid+token 或同一账号的单行 JSON，仅首个+分割，保留后续令牌文本。--local-daily 入口使用 WORKBUDDY_ACCOUNTS，每个非空行 uid|accessToken，仅分割首个 |，账号独立执行，任一失败进程非零退出。独立每日积分入口可将明文长效令牌、访问令牌和配套字段写入同一行 JSON；旧变量 WB_REFRESH_TOKEN 每行填写一个长效令牌。 JSON 签到入口的 WORKBUDDY_SIGNIN_ACCOUNTS 每个非空行一个账号对象，旧版 JSON 对象和带 state 的账号数组继续可读。不同凭据入口可同时配置，部署时用 --wb-signin 选择 JSON 签到账号，使用各自的任务设置。 上游明文导出同样每个非空行一个对象，可和原 JSON 对象同时放在规范变量中；仅依据账号标识、官方接口、域和企业字段确认同一账号。导出账号沿用该入口的运行开关，国内日常、国际日常及其他入口仍按各自凭据和调度运行。显式配置 WORKBUDDY_AUTH_FILE 时，--wb-signin 的签到、状态查询和自检会在已有配置之后处理该文件中的账号。仅当账号标识、官方接口、域和企业字段均相符时合并，文件账号按自身凭据工作。 WORKBUDDY_SIGNIN_AUTH_FILES 接受逐行文件路径，与逐行 JSON 和旧版单文件账号依次合批，仅在账号标识或同一访问凭据及官方认证范围可确认相同时合并。"
       },
       "dependencies": [],
       "features": [
@@ -85597,7 +86272,7 @@
         "链式任务第一至六环保留原小程序进度、接受、间隔抖动、回读及领奖；第七环优先PC任务列表、接受和桌面灵感事件，未下发时保留原小程序回退链。",
         "新增显式选择的无畏契约拼豆专家及中国电商运营专家、抖音策略师、商家宣传页与海报设计师、直播电商教练；合法任务深链优先专家ID、精确市场查询、静态专家市场及已审核ID回退，保持真实对话与事件回退链。",
         "新增显式授权的 daily_activity：事件上报后按热力图计分回读；可配置真实对话回退；不读写上游私有状态路径。",
-        "国内夜猫子 black_cat 保持北京时间23:00至次日08:00窗口，应单独以30 23 * * *运行并显式选中及授权；默认日常调度沿用发布计划 19 7,12 * * *。",
+        "国内夜猫子 black_cat 保持北京时间23:00至次日08:00窗口，应单独以30 23 * * *运行并显式选中及授权；默认日常调度沿用发布计划 59 7,12 * * *。",
         "国际 --intl 保持独立凭据、活动状态探测、当日领奖与回读；关闭活动仅按已知业务码41000或明确状态处理。",
         "国际保活须显式授权；保留四模型及自定义模型回退链，采用参考中5.8.4请求头，每次生成会话与追踪标识，SSE需有效回答及完成标志才成功；保活与领奖分开核验。",
         "国际 --intl --trial 保持独立的一次性专家加油包领取，HTTP及业务码核验，14051表示已领；与日报、刷新和保活开关互斥，不加入默认日常任务。",
@@ -85615,7 +86290,7 @@
         "合并 Cookie 认证的加油站每日签到；--buddy-cookie 为独立入口，--check 仅查询，保留主题、今日状态、连续天数与累计积分；领取后回读核验，已签跳过。",
         "仅配置 BUDDY_COOKIE 且无参数、无原令牌变量时兼容直接运行；同时配置凭据时默认维持原日常任务，Cookie 入口拒绝混入国际、成长或续期参数。",
         "Cookie 逐行独立账号，内存会话支持服务端轮换、删除和过期；有限超时与响应大小限制、禁重定向、断网预演、脱敏日志及通知；无需浏览器或私有模块。",
-        "日常保持发布计划 19 7,12 * * *；Cookie 入口可独立以 54 10 * * * 运行；夜猫子及开学季调度保持既有约定。",
+        "日常保持发布计划 59 7,12 * * *；Cookie 入口可独立以 54 10 * * * 运行；夜猫子及开学季调度保持既有约定。",
         "合并每日积分独立入口 --daily-checkin，兼容 --token 与 WB_DAILY_CHECKIN_TOKEN；仅配置此变量时支持无参数执行，与其他凭据同时配置时显式选择。",
         "保留用户、组织、租户请求头与可选本人本机登录文件；无需安装客户端，环境凭据即可独立执行。",
         "国内签到及新入口按原顺序回退两个官方状态接口；状态未知时停止领取，写请求仅一次并回读今日已签。",
@@ -85637,7 +86312,32 @@
         "独立每日积分入口支持 --check-only 只读查看活动与签到状态和余额，并可用 --diagnose 验证凭据和签到状态；保留脱敏逐账号 JSON 和唯一任务汇总。",
         "兼容签到活动余额的单复数、嵌套及旧字段，保留零值；并继续独立显示官方资源查询的账户余额。签到请求只发送一次，成功或已签业务回执须通过状态回读核验。",
         "独立 --task-scopes 使用国内访问令牌，只读查询桌面、小程序和等级任务视图。分别统计官方返回条数，提示桌面常见每日任务可能轮换或迁移。等级里程碑独立统计。",
-        "国内日常签到只提交一次领取。若请求期间其他会话已签到，收到 HTTP 200 和已签到业务码 10001 后仍须回读今日已签，才能记为已完成。"
+        "国内日常签到只提交一次领取。若请求期间其他会话已签到，收到 HTTP 200 和已签到业务码 10001 后仍须回读今日已签，才能记为已完成。",
+        "显式选择国内抽奖时展示可安全显示的官方奖品、实物奖填写地址提示和抽奖前可用次数；可设置单轮抽奖上限。连登兑换展示官方回执提供的实发积分、能量、补签卡和抽奖次数，保留零值。",
+        "国内签到遇到 HTTP 400 和业务码10001 的明确回执时仍回读官方今日状态，确认已签到才记为已完成。",
+        "各业务入口使用同一套有序的逐任务统计和脱敏结果。青龙通知启用时优先使用 QLAPI.systemNotify，接口不可用时使用已有通知模块；断网预演中跳过的业务计为跳过。",
+        "新增 --wb-signin [auto|status|doctor] 签到入口。支持逐行 JSON、旧账号数组和单对象凭据，以及本人私有缓存。",
+        "doctor 完全离线，检查配置并输出凭据剩余有效期。status 仅读取官方签到状态和积分。auto 在明确开放且未签到时提交一次领取，并回读确认今日状态。官方明确关闭或不具备资格时跳过领取。",
+        "JSON 签到仅在访问凭据临期或官方读取返回认证失败且满足配置条件时续期，使用账号标识与认证范围匹配缓存，确认官方回执并原子保存。已拒绝的缓存访问凭据可在读取阶段尝试同一账号的原始访问凭据。",
+        "JSON 签到输出脱敏的逐账号 JSON 和汇总。支持活动名称、今日积分、连签天数、累计积分、连签奖励日和核验后的领取积分。",
+        "现有 JSON 签到兼容新版 Maquer 与 CPA 的明文 auth/account 和扁平凭据导出。支持区域、组织、有效期和禁用状态，同批处理原格式与导出格式。",
+        "--wb-signin credit 可用同一配置只读查询国内和国际积分日报，输出每个账号已核验的套餐数量、总量、剩余和用量。",
+        "--wb-signin trial 独立领取国际版一次性试用包。--wb-signin refresh 独立续期，可用 --only N 为单个账号执行，不串联签到和领奖。",
+        "导出凭据按区域使用官方接口和刷新请求头，兼容状态字段的大小写差异。官方确认会话失效时提示重新登录。",
+        "现有 JSON 签到入口的 auto、status 和 doctor 可读取本人指定的明文 WorkBuddy 或 CodeBuddy 登录文件。可和逐行配置同批检查，各账号独立处理，重复账号按官方认证范围合并。doctor 完全离线。",
+        "国内日常和 JSON 签到兼容仅带积分的官方领取回执，支持零积分；国内日常也兼容官方 HTTP 200 的 JSON 空值已签回执。均只提交一次领取，并回读确认今日已签到。",
+        "显式开启国内盲盒任务时，为每个单次开启请求生成独立去重标识，按官方回执验证结果，可显示安全的 Buddy 名称。",
+        "JSON 签到入口支持 --wb-signin --check 只读查询，状态日志、逐账号 JSON 和脱敏汇总展示官方提供的活动截止时间。",
+        "JSON 签到仅在领取回读确认今日已签后报告回执积分，兼容回执的 today_credit 字段与零值；回读未提供连签天数或累计积分时展示已核验回执中的相应字段。",
+        "国内成长查询接受官方返回的积分数值和数字字符串，保留零值，汇总已验证的积分余额、付费状态及成长任务完成数量。Buddy 查询显示可安全展示的名称、稀有度和性格。",
+        "国内使用 --query --activity-summary 额外只读统计官方热力图覆盖日期和活跃天数，跳过签到、任务变更及令牌续期。",
+        "显式选择六项国内专家体验之一时，在该任务接单和对话前核对官方活动起止时间。获得事件授权后，可用 WORKBUDDY_EXPERT_MODEL 指定模型，留空保持既有模型和回退链。",
+        "现有 --wb-signin 签到和只读查询展示官方响应提供的活动主题、连签奖励积分、本周逐日签到进度和本期完整有效签到日期。逐账号 JSON 包含同一批脱敏展示字段，通知汇总含日历记录数。",
+        "明文登录文件仅含访问令牌时也可参与现有文件账号签到和自检。有用户标识时沿用配套请求头，缺失时按源脚本的兼容方式处理。",
+        "JSON 签到入口支持逐行指定多份本人明文登录文件，和逐行环境账号及旧版单文件设置同批执行。保留文件账号的官方认证范围与既有只读来源规则，单份无效文件不会阻止其他账号。",
+        "独立只读任务视图分别统计桌面和小程序任务的完成、待处理、状态未识别及未解锁情况，提示需本人处理的已知任务和未适配数量，并将脱敏结果纳入任务汇总。",
+        "多份明文凭据在同一官方认证范围内使用完全相同的访问令牌时，即使其中一份缺少用户标识，也只执行一次有副作用的操作。",
+        "显式 --wb-signin auto --scheduled 在北京时间主签到时间前跳过本轮，在读取认证文件和缓存、处理账号前结束。可用 --start-time HH:MM 调整主签到时间，默认 09:00。--wb-signin --show-status 执行现有只读 status，关闭本轮通知。"
       ],
       "sideEffects": [
         "国内默认任务可能每日签到、领取已完成成长任务奖励、领取已到达旅行奖励或派遣空闲 Buddy 旅行。",
@@ -85656,7 +86356,10 @@
         "显式 --travel-auto 在已到达旅行领奖后满足派遣条件时可派遣下一次旅行。",
         "仅 --local-daily run 且服务端确认尚未签到时领取每日积分。",
         "仅显式选择 accept 时批量接取待接成长任务，改变任务接受状态。",
-        "独立每日积分入口配置明文长效令牌时向官方插件网关申请访问令牌，服务端可能同时轮换长效令牌；新凭据仅保存在本轮进程内存。"
+        "独立每日积分入口配置明文长效令牌时向官方插件网关申请访问令牌，服务端可能同时轮换长效令牌；新凭据仅保存在本轮进程内存。",
+        "显式选择 JSON 签到或仅配置该入口凭据时，auto 可为确认符合条件的账号领取每日积分。确需续期且已指定私有缓存时请求轮换访问凭据并原子写入缓存及使用私有锁文件。",
+        "显式执行 --wb-signin refresh 时可能轮换所选账号的官方认证凭据，并将核验结果原子保存到本人指定的私有缓存。",
+        "显式执行 --wb-signin trial 时可能领取符合条件的国际版账号的一次性试用包。"
       ],
       "review": {
         "staticPassed": true,
@@ -85669,20 +86372,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/132c582ed57df40f",
-        "candidateSha256": "7bbd7108f6f901b99bcb12232d7f8d204fbe1ce82ca328ecd3a968dbe32c7822"
+        "candidateSha256": "3c4b3d6c013f80061fdf9d86162abc540de79f56d6a269a28e4c902154b2e012"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "7bbd7108f6f901b99bcb12232d7f8d204fbe1ce82ca328ecd3a968dbe32c7822",
-        "releaseSha256": "677b4f0238e504ec74f34742013825abf2312a774c98d833719849022a862cba",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "3c4b3d6c013f80061fdf9d86162abc540de79f56d6a269a28e4c902154b2e012",
+        "releaseSha256": "9a76af36d012df3841f386cd57af2d52becab83bf4f1ae8353f41f6b7e04b6ca",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:32.047945+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "7bbd7108f6f901b99bcb12232d7f8d204fbe1ce82ca328ecd3a968dbe32c7822",
-          "toCandidateSha256": "677b4f0238e504ec74f34742013825abf2312a774c98d833719849022a862cba",
+          "approvedAt": "2026-11-30T13:05:37.966411+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "3c4b3d6c013f80061fdf9d86162abc540de79f56d6a269a28e4c902154b2e012",
+          "toCandidateSha256": "9a76af36d012df3841f386cd57af2d52becab83bf4f1ae8353f41f6b7e04b6ca",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

@@ -2,12 +2,14 @@
 # name: 百度网盘签到
 # cron: 1 11 * * *
 # new Env('百度网盘签到')
-# qinglong-notification-tasks: 每日签到, 每日答题, 会员信息查询
+# qinglong-notification-tasks: 每日签到, 每日答题, 会员信息查询, App 签到与累计奖励状态查询
 """百度网盘每日签到、每日答题及会员等级和成长值查询。
 
 来源 f1shQAQ/ql-scripts/checkin_baiduwp.py，许可 MIT。
 原始接口参考 Sitoi/dailycheckin 的 baiduwp 模块（MIT）。
 保留原来源署名，维护版本使用 Python 标准库独立实现 HTTP。
+App 状态参考 awakaze/cf-netdisk-signin 的 src/core.js（MIT），
+在独立青龙入口内仅复用只读数据约定。
 
 BAIDUWP_COOKIE 必填，每个非空行一个账号，可填完整 Cookie 或 BDUSS 值。
 登录 https://pan.baidu.com，使用浏览器开发者工具的网络面板，查看本人
@@ -18,7 +20,9 @@ BAIDUWP_COOKIE 必填，每个非空行一个账号，可填完整 Cookie 或 BD
 重复账号优先使用含 STOKEN 或其他 Cookie 字段的凭据，完整程度相同时使用
 BAIDU_COOKIE。无效行单独报错，其他账号继续执行。
 原 baiduwangpan_checkin.py 的 02:27 任务迁移至本脚本的 11:01 任务。
-BAIDUWP_TASKS 可选签到 sign、答题 question 或会员查询 member，默认均执行。
+BAIDUWP_TASKS 默认执行签到 sign、答题 question 和会员查询 member。
+单独选择 mobile-status 时，只查询 App 签到和累计奖励状态。
+该查询要求同一账号完整 Cookie 自带唯一的 BAIDUCUID，不合并两行凭据。
 BAIDUWP_DRY_RUN 或 BAIDUWANGPAN_DRY_RUN 为真时完全离线预演。
 BAIDUWP_DELAY_MAX 或旧 BAIDUWANGPAN_DELAY_MAX 可设置正式运行前的随机等待上限。
 QINGLONG_NOTIFY=1 强制尝试青龙通知，0 关闭，默认 auto 仅通知选择器命中的脚本。
@@ -26,6 +30,28 @@ QINGLONG_NOTIFY_SCRIPTS 可用目录相对路径、文件名、glob 或目录编
 支持逗号、分号和空白分隔，* 代表全部，未配置名单时默认名单为空。
 QINGLONG_NOTIFY_DIR 可指定含 notify.py 或 sendNotify.js 的青龙通知目录。
 通知失败不会覆盖业务退出码，配置错误或任一账号失败均非零退出。
+
+MIT License
+
+Copyright (c) 2026 awakaze
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 """
 from __future__ import annotations
 # qinglong-notification-policy: begin
@@ -55,10 +81,12 @@ FALSE_VALUES = {"0", "false", "no", "off"}
 MAX_RESPONSE = 1024 * 1024
 MAX_SCHEDULE_DELAY = 300
 ACTION_INTERVAL = 3
+MOBILE_STATUS = "mobile-status"
 TASK_ALIASES = {
     "sign": "sign", "signin": "sign", "checkin": "sign",
     "question": "question", "quiz": "question", "answer": "question",
     "member": "member", "vip": "member", "summary": "member",
+    MOBILE_STATUS: MOBILE_STATUS,
 }
 DETAIL_STATES = {
     "success": "success", "alreadyComplete": "already_complete", "skipped": "skipped", "failure": "failed",
@@ -164,6 +192,14 @@ def load_accounts():
     return accounts
 
 
+def account_mobile_cuid(cookie):
+    fields = [item.strip().partition("=") for item in cookie.split(";")]
+    values = [value for key, _, value in fields if key == "BAIDUCUID"]
+    if len(values) != 1 or not values[0] or any(char.isspace() for char in values[0]):
+        raise TaskError("App 状态查询需要本人同一账号完整 Cookie 中唯一有效的 BAIDUCUID")
+    return values[0]
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise TaskError("接口发生重定向，已停止该请求以保护凭据")
@@ -175,12 +211,24 @@ class Client:
         self.opener = urllib.request.build_opener(NoRedirect())
 
     def get(self, path, **params):
-        query = urllib.parse.urlencode({**COMMON, **params}, doseq=True)
-        request = urllib.request.Request(API + path + "?" + query, headers={
+        return self._get_json(path, {**COMMON, **params}, {
             "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36",
             "Referer": API + "/wap/svip/growth/task",
             "Accept": "application/json, text/plain, */*",
             "X-Requested-With": "XMLHttpRequest",
+        })
+
+    def get_mobile_status(self, cuid):
+        data = self._get_json("/coins/taskcenter/signinlist", {"cuid": cuid}, {"Accept": "application/json"})
+        code = data.get("errno", data.get("error_code"))
+        if type(code) is not int or code != 0:
+            raise TaskError("App 状态接口未返回明确成功码")
+        return data.get("data")
+
+    def _get_json(self, path, params, headers):
+        query = urllib.parse.urlencode(params, doseq=True)
+        request = urllib.request.Request(API + path + "?" + query, headers={
+            **headers,
             "Cookie": self.cookie,
         })
         try:
@@ -256,11 +304,53 @@ def user_info(client):
     return "success", f"会员等级 {level}，成长值 {value}"
 
 
+def mobile_status(client):
+    data = client.get_mobile_status(account_mobile_cuid(client.cookie))
+    if not isinstance(data, dict):
+        raise TaskError("App 签到状态响应结构异常")
+    signed = data.get("signed_today")
+    days = data.get("signin_days")
+    rewards = data.get("reward_list")
+    if type(signed) is not int or signed not in {0, 1} or type(days) is not int or days < 0:
+        raise TaskError("App 签到状态或累计天数无效")
+    if not isinstance(rewards, list):
+        raise TaskError("累计奖励状态响应结构异常")
+
+    tiers = {}
+    for reward in rewards:
+        if not isinstance(reward, dict):
+            raise TaskError("累计奖励档位格式异常")
+        day = reward.get("day")
+        received = reward.get("received")
+        prizes = reward.get("prize")
+        if type(day) is not int or day < 1 or day in tiers:
+            raise TaskError("累计奖励档位天数无效或重复")
+        if not isinstance(prizes, list) or not prizes or type(received) is not int or not 0 <= received <= len(prizes):
+            raise TaskError("累计奖励领取状态无效")
+        tiers[day] = (received, len(prizes))
+
+    outstanding = [day for day, (received, total) in tiers.items() if received < total]
+    claimable = sum(day <= days for day in outstanding)
+    claimed = sum(received for received, _ in tiers.values())
+    next_day = min(outstanding, default=None)
+    progress = (
+        f"；下一未领完档位 {next_day} 天"
+        f"，还需 {max(0, next_day - days)} 天"
+        if next_day is not None else "；当前无未领完档位"
+    )
+    return (
+        "success",
+        f"App 今日{'已签到' if signed else '未签到'}，累计签到 {days} 天；"
+        f"服务器记录已领 {claimed} 份奖励，已达标未领完 {claimable} 档{progress}",
+    )
+
+
 STAGES = (
     ("sign", "每日签到", signin),
     ("question", "每日答题", answer_question),
     ("member", "会员信息查询", user_info),
 )
+MOBILE_STAGE = (MOBILE_STATUS, "App 签到与累计奖励状态查询", mobile_status)
 
 
 def selected_tasks():
@@ -269,8 +359,12 @@ def selected_tasks():
         return [name for name, _, _ in STAGES]
     aliases = {item for item in re.split(r"[,;\s]+", raw) if item}
     if not aliases or aliases - TASK_ALIASES.keys():
-        raise TaskError("BAIDUWP_TASKS 仅支持签到 sign、答题 question 或会员查询 member 及其文档别名")
+        raise TaskError("BAIDUWP_TASKS 支持签到 sign、答题 question、会员查询 member 和只读 mobile-status")
     tasks = {TASK_ALIASES[item] for item in aliases}
+    if MOBILE_STATUS in tasks:
+        if len(tasks) != 1:
+            raise TaskError("只读 mobile-status 必须单独选择")
+        return [MOBILE_STATUS]
     return [name for name, _, _ in STAGES if name in tasks]
 
 
@@ -360,8 +454,10 @@ def main():
     if not accounts:
         log("❌ 配置错误，请设置 BAIDUWP_COOKIE 或 BAIDU_COOKIE，每行一个账号")
 
+    run_stages = (MOBILE_STAGE,) if MOBILE_STATUS in tasks else STAGES
+    stage_count = len(run_stages)
     totals = dict.fromkeys(DETAIL_STATES, 0)
-    task_details = {label: dict.fromkeys(DETAIL_STATES.values(), 0) for _, label, _ in STAGES}
+    task_details = {label: dict.fromkeys(DETAIL_STATES.values(), 0) for _, label, _ in run_stages}
     results = []
     configuration_errors = int(bool(settings_error)) + int(not accounts)
     has_run_action = False
@@ -377,15 +473,17 @@ def main():
         if account_error:
             stats["failure"] = 1
             log(f"❌ 账号 {index} 配置检查失败，{account_error}")
-        for stage_index, (name, label, action) in enumerate(STAGES, 1):
+        for stage_index, (name, label, action) in enumerate(run_stages, 1):
             stage_start = time.monotonic()
-            log(f"账号 {index} 阶段 {stage_index}/{len(STAGES)} {label} 开始")
+            log(f"账号 {index} 阶段 {stage_index}/{stage_count} {label} 开始")
             try:
                 if account_error:
                     state, message = "skipped", "配置检查失败"
                 elif name not in tasks:
                     state, message = "skipped", "未选择此任务"
                 elif dry_run:
+                    if name == MOBILE_STATUS:
+                        account_mobile_cuid(cookie)
                     state, message = "skipped", "DRY_RUN_OK 配置有效，离线预演，未调用接口"
                 else:
                     if client is None:
@@ -405,7 +503,7 @@ def main():
             stats[state] += 1
             task_details[label][DETAIL_STATES[state]] += 1
             outcomes[label] = {"status": DETAIL_STATES[state], "message": message}
-            log(f"{ICONS[state]} 账号 {index} 阶段 {stage_index}/{len(STAGES)} {label}，{message}，耗时 {time.monotonic() - stage_start:.2f} 秒")
+            log(f"{ICONS[state]} 账号 {index} 阶段 {stage_index}/{stage_count} {label}，{message}，耗时 {time.monotonic() - stage_start:.2f} 秒")
         for key in totals:
             totals[key] += stats[key]
         passed = stats["failure"] == 0
@@ -413,7 +511,7 @@ def main():
         if account_error:
             result["configurationError"] = account_error
         results.append(result)
-        log(f"账号 {index} 统计，总任务 {len(STAGES)}，成功 {stats['success']}，已完成 {stats['alreadyComplete']}，跳过 {stats['skipped']}，失败 {stats['failure'] - int(bool(account_error))}，耗时 {time.monotonic() - account_start:.2f} 秒")
+        log(f"账号 {index} 统计，总任务 {stage_count}，成功 {stats['success']}，已完成 {stats['alreadyComplete']}，跳过 {stats['skipped']}，失败 {stats['failure'] - int(bool(account_error))}，耗时 {time.monotonic() - account_start:.2f} 秒")
     succeeded = sum(item["ok"] for item in results)
     failed = len(accounts) - succeeded
     exit_code = 0 if accounts and not failed else 1
