@@ -55,14 +55,6 @@
 <td><a href="../scripts/task_98d86c7c.js.md">task_98d86c7c.js.md</a>（<code>docs/scripts/task_98d86c7c.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>百度网盘签到</td>
-<td><code>scripts/checkin_baiduwp.py</code></td>
-<td><code>python3 scripts/checkin_baiduwp.py</code></td>
-<td nowrap>1 11 * * *</td>
-<td nowrap>已检查</td>
-<td><a href="../scripts/checkin_baiduwp.py.md">checkin_baiduwp.py.md</a>（<code>docs/scripts/checkin_baiduwp.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>什么值得买签到</td>
 <td><code>scripts/smzdm_checkin.js</code></td>
 <td><code>node scripts/smzdm_checkin.js</code></td>
@@ -629,6 +621,14 @@
 <td nowrap>37 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../scripts/check_in_worker.py.md">check_in_worker.py.md</a>（<code>docs/scripts/check_in_worker.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>百度网盘签到</td>
+<td><code>scripts/checkin_baiduwp.py</code></td>
+<td><code>python3 scripts/checkin_baiduwp.py</code></td>
+<td nowrap>1 11 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/checkin_baiduwp.py.md">checkin_baiduwp.py.md</a>（<code>docs/scripts/checkin_baiduwp.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>LaTeX工作室签到</td>

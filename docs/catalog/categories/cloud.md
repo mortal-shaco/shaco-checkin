@@ -51,7 +51,7 @@
 <td><code>scripts/checkin_baiduwp.py</code></td>
 <td><code>python3 scripts/checkin_baiduwp.py</code></td>
 <td nowrap>1 11 * * *</td>
-<td nowrap>已检查</td>
+<td nowrap>待检查</td>
 <td><a href="../../scripts/checkin_baiduwp.py.md">checkin_baiduwp.py.md</a>（<code>docs/scripts/checkin_baiduwp.py.md</code>）</td>
 </tr>
 <tr>

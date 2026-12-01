@@ -23,6 +23,8 @@ BAIDU_COOKIE。无效行单独报错，其他账号继续执行。
 BAIDUWP|{"cookie":"完整 Cookie"} 行。其他任务仍由聚合脚本运行。
 同一 BDUSS 优先使用专用变量中的配置，不同账号继续执行。DAILY_DRY_RUN=1
 只预演从 DAILY_ACCOUNTS 迁移的账号，BAIDUWP_DRY_RUN=1 预演全部账号。
+专用变量仅含 BDUSS 时，可优先使用相同账号的迁移完整 Cookie（需包含 STOKEN），
+仍执行专用账号选定的任务。迁移账号设为仅预演时，专用账号继续使用原 Cookie。
 迁移账号保留原聚合的三项网页任务，BAIDUWP_TASKS 仅调整专用变量中的账号。
 青龙默认沿用本任务 11:01。要沿用原聚合里的百度网盘 09:41，请只修改本任务
 的定时为 41 9 * * *。聚合脚本的其他任务继续原定时，无需新建网盘任务。
@@ -76,6 +78,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -92,17 +95,45 @@ MOBILE_STATUS = "mobile-status"
 TASK_ALIASES = {
     "sign": "sign", "signin": "sign", "checkin": "sign",
     "question": "question", "quiz": "question", "answer": "question",
-    "member": "member", "vip": "member", "summary": "member",
+    "member": "member", "vip": "member", "summary": "member", "info": "member",
     MOBILE_STATUS: MOBILE_STATUS,
 }
 DETAIL_STATES = {
     "success": "success", "alreadyComplete": "already_complete", "skipped": "skipped", "failure": "failed",
 }
 ICONS = {"success": "✅", "alreadyComplete": "☑️", "skipped": "⏭️", "failure": "❌"}
+BUSINESS_CODE_FIELDS = ("errno", "err_no", "error_code", "code")
+MESSAGE_FIELDS = ("show_msg", "error_msg", "errmsg", "message", "msg")
+RESPONSE_CONTAINERS = ("data", "result")
+COMPLETION_FIELDS = {
+    *BUSINESS_CODE_FIELDS, *MESSAGE_FIELDS, *RESPONSE_CONTAINERS,
+    "request_id", "requestId", "server_time", "serverTime",
+}
+SIGN_PHASE = "每日签到"
+QUESTION_PHASE = "读取每日题目"
+ANSWER_PHASE = "提交每日答案"
+REQUEST_PHASES = {
+    "/rest/2.0/membership/level": SIGN_PHASE,
+    "/act/v2/membergrowv2/getdailyquestion": QUESTION_PHASE,
+    "/act/v2/membergrowv2/answerquestion": ANSWER_PHASE,
+    "/rest/2.0/membership/user": "会员信息查询",
+    "/coins/taskcenter/signinlist": "App 签到状态查询",
+}
+SIGN_COMPLETED = {"今日已签到", "今天已签到", "已经签到", "已签到", "重复签到"}
+QUESTION_COMPLETED = {"今日已答题", "今天已答题", "已经答过", "已答题", "已回答"}
+COMPLETION_MESSAGES = {SIGN_PHASE: SIGN_COMPLETED, QUESTION_PHASE: QUESTION_COMPLETED, ANSWER_PHASE: QUESTION_COMPLETED}
 
 
 class TaskError(Exception):
     """只携带本地生成的脱敏错误。"""
+
+
+class BusinessCodeError(TaskError):
+    """官方接口返回了非零业务码。"""
+
+
+class AlreadyComplete(TaskError):
+    """指定任务的官方接口明确返回已完成。"""
 
 
 def log(message):
@@ -125,17 +156,57 @@ def find_key(value, key):
     return None
 
 
-def check_codes(data):
-    """不推测未提供证据的非零业务码语义。"""
+def numeric_business_code(value):
+    if type(value) in (int, str) and re.fullmatch(r"[+-]?[0-9]{1,6}", str(value)):
+        return int(value)
+    return None
+
+
+def check_codes(data, phase):
     if not isinstance(data, dict):
-        raise TaskError("接口 JSON 结构无效")
-    for key in ("errno", "err_no", "error_code", "code"):
+        raise TaskError(f"{phase}接口 JSON 结构无效")
+    for key in BUSINESS_CODE_FIELDS:
         code = data.get(key)
         if code is not None and (isinstance(code, bool) or str(code) != "0"):
-            raise TaskError("接口返回非成功业务码，请检查登录状态或服务接口")
-    for key in ("data", "result"):
+            number = numeric_business_code(code)
+            detail = f"（{key}={number}）" if number is not None else "（业务码格式异常）"
+            raise BusinessCodeError(f"{phase}接口返回非成功业务码{detail}，请检查登录状态或服务接口")
+    for key in RESPONSE_CONTAINERS:
         if isinstance(data.get(key), dict):
-            check_codes(data[key])
+            check_codes(data[key], phase)
+
+
+def confirmed_completion(data, phase):
+    allowed_messages = COMPLETION_MESSAGES.get(phase)
+    if not allowed_messages:
+        return False
+    pending = [data]
+    codes = set()
+    messages = set()
+    while pending:
+        node = pending.pop()
+        if set(node) - COMPLETION_FIELDS:
+            return False
+        for key in BUSINESS_CODE_FIELDS:
+            if node.get(key) is not None:
+                code = numeric_business_code(node[key])
+                if code is None or code in {-6, -7} or 400 <= abs(code) < 600:
+                    return False
+                codes.add(code)
+        for key in MESSAGE_FIELDS:
+            message = node.get(key)
+            if message not in (None, ""):
+                if not isinstance(message, str):
+                    return False
+                messages.add(message.strip().rstrip("。！!").strip())
+        for key in RESPONSE_CONTAINERS:
+            child = node.get(key)
+            if isinstance(child, dict):
+                pending.append(child)
+            elif child is not None:
+                return False
+    # 只有同一明确业务码、同一任务的无冲突完成回执可覆盖非零错误。
+    return len(codes) == 1 and 0 not in codes and bool(messages) and messages <= allowed_messages
 
 
 def number(value):
@@ -214,6 +285,7 @@ def daily_account_lines():
 def load_accounts():
     legacy = [line.strip() for line in os.getenv("BAIDU_COOKIE", "").splitlines() if line.strip()]
     primary = [line.strip() for line in os.getenv("BAIDUWP_COOKIE", "").splitlines() if line.strip()]
+    allow_daily_upgrade = os.getenv("DAILY_DRY_RUN") != "1"
     accounts = []
     identities = {}
     for lines, source in ((legacy, "legacy"), (primary, "primary"), (daily_account_lines(), "daily")):
@@ -228,15 +300,22 @@ def load_accounts():
                 accounts.append((None, str(exc), is_daily))
                 continue
             bduss = fields["BDUSS"]
-            rank = (not is_daily, bool(fields.get("STOKEN")), len(fields) > 1, source == "legacy")
+            has_stoken = bool(fields.get("STOKEN"))
+            has_extra_fields = len(fields) > 1
+            rank = (not is_daily, has_stoken, has_extra_fields, source == "legacy")
             if bduss not in identities:
                 identities[bduss] = (len(accounts), rank)
                 accounts.append((cookie, "", is_daily))
                 continue
             index, previous_rank = identities[bduss]
+            dedicated, _, had_extra_fields, prefers_old_variable = previous_rank
             if rank > previous_rank:
                 identities[bduss] = (index, rank)
                 accounts[index] = (cookie, "", is_daily)
+            elif is_daily and allow_daily_upgrade and dedicated and not had_extra_fields and has_stoken:
+                if sum(item.strip().partition("=")[0] == "STOKEN" for item in cookie.split(";")) == 1:
+                    identities[bduss] = (index, (True, has_stoken, has_extra_fields, prefers_old_variable))
+                    accounts[index] = (cookie, "", False)
     return accounts
 
 
@@ -274,6 +353,7 @@ class Client:
         return data.get("data")
 
     def _get_json(self, path, params, headers):
+        phase = REQUEST_PHASES[path]
         query = urllib.parse.urlencode(params, doseq=True)
         request = urllib.request.Request(API + path + "?" + query, headers={
             **headers,
@@ -282,16 +362,26 @@ class Client:
         try:
             with self.opener.open(request, timeout=15) as response:
                 if response.status != 200:
-                    raise TaskError("接口 HTTP 状态异常")
+                    raise TaskError(f"{phase}接口 HTTP 状态异常")
                 raw = response.read(MAX_RESPONSE + 1)
             if len(raw) > MAX_RESPONSE:
-                raise TaskError("接口响应超过大小限制")
+                raise TaskError(f"{phase}接口响应超过大小限制")
             data = json.loads(raw.decode("utf-8-sig"))
         except TaskError:
             raise
+        except urllib.error.HTTPError as exc:
+            status = exc.code
+            if type(status) is int and 100 <= status < 600:
+                raise TaskError(f"{phase}接口 HTTP {status}") from None
+            raise TaskError(f"{phase}接口 HTTP 状态异常") from None
         except Exception:
-            raise TaskError("接口请求失败、超时或 JSON 无效") from None
-        check_codes(data)
+            raise TaskError(f"{phase}接口请求失败、超时或 JSON 无效") from None
+        try:
+            check_codes(data, phase)
+        except BusinessCodeError:
+            if confirmed_completion(data, phase):
+                raise AlreadyComplete from None
+            raise
         return data
 
 
@@ -303,7 +393,10 @@ def already_complete(data, phrases):
 
 
 def signin(client):
-    data = client.get("/rest/2.0/membership/level", method="signin")
+    try:
+        data = client.get("/rest/2.0/membership/level", method="signin")
+    except AlreadyComplete:
+        return "alreadyComplete", "今日已签到"
     points = find_key(data, "points")
     if points is not None:
         return "success", "签到成功，成长值 +" + number(points)
@@ -313,7 +406,10 @@ def signin(client):
 
 
 def answer_question(client):
-    data = client.get("/act/v2/membergrowv2/getdailyquestion")
+    try:
+        data = client.get("/act/v2/membergrowv2/getdailyquestion")
+    except AlreadyComplete:
+        return "alreadyComplete", "今日已答题"
     ask_id = find_key(data, "ask_id")
     answer = find_key(data, "answer")
     if ask_id is None or answer is None:
@@ -326,7 +422,10 @@ def answer_question(client):
     if not answers or any(isinstance(item, bool) or not isinstance(item, (str, int)) or not str(item) for item in answers):
         raise TaskError("每日题目答案格式异常")
     time.sleep(2)
-    data = client.get("/act/v2/membergrowv2/answerquestion", ask_id=ask_id, answer=answer)
+    try:
+        data = client.get("/act/v2/membergrowv2/answerquestion", ask_id=ask_id, answer=answer)
+    except AlreadyComplete:
+        return "alreadyComplete", "今日已答题"
     score = find_key(data, "score")
     if score is not None:
         return "success", "答题成功，成长值 +" + number(score)

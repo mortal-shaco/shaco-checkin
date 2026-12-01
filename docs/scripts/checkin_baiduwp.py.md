@@ -1,10 +1,10 @@
 # 百度网盘签到
 
-- 管理状态：`已检查`（与本地脚本管理一致：待检查 / 已检查 / 上架）
+- 管理状态：`待检查`（与本地脚本管理一致：待检查 / 已检查 / 上架）
 - 脚本路径：`scripts/checkin_baiduwp.py`
 - 青龙命令：`python3 scripts/checkin_baiduwp.py`
 - 建议 Cron：`1 11 * * *`
-- 发布哈希：`16d18332593e20f948870fb5b66473467fa80da3134c15a5e652c6848c136eb5`
+- 发布哈希：`60dd44835ec413d9687fb0949e6c68fcf54cae25b2b36cbed7d5f914554f4503`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -24,6 +24,9 @@
 - 旧独立入口 scripts/baiduwangpan_checkin.py 已合并，原 02:27 迁移到现有专用任务。
 - 每日任务聚合的 BAIDUWP 网盘功能统一在 scripts/checkin_baiduwp.py 执行。专用任务保留 11:01；如需沿用原网盘 09:41，修改这条专用青龙任务的定时为 41 9 * * *。聚合脚本继续在 09:41 运行其他任务。
 - 迁移账号继续执行三个网页任务，专用账号使用 BAIDUWP_TASKS；相同 BDUSS 只执行一次，使用专用账号的选择。
+- 签到和答题接口以无冲突的明确回执识别已完成；读取题目确认已回答时无需再次提交。
+- 对不明确的接口回执保留失败，并记录请求阶段和固定格式业务码。
+- 同一 BDUSS 的专用账号仅含 BDUSS 时，正式迁移行可以提供包含唯一 STOKEN 的完整 Cookie，继续沿用专用账号的任务设置；已有完整专用 Cookie 或迁移仅预演时使用原专用 Cookie。
 
 ## 环境变量与参数
 
@@ -52,7 +55,7 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：沿用每日任务聚合中本人的百度网盘账号行；使用在百度网盘官方网页登录后取得的完整 Cookie，勿公开。也可以改用 BAIDUWP_COOKIE，再删除相应的聚合配置行。
-- 填写格式：每个非空行一项，兼容 BAIDUWP|完整 Cookie 或 BAIDUWP|{"cookie":"完整 Cookie"}。只按第一个 | 分隔，任务名不区分大小写。其他应用行继续由聚合脚本处理。重复 BDUSS 优先使用专用变量，保留不同账号。
+- 填写格式：每个非空行一项，兼容 BAIDUWP|完整 Cookie 或 BAIDUWP|{"cookie":"完整 Cookie"}。只按第一个 | 分隔，任务名不区分大小写。其他应用行继续由聚合脚本处理。重复 BDUSS 优先使用专用变量，保留不同账号。 同一 BDUSS 的专用账号仅含 BDUSS 时，正式迁移行可以提供包含唯一 STOKEN 的完整 Cookie，继续沿用专用账号的任务设置；已有完整专用 Cookie 或迁移仅预演时使用原专用 Cookie。
 
 ### `DAILY_OPTIONS`
 
@@ -73,7 +76,7 @@
 - 必填：否
 - 敏感：否
 - 获取或设置：需要限定本轮执行的任务时填写。留空依次执行签到、答题和会员查询。 只查看 App 签到状态及累计奖励时，单独填写 mobile-status。
-- 填写格式：逗号、分号或空白分隔，不区分大小写。签到接受 sign、signin、checkin；答题接受 question、quiz、answer；会员查询接受 member、vip、summary。重复任务合并，按原顺序执行；未知选项使配置校验失败。 mobile-status 只读，必须单独配置且不执行签到、答题或领奖。 只调整专用变量中的账号，迁移账号仍执行原聚合三项网页任务。
+- 填写格式：逗号、分号或空白分隔，不区分大小写。签到接受 sign、signin、checkin；答题接受 question、quiz、answer；会员查询接受 member、vip、summary、info。重复任务合并，按原顺序执行；未知选项使配置校验失败。 mobile-status 只读，必须单独配置且不执行签到、答题或领奖。 只调整专用变量中的账号，迁移账号仍执行原聚合三项网页任务。
 
 ### `BAIDUWP_DRY_RUN`
 
@@ -130,11 +133,11 @@
 
 ## 多账号
 
-每个非空行一个账号，完整 Cookie 同行填写。可用 BAIDUWP_COOKIE、BAIDU_COOKIE 或 DAILY_ACCOUNTS 的 BAIDUWP 行。保留不同的 BDUSS；相同值优先选专用变量，再按 STOKEN、额外字段和旧 BAIDU_COOKIE 的顺序取更完整凭据。
+每个非空行一个账号，完整 Cookie 同行填写。可用 BAIDUWP_COOKIE、BAIDU_COOKIE 或 DAILY_ACCOUNTS 的 BAIDUWP 行。保留不同的 BDUSS；相同值优先选专用变量，再按 STOKEN、额外字段和旧 BAIDU_COOKIE 的顺序取更完整凭据。 同一 BDUSS 的专用账号仅含 BDUSS 时，正式迁移行可以提供包含唯一 STOKEN 的完整 Cookie，继续沿用专用账号的任务设置；已有完整专用 Cookie 或迁移仅预演时使用原专用 Cookie。
 
 ## 验证与兼容性
 
-SHA-256 `16d18332593e20f948870fb5b66473467fa80da3134c15a5e652c6848c136eb5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/39580db6919e11a5`。
+SHA-256 `60dd44835ec413d9687fb0949e6c68fcf54cae25b2b36cbed7d5f914554f4503`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/39580db6919e11a5`。
 
 ## 副作用与风险
 
