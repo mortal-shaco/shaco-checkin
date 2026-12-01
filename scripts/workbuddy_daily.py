@@ -2,8 +2,11 @@
 # -*- coding: utf-8 -*-
 # name: WorkBuddy 国内版日常维护
 # cron: 59 7,12 * * *
-# qinglong-notification-tasks: 配置检查,凭据检查与按需续期,凭据检查与显式续期,检查凭据及按需兑换访问令牌,检查账号参数,只读旅行状态与目的地,独立猫猫旅行,独立开学季 query,独立开学季 share,独立开学季 report,独立开学季 growth,独立开学季 claim,独立开学季 lottery,只读签到状态面板,桌面成长任务,小程序成长任务,等级里程碑,只读积分日报,只读国际版积分日报,独立领取一次性专家加油包,活动探测、每日奖励领取与回读,独立模型保活,账号身份、积分、用量、成长及任务查询,每日签到,批量接取待接任务,达标领奖,猫猫旅行,Buddy信息,徽章查询,抽奖,盲盒,礼包补偿,昨日补签,每日活跃,连登兑换,设计创意模式,召唤3次专家团,发现应用,和平精英主题,体验资料库,召唤5次专家,使用5个模板,GLM-5.2模型对话,夜猫子活动,腾讯轻量云专家,小程序对话,小程序专家对话,小程序对话5次,小程序定时任务,小程序GLM5.2,小程序对话10次,PC灵感功能,无畏契约拼豆专家,中国电商运营专家,抖音策略师,商家宣传页与海报设计师,直播电商教练,成长任务最终领奖,加油站状态查询,加油站每日领取,查询签到状态（双接口兜底）,领取每日积分,刷新活动及积分,查询账户余额,查询积分发放与到期记录,查询今日状态,读取真实余额基准,领取每日签到积分,核验服务端签到状态,核验真实资源包增长,检查 JSON 凭据有效期,查询 JSON 账号签到状态,领取并核验 JSON 账号签到积分,查询 JSON 账号积分日报,领取 JSON 账号国际试用包,显式续期 JSON 账号,只读成长热力图统计,只读加油站余额,只读资源周期额度,只读连登兑换进度
+# qinglong-notification-tasks: 配置检查,凭据检查与按需续期,凭据检查与显式续期,检查凭据及按需兑换访问令牌,检查账号参数,只读旅行状态与目的地,独立猫猫旅行,独立开学季 query,独立开学季 share,独立开学季 report,独立开学季 growth,独立开学季 claim,独立开学季 lottery,只读签到状态面板,桌面成长任务,小程序成长任务,等级里程碑,只读积分日报,只读国际版积分日报,独立领取一次性专家加油包,活动探测、每日奖励领取与回读,独立模型保活,账号身份、积分、用量、成长及任务查询,每日签到,批量接取待接任务,达标领奖,猫猫旅行,Buddy信息,徽章查询,抽奖,盲盒,礼包补偿,昨日补签,每日活跃,连登兑换,设计创意模式,召唤3次专家团,发现应用,和平精英主题,体验资料库,召唤5次专家,使用5个模板,GLM-5.2模型对话,夜猫子活动,腾讯轻量云专家,小程序对话,小程序专家对话,小程序对话5次,小程序定时任务,小程序GLM5.2,小程序对话10次,PC灵感功能,无畏契约拼豆专家,中国电商运营专家,抖音策略师,商家宣传页与海报设计师,直播电商教练,成长任务最终领奖,加油站状态查询,加油站每日领取,查询签到状态（双接口兜底）,领取每日积分,刷新活动及积分,查询账户余额,查询积分发放与到期记录,查询今日状态,读取真实余额基准,领取每日签到积分,核验服务端签到状态,核验真实资源包增长,检查 JSON 凭据有效期,查询 JSON 账号签到状态,领取并核验 JSON 账号签到积分,查询 JSON 账号积分日报,领取 JSON 账号国际试用包,显式续期 JSON 账号,只读成长热力图统计,只读加油站余额,只读资源周期额度,只读连登兑换进度,生成积分到期播报
 # SPDX-License-Identifier: MIT
+# 积分到期播报参考：Ku1u1u/workbuddy-checkin-public 的 scripts/daily_report.py（MIT）。
+# --local-daily --expiry-report 只读查询并按北京日期跨账号排序，提示优先使用的临期积分。
+# 复用 WORKBUDDY_ACCOUNTS 和青龙通知，可独立调度。
 # 只读探测、连登进度与旅行领奖开关参考：gaoren（MIT），
 # gaoren7716-lab/gaoren-workbuddy-checkin，scripts/wb_auto_checkin.py。
 # --probe 查询加油站余额和资源周期额度；--doctor 同时查询连登兑换进度。
@@ -2541,6 +2544,7 @@ TASK_NAMES = (
     '检查 JSON 凭据有效期', '查询 JSON 账号签到状态', '领取并核验 JSON 账号签到积分',
     '查询 JSON 账号积分日报', '领取 JSON 账号国际试用包', '显式续期 JSON 账号',
     '只读成长热力图统计', '只读加油站余额', '只读资源周期额度', '只读连登兑换进度',
+    '生成积分到期播报',
 )
 
 class TaskResults:
@@ -2563,7 +2567,8 @@ class TaskResults:
         outcome = 'already_complete' if outcome in ('already', 'alreadyComplete') else outcome
         self.details[self.name][outcome] += 1
 
-    def attach(self, summary, dry, title, *, disabled=False, default_listed=True, selectors=()):
+    def attach(self, summary, dry, title, *, disabled=False, default_listed=True, selectors=(),
+               extra_lines=()):
         if summary['status'] == 'configuration-error':
             self.begin(0, '配置检查')
             self.record('failed')
@@ -2584,6 +2589,7 @@ class TaskResults:
                 if name in outcomes:
                     label = '配置' if account == 0 else '账号%d' % account
                     body.append('  %s：%s' % (label, '；'.join(outcomes[name])))
+        body.extend(extra_lines)
         try:
             return '已关闭' if disabled else notify_summary(
                 title, '\n'.join(body), dry, default_listed, selectors)
@@ -6392,9 +6398,13 @@ def local_daily_main():
         return rows
 
 
+    def active_credit_rows(rows, now):
+        return [row for row in rows if row['status'] == 0 and row['remain'] > 0
+                and (row['expire_ts'] is None or row['expire_ts'] > now)]
+
+
     def credits_report(rows, days):
-        live = [row for row in rows if row['status'] == 0 and row['remain'] > 0
-                and (row['expire_ts'] is None or row['expire_ts'] > time.time())]
+        live = active_credit_rows(rows, time.time())
         soon = [row for row in live if row['days_left'] is not None and 0 <= row['days_left'] <= days] if days is not None else []
         displayed = soon if days is not None else rows
         anchor = next((i for i, row in enumerate(displayed) if row['state'] == '使用中'), None)
@@ -6405,6 +6415,46 @@ def local_daily_main():
                     expiring_days=days, expiring_soon=soon,
                     window=dict(records=displayed[start:end], anchor=anchor, start=start, end=end,
                                 truncated=len(displayed) > end - start))
+
+
+    def expiry_broadcast(records, now):
+        today = datetime.fromtimestamp(now, BEIJING).date()
+        ranking, unavailable = [], []
+        for record in records:
+            if record['status'] != 'success':
+                unavailable.append(record['account'])
+                continue
+            active = active_credit_rows(record['credits']['packages'], now)
+            dated = [row for row in active if row['expire_ts'] is not None]
+            earliest = min((row['expire_ts'] for row in dated), default=None)
+            expiry_date = datetime.fromtimestamp(earliest, BEIJING).date() if earliest is not None else None
+            ranking.append(dict(
+                account=record['account'], total_remaining=sum(row['remain'] for row in active),
+                earliest_date=expiry_date.isoformat() if expiry_date else None,
+                days_left=(expiry_date - today).days if expiry_date else None,
+                earliest_remaining=sum(row['remain'] for row in dated if row['expire_ts'] == earliest),
+                use_by=(expiry_date - timedelta(days=1)).isoformat() if expiry_date else None,
+            ))
+        ranking.sort(key=lambda row: (row['earliest_date'] is None, row['earliest_date'] or '',
+                                      -row['earliest_remaining'], -row['total_remaining'], row['account']))
+        priority = next((row['account'] for row in ranking
+                         if row['days_left'] is not None and row['days_left'] <= 7), None)
+        lines = [f'积分到期播报（北京时间 {today}），已核验 {len(ranking)} 个账号，未取到 {len(unavailable)} 个']
+        for position, row in enumerate(ranking, 1):
+            line = f'第 {position} 名，账号 {row["account"]}，有效剩余 {row["total_remaining"]} 分'
+            if row['earliest_date']:
+                advice = '建议今天用完' if row['days_left'] <= 1 else f'建议 {row["use_by"]} 前用完'
+                line += (f'，最早到期日 {row["earliest_date"]}，剩 {row["days_left"]} 天，'
+                         f'该批 {row["earliest_remaining"]} 分，{advice}')
+            elif row['total_remaining']:
+                line += '，有效记录未标注到期日'
+            lines.append(line)
+        lines.extend(f'账号 {index} 积分查询失败' for index in unavailable)
+        if priority is not None:
+            lines.append(f'七天内有积分到期，建议优先使用账号 {priority} 的临期积分')
+        elif ranking:
+            lines.append('已核验结果中，七天内没有已知到期的积分')
+        return dict(ranking=ranking, unavailable_accounts=unavailable, priority_account=priority), lines
 
 
     def print_credits(report, as_html=False):
@@ -6441,7 +6491,8 @@ def local_daily_main():
         return result
 
 
-    def account(index, line, mode, dry, timeout, attempts, verify_wallet=False, expiring_days=None, as_html=False):
+    def account(index, line, mode, dry, timeout, attempts, verify_wallet=False, expiring_days=None,
+                as_html=False, expiry_report=False):
         start = time.monotonic()
         record = dict(account=index, status='failed', action=mode, tasks=0, success=0,
                       alreadyComplete=0, skipped=0, failed=0, reward=0)
@@ -6467,6 +6518,12 @@ def local_daily_main():
             if dry:
                 log('DRY_RUN_OK：参数有效，未发送请求、未修改任何状态')
                 record.update(status='dry-run', action='dry-run')
+                if expiry_report:
+                    TASK_RESULTS.begin(index, '查询积分发放与到期记录')
+                    stage(2, '查询积分发放与到期记录', lambda: log('⏭️ 断网预演，跳过积分查询'))
+                    TASK_RESULTS.record('skipped')
+                    record['tasks'] += 1
+                    record['skipped'] += 1
             elif mode == 'credits':
                 client = ApiClient(uid, token, timeout)
                 rows = execute(2, '查询积分发放与到期记录', client.credit_packages)
@@ -6550,14 +6607,16 @@ def local_daily_main():
     def main():
         start = time.monotonic()
         parser = TaskParser(description=local_daily_main.__doc__)
-        parser.add_argument('action', nargs='?', choices=['run', 'status', 'credits'], default='run')
+        parser.add_argument('action', nargs='?', choices=['run', 'status', 'credits'])
         parser.add_argument('--dry-run', action='store_true')
         parser.add_argument('--json', action='store_true')
         parser.add_argument('--status', action='store_true', help='只查询今日状态')
         parser.add_argument('--verify-wallet', action='store_true', help='显式核验真实余额及资源包增长')
         parser.add_argument('--expire', action='store_true', help='只读积分到期查询')
+        parser.add_argument('--expiry-report', action='store_true', help='只读积分到期查询，汇总所有账号的临期顺序')
         parser.add_argument('--expiring-days', type=int, help='仅展示指定天数内到期的有效记录')
         parser.add_argument('--html', action='store_true', help='积分到期明细以 HTML 片段输出')
+        parser.add_argument('--no-notify', action='store_true', help='关闭本轮青龙通知')
         argument_error = None
         try:
             args = parser.parse_args()
@@ -6575,8 +6634,12 @@ def local_daily_main():
         except TaskError as exc:
             argument_error = str(exc)
             args = argparse.Namespace(action='run', dry_run=False, json=False,
-                                      status=False, verify_wallet=False, expire=False, expiring_days=None, html=False)
-        if args.expire:
+                                      status=False, verify_wallet=False, expire=False, expiring_days=None,
+                                      html=False, expiry_report=False, no_notify='--no-notify' in sys.argv[1:])
+        if args.expiry_report and (args.status or args.action not in (None, 'credits')):
+            argument_error = '积分到期播报只能配合只读积分到期查询'
+        args.action = args.action or 'run'
+        if args.expire or args.expiry_report:
             args.action = 'credits'
         if args.status:
             if args.action == 'credits':
@@ -6598,7 +6661,8 @@ def local_daily_main():
         if not raw.strip() and os.getenv('WORKBUDDY_ACCESS_TOKEN', '').strip():
             raw = os.getenv('WORKBUDDY_UID', '') + '|' + os.environ['WORKBUDDY_ACCESS_TOKEN']
         lines = [line.strip() for line in raw.splitlines() if line.strip()]
-        log('========== ' + TITLE + ' ==========')
+        title = 'WorkBuddy 积分到期播报' if args.expiry_report else TITLE
+        log('========== ' + title + ' ==========')
         log(f'开始时间：{datetime.now():%Y-%m-%d %H:%M:%S}；模式：{"断网预演" if dry else args.action}；账号数：{len(lines)}')
         records = []
         config_error = argument_error
@@ -6615,9 +6679,24 @@ def local_daily_main():
             log('❌ 配置错误：' + config_error)
         else:
             for index, line in enumerate(lines, 1):
-                records.append(account(index, line, args.action, dry, timeout, attempts, args.verify_wallet, args.expiring_days, args.html))
+                records.append(account(index, line, args.action, dry, timeout, attempts, args.verify_wallet,
+                                       args.expiring_days, args.html, args.expiry_report))
+        report, report_lines, report_outcome = None, [], None
+        if args.expiry_report and not config_error:
+            report_task = '生成积分到期播报'
+            TASK_RESULTS.begin(0, report_task)
+            if dry:
+                stage(3, report_task, lambda: log('⏭️ 断网预演，跳过跨账号播报'))
+                report_outcome = 'skipped'
+            else:
+                report, report_lines = stage(3, report_task, lambda: expiry_broadcast(records, time.time()))
+                for line in report_lines:
+                    log(line)
+                report_outcome = 'success' if report['ranking'] else 'failed'
+            TASK_RESULTS.record(report_outcome)
         failed = sum(r['status'] == 'failed' for r in records)
-        succeeded = len(records) - failed
+        skipped_accounts = sum(r['status'] == 'dry-run' for r in records) if args.expiry_report else 0
+        succeeded = len(records) - failed - skipped_accounts
         status = ('configuration-error' if config_error else 'partial-failure' if failed and succeeded
                   else 'failure' if failed else 'dry-run' if dry else 'success')
         summary = dict(accounts=len(lines), succeeded=succeeded, failed=failed, status=status,
@@ -6626,11 +6705,21 @@ def local_daily_main():
                        taskFailed=sum(r['failed'] for r in records),
                        alreadyComplete=sum(r['alreadyComplete'] for r in records),
                        skipped=sum(r['skipped'] for r in records))
-        summary['notification'] = TASK_RESULTS.attach(summary, dry, TITLE, selectors=NOTIFY_SIGNIN + NOTIFY_LOCAL + NOTIFY_DAILY)
+        if args.expiry_report:
+            summary['skippedAccounts'] = skipped_accounts
+        if report is not None:
+            summary['expiry_report'] = report
+        if report_outcome:
+            summary['tasks'] += 1
+            summary[{'success': 'taskSuccess', 'failed': 'taskFailed', 'skipped': 'skipped'}[report_outcome]] += 1
+        summary['notification'] = TASK_RESULTS.attach(summary, dry, title, disabled=args.no_notify,
+                                                      selectors=NOTIFY_SIGNIN + NOTIFY_LOCAL + NOTIFY_DAILY,
+                                                      extra_lines=report_lines)
         summary['elapsedSeconds'] = round(time.monotonic() - start, 3)
         summary['finishTime'] = datetime.now().isoformat(timespec='seconds')
         log('--------------------------------------------------')
-        log(f'任务统计：账号 {len(lines)}，成功 {succeeded}，失败 {failed}；子任务 {summary["tasks"]}，成功 {summary["taskSuccess"]}，失败 {summary["taskFailed"]}，已完成 {summary["alreadyComplete"]}，跳过 {summary["skipped"]}')
+        skipped_text = f'，跳过 {skipped_accounts}' if args.expiry_report else ''
+        log(f'任务统计：账号 {len(lines)}，成功 {succeeded}，失败 {failed}{skipped_text}；子任务 {summary["tasks"]}，成功 {summary["taskSuccess"]}，失败 {summary["taskFailed"]}，已完成 {summary["alreadyComplete"]}，跳过 {summary["skipped"]}')
         log(f'完成时间：{summary["finishTime"]}；耗时 {summary["elapsedSeconds"]} 秒；通知：{summary["notification"]}；最终状态：{status}')
         if args.json:
             for record in records:
@@ -7574,7 +7663,7 @@ def merged_main():
     incoming_only = (not canonical_credentials and
                      local_configured and
                      all(arg in ('--status', '--json', '--dry-run', '--help', '-h') for arg in args))
-    incoming_flags = ('--local-daily', '--verify-wallet', '--expire', '--expiring-days', '--html')
+    incoming_flags = ('--local-daily', '--verify-wallet', '--expire', '--expiry-report', '--expiring-days', '--html')
     incoming_selected = (incoming_only or bool(args and args[0] in ('run', 'status', 'credits')) or
         any(arg == flag or arg.startswith(flag + '=') for arg in args for flag in incoming_flags))
     if incoming_selected:

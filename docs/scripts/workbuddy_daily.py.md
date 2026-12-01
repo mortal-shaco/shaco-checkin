@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/workbuddy_daily.py`
 - 青龙命令：`python3 scripts/workbuddy_daily.py`
 - 建议 Cron：`59 7,12 * * *`
-- 发布哈希：`8651de26bff922b58baf23e339c98a3e85f9850a920208cd293a584060e71b4a`
+- 发布哈希：`eed19b45c186d4ecb9842c8a5a8f41b9db962e03867840988ccb3cab3b05d2ad`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -95,6 +95,9 @@
 - 国内成长任务达标领奖后回读服务端状态。领取回执提供实发积分或能量时，在脱敏日志和汇总中显示实际数值，保留零值。
 - 使用 --wb-signin 签到或只读查询时，展示官方提供的下一连签奖励节点，并纳入逐账号 JSON 和任务汇总。
 - 本人指定的明文登录文件暂不可读时最多尝试三次，仍按原有私有文件权限和明文凭据要求读取。
+- 在现有积分到期查询入口使用 --local-daily --expiry-report 生成跨账号榜单。按北京时间最早到期日排序，同日优先显示该批剩余较多的账号。展示有效剩余、最早到期批次、建议提前一天使用的日期及七天内优先使用的账号。
+- 积分到期播报保留有效的零余额，提示无到期日或查询失败的账号，并将榜单与临期建议纳入结构化汇总和一次青龙通知。--json 仍可逐账号输出脱敏积分到期明细。
+- 可在青龙为 --local-daily --expiry-report 设置独立调度，使用既有逐行账号配置与官方积分接口。--expiring-days 仅筛选逐笔明细，播报使用完整查询结果。
 
 ## 环境变量与参数
 
@@ -135,7 +138,7 @@
 - 必填：是（也可设置 `WORKBUDDY_ACCESS_TOKEN`）
 - 敏感：是
 - 获取或设置：在本人已登录的 WorkBuddy 会话开发者工具 Network 中查看 checkin-activity-status 请求，复制 X-User-Id 及 Authorization 的 Bearer 后的访问令牌。无法打开开发者工具时向官方客户端支持查询本人访问令牌的获取方式；不扫描进程，不上传请求。 若迁移上游 JSON 配置，从本人官方请求及授权响应取得同一账号字段，详见 WORKBUDDY_SIGNIN_ACCOUNTS。
-- 填写格式：每个非空行一个 uid|accessToken，仅按首个 | 分隔；令牌过期后重新获取。 JSON 是 --wb-signin 的旧版兼容格式；与 --local-daily 的竖线格式分别识别。
+- 填写格式：每个非空行一个 uid|accessToken，仅按首个 | 分隔；令牌过期后重新获取。 JSON 是 --wb-signin 的旧版兼容格式；与 --local-daily 的竖线格式分别识别。 使用 --local-daily --expiry-report 时，同一行格式适用于只读积分到期播报。
 
 ### `WORKBUDDY_SIGNIN_ACCOUNTS`
 
@@ -471,7 +474,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `8651de26bff922b58baf23e339c98a3e85f9850a920208cd293a584060e71b4a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
+SHA-256 `eed19b45c186d4ecb9842c8a5a8f41b9db962e03867840988ccb3cab3b05d2ad`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
 
 ## 副作用与风险
 
