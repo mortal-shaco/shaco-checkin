@@ -20471,6 +20471,9 @@
           "CREALITY_ACCOUNTS"
         ],
         "optionalEnv": [
+          "CREALITY_LEGACY_ACCOUNTS",
+          "CREALITY_LEGACY_ACCOUNT_OPTIONS",
+          "CREALITY_LEGACY_CONFIG_PATH",
           "CREALITY_DEVICE_IDS",
           "CREALITY_DRY_RUN",
           "CREALITY_CHECK_ONLY",
@@ -20489,7 +20492,8 @@
         },
         "liveEnv": {},
         "successPatterns": [
-          "(?m)^(?:\\[\\d{2}:\\d{2}:\\d{2}\\] )?最终状态：全部账号业务成功$"
+          "最终状态：(全部|已执行)账号业务成功",
+          "最终状态：success"
         ],
         "features": [
           "创想云国内站支持手机号或邮箱密码登录及 Cookie 登录，两种凭证可混合配置，手机号自动补 86 区号。",
@@ -20499,7 +20503,9 @@
           "分别保留两种账号的随机延时设置，支持 Cookie 账号按配置复查状态，沿用已发布脚本的每日调度。",
           "每行一个账号，隔离各账号的失败，提供断网预演、按阶段脱敏日志和单行 TASK_SUMMARY 结构化汇总。",
           "按青龙通知设置在全部账号结束后发送一次脱敏汇总，记录账号统计、按任务排列的结果和安全可展示的业务详情。",
-          "使用 --stock 与指定 ID 独立查询创想云商城库存，报告有货、缺货、已下架、目录未找到或未知。仅使用原 Cookie 账号，分页不完整时保留未知结果。"
+          "使用 --stock 与指定 ID 独立查询创想云商城库存，报告有货、缺货、已下架、目录未找到或未知。仅使用原 Cookie 账号，分页不完整时保留未知结果。",
+          "兼容旧国内站 Cookie 单账号配置文件，支持迁移旧多账号的 ID、自动签到开关、设备标识及复查设置，与规范账号列表独立处理。",
+          "旧 Cookie 账号保留随机顺序与分账号错峰，支持用 --account 指定唯一旧账号，用 --no-delay 跳过签到前等待并保留状态复查间隔。查询已签到时不重复提交。"
         ],
         "sideEffects": [
           "密码登录和 OAuth 授权换取会话会在官方服务端建立登录态。",
@@ -20513,7 +20519,7 @@
       },
       "displayName": "创想云国内站签到",
       "path": "scripts/crealitycloud_checkin.py",
-      "sha256": "32216dd3cf1de929606466671e8b7229e4e3102d5da8faa1ed4d80f2fa49b119",
+      "sha256": "8af0428fc6447dec340e68267b69b5ef9b640635e56ff93530d570ae751abacf",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -20527,10 +20533,10 @@
             "repository": "miaomiao-r1/creality-cloud-automation",
             "url": "https://github.com/miaomiao-r1/creality-cloud-automation",
             "branch": "main",
-            "commit": "e25837fd2a37d2dcaa560aa2037a89c82e2df384",
+            "commit": "7db48291809f0e8e9eda082720bc495efc00adbf",
             "originalPath": "creality_checkin.py",
             "catalogId": "be14b63644299b26",
-            "sha256": "0c92e462e85b27657329d2b52d71d226225ac79d7b79c83823cc5a989d8d701b",
+            "sha256": "26dbe9f427572a66b58d98241ab8568fd130b06f5b0a75c18f84b7428a831c2c",
             "license": "MIT"
           },
           {
@@ -20553,14 +20559,39 @@
           "required": true,
           "sensitive": true,
           "howToGet": "密码登录使用创想云国内站注册或登录时的手机号或邮箱及密码，忘记密码可在官方站点重置。使用 Cookie 时先登录 https://www.crealitycloud.cn，再从浏览器开发者工具的 Application（应用）下 Storage（存储）的站点 Cookie 中复制 model_user_id 和 model_token 的值，失效后重新登录并更新该行。",
-          "format": "每个非空非注释行填写一个账号，支持「手机号或邮箱 空格 密码」和「model_user_id|model_token」混合填写。密码行以首个空白分隔账号与密码，保留密码内部空格及后续竖线。手机号支持 11 位、86 加 11 位或 +86 加 11 位。Cookie 行以首个竖线分隔两个值，建议竖线两侧不留空格。空行和以 # 开头的行忽略；环境变量留空时沿用脚本内 CONFIG_ACCOUNTS。"
+          "format": "每个非空非注释行填写一个账号，支持「手机号或邮箱 空格 密码」和「model_user_id|model_token」混合填写。密码行以首个空白分隔账号与密码，保留密码内部空格及后续竖线。手机号支持 11 位、86 加 11 位或 +86 加 11 位。Cookie 行以首个竖线分隔两个值，建议竖线两侧不留空格。空行和以 # 开头的行忽略；环境变量留空时沿用脚本内 CONFIG_ACCOUNTS。旧 Cookie 账号可独立迁移至兼容项，两种来源同时配置时均处理。",
+          "alternatives": [
+            "CREALITY_LEGACY_ACCOUNTS",
+            "CREALITY_LEGACY_CONFIG_PATH"
+          ]
+        },
+        {
+          "name": "CREALITY_LEGACY_ACCOUNTS",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "从旧站点账号管理配置复制各国内站 Cookie 账号的 model_user_id 和 model_token。失效后重新登录 https://www.crealitycloud.cn，从浏览器开发者工具的站点 Cookie 中复制新值。仍使用原账号的启用状态和运行设置时，同时迁移 CREALITY_LEGACY_ACCOUNT_OPTIONS。",
+          "format": "每个非空非注释行填写 model_user_id|model_token，只拆分第一个竖线。与 CREALITY_ACCOUNTS 独立配置，可在同一轮执行。商城库存入口沿用原 CREALITY_ACCOUNTS 中的 Cookie 账号。"
+        },
+        {
+          "name": "CREALITY_LEGACY_ACCOUNT_OPTIONS",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "从旧账号管理配置迁移账号 ID、自动签到启用状态、设备标识、延迟和状态复查设置。对原来禁用的账号须将 enabled 设为 false。设备标识也可从登录后的签到请求头 __CXY_DUID_ 复制。",
+          "format": "按 CREALITY_LEGACY_ACCOUNTS 的非空非注释行一一配对填入 JSON 对象，无单独设置时填空对象或整项留空。支持 id、enabled、device_id、random_delay_minutes、retry_attempts、retry_delay。省略 id 时使用 model_user_id。enabled 为布尔值，默认 true。整体延时取首个执行账号的配置，默认为 0 至 15 分钟。账号间错峰为 180 至 720 秒，状态复查默认 6 次、间隔 60 秒。"
+        },
+        {
+          "name": "CREALITY_LEGACY_CONFIG_PATH",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "使用旧单账号脚本时，显式填入原本地 config.json 的路径。请保留文件内的 model_user_id、model_token 和已有设备及延迟配置。",
+          "format": "本地 JSON 文件路径。只读取该文件，不改写或自动查找。文件内的 model_user_id 和 model_token 必填，可沿用 device_id、random_delay_minutes、retry_attempts、retry_delay，也可填写 id 和 enabled。与环境变量中的账号列表可以并存。"
         },
         {
           "name": "CREALITY_DEVICE_IDS",
           "required": false,
           "sensitive": true,
           "howToGet": "可从原 config.json 迁移 device_id，或在浏览器开发者工具的 Network（网络）中查看创想云签到请求头的 __CXY_DUID_。整项留空时由脚本生成设备标识。",
-          "format": "每行一个设备标识。提供时按 Cookie 账号行的顺序对应，非空行数须与 Cookie 账号行数相同，密码账号行无须配对。"
+          "format": "每行一个设备标识。提供时按 Cookie 账号行的顺序对应，非空行数须与 Cookie 账号行数相同，密码账号行无须配对。旧 Cookie 账号的设备标识使用旧配置中的 device_id。"
         },
         {
           "name": "CREALITY_DRY_RUN",
@@ -20643,7 +20674,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空非注释行一个账号，可混用手机号或邮箱加密码和 model_user_id|model_token 两种格式。可选设备标识按 Cookie 账号行配对。各账号按填写顺序独立处理，格式或业务失败计入对应账号，任一账号失败则进程以非零状态退出。"
+        "rule": "每个非空非注释行一个账号，可混用手机号或邮箱加密码和 model_user_id|model_token 两种格式。可选设备标识按 Cookie 账号行配对。各账号按填写顺序独立处理，格式或业务失败计入对应账号，任一账号失败则进程以非零状态退出。可同时迁移独立的旧 Cookie 列表和旧单账号配置。旧多账号选项按行配对，未启用的账号跳过。运行内同一 Cookie 用户的签到结果未确认时仅复查，不再发出签到请求。"
       },
       "dependencies": [],
       "features": [
@@ -20654,7 +20685,9 @@
         "分别保留两种账号的随机延时设置，支持 Cookie 账号按配置复查状态，沿用已发布脚本的每日调度。",
         "每行一个账号，隔离各账号的失败，提供断网预演、按阶段脱敏日志和单行 TASK_SUMMARY 结构化汇总。",
         "按青龙通知设置在全部账号结束后发送一次脱敏汇总，记录账号统计、按任务排列的结果和安全可展示的业务详情。",
-        "使用 --stock 与指定 ID 独立查询创想云商城库存，报告有货、缺货、已下架、目录未找到或未知。仅使用原 Cookie 账号，分页不完整时保留未知结果。"
+        "使用 --stock 与指定 ID 独立查询创想云商城库存，报告有货、缺货、已下架、目录未找到或未知。仅使用原 Cookie 账号，分页不完整时保留未知结果。",
+        "兼容旧国内站 Cookie 单账号配置文件，支持迁移旧多账号的 ID、自动签到开关、设备标识及复查设置，与规范账号列表独立处理。",
+        "旧 Cookie 账号保留随机顺序与分账号错峰，支持用 --account 指定唯一旧账号，用 --no-delay 跳过签到前等待并保留状态复查间隔。查询已签到时不重复提交。"
       ],
       "sideEffects": [
         "密码登录和 OAuth 授权换取会话会在官方服务端建立登录态。",
@@ -20672,20 +20705,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/f9739e4f6c54dce7",
-        "candidateSha256": "8f0cb17ab17c47e16042b86e9ddff7aa678037c5f2cc94e4e579992d3e6e4038"
+        "candidateSha256": "6c1e952d62d702fe05f83fa3b566edb5c6fdff9bfaef81f18c2edde19a5d7e5b"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "8f0cb17ab17c47e16042b86e9ddff7aa678037c5f2cc94e4e579992d3e6e4038",
-        "releaseSha256": "32216dd3cf1de929606466671e8b7229e4e3102d5da8faa1ed4d80f2fa49b119",
+        "validatedSha256": "6c1e952d62d702fe05f83fa3b566edb5c6fdff9bfaef81f18c2edde19a5d7e5b",
+        "releaseSha256": "8af0428fc6447dec340e68267b69b5ef9b640635e56ff93530d570ae751abacf",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T11:20:38.164273+00:00",
+          "approvedAt": "2026-12-01T20:03:43.655562+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "8f0cb17ab17c47e16042b86e9ddff7aa678037c5f2cc94e4e579992d3e6e4038",
-          "toCandidateSha256": "32216dd3cf1de929606466671e8b7229e4e3102d5da8faa1ed4d80f2fa49b119",
+          "fromCandidateSha256": "6c1e952d62d702fe05f83fa3b566edb5c6fdff9bfaef81f18c2edde19a5d7e5b",
+          "toCandidateSha256": "8af0428fc6447dec340e68267b69b5ef9b640635e56ff93530d570ae751abacf",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -72950,6 +72983,7 @@
           "QINGLONG_NOTIFY_DIR",
           "STOKEN",
           "TIEBA_SIGN_MODE",
+          "TIEBA_WEB_FORUM_LIST",
           "TIEBA_MAX_ROUNDS",
           "PUSHPLUS_TOKEN",
           "SCKEY",
@@ -72986,7 +73020,7 @@
         },
         "liveEnv": {},
         "successPatterns": [
-          "TASK_SUMMARY=\\{\"mode\":\"live\",\"status\":\"success\","
+          "TASK_SUMMARY=\\{\"mode\":\"live\",\"status\":\"success\",[^\\n]*\"exitCode\":0\\}"
         ],
         "features": [
           "网页模式从贴吧官方关注列表同一会话读取登录状态与 tbs 或 itb_tbs；支持输入完整网页 Cookie。",
@@ -73020,7 +73054,8 @@
           "原聚合 TIEBA 由 scripts/task_98d86c7c.js 执行，保留专用青龙时段 10:48；如需原聚合时段可调整专用任务至 09:41。原 TIEBA 行继续使用客户端关注列表和逐吧签到，保留分页和贴吧上限。",
           "旧聚合账号仅执行关注吧签到，保留原页数和数量上限，验证码或访问限制即时停止；按账号逐阶段显示时间和结果。",
           "可独立开启推荐贴吧关注。以免登录方式读取官方推荐第 8 页，核验吧名与编号后逆序关注最多 20 个吧，再按原范围签到。推荐读取与关注分别统计。",
-          "推荐任务普通失败时继续原签到，验证码、限流或访问拒绝时停止当前账号。旧聚合账号只跑原签到。"
+          "推荐任务普通失败时继续原签到，验证码、限流或访问拒绝时停止当前账号。旧聚合账号只跑原签到。",
+          "显式启用桌面网页关注分页后，使用同一账号已验证的网页会话补读官方关注列表，按完整吧名合并并保留已签到标记。官方页面提供等级称号时在逐吧日志中显示。"
         ],
         "sideEffects": [
           "正式运行时对签到范围内的贴吧提交每日签到，更新对应账号的签到记录并可能获得经验值。",
@@ -73036,7 +73071,7 @@
       },
       "displayName": "百度贴吧每日签到",
       "path": "scripts/task_98d86c7c.js",
-      "sha256": "3f6f0a50c9704356fdc61c95b0f3682bd6247acdcf7659110d39c802f105885b",
+      "sha256": "880ca2e7be0d9af5e987b3bb27071ef4cc5e097db2681c76abb4ea2ac4e65fe8",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -73116,10 +73151,10 @@
             "repository": "Jmjbi/tieba-sign",
             "url": "https://github.com/Jmjbi/tieba-sign",
             "branch": "main",
-            "commit": "da930efd14e64a0062145932031b17f9830ef9bd",
+            "commit": "288e84994b49a0c37d8992be11fc298f56d47f43",
             "originalPath": "main.py",
             "catalogId": "2a60a455dd4cbf59",
-            "sha256": "bfb99ab6f6755a94fe367c2ce8e6674f0b409d5a37d3c974a57375046ab66cf3",
+            "sha256": "2be9099ba0e39f8088c5b2534d4a2b4446dad15a574ef6bc5a39327da912ccdb",
             "license": "GPL-3.0"
           },
           {
@@ -73141,6 +73176,16 @@
             "catalogId": "1590db8879974720",
             "sha256": "08ae31a0ed27ea139c3ebf84559945ae60164314083d022c01d994dfa5845c77",
             "license": "MIT"
+          },
+          {
+            "catalogId": "230deb16fd866d89",
+            "sha256": "bbc58ff105e81b83efa94e9d7b6df2b2278b0c325bb21fac5d2de26359036dc8",
+            "repository": "chq09093112/sign_action",
+            "url": "https://github.com/chq09093112/sign_action",
+            "branch": "master",
+            "commit": "7d555021bfe0c52e7185a483ecd8e8176812da59",
+            "originalPath": "function/tieba/tieba.js",
+            "license": "GPL-3.0"
           }
         ]
       },
@@ -73166,7 +73211,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "在青龙环境变量或运行环境中设置。",
-          "format": "设为 1、true、yes 或 on 启用完全断网演练。校验账号格式、签到范围、指定关注、推荐关注开关与成长配置，并生成任务及通知摘要。"
+          "format": "设为 1、true、yes 或 on 启用完全断网演练。校验账号格式、签到范围、指定关注、推荐关注开关与成长配置，并生成任务及通知摘要。 同时校验网页关注列表来源设置。"
         },
         {
           "name": "QINGLONG_NOTIFY",
@@ -73202,6 +73247,13 @@
           "sensitive": false,
           "howToGet": "在青龙环境变量中设置，可按需要选择客户端签到。",
           "format": "web 或 client，默认 web 保留维护版网页接口；client 使用关联源码的签名分页列表与客户端签到，配置同账号 STOKEN 后可网页兜底。"
+        },
+        {
+          "name": "TIEBA_WEB_FORUM_LIST",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙环境变量中设置。需要补读网页版分页关注列表时，应先在百度贴吧官方网页确认同一账号的关注列表可以打开。建议按原配置方式提供同账号的完整网页 Cookie。",
+          "format": "默认 json。设为 desktop 后，专用网页账号登录成功后会读取官方桌面关注列表，最多 50 页，按完整吧名合并。继续使用原签到范围和已签到状态，官方页面返回时显示等级称号。仅适用于 web 模式，旧聚合账号仍使用其原客户端分页。"
         },
         {
           "name": "TIEBA_MAX_ROUNDS",
@@ -73257,7 +73309,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "从贴吧关注列表或页面标题复制完整吧名，以官方显示的名称为准，末尾不额外添加“吧”。",
-          "format": "仅 list 模式填写，至少一项，每个非空行一个吧名，去重并按填写顺序处理。网页模式直接签到这些吧；客户端模式从关注列表匹配吧编号，未匹配的项目记为失败。"
+          "format": "仅 list 模式填写，至少一项，每个非空行一个吧名，去重并按填写顺序处理。网页模式直接签到这些吧；客户端模式从关注列表匹配吧编号，未匹配的项目记为失败。 启用桌面分页时仍只签到这份指定清单。"
         },
         {
           "name": "TIEBA_EXCLUDED_FORUMS",
@@ -73452,7 +73504,8 @@
         "原聚合 TIEBA 由 scripts/task_98d86c7c.js 执行，保留专用青龙时段 10:48；如需原聚合时段可调整专用任务至 09:41。原 TIEBA 行继续使用客户端关注列表和逐吧签到，保留分页和贴吧上限。",
         "旧聚合账号仅执行关注吧签到，保留原页数和数量上限，验证码或访问限制即时停止；按账号逐阶段显示时间和结果。",
         "可独立开启推荐贴吧关注。以免登录方式读取官方推荐第 8 页，核验吧名与编号后逆序关注最多 20 个吧，再按原范围签到。推荐读取与关注分别统计。",
-        "推荐任务普通失败时继续原签到，验证码、限流或访问拒绝时停止当前账号。旧聚合账号只跑原签到。"
+        "推荐任务普通失败时继续原签到，验证码、限流或访问拒绝时停止当前账号。旧聚合账号只跑原签到。",
+        "显式启用桌面网页关注分页后，使用同一账号已验证的网页会话补读官方关注列表，按完整吧名合并并保留已签到标记。官方页面提供等级称号时在逐吧日志中显示。"
       ],
       "sideEffects": [
         "正式运行时对签到范围内的贴吧提交每日签到，更新对应账号的签到记录并可能获得经验值。",
@@ -73479,20 +73532,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/98d86c7c8da22e52",
-        "candidateSha256": "caac1bcb100fdb5cbc249602ee4551e4b1aa6129680c4772e29b5c55970febd4"
+        "candidateSha256": "a1661a2e0587c71ec2fe830af994e86850c66108c363099c4b0a462c8d8e9b34"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "caac1bcb100fdb5cbc249602ee4551e4b1aa6129680c4772e29b5c55970febd4",
-        "releaseSha256": "3f6f0a50c9704356fdc61c95b0f3682bd6247acdcf7659110d39c802f105885b",
+        "validatedSha256": "a1661a2e0587c71ec2fe830af994e86850c66108c363099c4b0a462c8d8e9b34",
+        "releaseSha256": "880ca2e7be0d9af5e987b3bb27071ef4cc5e097db2681c76abb4ea2ac4e65fe8",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-01T10:46:16.888047+00:00",
+          "approvedAt": "2026-12-01T20:03:04.301919+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "caac1bcb100fdb5cbc249602ee4551e4b1aa6129680c4772e29b5c55970febd4",
-          "toCandidateSha256": "3f6f0a50c9704356fdc61c95b0f3682bd6247acdcf7659110d39c802f105885b",
+          "fromCandidateSha256": "a1661a2e0587c71ec2fe830af994e86850c66108c363099c4b0a462c8d8e9b34",
+          "toCandidateSha256": "880ca2e7be0d9af5e987b3bb27071ef4cc5e097db2681c76abb4ea2ac4e65fe8",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

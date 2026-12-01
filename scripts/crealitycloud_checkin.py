@@ -8,6 +8,7 @@
 # https://github.com/xz0609/crealitycloud-checkin-ql (ba2872b75372f62157b1f0cdcdf57ed59f9bd1fb)
 # 上游：miaomiao-r1/creality-cloud-automation，creality_checkin.py
 # https://github.com/miaomiao-r1/creality-cloud-automation/blob/d4b4349eb03aa137429a00815c0749d6dff74235/creality_checkin.py
+# 本次迁移参考：https://github.com/miaomiao-r1/creality-cloud-automation/blob/7db48291809f0e8e9eda082720bc495efc00adbf/creality_checkin.py
 # 商城库存查询参考：miaomiao-r1/creality-cloud-automation，MIT。
 # https://github.com/miaomiao-r1/creality-cloud-automation/blob/e25837fd2a37d2dcaa560aa2037a89c82e2df384/watch_goods.py
 # Copyright (c) 2026 creality-cloud-automation contributors
@@ -38,6 +39,16 @@
 Cookie 账号可用 CREALITY_DEVICE_IDS 逐行配对浏览器请求头中的 __CXY_DUID_。
 使用 --check 或 CREALITY_CHECK_ONLY=1 仅查询签到，CREALITY_DRY_RUN=1 完全离线预演。
 --stock 独立运行商城库存查询，读取 CREALITY_STOCK_GOODS_IDS 中明确填写的商品 ID。
+
+从 scripts/creality_checkin.py 迁移到 scripts/crealitycloud_checkin.py 后，
+保留每天 02:44（44 2 * * *）的国内站签到任务，停用旧入口的并行调度。
+已有单账号 config.json 可用 CREALITY_LEGACY_CONFIG_PATH 指定并只读加载。
+旧多账号从原账号管理配置迁移，每个账号按 model_user_id|model_token 写入
+CREALITY_LEGACY_ACCOUNTS，再用 CREALITY_LEGACY_ACCOUNT_OPTIONS 逐行配对
+JSON 对象，可填写 id、enabled、device_id、random_delay_minutes、
+retry_attempts、retry_delay。两组账号可以同时使用。
+--account ID 或 --account=ID 仅运行指定的旧 Cookie 账号，未另填 ID 时使用
+model_user_id。--no-delay 跳过启动延时和账号间错峰，保留状态复查间隔。
 """
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
@@ -71,6 +82,9 @@ from http.cookiejar import CookieJar
 from pathlib import Path
 
 ENV_ACCOUNTS = "CREALITY_ACCOUNTS"
+ENV_LEGACY_ACCOUNTS = "CREALITY_LEGACY_ACCOUNTS"
+ENV_LEGACY_OPTIONS = "CREALITY_LEGACY_ACCOUNT_OPTIONS"
+ENV_LEGACY_CONFIG = "CREALITY_LEGACY_CONFIG_PATH"
 
 # 随机延时开关与上限（签到开始前的整体随机延时，防风控）
 ENV_RANDOM_SIGNIN = "RANDOM_SIGNIN"        # 开关：默认 true 开启，设 false 关闭
@@ -198,6 +212,8 @@ PHONE = re.compile(r"(?<![0-9])(?:86)?1[3-9][0-9][ -]?[0-9]{4}[ -]?[0-9]{4}(?![0
 PARAMS, LOGIN, QUERY, SIGN, REWARDS, PROFILE = TASK_NAMES = (
     "参数检查", "登录", "查询签到状态", "签到", "连续天数与奖励", "身份与积分查询",
 )
+STOCK_TASK = "查询商城库存"
+ALL_TASKS = (*TASK_NAMES, STOCK_TASK)
 STATUS = {
     "success": ("✅", "成功"),
     "already_complete": ("☑️", "已完成"),
@@ -231,6 +247,22 @@ class Account:
     device: str = DEVICE_DUID
 
 
+@dataclass(frozen=True, repr=False)
+class LegacyOptions:
+    account_id: str
+    enabled: bool
+    jitter: int
+    attempts: int
+    retry_delay: int
+
+
+@dataclass(frozen=True, repr=False)
+class ScheduledAccount:
+    account: Account = None
+    issue: ApiError = None
+    legacy: LegacyOptions = None
+
+
 @dataclass(frozen=True)
 class Step:
     status: str
@@ -258,11 +290,14 @@ def env_int(name, default, minimum):
         raise ApiError(f"{name} 必须填写整数", 1) from None
 
 
-def load_rows():
-    text = os.getenv(ENV_ACCOUNTS, "")
-    text = text if text.strip() else CONFIG_ACCOUNTS
+def nonempty_rows(text):
     return [line.rstrip("\r") for line in text.split("\n")
             if line.strip() and not line.lstrip().startswith("#")]
+
+
+def load_rows():
+    text = os.getenv(ENV_ACCOUNTS, "")
+    return nonempty_rows(text if text.strip() else CONFIG_ACCOUNTS)
 
 
 def account_fields(line):
@@ -575,6 +610,7 @@ class AccountReport:
         self.steps = {}
         self.already = False
         self.previewed = False
+        self.skipped = False
         self.exit_code = 0
 
     def begin(self, name, attempt=None):
@@ -608,10 +644,11 @@ class AccountReport:
                 self.mark(name, "skipped", "前置任务未完成")
         self.elapsed = round(time.monotonic() - self.started, 2)
         counts = {status: sum(step.status == status for step in self.steps.values()) for status in STATUS}
-        label = "失败" if self.exit_code else "离线预演通过" if self.previewed else "业务成功"
+        label = ("失败" if self.exit_code else "离线预演通过" if self.previewed else
+                 "已跳过" if self.skipped else "业务成功")
         log(f"账号 {self.index} 统计 · 总任务 {len(self.steps)} · {count_text(counts)} · "
             f"耗时 {self.elapsed:.2f} 秒 · {label}")
-        return dict(account=self.index, ok=not self.exit_code, alreadyComplete=self.already,
+        return dict(account=self.index, ok=not self.exit_code and not self.skipped, alreadyComplete=self.already,
                     stages={LEGACY_COUNTS[key]: value for key, value in counts.items()},
                     elapsedSeconds=self.elapsed)
 
@@ -659,7 +696,7 @@ def run_password(report, account, check_only, secrets):
         log("⚠️ 身份与积分查询失败，保留已确认的业务结果")
 
 
-def run_cookie(report, account, check_only, secrets, attempts, delay):
+def run_cookie(report, account, check_only, secrets, attempts, delay, write_attempts):
     report.mark(LOGIN, "skipped", "使用已有 Cookie 登录态")
     session = CookieSession(account)
     sign_error = None
@@ -680,7 +717,15 @@ def run_cookie(report, account, check_only, secrets, attempts, delay):
                 break
             if sign_error is None:
                 def sign_step():
-                    response = session.sign()
+                    if account.identity in write_attempts:
+                        raise ApiError("本轮同一 Cookie 账号已有签到请求，仅复查状态")
+                    write_attempts.add(account.identity)
+                    try:
+                        response = session.sign()
+                    except ApiError as error:
+                        if error.exit_code == 2:
+                            write_attempts.remove(account.identity)
+                        raise
                     log_identities(response, secrets)
                     return Step("success", "签到成功，官方业务码为 0", response)
 
@@ -843,7 +888,8 @@ def notify(body, disabled):
                     result = asyncio.run(await_notification(result))
                 return "failed" if result is False else "sent"
         env = dict(os.environ)
-        for name in (ENV_ACCOUNTS, "CREALITY_DEVICE_IDS"):
+        for name in (ENV_ACCOUNTS, "CREALITY_DEVICE_IDS", ENV_LEGACY_ACCOUNTS,
+                     ENV_LEGACY_OPTIONS, ENV_LEGACY_CONFIG):
             env.pop(name, None)
         child = subprocess.run([sys.executable, "-c", NOTIFY_WORKER],
                                input=json.dumps({"title": TITLE, "body": body}, ensure_ascii=False),
@@ -892,8 +938,135 @@ def prepare_rows(rows, dry, configuration_error):
     return entries, secrets, jitter, attempts, retry_delay
 
 
+def parse_signin_args(args):
+    check_only = no_delay = False
+    only_id = None
+    arguments = iter(args)
+    for arg in arguments:
+        if arg == "--check":
+            check_only = True
+        elif arg == "--no-delay":
+            no_delay = True
+        elif arg == "--account" or arg.startswith("--account="):
+            value = next(arguments, "") if arg == "--account" else arg.partition("=")[2]
+            if only_id is not None or not value.strip() or value.startswith("--"):
+                raise ApiError("--account 需要一个明确的旧账号 ID", 1)
+            only_id = value.strip()
+        else:
+            raise ApiError("签到参数仅支持 --check、--no-delay 和 --account", 1)
+    return check_only, no_delay, only_id
+
+
+def read_legacy_config():
+    path_setting = os.getenv(ENV_LEGACY_CONFIG, "").strip()
+    if not path_setting:
+        return None
+    try:
+        path = Path(path_setting).expanduser()
+        if not path.is_file():
+            raise ValueError
+        with path.open("rb") as file:
+            raw = file.read(MAX_RESPONSE + 1)
+        if len(raw) > MAX_RESPONSE:
+            raise ValueError
+        config = json.loads(raw)
+        if not isinstance(config, dict):
+            raise ValueError
+        config["random_delay_minutes"] = config.get("random_delay_minutes", 15) or 0
+        return config
+    except (OSError, ValueError, RecursionError, RuntimeError):
+        raise ApiError("无法读取指定的旧 Cookie 单账号 JSON 配置", 1) from None
+
+
+def legacy_int(options, name, default, minimum):
+    value = options.get(name, default)
+    if type(value) not in (int, str):
+        raise ApiError(f"旧账号的 {name} 必须填写整数", 1)
+    try:
+        return max(minimum, int(value))
+    except ValueError:
+        raise ApiError(f"旧账号的 {name} 必须填写整数", 1) from None
+
+
+def prepare_legacy_account(identity, token, options, dry, secrets):
+    # 旧配置中的数值形式用户 ID 会转换为文本，其余凭据必须是字符串。
+    identity = str(identity).strip() if type(identity) in (str, int) else ""
+    token = token.strip() if isinstance(token, str) else ""
+    device = options.get("device_id") or ""
+    if not isinstance(device, str):
+        raise ApiError("旧账号的 device_id 必须填写文本", 1)
+    device = device.strip()
+    secrets.update(value for value in (identity, token, device) if value)
+    account_id = options.get("id", identity)
+    enabled = options.get("enabled", True)
+    if (type(account_id) not in (str, int) or not str(account_id).strip()
+            or not str(account_id).isprintable() or type(enabled) is not bool):
+        raise ApiError("旧账号 ID 或自动签到开关无效", 1)
+    legacy = LegacyOptions(
+        str(account_id).strip(), enabled,
+        legacy_int(options, "random_delay_minutes", 15, 0),
+        legacy_int(options, "retry_attempts", 6, 1),
+        legacy_int(options, "retry_delay", 60, 10),
+    )
+    try:
+        account = prepare_account(("cookie", identity, token), dry, device)
+    except ApiError as issue:
+        return ScheduledAccount(issue=issue, legacy=legacy)
+    secrets.add(account.device)
+    return ScheduledAccount(account=account, legacy=legacy)
+
+
+def load_legacy_accounts(dry):
+    rows = nonempty_rows(os.getenv(ENV_LEGACY_ACCOUNTS, ""))
+    option_rows = nonempty_rows(os.getenv(ENV_LEGACY_OPTIONS, ""))
+    secrets = set()
+    entries = []
+    misaligned = bool(option_rows) and len(option_rows) != len(rows)
+    if misaligned:
+        issue = ApiError("旧账号选项行数须与旧 Cookie 账号行数相同", 1)
+        entries.extend(ScheduledAccount(issue=issue) for _ in range(len(rows) or 1))
+    for index, line in enumerate(rows):
+        identity, _, token = line.partition("|")
+        secrets.update(value.strip() for value in (identity, token) if value.strip())
+        if misaligned:
+            continue
+        try:
+            try:
+                options = json.loads(option_rows[index]) if option_rows else {}
+            except (ValueError, RecursionError):
+                options = None
+            if not isinstance(options, dict):
+                raise ApiError("旧账号选项每行须为一个 JSON 对象", 1)
+            if options.keys() - {"id", "enabled", "device_id", "random_delay_minutes",
+                                 "retry_attempts", "retry_delay"}:
+                raise ApiError("旧账号选项包含不支持的字段", 1)
+            entries.append(prepare_legacy_account(identity, token, options, dry, secrets))
+        except ApiError as issue:
+            entries.append(ScheduledAccount(issue=issue))
+    try:
+        config = read_legacy_config()
+        if config is not None:
+            entries.append(prepare_legacy_account(config.get("model_user_id"), config.get("model_token"),
+                                                  config, dry, secrets))
+    except ApiError as issue:
+        entries.append(ScheduledAccount(issue=issue))
+    return entries, secrets
+
+
+def order_legacy_accounts(entries, dry, check_only, no_delay):
+    if dry or check_only or no_delay:
+        return entries
+    active = [entry for entry in entries if entry.account and entry.legacy.enabled]
+    random.shuffle(active)
+    ordered = iter(active)
+    return [next(ordered) if entry.account and entry.legacy.enabled else entry for entry in entries]
+
+
+def empty_task_details():
+    return {name: dict.fromkeys(STATUS, 0) for name in ALL_TASKS}
+
+
 STOCK_URL = WEB_ORIGIN + "/api/rest/lottery/eshop/goods/list"
-STOCK_TASK = "查询商城库存"
 STOCK_PAGE_SIZE = 20
 STOCK_MAX_PAGES = 20
 STOCK_ID = re.compile(r"[0-9]{1,24}")
@@ -1003,13 +1176,18 @@ def query_stock(account, goods):
 def stock_main():
     started = time.monotonic()
     start_time = datetime.now(CHINA_TZ).isoformat(timespec="seconds")
-    dry = False
+    dry, invalid_dry = False, False
     configuration_error = None
     rows = [account_fields(line) for line in load_rows()]
     cookie_count = sum(method == "cookie" for method, _, _ in rows)
     devices = [line.strip() for line in os.getenv("CREALITY_DEVICE_IDS", "").split("\n") if line.strip()]
     try:
         dry = env_flag("CREALITY_DRY_RUN")
+    except ApiError as error:
+        invalid_dry, configuration_error = True, error
+    try:
+        if configuration_error:
+            raise configuration_error
         if sys.argv[1:] != ["--stock"]:
             raise ApiError("--stock 须独立使用", 1)
         goods = selected_goods()
@@ -1019,10 +1197,12 @@ def stock_main():
             raise ApiError("CREALITY_DEVICE_IDS 的非空行数须与 Cookie 账号数相同", 1)
     except ApiError as error:
         configuration_error = error
-    log(f"========== 创想云商城库存 ========== · 模式：{'离线预演' if dry else '只读查询'}")
+    run_label = "配置无效" if invalid_dry else "离线预演" if dry else "只读查询"
+    log(f"========== 创想云商城库存 ========== · 模式：{run_label}")
     log(f"开始时间：{start_time}（北京时间）")
     log(f"账号总数：{len(rows)}")
-    counts = dict.fromkeys(STATUS, 0)
+    task_details = empty_task_details()
+    counts = task_details[STOCK_TASK]
     results, details = [], []
     exit_code = 1 if configuration_error else 0
     if configuration_error:
@@ -1031,8 +1211,10 @@ def stock_main():
     else:
         devices = iter(devices)
         for index, fields in enumerate(rows, 1):
+            began = time.monotonic()
             result = {"account": index, "goods": []}
             status = "skipped" if dry or fields[0] != "cookie" else "success"
+            log(f"---------- 账号 {index}/{len(rows)} ----------")
             log(f"账号 {index} · 阶段 1/1 · {STOCK_TASK}")
             try:
                 if fields[0] != "cookie":
@@ -1056,24 +1238,38 @@ def stock_main():
             result["status"] = status
             results.append(result)
             counts[status] += 1
-            details.append(f"账号 {index} · {STATUS[status][1]} · {line}")
+            icon, label = STATUS[status]
+            detail = f"账号 {index} · {label} · {line}"
+            details.append(detail)
+            elapsed = time.monotonic() - began
+            log(f"{icon} {STOCK_TASK} · {detail} · 耗时 {elapsed:.2f} 秒")
+            log(f"账号 {index} 统计 · 总任务 1 · {count_text({key: int(key == status) for key in STATUS})}"
+                f" · 耗时 {elapsed:.2f} 秒")
     status = ("configuration-error" if configuration_error else
               "partial-failure" if exit_code and counts["success"] else "failure" if exit_code else
               "dry-run" if dry else "success")
-    body = f"商城库存查询 · 账号总数 {len(rows)} · {count_text(counts)}"
-    log(body)
-    for detail in details:
-        log(detail)
-    delivery = notify("\n".join([body, *details]), dry or configuration_error is not None)
+    body = [
+        f"账号总数 {len(rows)}，成功 {counts['success']}，跳过 {counts['skipped']}，"
+        f"失败 {sum(result['status'] == 'failed' for result in results)}",
+        *(f"{name} · {count_text(values)}" for name, values in task_details.items()),
+        *details,
+    ]
+    log("---------- 任务统计 ----------")
+    for line in body:
+        log(line)
+    log(f"子任务统计 · 总任务 {sum(counts.values())} · {count_text(counts)}")
+    delivery = notify("\n".join(body), dry or invalid_dry)
     finished = datetime.now(CHINA_TZ).isoformat(timespec="seconds")
-    log(f"完成时间：{finished}（北京时间） · 执行结果：{status} · 通知：{delivery}")
+    elapsed = round(time.monotonic() - started, 2)
+    log(f"完成时间：{finished}（北京时间） · 总耗时 {elapsed:.2f} 秒 · 退出码 {exit_code}")
+    log(f"最终状态：{status} · 通知：{delivery}")
     summary = dict(task=LEGACY_TITLE, mode="stock", status=status, dry_run=dry, exit_code=exit_code,
                    accounts_total=len(rows), accounts_success=counts["success"],
                    accounts_failed=sum(result["status"] == "failed" for result in results),
                    accounts_skipped=counts["skipped"],
-                   task_details={STOCK_TASK: counts}, results=results, notification=delivery,
+                   task_details=task_details, results=results, notification=delivery,
                    startTime=start_time, finishTime=finished,
-                   elapsedSeconds=round(time.monotonic() - started, 2))
+                   elapsedSeconds=elapsed)
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
     return exit_code
 
@@ -1083,66 +1279,93 @@ def main():
         return stock_main()
     started = time.monotonic()
     start_time = datetime.now(CHINA_TZ).isoformat(timespec="seconds")
-    rows = load_rows()
     configuration_error = None
     dry, invalid_dry = False, False
-    check_only = "--check" in sys.argv[1:]
+    check_only = no_delay = False
+    only_id = None
     try:
         dry = env_flag("CREALITY_DRY_RUN")
     except ApiError as error:
         invalid_dry, configuration_error = True, error
     if configuration_error is None:
         try:
-            check_only = env_flag("CREALITY_CHECK_ONLY") or check_only
-            if set(sys.argv[1:]) - {"--check"}:
-                raise ApiError("不支持的命令行参数，仅支持 --check", 1)
-            if not rows:
-                raise ApiError("缺少 CREALITY_ACCOUNTS，请每行填写一个账号", 1)
+            cli_check, no_delay, only_id = parse_signin_args(sys.argv[1:])
+            check_only = env_flag("CREALITY_CHECK_ONLY") or cli_check
         except ApiError as error:
             configuration_error = error
+
+    rows = [] if only_id is not None else load_rows()
+    canonical, secrets, jitter, attempts, retry_delay = prepare_rows(rows, dry, configuration_error)
+    legacy_entries = []
+    if configuration_error is None:
+        legacy_entries, legacy_secrets = load_legacy_accounts(dry)
+        secrets.update(legacy_secrets)
+        if only_id is not None:
+            legacy_entries = [entry for entry in legacy_entries
+                              if entry.legacy and entry.legacy.account_id == only_id]
+            if len(legacy_entries) != 1:
+                configuration_error = ApiError("--account 未匹配到唯一的旧 Cookie 账号", 1)
+                legacy_entries = []
+        elif not canonical and not legacy_entries:
+            configuration_error = ApiError("缺少账号，请设置 CREALITY_ACCOUNTS 或迁移旧 Cookie 配置", 1)
+    entries = [ScheduledAccount(account, issue) for account, issue in canonical]
+    entries.extend(order_legacy_accounts(legacy_entries, dry, check_only, no_delay))
 
     mode = "dry-run" if dry else "live"
     print(f"========== {TITLE} ==========", flush=True)
     log(f"开始时间：{start_time}（北京时间）")
     label = "配置无效" if invalid_dry else "离线预演" if dry else "正式运行"
     log(f"运行模式：{label} · {'仅查询' if check_only else '查询并签到'}")
-    log(f"账号总数：{len(rows)}")
+    log(f"账号总数：{len(entries)}")
     if configuration_error:
         log(f"❌ 配置错误 · {configuration_error}")
-    entries, secrets, jitter, attempts, retry_delay = prepare_rows(rows, dry, configuration_error)
     exit_code = 1 if configuration_error else 0
-    task_details = {name: dict.fromkeys(STATUS, 0) for name in TASK_NAMES}
+    task_details = empty_task_details()
+    if configuration_error and not entries:
+        task_details[PARAMS]["failed"] = 1
     account_counts = {"success": 0, "skipped": 0, "failed": 0}
     summaries, results = [], []
     delayed = set()
+    write_attempts = set()
+    previews = 0
     only_config_issues = True
-    for index, (account, issue) in enumerate(entries, 1):
+    for index, entry in enumerate(entries, 1):
+        account, issue, legacy = entry.account, entry.issue, entry.legacy
         report = AccountReport(index)
         log(f"---------- 账号 {index}/{len(entries)} ----------")
-        if issue:
+        if legacy and not legacy.enabled:
+            report.skipped = True
+            report.mark(PARAMS, "skipped", "旧 Cookie 账号未启用自动签到")
+        elif issue:
             report.mark(PARAMS, "failed", str(issue))
             report.exit_code = 1
         else:
             only_config_issues = False
-            method = "密码账号" if account.method == "password" else "Cookie 账号"
+            method = ("旧 Cookie 账号" if legacy else
+                      "密码账号" if account.method == "password" else "Cookie 账号")
             report.mark(PARAMS, "success", f"{method}格式有效")
             try:
                 if dry:
                     preview_account(report, account, check_only)
                 else:
-                    if not check_only:
-                        if account.method not in delayed:
-                            seconds = password_delay() if account.method == "password" else random.randint(0, jitter * 60)
+                    if not check_only and not no_delay:
+                        if method not in delayed:
+                            seconds = (password_delay() if account.method == "password" else
+                                       random.randint(0, (legacy.jitter if legacy else jitter) * 60))
                             wait_to_start(seconds, method, index)
-                            delayed.add(account.method)
+                            delayed.add(method)
                         elif account.method == "password":
                             delay = random.uniform(10, 30)
                             log(f"账号 {index} · 阶段 0 · 密码账号间随机等待 {delay:.1f} 秒")
                             time.sleep(delay)
+                        elif legacy:
+                            wait_to_start(random.randint(180, 720), "旧 Cookie 账号间错峰", index)
                     if account.method == "password":
                         run_password(report, account, check_only, secrets)
                     else:
-                        run_cookie(report, account, check_only, secrets, attempts, retry_delay)
+                        run_cookie(report, account, check_only, secrets,
+                                   legacy.attempts if legacy else attempts,
+                                   legacy.retry_delay if legacy else retry_delay, write_attempts)
             except ApiError as error:
                 report.exit_code = 1 if account.method == "password" else error.exit_code
                 log(f"❌ 账号 {index} · {error}")
@@ -1152,12 +1375,17 @@ def main():
                 report.mark(failed_step, "failed", "运行异常，详情已脱敏")
 
         exit_code = max(exit_code, report.exit_code)
-        account_counts["failed" if report.exit_code else "skipped" if dry else "success"] += 1
+        account_counts["failed" if report.exit_code else "skipped" if dry or report.skipped else "success"] += 1
+        previews += int(report.previewed)
         results.append(report.finish())
         for name, step in report.steps.items():
             task_details[name][step.status] += 1
         summaries.append(f"账号 {index} · " + "；".join(f"{name}：{report.steps[name].detail}" for name in TASK_NAMES))
 
+    if not exit_code and not (previews or account_counts["success"]):
+        configuration_error = ApiError("没有已启用的账号可执行，请检查旧账号自动签到开关", 1)
+        task_details[PARAMS]["failed"] += 1
+        exit_code = 1
     if exit_code:
         status = "configuration-error" if only_config_issues else (
             "partial-failure" if account_counts["success"] or account_counts["skipped"] else "failure"
@@ -1166,7 +1394,8 @@ def main():
         status = "dry-run" if dry else "success"
     status_label = {
         "configuration-error": "账号或运行配置无效", "partial-failure": "部分账号失败",
-        "failure": "业务失败", "dry-run": "离线预演通过", "success": "全部账号业务成功",
+        "failure": "业务失败", "dry-run": "离线预演通过",
+        "success": "已执行账号业务成功" if account_counts["skipped"] else "全部账号业务成功",
     }[status]
 
     body = [
@@ -1193,7 +1422,7 @@ def main():
     # 原 success 字段在预演时统计通过参数校验的账号，业务统计使用 accounts_success。
     summary = dict(
         task=LEGACY_TITLE, mode=mode, status=status, accounts=len(entries),
-        success=account_counts["success"] + account_counts["skipped"], failed=account_counts["failed"],
+        success=account_counts["success"] + previews, failed=account_counts["failed"],
         stages={LEGACY_COUNTS[key]: value for key, value in counts.items()}, results=results,
         startTime=start_time, finishTime=finish_time, elapsedSeconds=elapsed,
         notification=notification, exitCode=exit_code, dry_run=dry, exit_code=exit_code,

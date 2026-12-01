@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/crealitycloud_checkin.py`
 - 青龙命令：`python3 scripts/crealitycloud_checkin.py`
 - 建议 Cron：`44 2 * * *`
-- 发布哈希：`32216dd3cf1de929606466671e8b7229e4e3102d5da8faa1ed4d80f2fa49b119`
+- 发布哈希：`8af0428fc6447dec340e68267b69b5ef9b640635e56ff93530d570ae751abacf`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -17,28 +17,51 @@
 - 每行一个账号，隔离各账号的失败，提供断网预演、按阶段脱敏日志和单行 TASK_SUMMARY 结构化汇总。
 - 按青龙通知设置在全部账号结束后发送一次脱敏汇总，记录账号统计、按任务排列的结果和安全可展示的业务详情。
 - 使用 --stock 与指定 ID 独立查询创想云商城库存，报告有货、缺货、已下架、目录未找到或未知。仅使用原 Cookie 账号，分页不完整时保留未知结果。
+- 兼容旧国内站 Cookie 单账号配置文件，支持迁移旧多账号的 ID、自动签到开关、设备标识及复查设置，与规范账号列表独立处理。
+- 旧 Cookie 账号保留随机顺序与分账号错峰，支持用 --account 指定唯一旧账号，用 --no-delay 跳过签到前等待并保留状态复查间隔。查询已签到时不重复提交。
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `CREALITY_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可设置 `CREALITY_LEGACY_ACCOUNTS`、`CREALITY_LEGACY_CONFIG_PATH`）
 - 敏感：是
 - 获取或设置：密码登录使用创想云国内站注册或登录时的手机号或邮箱及密码，忘记密码可在官方站点重置。使用 Cookie 时先登录 https://www.crealitycloud.cn，再从浏览器开发者工具的 Application（应用）下 Storage（存储）的站点 Cookie 中复制 model_user_id 和 model_token 的值，失效后重新登录并更新该行。
-- 填写格式：每个非空非注释行填写一个账号，支持「手机号或邮箱 空格 密码」和「model_user_id|model_token」混合填写。密码行以首个空白分隔账号与密码，保留密码内部空格及后续竖线。手机号支持 11 位、86 加 11 位或 +86 加 11 位。Cookie 行以首个竖线分隔两个值，建议竖线两侧不留空格。空行和以 # 开头的行忽略；环境变量留空时沿用脚本内 CONFIG_ACCOUNTS。
+- 填写格式：每个非空非注释行填写一个账号，支持「手机号或邮箱 空格 密码」和「model_user_id|model_token」混合填写。密码行以首个空白分隔账号与密码，保留密码内部空格及后续竖线。手机号支持 11 位、86 加 11 位或 +86 加 11 位。Cookie 行以首个竖线分隔两个值，建议竖线两侧不留空格。空行和以 # 开头的行忽略；环境变量留空时沿用脚本内 CONFIG_ACCOUNTS。旧 Cookie 账号可独立迁移至兼容项，两种来源同时配置时均处理。
 
 ### 可选参数
+
+### `CREALITY_LEGACY_ACCOUNTS`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：从旧站点账号管理配置复制各国内站 Cookie 账号的 model_user_id 和 model_token。失效后重新登录 https://www.crealitycloud.cn，从浏览器开发者工具的站点 Cookie 中复制新值。仍使用原账号的启用状态和运行设置时，同时迁移 CREALITY_LEGACY_ACCOUNT_OPTIONS。
+- 填写格式：每个非空非注释行填写 model_user_id|model_token，只拆分第一个竖线。与 CREALITY_ACCOUNTS 独立配置，可在同一轮执行。商城库存入口沿用原 CREALITY_ACCOUNTS 中的 Cookie 账号。
+
+### `CREALITY_LEGACY_ACCOUNT_OPTIONS`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：从旧账号管理配置迁移账号 ID、自动签到启用状态、设备标识、延迟和状态复查设置。对原来禁用的账号须将 enabled 设为 false。设备标识也可从登录后的签到请求头 __CXY_DUID_ 复制。
+- 填写格式：按 CREALITY_LEGACY_ACCOUNTS 的非空非注释行一一配对填入 JSON 对象，无单独设置时填空对象或整项留空。支持 id、enabled、device_id、random_delay_minutes、retry_attempts、retry_delay。省略 id 时使用 model_user_id。enabled 为布尔值，默认 true。整体延时取首个执行账号的配置，默认为 0 至 15 分钟。账号间错峰为 180 至 720 秒，状态复查默认 6 次、间隔 60 秒。
+
+### `CREALITY_LEGACY_CONFIG_PATH`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：使用旧单账号脚本时，显式填入原本地 config.json 的路径。请保留文件内的 model_user_id、model_token 和已有设备及延迟配置。
+- 填写格式：本地 JSON 文件路径。只读取该文件，不改写或自动查找。文件内的 model_user_id 和 model_token 必填，可沿用 device_id、random_delay_minutes、retry_attempts、retry_delay，也可填写 id 和 enabled。与环境变量中的账号列表可以并存。
 
 ### `CREALITY_DEVICE_IDS`
 
 - 必填：否
 - 敏感：是
 - 获取或设置：可从原 config.json 迁移 device_id，或在浏览器开发者工具的 Network（网络）中查看创想云签到请求头的 __CXY_DUID_。整项留空时由脚本生成设备标识。
-- 填写格式：每行一个设备标识。提供时按 Cookie 账号行的顺序对应，非空行数须与 Cookie 账号行数相同，密码账号行无须配对。
+- 填写格式：每行一个设备标识。提供时按 Cookie 账号行的顺序对应，非空行数须与 Cookie 账号行数相同，密码账号行无须配对。旧 Cookie 账号的设备标识使用旧配置中的 device_id。
 
 ### `CREALITY_DRY_RUN`
 
@@ -123,11 +146,11 @@
 
 ## 多账号
 
-每个非空非注释行一个账号，可混用手机号或邮箱加密码和 model_user_id|model_token 两种格式。可选设备标识按 Cookie 账号行配对。各账号按填写顺序独立处理，格式或业务失败计入对应账号，任一账号失败则进程以非零状态退出。
+每个非空非注释行一个账号，可混用手机号或邮箱加密码和 model_user_id|model_token 两种格式。可选设备标识按 Cookie 账号行配对。各账号按填写顺序独立处理，格式或业务失败计入对应账号，任一账号失败则进程以非零状态退出。可同时迁移独立的旧 Cookie 列表和旧单账号配置。旧多账号选项按行配对，未启用的账号跳过。运行内同一 Cookie 用户的签到结果未确认时仅复查，不再发出签到请求。
 
 ## 验证与兼容性
 
-SHA-256 `32216dd3cf1de929606466671e8b7229e4e3102d5da8faa1ed4d80f2fa49b119`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f9739e4f6c54dce7`。
+SHA-256 `8af0428fc6447dec340e68267b69b5ef9b640635e56ff93530d570ae751abacf`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f9739e4f6c54dce7`。
 
 ## 副作用与风险
 

@@ -8,6 +8,7 @@
 // 保留 BANKA2017/tbsign_go contributors 的归属。
 // 合并来源：Jmjbi/tieba-sign main.py（GPL-3.0），提交 da930efd14e64a0062145932031b17f9830ef9bd。
 // 将上游的指定清单、排除清单和签到明细合入现有签到流程。
+// Jmjbi/tieba-sign 288e84994b49a0c37d8992be11fc298f56d47f43：参考桌面关注列表的分页及等级资料。
 // 来源 https://github.com/xdmjun/tbautosign ，原文件 index.js
 // 上游提交 fec5a92235b2e12799ea539808851c83cfce634f ，有效许可证 MIT。
 /*
@@ -95,6 +96,7 @@ process.env.QINGLONG_NOTIFY = '0';
 // 推荐关注参考 bison2018/tiebaqiandao 的 tieba.py（MIT），提交 e219d292266dc67437c01323b8407a8c82c12e74。
 // TIEBA_FOLLOW_RECOMMENDED=1 才按推荐列表第 8 页逆序关注最多 20 个吧，默认关闭。
 // 此开关仅用于专用任务账号，独立于指定关注；关注后继续按原范围签到。
+// TIEBA_WEB_FORUM_LIST=desktop 使用同账号网页会话补全分页关注列表，仅适用于网页模式。
 
 const https = require('node:https');
 const path = require('node:path');
@@ -112,6 +114,7 @@ const TIEBA_HOSTS = new Set(['tieba.baidu.com', 'c.tieba.baidu.com', 'tiebac.bai
 const WEB_HOST = 'tieba.baidu.com';
 const WEB_SESSION_PATH = '/mo/q/newmoindex';
 const WEB_SIGN_PATH = '/sign/add';
+const WEB_FOLLOW_PAGE = '/f/like/mylike?pn=';
 const WEB_USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/124.0 Safari/537.36';
 const COOKIE_FIELDS = new Set(['BDUSS', 'STOKEN', 'CUID']);
 const GROWTH_CLIENT_VERSION = '22.4.1.0';
@@ -128,6 +131,7 @@ const started = Date.now();
 const secrets = [];
 let signMode = 'web';
 let signScope = 'all';
+let webForumList = 'json';
 let targetForums = [];
 let excludedForums = [];
 let followForums = [];
@@ -215,13 +219,14 @@ async function stage(account, task, operation, name = task) {
 }
 
 // 每次独立构造请求头，禁止跟随重定向，凭据仅发送到固定贴吧 HTTPS 主机。
-function requestJson(route, bduss, form, options = {}) {
+function requestResponse(route, bduss, form, options = {}) {
   if (dryRun) throw failure('断网演练禁止 HTTP 请求');
   const hostname = options.hostname || WEB_HOST;
   if ((bduss || options.stoken || options.cuid) && !TIEBA_HOSTS.has(hostname)) {
     throw failure('禁止将账号凭据发送至非贴吧主机');
   }
-  if (options.webCookie && (hostname !== WEB_HOST || ![WEB_SESSION_PATH, WEB_SIGN_PATH].includes(route))) {
+  const desktopList = hostname === WEB_HOST && route.startsWith(WEB_FOLLOW_PAGE) && /^\d+$/.test(route.slice(WEB_FOLLOW_PAGE.length));
+  if (options.webCookie && (hostname !== WEB_HOST || (!desktopList && ![WEB_SESSION_PATH, WEB_SIGN_PATH].includes(route)))) {
     throw failure('完整网页 Cookie 仅用于贴吧网页签到');
   }
   return new Promise((resolve, reject) => {
@@ -229,7 +234,7 @@ function requestJson(route, bduss, form, options = {}) {
     const headers = {
       'User-Agent': options.userAgent ||
         'Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/39.0.2171.71 Safari/537.36',
-      Accept: options.webCookie ? 'application/json, text/plain, */*' : 'application/json',
+      Accept: desktopList ? 'text/html' : options.webCookie ? 'application/json, text/plain, */*' : 'application/json',
     };
     if (options.webCookie) {
       headers.Cookie = options.webCookie;
@@ -281,8 +286,22 @@ function requestJson(route, bduss, form, options = {}) {
       response.on('error', () => finish(failure('读取接口响应失败')));
       response.on('aborted', () => finish(failure('接口响应中断')));
       response.on('end', () => {
+        const payload = Buffer.concat(chunks);
+        if (desktopList) {
+          try {
+            const contentType = response.headers['content-type'] || '';
+            if (!/^text\/html(?:\s*;|$)/i.test(contentType)) throw new Error();
+            const charset = /\bcharset\s*=\s*["']?([\w.-]+)/i.exec(contentType)?.[1] ||
+              /<meta\b[^>]*\bcharset\s*=\s*["']?([\w.-]+)/i.exec(payload.subarray(0, 4096).toString('latin1'))?.[1] ||
+              'utf-8';
+            finish(null, new TextDecoder(charset, { fatal: true }).decode(payload));
+          } catch {
+            finish(failure('桌面关注列表返回的网页类型或编码无效'));
+          }
+          return;
+        }
         try {
-          const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          const data = JSON.parse(payload.toString('utf8'));
           if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error();
           if (TIEBA_HOSTS.has(hostname) && [data.no, data.error_code, data.error_no]
             .some(code => [401, 403, '401', '403'].includes(code))) {
@@ -325,7 +344,7 @@ function signed(data) {
 }
 
 async function getTbs(credential) {
-  const data = await requestJson('/dc/common/tbs', credential);
+  const data = await requestResponse('/dc/common/tbs', credential);
   if (typeof data.tbs === 'string') secrets.push(data.tbs);
   if (hasRisk(data)) throw riskFailure('操作');
   if (String(data.is_login) !== '1' || typeof data.tbs !== 'string' || !data.tbs.trim()) {
@@ -354,7 +373,7 @@ function webCode(data) {
 }
 
 async function getWebSession(credentials) {
-  const data = await requestJson(WEB_SESSION_PATH, credentials.credential, null, {
+  const data = await requestResponse(WEB_SESSION_PATH, credentials.credential, null, {
     webCookie: webCookieHeader(credentials), referer: TIEBA_REFERER, userAgent: WEB_USER_AGENT,
   });
   if (hasRisk(data)) throw riskFailure('操作');
@@ -386,11 +405,90 @@ async function getWebSession(credentials) {
   return { tbs, forums };
 }
 
+function desktopHtmlText(value) {
+  const entities = new Map([['amp', '&'], ['apos', "'"], ['gt', '>'], ['lt', '<'], ['nbsp', ' '], ['quot', '"']]);
+  return value.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (entity, key) => {
+    if (!key.startsWith('#')) return entities.get(key.toLowerCase()) ?? entity;
+    const code = /^#x/i.test(key) ? Number.parseInt(key.slice(2), 16) : Number(key.slice(1));
+    return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : '\ufffd';
+  }).trim();
+}
+
+function parseDesktopForums(html) {
+  if (!/<html(?:\s|>)/i.test(html) || !/<\/html\s*>/i.test(html)) {
+    throw failure('桌面关注列表返回不完整的网页');
+  }
+  if (/<form\b[^>]*\baction\s*=\s*["'](?:https?:)?\/\/(?:passport|wappass)\.baidu\.com\b/i.test(html)) {
+    throw stopAccount('桌面关注列表要求重新登录，停止当前账号后续操作');
+  }
+  const title = /<title\b[^>]*>([^<]*)<\/title\s*>/i.exec(html)?.[1];
+  if (title && hasRisk({ message: desktopHtmlText(title) })) throw riskFailure('操作');
+  const forums = [];
+  for (const [, row] of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr\s*>/gi)) {
+    const href = /<a\b[^>]*\shref\s*=\s*(?:"(\/f\?kw=[^"]*)"|'(\/f\?kw=[^']*)')/i.exec(row);
+    if (!href) {
+      if (/\bclass=["'](?:cur_exp|like_badge_lv|like_badge_title)["']/i.test(row)) {
+        throw failure('桌面关注列表结构变化，无法核验关注条目');
+      }
+      continue;
+    }
+    const name = new URL(desktopHtmlText(href[1] ?? href[2]), TIEBA_REFERER).searchParams.get('kw')?.trim();
+    if (!name || /[\x00-\x1f\x7f\ufffd]/.test(name)) throw failure('桌面关注列表返回不可识别的吧名');
+    const metric = pattern => desktopHtmlText(pattern.exec(row)?.[1] || '');
+    forums.push({
+      forum_name: name,
+      user_exp: metric(/\bclass=["']cur_exp["'][^>]*>([^<]*)/i),
+      user_level: metric(/\bclass=["']like_badge_lv["'][^>]*>([^<]*)/i),
+      desktopLevelTitle: metric(/\bclass=["']like_badge_title["'][^>]*>([^<]*)/i),
+    });
+  }
+  if (!forums.length && /\/f\?kw=/i.test(html) && /\blike_badge_(?:lv|title)\b/i.test(html)) {
+    throw failure('桌面关注列表结构变化，无法核验关注条目');
+  }
+  return forums;
+}
+
+async function readDesktopForums(credentials, webForums) {
+  const byName = new Map(webForums.map(forum => [forum.forum_name, forum]));
+  const seen = new Set();
+  for (let page = 1; page <= 50; page++) {
+    const html = await requestResponse(WEB_FOLLOW_PAGE + page, credentials.credential, null, {
+      webCookie: webCookieHeader(credentials), referer: TIEBA_REFERER, userAgent: WEB_USER_AGENT,
+    });
+    const pageForums = parseDesktopForums(html);
+    let added = 0;
+    for (const forum of pageForums) {
+      const name = forum.forum_name;
+      if (seen.has(name)) continue;
+      seen.add(name);
+      added++;
+      const existing = byName.get(name);
+      if (existing) {
+        byName.set(name, {
+          ...existing,
+          user_level: existing.user_level ?? forum.user_level,
+          user_exp: existing.user_exp ?? forum.user_exp,
+          desktopLevelTitle: forum.desktopLevelTitle,
+        });
+      } else {
+        byName.set(name, forum);
+      }
+    }
+    log('桌面关注列表第 ' + page + ' 页，读取 ' + added + ' 个此前未出现的贴吧');
+    if (!added) {
+      if (page === 1 && webForums.length) throw failure('桌面关注列表首页缺少可核验的关注条目');
+      return [...byName.values()];
+    }
+    if (page < 50) await randomWait(1, 2);
+  }
+  throw failure('桌面关注列表超过 50 页安全上限，未执行逐吧签到');
+}
+
 async function clientForums(credential, migration) {
   const forums = [], seen = new Set();
   const pageLimit = migration?.maxPages ?? 1000;
   for (let page = 1; page <= pageLimit; page++) {
-    const data = await requestJson('/c/f/forum/like', credential, signed({
+    const data = await requestResponse('/c/f/forum/like', credential, signed({
       BDUSS: credential, _client_type: '2', _client_id: 'wappc_1534235498291_488',
       _client_version: '9.7.8.0', _phone_imei: '000000000000000', from: '1008621y',
       page_no: String(page), page_size: '200', model: 'MI+5', net_type: '1',
@@ -467,12 +565,12 @@ function signResult(data, client) {
 async function submitSign(forum, credentials, tbs) {
   const { credential, stoken } = credentials;
   const referer = `${TIEBA_REFERER}f?kw=${encodeURIComponent(forum.forum_name)}&fr=home`;
-  const web = () => requestJson(WEB_SIGN_PATH, credential, { ie: 'utf-8', kw: forum.forum_name, tbs }, {
+  const web = () => requestResponse(WEB_SIGN_PATH, credential, { ie: 'utf-8', kw: forum.forum_name, tbs }, {
     webCookie: webCookieHeader(credentials), referer, userAgent: WEB_USER_AGENT,
   });
   if (signMode === 'web' && !credentials.migration) return signResult(await web(), false);
   try {
-    return signResult(await requestJson('/c/c/forum/sign', credential, signed({
+    return signResult(await requestResponse('/c/c/forum/sign', credential, signed({
       BDUSS: credential, _client_type: '2', _client_version: '9.7.8.0',
       _phone_imei: '000000000000000', model: 'MI+5', net_type: '1',
       fid: forum.id, kw: forum.forum_name, tbs, timestamp: String(Math.floor(Date.now() / 1000)),
@@ -528,7 +626,10 @@ async function signWithRetries(account, forum, credentials, initialTbs) {
 function forumProgress(forum) {
   const numeric = value => (typeof value === 'number' || typeof value === 'string') &&
     /^\d+$/.test(String(value)) ? String(value) : '未返回';
-  return `关注列表快照，等级 ${numeric(forum.user_level)}，经验值 ${numeric(forum.user_exp)}`;
+  const title = webForumList === 'desktop' && forum.desktopLevelTitle;
+  const safeTitle = logNames && typeof title === 'string' && /^[\p{L}\p{N}·（）() -]{1,40}$/u.test(title);
+  return `关注列表快照，等级 ${numeric(forum.user_level)}，经验值 ${numeric(forum.user_exp)}` +
+    (safeTitle ? `，等级称号 ${title}` : '');
 }
 
 function planForums(forums) {
@@ -714,7 +815,7 @@ function forumLabel(name, index) {
 }
 
 async function getShortTbs({ credential, stoken, cuid }) {
-  const data = await requestJson('/mo/q/newmoindex?need_user=1', credential, null,
+  const data = await requestResponse('/mo/q/newmoindex?need_user=1', credential, null,
     { stoken, cuid, referer: TIEBA_REFERER });
   if (typeof data.data?.tbs === 'string') secrets.push(data.data.tbs);
   if (typeof data.data?.itb_tbs === 'string') secrets.push(data.data.itb_tbs);
@@ -735,7 +836,7 @@ async function followNamedForums(account, credentials) {
         shortTbs = shortTbs || await getShortTbs(credentials);
         await sleep(timing.webDelayMs);
         const { credential, stoken, cuid } = credentials;
-        const data = await requestJson(`/i/submit/add_user_favoforum?_t=${Date.now()}`, credential,
+        const data = await requestResponse(`/i/submit/add_user_favoforum?_t=${Date.now()}`, credential,
           { tbs: shortTbs, kw: name, ie: 'utf-8' }, { stoken, cuid, referer: TIEBA_REFERER });
         if (hasRisk(data)) throw riskFailure('操作');
         if (String(data.error_no) === '36') return { outcome: 'alreadyComplete', message: '已关注' };
@@ -754,7 +855,7 @@ async function followNamedForums(account, credentials) {
 }
 
 async function readRecommendedForums() {
-  const data = await requestJson('/f/index/rcmdForum?pn=8&rn=20', null, null, { referer: TIEBA_REFERER });
+  const data = await requestResponse('/f/index/rcmdForum?pn=8&rn=20', null, null, { referer: TIEBA_REFERER });
   if (hasRisk(data)) throw riskFailure('操作');
   const code = webCode(data);
   const list = data.data?.forum_info;
@@ -797,7 +898,7 @@ async function followRecommendedForums(account, { credential }, initialTbs) {
       await stage(account, '关注推荐贴吧', async () => {
         tbs ||= await getTbs(credential);
         await sleep(timing.webDelayMs);
-        const data = await requestJson('/c/c/forum/like', credential, signed({ fid, kw: name, tbs, BDUSS: credential }),
+        const data = await requestResponse('/c/c/forum/like', credential, signed({ fid, kw: name, tbs, BDUSS: credential }),
           { hostname: 'c.tieba.baidu.com' });
         const { errno, errmsg } = data.error || {};
         if (hasRisk(data) || hasRisk({ error_code: errno, error_msg: errmsg }) || String(errno) === '1102') {
@@ -838,7 +939,7 @@ function numericMetric(value) {
 }
 
 async function getGrowthDetails({ credential, cuid }) {
-  const data = await requestJson(`/mo/q/usergrowth/showUserGrowth?client_type=2&client_version=${GROWTH_CLIENT_VERSION}`,
+  const data = await requestResponse(`/mo/q/usergrowth/showUserGrowth?client_type=2&client_version=${GROWTH_CLIENT_VERSION}`,
     credential, null, { cuid });
   if (typeof data.data?.tbs === 'string') secrets.push(data.data.tbs);
   if (hasRisk(data)) throw riskFailure('操作');
@@ -857,7 +958,7 @@ function completedGrowthSign(details) {
 }
 
 async function growthStatus({ credential, cuid }, details) {
-  const widget = await requestJson('/c/f/widget/getUserTaskInfo', credential, {
+  const widget = await requestResponse('/c/f/widget/getUserTaskInfo', credential, {
     BDUSS: credential, cuid, push_switch: '1', _client_version: GROWTH_CLIENT_VERSION, _client_type: '2',
   }, { hostname: 'tiebac.baidu.com', cuid, userAgent: `TiebaWidgets/${GROWTH_CLIENT_VERSION}` });
   if (hasRisk(widget)) throw riskFailure('操作');
@@ -885,7 +986,7 @@ async function runGrowth(account, credentials, tbs) {
   try {
     await stage(account, '成长每日签到', async () => {
       await sleep(timing.webDelayMs);
-      const data = await requestJson('/mo/q/usergrowth/commitUGTaskInfo', credential,
+      const data = await requestResponse('/mo/q/usergrowth/commitUGTaskInfo', credential,
         { tbs, act_type: 'page_sign', cuid, scene_name: 'taskCenter' },
         { cuid, userAgent: `tieba/${GROWTH_CLIENT_VERSION}` });
       if (hasRisk(data)) throw riskFailure('操作');
@@ -944,7 +1045,8 @@ async function runAccount(account, credentials, totalAccounts) {
         if (migration) return { message: `DRY_RUN_OK 原聚合最多 ${migration.maxPages} 页、${migration.maxForums} 个吧，实际请求 0 次` };
         if (growthEnabled && !cuid) throw failure('启用成长任务需要同账号 CUID');
         const recommendation = followRecommended ? '已启用，正式运行最多关注 20 个吧' : '未启用';
-        return { message: `DRY_RUN_OK 签到范围 ${signScope}，${selection}，指定关注 ${followRequested ? followForums.length : 0} 项，成长任务 ${growthEnabled ? '已启用' : '未启用'}，实际请求 0 次，推荐关注 ${recommendation}` };
+        const desktop = mode === 'web' && webForumList === 'desktop' ? '，桌面网页关注分页已启用' : '';
+        return { message: `DRY_RUN_OK 签到范围 ${signScope}，${selection}，指定关注 ${followRequested ? followForums.length : 0} 项，成长任务 ${growthEnabled ? '已启用' : '未启用'}，实际请求 0 次，推荐关注 ${recommendation}${desktop}` };
       });
       account.status = 'dry-run';
       return;
@@ -964,6 +1066,10 @@ async function runAccount(account, credentials, totalAccounts) {
     if (mode === 'client' && !migration) await runConfiguredFollow(account, credentials, tbs);
     const { forums } = await stage(account, '读取关注贴吧', async () => {
       if (mode === 'client') { const forums = await clientForums(credential, migration); return { forums, message: `已读取 ${forums.length} 个关注贴吧` }; }
+      if (webForumList === 'desktop') {
+        const forums = await readDesktopForums(credentials, webForums);
+        return { forums, message: `合并已验证的网页登录状态与桌面关注列表，共 ${forums.length} 个吧` };
+      }
       return { forums: webForums, message: `复用网页登录响应的关注状态，共 ${webForums.length} 个吧` };
     });
     const targets = migration ? forums.slice(0, migration.maxForums) : planForums(forums);
@@ -1067,7 +1173,7 @@ async function sendPushplus(body) {
   if (!token) return '未配置 PushPlus';
   secrets.push(token);
   try {
-    const data = await requestJson('/send', null, { token, title: TITLE, content: body, template: 'txt', channel: 'wechat' },
+    const data = await requestResponse('/send', null, { token, title: TITLE, content: body, template: 'txt', channel: 'wechat' },
       { hostname: 'www.pushplus.plus', json: true });
     if (data.code !== 200) throw failure('PushPlus 未明确受理');
     return 'PushPlus 请求已受理';
@@ -1160,12 +1266,12 @@ async function sendAdditionalNotifications(summary, fullBody) {
     try {
       if (route.type === 'serverchan') {
         if (!/^[A-Za-z0-9_-]+$/.test(route.key)) throw failure('通知密钥格式无效');
-        const data = await requestJson('/' + encodeURIComponent(route.key) + '.send', null,
+        const data = await requestResponse('/' + encodeURIComponent(route.key) + '.send', null,
           { title: TITLE, desp: body }, { hostname: 'sctapi.ftqq.com' });
         if (String(data.data?.errno) !== '0') throw failure('Server酱未明确受理');
         results.push('Server酱请求已受理');
       } else if (route.type === 'pushdeer') {
-        const data = await requestJson('/message/push', null,
+        const data = await requestResponse('/message/push', null,
           { pushkey: route.key, text: TITLE, desp: body, type: 'markdown' }, { hostname: 'api2.pushdeer.com' });
         if (String(data.code) !== '0') throw failure('PushDeer未明确受理');
         results.push('PushDeer请求已受理');
@@ -1176,14 +1282,14 @@ async function sendAdditionalNotifications(summary, fullBody) {
             !/^\/open-apis\/bot\/v2\/hook\/[A-Za-z0-9_-]+$/.test(url.pathname)) {
           throw failure('飞书或 Lark Webhook 格式无效');
         }
-        const data = await requestJson(url.pathname, null,
+        const data = await requestResponse(url.pathname, null,
           { msg_type: 'text', content: { text: groupNotificationText(body, 9500) } },
           { hostname: url.hostname, json: true });
         if (data.code !== 0) throw failure('飞书或 Lark 未明确受理');
         results.push('飞书或 Lark 请求已受理');
       } else if (route.type === 'wechat') {
         if (!/^[A-Za-z0-9_-]+$/.test(route.key)) throw failure('企业微信群机器人密钥格式无效');
-        const data = await requestJson('/cgi-bin/webhook/send?key=' + encodeURIComponent(route.key), null,
+        const data = await requestResponse('/cgi-bin/webhook/send?key=' + encodeURIComponent(route.key), null,
           { msgtype: 'text', text: { content: groupNotificationText(body, 2048) } },
           { hostname: 'qyapi.weixin.qq.com', json: true });
         if (data.errcode !== 0) throw failure('企业微信未明确受理');
@@ -1278,6 +1384,9 @@ async function main() {
   maxRounds = Number(rounds);
   signScope = process.env.TIEBA_SIGN_SCOPE || 'all';
   try {
+    webForumList = (process.env.TIEBA_WEB_FORUM_LIST || 'json').trim().toLowerCase();
+    if (!['json', 'desktop'].includes(webForumList)) throw failure('网页关注列表来源必须为 json 或 desktop');
+    if (webForumList === 'desktop' && signMode !== 'web') throw failure('桌面关注分页仅支持网页签到模式');
     targetForums = readForumList(process.env.TIEBA_TARGET_FORUMS);
     excludedForums = readForumList(process.env.TIEBA_EXCLUDED_FORUMS);
     if (!['all', 'list', 'blocklist'].includes(signScope)) throw failure('签到范围必须为 all、list 或 blocklist');
