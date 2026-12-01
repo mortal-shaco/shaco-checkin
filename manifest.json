@@ -75955,6 +75955,152 @@
       }
     },
     {
+      "catalogId": "eb138ac2cad818a9",
+      "applicationKey": "a2474377708/ratiowatch::app",
+      "checkProfile": {
+        "requiredEnv": [
+          "RATIOWATCH_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "RATIOWATCH_DRY_RUN",
+          "RATIOWATCH_STATE_FILE",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "RATIOWATCH_DRY_RUN": "1"
+        },
+        "liveEnv": {
+          "RATIOWATCH_DRY_RUN": "0"
+        },
+        "successPatterns": [
+          "正式监控已核验"
+        ],
+        "features": [
+          "每小时使用既有登录态查询 AnyRouter、AgentRouter 或指定镜像的官方定价和账号资料。",
+          "显示官方提供的可公开账号身份及已核验的额度信息。",
+          "按账号监控模型上新或下线、输入与补全倍率、按次价格、计费方式、开放分组、分组增删及用户所在组或倍率变化。",
+          "初次查询建立独立基线，保留最近三百项变动记录；支持手动重建基线、只读查看本地基线及按站点筛选。",
+          "支持多账号、完全断网预演、逐阶段时间轴、单行机器汇总及一次性青龙脱敏通知。"
+        ],
+        "sideEffects": [
+          "正式查询成功后在本地创建或更新该账号的定价基线及变动记录，并创建并发锁文件。",
+          "正式运行且启用通知时向青龙通知渠道发送一次脱敏汇总。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "RatioWatch 模型定价与分组监控",
+      "path": "scripts/task_eb138ac2.py",
+      "sha256": "68a89826d96d8c04b0e05e7ec96bdb80bdf8117104e3df890392d2c9b86839ca",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "a2474377708/RatioWatch",
+        "branch": "master",
+        "commit": "483b5fcb949791e7df65ef4ad76c326824dc1efe",
+        "originalPath": "app.py"
+      },
+      "cron": "54 * * * *",
+      "command": "python3 scripts/task_eb138ac2.py",
+      "environment": [
+        {
+          "name": "RATIOWATCH_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "在本人已登录的站点页面打开浏览器开发者工具的网络面板，查看成功的 /api/user/self 请求，复制 New-Api-User 头值及 Cookie 头值；也可在同一账号的个人设置中获取系统访问令牌。只填对应站点的会话，Cookie 可省略 new_api_refresh。会话过期后手动更新。",
+          "format": "每个非空行填写 站点:用户编号:cookie|Cookie 值 或 站点:用户编号:bearer|系统访问令牌。站点使用 anyrouter、agentrouter 或 agentrouter-mirror，分别对应 anyrouter.top、agentrouter.org、ps.air-outer.com。只在第一个竖线处拆分；Cookie 保留各字段及分号，令牌省略 Bearer 前缀。"
+        },
+        {
+          "name": "RATIOWATCH_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙环境变量中设为 1 只验证账号参数，省略或设为 0 执行正式监控。",
+          "format": "使用 1 或 0；预演不请求站点、不访问基线文件且不发送通知。"
+        },
+        {
+          "name": "RATIOWATCH_STATE_FILE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要将基线存放在独立持久目录时，填写具有写入权限的已有目录下的文件路径；留空时在脚本同目录保存 ratiowatch_state.json。",
+          "format": "填写基线 JSON 文件路径；同目录使用同名加 .lock 的文件保护并发更新。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙原生通知接口不可用且自定义通知模块放在独立目录时，填写该目录路径。",
+          "format": "填写存放青龙 notify.py 的目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行是独立账号，只在第一个竖线处拆开凭据；以站点和官方用户编号区分基线。各行独立校验和运行，任一账号失败时进程非零退出。"
+      },
+      "dependencies": [],
+      "features": [
+        "每小时使用既有登录态查询 AnyRouter、AgentRouter 或指定镜像的官方定价和账号资料。",
+        "显示官方提供的可公开账号身份及已核验的额度信息。",
+        "按账号监控模型上新或下线、输入与补全倍率、按次价格、计费方式、开放分组、分组增删及用户所在组或倍率变化。",
+        "初次查询建立独立基线，保留最近三百项变动记录；支持手动重建基线、只读查看本地基线及按站点筛选。",
+        "支持多账号、完全断网预演、逐阶段时间轴、单行机器汇总及一次性青龙脱敏通知。"
+      ],
+      "sideEffects": [
+        "正式查询成功后在本地创建或更新该账号的定价基线及变动记录，并创建并发锁文件。",
+        "正式运行且启用通知时向青龙通知渠道发送一次脱敏汇总。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/eb138ac2cad818a9",
+        "candidateSha256": "a90c9cb179e63ddf196acbe2bce0b17b9eebbf76f9b7fcdf920722b77f30fd3d"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "a90c9cb179e63ddf196acbe2bce0b17b9eebbf76f9b7fcdf920722b77f30fd3d",
+        "releaseSha256": "68a89826d96d8c04b0e05e7ec96bdb80bdf8117104e3df890392d2c9b86839ca",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-12-01T12:39:20.671324+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "a90c9cb179e63ddf196acbe2bce0b17b9eebbf76f9b7fcdf920722b77f30fd3d",
+          "toCandidateSha256": "68a89826d96d8c04b0e05e7ec96bdb80bdf8117104e3df890392d2c9b86839ca",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "ed4d6d4d632e033e",
       "applicationKey": "lyxofficial/fzqojautosign::index",
       "checkProfile": {

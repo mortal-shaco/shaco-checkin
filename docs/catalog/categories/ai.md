@@ -1,6 +1,6 @@
 # 分类索引 · AI服务
 
-共 **20** 个脚本。返回 [`目录首页`](../README.md)。
+共 **21** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -141,6 +141,14 @@
 <td nowrap>36 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/task_9de2360b.py.md">task_9de2360b.py.md</a>（<code>docs/scripts/task_9de2360b.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>RatioWatch 模型定价与分组监控</td>
+<td><code>scripts/task_eb138ac2.py</code></td>
+<td><code>python3 scripts/task_eb138ac2.py</code></td>
+<td nowrap>54 * * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/task_eb138ac2.py.md">task_eb138ac2.py.md</a>（<code>docs/scripts/task_eb138ac2.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>TeleAgent 每日登录奖励</td>

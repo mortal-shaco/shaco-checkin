@@ -1,6 +1,6 @@
 # 字母索引 · T
 
-共 **72** 个脚本。返回 [`目录首页`](../README.md)。
+共 **73** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -405,6 +405,14 @@
 <td nowrap>59 15 8 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/task_e7937ed1.js.md">task_e7937ed1.js.md</a>（<code>docs/scripts/task_e7937ed1.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>RatioWatch 模型定价与分组监控</td>
+<td><code>scripts/task_eb138ac2.py</code></td>
+<td><code>python3 scripts/task_eb138ac2.py</code></td>
+<td nowrap>54 * * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/task_eb138ac2.py.md">task_eb138ac2.py.md</a>（<code>docs/scripts/task_eb138ac2.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>FZQOJ每日签到</td>
