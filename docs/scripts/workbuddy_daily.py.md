@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/workbuddy_daily.py`
 - 青龙命令：`python3 scripts/workbuddy_daily.py`
 - 建议 Cron：`59 7,12 * * *`
-- 发布哈希：`9a76af36d012df3841f386cd57af2d52becab83bf4f1ae8353f41f6b7e04b6ca`
+- 发布哈希：`27cf87e0b59ef56dce369daa55a2f28b0be8f55a4d5aaa67dadcec2b4aa35335`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -84,6 +84,9 @@
 - 独立只读任务视图分别统计桌面和小程序任务的完成、待处理、状态未识别及未解锁情况，提示需本人处理的已知任务和未适配数量，并将脱敏结果纳入任务汇总。
 - 多份明文凭据在同一官方认证范围内使用完全相同的访问令牌时，即使其中一份缺少用户标识，也只执行一次有副作用的操作。
 - 显式 --wb-signin auto --scheduled 在北京时间主签到时间前跳过本轮，在读取认证文件和缓存、处理账号前结束。可用 --start-time HH:MM 调整主签到时间，默认 09:00。--wb-signin --show-status 执行现有只读 status，关闭本轮通知。
+- 现有 --wb-signin accounts 完全离线检查账号配置，展示匿名序号、官方主机、凭据来源和禁用状态。--account 可重复按登录文件名选择，--only N 继续按原序号选择。
+- 显式 --wb-signin 动作可从 WB_AUTH_DIR 追加逐个明文 .info 文件。按官方令牌签发域、配套域或已知登记名推导受支持的官方主机，保留原凭据输入。目录账号仅查询实际活动状态，国际版在主路径不存在时使用维护版兼容活动接口。
+- JSON 签到支持 claim、check、selftest 兼容动作和 --verbose 脱敏请求路径；逐账号状态、日志和摘要显示官方提供且经过校验的活动开始时间与活动期数。
 
 ## 环境变量与参数
 
@@ -128,7 +131,7 @@
 
 ### `WORKBUDDY_SIGNIN_ACCOUNTS`
 
-- 必填：是（也可设置 `WORKBUDDY_AUTH`、`WORKBUDDY_STATE`、`WORKBUDDY_STATE_OUT`、`WORKBUDDY_ACCOUNTS`、`WORKBUDDY_AUTH_FILE`、`WORKBUDDY_SIGNIN_AUTH_FILES`）
+- 必填：是（也可设置 `WORKBUDDY_AUTH`、`WORKBUDDY_STATE`、`WORKBUDDY_STATE_OUT`、`WORKBUDDY_ACCOUNTS`、`WORKBUDDY_AUTH_FILE`、`WORKBUDDY_SIGNIN_AUTH_FILES`、`WB_AUTH_DIR`）
 - 敏感：是
 - 获取或设置：从本人已登录的 WorkBuddy 官方网络请求读取 X-User-Id 和 Authorization 中 Bearer 后的明文访问令牌。从本人官方授权响应取得可选明文刷新令牌、访问和刷新有效期及组织字段。凭据只填到青龙环境变量或本人私有缓存。 迁移本人 Maquer 或 CPA 的已有明文导出时，可使用导出的 auth 和 account 字段。若导出缺少 UID 且无法从令牌读取，请从同一账号的官方请求取得。 迁移原 macOS 签到脚本时，从本人已登录的官方签到请求重新取得明文访问令牌和同一会话的用户标识。加密信封不能直接使用。
 - 填写格式：仅 --wb-signin 入口需要此项或兼容凭据。每个非空行一个 JSON 对象，填写同一账号的 uid、accessToken。可选 refreshToken、accessExpiresAt、refreshExpiresAt、domain、enterpriseId、endpoint。时间为秒或毫秒时间戳。接口默认为 https://copilot.tencent.com，也支持 https://www.codebuddy.cn 或 https://www.workbuddy.cn。保留单对象以及旧版带 name、state 的数组兼容。 新版可直接填官方明文导出的嵌套对象，auth 内含 accessToken、可选 refreshToken、expiresAt、domain，account 内含 uid、可选 enterpriseId；也可使用同字段的扁平对象，用 expiresAt 标识导出，未知填 0。disabled 可选，须为布尔值。嵌套与扁平均逐行填写，可同批保留原 JSON 账号。导出凭据以官方域名判定区域，国际版填写 workbuddy.ai 或其官方子域。--wb-signin credit、trial、refresh 各自独立运行，支持 --only N 选择原序号。 使用 WorkBuddy 官方网页签到接口时，可将 endpoint 设为 https://www.workbuddy.cn。使用 --wb-signin --check 仅查询签到状态。
@@ -420,7 +423,7 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：从本人已登录的 WorkBuddy 或 CodeBuddy 客户端导出明文登录信息。在系统应用数据目录的 CodeBuddyExtension/Data/Public/auth 子目录查找 workbuddy-desktop.info 或 Tencent-Cloud.coding-copilot.info，或使用本人官方授权会话提供的同格式明文信息。由本人在青龙可访问的私有目录保存一份权限为 0600 的副本并填写路径。遇到加密信封请改用本人官方会话提供的明文变量。
-- 填写格式：本人拥有的 0600 普通 JSON 文件路径。必填 auth.accessToken，可选 account.uid、auth.endpoint、auth.domain、auth.expiresAt 及 account.enterpriseId。未填 account.uid 时优先读取令牌中的用户标识，仍缺失时省略用户请求头。仅用于 --wb-signin auto、status 或 doctor，可和逐行配置在同一轮运行中使用。脚本只读打开文件，文件账号不会续期或写入私有缓存。 多文件使用 WORKBUDDY_SIGNIN_AUTH_FILES。
+- 填写格式：本人拥有的 0600 普通 JSON 文件路径。必填 auth.accessToken，可选 account.uid、auth.endpoint、auth.domain、auth.expiresAt 及 account.enterpriseId。未填 account.uid 时优先读取令牌中的用户标识，仍缺失时省略用户请求头。仅用于 --wb-signin auto、status 或 doctor，可和逐行配置在同一轮运行中使用。脚本只读打开文件，文件账号不会续期或写入私有缓存。 多文件使用 WORKBUDDY_SIGNIN_AUTH_FILES。 也可用于 --wb-signin accounts 离线清单和 --account 文件名筛选。
 
 ### `WORKBUDDY_EXPERT_MODEL`
 
@@ -434,7 +437,14 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：从本人 WorkBuddy 官方已授权会话取得明文登录信息，在本人私有目录保存权限为 0600 的副本。已有明文 auths 账号文件可逐个指定。遇到加密信封时从官方会话重新取得明文凭据。
-- 填写格式：每个非空行写一个文件路径。文件内容为含 auth 和可选 account 的 JSON，auth.accessToken 必填。文件与逐行 JSON 凭据、旧版单文件路径可同时配置。仅用于 --wb-signin auto、status、doctor，按明确的认证范围合并重复账号。仅配置这一变量时可直接运行，也可用 --wb-signin status 只读查询。
+- 填写格式：每个非空行写一个文件路径。文件内容为含 auth 和可选 account 的 JSON，auth.accessToken 必填。文件与逐行 JSON 凭据、旧版单文件路径可同时配置。仅用于 --wb-signin auto、status、doctor，按明确的认证范围合并重复账号。仅配置这一变量时可直接运行，也可用 --wb-signin status 只读查询。 也可用于 --wb-signin accounts 离线清单和 --account 文件名筛选。
+
+### `WB_AUTH_DIR`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：从本人已登录的 WorkBuddy 官方请求或授权响应取得明文访问令牌及同一账号的用户和租户字段。将每个账号的明文登录信息保存为本人私有目录中的独立 .info 文件，权限设为 0600；填写该目录路径。加密信封请改用从官方会话重新获取的明文凭据。
+- 填写格式：一个本人指定的目录路径。每个 .info 文件为 JSON 对象，必填 auth.accessToken，可选 auth.domain、auth.endpoint、auth.expiresAt 及 account.uid、account.enterpriseId。只在显式使用 --wb-signin 并选择签到、状态、自检或清单时读取；与已有逐行账号和显式文件同批处理。目录文件只读且不续期，主机限定为受支持的官方 HTTPS 接口。
 
 ## 参数获取方法
 
@@ -442,11 +452,11 @@
 
 ## 多账号
 
-每个非空行一个账号；国内配套 AT/RT 放入 WORKBUDDY_REFRESH_TOKEN 同一行，按首字段分隔保留后续令牌；国际凭据独立逐行配置。账号依次独立处理，任一账号或阶段失败整体非零退出；禁止用 &、@ 或逗号分隔账号。Cookie 入口 BUDDY_COOKIE 每个非空行一个账号，整行请求头值保留，分号及等号属于同一账号的 Cookie 字段。每日积分入口每行原始令牌、uid+token 或同一账号的单行 JSON，仅首个+分割，保留后续令牌文本。--local-daily 入口使用 WORKBUDDY_ACCOUNTS，每个非空行 uid|accessToken，仅分割首个 |，账号独立执行，任一失败进程非零退出。独立每日积分入口可将明文长效令牌、访问令牌和配套字段写入同一行 JSON；旧变量 WB_REFRESH_TOKEN 每行填写一个长效令牌。 JSON 签到入口的 WORKBUDDY_SIGNIN_ACCOUNTS 每个非空行一个账号对象，旧版 JSON 对象和带 state 的账号数组继续可读。不同凭据入口可同时配置，部署时用 --wb-signin 选择 JSON 签到账号，使用各自的任务设置。 上游明文导出同样每个非空行一个对象，可和原 JSON 对象同时放在规范变量中；仅依据账号标识、官方接口、域和企业字段确认同一账号。导出账号沿用该入口的运行开关，国内日常、国际日常及其他入口仍按各自凭据和调度运行。显式配置 WORKBUDDY_AUTH_FILE 时，--wb-signin 的签到、状态查询和自检会在已有配置之后处理该文件中的账号。仅当账号标识、官方接口、域和企业字段均相符时合并，文件账号按自身凭据工作。 WORKBUDDY_SIGNIN_AUTH_FILES 接受逐行文件路径，与逐行 JSON 和旧版单文件账号依次合批，仅在账号标识或同一访问凭据及官方认证范围可确认相同时合并。
+每个非空行一个账号；国内配套 AT/RT 放入 WORKBUDDY_REFRESH_TOKEN 同一行，按首字段分隔保留后续令牌；国际凭据独立逐行配置。账号依次独立处理，任一账号或阶段失败整体非零退出；禁止用 &、@ 或逗号分隔账号。Cookie 入口 BUDDY_COOKIE 每个非空行一个账号，整行请求头值保留，分号及等号属于同一账号的 Cookie 字段。每日积分入口每行原始令牌、uid+token 或同一账号的单行 JSON，仅首个+分割，保留后续令牌文本。--local-daily 入口使用 WORKBUDDY_ACCOUNTS，每个非空行 uid|accessToken，仅分割首个 |，账号独立执行，任一失败进程非零退出。独立每日积分入口可将明文长效令牌、访问令牌和配套字段写入同一行 JSON；旧变量 WB_REFRESH_TOKEN 每行填写一个长效令牌。 JSON 签到入口的 WORKBUDDY_SIGNIN_ACCOUNTS 每个非空行一个账号对象，旧版 JSON 对象和带 state 的账号数组继续可读。不同凭据入口可同时配置，部署时用 --wb-signin 选择 JSON 签到账号，使用各自的任务设置。 上游明文导出同样每个非空行一个对象，可和原 JSON 对象同时放在规范变量中；仅依据账号标识、官方接口、域和企业字段确认同一账号。导出账号沿用该入口的运行开关，国内日常、国际日常及其他入口仍按各自凭据和调度运行。显式配置 WORKBUDDY_AUTH_FILE 时，--wb-signin 的签到、状态查询和自检会在已有配置之后处理该文件中的账号。仅当账号标识、官方接口、域和企业字段均相符时合并，文件账号按自身凭据工作。 WORKBUDDY_SIGNIN_AUTH_FILES 接受逐行文件路径，与逐行 JSON 和旧版单文件账号依次合批，仅在账号标识或同一访问凭据及官方认证范围可确认相同时合并。 显式启用目录登录文件时，每份 .info 文件对应一个账号，按文件名排序后追加；按匿名序号或登录文件名可选择特定账号。同一官方认证范围内有可靠凭据匹配时合并重复账号。
 
 ## 验证与兼容性
 
-SHA-256 `9a76af36d012df3841f386cd57af2d52becab83bf4f1ae8353f41f6b7e04b6ca`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
+SHA-256 `27cf87e0b59ef56dce369daa55a2f28b0be8f55a4d5aaa67dadcec2b4aa35335`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
 
 ## 副作用与风险
 
@@ -470,6 +480,7 @@ SHA-256 `9a76af36d012df3841f386cd57af2d52becab83bf4f1ae8353f41f6b7e04b6ca`；基
 - 显式选择 JSON 签到或仅配置该入口凭据时，auto 可为确认符合条件的账号领取每日积分。确需续期且已指定私有缓存时请求轮换访问凭据并原子写入缓存及使用私有锁文件。
 - 显式执行 --wb-signin refresh 时可能轮换所选账号的官方认证凭据，并将核验结果原子保存到本人指定的私有缓存。
 - 显式执行 --wb-signin trial 时可能领取符合条件的国际版账号的一次性试用包。
+- 显式使用 --wb-signin auto 或 claim 时，可为目录中官方确认活动开放且今日未签到的账号提交一次每日积分领取，领取后回读核验。
 
 ## 许可证与来源
 

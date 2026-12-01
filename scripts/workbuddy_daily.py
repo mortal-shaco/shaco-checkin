@@ -4,6 +4,10 @@
 # cron: 59 7,12 * * *
 # qinglong-notification-tasks: 配置检查,凭据检查与按需续期,凭据检查与显式续期,检查凭据及按需兑换访问令牌,检查账号参数,只读旅行状态与目的地,独立猫猫旅行,独立开学季 query,独立开学季 share,独立开学季 report,独立开学季 growth,独立开学季 claim,独立开学季 lottery,只读签到状态面板,桌面成长任务,小程序成长任务,等级里程碑,只读积分日报,只读国际版积分日报,独立领取一次性专家加油包,活动探测、每日奖励领取与回读,独立模型保活,账号身份、积分、用量、成长及任务查询,每日签到,批量接取待接任务,达标领奖,猫猫旅行,Buddy信息,徽章查询,抽奖,盲盒,礼包补偿,昨日补签,每日活跃,连登兑换,设计创意模式,召唤3次专家团,发现应用,和平精英主题,体验资料库,召唤5次专家,使用5个模板,GLM-5.2模型对话,夜猫子活动,腾讯轻量云专家,小程序对话,小程序专家对话,小程序对话5次,小程序定时任务,小程序GLM5.2,小程序对话10次,PC灵感功能,无畏契约拼豆专家,中国电商运营专家,抖音策略师,商家宣传页与海报设计师,直播电商教练,成长任务最终领奖,加油站状态查询,加油站每日领取,查询签到状态（双接口兜底）,领取每日积分,刷新活动及积分,查询账户余额,查询积分发放与到期记录,查询今日状态,读取真实余额基准,领取每日签到积分,核验服务端签到状态,核验真实资源包增长,检查 JSON 凭据有效期,查询 JSON 账号签到状态,领取并核验 JSON 账号签到积分,查询 JSON 账号积分日报,领取 JSON 账号国际试用包,显式续期 JSON 账号,只读成长热力图统计
 # SPDX-License-Identifier: MIT
+# 本地签到与账号清单参考：leoc114119/workbuddy-checkin（MIT）。
+# --wb-signin accounts 离线列出账号序号和官方主机；--account 可按登录文件名筛选。
+# 显式使用 --wb-signin 并选择动作时，WB_AUTH_DIR 可指向本人私有目录中的明文 .info 文件。
+# 从本人官方授权会话取得明文访问令牌；登录文件只读打开，权限须为 0600。
 # 定时补跑与只读参数参考：ZlaxeyX/workbuddy-auto-checkin，checkin.py（MIT）。
 # --wb-signin auto --scheduled 在北京时间主签到时间之前跳过本轮，可用 --start-time HH:MM。
 # --wb-signin --show-status 只读查询并关闭本轮通知；发布主调度保持原值。
@@ -6459,6 +6463,8 @@ SIGNIN_EXTRA_STAGES = {
     'refresh': '显式续期 JSON 账号',
 }
 SIGNIN_EXPORT_UA = 'CLI/2.63.2 CodeBuddy/2.63.2'
+SIGNIN_ACTION_ALIASES = {'claim': 'auto', 'check': 'status', 'selftest': 'doctor'}
+SIGNIN_VERBOSE = False
 
 
 def signin_international_domain(domain):
@@ -6480,7 +6486,7 @@ def signin_rows(raw):
     return value if isinstance(value, list) else [value]
 
 
-def signin_state(row, *, auth_file=False):
+def signin_state(row, *, auth_file=False, desktop_auth=False):
     if isinstance(row, str):
         try:
             row = json.loads(row)
@@ -6531,7 +6537,11 @@ def signin_state(row, *, auth_file=False):
         state.update(_cpa=True, disabled=disabled)
     else:
         endpoint = row.get('endpoint') or 'https://copilot.tencent.com'
-        if not isinstance(endpoint, str) or endpoint.rstrip('/') not in {'https://' + host for host in DAILY_COMPAT_HOSTS}:
+        endpoints = {'https://' + host for host in DAILY_COMPAT_HOSTS}
+        if desktop_auth:
+            endpoints.add(INTL_BASE)
+            state['_desktop_auth'] = True
+        if not isinstance(endpoint, str) or endpoint.rstrip('/') not in endpoints:
             raise SafeError('endpoint 须为受支持的 WorkBuddy 官方 HTTPS 根地址')
     state.update(accessToken=row['accessToken'], endpoint=endpoint.rstrip('/'))
     if legacy_name is None:
@@ -6629,7 +6639,47 @@ def signin_read_private_json(fd):
         raise SafeError('私有凭据文件不是有效的有限大小 JSON 文件') from None
 
 
-def signin_auth_file(path):
+def signin_desktop_endpoint(path, auth):
+    hosts = DAILY_COMPAT_HOSTS | {'www.workbuddy.ai'}
+    aliases = {'codebuddy.cn': 'www.codebuddy.cn', 'workbuddy.cn': 'www.workbuddy.cn',
+               'workbuddy.ai': 'www.workbuddy.ai'}
+
+    def official_host(value):
+        if not isinstance(value, str) or not value:
+            return None
+        try:
+            parsed = urlparse(value if '://' in value else 'https://' + value)
+            host = parsed.hostname
+            if parsed.scheme != 'https' or parsed.username or parsed.password or parsed.port is not None:
+                return None
+        except ValueError:
+            return None
+        host = aliases.get(host, host)
+        return host if host in hosts else None
+
+    if auth.get('endpoint'):
+        # Preserve the explicit root endpoint accepted by the existing file input.
+        endpoint = auth['endpoint']
+        if not isinstance(endpoint, str) or endpoint.rstrip('/') not in {'https://' + host for host in hosts}:
+            raise SafeError('登录文件的 endpoint 须为受支持的 WorkBuddy 官方 HTTPS 根地址')
+        return endpoint.rstrip('/')
+    claims = _jwt_claims(auth['accessToken']) if signin_token(auth.get('accessToken')) else {}
+    for field in ('iss', 'domain', 'aud'):
+        values = claims.get(field)
+        for value in values if isinstance(values, list) else (values,):
+            host = official_host(value)
+            if host:
+                return 'https://' + host
+    domain = auth.get('domain')
+    if domain:
+        host = official_host(domain)
+        if host is None:
+            raise SafeError('登录文件的域名须属于受支持的 WorkBuddy 官方服务')
+        return 'https://' + host
+    return INTL_BASE if path.stem == 'workbuddy-desktop-ai' else CBDOMAIN
+
+
+def signin_auth_file(path, *, desktop_auth=False):
     try:
         row = signin_read_private_json(signin_private_open(path.expanduser(), os.O_RDONLY))
     except SafeError:
@@ -6646,7 +6696,8 @@ def signin_auth_file(path):
         raise SafeError('此登录文件使用加密信封，请从本人官方授权会话获取明文凭据')
     expires = auth.get('expiresAt')
     return {
-        'accessToken': auth.get('accessToken'), 'endpoint': auth.get('endpoint'),
+        'accessToken': auth.get('accessToken'),
+        'endpoint': signin_desktop_endpoint(path, auth) if desktop_auth else auth.get('endpoint'),
         'domain': auth.get('domain'),
         'accessExpiresAt': expires if type(expires) in (int, float) and 0 < expires < 10 ** 14 else None,
         'uid': account.get('uid'), 'enterpriseId': account.get('enterpriseId'),
@@ -6714,10 +6765,13 @@ def signin_request(state, path, *, readonly=False):
             endpoint = INTL_BASE if endpoint == INTL_BASE else 'https://copilot.tencent.com'
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
     request = urllib.request.Request(endpoint + path, headers=headers, method='POST',
-                                     data=b'{}' if exported or path == SIGNIN_REFRESH or not state['uid'] else None)
+                                     data=b'{}' if exported or state.get('_desktop_auth')
+                                     or path == SIGNIN_REFRESH or not state['uid'] else None)
     delays = (5, 15, None) if readonly else (None,)
     for delay in delays:
         try:
+            if SIGNIN_VERBOSE:
+                timeline(f'官方请求 POST {path}')
             try:
                 response = opener.open(request, timeout=30)
             except urllib.error.HTTPError as exc:
@@ -6805,7 +6859,14 @@ def signin_refresh(state, target, expected):
 
 
 def signin_status(state):
-    for path in SIGNIN_PATHS:
+    paths = SIGNIN_PATHS
+    if state.get('_desktop_auth'):
+        # This input identifies the activity endpoint as authoritative. The
+        # older general status endpoint can return an inactive placeholder.
+        paths = SIGNIN_PATHS[:1]
+        if state['endpoint'] == INTL_BASE:
+            paths += ('/billing/meter/checkin-activity-status',)
+    for path in paths:
         http, body = signin_request(state, path, readonly=True)
         if http in (401, 403):
             if state.get('_cpa') and http == 401 and signin_fields(body).get('code') == '12153':
@@ -6815,6 +6876,9 @@ def signin_status(state):
             continue
         fields = signin_fields(body)
         code = fields.get('code')
+        if (state.get('_desktop_auth') and state['endpoint'] == INTL_BASE
+                and http in (200, 400, 409) and code == '41000'):
+            return http, {'active': False, 'today_checked_in': None}
         if 200 <= http < 300 and code in ('1002', '1003'):
             return http, {'active': False, 'today_checked_in': None}
         if not 200 <= http < 300 or not _api_code_ok(code):
@@ -6871,15 +6935,19 @@ def signin_public_status(fields):
                 continue
             calendar.append(day)
         result['checkin_dates'] = calendar
-    end_time = fields.get('end_time')
-    if (isinstance(end_time, str) and end_time == daily_safe_text(end_time)
-            and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[ T][0-9]{2}:[0-9]{2}:[0-9]{2})?', end_time)):
+    season = fields.get('season')
+    if type(season) is int and 0 <= season <= 999999:
+        result['season'] = season
+    for key in ('start_time', 'end_time'):
+        value = fields.get(key)
+        if (not isinstance(value, str) or value != daily_safe_text(value)
+                or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[ T][0-9]{2}:[0-9]{2}:[0-9]{2})?', value)):
+            continue
         try:
-            datetime.datetime.fromisoformat(end_time)
+            datetime.datetime.fromisoformat(value)
         except ValueError:
-            pass
-        else:
-            result['end_time'] = end_time
+            continue
+        result[key] = value
     return result
 
 
@@ -6921,7 +6989,11 @@ def signin_business_fields(info, points=None):
                     领取积分=points, 今日积分=number('daily_credit') if today is None else today,
                     累计积分=number('total_credits'), 连签天数=number('streak_days'),
                     本周签到天数=number('week_checkin_days'), 连签奖励日=info.get('is_streak_day'),
-                    连签奖励积分=number('streak_bonus_credit'))
+                    连签奖励积分=number('streak_bonus_credit'), 活动期数=info.get('season'))
+    if 'activity_name' in info:
+        business_result('活动名称：' + info['activity_name'])
+    if 'season' in info:
+        timeline(f'活动期数：{info["season"]}')
     if 'theme_name' in info:
         business_result('活动主题：' + info['theme_name'])
     if 'week_progress' in info:
@@ -6933,19 +7005,23 @@ def signin_business_fields(info, points=None):
         business_values(活动日历记录数=len(dates))
         if dates:
             timeline('已签日期：' + '、'.join(dates))
+    if 'start_time' in info:
+        business_result('活动开始：' + info['start_time'])
     if 'end_time' in info:
         business_result('活动截止：' + info['end_time'])
 
 
-def signin_account(index, row, action, dry, cache, target, expected, seen):
+def signin_account(index, row, action, dry, cache, target, expected, seen, *, desktop_auth=False):
     started = time.monotonic()
     auth_file = isinstance(row, pathlib.Path)
     mode_steps = {
-        'auto': SIGNIN_STAGES, 'status': SIGNIN_STAGES[:2], 'doctor': SIGNIN_STAGES[:1],
+        'auto': SIGNIN_STAGES, 'status': SIGNIN_STAGES[:2],
+        'doctor': SIGNIN_STAGES[:1], 'accounts': SIGNIN_STAGES[:1],
         **{mode: (SIGNIN_STAGES[0], label) for mode, label in SIGNIN_EXTRA_STAGES.items()},
     }[action]
     counts = dict.fromkeys(('success', 'already_complete', 'skipped', 'failed'), 0)
-    result = {'account': index, 'result': 'DRY_RUN' if dry and action != 'doctor' else 'READY',
+    local_only = action in ('doctor', 'accounts')
+    result = {'account': index, 'result': 'DRY_RUN' if dry and not local_only else 'READY',
               'needs_attention': False, 'report': '凭据格式及有效期已检查'}
     for step, name in enumerate(mode_steps, 1):
         tick = time.monotonic()
@@ -6957,13 +7033,17 @@ def signin_account(index, row, action, dry, cache, target, expected, seen):
                 outcome = 'skipped'
                 timeline('同一认证范围内的账号已处理，跳过请求')
             elif step == 1:
-                seed = signin_state(signin_auth_file(row) if auth_file else row, auth_file=auth_file)
+                if isinstance(row, SafeError):
+                    raise row
+                seed = signin_state(signin_auth_file(row, desktop_auth=desktop_auth) if auth_file else row,
+                                    auth_file=auth_file, desktop_auth=desktop_auth)
                 key = signin_key(seed)
                 state = seed if auth_file else cache.get(key, seed)
                 disabled = seed.get('disabled', False) or state.get('disabled', False)
                 international = state['endpoint'] == INTL_BASE
                 now = time.time()
-                can_mutate = ((action == 'auto' and not international) or (action == 'trial' and international)
+                can_mutate = ((action == 'auto' and (not international or desktop_auth))
+                              or (action == 'trial' and international)
                               or (action == 'refresh' and target is not None))
                 auth_keys = signin_mutation_keys(state, action, now) if can_mutate and not disabled else set()
                 if auth_keys and action == 'auto' and state is not seed:
@@ -6995,7 +7075,11 @@ def signin_account(index, row, action, dry, cache, target, expected, seen):
                     result['credential_format'] = 'plaintext'
                 source = '明文登录文件' if auth_file else '私有缓存' if state is not seed else '已配置凭据'
                 timeline('凭据格式已核验，来源为' + source)
-                if dry and action != 'doctor':
+                if action == 'accounts':
+                    host = urlparse(state['endpoint']).hostname
+                    result.update(host=host, source=source, disabled=disabled)
+                    timeline(f'账号 {index} 官方主机：{host}，来源：{source}，禁用：{"是" if disabled else "否"}')
+                if dry and not local_only:
                     timeline('DRY_RUN_OK：配置已核验，跳过联网及写入')
                 if (action == 'refresh' and not disabled
                         and (target is None or not state['refreshToken']
@@ -7004,7 +7088,8 @@ def signin_account(index, row, action, dry, cache, target, expected, seen):
             elif dry or counts['failed']:
                 outcome = 'skipped'
                 timeline('断网预演，跳过请求' if dry else '前置阶段失败，跳过请求')
-            elif disabled or (international and action in ('auto', 'status')) or (action == 'trial' and not international):
+            elif (disabled or (international and not desktop_auth and action in ('auto', 'status'))
+                  or (action == 'trial' and not international)):
                 outcome = 'skipped'
                 message = ('账号配置为禁用' if disabled else '国际版请使用独立国际活动入口'
                            if international else '试用包仅适用于国际版')
@@ -7063,9 +7148,9 @@ def signin_account(index, row, action, dry, cache, target, expected, seen):
                 raise SafeError('缺少明确的活动开放状态，停止领取')
             else:
                 already, info, points = signin_claim(state)
-                end_time = result['status'].get('end_time')
-                if end_time is not None:
-                    info.setdefault('end_time', end_time)
+                for field in ('start_time', 'end_time', 'season'):
+                    if field in result['status']:
+                        info.setdefault(field, result['status'][field])
                 outcome = 'already_complete' if already else 'success'
                 result.update(result='ALREADY' if already else 'CLAIMED', status=info,
                               credit=None if points == '-' else points, streak_days=info.get('streak_days'),
@@ -7101,8 +7186,19 @@ def signin_auth_paths():
     return paths
 
 
-def signin_main(argv):
-    global DRY
+def signin_desktop_paths(directory):
+    try:
+        root = pathlib.Path(directory).expanduser()
+        files = sorted(path for path in root.iterdir() if path.suffix == '.info')
+    except (OSError, RuntimeError, ValueError):
+        raise SafeError('无法读取 WB_AUTH_DIR 指定的目录') from None
+    if not files:
+        raise SafeError('WB_AUTH_DIR 指定的目录未发现 .info 登录文件')
+    return files
+
+
+def signin_main(argv, *, include_directory=False):
+    global DRY, SIGNIN_VERBOSE
     started = time.monotonic()
     dry = any(os.getenv(name, '').strip().lower() in daily_TRUE
               for name in ('WORKBUDDY_DRY_RUN', 'WORKBUDDY_SIGNIN_DRY_RUN')) or '--dry-run' in argv
@@ -7110,27 +7206,37 @@ def signin_main(argv):
     timeline(f'========== {SIGNIN_TITLE} ==========')
     timeline('开始时间：' + datetime.datetime.now().isoformat(timespec='seconds'))
     parser = RedactedArgumentParser(description=SIGNIN_TITLE)
-    parser.add_argument('action', nargs='?', choices=('auto', 'status', 'doctor', *SIGNIN_EXTRA_STAGES),
-                        help='签到、只读状态、自检、只读积分日报、国际试用包或显式续期')
+    parser.add_argument('action', nargs='?',
+                        choices=('auto', 'status', 'doctor', 'accounts', *SIGNIN_EXTRA_STAGES, *SIGNIN_ACTION_ALIASES),
+                        help='签到、只读状态、离线自检、离线账号清单、只读积分日报、国际试用包或显式续期')
     parser.add_argument('--check', action='store_true', help='只读查询，与 status 等价')
     parser.add_argument('--show-status', action='store_true', help='查询签到状态，不发送通知')
     parser.add_argument('--scheduled', action='store_true', help='按北京时间主签到时间保护补跑')
     parser.add_argument('--start-time', metavar='HH:MM', help='配合 --scheduled 指定主签到时间，默认 09:00')
-    parser.add_argument('--only', type=int, metavar='N', help='仅处理第 N 个账号')
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--only', type=int, metavar='N', help='仅处理第 N 个账号')
+    selection.add_argument('--account', action='append', metavar='NAME',
+                           help='仅处理指定的登录文件名，省略后缀，可重复指定')
+    parser.add_argument('--json', action='store_true', help='兼容原参数，逐账号 JSON 始终输出')
+    parser.add_argument('-v', '--verbose', action='store_true', help='显示脱敏官方请求路径')
     parser.add_argument('--no-notify', action='store_true', help='关闭本轮青龙通知')
     parser.add_argument('--dry-run', action='store_true', help='开启完全断网预演')
     status = None
     schedule_wait = status_alias = False
     rows, results = [], []
-    offline = dry or 'doctor' in argv or '-h' in argv or '--help' in argv
-    timeline('模式：' + ('断网预演' if dry else '本地自检或帮助' if offline else '正式运行'))
+    offline = dry or '-h' in argv or '--help' in argv
+    args = None
     try:
         args = parser.parse_args(argv)
+        SIGNIN_VERBOSE = args.verbose
         status_alias = args.show_status
         check = args.check or status_alias
-        if check and args.action not in (None, 'status'):
+        requested = SIGNIN_ACTION_ALIASES.get(args.action, args.action)
+        offline = offline or requested in ('doctor', 'accounts')
+        timeline('模式：' + ('断网预演' if dry else '离线检查' if offline else '正式运行'))
+        if check and requested not in (None, 'status'):
             raise SafeError('状态查询参数只用于签到状态查询')
-        action = 'status' if check else args.action or 'auto'
+        action = 'status' if check else requested or 'auto'
         if args.start_time is not None and not args.scheduled:
             raise SafeError('--start-time 需配合 --scheduled')
         if args.scheduled:
@@ -7156,8 +7262,23 @@ def signin_main(argv):
             cache = {**cache, **expected}
             if not raw:
                 rows = list(cache.values())
-            if action in ('auto', 'status', 'doctor'):
-                rows.extend(signin_auth_paths())
+            desktop_paths = set()
+            if action in ('auto', 'status', 'doctor', 'accounts'):
+                explicit_paths = signin_auth_paths()
+                rows.extend(explicit_paths)
+                directory = os.getenv('WB_AUTH_DIR', '').strip() if include_directory and (requested or check) else ''
+                if directory:
+                    try:
+                        discovered = signin_desktop_paths(directory)
+                    except SafeError as exc:
+                        if args.account:
+                            raise
+                        rows.append(exc)
+                    else:
+                        explicit = {path.expanduser().absolute() for path in explicit_paths}
+                        new_paths = [path for path in discovered if path.absolute() not in explicit]
+                        rows.extend(new_paths)
+                        desktop_paths.update(new_paths)
             if not rows:
                 raise SafeError('请配置 WORKBUDDY_SIGNIN_ACCOUNTS，每个非空行一个账号 JSON；也可提供本人的明文登录文件')
             selected = list(enumerate(rows, 1))
@@ -7166,13 +7287,27 @@ def signin_main(argv):
                     raise SafeError('--only 超出账号范围')
                 selected = [selected[args.only - 1]]
                 rows = [selected[0][1]]
+            if args.account:
+                names = set(args.account)
+                selected = [(index, row) for index, row in selected
+                            if isinstance(row, pathlib.Path) and row.stem in names]
+                if {row.stem for _, row in selected} != names:
+                    raise SafeError('未找到全部指定的登录文件账号，请核对文件名')
+                if len({row.stem for _, row in selected}) != len(selected):
+                    raise SafeError('登录文件名对应多个账号，请改用 --only 指定账号序号')
+                rows = [row for _, row in selected]
             timeline(f'账号数量：{len(selected)}')
             seen = set()
             for index, row in selected:
-                results.append(signin_account(index, row, action, dry, cache, target, expected, seen))
+                desktop_auth = isinstance(row, pathlib.Path) and row in desktop_paths
+                results.append(signin_account(index, row, action, dry, cache, target, expected, seen,
+                                              desktop_auth=desktop_auth))
     except SystemExit:
+        timeline('模式：' + ('断网预演' if dry else '帮助'))
         status = 'help'
     except (SafeError, OSError, ValueError, AttributeError) as exc:
+        if args is None:
+            timeline('模式：' + ('断网预演' if dry else '正式运行'))
         status = 'configuration-error'
         message = str(exc) if isinstance(exc, SafeError) else '本人配置的私有缓存无法安全读取'
         TASK_RESULTS.begin(0, '配置检查')
@@ -7222,9 +7357,10 @@ def merged_main():
     local_configured = bool(os.getenv('WORKBUDDY_ACCESS_TOKEN', '').strip() or
                             (os.getenv('WORKBUDDY_ACCOUNTS', '').strip() and not signin_legacy_accounts()))
     signin_only = signin_configured and not (canonical_credentials or local_configured or os.getenv('WB_REFRESH_TOKEN', '').strip())
-    if ('--wb-signin' in args or (args and args[0] in ('auto', 'doctor'))
+    explicit_signin = '--wb-signin' in args
+    if (explicit_signin or (args and args[0] in ('auto', 'doctor'))
             or (signin_only and (not args or args[0] == 'status' or set(args) <= {'--no-notify', '--dry-run'}))):
-        return signin_main([arg for arg in args if arg != '--wb-signin'])
+        return signin_main([arg for arg in args if arg != '--wb-signin'], include_directory=explicit_signin)
     incoming_only = (not canonical_credentials and
                      local_configured and
                      all(arg in ('--status', '--json', '--dry-run', '--help', '-h') for arg in args))
