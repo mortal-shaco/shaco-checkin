@@ -2,8 +2,14 @@
 # -*- coding: utf-8 -*-
 # name: WorkBuddy 国内版日常维护
 # cron: 59 7,12 * * *
-# qinglong-notification-tasks: 配置检查,凭据检查与按需续期,凭据检查与显式续期,检查凭据及按需兑换访问令牌,检查账号参数,只读旅行状态与目的地,独立猫猫旅行,独立开学季 query,独立开学季 share,独立开学季 report,独立开学季 growth,独立开学季 claim,独立开学季 lottery,只读签到状态面板,桌面成长任务,小程序成长任务,等级里程碑,只读积分日报,只读国际版积分日报,独立领取一次性专家加油包,活动探测、每日奖励领取与回读,独立模型保活,账号身份、积分、用量、成长及任务查询,每日签到,批量接取待接任务,达标领奖,猫猫旅行,Buddy信息,徽章查询,抽奖,盲盒,礼包补偿,昨日补签,每日活跃,连登兑换,设计创意模式,召唤3次专家团,发现应用,和平精英主题,体验资料库,召唤5次专家,使用5个模板,GLM-5.2模型对话,夜猫子活动,腾讯轻量云专家,小程序对话,小程序专家对话,小程序对话5次,小程序定时任务,小程序GLM5.2,小程序对话10次,PC灵感功能,无畏契约拼豆专家,中国电商运营专家,抖音策略师,商家宣传页与海报设计师,直播电商教练,成长任务最终领奖,加油站状态查询,加油站每日领取,查询签到状态（双接口兜底）,领取每日积分,刷新活动及积分,查询账户余额,查询积分发放与到期记录,查询今日状态,读取真实余额基准,领取每日签到积分,核验服务端签到状态,核验真实资源包增长,检查 JSON 凭据有效期,查询 JSON 账号签到状态,领取并核验 JSON 账号签到积分,查询 JSON 账号积分日报,领取 JSON 账号国际试用包,显式续期 JSON 账号,只读成长热力图统计
+# qinglong-notification-tasks: 配置检查,凭据检查与按需续期,凭据检查与显式续期,检查凭据及按需兑换访问令牌,检查账号参数,只读旅行状态与目的地,独立猫猫旅行,独立开学季 query,独立开学季 share,独立开学季 report,独立开学季 growth,独立开学季 claim,独立开学季 lottery,只读签到状态面板,桌面成长任务,小程序成长任务,等级里程碑,只读积分日报,只读国际版积分日报,独立领取一次性专家加油包,活动探测、每日奖励领取与回读,独立模型保活,账号身份、积分、用量、成长及任务查询,每日签到,批量接取待接任务,达标领奖,猫猫旅行,Buddy信息,徽章查询,抽奖,盲盒,礼包补偿,昨日补签,每日活跃,连登兑换,设计创意模式,召唤3次专家团,发现应用,和平精英主题,体验资料库,召唤5次专家,使用5个模板,GLM-5.2模型对话,夜猫子活动,腾讯轻量云专家,小程序对话,小程序专家对话,小程序对话5次,小程序定时任务,小程序GLM5.2,小程序对话10次,PC灵感功能,无畏契约拼豆专家,中国电商运营专家,抖音策略师,商家宣传页与海报设计师,直播电商教练,成长任务最终领奖,加油站状态查询,加油站每日领取,查询签到状态（双接口兜底）,领取每日积分,刷新活动及积分,查询账户余额,查询积分发放与到期记录,查询今日状态,读取真实余额基准,领取每日签到积分,核验服务端签到状态,核验真实资源包增长,检查 JSON 凭据有效期,查询 JSON 账号签到状态,领取并核验 JSON 账号签到积分,查询 JSON 账号积分日报,领取 JSON 账号国际试用包,显式续期 JSON 账号,只读成长热力图统计,只读加油站余额,只读资源周期额度,只读连登兑换进度
 # SPDX-License-Identifier: MIT
+# 只读探测、连登进度与旅行领奖开关参考：gaoren（MIT），
+# gaoren7716-lab/gaoren-workbuddy-checkin，scripts/wb_auto_checkin.py。
+# --probe 查询加油站余额和资源周期额度；--doctor 同时查询连登兑换进度。
+# --streak-status 只查询连登兑换进度。这些入口均不续期，可加 --json。
+# GAOREN_ACCESS_TOKEN 仅供上述只读入口，每个非空行是本人官方请求的明文访问令牌。
+# --tasks checkin,travel --no-depart 可执行签到和到达领奖，空闲时不派遣。
 # 旅行预计归来时间参考：codeDDW/workbuddy-points-automation，wb_daily.py（MIT）。
 # 只执行上游同类日常动作可选 --tasks checkin,travel --location 1；地点须由官方配置提供。
 # 本地签到与账号清单参考：leoc114119/workbuddy-checkin（MIT）。
@@ -2526,7 +2532,7 @@ TASK_NAMES = (
     '核验服务端签到状态', '核验真实资源包增长',
     '检查 JSON 凭据有效期', '查询 JSON 账号签到状态', '领取并核验 JSON 账号签到积分',
     '查询 JSON 账号积分日报', '领取 JSON 账号国际试用包', '显式续期 JSON 账号',
-    '只读成长热力图统计',
+    '只读成长热力图统计', '只读加油站余额', '只读资源周期额度', '只读连登兑换进度',
 )
 
 class TaskResults:
@@ -2719,6 +2725,8 @@ def identity(data):
             value = str(value)
             if any(s and s in value for s in SECRETS) or re.search(r'(?<!\d)1[3-9]\d{9}(?!\d)', value):
                 continue
+            if re.search(r'(?i)(?:bearer\s+\S+|(?:token|cookie|session|authorization|device[_-]?id)\s*[:=]\s*\S+|eyJ[\w-]+\.[\w-]+\.[\w-]+)', value):
+                continue
             timeline('账号身份：' + value.replace('\n', ' ').replace('\r', ' '))
             return
 
@@ -2878,6 +2886,25 @@ def legacy_accounts():
             uid, _, line = line.partition(':')
         # 旧输入错误在对应账号阶段拦截，不妨碍其余账号。
         accounts.append((uid.strip(), line.strip(), ''))
+    return accounts
+
+
+def probe_accounts(accounts, *, legacy):
+    def account_key(note, token):
+        uid = note if legacy and note else uid_of(token)
+        return (uid, token) if type(uid) in (str, int) else None
+
+    seen = {account_key(note, at) for note, at, _ in accounts if at}
+    for line in os.getenv('GAOREN_ACCESS_TOKEN', '').splitlines():
+        token = line.strip()
+        if not token:
+            continue
+        if token.lower().startswith('bearer '):
+            token = token[7:].strip()
+        key = account_key('', token)
+        if key is None or key not in seen:
+            accounts.append(('', token, ''))
+            seen.add(key)
     return accounts
 
 
@@ -3066,9 +3093,7 @@ def task_scope(s, label, path, headers, code_field):
     return 'success'
 
 
-def query_all(s):
-    p = read_data(s, '/v2/activity/growth/profile')
-    identity(p)
+def resource_cycle_balance(s, *, show_packages=False):
     credits = read_data(s, '/billing/meter/get-user-resource-summary', 'POST', {})
     pkgs = credits.get('Packages')
     if not isinstance(pkgs, list):
@@ -3081,11 +3106,19 @@ def query_all(s):
         if remain is None:
             raise SafeError('积分余额字段缺失')
         total += remain
-        timeline('套餐%d：剩余%s，总量%s，已用%s' % (i, safe_number(remain),
-                 safe_number(credit_number(package.get('CycleTotalCapacity'))),
-                 safe_number(credit_number(package.get('CycleUsedCapacity')))))
+        if show_packages:
+            timeline('套餐%d：剩余%s，总量%s，已用%s' % (i, safe_number(remain),
+                     safe_number(credit_number(package.get('CycleTotalCapacity'))),
+                     safe_number(credit_number(package.get('CycleUsedCapacity')))))
     if type(total) is float and not math.isfinite(total):
         raise SafeError('积分余额合计超出范围')
+    return total, credits
+
+
+def query_all(s):
+    p = read_data(s, '/v2/activity/growth/profile')
+    identity(p)
+    total, credits = resource_cycle_balance(s, show_packages=True)
     business_result('剩余积分合计：' + safe_number(total))
     if type(credits.get('IsPaidUser')) is bool:
         business_values(付费账号=credits['IsPaidUser'])
@@ -3151,13 +3184,13 @@ def activity_summary(s):
     return 'success'
 
 
-def read_checkin_status(s):
+def read_checkin_status(s, *, allow_closed=False):
     paths = ('/v2/billing/meter/checkin-activity-status', '/v2/billing/meter/checkin-status')
     for path in paths:
         try:
             data = read_data(s, path, 'POST', {})
             flag = daily_checked(data)
-            if flag is None:
+            if flag is None and not (allow_closed and data.get('active') is False):
                 continue
             # Normalize only the supported legacy flag alias for existing callers.
             data = dict(data, today_checked_in=flag)
@@ -3166,6 +3199,76 @@ def read_checkin_status(s):
         except SafeError:
             continue
     raise SafeError('两个官方签到状态接口均未通过核验，停止领取')
+
+
+def probe_activity(s, report):
+    data = read_checkin_status(s, allow_closed=True)
+    balance = credit_number(daily_activity_balance(data))
+    active = data.get('active')
+    if balance is None and active is not False:
+        raise SafeError('官方加油站余额字段缺失')
+    end_time = data.get('end_time')
+    if isinstance(end_time, str):
+        if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[ T][0-9]{2}:[0-9]{2}:[0-9]{2}(?:Z|[+-][0-9]{2}:[0-9]{2})?)?', end_time):
+            end_time = None
+    elif not (type(end_time) in (int, float) and 0 < end_time < 1e14):
+        end_time = None
+    report.update(checkin_balance=balance, active=active if type(active) is bool else None,
+                  today_checked_in=data['today_checked_in'], end_time=end_time,
+                  streak_days=credit_number(data.get('streak_days')))
+    show_checkin_panel(data)
+    if type(report['today_checked_in']) is bool:
+        business_result('今日已签到' if report['today_checked_in'] else '今日未签到')
+    if type(active) is bool:
+        business_result('活动开放' if active else '活动已关闭')
+    if balance is not None:
+        business_result('加油站余额：%s' % safe_number(balance))
+    business_values(连续签到天数=report['streak_days'])
+
+
+def probe_resources(s, report):
+    total, _ = resource_cycle_balance(s)
+    report['resource_credits'] = round(total, 2)
+    business_result('资源周期剩余额度：%s' % safe_number(report['resource_credits']))
+
+
+def probe_streak(s, report):
+    data = read_data(s, '/v2/activity/growth/streak')
+    streak = data.get('streak')
+    if not isinstance(streak, dict) or type(streak.get('days')) is not int or streak['days'] < 0:
+        raise SafeError('官方连登天数字段缺失或无效')
+    result = {'days': streak['days']}
+    business_result('连续登录：%d 天' % streak['days'])
+    tier = streak.get('next_tier')
+    if (isinstance(tier, str) and tier in ('7d', '14d', '28d', 'starter', 'advanced', 'legendary')
+            or type(tier) is int and tier in (7, 14, 28)):
+        result['next_tier'] = tier
+        business_result('下一兑换档位：%s' % tier)
+    cards = data.get('makeup_cards')
+    for key, value, label in (
+        ('remaining', streak.get('next_tier_remaining'), '距下一档天数'),
+        ('makeup_cards', cards.get('balance') if isinstance(cards, dict) else None, '补签卡余量'),
+    ):
+        if type(value) is int and value >= 0:
+            result[key] = value
+            business_result('%s：%d' % (label, value))
+    statuses = data.get('redemption_status')
+    if isinstance(statuses, dict):
+        tiers = ('7d', '14d', '28d')
+        states = tuple(statuses.get('tier_%s_status' % tier) for tier in tiers)
+        counts = tuple(statuses.get('tier_%s_count' % tier, 0) for tier in tiers)
+        if any(state == 'available' and (type(count) is not int or count < 0)
+               for state, count in zip(states, counts)):
+            raise SafeError('官方连登兑换次数无效')
+        ready = [tier for tier, state, count in zip(tiers, states, counts)
+                 if state == 'available' and count == 0]
+        all_known = all(state in ('available', 'claimed', 'locked') for state in states)
+        if ready or all_known:
+            result['redeemable'] = ready
+            label = '可兑换档位：' if all_known else '已确认可兑换档位：'
+            business_result(label + ('、'.join(ready) if ready else '无'))
+    report['streak'] = result
+
 
 def checkin(s):
     before = read_checkin_status(s)
@@ -3519,7 +3622,7 @@ def travel_readonly(s):
     travel_details(status,config)
     return 'success'
 
-def t_travel(s, uid, nick, log):
+def t_travel(s, uid, nick, log, *, allow_depart=True):
     visible = read_data(s, '/v2/activity/growth/buddy/visible')
     if visible.get('buddy_visible') is False or visible.get('has_buddy') is False:
         timeline('⏭️ 无可旅行 Buddy')
@@ -3540,7 +3643,7 @@ def t_travel(s, uid, nick, log):
         if not isinstance(credit,(int,float)) or isinstance(credit,bool) or not math.isfinite(credit) or credit < 0:
             raise SafeError('旅行领奖缺少有效积分回执，不能确认到账')
         business_result('旅行奖励已确认，积分%s' % safe_number(credit))
-        if not TRAVEL_REDEPART:
+        if not TRAVEL_REDEPART or not allow_depart:
             return 'success'
         claimed = True
         status = read_data(s, '/v2/activity/growth/buddy/travel/status')
@@ -3550,6 +3653,9 @@ def t_travel(s, uid, nick, log):
             return 'success'
         if state != 'idle':
             raise SafeError('领奖后未确认空闲，停止派遣且不重复领奖')
+    if not allow_depart:
+        business_result('本轮仅领取已到达奖励，空闲时跳过派遣')
+        return 'skipped'
     if status.get('daily_limit_reached') is True:
         timeline('☑️ 今日旅行次数已用尽')
         return 'success' if claimed else 'alreadyComplete'
@@ -4034,11 +4140,16 @@ def main():
         parser.add_argument('--travel-auto', action='store_true', help='允许旅行领奖后继续派遣')
         parser.add_argument('--location', type=int, help='旅行目的地，必须在服务端可选列表')
         parser.add_argument('--no-travel', action='store_true', help='跳过旅行')
+        parser.add_argument('--no-depart', action='store_true', help='日常旅行仅领取已到达奖励，空闲时不派遣')
         parser.add_argument('--check-only', action='store_true', help='兼容只读查询')
         parser.add_argument('--no-notify', action='store_true', help='关闭青龙通知')
         parser.add_argument('--query', action='store_true')
         parser.add_argument('--activity-summary', action='store_true', help='配合 --query 只读统计热力图活跃天数')
         parser.add_argument('--status', '-s', action='store_true', help='独立只读签到状态面板')
+        diagnostics = parser.add_mutually_exclusive_group()
+        diagnostics.add_argument('--probe', action='store_true', help='只读查询加油站余额及资源周期额度')
+        diagnostics.add_argument('--doctor', action='store_true', help='只读探测并查询连登兑换进度')
+        diagnostics.add_argument('--streak-status', action='store_true', help='只读查询连登兑换进度')
         parser.add_argument('--task-scopes', action='store_true', help='独立只读诊断桌面、小程序和等级任务视图')
         parser.add_argument('--refresh', action='store_true')
         parser.add_argument('--no-desktop', action='store_true', help='兼容旧参数；桌面程序依赖已移除')
@@ -4052,6 +4163,16 @@ def main():
             os.environ['QINGLONG_NOTIFY'] = '0'
         travel_entry = bool(args.action == 'travel' or args.travel_status)
         travel_read = bool(args.travel_status or (args.action == 'travel' and not args.travel_auto) or (travel_entry and args.check_only))
+        probe_mode = args.probe or args.doctor or args.streak_status
+        if probe_mode and (travel_entry or args.school or args.status or args.credit_report
+                           or args.query or args.check_only or args.refresh or args.task_scopes
+                           or args.activity_summary or args.no_travel or args.travel_auto
+                           or args.location is not None or args.no_depart):
+            raise SafeError('余额探测和连登进度是独立只读入口，不能混用其他模式或旅行选项')
+        if args.no_depart and (travel_entry or args.travel_auto or args.location is not None
+                               or args.no_travel or args.query or args.check_only or args.school
+                               or args.status or args.credit_report or args.refresh or args.task_scopes):
+            raise SafeError('--no-depart 仅用于日常旅行，不能与派遣或独立查询选项混用')
         if travel_entry and (args.school or args.status or args.credit_report or args.refresh or args.query or args.tasks or args.skip_tasks or args.no_travel):
             raise SafeError('独立旅行入口不能混用其他任务或查询参数')
         if args.travel_status and args.travel_auto:
@@ -4083,8 +4204,8 @@ def main():
         school_budget = float(os.getenv('WORKBUDDY_BUDGET_SECONDS','900')) if args.school else 900
         if not 1 <= school_draws <= 20 or not math.isfinite(school_budget) or not 1 <= school_budget <= 3600:
             raise SafeError('开学季抽奖上限须1至20，请求预算须1至3600秒')
-        if args.json and not (args.credit_report or args.status):
-            raise SafeError('--json 仅能配合 --credit-report 或 --status')
+        if args.json and not (args.credit_report or args.status or probe_mode):
+            raise SafeError('--json 仅能配合签到状态、积分日报或只读探测入口')
         if args.status and (args.credit_report or args.query or args.refresh or args.tasks or args.skip_tasks):
             raise SafeError('只读签到面板必须独立运行')
         status_retries = int(os.getenv('WB_RETRY', '2') or '2') if args.status else 0
@@ -4093,8 +4214,8 @@ def main():
         if args.credit_report and (args.query or args.refresh or args.tasks or args.skip_tasks):
             raise SafeError('积分日报不能与刷新、成长查询或任务筛选同时使用')
         reports = []
-        TASK_ONLY = _parse_task_filter(args.tasks)
-        TASK_SKIP = _parse_task_filter(args.skip_tasks)
+        TASK_ONLY = set() if probe_mode else _parse_task_filter(args.tasks)
+        TASK_SKIP = set() if probe_mode else _parse_task_filter(args.skip_tasks)
         if (TASK_ONLY | TASK_SKIP) - ALLOWED:
             raise SafeError('未知或已移除任务名；桌面换血/自动同意协议不可执行')
         WRITE_GAP = max(1.0, args.gap)
@@ -4104,13 +4225,20 @@ def main():
         canonical = os.getenv('WORKBUDDY_REFRESH_TOKEN', '').strip()
         legacy = not canonical
         accounts = _parse_env_tokens(canonical) if canonical else legacy_accounts()
+        if probe_mode:
+            accounts = probe_accounts(accounts, legacy=legacy)
+            stats['skippedAccounts'] = 0
         if not accounts:
-            raise SafeError('缺少 WORKBUDDY_REFRESH_TOKEN；每行一个账号')
+            raise SafeError('缺少访问令牌；请逐行配置 WORKBUDDY_REFRESH_TOKEN 或 GAOREN_ACCESS_TOKEN'
+                            if probe_mode else '缺少 WORKBUDDY_REFRESH_TOKEN；每行一个账号')
         selected = list(enumerate(accounts,1))
         if args.only is not None:
             if not 1 <= args.only <= len(accounts):
                 raise SafeError('--only 超出账号范围')
             selected = [selected[args.only-1]]
+        if probe_mode:
+            for _, (_, access, refresh) in selected:
+                SECRETS.extend([access, refresh])
         stats['accounts'] = len(selected)
         timeline('账号数：%d' % len(selected))
         chosen = (TASK_ONLY or DEFAULT_TASKS) - TASK_SKIP
@@ -4120,7 +4248,7 @@ def main():
             expert_chat_models()
         cache = {}
         store = os.getenv('WORKBUDDY_TOKEN_STORE','')
-        if store and not DRY and pathlib.Path(store).exists():
+        if store and not (DRY or probe_mode) and pathlib.Path(store).exists():
             if pathlib.Path(store).is_symlink() or not pathlib.Path(store).is_file() or pathlib.Path(store).stat().st_mode & 0o077:
                 raise SafeError('令牌缓存权限不安全；要求0600')
             cache = json.loads(pathlib.Path(store).read_text())
@@ -4130,7 +4258,9 @@ def main():
             ACTIVE_TAG = '账号%d' % idx
             account_start = time.monotonic()
             counts = dict.fromkeys(stats['steps'],0)
-            SECRETS.extend([at,rt])
+            if not probe_mode:
+                SECRETS.extend([at,rt])
+
             def stage(number, name, callback):
                 mark = time.monotonic()
                 ERRORS.clear()
@@ -4164,6 +4294,9 @@ def main():
                     raise SafeError('账号只能按换行分隔；凭据格式错误')
                 if not at and not rt:
                     raise SafeError('凭据为空')
+                if probe_mode and (not at or not at.isascii() or not at.isprintable()
+                                   or any(ch.isspace() for ch in at)):
+                    raise SafeError('只读探测需要有效的明文访问令牌')
                 if args.task_scopes and not at:
                     raise SafeError('任务视图诊断需要国内版访问令牌 AT；请先单独续期')
                 if DRY:
@@ -4177,7 +4310,7 @@ def main():
                     SECRETS.extend([at,rt])
                 exp = _jwt_claims(at).get('exp',0)
                 due = bool(rt and store and (time.time()-cached.get('updated',0)>10*86400 or (exp and exp-time.time()<7*86400)))
-                require_at = (args.credit_report or args.status or args.school or args.task_scopes
+                require_at = (probe_mode or args.credit_report or args.status or args.school or args.task_scopes
                               or travel_read or args.activity_summary)
                 if require_at and not at:
                     raise SafeError('只读查询需要有效 AT；请先单独 --refresh')
@@ -4186,7 +4319,24 @@ def main():
                 elif exp and exp <= time.time():
                     raise SafeError('AT 已过期；配置私有缓存和 RT 后续期')
                 return 'success'
-            if stage(1,'凭据检查与按需续期',authenticate) and not args.refresh:
+            if probe_mode:
+                mode = 'probe' if args.probe else 'doctor' if args.doctor else 'streak_status'
+                report = {'mode': mode, 'account': idx, 'ok': False, 'channel': 'https', 'dryRun': DRY}
+                if stage(1, '检查账号参数', authenticate):
+                    s = new_api(at)
+                    if legacy and note:
+                        s.headers['X-User-Id'] = note
+                    number = 2
+                    if args.probe or args.doctor:
+                        stage(number, '只读加油站余额', lambda:probe_activity(s, report))
+                        stage(number + 1, '只读资源周期额度', lambda:probe_resources(s, report))
+                        number += 2
+                    if args.doctor or args.streak_status:
+                        stage(number, '只读连登兑换进度', lambda:probe_streak(s, report))
+                report['ok'] = not DRY and not counts['failed']
+                if args.json:
+                    print(json.dumps(report, ensure_ascii=False, separators=(',', ':')))
+            elif stage(1,'凭据检查与按需续期',authenticate) and not args.refresh:
                 s = new_api(at)
                 uid,nick = uid_of(at),nickname_of(at)
                 if legacy and note:
@@ -4214,7 +4364,8 @@ def main():
                         stage(3,'只读成长热力图统计',lambda:activity_summary(s))
                 elif stage(2,'账号身份、积分、用量、成长及任务查询',lambda:query_all(s)) and not args.query:
                     actions = [('checkin',lambda:checkin(s)), ('accept',lambda:accept_pending(s)), ('claim',lambda:claim_ready(s))]
-                    for key, fn in [('travel',t_travel),('buddy_info',t_buddy_info),('badges',t_badges),('lottery',t_lottery),('blindbox',t_blindbox),('gift',t_gift_compensation),('makeup',t_makeup),('daily_activity',t_daily_activity)]:
+                    actions.append(('travel', lambda:t_travel(s, uid, nick, recipe_log, allow_depart=not args.no_depart)))
+                    for key, fn in [('buddy_info',t_buddy_info),('badges',t_badges),('lottery',t_lottery),('blindbox',t_blindbox),('gift',t_gift_compensation),('makeup',t_makeup),('daily_activity',t_daily_activity)]:
                         actions.append((key,lambda fn=fn:fn(s,uid,nick,recipe_log)))
                     actions.append(('redeem',lambda:t_redeem(s,uid,nick,recipe_log)))
                     n=2
@@ -4239,10 +4390,15 @@ def main():
             if args.status and failed:
                 reports.append({'account': '账号%d' % idx, 'uid': '', 'ok': False,
                                 'lines': ['状态查询或凭据检查失败，详情见脱敏阶段日志']})
-            stats['failed' if failed else 'success'] += 1
+            if failed:
+                stats['failed'] += 1
+            elif probe_mode and DRY:
+                stats['skippedAccounts'] += 1
+            else:
+                stats['success'] += 1
             timeline('账号统计：总任务%d，成功%d，已完成%d，跳过%d，失败%d，耗时%.2f秒' %
                      (sum(counts.values()),counts['success'],counts['alreadyComplete'],counts['skipped'],counts['failed'],time.monotonic()-account_start))
-        if args.json:
+        if args.json and not probe_mode:
             payload = reports
             if args.status:
                 payload = {'ok':stats['success'], 'fail':stats['failed'], 'total':stats['accounts'], 'accounts':reports}
@@ -4253,6 +4409,8 @@ def main():
     ACTIVE_TAG = '任务'
     code = 0 if status in ('success','dry-run') else 1
     body = '状态：%s；账号总数%d，成功%d，失败%d；子任务成功%d，已完成%d，跳过%d，失败%d' % (status,stats['accounts'],stats['success'],stats['failed'],stats['steps']['success'],stats['steps']['alreadyComplete'],stats['steps']['skipped'],stats['steps']['failed'])
+    if 'skippedAccounts' in stats:
+        body += '；预演账号%d' % stats['skippedAccounts']
     stats.update(status=status, exitCode=code)
     stats['notification'] = TASK_RESULTS.attach(stats, DRY, 'WorkBuddy 国内版日常维护', selectors=NOTIFY_SIGNIN + NOTIFY_LOCAL + NOTIFY_DAILY)
     stats['durationSeconds'] = round(time.monotonic()-started,2)
