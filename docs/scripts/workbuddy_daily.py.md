@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/workbuddy_daily.py`
 - 青龙命令：`python3 scripts/workbuddy_daily.py`
 - 建议 Cron：`59 7,12 * * *`
-- 发布哈希：`27cf87e0b59ef56dce369daa55a2f28b0be8f55a4d5aaa67dadcec2b4aa35335`
+- 发布哈希：`a174774d66b65f5c41a66c0d88a8720d7da5fde1936934ec6d0f6c2ea52381bd`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -87,6 +87,7 @@
 - 现有 --wb-signin accounts 完全离线检查账号配置，展示匿名序号、官方主机、凭据来源和禁用状态。--account 可重复按登录文件名选择，--only N 继续按原序号选择。
 - 显式 --wb-signin 动作可从 WB_AUTH_DIR 追加逐个明文 .info 文件。按官方令牌签发域、配套域或已知登记名推导受支持的官方主机，保留原凭据输入。目录账号仅查询实际活动状态，国际版在主路径不存在时使用维护版兼容活动接口。
 - JSON 签到支持 claim、check、selftest 兼容动作和 --verbose 脱敏请求路径；逐账号状态、日志和摘要显示官方提供且经过校验的活动开始时间与活动期数。
+- 旅行中或派遣后回读确认已出发时，依据官方预计到达时间展示北京时间，纳入脱敏汇总。兼容字符串或对象形式的目的地名称，服务端同时返回当前时间时继续显示到达倒计时。
 
 ## 环境变量与参数
 
@@ -456,7 +457,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `27cf87e0b59ef56dce369daa55a2f28b0be8f55a4d5aaa67dadcec2b4aa35335`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
+SHA-256 `a174774d66b65f5c41a66c0d88a8720d7da5fde1936934ec6d0f6c2ea52381bd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
 
 ## 副作用与风险
 

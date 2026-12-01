@@ -4,6 +4,8 @@
 # cron: 59 7,12 * * *
 # qinglong-notification-tasks: 配置检查,凭据检查与按需续期,凭据检查与显式续期,检查凭据及按需兑换访问令牌,检查账号参数,只读旅行状态与目的地,独立猫猫旅行,独立开学季 query,独立开学季 share,独立开学季 report,独立开学季 growth,独立开学季 claim,独立开学季 lottery,只读签到状态面板,桌面成长任务,小程序成长任务,等级里程碑,只读积分日报,只读国际版积分日报,独立领取一次性专家加油包,活动探测、每日奖励领取与回读,独立模型保活,账号身份、积分、用量、成长及任务查询,每日签到,批量接取待接任务,达标领奖,猫猫旅行,Buddy信息,徽章查询,抽奖,盲盒,礼包补偿,昨日补签,每日活跃,连登兑换,设计创意模式,召唤3次专家团,发现应用,和平精英主题,体验资料库,召唤5次专家,使用5个模板,GLM-5.2模型对话,夜猫子活动,腾讯轻量云专家,小程序对话,小程序专家对话,小程序对话5次,小程序定时任务,小程序GLM5.2,小程序对话10次,PC灵感功能,无畏契约拼豆专家,中国电商运营专家,抖音策略师,商家宣传页与海报设计师,直播电商教练,成长任务最终领奖,加油站状态查询,加油站每日领取,查询签到状态（双接口兜底）,领取每日积分,刷新活动及积分,查询账户余额,查询积分发放与到期记录,查询今日状态,读取真实余额基准,领取每日签到积分,核验服务端签到状态,核验真实资源包增长,检查 JSON 凭据有效期,查询 JSON 账号签到状态,领取并核验 JSON 账号签到积分,查询 JSON 账号积分日报,领取 JSON 账号国际试用包,显式续期 JSON 账号,只读成长热力图统计
 # SPDX-License-Identifier: MIT
+# 旅行预计归来时间参考：codeDDW/workbuddy-points-automation，wb_daily.py（MIT）。
+# 只执行上游同类日常动作可选 --tasks checkin,travel --location 1；地点须由官方配置提供。
 # 本地签到与账号清单参考：leoc114119/workbuddy-checkin（MIT）。
 # --wb-signin accounts 离线列出账号序号和官方主机；--account 可按登录文件名筛选。
 # 显式使用 --wb-signin 并选择动作时，WB_AUTH_DIR 可指向本人私有目录中的明文 .info 文件。
@@ -3366,7 +3368,7 @@ def notify_summary(title, body, dry, default_listed, selectors):
         return '通知开关无效，已跳过'
     selection = os.getenv('QINGLONG_NOTIFY_SCRIPTS')
     if selection is None:
-        selected = default_listed or switch != 'auto'
+        selected = default_listed
     else:
         names = ('132c582ed57df40f', '409769d33539842a', '27115853c207b226', 'workbuddy_daily.py', 'candidate.py',
                  'scripts/workbuddy_daily.py', 'checkin/workbuddy_daily.py',
@@ -3484,11 +3486,26 @@ def travel_details(status, config=None):
         raise SafeError('旅行状态未知，未发送写请求')
     business_result('旅行状态：' + labels[state])
     loc = status.get('location')
-    if isinstance(loc,dict) and isinstance(loc.get('name'),str):
-        timeline('目的地：' + panel_text(loc['name']))
+    name = panel_text(loc.get('name') if isinstance(loc, dict) else loc)
+    if name:
+        timeline('目的地：' + name)
     arrive, now = status.get('arrive_at'), status.get('server_now')
-    if state == 'traveling' and all(isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) for v in (arrive,now)):
-        timeline('距离到达：%d秒' % max(0,arrive-now))
+    if state == 'traveling' and type(arrive) in (int, float):
+        if arrive > 0:
+            try:
+                arrival_time = datetime.datetime.fromtimestamp(
+                    arrive, datetime.timezone(datetime.timedelta(hours=8)))
+            except (ValueError, OverflowError, OSError):
+                pass
+            else:
+                business_result(f'预计归来（北京时间）：{arrival_time:%Y-%m-%d %H:%M:%S}')
+        if type(now) in (int, float):
+            try:
+                remaining = arrive - now
+                if math.isfinite(arrive) and math.isfinite(now) and math.isfinite(remaining):
+                    timeline('距离到达：%d秒' % max(0, remaining))
+            except OverflowError:
+                pass
     if isinstance(config,dict) and isinstance(config.get('locations'),list):
         for row in config['locations']:
             if isinstance(row,dict):
@@ -3551,9 +3568,11 @@ def t_travel(s, uid, nick, log):
             raise SafeError('指定目的地不在官方可选列表，未派遣')
         chosen = matches[0]['id']
     read_data(s, '/v2/activity/growth/buddy/travel/depart','POST',{'location_id':chosen})
-    if read_data(s, '/v2/activity/growth/buddy/travel/status').get('state') != 'traveling':
+    departed = read_data(s, '/v2/activity/growth/buddy/travel/status')
+    if departed.get('state') != 'traveling':
         raise SafeError('旅行出发未落账')
     timeline('✅ 已回读确认出发')
+    travel_details(departed)
     return 'success'
 
 
