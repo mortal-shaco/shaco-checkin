@@ -1,6 +1,6 @@
 # 字母索引 · T
 
-共 **75** 个脚本。返回 [`目录首页`](../README.md)。
+共 **74** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -85,14 +85,6 @@
 <td nowrap>41 8 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/task_2066e906.py.md">task_2066e906.py.md</a>（<code>docs/scripts/task_2066e906.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>天翼云盘签到</td>
-<td><code>scripts/task_206dc232.py</code></td>
-<td><code>python3 scripts/task_206dc232.py</code></td>
-<td nowrap>40 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_206dc232.py.md">task_206dc232.py.md</a>（<code>docs/scripts/task_206dc232.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>联想商城每日签到</td>
