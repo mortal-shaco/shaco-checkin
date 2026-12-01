@@ -6,7 +6,7 @@
 | --- | --- |
 | 上架 | 3 |
 | 已检查 | 1 |
-| 待检查 | 461 |
+| 待检查 | 460 |
 
 ## 字母索引
 
@@ -15,7 +15,7 @@
 ## 分类索引
 
 - [云盘](categories/cloud.md)（13）
-- [签到](categories/checkin.md)（395）
+- [签到](categories/checkin.md)（394）
 - [社区](categories/community.md)（2）
 - [AI服务](categories/ai.md)（20）
 - [影音](categories/video.md)（3）

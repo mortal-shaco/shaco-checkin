@@ -31,6 +31,9 @@
 # https://github.com/Vectg/Luogu-Sign/tree/817c7eace818b9b9ff3409b5e4bb4de86016775c
 # 上游：ZBRprogrammer/Luogu-Punch，https://github.com/ZBRprogrammer/Luogu-Punch
 # 源提交：feea9b61d86196844ca22a3b93efb31e33b1b0f9
+# 合并来源：Luogu-Plugins/Luogu-Auto-Check-in，Luogu Auto Check-in/main.py
+# https://github.com/Luogu-Plugins/Luogu-Auto-Check-in/tree/fa465365763977dbf3b10b05d84f9bc71df99b2e
+# Copyright (c) 2026 a-small-OIer
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -66,6 +69,9 @@ Cookie 的 POST 会话请使用 LUOGU_COOKIE。
 LUOGU_TIMEOUT 可设置 5 至 60 秒，留空时原维护配置为 20 秒，
 LUOGU_ACCOUNTS 为 15 秒。青龙默认每天 11:27 执行一次，迁移原 10:00
 排程时可在同一任务中改为 0 10 * * *。
+从 luogu_auto_check_in.py 迁移时设置 LUOGU_PUNCH_METHOD=GET_FULL，继续使用
+LUOGU_COOKIE 的完整请求头，允许带 Cookie: 前缀。保留可选的随机时间窗口和常规
+同源请求头，沿用原 07:32 时段时请将唯一的青龙作业改在该时刻触发。
 """
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
@@ -91,6 +97,7 @@ from datetime import datetime
 from html.parser import HTMLParser
 from http.cookiejar import Cookie, CookieJar
 from pathlib import Path
+import random
 from urllib.error import HTTPError, URLError
 from urllib.request import (
     HTTPCookieProcessor, HTTPRedirectHandler, ProxyHandler, Request, build_opener,
@@ -98,14 +105,31 @@ from urllib.request import (
 
 
 NAME = "洛谷每日打卡"
-CATALOG_IDS = {"8defabeea1bc6845", "2e26e44a3ee2644c", "198bae30a009b250"}
-SCRIPT_NAMES = {"luogu_auto_punch.py", "punch_luogu.py", "luogu_checkin.py", "task_198bae30.py"}
+CATALOG_IDS = {"8defabeea1bc6845", "2e26e44a3ee2644c", "198bae30a009b250", "5ca27bc67826bfe2"}
+SCRIPT_NAMES = {"luogu_auto_punch.py", "punch_luogu.py", "luogu_checkin.py",
+                "task_198bae30.py", "luogu_auto_check_in.py"}
+FULL_GET = "GET_FULL"
 PAIR_ACCOUNTS = "LUOGU_ACCOUNTS"
 HOST = "www.luogu.com.cn"
 HOME = f"https://{HOST}"
 PUNCH = HOME + "/index/ajax_punch"
 DEFAULT_TIMEOUT = 20
 PAIR_TIMEOUT = 15
+FULL_GET_TIMEOUT = 10
+FULL_GET_HEADERS = {
+    "Accept": "application/json",
+    "Referer": HOME + "/",
+    "User-Agent": "Qinglong-Luogu-task/1.0",
+    "X-Requested-With": "XMLHttpRequest",
+}
+FULL_GET_ALLOWED = {
+    header.lower(): header
+    for header in ("Accept", "Accept-Language", "Origin", "Referer", "X-Requested-With")
+}
+IGNORED_BROWSER_HEADERS = {
+    "user-agent", "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform",
+    "sec-fetch-dest", "sec-fetch-mode", "sec-fetch-site",
+}
 ENABLED = {"1", "true", "yes", "on"}
 DISABLED = {"0", "false", "no", "off"}
 NUMBERED_COOKIE = re.compile(r"COOKIE_([0-9]+)\Z")
@@ -228,9 +252,11 @@ def parse_pair_account(raw):
     return {"__client_id": client_id, "_uid": uid}
 
 
-def request_timeout(pair_accounts):
+def request_timeout(pair_accounts, method=None):
     raw = os.getenv("LUOGU_TIMEOUT", "").strip()
     if not raw:
+        if method == FULL_GET:
+            return FULL_GET_TIMEOUT
         return PAIR_TIMEOUT if pair_accounts else DEFAULT_TIMEOUT
     try:
         seconds = float(raw)
@@ -241,9 +267,41 @@ def request_timeout(pair_accounts):
     return seconds
 
 
+def full_get_settings():
+    raw = os.getenv("LUOGU_HEADERS_JSON", "").strip()
+    err = "LUOGU_HEADERS_JSON 须填写受支持的同源请求头（登录值留在 LUOGU_COOKIE）"
+    headers = FULL_GET_HEADERS.copy()
+    try:
+        supplied = json.loads(raw, object_pairs_hook=unique_fields) if raw else {}
+    except (ValueError, RecursionError):
+        raise TaskError("INVALID_GET_HEADERS", err, 2) from None
+    if not isinstance(supplied, dict):
+        raise TaskError("INVALID_GET_HEADERS", err, 2)
+    known = set()
+    for key, value in supplied.items():
+        alias = key.lower()
+        if (alias in known or not isinstance(value, str)
+                or not value.isascii() or not value.isprintable()):
+            raise TaskError("INVALID_GET_HEADERS", err, 2)
+        known.add(alias)
+        if alias in IGNORED_BROWSER_HEADERS:
+            continue
+        header = FULL_GET_ALLOWED.get(alias)
+        if (not header or (header == "Origin" and value != HOME)
+                or (header == "Referer" and not value.startswith(HOME + "/"))):
+            raise TaskError("INVALID_GET_HEADERS", err, 2)
+        headers[header] = value
+    jitter = os.getenv("LUOGU_JITTER_MINUTES", "30").strip()
+    if not re.fullmatch(r"[0-9]{1,3}", jitter) or int(jitter) > 719:
+        raise TaskError("INVALID_JITTER", "LUOGU_JITTER_MINUTES 须为 0 到 719 的整数", 2)
+    return headers, int(jitter)
+
+
 def parse_cookies(raw, method):
     if not raw:
         raise TaskError("INVALID_LEGACY_COOKIE", "请同时设置同一洛谷账号的三项有效旧版凭据", 2)
+    if raw[:7].lower() == "cookie:":
+        raw = raw[7:].lstrip()
     cookies = {}
     for field in raw.split(";"):
         field = field.strip(" \t")
@@ -253,8 +311,8 @@ def parse_cookies(raw, method):
         name, value = name.strip(" \t"), value.strip(" \t")
         if not delimiter or not COOKIE_NAME.fullmatch(name) or not COOKIE_VALUE.fullmatch(value):
             raise TaskError("INVALID_COOKIE", "Cookie 格式无效，请复制洛谷请求的完整 Cookie 请求头值", 2)
-        if method == "GET" and name in LEGACY_COOKIE and name in cookies:
-            raise TaskError("INVALID_COOKIE", "GET 打卡的必要 Cookie 字段重复，请重新复制请求头值", 2)
+        if method in {"GET", FULL_GET} and name in LEGACY_COOKIE and name in cookies:
+            raise TaskError("INVALID_COOKIE", "打卡凭据字段重复，请重新复制请求头值", 2)
         cookies[name] = value
     if not any(value.strip('"') for value in cookies.values()):
         raise TaskError("INVALID_COOKIE", "Cookie 缺少有效值", 2)
@@ -293,8 +351,10 @@ def request(opener, url, method, headers, max_bytes, timeout, allowed_statuses=(
     with response:
         if response.headers.get("cf-mitigated", "").lower() == "challenge":
             raise TaskError("CDN_CHALLENGE", "洛谷返回网页人机校验，本次账号任务中止")
-        body = response.read(max_bytes + 1)
         status = response.getcode()
+        if status == 429:
+            raise TaskError("RATE_LIMIT", "洛谷限制请求频率，本轮停止")
+        body = response.read(max_bytes + 1)
     if not body.lstrip().startswith((b"{", b"[")) and is_challenge(body):
         raise TaskError("CDN_CHALLENGE", "洛谷返回网页人机校验，本次账号任务中止")
     if status == 401:
@@ -340,15 +400,16 @@ def public_identity(payload, secrets):
     if not isinstance(payload, dict):
         return None
     data = payload.get("data")
-    containers = [payload, data]
-    for container in (payload, data):
+    more = payload.get("more")
+    containers = [payload, data, more]
+    for container in (payload, data, more):
         if isinstance(container, dict):
             containers.extend(container.get(key) for key in ("currentUser", "user"))
-    names = ("nickname", "username", "userName", "displayName")
+    names = ("nickname", "username", "userName", "displayName", "display_name")
     for index, container in enumerate(containers):
         if not isinstance(container, dict):
             continue
-        fields = (*names, "publicUid", "uid") if index < 2 else (*names, "name", "publicUid", "uid", "id")
+        fields = (*names, "publicUid", "public_uid", "uid") if index < 3 else (*names, "name", "publicUid", "uid", "id")
         for key in fields:
             value = container.get(key)
             if type(value) not in (str, int):
@@ -525,11 +586,36 @@ def pair_check_in(cookies, timeout):
     raise TaskError("BUSINESS_NOT_CONFIRMED", "洛谷未返回已知的两字段打卡业务码")
 
 
+def full_cookie_check_in(cookies, timeout, headers):
+    provided = "; ".join(f"{key}={value}" for key, value in cookies.items())
+    status, body = request_direct_punch({**headers, "Cookie": provided},
+                                        64 * 1024, timeout, allowed_statuses=(403,))
+    if status != 200:
+        raise TaskError("BUSINESS_NOT_CONFIRMED", "洛谷未返回可确认的打卡结果")
+    payload = decode_punch(body)
+    code = payload.get("code")
+    if code in (429, "429"):
+        raise TaskError("RATE_LIMIT", "洛谷限制请求频率，本轮停止")
+    if code in (401, 403, "401", "403") or any(
+        word in message for message in response_messages(payload) for word in LOGIN_MESSAGES
+    ):
+        raise TaskError("LOGIN_REQUIRED", "登录会话无效，请重新获取 Cookie", 3)
+    data = payload.get("data")
+    records = (payload, data) if isinstance(data, dict) else (payload,)
+    denied = any(record.get("success") is False or record.get("result") is False
+                 or any(record.get(key) for key in ("error", "errorType", "errorMessage"))
+                 for record in records)
+    if type(code) is not int or code not in (200, 201) or denied:
+        raise TaskError("BUSINESS_NOT_CONFIRMED", "洛谷未返回已知的完整 Cookie 打卡业务码")
+    return ("already_complete" if code == 201 else "success"), payload
+
+
 def statistics(counts):
     return " · ".join(f"{label} {counts[state]}" for state, (_, label) in OUTCOMES.items())
 
 
-def run_account(number, raw_cookie, dry_run, method, pair_accounts, timeout):
+def run_account(number, raw_cookie, dry_run, method, pair_accounts, timeout,
+                seen, rate_limited, headers):
     label = f"账号 {number}"
     started = time.monotonic()
     stages = (
@@ -563,19 +649,36 @@ def run_account(number, raw_cookie, dry_run, method, pair_accounts, timeout):
     log(f"---------- {label} ----------")
     current_stage = "validate_cookie"
     exit_code = 0
+    error_code = ""
     try:
         parse_credentials = parse_pair_account if pair_accounts else lambda raw: parse_cookies(raw, method)
         cookies = step(1, lambda: parse_credentials(raw_cookie), "凭据格式有效")
-        if dry_run:
+        declared_uid = cookies.get("_uid", "").strip('"')
+        if re.fullmatch(r"[0-9]+", declared_uid):
+            key = declared_uid.lstrip("0") or "0"
+        else:
+            key = tuple(sorted(cookies.items()))
+        if rate_limited or key in seen:
+            detail = "本轮遇到限流，后续账号停止" if rate_limited else "同一账号本轮已有任务，跳过重复提交"
+            skip_steps(range(2, 5), detail)
+            state = "skipped"
+            machine = {"ok": not rate_limited,
+                       "stage": "stopped" if rate_limited else "duplicate", "skipped": True}
+        elif dry_run:
             skip_steps(range(2, 5), "离线预演跳过")
             state = "skipped"
             detail = "离线预演通过，打卡已跳过"
             machine = {"ok": True, "stage": "dry_run", "skipped": True}
             log(f"{label} RESULT: 预演通过")
         else:
+            seen.add(key)
             secrets = {value.strip('"') for name, value in cookies.items() if name != "_uid"}
             home_identity = None
-            if method == "GET":
+            if method == FULL_GET:
+                skip_steps((2, 3), "完整 Cookie GET 模式跳过")
+                state, payload = step(4, lambda: full_cookie_check_in(cookies, timeout, headers), "已核验完整 Cookie 打卡")
+                response_summary = {"state": state}
+            elif method == "GET":
                 skip_steps((2, 3), "GET 兼容模式跳过")
                 punch = pair_check_in if pair_accounts else legacy_check_in
                 state, payload = step(4, lambda: punch(cookies, timeout), "已核验 GET 打卡结果")
@@ -600,6 +703,7 @@ def run_account(number, raw_cookie, dry_run, method, pair_accounts, timeout):
             log(f"{label} {OUTCOMES[state][0]} RESULT: {detail}")
     except TaskError as error:
         exit_code = error.exit_code
+        error_code = error.code
         state = "failed"
         detail = str(error)
         machine = {"ok": False, "stage": current_stage, "error": f"{error.code}: {error}"}
@@ -607,7 +711,10 @@ def run_account(number, raw_cookie, dry_run, method, pair_accounts, timeout):
     print(json.dumps(machine, ensure_ascii=False), flush=True)
     counts = {outcome: int(state == outcome) for outcome in OUTCOMES}
     log(f"{label} 统计 · 总任务 1 · {statistics(counts)} · 耗时 {elapsed(started):.2f} 秒")
-    return {"index": number, "status": state, "detail": detail}, exit_code
+    result = {"index": number, "status": state, "detail": detail}
+    if error_code:
+        result["errorCode"] = error_code
+    return result, exit_code
 
 
 def selected_for_notification():
@@ -809,14 +916,19 @@ def main():
     configuration_error = None
     if bad_flag:
         configuration_error = "LUOGU_DRY_RUN 取值无效，请使用 1 或 0"
-    elif method not in {"POST", "GET"}:
-        configuration_error = "LUOGU_PUNCH_METHOD 取值无效，请使用 POST 或 GET"
+    elif method not in {"POST", "GET", FULL_GET}:
+        configuration_error = "LUOGU_PUNCH_METHOD 取值无效，请使用 POST、GET 或 GET_FULL"
     elif not accounts:
         configuration_error = "请设置 LUOGU_COOKIE 或兼容变量 LUOGU_ACCOUNTS，每行配置一个账号"
+    elif method == FULL_GET and pair_accounts:
+        configuration_error = "GET_FULL 需要 LUOGU_COOKIE 的完整请求头，请使用网页已登录会话"
     timeout = None
+    headers, jitter = None, 0
     if configuration_error is None:
         try:
-            timeout = request_timeout(pair_accounts)
+            timeout = request_timeout(pair_accounts, method)
+            if method == FULL_GET:
+                headers, jitter = full_get_settings()
         except TaskError as error:
             configuration_error = str(error)
 
@@ -834,14 +946,24 @@ def main():
         method_text = "GET（两字段兼容）" if method == "GET" and pair_accounts else method
         log(f"阶段 0 配置检查 · ✅ 已读取账号配置 · 打卡方式 {method_text} · 请求超时 {timeout:g} 秒"
             f" · 耗时 {elapsed(started):.2f} 秒")
-        for number, cookie in accounts:
-            result, account_code = run_account(number, cookie, dry_run, method, pair_accounts, timeout)
+        seen = set()
+        rate_limited = False
+        if jitter and not dry_run:
+            delay = random.randint(0, 2 * jitter) * 60
+            log(f"定时窗口 · {delay} 秒后开始")
+            time.sleep(delay)
+        for index, (number, cookie) in enumerate(accounts, 1):
+            result, account_code = run_account(number, cookie, dry_run, method, pair_accounts, timeout,
+                                               seen, rate_limited, headers)
             results.append(result)
             exit_code = max(exit_code, account_code)
-            if pair_accounts and not dry_run and number < len(accounts):
+            rate_limited = rate_limited or result.get("errorCode") == "RATE_LIMIT"
+            if pair_accounts and not dry_run and not rate_limited and index < len(accounts):
                 time.sleep(1)
         if exit_code:
-            if all(result["status"] == "failed" for result in results):
+            if all(result["status"] == "failed" for result in results) or (
+                rate_limited and not any(result["status"] in {"success", "already_complete"} for result in results)
+            ):
                 status, status_text = "failure", "全部账号失败"
             else:
                 status, status_text = "partial-failure", "部分账号失败"

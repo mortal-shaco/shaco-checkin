@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/luogu_auto_punch.py`
 - 青龙命令：`python3 scripts/luogu_auto_punch.py`
 - 建议 Cron：`27 11 * * *`
-- 发布哈希：`ee0fe6a8a281401a7e6bd9bf7797d2b621f3c1c2b70ef745f28d77b09ff77278`
+- 发布哈希：`3585f414cdf9f4e3a3de2b0c331a0bdbc87d1e69931f2be69d390d4e3965b983`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -15,6 +15,9 @@
 - 支持按实际换行配置多账号，兼容带编号的旧变量、COOKIE、三项拆分凭据和两项 Cookie 的旧版账号变量，支持设置每次 HTTPS 请求的超时。
 - 时间轴日志显示洛谷官方响应提供的公开账号身份，账号凭据和原始响应均脱敏。支持完全断网的配置预演、机器可读结果和单行 TASK_SUMMARY。
 - 在所有账号处理结束后，根据青龙通知开关和名单汇总结果。正式运行发送一次脱敏汇总，预演仅显示本地通知预览。优先调用青龙通知接口，兼容 notify.py 和可用的 sendNotify.js。
+- 旧 luogu_auto_check_in.py 用户保留现有完整洛谷网页会话，设置 GET_FULL 后继续直接打卡。整数回执 200 和 201 分别确认成功及今日已完成。
+- 保留 11:27 的规范定时。迁移原 07:32 时段时可在青龙唯一作业中改定时，GET_FULL 可配置随机时间窗口及普通同源请求头。
+- 每轮对已提交的相同洛谷账号去重。遇登录失效、人机校验或重定向立即停止该账号，遇限流停止本轮后续业务请求。
 
 ## 环境变量与参数
 
@@ -27,7 +30,7 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：在浏览器登录自己的洛谷账号。打开开发者工具的网络面板，刷新洛谷首页，选择发往 www.luogu.com.cn 的首页请求，在请求标头中复制 Cookie 的完整值。会话过期时重新登录并更新该值。使用下列旧版凭据时可留空。
-- 填写格式：每个非空行填写一个账号的完整 Cookie 请求头值，省略标头名。各字段用半角分号分隔，字段名与值按第一个等号分隔。为此变量选择 GET 时，每个账号须包含 __client_id、_uid 和 _C3VK。
+- 填写格式：每个非空行填写一个账号的完整 Cookie 请求头值，省略标头名。各字段用半角分号分隔，字段名与值按第一个等号分隔。为此变量选择 GET 时，每个账号须包含 __client_id、_uid 和 _C3VK。 可带 Cookie: 前缀。使用完整 Cookie 的 GET_FULL 流程时保留该账号原有全部字段。
 
 ### 可选参数
 
@@ -77,15 +80,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：在青龙环境变量中按需指定打卡方式。使用 LUOGU_ACCOUNTS 时默认直接 GET，其他凭据默认先读取首页再 POST。
-- 填写格式：留空沿用相应凭据的默认方式。可填 POST 或 GET。LUOGU_ACCOUNTS 只提供两项 Cookie，如需让 POST 流程使用完整 Cookie，请填写 LUOGU_COOKIE。使用其他凭据时，GET 需要 __client_id、_uid 和 _C3VK。
+- 获取或设置：在青龙环境变量中按需指定打卡方式。使用 LUOGU_ACCOUNTS 时默认直接 GET，其他凭据默认先读取首页再 POST。 从 luogu_auto_check_in.py 迁移时填写 GET_FULL，继续使用原完整 Cookie 直接打卡。
+- 填写格式：留空沿用相应凭据的默认方式。可填 POST 或 GET。LUOGU_ACCOUNTS 只提供两项 Cookie，如需让 POST 流程使用完整 Cookie，请填写 LUOGU_COOKIE。使用其他凭据时，GET 需要 __client_id、_uid 和 _C3VK。 使用原完整 Cookie 直接 GET 时填写 GET_FULL；此模式不取用 LUOGU_ACCOUNTS 的拆分值。
 
 ### `LUOGU_TIMEOUT`
 
 - 必填：否
 - 敏感：否
 - 获取或设置：在青龙环境变量中按需设置每次 HTTPS 请求的超时秒数。
-- 填写格式：填写 5 至 60 之间的有限数字，可包含小数。留空时使用 LUOGU_ACCOUNTS 的任务默认为 15 秒，使用其他凭据的任务默认为 20 秒。
+- 填写格式：填写 5 至 60 之间的有限数字，可包含小数。留空时使用 LUOGU_ACCOUNTS 的任务默认为 15 秒，使用其他凭据的任务默认为 20 秒。 GET_FULL 默认 10 秒。
 
 ### `LUOGU_DRY_RUN`
 
@@ -115,6 +118,20 @@
 - 获取或设置：使用自定义青龙通知模块时，指定模块所在目录。也会查找 /ql/data/scripts 和 /ql/scripts。
 - 填写格式：填写包含 notify.py 或 sendNotify.js 的目录路径。仅在青龙通知接口和 Python 通知入口均不可用，而且环境具备 Node.js 时使用 sendNotify.js。
 
+### `LUOGU_HEADERS_JSON`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：仅 GET_FULL 模式使用。迁移旧 header.json 时可填常规请求头，实际登录值留在 LUOGU_COOKIE。
+- 填写格式：键值均为字符串的 JSON 对象。支持 Accept、Accept-Language、同源 Origin 和 Referer、X-Requested-With。可保留旧浏览器设备提示字段用于迁移，这些字段不会发送。
+
+### `LUOGU_JITTER_MINUTES`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：仅 GET_FULL 模式使用。触发后会在 0 至该设置两倍的分钟范围内随机等待。若继续使用旧时段，在唯一作业中填写 32 7 * * *。
+- 填写格式：填写 0 至 719 的整数分钟，默认 30，填 0 则立即打卡。离线预演不会等待。
+
 ## 参数获取方法
 
 完整获取说明已写在上方各变量条目中。禁止使用来源不明的第三方提取页，或把凭据粘贴到聊天、Issue 与公开日志。
@@ -125,7 +142,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `ee0fe6a8a281401a7e6bd9bf7797d2b621f3c1c2b70ef745f28d77b09ff77278`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8defabeea1bc6845`。
+SHA-256 `3585f414cdf9f4e3a3de2b0c331a0bdbc87d1e69931f2be69d390d4e3965b983`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8defabeea1bc6845`。
 
 ## 副作用与风险
 
