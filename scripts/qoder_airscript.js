@@ -227,7 +227,8 @@ const disabled = x => /^(0|false|no|off)$/i.test(x || '');
 function notificationSelected() {
   if (process.argv.includes('--no-notify') || disabled(process.env.QINGLONG_NOTIFY)) return false;
   if (process.env.QINGLONG_NOTIFY_SCRIPTS === undefined) return true;
-  const names=['914f52282cf5f911','claim.js','scripts/claim.js','9cceef808f4e3500','scripts/qoder_checkin.py','qoder_checkin.py','2303ec2803cf2832','e034e75509550071','7dae37fb02629e65','d94f5f76e5dd357b','scripts/qoder_airscript.js','qoder_airscript.js',path.basename(__filename)];
+  const names=['914f52282cf5f911','claim.js','scripts/claim.js','9cceef808f4e3500','scripts/qoder_checkin.py','qoder_checkin.py','2303ec2803cf2832','e034e75509550071','7dae37fb02629e65','d94f5f76e5dd357b','scripts/qoder_airscript.js','qoder_airscript.js',path.basename(__filename),
+    'a8ea8e2e1bae9397','scripts/qoder.js','qoder.js'];
   return process.env.QINGLONG_NOTIFY_SCRIPTS.split(/[,;\s]+/).filter(Boolean).some(s=>{
     const pattern='^'+s.split('*').map(p=>p.split('?').map(t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('.')).join('.*')+'$';
     return names.some(n=>new RegExp(pattern).test(n));
@@ -245,6 +246,7 @@ let importedConfig={}, accountFileShape='lines';
 let force=enabled(process.env.QODER_FORCE), checkinDir=process.env.QODER_CHECKIN_DIR || '', help=false;
 const appendedLegacyAccounts = new WeakSet();
 const sourceTokenAccounts = new WeakSet();
+const legacyRegionalPat = Symbol('legacyRegionalPat');
 const claimAttempts = new Set();
 const restrictedCredentials = new Set();
 const requestTimeout = 30000;
@@ -384,9 +386,13 @@ function persist(index,a) {
 async function exchangePat(a) {
   // 仅依据提供的主来源兼容两种字段，不把网络或鉴权错误当字段错误重试。
   const pat=patOf(a);
-  for (const field of ['personal_token','personal_access_token']) {
+  const fields=a[legacyRegionalPat] ? ['personal_token'] : ['personal_token','personal_access_token'];
+  const clientHeaders=a[legacyRegionalPat]
+    ? {'Cosy-ClientType':'5','Cosy-Version':'1.0.1','User-Agent':'Qoder'}
+    : {'User-Agent':'qoder/1.1.47'};
+  for (const field of fields) {
     const q=await request(accountBase(a)+'/api/v1/jobToken/exchange','POST',
-      {'Content-Type':'application/json','Accept':'application/json','User-Agent':'qoder/1.1.47'}, {[field]:pat},true);
+      {'Content-Type':'application/json','Accept':'application/json',...clientHeaders}, {[field]:pat},true);
     log(`PAT 兑换任务令牌 HTTP ${q.status}`);
     if ([400,422].includes(q.status) && field==='personal_token') continue;
     const d=payload(q.data);
@@ -415,7 +421,18 @@ function parseAccounts(raw) {
   let doc; try {doc=JSON.parse(raw);} catch {}
   if (Array.isArray(doc)) {accountFileShape='array'; return doc;}
   if (doc && Array.isArray(doc.accounts)) {accountFileShape='wrapped'; importedConfig.accountDocument=doc; return doc.accounts;}
-  return raw.split(/\r?\n/).filter(x=>x.trim()).map(line=>{try{return JSON.parse(line);}catch{return line.trim().startsWith('{') || line.trim().startsWith('[') ? null : {token:line.trim(),authMode:'credits',enabled:enabled(process.env.QODER_ENABLED)};}});
+  return raw.split(/\r?\n/).filter(x=>x.trim()).map(line=>{
+    const regional=/^\s*(cn|intl)\s*\|([^\r\n]*)$/.exec(line);
+    if (regional) return {region:regional[1]==='intl'?'global':'cn', personalToken:regional[2].trim(),
+      enabled:true, [legacyRegionalPat]:true};
+    try {return JSON.parse(line);}
+    catch {
+      const token=line.trim();
+      return token.startsWith('{') || token.startsWith('[') ? null : {
+        token, authMode:'credits', enabled:enabled(process.env.QODER_ENABLED),
+      };
+    }
+  });
 }
 function normalizeAccount(a) {
   if (!a || typeof a!=='object' || Array.isArray(a)) return a;
@@ -699,8 +716,56 @@ function accountCredentialKeys(a) {
     .map(([kind,value]) => crypto.createHash('sha256').update(origin).update('\0')
       .update(kind).update('\0').update(value).digest('hex'));
 }
+async function claimRegionalPat(a, index, r, credentialKeys) {
+  const token=await stage(r,'按账号区域兑换任务令牌',()=>exchangePat(a),'PAT兑换');
+  for (const key of accountCredentialKeys(a)) credentialKeys.add(key);
+  const activity=await stage(r,'查询本区每日签到活动',async()=>{
+    const q=await queryCampaigns(a,index,r,false);
+    r.activityCount=q.data.campaigns.length;
+    const first=q.data.campaigns.find(c=>c?.actionType==='CLAIM_BENEFIT' && c.claimStatus!=='EXPIRED');
+    if (!first) throw new Error('当前没有有效的每日签到活动');
+    return first;
+  },'查询活动');
+  if (activity.claimStatus==='CLAIMED') {
+    await stage(r,'确认每日积分状态',async()=> 'already','领取活动');
+    r.status='already-complete';
+    return;
+  }
+  const id=campaignId(activity);
+  const validId=typeof id==='number' ? Number.isSafeInteger(id) && id>0
+    : typeof id==='string' && id.trim() && !/[\x00-\x1f\x7f]/.test(id) && !['.','..'].includes(id);
+  const markers=validId ? [...credentialKeys].map(key=>`${key}:${id}`) : [];
+  if (markers.some(marker=>claimAttempts.has(marker))) {
+    r.total++;
+    outcome(r,'领取活动','skipped');
+    r.status='skipped';
+    log(`⏭️ 账号${r.account} 同一区域和凭据已提交该活动的领取`);
+    return;
+  }
+  const result=await stage(r,'领取一项每日签到积分',async()=>{
+    if (!validId || activity.claimStatus!=='CLAIMABLE') throw new Error('活动缺少有效领取状态或编号');
+    for (const marker of markers) claimAttempts.add(marker);
+    const url=accountBase(a)+'/sash/api/v1/me/campaigns/'+encodeURIComponent(String(id))+'/claim';
+    const reply=await request(url,'POST',{...headers(a,token),'Content-Type':'application/json'},{});
+    const receipt=payload(reply.data);
+    if (reply.status!==200 || !businessOK(reply.data) || !businessOK(receipt)) {
+      throw new Error(`领取未通过业务校验（HTTP ${reply.status}）`);
+    }
+    if (receipt.replayed===true) return 'already';
+    if (receipt.status!=='CLAIMED' && receipt.success!==true) throw new Error('官方未确认领取结果');
+    const amount=Number(receipt.benefit?.amount ?? reply.data.benefit?.amount);
+    if (Number.isFinite(amount) && amount>0) {
+      r.credits=amount;
+      r.receiptCredits=amount;
+      log(`账号${r.account} 确认领取 ${amount} Credits`);
+    }
+    return 'claimed';
+  },'领取活动');
+  r.status=result==='already'?'already-complete':'success';
+}
 async function one(a,index) {
   const t=Date.now(); const r={account:index+1,total:0,success:0,alreadyComplete:0,skipped:0,failed:0,status:'failure',credits:0}; results.push(r);
+  log(`==== 账号 ${r.account}/${accounts.length} 开始处理 ====`);
   const primaryTask=action==='doctor' ? '参数校验' : action==='refresh' ? '刷新令牌' : action==='status' ? '查询活动' : '领取活动';
   const skipPrimary=()=>{r.total++; outcome(r,primaryTask,'skipped');};
   const credentialKeys = new Set();
@@ -714,7 +779,8 @@ async function one(a,index) {
         if (!nonempty(a.accessToken) || /\s/.test(a.accessToken)) throw new Error('纯访问令牌必须为不带 Bearer 前缀的非空单行值');
         if (a.expiresAt!==undefined && (epochSeconds(a.expiresAt)===null || epochSeconds(a.expiresAt)<=Date.now()/1000)) throw new Error('访问令牌有效期无效或已过期');
       }
-      if (patOf(a) && accountBase(a)!=='https://openapi.qoder.com.cn') throw new Error('PAT 来源仅支持中国区，不向国际区转发');
+      if (a[legacyRegionalPat] && !/^[\x21-\x7e]+$/.test(patOf(a)||'')) throw new Error('地区 PAT 需要单行可打印授权值');
+      if (patOf(a) && !a[legacyRegionalPat] && accountBase(a)!=='https://openapi.qoder.com.cn') throw new Error('规范 PAT 来源仅支持中国区');
       if (!patOf(a) && !creditsOnly(a) && (!a.device || fields.some(f=>!nonempty(a.device[f])))) throw new Error('device 八项参数必须为非空单行字符串');
       if (!nonempty(patOf(a)) && !nonempty(a.accessToken || a.access_token) && !nonempty(a.refreshToken || a.refresh_token)) throw new Error('至少提供一项有效访问或刷新令牌');
       for (const k of ['personalToken','pat','personal_token','accessToken','access_token','refreshToken','refresh_token','serverchan','pushplus','qywx']) if (a[k]!==undefined && a[k]!=='' && !nonempty(a[k])) throw new Error('凭据必须为单行字符串');
@@ -733,6 +799,12 @@ async function one(a,index) {
     if (action==='status' && !nonempty(a.accessToken || a.access_token)) {await stage(r,'只读参数校验',async()=>{throw new Error('只读模式必须提供有效访问令牌，不执行刷新');},'参数校验');}
     if (creditsOnly(a) && action==='refresh') await stage(r,'动作校验',async()=>{throw new Error('纯访问令牌不支持续期，请配置完整设备账号');},'参数校验');
     if (dry) {
+      if (a[legacyRegionalPat]) {
+        await stage(r,'断网流程预演',async()=>log('将按指定区域处理一项每日活动；本次未发请求、未写回'));
+        for (const task of ['PAT兑换','查询活动','领取活动']) {r.total++; outcome(r,task,'skipped');}
+        r.status='dry-run';
+        return;
+      }
       await stage(r,'断网流程预演',async()=>log(patOf(a) ? '将用 PAT 兑换任务令牌并领取中国区活动；本次未发请求、未读取隐式凭据文件、未写回' : action==='status' ? '将只读查询活动状态、奖励和窗口；本次未发请求、未刷新、未领取、未写回' : action==='refresh' ? '将仅刷新令牌；本次未发请求、未写回' : creditsOnly(a) ? '将查询中国区 Credits、校验窗口、领取并回查奖励；本次未发请求、未写回' : '将优先使用访问令牌，必要时刷新，强制刷新活动；中国区空表补取，逐项领取，Pro 只读核验；本次未发请求、未写回'));
       const simulated=[primaryTask];
       if (action==='checkin') simulated.push('查询活动','奖励核验');
@@ -746,6 +818,10 @@ async function one(a,index) {
       skipPrimary();
       r.status='skipped';
       log(`⏭️ 账号${r.account} 同一区域相同凭据已收到官方限制，本轮跳过`);
+      return;
+    }
+    if (a[legacyRegionalPat]) {
+      await claimRegionalPat(a,index,r,credentialKeys);
       return;
     }
     if (action==='status') {
@@ -872,7 +948,22 @@ async function one(a,index) {
     }
     r.status='failure';
   }
-  finally {r.elapsedMs=Date.now()-t; saveCheckinRecord(r); log(`账号${r.account} 统计：总任务${r.total} 成功${r.success} 已完成${r.alreadyComplete} 跳过${r.skipped} 失败${r.failed} 耗时${r.elapsedMs}毫秒 状态${r.status}`);}
+  finally {
+    r.elapsedMs=Date.now()-t;
+    saveCheckinRecord(r);
+    logAccountCounts(`账号 ${r.account}/${accounts.length} 统计汇总`,r);
+    log(`==== 账号 ${r.account} 处理结束 · 耗时 ${r.elapsedMs} 毫秒 · 状态 ${r.status} ====`);
+  }
+}
+function logAccountCounts(heading,r) {
+  log('='.repeat(60));
+  log(`📊 === ${heading} ===`);
+  log(`📋 总数 ${r.total}`);
+  log(`✅ 成功 ${r.success}`);
+  log(`☑️ 已完成 ${r.alreadyComplete}`);
+  log(`⏭️ 跳过 ${r.skipped}`);
+  log(`❌ 失败 ${r.failed}`);
+  log('='.repeat(60));
 }
 function saveCheckinRecord(r) {
   if (dry || action==='doctor' || (!checkinDir && !process.env.QODER_CHECKIN_LOG_DIR)) return;
@@ -946,7 +1037,7 @@ function accountReport(r) {
 }
 function reportLines(summary) {
   return [
-    `账号总数 ${summary.accounts}，成功 ${summary.succeeded}，失败 ${summary.failed}，跳过 ${summary.skipped}，未确认领取 ${summary.unverified}`,
+    `账号总数 ${summary.accounts}，${dry?'预演通过':action==='doctor'?'检查通过':'成功'} ${summary.succeeded}，失败 ${summary.failed}，跳过 ${summary.skipped}，未确认领取 ${summary.unverified}`,
     ...Object.entries(summary.task_details).map(([name,counts])=>
       `${name}：成功 ${counts.success}，已完成 ${counts.already_complete}，跳过 ${counts.skipped}，失败 ${counts.failed}`)
   ];
@@ -964,16 +1055,24 @@ async function notifications(summary) {
   const delivered=await sendPanelNotification(title,body);
   let failure=!delivered;
   log(delivered ? '✅ 青龙通知已发送' : '⚠️ 青龙通知不可用或发送失败，保留业务退出码');
+  const accountChannels=new Map();
+  const channelKey=(url,data)=>JSON.stringify([url,data.token || '']);
   for (let i=0;i<accounts.length;i++) {
     const a=accounts[i]; if (!a || typeof a!=='object' || (a.enabled!==true && a.qiandao!=='是') || (only && i+1!==only)) continue;
-    const text=[...overview,results[i] ? accountReport(results[i]) : `账号${i+1}：未执行`].join('\n');
     const channels=[];
-    if (nonempty(a.serverchan)) channels.push(['Server酱',`https://sctapi.ftqq.com/${encodeURIComponent(a.serverchan)}.send`,{title,desp:text},d=>d.code===0]);
-    if (nonempty(a.pushplus)) channels.push(['PushPlus','https://www.pushplus.plus/send',{token:a.pushplus,title,content:text,channel:'wechat',template:'txt'},d=>d.code===200]);
-    if (nonempty(a.qywx)) {const key=a.qywx.includes('key=') ? a.qywx.split('key=').pop() : a.qywx; channels.push(['企业微信',`https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=${encodeURIComponent(key)}`,{msgtype:'text',text:{content:text}},d=>d.errcode===0]);}
-    for (const [name,url,payload,ok] of channels) {
-      try {const q=await request(url,'POST',{'Content-Type':'application/json'},payload); if(q.status!==200 || !ok(q.data)) throw new Error(); log(`账号${i+1} ${name}通知成功`);}
-      catch {failure=true; log(`⚠️ 账号${i+1} ${name}通知失败`);}
+    if (nonempty(a.serverchan)) channels.push(['Server酱',`https://sctapi.ftqq.com/${encodeURIComponent(a.serverchan)}.send`,{},text=>({title,desp:text}),d=>d.code===0]);
+    if (nonempty(a.pushplus)) channels.push(['PushPlus','https://www.pushplus.plus/send',{token:a.pushplus},
+      text=>({token:a.pushplus,title,content:text,channel:'wechat',template:'txt'}),d=>d.code===200]);
+    if (nonempty(a.qywx)) {
+      const key=a.qywx.split('key=').pop();
+      channels.push(['企业微信',`https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=${encodeURIComponent(key)}`,{},
+        text=>({msgtype:'text',text:{content:text}}),d=>d.errcode===0]);
+    }
+    for (const [name,url,credentials,bodyFor,ok] of channels) {
+      const key=channelKey(url,credentials);
+      if (!accountChannels.has(key)) accountChannels.set(key,{name,url,bodyFor,ok,rows:[]});
+      const result=results.find(row=>row.account===i+1);
+      accountChannels.get(key).rows.push(result ? accountReport(result) : `账号${i+1}：未执行`);
     }
   }
   const globalChannels=[];
@@ -1000,7 +1099,10 @@ async function notifications(summary) {
       globalChannels.push(['钉钉',url.toString(),{msgtype:'text',text:{content:`${title}\n${body}`}},d=>d.errcode===0]);
     } catch {failure=true; log('⚠️ 钉钉通知地址配置无效');}
   }
-  for (const [name,url,data,ok] of globalChannels) {
+  const routes=new Map([...accountChannels].map(([key,{name,url,bodyFor,ok,rows}])=>
+    [key,[name,url,bodyFor([...overview,...rows].join('\n')),ok]]));
+  for (const channel of globalChannels) routes.set(channelKey(channel[1],channel[2]),channel);
+  for (const [name,url,data,ok] of routes.values()) {
     try {const target=new URL(url); if (target.protocol!=='https:' || target.username || target.password) throw new Error();
       const q=await request(target,'POST',{'Content-Type':'application/json'},data);
       if (q.status!==200 || !ok(q.data)) throw new Error(); log(`✅ ${name}汇总通知成功`);
@@ -1134,7 +1236,10 @@ async function finish() {
   }
   summary.elapsedMs=Date.now()-started; summary.finishedAt=stamp();
   log('--------------------------------');
-  log(`任务统计：账号${summary.accounts} 成功${succeeded} 失败${failed} 跳过${skipped}；子任务总数${results.reduce((n,r)=>n+r.total,0)} 成功${results.reduce((n,r)=>n+r.success,0)} 已完成${results.reduce((n,r)=>n+r.alreadyComplete,0)} 跳过${results.reduce((n,r)=>n+r.skipped,0)} 失败${results.reduce((n,r)=>n+r.failed,0)}；总耗时${summary.elapsedMs}毫秒`);
+  const totals=Object.fromEntries(['total','success','alreadyComplete','skipped','failed']
+    .map(field=>[field,results.reduce((sum,row)=>sum+row[field],0)]));
+  log(`📋 账号总数 ${summary.accounts}，${dry?'预演通过':action==='doctor'?'检查通过':'成功'} ${succeeded}，失败 ${failed}，跳过 ${skipped}`);
+  logAccountCounts('全任务统计汇总',totals);
   log(`完成时间 ${summary.finishedAt}；最终状态 ${summary.status}；通知 ${summary.notification}`);
   console.log('全部处理完成');
   if (!exitCode && !help) log(dry ? 'DRY_RUN_OK' : action==='doctor' ? 'DOCTOR_OK' : 'TASK_SUCCESS');

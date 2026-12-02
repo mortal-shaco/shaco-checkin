@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **395** 个脚本。返回 [`目录首页`](../README.md)。
+共 **394** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -1759,14 +1759,6 @@
 <td><a href="../../scripts/ql_lynk.py.md">ql_lynk.py.md</a>（<code>docs/scripts/ql_lynk.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>Qoder 每日积分签到</td>
-<td><code>scripts/qoder.js</code></td>
-<td><code>node scripts/qoder.js</code></td>
-<td nowrap>28 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/qoder.js.md">qoder.js.md</a>（<code>docs/scripts/qoder.js.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>Qoder每日签到</td>
 <td><code>scripts/qoder_airscript.js</code></td>
 <td><code>node scripts/qoder_airscript.js</code></td>
@@ -1891,7 +1883,7 @@
 <td><code>scripts/smzdm_checkin.js</code></td>
 <td><code>node scripts/smzdm_checkin.js</code></td>
 <td nowrap>15 1 * * *</td>
-<td nowrap>已检查</td>
+<td nowrap>待检查</td>
 <td><a href="../../scripts/smzdm_checkin.js.md">smzdm_checkin.js.md</a>（<code>docs/scripts/smzdm_checkin.js.md</code>）</td>
 </tr>
 <tr>

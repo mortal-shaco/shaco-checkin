@@ -47,14 +47,6 @@
 <td><a href="../scripts/sudojia_moto.js.md">sudojia_moto.js.md</a>（<code>docs/scripts/sudojia_moto.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>什么值得买签到</td>
-<td><code>scripts/smzdm_checkin.js</code></td>
-<td><code>node scripts/smzdm_checkin.js</code></td>
-<td nowrap>15 1 * * *</td>
-<td nowrap>已检查</td>
-<td><a href="../scripts/smzdm_checkin.js.md">smzdm_checkin.js.md</a>（<code>docs/scripts/smzdm_checkin.js.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>中国电信签到与金币查询</td>
 <td><code>scripts/10000.js</code></td>
 <td><code>node scripts/10000.js</code></td>
@@ -2111,14 +2103,6 @@
 <td><a href="../scripts/ql_lynk.py.md">ql_lynk.py.md</a>（<code>docs/scripts/ql_lynk.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>Qoder 每日积分签到</td>
-<td><code>scripts/qoder.js</code></td>
-<td><code>node scripts/qoder.js</code></td>
-<td nowrap>28 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/qoder.js.md">qoder.js.md</a>（<code>docs/scripts/qoder.js.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>Qoder每日签到</td>
 <td><code>scripts/qoder_airscript.js</code></td>
 <td><code>node scripts/qoder_airscript.js</code></td>
@@ -2269,6 +2253,14 @@
 <td nowrap>33 1 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../scripts/skland_daily.py.md">skland_daily.py.md</a>（<code>docs/scripts/skland_daily.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>什么值得买签到</td>
+<td><code>scripts/smzdm_checkin.js</code></td>
+<td><code>node scripts/smzdm_checkin.js</code></td>
+<td nowrap>15 1 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/smzdm_checkin.js.md">smzdm_checkin.js.md</a>（<code>docs/scripts/smzdm_checkin.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>SophNet 签到</td>

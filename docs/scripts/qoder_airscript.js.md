@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/qoder_airscript.js`
 - 青龙命令：`node scripts/qoder_airscript.js`
 - 建议 Cron：`17 8 * * *`
-- 发布哈希：`9be912bb86caedc2bd8bde7d3be18493d53ee38f1435c807c6cda8adeae51452`
+- 发布哈希：`8ad7b1fabceee6ff8eaec44b0f2a334519d2072e0208cbd10b7432f220da1e3f`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -17,7 +17,7 @@
 - 可选在北京时间 10:00 至 10:30 有界等待活动下发，保留原计划和默认单轮运行
 - 保留仅刷新令牌、指定账号及关闭通知的环境变量和命令行方式
 - 显式私有账号文件原子写回轮换令牌，未设置文件时只保存在内存，不自动写缓存或设备文件
-- 保留 Server酱、PushPlus、企业微信逐账号通知，兼容全局 PushPlus、Bark、企业微信、钉钉通知，按名单策略发送青龙脱敏汇总；通知失败保留业务退出码
+- 保留 Server酱、PushPlus、企业微信账号接收地址通知，兼容全局 PushPlus、Bark、企业微信、钉钉通知，按名单策略发送青龙脱敏汇总；通知失败保留业务退出码
 - 输出官方提供的非敏感身份，分阶段时间轴日志、逐账号及最终统计，保留原机器字段和全部处理完成标记，并且仅输出一条 TASK_SUMMARY
 - 标准 Node.js 自行实现 HTTPS，校验证书、超时、响应大小限制、脱敏日志及完全断网预演，不依赖私有仓库、应用可执行文件或下载安装过程
 - 新增 QODER_ACTION=status 和 --status，只读显示活动状态、奖励面值和有效窗口，成功仅表示查询完成；不领取、续期或写回令牌
@@ -41,6 +41,10 @@
 - 兼容 QODER_TOKEN 逐行导入中国区访问令牌和来源的 auto、status 命令，可显式与现有账号同时运行。
 - QODER_TOKEN 的只读活动查询在传输故障、HTTP 429 或 5xx 时有界重试，遵守服务端等待指示。--once 可关闭重试。
 - 提供 doctor 本地诊断，检查显式账号配置和已知令牌有效期，支持结构化输出。
+- 兼容原 qoder.js 的 QODER_ACCOUNTS 区域竖线 PAT 行。每账号仅兑换相应区域令牌，处理首个有效的每日签到活动。
+- 旧地区入口的国内区域为 cn，国际区域为 intl。JSON 账号继续沿用原格式和各自任务开关。
+- 沿用规范路径每天 08:17。原 qoder.js 独立任务若要保留 01:28，可用规范路径替换旧计划，避免同时启用两份相同账号的签到。
+- 每个通知接收地址在所有账号完成后只发一次；按地址归并对应账号的结果。账号和运行完成时的统计分行显示。
 
 ## 环境变量与参数
 
@@ -53,7 +57,7 @@
 - 必填：是（也可设置 `QODER_ACCOUNTS_FILE`、`QODER_TOKENS`、`QODER_GLOBAL_TOKENS`、`QODER_CLAIM_TOKEN`、`QODER_PAT`、`QODER_TOKEN`）
 - 敏感：是
 - 获取或设置：在本人已登录的 Qoder 客户端授权请求中取得 Authorization 访问令牌及 Cosy-* 设备头，刷新令牌从本人登录凭据取得。仅处理本人账号，避免上传凭据。兼容原取号工具 JSON，但运行不依赖该工具。 PAT 也可在 https://qoder.cn/account/integrations 创建本人个人访问令牌，放在同一账号 JSON 的 personalToken 字段。
-- 填写格式：每非空行一个 JSON 对象。设备令牌模式：accessToken/access_token 与 refreshToken/refresh_token 至少一项，device 的 clientType、machineOS、machineHostname、machineId、machineToken、machineCode、machineType、version 八项非空单行字符串必填。PAT 模式：personalToken（兼容 pat/personal_token），仅中国区且不需要 device。enabled=true 或 qiandao=是 才执行兑换、领取或刷新。region 为 cn/global；可选 name、uid、serverchan、pushplus、qywx。只读及仅刷新使用原设备令牌模式。 兼容旧 JSON 数组、accounts 包装及 token、expires_at 别名；device 字段可由环境变量及显式配置补齐，仍须八项完整。可选 expiresAt 为秒、毫秒或 ISO 日期。 中国区纯访问令牌支持 authMode=credits 与 token，enabled=true 后仅领取 Credits，无需设备且不续期；也兼容每非空行一个裸 Token，须 QODER_ENABLED=1。
+- 填写格式：每非空行一个 JSON 对象。设备令牌模式：accessToken/access_token 与 refreshToken/refresh_token 至少一项，device 的 clientType、machineOS、machineHostname、machineId、machineToken、machineCode、machineType、version 八项非空单行字符串必填。PAT 模式：personalToken（兼容 pat/personal_token），仅中国区且不需要 device。enabled=true 或 qiandao=是 才执行兑换、领取或刷新。region 为 cn/global；可选 name、uid、serverchan、pushplus、qywx。只读及仅刷新使用原设备令牌模式。 兼容旧 JSON 数组、accounts 包装及 token、expires_at 别名；device 字段可由环境变量及显式配置补齐，仍须八项完整。可选 expiresAt 为秒、毫秒或 ISO 日期。 中国区纯访问令牌支持 authMode=credits 与 token，enabled=true 后仅领取 Credits，无需设备且不续期；也兼容每非空行一个裸 Token，须 QODER_ENABLED=1。 兼容旧 qoder.js 的 cn|本人 PAT 或 intl|本人 PAT；每行只处理首个符合原规则的每日活动。
 
 ### 可选参数
 
@@ -410,7 +414,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `9be912bb86caedc2bd8bde7d3be18493d53ee38f1435c807c6cda8adeae51452`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e034e75509550071`。
+SHA-256 `8ad7b1fabceee6ff8eaec44b0f2a334519d2072e0208cbd10b7432f220da1e3f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e034e75509550071`。
 
 ## 副作用与风险
 

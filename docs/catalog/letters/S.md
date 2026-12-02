@@ -107,7 +107,7 @@
 <td><code>scripts/smzdm_checkin.js</code></td>
 <td><code>node scripts/smzdm_checkin.js</code></td>
 <td nowrap>15 1 * * *</td>
-<td nowrap>已检查</td>
+<td nowrap>待检查</td>
 <td><a href="../../scripts/smzdm_checkin.js.md">smzdm_checkin.js.md</a>（<code>docs/scripts/smzdm_checkin.js.md</code>）</td>
 </tr>
 <tr>
