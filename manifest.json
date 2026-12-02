@@ -73032,7 +73032,6 @@
           "TIEBA_REST_MAX",
           "TIEBA_FOLLOW_HOT",
           "TIEBA_FOLLOW_FORUMS",
-          "TIEBA_FOLLOW_RECOMMENDED",
           "TIEBA_GROWTH_TASKS",
           "TIEBA_LARK_WEBHOOK",
           "TIEBA_WECHAT_KEY",
@@ -73078,16 +73077,14 @@
           "兼容浏览器复制的完整 Cookie、独立 Cookie: 标记和带引号的值。只发送合法的附带字段，附带昵称等无效字段不阻断有效 BDUSS。",
           "原聚合 TIEBA 由 scripts/task_98d86c7c.js 执行，保留专用青龙时段 10:48；如需原聚合时段可调整专用任务至 09:41。原 TIEBA 行继续使用客户端关注列表和逐吧签到，保留分页和贴吧上限。",
           "旧聚合账号仅执行关注吧签到，保留原页数和数量上限，验证码或访问限制即时停止；按账号逐阶段显示时间和结果。",
-          "可独立开启推荐贴吧关注。以免登录方式读取官方推荐第 8 页，核验吧名与编号后逆序关注最多 20 个吧，再按原范围签到。推荐读取与关注分别统计。",
-          "推荐任务普通失败时继续原签到，验证码、限流或访问拒绝时停止当前账号。旧聚合账号只跑原签到。",
-          "显式启用桌面网页关注分页后，使用同一账号已验证的网页会话补读官方关注列表，按完整吧名合并并保留已签到标记。官方页面提供等级称号时在逐吧日志中显示。"
+          "显式启用桌面网页关注分页后，使用同一账号已验证的网页会话补读官方关注列表，按完整吧名合并并保留已签到标记。官方页面提供等级称号时在逐吧日志中显示。",
+          "关注任务仅处理配置在 TIEBA_FOLLOW_FORUMS 中的明确吧名；旧聚合账号仅执行签到。"
         ],
         "sideEffects": [
           "正式运行时对签到范围内的贴吧提交每日签到，更新对应账号的签到记录并可能获得经验值。",
           "显式启用指定关注后，正式运行可能添加已列明的贴吧关注。",
           "显式启用成长任务后，正式运行提交一次成长中心每日签到。",
-          "正式运行且通知规则允许时向青龙及显式配置的通知渠道发送脱敏任务汇总。",
-          "仅在显式启用推荐关注后，正式运行可能为每个专用任务账号添加该页推荐贴吧的关注。"
+          "正式运行且通知规则允许时向青龙及显式配置的通知渠道发送脱敏任务汇总。"
         ]
       },
       "postReview": {
@@ -73096,7 +73093,7 @@
       },
       "displayName": "百度贴吧每日签到",
       "path": "scripts/task_98d86c7c.js",
-      "sha256": "880ca2e7be0d9af5e987b3bb27071ef4cc5e097db2681c76abb4ea2ac4e65fe8",
+      "sha256": "da12bfdf14cdd63443e6d7bcc5a8028cfdb507089c9677e97f62f8bdb72761cc",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -73236,7 +73233,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "在青龙环境变量或运行环境中设置。",
-          "format": "设为 1、true、yes 或 on 启用完全断网演练。校验账号格式、签到范围、指定关注、推荐关注开关与成长配置，并生成任务及通知摘要。 同时校验网页关注列表来源设置。"
+          "format": "设为 1、true、yes 或 on 启用完全断网演练。校验账号格式、签到范围、指定关注与成长配置，并生成任务及通知摘要。 同时校验网页关注列表来源设置。"
         },
         {
           "name": "QINGLONG_NOTIFY",
@@ -73390,7 +73387,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "在青龙环境变量或运行环境中设置。",
-          "format": "网页签到、网页兜底、启用后的指定关注、推荐关注和成长签到前的等待毫秒数，默认 5000。支持 0 至 600000 的整数。"
+          "format": "网页签到、网页兜底、启用后的指定关注和成长签到前的等待毫秒数，默认 5000。支持 0 至 600000 的整数。"
         },
         {
           "name": "TIEBA_MIN_DELAY",
@@ -73440,13 +73437,6 @@
           "sensitive": false,
           "howToGet": "填写希望关注的完整贴吧名称，末尾不额外添加“吧”。",
           "format": "每个吧名以半角或全角逗号或换行分隔，去重后按填写顺序处理。仅在关注开关显式启用时生效。"
-        },
-        {
-          "name": "TIEBA_FOLLOW_RECOMMENDED",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "在青龙环境变量中设置。确定愿意让本次运行的每个专用任务账号按官方推荐新增关注时开启。",
-          "format": "默认关闭。设为 1、true、yes 或 on 后，读取官方推荐第 8 页，每页最多 20 个吧，按推荐列表逆序关注。此项独立于指定关注，先执行已启用的指定关注，再执行此项，随后按现有范围签到。旧聚合账号不执行此项。"
         },
         {
           "name": "TIEBA_GROWTH_TASKS",
@@ -73528,16 +73518,14 @@
         "兼容浏览器复制的完整 Cookie、独立 Cookie: 标记和带引号的值。只发送合法的附带字段，附带昵称等无效字段不阻断有效 BDUSS。",
         "原聚合 TIEBA 由 scripts/task_98d86c7c.js 执行，保留专用青龙时段 10:48；如需原聚合时段可调整专用任务至 09:41。原 TIEBA 行继续使用客户端关注列表和逐吧签到，保留分页和贴吧上限。",
         "旧聚合账号仅执行关注吧签到，保留原页数和数量上限，验证码或访问限制即时停止；按账号逐阶段显示时间和结果。",
-        "可独立开启推荐贴吧关注。以免登录方式读取官方推荐第 8 页，核验吧名与编号后逆序关注最多 20 个吧，再按原范围签到。推荐读取与关注分别统计。",
-        "推荐任务普通失败时继续原签到，验证码、限流或访问拒绝时停止当前账号。旧聚合账号只跑原签到。",
-        "显式启用桌面网页关注分页后，使用同一账号已验证的网页会话补读官方关注列表，按完整吧名合并并保留已签到标记。官方页面提供等级称号时在逐吧日志中显示。"
+        "显式启用桌面网页关注分页后，使用同一账号已验证的网页会话补读官方关注列表，按完整吧名合并并保留已签到标记。官方页面提供等级称号时在逐吧日志中显示。",
+        "关注任务仅处理配置在 TIEBA_FOLLOW_FORUMS 中的明确吧名；旧聚合账号仅执行签到。"
       ],
       "sideEffects": [
         "正式运行时对签到范围内的贴吧提交每日签到，更新对应账号的签到记录并可能获得经验值。",
         "显式启用指定关注后，正式运行可能添加已列明的贴吧关注。",
         "显式启用成长任务后，正式运行提交一次成长中心每日签到。",
-        "正式运行且通知规则允许时向青龙及显式配置的通知渠道发送脱敏任务汇总。",
-        "仅在显式启用推荐关注后，正式运行可能为每个专用任务账号添加该页推荐贴吧的关注。"
+        "正式运行且通知规则允许时向青龙及显式配置的通知渠道发送脱敏任务汇总。"
       ],
       "notificationAliases": [
         "e608052390d250da",
@@ -73557,20 +73545,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/98d86c7c8da22e52",
-        "candidateSha256": "a1661a2e0587c71ec2fe830af994e86850c66108c363099c4b0a462c8d8e9b34"
+        "candidateSha256": "9ce45362307da08adea6d881a5efc6af643ccb4dce1fd6dd09ef6a1f14d3ae40"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "a1661a2e0587c71ec2fe830af994e86850c66108c363099c4b0a462c8d8e9b34",
-        "releaseSha256": "880ca2e7be0d9af5e987b3bb27071ef4cc5e097db2681c76abb4ea2ac4e65fe8",
+        "validatedSha256": "9ce45362307da08adea6d881a5efc6af643ccb4dce1fd6dd09ef6a1f14d3ae40",
+        "releaseSha256": "da12bfdf14cdd63443e6d7bcc5a8028cfdb507089c9677e97f62f8bdb72761cc",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-01T20:03:04.301919+00:00",
+          "approvedAt": "2026-12-02T01:05:36.985958+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "a1661a2e0587c71ec2fe830af994e86850c66108c363099c4b0a462c8d8e9b34",
-          "toCandidateSha256": "880ca2e7be0d9af5e987b3bb27071ef4cc5e097db2681c76abb4ea2ac4e65fe8",
+          "fromCandidateSha256": "9ce45362307da08adea6d881a5efc6af643ccb4dce1fd6dd09ef6a1f14d3ae40",
+          "toCandidateSha256": "da12bfdf14cdd63443e6d7bcc5a8028cfdb507089c9677e97f62f8bdb72761cc",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

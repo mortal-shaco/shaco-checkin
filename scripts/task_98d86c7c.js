@@ -1,6 +1,6 @@
 // name: 百度贴吧每日签到
 // cron: 48 10 * * *
-// qinglong-notification-tasks: 凭据检查,获取登录校验值,关注指定贴吧,读取推荐贴吧,关注推荐贴吧,读取关注贴吧,逐吧签到,成长每日签到,读取成长状态,断网演练
+// qinglong-notification-tasks: 凭据检查,获取登录校验值,关注指定贴吧,读取关注贴吧,逐吧签到,成长每日签到,读取成长状态,断网演练
 // SPDX-License-Identifier: GPL-3.0-only
 // 指定关注及成长每日签到接口参考 BANKA2017/tbsign_go（GPL-3.0），
 // https://github.com/BANKA2017/tbsign_go/tree/b0f28e21dceff814f2b181af4ee4eee3839010fd
@@ -93,9 +93,6 @@ process.env.QINGLONG_NOTIFY = '0';
 // 凭据失效时在百度贴吧官方浏览器登录页重新扫码，再从 Cookie 存储更新对应账号。
 // 客户端平铺列表参考 src/tasks/tieba_checkin.py（MIT，目录编号 1d5800bbe2020e36）。
 // 屏蔽业务码参考 scripts/forum/tieba_checkin.py（MIT，目录编号 d81e8c484e9d6115）。
-// 推荐关注参考 bison2018/tiebaqiandao 的 tieba.py（MIT），提交 e219d292266dc67437c01323b8407a8c82c12e74。
-// TIEBA_FOLLOW_RECOMMENDED=1 才按推荐列表第 8 页逆序关注最多 20 个吧，默认关闭。
-// 此开关仅用于专用任务账号，独立于指定关注；关注后继续按原范围签到。
 // TIEBA_WEB_FORUM_LIST=desktop 使用同账号网页会话补全分页关注列表，仅适用于网页模式。
 
 const https = require('node:https');
@@ -108,7 +105,7 @@ const TITLE = '百度贴吧每日签到';
 const CATALOG_ID = '98d86c7c8da22e52';
 const RELEASE_FILENAME = 'task_98d86c7c.js';
 const NOTIFICATION_ALIASES = ['e608052390d250da', 'scripts/tieba_checkin.py', 'tieba_checkin.py', 'tieba_checkin'];
-const TASKS = ['凭据检查', '获取登录校验值', '关注指定贴吧', '读取推荐贴吧', '关注推荐贴吧', '读取关注贴吧',
+const TASKS = ['凭据检查', '获取登录校验值', '关注指定贴吧', '读取关注贴吧',
   '逐吧签到', '成长每日签到', '读取成长状态', '断网演练'];
 const TIEBA_HOSTS = new Set(['tieba.baidu.com', 'c.tieba.baidu.com', 'tiebac.baidu.com']);
 const WEB_HOST = 'tieba.baidu.com';
@@ -125,7 +122,6 @@ const dryRun = enabled(process.env.TIEBA_DRY_RUN);
 const verbose = enabled(process.env.TIEBA_VERBOSE);
 const logNames = enabled(process.env.TIEBA_LOG_NAMES ?? '1');
 const followRequested = enabled(process.env.TIEBA_FOLLOW_HOT);
-const followRecommended = enabled(process.env.TIEBA_FOLLOW_RECOMMENDED);
 const growthEnabled = enabled(process.env.TIEBA_GROWTH_TASKS);
 const started = Date.now();
 const secrets = [];
@@ -854,82 +850,12 @@ async function followNamedForums(account, credentials) {
   }
 }
 
-async function readRecommendedForums() {
-  const data = await requestResponse('/f/index/rcmdForum?pn=8&rn=20', null, null, { referer: TIEBA_REFERER });
-  if (hasRisk(data)) throw riskFailure('操作');
-  const code = webCode(data);
-  const list = data.data?.forum_info;
-  if ((code !== undefined && code !== '0') || !Array.isArray(list) || list.length > 20) {
-    throw failure('热门贴吧推荐列表未通过核验');
-  }
-  const forums = new Map();
-  for (const item of list) {
-    const { forum_id: id, forum_name: name } = item || {};
-    if (!['number', 'string'].includes(typeof id) || !/^[1-9]\d*$/.test(String(id)) ||
-        (typeof id === 'number' && !Number.isSafeInteger(id)) ||
-        typeof name !== 'string' || !name.trim() || /[\x00-\x1f\x7f]/.test(name) ||
-        (forums.has(String(id)) && forums.get(String(id)) !== name)) {
-      throw failure('热门贴吧推荐条目未通过核验');
-    }
-    forums.set(String(id), name);
-  }
-  return [...forums].reverse();
-}
-
-async function followRecommendedForums(account, { credential }, initialTbs) {
-  let forums;
-  try {
-    ({ forums } = await stage(account, '读取推荐贴吧', async () => {
-      const forums = await readRecommendedForums();
-      return { forums, message: `推荐列表第 8 页返回 ${forums.length} 个吧` };
-    }));
-  } catch (error) {
-    record(account, '关注推荐贴吧', 'skipped');
-    if (error.risk) throw error;
-    return;
-  }
-  if (!forums.length) {
-    await stage(account, '关注推荐贴吧', async () => ({ outcome: 'skipped', message: '推荐列表为空' }));
-    return;
-  }
-  let tbs = initialTbs;
-  for (const [index, [fid, name]] of forums.entries()) {
-    try {
-      await stage(account, '关注推荐贴吧', async () => {
-        tbs ||= await getTbs(credential);
-        await sleep(timing.webDelayMs);
-        const data = await requestResponse('/c/c/forum/like', credential, signed({ fid, kw: name, tbs, BDUSS: credential }),
-          { hostname: 'c.tieba.baidu.com' });
-        const { errno, errmsg } = data.error || {};
-        if (hasRisk(data) || hasRisk({ error_code: errno, error_msg: errmsg }) || String(errno) === '1102') {
-          throw riskFailure('操作');
-        }
-        if (['401', '403'].includes(String(errno))) throw stopAccount('贴吧访问被拒绝，停止当前账号后续操作');
-        if (errno !== 0 && errno !== '0') throw failure('推荐贴吧关注未获业务确认');
-        return { message: '关注成功' };
-      }, `关注推荐 ${forumLabel(name, index)}`);
-    } catch (error) {
-      if (!tbs || error.risk) {
-        record(account, '关注推荐贴吧', 'skipped', forums.length - index - 1);
-        if (error.risk) throw error;
-        break;
-      }
-    }
-  }
-}
-
-async function runConfiguredFollow(account, credentials, tbs) {
+async function runConfiguredFollow(account, credentials) {
   if (followRequested && followForums.length) {
     await followNamedForums(account, credentials);
   } else {
     record(account, '关注指定贴吧', 'skipped');
     if (followRequested) log('未填写 TIEBA_FOLLOW_FORUMS，已跳过关注，继续签到');
-  }
-  if (followRecommended) {
-    await followRecommendedForums(account, credentials, tbs);
-  } else {
-    record(account, '读取推荐贴吧', 'skipped');
-    record(account, '关注推荐贴吧', 'skipped');
   }
 }
 
@@ -1044,26 +970,21 @@ async function runAccount(account, credentials, totalAccounts) {
       await stage(account, '断网演练', async () => {
         if (migration) return { message: `DRY_RUN_OK 原聚合最多 ${migration.maxPages} 页、${migration.maxForums} 个吧，实际请求 0 次` };
         if (growthEnabled && !cuid) throw failure('启用成长任务需要同账号 CUID');
-        const recommendation = followRecommended ? '已启用，正式运行最多关注 20 个吧' : '未启用';
         const desktop = mode === 'web' && webForumList === 'desktop' ? '，桌面网页关注分页已启用' : '';
-        return { message: `DRY_RUN_OK 签到范围 ${signScope}，${selection}，指定关注 ${followRequested ? followForums.length : 0} 项，成长任务 ${growthEnabled ? '已启用' : '未启用'}，实际请求 0 次，推荐关注 ${recommendation}${desktop}` };
+        return { message: `DRY_RUN_OK 签到范围 ${signScope}，${selection}，指定关注 ${followRequested ? followForums.length : 0} 项，成长任务 ${growthEnabled ? '已启用' : '未启用'}，实际请求 0 次${desktop}` };
       });
       account.status = 'dry-run';
       return;
     }
     record(account, '断网演练', 'skipped');
-    if (migration) {
-      record(account, '关注指定贴吧', 'skipped');
-      record(account, '读取推荐贴吧', 'skipped');
-      record(account, '关注推荐贴吧', 'skipped');
-    }
+    if (migration) record(account, '关注指定贴吧', 'skipped');
     // 网页签到从同一个响应读取校验值和关注列表。显式关注自己先验证会话，再由这次快照确认新关注。
     if (mode === 'web') await runConfiguredFollow(account, credentials);
     const { tbs, forums: webForums } = await stage(account, '获取登录校验值', async () => {
       if (mode === 'web') return { ...(await getWebSession(credentials)), message: '已验证网页登录状态并获取校验值' };
       return { tbs: await getTbs(credential), message: '已验证客户端登录状态并获取校验值' };
     });
-    if (mode === 'client' && !migration) await runConfiguredFollow(account, credentials, tbs);
+    if (mode === 'client' && !migration) await runConfiguredFollow(account, credentials);
     const { forums } = await stage(account, '读取关注贴吧', async () => {
       if (mode === 'client') { const forums = await clientForums(credential, migration); return { forums, message: `已读取 ${forums.length} 个关注贴吧` }; }
       if (webForumList === 'desktop') {
