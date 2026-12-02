@@ -1,312 +1,340 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # name: PassNAT 签到
 # cron: 13 1 * * *
 # SPDX-License-Identifier: MIT
-"""PassNAT daily check-in task for Qinglong.
-
-Environment:
-  PASSNAT_SK       Required. One Authorization value per non-empty line.
-  PASSNAT_DRY_RUN  Set to 1/true/yes/on for a fully offline rehearsal.
-  RANDOM_SIGNIN    Optional; enable random staggering (default: false).
-  MAX_RANDOM_DELAY Optional maximum delay in seconds (default: 0).
-  QINGLONG_NOTIFY  Set to 0/false/no/off to disable Qinglong notification.
-
-Maintained from ``passnat_checkin.py`` in agluo/ql-script-hub, commit
-a8d39b97cb22c3ac657089014df754342b456ff6. The upstream project is MIT
-licensed. Copyright remains with the upstream contributors.
-"""
-
-from __future__ import annotations
+# qinglong-notification-tasks: 校验凭据,提交签到,查询套餐
+"""使用本人 PassNAT 会话完成每日签到，输出脱敏套餐信息。"""
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
-import importlib
-import importlib.util
+import ipaddress
 import json
 import os
 import random
+import re
+import subprocess
 import sys
 import time
+from collections import Counter
 from datetime import datetime
+from fnmatch import fnmatchcase
 from pathlib import Path
-from typing import Any, Callable, Optional
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib import error, request
 
 
-BASE_URL = "https://api.passnat.com"
-TIMEOUT_SECONDS = 15
-MAX_RESPONSE_BYTES = 1024 * 1024
-SUCCESS_CODE = 10000
-ALREADY_CHECKED_IN_CODE = 6001
-FALSE_VALUES = {"0", "false", "no", "off"}
-TRUE_VALUES = {"1", "true", "yes", "on"}
-USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
-)
+TITLE = "PassNAT 每日签到"
+CATALOG_ID = "7e0ea7b66d8114d3"
+ORIGIN = "https://api.passnat.com"
+STEPS = ("校验凭据", "提交签到", "查询套餐")
+STATUS = {"success": ("✅", "成功"), "already_complete": ("☑️", "已完成"),
+          "skipped": ("⏭️", "跳过"), "failed": ("❌", "失败")}
+ENABLED = {"1", "true", "yes", "on"}
+DISABLED = {"", "0", "false", "no", "off"}
+SELECTORS = (CATALOG_ID, "passnat_checkin.py", "scripts/passnat_checkin.py")
 
 
-def env_enabled(name: str, default: bool = False) -> bool:
-    value = os.getenv(name)
-    if value is None:
-        return default
-    return value.strip().lower() in TRUE_VALUES
+class TaskError(RuntimeError):
+    pass
 
 
-def parse_nonnegative_int(name: str, default: int) -> int:
-    raw = os.getenv(name, str(default)).strip()
+class FixedOrigin(request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def timestamp():
+    return datetime.now().astimezone()
+
+
+def log(text):
+    print(f"[{timestamp():%H:%M:%S}] {text}", flush=True)
+
+
+def flag(env, name):
+    value = str(env.get(name) or "").strip().lower()
+    if value not in ENABLED | DISABLED:
+        raise TaskError(f"{name} 需要布尔开关")
+    return value in ENABLED
+
+
+def api_get(opener, path, auth):
+    req = request.Request(ORIGIN + path, headers={"Authorization": auth, "Accept": "application/json"})
     try:
-        value = int(raw)
-    except ValueError as exc:
-        raise ValueError(f"{name} 必须是非负整数") from exc
-    if value < 0:
-        raise ValueError(f"{name} 必须是非负整数")
-    return value
-
-
-def format_duration(seconds: int) -> str:
-    hours, remainder = divmod(max(0, seconds), 3600)
-    minutes, secs = divmod(remainder, 60)
-    if hours:
-        return f"{hours}小时{minutes}分{secs}秒"
-    if minutes:
-        return f"{minutes}分{secs}秒"
-    return f"{secs}秒"
-
-
-def bytes_to_readable(value: Any) -> str:
+        with opener.open(req, timeout=15) as response:
+            raw = response.read(1024 * 1024 + 1)
+            if len(raw) > 1024 * 1024:
+                raise TaskError("接口响应超过大小限制")
+    except error.HTTPError as exc:
+        code = exc.code
+        exc.close()
+        if code == 429:
+            raise TaskError("接口限流，当前账号已停止") from None
+        if code in (401, 403) or 300 <= code < 400:
+            raise TaskError("授权失败或服务要求跳转，请在官网核对会话") from None
+        raise TaskError(f"接口返回 HTTP {code}") from None
+    except (OSError, ValueError):
+        raise TaskError("连接异常，任务回执未确认") from None
     try:
-        number = float(value or 0)
-    except (TypeError, ValueError):
-        return "未知"
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if abs(number) < 1024.0:
-            return f"{number:.2f} {unit}"
-        number /= 1024.0
-    return f"{number:.2f} PB"
+        data = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise TaskError("接口返回无法识别的响应") from None
+    if not isinstance(data, dict) or type(data.get("code")) is not int:
+        raise TaskError("接口缺少明确业务码")
+    return data
 
 
-def safe_number(value: Any) -> float:
-    try:
-        return float(value or 0)
-    except (TypeError, ValueError):
-        return 0.0
+def dict_value(value):
+    return value if isinstance(value, dict) else {}
 
 
-def api_get(path: str, secret_key: str) -> dict[str, Any]:
-    """Perform a bounded PassNAT request without logging credentials or bodies."""
-    request = Request(
-        f"{BASE_URL}{path}",
-        headers={
-            "Authorization": secret_key,
-            "Accept": "application/json",
-            "User-Agent": USER_AGENT,
-        },
-        method="GET",
-    )
-    try:
-        with urlopen(request, timeout=TIMEOUT_SECONDS) as response:
-            status = getattr(response, "status", 200)
-            if status < 200 or status >= 300:
-                return {"_error": f"HTTP 状态异常 ({status})"}
-            payload = response.read(MAX_RESPONSE_BYTES + 1)
-    except HTTPError as exc:
-        return {"_error": f"HTTP 状态异常 ({exc.code})"}
-    except (URLError, TimeoutError, OSError):
-        return {"_error": "网络请求失败或超时"}
-
-    if len(payload) > MAX_RESPONSE_BYTES:
-        return {"_error": "响应体超过安全限制"}
-    try:
-        parsed = json.loads(payload.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return {"_error": "服务返回了无效 JSON"}
-    if not isinstance(parsed, dict):
-        return {"_error": "服务返回的数据结构无效"}
-    return parsed
-
-
-def wait_with_progress(seconds: int, label: str) -> None:
-    if seconds <= 0:
-        return
-    print(f"[{label}] 随机延迟 {format_duration(seconds)}")
-    remaining = seconds
-    while remaining > 0:
-        sleep_for = min(10, remaining)
-        time.sleep(sleep_for)
-        remaining -= sleep_for
-        if remaining <= 10 or remaining % 30 == 0:
-            print(f"[{label}] 剩余 {format_duration(remaining)}")
-
-
-def display_user_info(label: str, data: Any) -> None:
-    if not isinstance(data, dict):
-        print(f"[{label}] 用户信息结构无效")
-        return
-    personal = data.get("personal_info")
-    plan = data.get("plan_info")
-    personal = personal if isinstance(personal, dict) else {}
-    plan = plan if isinstance(plan, dict) else {}
-    region = personal.get("last_login_region")
-    region = region if isinstance(region, dict) else {}
-    total = safe_number(plan.get("plan_traffic")) + safe_number(plan.get("addon_traffic"))
-    remaining = total - safe_number(plan.get("used_traffic"))
-
-    print(f"[{label}] 套餐: {plan.get('plan_name', 'N/A')}")
-    print(
-        f"[{label}] 流量: 总计 {bytes_to_readable(total)}，"
-        f"已用 {bytes_to_readable(plan.get('used_traffic'))}，"
-        f"剩余 {bytes_to_readable(remaining)}"
-    )
-    print(
-        f"[{label}] 签到流量 {bytes_to_readable(plan.get('check_in_traffic'))}，"
-        f"隧道 {plan.get('tunnel_count', 0)}/{plan.get('tunnel_limit', 0)}"
-    )
-    location = "/".join(
-        str(region.get(key)) for key in ("country", "province", "city") if region.get(key)
-    )
-    if location:
-        print(f"[{label}] 最近登录地区: {location}")
-    if region.get("ISP"):
-        print(f"[{label}] 运营商: {region['ISP']}")
-    if region.get("IP"):
-        print(f"[{label}] 最近登录 IP: {region['IP']}")
-    status = {1: "正常", 0: "已过期"}.get(plan.get("plan_status"))
-    if status:
-        print(f"[{label}] 套餐状态: {status}")
-    expiry = plan.get("expire_date")
-    if isinstance(expiry, (int, float)) and expiry > 0:
-        try:
-            when = datetime.fromtimestamp(expiry / 1000).strftime("%Y-%m-%d %H:%M:%S")
-            print(f"[{label}] 到期时间: {when}")
-        except (OverflowError, OSError, ValueError):
-            pass
-
-
-def run_account(index: int, secret_key: str, dry_run: bool) -> tuple[bool, str]:
-    label = f"账号{index}"
-    if dry_run:
-        print(f"[{label}] DRY-RUN PASS：凭据已配置；将执行签到并查询套餐（未发起网络请求）")
-        return True, "预演通过"
-
-    checkin = api_get("/user/checkIn", secret_key)
-    if "_error" in checkin:
-        print(f"[{label}] 签到失败：{checkin['_error']}")
-        return False, "签到请求失败"
-    code = checkin.get("code")
-    if code == SUCCESS_CODE:
-        print(f"[{label}] 签到成功，获得流量 {bytes_to_readable(checkin.get('data'))}")
-    elif code == ALREADY_CHECKED_IN_CODE:
-        print(f"[{label}] 今日已签到")
-    else:
-        print(f"[{label}] 签到失败：业务码 {code!r}")
-        return False, "签到业务校验失败"
-
-    user_info = api_get("/user/userInfo", secret_key)
-    if "_error" in user_info:
-        print(f"[{label}] 用户信息查询失败：{user_info['_error']}")
-        return False, "用户信息请求失败"
-    if user_info.get("code") != SUCCESS_CODE:
-        print(f"[{label}] 用户信息查询失败：业务码 {user_info.get('code')!r}")
-        return False, "用户信息业务校验失败"
-    display_user_info(label, user_info.get("data"))
-    return True, "签到及用户信息校验成功"
-
-
-def load_notifier() -> Optional[Callable[[str, str], Any]]:
-    try:
-        module = importlib.import_module("notify")
-        candidate = getattr(module, "send", None)
-        if callable(candidate):
-            return candidate
-    except Exception:
-        pass
-
-    candidates: list[Path] = []
-    notify_dir = os.getenv("QINGLONG_NOTIFY_DIR", "").strip()
-    if notify_dir:
-        candidates.append(Path(notify_dir) / "notify.py")
-    candidates.extend((Path("/ql/data/scripts/notify.py"), Path("/ql/scripts/notify.py")))
-    for path in candidates:
-        if not path.is_file():
-            continue
-        try:
-            spec = importlib.util.spec_from_file_location("qinglong_task_notify", path)
-            if spec is None or spec.loader is None:
-                continue
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            candidate = getattr(module, "send", None)
-            if callable(candidate):
-                return candidate
-        except Exception:
-            continue
+def natural(value):
+    if type(value) is int:
+        return value if 0 <= value <= 10 ** 21 else None
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,21}", value):
+        return int(value)
     return None
 
 
-def notify_summary(total: int, succeeded: int, failed: int, dry_run: bool, config_error: bool) -> None:
-    state = "配置错误" if config_error else ("预演" if dry_run else ("成功" if failed == 0 else "部分失败" if succeeded else "失败"))
-    body = f"状态：{state}\n账号总数：{total}\n成功数：{succeeded}\n失败数：{failed}"
-    print(f"任务汇总：状态={state}，账号总数={total}，成功数={succeeded}，失败数={failed}")
+def traffic(value):
+    if value is None:
+        return "未返回"
+    step = 0
+    amount = float(value)
+    labels = ("B", "KiB", "MiB", "GiB", "TiB", "PiB")
+    while amount >= 1024 and step < len(labels) - 1:
+        amount /= 1024
+        step += 1
+    return f"{amount:.2f} {labels[step]}"
 
-    if os.getenv("QINGLONG_NOTIFY", "1").strip().lower() in FALSE_VALUES:
-        print("通知已由 QINGLONG_NOTIFY 关闭")
-        return
-    if dry_run:
-        print("预演通知摘要已生成；为保证完全断网，未调用外部通知模块")
-        return
-    notifier = load_notifier()
-    if notifier is None:
-        print("未找到 Qinglong notify.py；任务退出码不受影响")
-        return
+
+def safe_label(value, secret):
+    if not isinstance(value, str):
+        return ""
+    value = " ".join(value.split()).strip()
+    sensitive = (secret, secret.removeprefix("Bearer ").removeprefix("bearer "))
+    if (not value or len(value) > 100 or any(item and item in value for item in sensitive)
+            or re.search(r"(?i)\b(?:token|cookie|bearer|authorization|password)\s*[:=]", value)
+            or re.search(r"(?<!\d)1\d{10}(?!\d)|\S+@\S+", value)):
+        return ""
+    return value
+
+
+def show_profile(body, secret, number):
+    info = dict_value(body)
+    plan = dict_value(info.get("plan_info"))
+    user = dict_value(info.get("personal_info"))
+    geo = dict_value(user.get("last_login_region"))
+    if not (plan or user):
+        raise TaskError("套餐和用户资料未返回有效字段")
+    facts = {}
+    for label, value in (("套餐", plan.get("plan_name")), ("地区", " / ".join(
+            part for key in ("country", "province", "city") if (part := safe_label(geo.get(key), secret)))),
+            ("运营商", geo.get("ISP"))):
+        if text := safe_label(value, secret):
+            facts[label] = text
+    allotted, addon, used, bonus = (natural(plan.get(name)) for name in (
+        "plan_traffic", "addon_traffic", "used_traffic", "check_in_traffic"))
+    if allotted is not None or addon is not None:
+        total = (allotted or 0) + (addon or 0)
+        facts["可用总流量"] = traffic(total)
+        if used is not None:
+            facts.update({"已用流量": traffic(used), "剩余流量": traffic(max(0, total - used))})
+    if bonus is not None:
+        facts["签到流量"] = traffic(bonus)
+    count, limit = (natural(plan.get(key)) for key in ("tunnel_count", "tunnel_limit"))
+    if count is not None and limit is not None:
+        facts["隧道"] = f"{count}/{limit}"
+    status = {0: "已过期", 1: "正常"}.get(natural(plan.get("plan_status")))
+    if status:
+        facts["套餐状态"] = status
+    expiry = natural(plan.get("expire_date"))
+    if expiry is not None and expiry > 0:
+        try:
+            facts["到期"] = datetime.fromtimestamp(expiry / 1000).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+        except (OverflowError, OSError, ValueError):
+            pass
     try:
-        notifier("PassNAT 签到", body)
-        print("Qinglong 通知已发送")
-    except Exception:
-        print("Qinglong 通知发送失败；任务退出码不受影响")
+        ip = ipaddress.ip_address(safe_label(geo.get("IP"), secret))
+        facts["最近登录 IP"] = str(ipaddress.ip_network(f"{ip}/{24 if ip.version == 4 else 48}", strict=False))
+    except ValueError:
+        pass
+    for name, value in facts.items():
+        log(f"账号 {number} · {name} {value}")
+    return facts
 
 
-def main() -> int:
-    dry_run = env_enabled("PASSNAT_DRY_RUN")
-    raw_accounts = os.getenv("PASSNAT_SK", "")
-    accounts = [line.strip() for line in raw_accounts.replace("\r\n", "\n").split("\n") if line.strip()]
-    if not accounts:
-        print("配置错误：请设置 PASSNAT_SK，每个账号占一个非空行")
-        notify_summary(0, 0, 0, dry_run, config_error=True)
-        return 2
+def verified_auth(auth):
+    if not auth or not re.fullmatch(r"[\x20-\x7e]{1,8192}", auth):
+        raise TaskError("Authorization 格式无效")
+    return "success", "授权字段格式通过"
 
-    try:
-        max_delay = parse_nonnegative_int("MAX_RANDOM_DELAY", 0)
-    except ValueError as exc:
-        print(f"配置错误：{exc}")
-        notify_summary(len(accounts), 0, len(accounts), dry_run, config_error=True)
-        return 2
-    random_signin = env_enabled("RANDOM_SIGNIN") and max_delay > 0 and not dry_run
 
-    print(f"PassNAT 签到：共 {len(accounts)} 个账号；随机延迟={'开启' if random_signin else '关闭'}")
-    plan = [(index, key, random.randint(0, max_delay) if random_signin else 0) for index, key in enumerate(accounts, 1)]
-    plan.sort(key=lambda item: item[2])
+def checkin(opener, auth):
+    reply = api_get(opener, "/user/checkIn", auth)
+    if reply["code"] == 6001:
+        return "already_complete", "官方返回今日已签到"
+    if reply["code"] != 10000:
+        raise TaskError(f"签到未获确认（业务码 {reply['code']}）")
+    data = natural(reply.get("data"))
+    return "success", "签到已确认" + (f"，奖励流量 {traffic(data)}" if data is not None else "")
 
-    succeeded = 0
-    failed = 0
-    previous_delay = 0
-    for index, key, delay in plan:
-        # Delays are offsets within one shared window, not cumulative sleeps.
-        wait_with_progress(max(0, delay - previous_delay), f"账号{index}")
-        previous_delay = delay
-        ok, _ = run_account(index, key, dry_run)
-        if ok:
-            succeeded += 1
+
+def profile(opener, auth, number):
+    reply = api_get(opener, "/user/userInfo", auth)
+    if reply["code"] != 10000:
+        raise TaskError(f"套餐未获确认（业务码 {reply['code']}）")
+    data = show_profile(reply.get("data"), auth, number)
+    return "success", "；".join(f"{key} {value}" for key, value in data.items()) or "已确认用户资料"
+
+
+def log_counts(heading, counts):
+    log("=" * 60)
+    log(f"📊 === {heading} ===")
+    log(f"📋 总数 {sum(counts.values())}")
+    for key, (icon, label) in STATUS.items():
+        log(f"{icon} {label} {counts.get(key, 0)}")
+    log("=" * 60)
+
+
+def run_account(number, done, total, auth, dry, opener_factory):
+    begin = time.monotonic()
+    counts = Counter()
+    phases = {}
+    log(f"==== 账号 {number} 开始签到 | 账号进度 {done}/{total} ====")
+    if not dry:
+        opener = opener_factory()
+    for i, (name, action) in enumerate(zip(STEPS, (
+        lambda: verified_auth(auth), lambda: checkin(opener, auth), lambda: profile(opener, auth, number))), 1):
+        tick = time.monotonic()
+        log(f"账号 {number} · 阶段 {i}/{len(STEPS)} {name} · 开始")
+        if counts["failed"]:
+            state, detail = "skipped", "前置阶段未完成"
+        elif dry and i != 1:
+            state, detail = "skipped", "断网预演"
         else:
-            failed += 1
+            try:
+                state, detail = action()
+            except TaskError as exc:
+                state, detail = "failed", str(exc)
+        counts[state] += 1
+        seconds = round(time.monotonic() - tick, 3)
+        phases[name] = {"status": state, "result": detail, "seconds": seconds}
+        log(f"账号 {number} · 阶段 {i}/{len(STEPS)} {name} · {STATUS[state][0]} {detail} · 耗时 {seconds:.3f} 秒")
+        log(f"📊 账号 {number} · 任务进度 {i}/{len(STEPS)} ({100*i/len(STEPS):.1f}%)")
+    log_counts(f"账号 {number} 统计汇总", counts)
+    duration = round(time.monotonic() - begin, 3)
+    log(f"==== 账号 {number} 签到结束 · 耗时 {duration:.3f} 秒 ====")
+    return {"account": number, "phases": phases, "failed": bool(counts["failed"]), "durationSeconds": duration}
 
-    notify_summary(len(accounts), succeeded, failed, dry_run, config_error=False)
-    return 0 if failed == 0 else 1
+
+NOTIFY = '''import importlib.util
+from pathlib import Path
+import sys
+file, title = sys.argv[1:]
+if file:
+    sys.path.insert(0, str(Path(file).parent))
+    spec = importlib.util.spec_from_file_location("ql_passnat_notify", file)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    send = module.send
+else:
+    try:
+        from notify import send
+    except ImportError:
+        raise SystemExit(3)
+raise SystemExit(1 if send(title, sys.stdin.read()) is False else 0)
+'''
+
+
+def notify(env, body, dry):
+    mode = str(env.get("QINGLONG_NOTIFY", "auto")).strip().lower()
+    if mode not in ENABLED | {"auto"}:
+        return "未启用"
+    if mode == "auto" and "QINGLONG_NOTIFY_SCRIPTS" in env:
+        patterns = re.split(r"[,;\s]+", env["QINGLONG_NOTIFY_SCRIPTS"])
+        if not any(fnmatchcase(name, pattern) for name in SELECTORS for pattern in patterns if pattern):
+            return "未选中"
+    if dry:
+        log(body.replace("\n", " | "))
+        return "断网预演"
+    paths = [Path(__file__).resolve().parent, Path("/ql/data/scripts"), Path("/ql/scripts")]
+    if directory := env.get("QINGLONG_NOTIFY_DIR"):
+        paths.insert(0, Path(directory))
+    candidates = [str(root / "notify.py") for root in paths if (root / "notify.py").is_file()] + [""]
+    child_env = {k: v for k, v in env.items() if not k.startswith("PASSNAT_")}
+    for script in candidates:
+        try:
+            run = subprocess.run([sys.executable, "-c", NOTIFY, script, TITLE], input=body, text=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, env=child_env)
+        except (OSError, subprocess.TimeoutExpired):
+            return "通知失败"
+        if run.returncode != 3:
+            return "已发送" if run.returncode == 0 else "通知失败"
+    return "通知组件不可用"
+
+
+def main(env=None, opener_factory=None):
+    env = os.environ if env is None else env
+    opener_factory = opener_factory or (lambda: request.build_opener(FixedOrigin(), request.ProxyHandler({})))
+    started, begin = timestamp(), time.monotonic()
+    print(f"==== {TITLE}开始 - {started:%Y-%m-%d %H:%M:%S} ====")
+    results, configuration_error, dry = [], None, False
+    accounts = list(dict.fromkeys(line.strip() for line in env.get("PASSNAT_SK", "").splitlines() if line.strip()))
+    try:
+        dry = flag(env, "PASSNAT_DRY_RUN")
+        randomize = flag(env, "RANDOM_SIGNIN")
+        raw_delay = str(env.get("MAX_RANDOM_DELAY") or "0").strip()
+        if not re.fullmatch(r"[0-9]{1,9}", raw_delay):
+            raise TaskError("MAX_RANDOM_DELAY 须为非负整数秒")
+        window = int(raw_delay) if randomize and not dry else 0
+        if not accounts:
+            raise TaskError("请在 PASSNAT_SK 为每个账号填写一行授权值")
+    except TaskError as exc:
+        configuration_error = str(exc)
+    log(f"🕐 开始时间 {started:%Y-%m-%d %H:%M:%S} · 运行模式 {'断网预演' if dry else '正式运行'}")
+    log(f"📋 账号总数 {len(accounts)}")
+    if configuration_error:
+        log(f"❌ {configuration_error}")
+    else:
+        order = [(random.randint(0, window) if window else 0, i, auth) for i, auth in enumerate(accounts, 1)]
+        for done, (offset, index, auth) in enumerate(sorted(order), 1):
+            waiting = round(max(0, begin + offset - time.monotonic()), 3)
+            if waiting > 0:
+                log(f"账号 {index} · 随机错峰等待 {waiting:.2f} 秒")
+                time.sleep(waiting)
+            results.append(run_account(index, done, len(accounts), auth, dry, opener_factory))
+    metrics = {name: {key: sum(row['phases'][name]['status'] == key for row in results) for key in STATUS}
+               for name in STEPS}
+    counts = {key: sum(row[key] for row in metrics.values()) for key in STATUS}
+    errors = sum(item["failed"] for item in results)
+    status = ("configuration-error" if configuration_error else "failure" if results and errors == len(results)
+              else "partial-failure" if errors else "dry-run" if dry else "success")
+    code = 2 if configuration_error else int(errors > 0)
+    log(f"📋 账号总数 {len(accounts)}，正式成功 {0 if dry else len(results) - errors}，"
+        f"预演通过 {len(results) - errors if dry else 0}，失败 {errors}")
+    log_counts("任务统计汇总", counts)
+    report = f"📋 账号总数 {len(accounts)}\n✅ 业务成功 {0 if dry else len(results) - errors}\n⏭️ 预演通过 {len(results) - errors if dry else 0}\n❌ 失败 {errors}"
+    report += "\n" + "\n".join(f"{name}：" + "，".join(f"{STATUS[k][1]} {n}" for k, n in row.items()) for name, row in metrics.items())
+    for item in results:
+        report += f"\n账号 {item['account']} · 耗时 {item['durationSeconds']:.3f} 秒"
+        for name in STEPS[1:]:
+            result = item['phases'][name]
+            report += f"\n  {name} {STATUS[result['status']][1]} · {result['result']}"
+    if configuration_error:
+        report += f"\n配置错误 {configuration_error}"
+    report += f"\n业务用时 {time.monotonic() - begin:.3f} 秒"
+    notification = notify(env, report, dry or bool(configuration_error))
+    finished = timestamp()
+    duration = round(time.monotonic() - begin, 3)
+    log(f"完成时间 {finished:%Y-%m-%d %H:%M:%S} · 总耗时 {duration:.3f} 秒 · 通知 {notification} · 最终状态 {status}")
+    print("TASK_SUMMARY=" + json.dumps({"task": TITLE, "mode": "dry-run" if dry else "live", "status": status,
+        "accounts": len(accounts), "failed": errors, "task_details": metrics, "accountResults": results,
+        "notification": notification, "startedAt": started.isoformat(), "finishedAt": finished.isoformat(),
+        "durationSeconds": duration, "exitCode": code}, ensure_ascii=False, separators=(",", ":")), flush=True)
+    return code
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/passnat_checkin.py`
 - 青龙命令：`python3 scripts/passnat_checkin.py`
 - 建议 Cron：`13 1 * * *`
-- 发布哈希：`50bb1728b522f07348e88dc4b527019773e22daffc1ce9273c5da37c23ef295b`
+- 发布哈希：`abf172cb2a1fdb402a583a70af3ce2b6522908e536972e515cefa15e20ea552b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -12,11 +12,13 @@
 - PassNAT 每日签到
 - 今日已签到的幂等成功识别
 - 查询并显示套餐、流量、隧道、状态和到期时间
-- 显示最近登录地区、运营商和 IP
+- 显示最近登录地区、运营商和脱敏 IP 网段。
 - 可选随机错峰执行
 - 换行分隔的多账号独立处理
 - 青龙脱敏汇总通知
 - 完全断网预演
+- 根据账号及实际阶段显示编号、结果和耗时，分行统计并在全部账号结束后发送汇总。
+- 区分断网预演和正式业务成功，输出单行 TASK_SUMMARY。
 
 ## 环境变量与参数
 
@@ -85,7 +87,7 @@ PASSNAT_SK 中每个非空行对应一个账号；账号独立执行，任一账
 
 ## 验证与兼容性
 
-SHA-256 `50bb1728b522f07348e88dc4b527019773e22daffc1ce9273c5da37c23ef295b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7e0ea7b66d8114d3`。
+SHA-256 `abf172cb2a1fdb402a583a70af3ce2b6522908e536972e515cefa15e20ea552b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7e0ea7b66d8114d3`。
 
 ## 副作用与风险
 
@@ -93,4 +95,4 @@ SHA-256 `50bb1728b522f07348e88dc4b527019773e22daffc1ce9273c5da37c23ef295b`；基
 
 ## 许可证与来源
 
-上游 `agluo/ql-script-hub` / `passnat_checkin.py` / `a8d39b97cb22c3ac657089014df754342b456ff6`。
+作者自有来源 `candidates/7e0ea7b66d8114d3/passnat_checkin.py`。

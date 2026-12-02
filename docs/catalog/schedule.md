@@ -687,14 +687,6 @@
 <td><a href="../scripts/citybox.js.md">citybox.js.md</a>（<code>docs/scripts/citybox.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>机场签到</td>
-<td><code>scripts/ck_airport.py</code></td>
-<td><code>python3 scripts/ck_airport.py</code></td>
-<td nowrap>16 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/ck_airport.py.md">ck_airport.py.md</a>（<code>docs/scripts/ck_airport.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>爱企查每日任务</td>
 <td><code>scripts/ck_aqc.js</code></td>
 <td><code>node scripts/ck_aqc.js</code></td>

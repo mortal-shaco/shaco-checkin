@@ -150,6 +150,17 @@ function log(message, publicUid = false) {
   console.log(`[${new Date().toTimeString().slice(0, 8)}] ${clean(message, publicUid)}`);
 }
 
+function logOutcomeBreakdown(title, counts, total = counts.total) {
+  log('='.repeat(60));
+  log(`📊 === ${title} ===`);
+  log(`📋 总数 ${total}`);
+  log(`✅ 成功 ${counts.success}`);
+  log(`☑️ 已完成 ${counts.alreadyComplete ?? counts.already_complete}`);
+  log(`⏭️ 跳过 ${counts.skipped}`);
+  log(`❌ 失败 ${counts.failed}`);
+  log('='.repeat(60));
+}
+
 function failure(message) {
   const error = new Error(message);
   error.safeMessage = message;
@@ -952,7 +963,7 @@ async function runAccount(account, credentials, totalAccounts) {
   const accountStarted = Date.now();
   account.clientAttempts = 0;
   account.stageNumber = 0;
-  log(`账号 ${account.index}/${totalAccounts} 开始`);
+  log(`==== 账号 ${account.index}/${totalAccounts} 开始签到 ====`);
   try {
     await stage(account, '凭据检查', async () => {
       if (credentials.parseError) throw failure(credentials.parseError);
@@ -1000,6 +1011,7 @@ async function runAccount(account, credentials, totalAccounts) {
       await stage(account, '逐吧签到', async () => ({ outcome: 'skipped', message: '本账号没有符合范围的贴吧' }));
     }
     let stopped = false;
+    let processed = 0;
     for (let index = 0; index < targets.length; index++) {
       const forum = targets[index];
       const label = forumLabel(forum.forum_name, index);
@@ -1022,8 +1034,14 @@ async function runAccount(account, credentials, totalAccounts) {
           log(`⏭️ 账号 ${account.index} · 风控停止，剩余 ${remaining} 个贴吧已跳过`);
           break;
         }
+      } finally {
+        processed++;
+        if (processed % 10 === 0 || processed === targets.length || stopped) {
+          log(`📊 账号 ${account.index} · 签到进度 ${processed}/${targets.length} (${(100 * processed / targets.length).toFixed(1)}%)`);
+        }
       }
     }
+    if (targets.length) logOutcomeBreakdown(`账号 ${account.index} 签到统计汇总`, account.task_details['逐吧签到'], targets.length);
     if (!migration && growthEnabled && !stopped && cuid) {
       await runGrowth(account, credentials, tbs);
     } else {
@@ -1048,7 +1066,8 @@ async function runAccount(account, credentials, totalAccounts) {
     delete account.stageNumber;
     account.elapsedMs = Date.now() - accountStarted;
     const tasks = account.tasks;
-    log(`账号 ${account.index} 结束，总任务 ${tasks.total}，成功 ${tasks.success}，已完成 ${tasks.alreadyComplete}，跳过 ${tasks.skipped}，失败 ${tasks.failed}，耗时 ${account.elapsedMs}ms，状态 ${account.status}`);
+    logOutcomeBreakdown(`账号 ${account.index} 子任务统计`, tasks);
+    log(`==== 账号 ${account.index} 签到结束 · 耗时 ${account.elapsedMs}ms · 状态 ${account.status} ====`);
   }
 }
 
@@ -1417,8 +1436,7 @@ async function main() {
   log('----------------------------------------');
   log('通知摘要');
   for (const line of body.split('\n')) log(line);
-  const tasks = summary.tasks;
-  log(`子任务总计 ${tasks.total}，成功 ${tasks.success}，已完成 ${tasks.alreadyComplete}，跳过 ${tasks.skipped}，失败 ${tasks.failed}`);
+  logOutcomeBreakdown('全任务统计汇总', summary.tasks);
   log(`总耗时 ${summary.elapsedMs}ms，完成时间 ${summary.finishedAt}，通知状态 ${summary.notification}，最终状态 ${status}`);
   console.log(`TASK_SUMMARY=${JSON.stringify(summary)}`);
   process.exitCode = summary.exitCode;

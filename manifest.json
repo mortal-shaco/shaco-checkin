@@ -1599,31 +1599,31 @@
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_SCRIPTS",
           "QINGLONG_NOTIFY_DIR",
-          "AIRPORT_CHECKIN_DRY_RUN"
+          "AIRPORT_CHECKIN_DRY_RUN",
+          "AIRPORT",
+          "AIRPORT_DRY_RUN"
         ],
         "dryRunEnv": {
           "AIRPORT_CHECKIN_DRY_RUN": "1"
         },
-        "liveEnv": {
-          "QINGLONG_NOTIFY": "auto"
-        },
+        "liveEnv": {},
         "successPatterns": [
-          "最终状态：success",
-          "\"status\":\"success\"",
-          "\"verifiedBusinessSuccess\":true"
+          "TASK_SUMMARY=.*\"status\":\"success\"",
+          "\"exitCode\":0"
         ],
         "features": [
-          "使用机场账号登录并通过 Cookie 会话执行每日签到",
-          "查询并显示账号的到期时间与剩余流量",
-          "支持多个机场和多个账号逐个独立运行",
-          "兼容原有连续编号环境变量，并支持逐行 JSON 账号配置",
-          "对临时网络故障和服务端错误执行有限重试，可选使用 HTTP 或 HTTPS 代理",
-          "提供完全断网的配置预演、时间轴日志、脱敏统计和单行 JSON 汇总",
-          "按全局开关和脚本筛选规则发送青龙脱敏通知"
+          "保留 69 云原 JSON 登录、编号账号、显式代理及规范每天 00:20 的定时。",
+          "在同一入口兼容旧机场的 email/password 字段、AIRPORT 配置、表单登录和旧预演开关。若留原 02:16 计划，请只替换同一作业的时间。",
+          "同源 HTTPS 独立会话，验证明确的签到及已完成回执，查询可验证的会员等级、有效期和剩余流量。",
+          "不重发任何登录或签到提交。认证与验证拒绝停止该账户，站点限流停止本轮后续请求。",
+          "逐账号进度、登录和签到和资料阶段的结果及耗时、通知耗时和唯一结构化汇总均输出脱敏记录。",
+          "保留旧表单预登录会话及 editXY 三项资料字段，异常账号行单独登记失败。",
+          "旧 AIRPORT_DRY_RUN 仅预演迁来的表单账号；预演通过和正式成功分别统计。",
+          "按账号及实际阶段显示完成进度，分行统计成功、已完成、跳过、失败及耗时。"
         ],
         "sideEffects": [
-          "在目标机场建立登录会话",
-          "向目标机场提交每日签到"
+          "正式运行建立本人站点会话并提交每日签到，可能领取流量。",
+          "启用通知时，使用现有青龙通知投递脱敏汇总。"
         ]
       },
       "postReview": {
@@ -1632,7 +1632,7 @@
       },
       "displayName": "69云签到",
       "path": "scripts/69yun_checkin.py",
-      "sha256": "1709c4eaaf1c6b27cc48da573ac907d2203e724c468be9ce009a6b9f1d2319bd",
+      "sha256": "e2bf9ffad1a47cf6a76fb86edd5a5feeeb5021d3b00624fa3c074c97aaa63dc8",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -1649,8 +1649,11 @@
           "name": "AIRPORT_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "在机场网站使用浏览器可以正常登录的账号信息；将该机场的 HTTPS 根地址、登录用户名和密码写入同一行 JSON。请仅保存在青龙环境变量中。",
-          "format": "每个非空行一个 JSON 对象，字段为 {\"url\":\"HTTPS 根地址\",\"user\":\"登录用户名\",\"password\":\"登录密码\"}；JSON 解析可完整保留密码中的符号。"
+          "howToGet": "从本人账号所用的 SSPanel 站点获取登录地址和账号密码。user 保留 JSON 协议，原 email 采用表单协议，两种格式可混用。",
+          "format": "每行 JSON 对象或完整 JSON 数组，填 url、password 和 user 或 email。密码内部的符号原样保留，站点需使用 HTTPS。",
+          "alternatives": [
+            "AIRPORT"
+          ]
         },
         {
           "name": "AIRPORT{n}_URL",
@@ -1677,7 +1680,7 @@
           "name": "PROXY_URL",
           "required": false,
           "sensitive": true,
-          "howToGet": "可选；由自有代理服务提供。无需代理时不要设置。",
+          "howToGet": "可选；由自有代理服务提供。无需代理时不要设置。 只应用于原 user 及编号账号，迁移 email 表单账号直接连接其明确配置的站点。",
           "format": "完整的 http 或 https 代理地址；可包含代理认证信息，因此按敏感变量保存。"
         },
         {
@@ -1707,26 +1710,46 @@
           "sensitive": false,
           "howToGet": "需要验证配置、日志和通知流程但禁止联网时设置。",
           "format": "1、true、yes 或 on 表示启用断网预演。"
+        },
+        {
+          "name": "AIRPORT",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "旧 AIRPORT 配置兼容输入：将原配置中的 url、email、password 转为 JSON 填入青龙。推荐迁移到 AIRPORT_ACCOUNTS；两个变量都设置时优先 AIRPORT_ACCOUNTS。",
+          "format": "支持 JSON 对象数组或每行一个 JSON 对象，字段与 AIRPORT_ACCOUNTS 一致。"
+        },
+        {
+          "name": "AIRPORT_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "预演时设置为 1，正式运行设为 0 或不设置。 与 AIRPORT_CHECKIN_DRY_RUN 同为全任务开关，任一启用时不连接任何业务或通知服务。",
+          "format": "设为 1 时仅断网预演旧表单账号；AIRPORT_CHECKIN_DRY_RUN 对本轮所有账号生效。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "AIRPORT_ACCOUNTS 每个非空行表示一个独立账号，并以单行 JSON 将机场地址、用户名和密码绑定；各账号独立执行，任一账号签到失败都会使进程非零退出。"
+        "rule": "按行或原 JSON 数组配置多账号，站点和会话独立；同一站点同一账号每轮提交一次。"
       },
       "dependencies": [],
       "features": [
-        "使用机场账号登录并通过 Cookie 会话执行每日签到",
-        "查询并显示账号的到期时间与剩余流量",
-        "支持多个机场和多个账号逐个独立运行",
-        "兼容原有连续编号环境变量，并支持逐行 JSON 账号配置",
-        "对临时网络故障和服务端错误执行有限重试，可选使用 HTTP 或 HTTPS 代理",
-        "提供完全断网的配置预演、时间轴日志、脱敏统计和单行 JSON 汇总",
-        "按全局开关和脚本筛选规则发送青龙脱敏通知"
+        "保留 69 云原 JSON 登录、编号账号、显式代理及规范每天 00:20 的定时。",
+        "在同一入口兼容旧机场的 email/password 字段、AIRPORT 配置、表单登录和旧预演开关。若留原 02:16 计划，请只替换同一作业的时间。",
+        "同源 HTTPS 独立会话，验证明确的签到及已完成回执，查询可验证的会员等级、有效期和剩余流量。",
+        "不重发任何登录或签到提交。认证与验证拒绝停止该账户，站点限流停止本轮后续请求。",
+        "逐账号进度、登录和签到和资料阶段的结果及耗时、通知耗时和唯一结构化汇总均输出脱敏记录。",
+        "保留旧表单预登录会话及 editXY 三项资料字段，异常账号行单独登记失败。",
+        "旧 AIRPORT_DRY_RUN 仅预演迁来的表单账号；预演通过和正式成功分别统计。",
+        "按账号及实际阶段显示完成进度，分行统计成功、已完成、跳过、失败及耗时。"
       ],
       "sideEffects": [
-        "在目标机场建立登录会话",
-        "向目标机场提交每日签到"
+        "正式运行建立本人站点会话并提交每日签到，可能领取流量。",
+        "启用通知时，使用现有青龙通知投递脱敏汇总。"
+      ],
+      "notificationAliases": [
+        "d763137ff5e4fad6",
+        "ck_airport.py",
+        "scripts/ck_airport.py"
       ],
       "review": {
         "staticPassed": true,
@@ -1739,20 +1762,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/1e0938cba7889cb3",
-        "candidateSha256": "906666cfadf0089a25e3f7eb09dc6c22cabe09af00f69bad9481f90fab2eae78"
+        "candidateSha256": "ba0881849a524dc56016f8dabdc9e777a965b222966d333f66c4f0a4a9693e83"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "906666cfadf0089a25e3f7eb09dc6c22cabe09af00f69bad9481f90fab2eae78",
-        "releaseSha256": "1709c4eaaf1c6b27cc48da573ac907d2203e724c468be9ce009a6b9f1d2319bd",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "ba0881849a524dc56016f8dabdc9e777a965b222966d333f66c4f0a4a9693e83",
+        "releaseSha256": "e2bf9ffad1a47cf6a76fb86edd5a5feeeb5021d3b00624fa3c074c97aaa63dc8",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.748904+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "906666cfadf0089a25e3f7eb09dc6c22cabe09af00f69bad9481f90fab2eae78",
-          "toCandidateSha256": "1709c4eaaf1c6b27cc48da573ac907d2203e724c468be9ce009a6b9f1d2319bd",
+          "approvedAt": "2026-12-02T01:19:56.411299+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "ba0881849a524dc56016f8dabdc9e777a965b222966d333f66c4f0a4a9693e83",
+          "toCandidateSha256": "e2bf9ffad1a47cf6a76fb86edd5a5feeeb5021d3b00624fa3c074c97aaa63dc8",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -15875,162 +15898,6 @@
           "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
           "fromCandidateSha256": "02dd6cdb572ed5391306f8583c14663f1e61c483542fbdce45cbf9e12968edfe",
           "toCandidateSha256": "56335446ab56173dc148751dea5b03f220a2e4c11e5ebd13346dfcaca4bc728d",
-          "businessInterfaceUnchanged": true,
-          "parameterParsingUnchanged": true,
-          "successCriteriaUnchanged": true,
-          "sideEffectsUnchanged": true
-        }
-      }
-    },
-    {
-      "catalogId": "d763137ff5e4fad6",
-      "applicationKey": "oreoslab/checkinpanel::airport",
-      "checkProfile": {
-        "requiredEnv": [
-          "AIRPORT_ACCOUNTS"
-        ],
-        "optionalEnv": [
-          "AIRPORT",
-          "AIRPORT_DRY_RUN",
-          "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR",
-          "QINGLONG_NOTIFY_SCRIPTS"
-        ],
-        "dryRunEnv": {
-          "AIRPORT_DRY_RUN": "1"
-        },
-        "liveEnv": {
-          "AIRPORT_DRY_RUN": "0",
-          "QINGLONG_NOTIFY": "1"
-        },
-        "successPatterns": [
-          "✅ 签到已验证成功",
-          "☑️ 今日签到已完成",
-          "\"status\":\"success\"",
-          "\"exitCode\":0"
-        ],
-        "features": [
-          "使用机场邮箱和密码登录 SSPanel，正确编码表单并维护会话 Cookie。",
-          "每日签到，仅明确 ret=1 或明确今日已签到业务响应判定成功。",
-          "查询 editXY 主题的用户等级、到期时间和剩余流量；主题不支持的字段明确跳过。",
-          "支持多机场多账号、旧 JSON 数组输入、逐账号独立处理和失败非零退出。",
-          "完全断网预演、带时间戳的分阶段脱敏日志、逐账号统计和单行 TASK_SUMMARY 汇总。",
-          "在官方接口返回公开身份时展示昵称、用户名、显示名称或公开 UID，不输出凭据或原始响应。",
-          "通过青龙 notify.py 发送脱敏任务汇总并支持全局开关；断网预演仅展示通知摘要。"
-        ],
-        "sideEffects": [
-          "向机场发起每日签到，可能领取流量等奖励。",
-          "登录时创建服务器账号会话。",
-          "开启通知的正式运行通过青龙通知渠道发送脱敏任务汇总。"
-        ]
-      },
-      "postReview": {
-        "decision": "pending",
-        "businessResult": "not-verified"
-      },
-      "displayName": "机场签到",
-      "path": "scripts/ck_airport.py",
-      "sha256": "5c546a7646f7dc55d6e638e15eddd089d51593905a3879a6adcc2e5df4ed9905",
-      "stage": "released",
-      "license": "MIT",
-      "licenseGate": "allowed-permissive",
-      "source": {
-        "repository": "OreosLab/checkinpanel",
-        "branch": "master",
-        "commit": "911402e4b2e559ffd62c4949a971ddd6834edd7d",
-        "originalPath": "ck_airport.py"
-      },
-      "cron": "16 2 * * *",
-      "command": "python3 scripts/ck_airport.py",
-      "environment": [
-        {
-          "name": "AIRPORT_ACCOUNTS",
-          "required": true,
-          "sensitive": true,
-          "howToGet": "在各机场官方网站注册账号，填写官网 HTTPS 地址和登录邮箱、密码；从青龙环境变量界面添加本变量。不需要获取 Cookie，不读取私有仓库配置。",
-          "format": "每个非空行一个 JSON 对象，包含 url、email、password 三个非空字符串。同账号凭据放在同一对象中，特殊字符按 JSON 转义；不能用 & 或 @ 分隔账号。兼容 JSON 对象数组。"
-        },
-        {
-          "name": "AIRPORT",
-          "required": false,
-          "sensitive": true,
-          "howToGet": "旧 AIRPORT 配置兼容输入：将原配置中的 url、email、password 转为 JSON 填入青龙。推荐迁移到 AIRPORT_ACCOUNTS；两个变量都设置时优先 AIRPORT_ACCOUNTS。",
-          "format": "支持 JSON 对象数组或每行一个 JSON 对象，字段与 AIRPORT_ACCOUNTS 一致。"
-        },
-        {
-          "name": "AIRPORT_DRY_RUN",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "预演时设置为 1，正式运行设为 0 或不设置。",
-          "format": "1 表示完全断网预演：校验配置并展示任务阶段，不登录、不签到、不发送网络通知。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
-          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY_DIR",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "仅在自定义青龙通知位置时填写已有 notify.py 所在目录。也自动查找可导入的 notify 模块、脚本同目录和青龙标准目录。",
-          "format": "目录路径；通知模块不存在、失败或超时不改变业务退出码。"
-        },
-        {
-          "name": "QINGLONG_NOTIFY_SCRIPTS",
-          "required": false,
-          "sensitive": false,
-          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
-          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
-        }
-      ],
-      "multiAccount": {
-        "supported": true,
-        "separator": "newline",
-        "rule": "每个非空行一个账号 JSON 对象，凭据使用 JSON 转义并保持值原样。逐账号独立处理，任一账号配置、登录、签到或网络查询失败则整体非零退出。兼容旧 JSON 数组。"
-      },
-      "dependencies": [],
-      "features": [
-        "使用机场邮箱和密码登录 SSPanel，正确编码表单并维护会话 Cookie。",
-        "每日签到，仅明确 ret=1 或明确今日已签到业务响应判定成功。",
-        "查询 editXY 主题的用户等级、到期时间和剩余流量；主题不支持的字段明确跳过。",
-        "支持多机场多账号、旧 JSON 数组输入、逐账号独立处理和失败非零退出。",
-        "完全断网预演、带时间戳的分阶段脱敏日志、逐账号统计和单行 TASK_SUMMARY 汇总。",
-        "在官方接口返回公开身份时展示昵称、用户名、显示名称或公开 UID，不输出凭据或原始响应。",
-        "通过青龙 notify.py 发送脱敏任务汇总并支持全局开关；断网预演仅展示通知摘要。"
-      ],
-      "sideEffects": [
-        "向机场发起每日签到，可能领取流量等奖励。",
-        "登录时创建服务器账号会话。",
-        "开启通知的正式运行通过青龙通知渠道发送脱敏任务汇总。"
-      ],
-      "review": {
-        "staticPassed": true,
-        "sandboxPassed": false,
-        "humanAccepted": false,
-        "sideEffectsReviewed": true
-      },
-      "validation": {
-        "status": "basic-passed",
-        "businessResult": "not-verified",
-        "mode": "basic",
-        "evidence": "projects/checkin/validation/d763137ff5e4fad6",
-        "candidateSha256": "9a5dc96063ef5b2e77ac8c1bab75562901852657bb2d51fa1d5f7ce2d859f848"
-      },
-      "packaging": {
-        "type": "qinglong-release-normalization",
-        "validatedSha256": "9a5dc96063ef5b2e77ac8c1bab75562901852657bb2d51fa1d5f7ce2d859f848",
-        "releaseSha256": "5c546a7646f7dc55d6e638e15eddd089d51593905a3879a6adcc2e5df4ed9905",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
-        "reuseAttestation": {
-          "component": "qinglong-notification",
-          "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.802766+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "9a5dc96063ef5b2e77ac8c1bab75562901852657bb2d51fa1d5f7ce2d859f848",
-          "toCandidateSha256": "5c546a7646f7dc55d6e638e15eddd089d51593905a3879a6adcc2e5df4ed9905",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -48449,20 +48316,19 @@
           "QINGLONG_NOTIFY": "1"
         },
         "successPatterns": [
-          "签到成功",
-          "今日已签到",
-          "状态=成功",
-          "失败数=0"
+          "\"status\":\"success\""
         ],
         "features": [
           "PassNAT 每日签到",
           "今日已签到的幂等成功识别",
           "查询并显示套餐、流量、隧道、状态和到期时间",
-          "显示最近登录地区、运营商和 IP",
+          "显示最近登录地区、运营商和脱敏 IP 网段。",
           "可选随机错峰执行",
           "换行分隔的多账号独立处理",
           "青龙脱敏汇总通知",
-          "完全断网预演"
+          "完全断网预演",
+          "根据账号及实际阶段显示编号、结果和耗时，分行统计并在全部账号结束后发送汇总。",
+          "区分断网预演和正式业务成功，输出单行 TASK_SUMMARY。"
         ],
         "sideEffects": [
           "向 PassNAT 提交每日签到并可能增加账号流量"
@@ -48474,15 +48340,14 @@
       },
       "displayName": "PassNAT 签到",
       "path": "scripts/passnat_checkin.py",
-      "sha256": "50bb1728b522f07348e88dc4b527019773e22daffc1ce9273c5da37c23ef295b",
+      "sha256": "abf172cb2a1fdb402a583a70af3ce2b6522908e536972e515cefa15e20ea552b",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
-        "repository": "agluo/ql-script-hub",
-        "branch": "master",
-        "commit": "a8d39b97cb22c3ac657089014df754342b456ff6",
-        "originalPath": "passnat_checkin.py"
+        "kind": "author-owned",
+        "owner": "mortal-shaco",
+        "originalPath": "candidates/7e0ea7b66d8114d3/passnat_checkin.py"
       },
       "cron": "13 1 * * *",
       "command": "python3 scripts/passnat_checkin.py",
@@ -48547,11 +48412,13 @@
         "PassNAT 每日签到",
         "今日已签到的幂等成功识别",
         "查询并显示套餐、流量、隧道、状态和到期时间",
-        "显示最近登录地区、运营商和 IP",
+        "显示最近登录地区、运营商和脱敏 IP 网段。",
         "可选随机错峰执行",
         "换行分隔的多账号独立处理",
         "青龙脱敏汇总通知",
-        "完全断网预演"
+        "完全断网预演",
+        "根据账号及实际阶段显示编号、结果和耗时，分行统计并在全部账号结束后发送汇总。",
+        "区分断网预演和正式业务成功，输出单行 TASK_SUMMARY。"
       ],
       "sideEffects": [
         "向 PassNAT 提交每日签到并可能增加账号流量"
@@ -48567,20 +48434,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/7e0ea7b66d8114d3",
-        "candidateSha256": "20e0e61443fc4aff5a3999d28954981f5542ab24fec45e136a0ce2838d8b7b15"
+        "candidateSha256": "fceb65285d5660c4c48270a9bc331897e8e1fa2848f5c3199ae7174cbc05163b"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "20e0e61443fc4aff5a3999d28954981f5542ab24fec45e136a0ce2838d8b7b15",
-        "releaseSha256": "50bb1728b522f07348e88dc4b527019773e22daffc1ce9273c5da37c23ef295b",
-        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
+        "validatedSha256": "fceb65285d5660c4c48270a9bc331897e8e1fa2848f5c3199ae7174cbc05163b",
+        "releaseSha256": "abf172cb2a1fdb402a583a70af3ce2b6522908e536972e515cefa15e20ea552b",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-11-30T02:26:31.918255+00:00",
-          "reason": "仅调整通知资格或投递路径，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
-          "fromCandidateSha256": "20e0e61443fc4aff5a3999d28954981f5542ab24fec45e136a0ce2838d8b7b15",
-          "toCandidateSha256": "50bb1728b522f07348e88dc4b527019773e22daffc1ce9273c5da37c23ef295b",
+          "approvedAt": "2026-12-02T01:25:13.702974+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "fceb65285d5660c4c48270a9bc331897e8e1fa2848f5c3199ae7174cbc05163b",
+          "toCandidateSha256": "abf172cb2a1fdb402a583a70af3ce2b6522908e536972e515cefa15e20ea552b",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -73078,7 +72945,8 @@
           "原聚合 TIEBA 由 scripts/task_98d86c7c.js 执行，保留专用青龙时段 10:48；如需原聚合时段可调整专用任务至 09:41。原 TIEBA 行继续使用客户端关注列表和逐吧签到，保留分页和贴吧上限。",
           "旧聚合账号仅执行关注吧签到，保留原页数和数量上限，验证码或访问限制即时停止；按账号逐阶段显示时间和结果。",
           "显式启用桌面网页关注分页后，使用同一账号已验证的网页会话补读官方关注列表，按完整吧名合并并保留已签到标记。官方页面提供等级称号时在逐吧日志中显示。",
-          "关注任务仅处理配置在 TIEBA_FOLLOW_FORUMS 中的明确吧名；旧聚合账号仅执行签到。"
+          "关注任务仅处理配置在 TIEBA_FOLLOW_FORUMS 中的明确吧名；旧聚合账号仅执行签到。",
+          "每处理十个贴吧和当前账号停止时显示已处理数量、总数、百分比；按实际结果分行列出汇总。"
         ],
         "sideEffects": [
           "正式运行时对签到范围内的贴吧提交每日签到，更新对应账号的签到记录并可能获得经验值。",
@@ -73093,7 +72961,7 @@
       },
       "displayName": "百度贴吧每日签到",
       "path": "scripts/task_98d86c7c.js",
-      "sha256": "da12bfdf14cdd63443e6d7bcc5a8028cfdb507089c9677e97f62f8bdb72761cc",
+      "sha256": "b9e4ddedf4ed67af0d4c6ee04bd2fd77b844ab60ba80ba6fb59c402d6c879160",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -73519,7 +73387,8 @@
         "原聚合 TIEBA 由 scripts/task_98d86c7c.js 执行，保留专用青龙时段 10:48；如需原聚合时段可调整专用任务至 09:41。原 TIEBA 行继续使用客户端关注列表和逐吧签到，保留分页和贴吧上限。",
         "旧聚合账号仅执行关注吧签到，保留原页数和数量上限，验证码或访问限制即时停止；按账号逐阶段显示时间和结果。",
         "显式启用桌面网页关注分页后，使用同一账号已验证的网页会话补读官方关注列表，按完整吧名合并并保留已签到标记。官方页面提供等级称号时在逐吧日志中显示。",
-        "关注任务仅处理配置在 TIEBA_FOLLOW_FORUMS 中的明确吧名；旧聚合账号仅执行签到。"
+        "关注任务仅处理配置在 TIEBA_FOLLOW_FORUMS 中的明确吧名；旧聚合账号仅执行签到。",
+        "每处理十个贴吧和当前账号停止时显示已处理数量、总数、百分比；按实际结果分行列出汇总。"
       ],
       "sideEffects": [
         "正式运行时对签到范围内的贴吧提交每日签到，更新对应账号的签到记录并可能获得经验值。",
@@ -73545,20 +73414,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/98d86c7c8da22e52",
-        "candidateSha256": "9ce45362307da08adea6d881a5efc6af643ccb4dce1fd6dd09ef6a1f14d3ae40"
+        "candidateSha256": "500466712099c55b710b1cca455e9e7d28c08ac07076f798b2b60a877e44e030"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "9ce45362307da08adea6d881a5efc6af643ccb4dce1fd6dd09ef6a1f14d3ae40",
-        "releaseSha256": "da12bfdf14cdd63443e6d7bcc5a8028cfdb507089c9677e97f62f8bdb72761cc",
+        "validatedSha256": "500466712099c55b710b1cca455e9e7d28c08ac07076f798b2b60a877e44e030",
+        "releaseSha256": "b9e4ddedf4ed67af0d4c6ee04bd2fd77b844ab60ba80ba6fb59c402d6c879160",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-02T01:05:36.985958+00:00",
+          "approvedAt": "2026-12-02T01:19:56.443971+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "9ce45362307da08adea6d881a5efc6af643ccb4dce1fd6dd09ef6a1f14d3ae40",
-          "toCandidateSha256": "da12bfdf14cdd63443e6d7bcc5a8028cfdb507089c9677e97f62f8bdb72761cc",
+          "fromCandidateSha256": "500466712099c55b710b1cca455e9e7d28c08ac07076f798b2b60a877e44e030",
+          "toCandidateSha256": "b9e4ddedf4ed67af0d4c6ee04bd2fd77b844ab60ba80ba6fb59c402d6c879160",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **396** 个脚本。返回 [`目录首页`](../README.md)。
+共 **395** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -541,14 +541,6 @@
 <td nowrap>15 0 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/citybox.js.md">citybox.js.md</a>（<code>docs/scripts/citybox.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>机场签到</td>
-<td><code>scripts/ck_airport.py</code></td>
-<td><code>python3 scripts/ck_airport.py</code></td>
-<td nowrap>16 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_airport.py.md">ck_airport.py.md</a>（<code>docs/scripts/ck_airport.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>爱企查每日任务</td>
