@@ -1,10 +1,10 @@
 # 百度贴吧每日签到
 
-- 管理状态：`待检查`（与本地脚本管理一致：待检查 / 已检查 / 上架）
+- 管理状态：`上架`（与本地脚本管理一致：待检查 / 已检查 / 上架）
 - 脚本路径：`scripts/task_98d86c7c.js`
 - 青龙命令：`node scripts/task_98d86c7c.js`
 - 建议 Cron：`48 10 * * *`
-- 发布哈希：`fa910cbc291e2d99432f5f8c5800b98c3b38f7e66f4bdc3d4db9d87703f0b798`
+- 发布哈希：`d727fa0f90fc506157e11580879582ebaa0c150f09c8f89fe2204dee17b3c2e3`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -304,7 +304,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `fa910cbc291e2d99432f5f8c5800b98c3b38f7e66f4bdc3d4db9d87703f0b798`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/98d86c7c8da22e52`。
+SHA-256 `d727fa0f90fc506157e11580879582ebaa0c150f09c8f89fe2204dee17b3c2e3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/98d86c7c8da22e52`。
 
 ## 副作用与风险
 

@@ -196,7 +196,8 @@
           "QINGLONG_NOTIFY_DIR",
           "PUSHPLUS_TOKEN",
           "SENDKEY",
-          "YDYP_DEVICE_ID"
+          "YDYP_DEVICE_ID",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "YDYP_DRY_RUN": "1"
@@ -997,7 +998,8 @@
         "optionalEnv": [
           "ICTO_BLOG_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "ICTO_BLOG_DRY_RUN": "1"
@@ -1915,7 +1917,8 @@
         "optionalEnv": [
           "HRT999_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "HRT999_DRY_RUN": "1"
@@ -3098,7 +3101,8 @@
           "SUYING_PASSWORD",
           "SUYING_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "SUYING_DRY_RUN": "1"
@@ -3615,7 +3619,8 @@
           "DAILY_ALL_CHILD",
           "DAILY_ALL_DISABLED",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "AKILE_DRY_RUN": "1"
@@ -3813,7 +3818,8 @@
           "QL_DATA_DIR",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
-          "aliyunWeb_notify"
+          "aliyunWeb_notify",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "ALIYUN_WEB_DRY_RUN": "1"
@@ -4623,7 +4629,8 @@
           "AOLAXING_TASK_IDS",
           "AOLAXING_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "AOLAXING_DRY_RUN": "1"
@@ -4794,7 +4801,8 @@
         "optionalEnv": [
           "HAX_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "HAX_DRY_RUN": "1"
@@ -5631,7 +5639,8 @@
           "ARKNIGHTS_DRY_RUN",
           "ARKNIGHTS_TELEGRAM",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "ARKNIGHTS_DRY_RUN": "1"
@@ -6970,7 +6979,8 @@
           "ATXYQ_ASSIST",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
-          "atxyqs"
+          "atxyqs",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "ATXYQ_DRY_RUN": "1"
@@ -11085,7 +11095,8 @@
           "DAILY_OPTIONS",
           "DAILY_DRY_RUN",
           "BILIBILI_LIVE_SIGN",
-          "BILIBILI_VIP_REWARD"
+          "BILIBILI_VIP_REWARD",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "BILIBILI_DRY_RUN": "1"
@@ -11530,7 +11541,8 @@
           "BSLY_ENABLE_DRAW",
           "BSLY_MAX_DRAWS",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "BSLY_DRY_RUN": "1"
@@ -11882,7 +11894,8 @@
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
           "BUGUTV_SERVER_SEND_KEY",
-          "sever_jiang_send_key"
+          "sever_jiang_send_key",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "BUGUTV_DRY_RUN": "1"
@@ -12053,7 +12066,8 @@
         "optionalEnv": [
           "CAIGAMER_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "CAIGAMER_DRY_RUN": "1"
@@ -12355,7 +12369,8 @@
           "RANDOM_SIGNIN",
           "MAX_RANDOM_DELAY",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "CDRAIL_DRY_RUN": "1"
@@ -12739,7 +12754,8 @@
           "CFMOTO_ACTIVITY_COUNT",
           "CFMOTO_ACTION_DELAY",
           "CFMOTO_POST_CONTENTS",
-          "QINGLONG_NOTIFY"
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "CFMOTO_DRY_RUN": "1",
@@ -13379,7 +13395,8 @@
           "BUPT_NCOV_REPORTS",
           "BUPT_NCOV_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "BUPT_NCOV_DRY_RUN": "1"
@@ -14542,7 +14559,8 @@
         "optionalEnv": [
           "CHERY_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "CHERY_DRY_RUN": "1"
@@ -14678,7 +14696,8 @@
           "xflCookie",
           "CHEVROLET_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "CHEVROLET_DRY_RUN": "1"
@@ -15337,7 +15356,8 @@
         "optionalEnv": [
           "CCAVA_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "CCAVA_DRY_RUN": "1"
@@ -15654,7 +15674,8 @@
           "DU163",
           "DU163_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "DU163_DRY_RUN": "1"
@@ -15970,7 +15991,8 @@
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
           "FMAPP_ACCOUNTS",
-          "FMAPP_TIMEOUT"
+          "FMAPP_TIMEOUT",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "FMAPP_DRY_RUN": "1"
@@ -16280,7 +16302,8 @@
           "MGTV",
           "MGTV_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "MGTV_DRY_RUN": "1"
@@ -18150,7 +18173,8 @@
           "comicai_Cookie",
           "COMICAI_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "COMICAI_DRY_RUN": "1"
@@ -19323,7 +19347,8 @@
         "optionalEnv": [
           "DAHAI_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "DAHAI_DRY_RUN": "1"
@@ -19471,7 +19496,8 @@
           "WPS_DRY_RUN",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
-          "wps_ck"
+          "wps_ck",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "WPS_DRY_RUN": "1"
@@ -19989,7 +20015,8 @@
           "OILPRICE_DRY_RUN",
           "OILPRICE_AREA",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "DAILYNEWSCN_DRY_RUN": "1",
@@ -21074,7 +21101,8 @@
           "ddns_cookie",
           "DDNSTO_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "DDNSTO_DRY_RUN": "1"
@@ -21434,7 +21462,8 @@
           "DEEPFLOOD_STATS_DAYS",
           "DEEPFLOOD_TIMEOUT",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "DEEPFLOOD_DRY_RUN": "1"
@@ -22583,7 +22612,8 @@
           "DUREX_DRAW",
           "dlshyzx_drawid",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "DUREX_DRY_RUN": "1"
@@ -23532,7 +23562,8 @@
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
           "DAILY_ACCOUNTS",
-          "DAILY_DRY_RUN"
+          "DAILY_DRY_RUN",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "ENSHAN_DRY_RUN": "1"
@@ -23927,7 +23958,8 @@
           "EPIC_FONT_PATH",
           "EPIC_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "EPIC_DRY_RUN": "1"
@@ -25242,7 +25274,8 @@
           "FORUM_ALLOW_WORK",
           "FORUM_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "FORUM_DRY_RUN": "1"
@@ -25638,7 +25671,8 @@
         "optionalEnv": [
           "FWXS_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "FWXS_DRY_RUN": "1"
@@ -25783,7 +25817,8 @@
           "fxhOpenId",
           "FXH_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "FXH_DRY_RUN": "1"
@@ -26344,7 +26379,8 @@
           "YYS_OUTPUT_DIR",
           "YYS_LIMIT",
           "YYS_HUIJUAN_OUTPUT",
-          "YYS_HUIJUAN_DRY_RUN"
+          "YYS_HUIJUAN_DRY_RUN",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "YYS_DRY_RUN": "1"
@@ -27655,7 +27691,8 @@
         "optionalEnv": [
           "HELLOGITHUB_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "HELLOGITHUB_DRY_RUN": "1"
@@ -27802,7 +27839,8 @@
           "RANDOM_SIGNIN",
           "MAX_RANDOM_DELAY",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "HIFITI_DRY_RUN": "1"
@@ -27984,7 +28022,8 @@
           "HLYL_LOTTERY_ATTEMPTS",
           "HLYL_LOTTERY_ACTIVITY_ID",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "HLYL_DRY_RUN": "1",
@@ -28359,7 +28398,8 @@
           "HSAYCookie",
           "HSAY_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "HSAY_DRY_RUN": "1"
@@ -28684,7 +28724,8 @@
           "HYKB_ALLOW_EXPERIENCE",
           "HYKB_ALLOW_SHARE",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "HYKB_DRY_RUN": "1"
@@ -29651,7 +29692,8 @@
           "IMAOTAI_ENERGY",
           "IMAOTAI_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "IMAOTAI_DRY_RUN": "1"
@@ -29830,7 +29872,8 @@
           "PIXIV_OUTPUT",
           "PIXIV_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "PIXIV_DRY_RUN": "1"
@@ -30436,7 +30479,8 @@
           "SENDKEY",
           "DAILY_ACCOUNTS",
           "DAILY_OPTIONS",
-          "DAILY_DRY_RUN"
+          "DAILY_DRY_RUN",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "IQIYI_DRY_RUN": "1"
@@ -31092,7 +31136,8 @@
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
           "JC_PUSHPLUS",
-          "SCKEY"
+          "SCKEY",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "JC_DRY_RUN": "1"
@@ -31441,7 +31486,8 @@
           "JYLT_LOCAL_TEXT",
           "JYLT_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "JYLT_DRY_RUN": "1"
@@ -31795,7 +31841,8 @@
           "JSB_LOTTERY_COUNT",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
-          "JSB_LOTTERY_ACTIVITY"
+          "JSB_LOTTERY_ACTIVITY",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "JSB_DRY_RUN": "1"
@@ -31979,7 +32026,8 @@
           "JYJ_DRY_RUN",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
-          "JYJ_USER_AGENT"
+          "JYJ_USER_AGENT",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "JYJ_DRY_RUN": "1"
@@ -32364,7 +32412,8 @@
         "optionalEnv": [
           "KANXUE_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "KANXUE_DRY_RUN": "1"
@@ -33063,7 +33112,8 @@
           "KGQQ_TIMEOUT",
           "DAILY_ACCOUNTS",
           "DAILY_OPTIONS",
-          "DAILY_DRY_RUN"
+          "DAILY_DRY_RUN",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "KGQQ_DRY_RUN": "1"
@@ -33307,7 +33357,8 @@
         "optionalEnv": [
           "KJWJ_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "KJWJ_DRY_RUN": "1"
@@ -33615,7 +33666,8 @@
         "optionalEnv": [
           "KUAISHOU_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "KUAISHOU_DRY_RUN": "1",
@@ -34461,7 +34513,8 @@
           "BROWSE_COUNT",
           "LINUXDO_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "LINUXDO_DRY_RUN": "1"
@@ -35530,7 +35583,8 @@
           "LOBSTERAI_REFRESH_STORE",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
-          "PUSHPLUS_TOKEN"
+          "PUSHPLUS_TOKEN",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "LOBSTERAI_DRY_RUN": "1"
@@ -36004,7 +36058,8 @@
           "BARK_URL",
           "WECOM_WEBHOOK",
           "DINGTALK_WEBHOOK",
-          "DINGTALK_SECRET"
+          "DINGTALK_SECRET",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "LOOMY_DRY_RUN": "1"
@@ -37119,7 +37174,8 @@
           "WALLHAVEN_PAGES",
           "WALLHAVEN_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "WALLHAVEN_DRY_RUN": "1"
@@ -37950,7 +38006,8 @@
           "MIFAN_LOCAL_TEXT",
           "MIFAN_STATE_DIR",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "MIFAN_DRY_RUN": "1"
@@ -38159,7 +38216,8 @@
           "MIMOTION_DRY_RUN",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
-          "MIMOTION_PROVIDER"
+          "MIMOTION_PROVIDER",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "MIMOTION_DRY_RUN": "1"
@@ -41000,7 +41058,8 @@
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
           "NGA_IOS_DEVICE",
-          "NGA_IOS_COOKIE"
+          "NGA_IOS_COOKIE",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "NGA_DRY_RUN": "1"
@@ -43079,7 +43138,8 @@
           "OPENASI_TOKEN"
         ],
         "optionalEnv": [
-          "OPENASI_DRY_RUN"
+          "OPENASI_DRY_RUN",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "OPENASI_DRY_RUN": "1"
@@ -44401,7 +44461,8 @@
           "SHELL",
           "PSNINE_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "PSNINE_DRY_RUN": "1"
@@ -44574,7 +44635,8 @@
           "PT_EXTRA_HEADERS",
           "PT_DEBUG",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "PT_DRY_RUN": "1"
@@ -48149,7 +48211,8 @@
           "SGS_DRY_RUN",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
-          "SGS_USER_AGENT"
+          "SGS_USER_AGENT",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "SGS_DRY_RUN": "1"
@@ -49825,7 +49888,8 @@
           "SSL_WARNING_DAYS",
           "SSL_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "SSL_DRY_RUN": "1"
@@ -50792,7 +50856,8 @@
         "optionalEnv": [
           "AGILE_STUDIO_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "AGILE_STUDIO_DRY_RUN": "1"
@@ -51137,7 +51202,8 @@
           "AMX_DRY_RUN",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
-          "AMX_LEGACY_TOKEN"
+          "AMX_LEGACY_TOKEN",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "AMX_DRY_RUN": "1"
@@ -51326,7 +51392,8 @@
           "QINGLONG_NOTIFY_DIR",
           "AMX_LEGACY_TOKEN",
           "LONGHU_RYH_TOKEN",
-          "LONGHU_RYH_CLIENT_KEY"
+          "LONGHU_RYH_CLIENT_KEY",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "AUTH_CHECK_DRY_RUN": "1"
@@ -51722,7 +51789,8 @@
         "optionalEnv": [
           "BYM_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "BYM_DRY_RUN": "1"
@@ -51859,7 +51927,8 @@
         "optionalEnv": [
           "BOTANY_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "BOTANY_DRY_RUN": "1"
@@ -52004,7 +52073,8 @@
           "BWCJ_DRY_RUN",
           "BW_TEA_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "BWCJ_DRY_RUN": "1"
@@ -52209,7 +52279,8 @@
         "optionalEnv": [
           "HGF_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "HGF_DRY_RUN": "1"
@@ -52353,7 +52424,8 @@
         "optionalEnv": [
           "HZHFP_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "HZHFP_DRY_RUN": "1"
@@ -52500,7 +52572,8 @@
           "INSTAX_DRAW",
           "INSTAX_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "INSTAX_DRY_RUN": "1"
@@ -52649,7 +52722,8 @@
         "optionalEnv": [
           "JINDIAN_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "JINDIAN_DRY_RUN": "1"
@@ -52799,7 +52873,8 @@
           "JLC_DRY_RUN",
           "OSHW_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "JLC_YJ_DRY_RUN": "1"
@@ -53015,7 +53090,8 @@
         "optionalEnv": [
           "KOZBS_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "KOZBS_DRY_RUN": "1"
@@ -53160,7 +53236,8 @@
         "optionalEnv": [
           "KTGZS_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "KTGZS_DRY_RUN": "1"
@@ -53301,7 +53378,8 @@
         "optionalEnv": [
           "MALLCOO_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "MALLCOO_DRY_RUN": "1"
@@ -53449,7 +53527,8 @@
         "optionalEnv": [
           "MAWUW_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "MAWUW_DRY_RUN": "1"
@@ -53582,7 +53661,8 @@
         "optionalEnv": [
           "MIDEA_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "MIDEA_DRY_RUN": "1"
@@ -53726,7 +53806,8 @@
         "optionalEnv": [
           "MOTO_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "MOTO_DRY_RUN": "1"
@@ -53874,7 +53955,8 @@
           "NESTLE_TASK_GUIDS",
           "NESTLE_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "NESTLE_DRY_RUN": "1"
@@ -54023,7 +54105,8 @@
         "optionalEnv": [
           "NFHK_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "NFHK_DRY_RUN": "1"
@@ -54390,7 +54473,8 @@
         "optionalEnv": [
           "PANG_GE_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "PANG_GE_DRY_RUN": "1"
@@ -54535,7 +54619,8 @@
         "optionalEnv": [
           "PAO_TEA_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "PAO_TEA_DRY_RUN": "1"
@@ -54679,7 +54764,8 @@
         "optionalEnv": [
           "SHUI_FEI_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "SHUI_FEI_DRY_RUN": "1"
@@ -54820,7 +54906,8 @@
           "TEBU_DRY_RUN",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
-          "TEBU_JSON"
+          "TEBU_JSON",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "TEBU_DRY_RUN": "1"
@@ -54977,7 +55064,8 @@
           "TILTA_ALLOW_LIKE",
           "TILTA_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "TILTA_DRY_RUN": "1"
@@ -55136,7 +55224,8 @@
         "optionalEnv": [
           "TUC_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "TUC_DRY_RUN": "1"
@@ -55516,7 +55605,8 @@
         "optionalEnv": [
           "WNNA_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "WNNA_DRY_RUN": "1"
@@ -55664,7 +55754,8 @@
           "XINXI_MEMBER_BENEFITS",
           "xx_del_topic",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "XINXI_DRY_RUN": "1"
@@ -56079,7 +56170,8 @@
           "ZNDS_VISIT_UID",
           "ZNDS_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "ZNDS_DRY_RUN": "1"
@@ -56227,7 +56319,8 @@
         "optionalEnv": [
           "ZX_ICE_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "ZX_ICE_DRY_RUN": "1"
@@ -60976,7 +61069,7 @@
       },
       "displayName": "百度贴吧每日签到",
       "path": "scripts/task_98d86c7c.js",
-      "sha256": "fa910cbc291e2d99432f5f8c5800b98c3b38f7e66f4bdc3d4db9d87703f0b798",
+      "sha256": "d727fa0f90fc506157e11580879582ebaa0c150f09c8f89fe2204dee17b3c2e3",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -61439,15 +61532,15 @@
       "packaging": {
         "type": "qinglong-release-normalization",
         "validatedSha256": "8005ea1e3088764e45fbdcf6dffe60bb66e920cd106f5e5f9bc7f2febbc50922",
-        "releaseSha256": "fa910cbc291e2d99432f5f8c5800b98c3b38f7e66f4bdc3d4db9d87703f0b798",
-        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "releaseSha256": "d727fa0f90fc506157e11580879582ebaa0c150f09c8f89fe2204dee17b3c2e3",
+        "statement": "Normalize Qinglong task metadata and listed-only notification behavior.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T02:21:54.169015+00:00",
-          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "approvedAt": "2026-12-03T03:16:38.663389+00:00",
+          "reason": "仅调整通知资格、投递路径或汇总内容，保留业务接口、参数解析、成功条件、业务副作用和退出码。",
           "fromCandidateSha256": "8005ea1e3088764e45fbdcf6dffe60bb66e920cd106f5e5f9bc7f2febbc50922",
-          "toCandidateSha256": "fa910cbc291e2d99432f5f8c5800b98c3b38f7e66f4bdc3d4db9d87703f0b798",
+          "toCandidateSha256": "d727fa0f90fc506157e11580879582ebaa0c150f09c8f89fe2204dee17b3c2e3",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -64715,7 +64808,8 @@
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
           "PUSHPLUS_TOKEN",
-          "SENDKEY"
+          "SENDKEY",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "TENCENT_VIDEO_DRY_RUN": "1"
@@ -67454,7 +67548,8 @@
           "QINGLONG_NOTIFY_DIR",
           "TG_BOT_TOKEN",
           "TG_USER_ID",
-          "VALORANT_FONT_PATH"
+          "VALORANT_FONT_PATH",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "VALORANT_DRY_RUN": "1"
@@ -67910,7 +68005,8 @@
           "VORTEXA_INTERVAL_MAX_SECONDS",
           "VORTEXA_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "VORTEXA_DRY_RUN": "1"
@@ -68479,7 +68575,8 @@
           "WANGCHAO_DRAW_COOKIE",
           "WANGCHAO_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "WANGCHAO_DRY_RUN": "1"
@@ -74014,7 +74111,8 @@
           "YHT_TIMEOUT",
           "YHT_FERTILIZE_LIMIT",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "YHT_DRY_RUN": "1"
@@ -75533,7 +75631,8 @@
           "QINGLONG_NOTIFY_DIR",
           "zippoCookie",
           "ZIPPO_FAVORITE_SKU_ID",
-          "ZIPPO_REVIEW_SKU_ID"
+          "ZIPPO_REVIEW_SKU_ID",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "ZIPPO_DRY_RUN": "1"
@@ -75879,7 +75978,8 @@
           "ZODGAME_DRY_RUN",
           "ZODGAME_DEBUG",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR"
+          "QINGLONG_NOTIFY_DIR",
+          "QINGLONG_NOTIFY_SCRIPTS"
         ],
         "dryRunEnv": {
           "ZODGAME_DRY_RUN": "1"

@@ -23,6 +23,14 @@
 <td>—</td>
 </tr>
 <tr>
+<td nowrap>百度贴吧每日签到</td>
+<td><code>scripts/task_98d86c7c.js</code></td>
+<td><code>node scripts/task_98d86c7c.js</code></td>
+<td nowrap>48 10 * * *</td>
+<td nowrap>上架</td>
+<td><a href="../scripts/task_98d86c7c.js.md">task_98d86c7c.js.md</a>（<code>docs/scripts/task_98d86c7c.js.md</code>）</td>
+</tr>
+<tr>
 <td nowrap>中国电信签到与金币查询</td>
 <td><code>scripts/10000.js</code></td>
 <td><code>node scripts/10000.js</code></td>
@@ -2397,14 +2405,6 @@
 <td nowrap>35 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../scripts/task_874a3b5f.py.md">task_874a3b5f.py.md</a>（<code>docs/scripts/task_874a3b5f.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>百度贴吧每日签到</td>
-<td><code>scripts/task_98d86c7c.js</code></td>
-<td><code>node scripts/task_98d86c7c.js</code></td>
-<td nowrap>48 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/task_98d86c7c.js.md">task_98d86c7c.js.md</a>（<code>docs/scripts/task_98d86c7c.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>MT论坛签到</td>
