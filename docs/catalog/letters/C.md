@@ -51,7 +51,7 @@
 <td><code>scripts/cfmoto_checkin.py</code></td>
 <td><code>task scripts/cfmoto_checkin.py</code></td>
 <td nowrap>5 0 * * *</td>
-<td nowrap>待检查</td>
+<td nowrap>上架</td>
 <td><a href="../../scripts/cfmoto_checkin.py.md">cfmoto_checkin.py.md</a>（<code>docs/scripts/cfmoto_checkin.py.md</code>）</td>
 </tr>
 <tr>

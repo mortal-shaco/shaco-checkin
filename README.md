@@ -2,7 +2,7 @@
 
 通用签到类青龙脚本发布仓库。脚本经来源、许可证和基础检查后自动发布；真实账号人工核验后标记为已检查或上架。公开说明与本地「脚本管理」使用同一套状态：`上架` / `已检查` / `待检查`。
 
-当前公开脚本 **362** 个：上架 **1** · 已检查 **0** · 待检查 **361**。
+当前公开脚本 **362** 个：上架 **2** · 已检查 **0** · 待检查 **360**。
 
 本页保留上架/已检查全表与待检查预览；全部脚本请用 [脚本目录索引](docs/catalog/README.md)（字母 / 分类）浏览，详单在 [`docs/scripts/`](docs/scripts/)。 发布变更与迁移说明见 [更新记录](CHANGELOG.md)。
 待检查脚本尚未验证真实账号业务，基础核验通过不代表业务成功。
@@ -11,9 +11,9 @@
 
 | 管理状态 | 数量 | 含义 |
 | --- | --- | --- |
-| 上架 | 1 | 维护者确认保留的当前版本 |
+| 上架 | 2 | 维护者确认保留的当前版本 |
 | 已检查 | 0 | 必填参数齐备且已有当前版本本地运行记录，尚未点击上架 |
-| 待检查 | 361 | 已发布，但尚未完成当前版本的参数配置与本地运行核验 |
+| 待检查 | 360 | 已发布，但尚未完成当前版本的参数配置与本地运行核验 |
 
 ### 上架脚本
 
@@ -29,6 +29,14 @@
 </tr>
 </thead>
 <tbody>
+<tr>
+<td nowrap>春风动力签到</td>
+<td><code>scripts/cfmoto_checkin.py</code></td>
+<td><code>task scripts/cfmoto_checkin.py</code></td>
+<td nowrap>5 0 * * *</td>
+<td nowrap>上架</td>
+<td><a href="docs/scripts/cfmoto_checkin.py.md">cfmoto_checkin.py.md</a>（<code>docs/scripts/cfmoto_checkin.py.md</code>）</td>
+</tr>
 <tr>
 <td nowrap>百度贴吧每日签到</td>
 <td><code>scripts/task_98d86c7c.js</code></td>
@@ -127,7 +135,7 @@ _当前无此类脚本。_
 </tbody>
 </table>
 
-其余 **353** 个待检查脚本请打开 [脚本目录索引](docs/catalog/README.md)，按字母或分类查看全部。
+其余 **352** 个待检查脚本请打开 [脚本目录索引](docs/catalog/README.md)，按字母或分类查看全部。
 
 ## 青龙面板安装
 
@@ -198,6 +206,7 @@ _当前无此类脚本。_
 
 完整功能列表写在各脚本详单。本页仅摘要上架/已检查脚本；其余请通过目录索引打开详单。
 
+- `scripts/cfmoto_checkin.py`（上架）：执行每日签到；发帖和评论优先使用接口随机文本，返回出处时拼接作者与作品信息，接口异常时使用本地文案兜底；按配置发布帖子、评论、点赞并完成分享积分任务。完整说明见 [cfmoto_checkin.py.md](docs/scripts/cfmoto_checkin.py.md)。
 - `scripts/task_98d86c7c.js`（上架）：网页模式从贴吧官方关注列表同一会话读取登录状态与 tbs 或 itb_tbs；支持输入完整网页 Cookie。；读取官方接口返回的关注贴吧列表并逐吧签到，默认每次签到前等待五秒，可配置网页和客户端节流；确认网页或客户端返回的明确业务状态。已签到跳过，遇验证码、限流或访问被拒绝时停止当前账号。。完整说明见 [task_98d86c7c.js.md](docs/scripts/task_98d86c7c.js.md)。
 
 ## 环境变量与参数
@@ -210,6 +219,7 @@ _当前无此类脚本。_
 
 各脚本必选变量名称如下；格式、默认值与示例见对应详单。
 
+- `scripts/cfmoto_checkin.py`：必选 `CFMOTO_COOKIE`；详见 [cfmoto_checkin.py.md](docs/scripts/cfmoto_checkin.py.md)。
 - `scripts/task_98d86c7c.js`：必选 `BDUSS`；详见 [task_98d86c7c.js.md](docs/scripts/task_98d86c7c.js.md)。
 
 ### 可选参数
@@ -222,12 +232,14 @@ _当前无此类脚本。_
 
 ## 验证与兼容性
 
+- `scripts/cfmoto_checkin.py`（上架）：SHA-256 `611e4c72d6b5934c73b6d4bca5dba5d0be4b1224b6377ef63bf117f43c45eb7e`；基础核验通过，业务待检查。详见 [cfmoto_checkin.py.md](docs/scripts/cfmoto_checkin.py.md)。
 - `scripts/task_98d86c7c.js`（上架）：SHA-256 `d727fa0f90fc506157e11580879582ebaa0c150f09c8f89fe2204dee17b3c2e3`；基础核验通过，业务待检查。详见 [task_98d86c7c.js.md](docs/scripts/task_98d86c7c.js.md)。
 
 发布清单中的验证只对应所列哈希；脚本、依赖或接口逻辑变化后必须重新进行 live 业务验证。`待检查` 不代表业务失败，只表示维护者尚未完成当前版本人工核验。
 
 ## 副作用与风险
 
+- `scripts/cfmoto_checkin.py`：改变账号的当日签到和积分状态；最多发布三个公开帖子并留下可见内容。完整说明见 [cfmoto_checkin.py.md](docs/scripts/cfmoto_checkin.py.md)。
 - `scripts/task_98d86c7c.js`：正式运行时对签到范围内的贴吧提交每日签到，更新对应账号的签到记录并可能获得经验值。；显式启用指定关注后，正式运行可能添加已列明的贴吧关注。。完整说明见 [task_98d86c7c.js.md](docs/scripts/task_98d86c7c.js.md)。
 
 使用测试账号先行验证。停止使用时应禁用任务、删除订阅和敏感环境变量；怀疑凭据泄漏时立即在对应平台撤销会话。
@@ -236,4 +248,5 @@ _当前无此类脚本。_
 
 仓库发布许可证：`GPL-3.0-only`。每个脚本仍保留准确来源：
 
+- `scripts/cfmoto_checkin.py`：作者自有来源 `shaco_autowork/cf_sign.py`。 详见 [cfmoto_checkin.py.md](docs/scripts/cfmoto_checkin.py.md)。
 - `scripts/task_98d86c7c.js`：上游 `xdmjun/tbautosign` / `index.js` / `fec5a92235b2e12799ea539808851c83cfce634f`。 详见 [task_98d86c7c.js.md](docs/scripts/task_98d86c7c.js.md)。

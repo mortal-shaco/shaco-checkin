@@ -1,10 +1,10 @@
 # 春风动力签到
 
-- 管理状态：`待检查`（与本地脚本管理一致：待检查 / 已检查 / 上架）
+- 管理状态：`上架`（与本地脚本管理一致：待检查 / 已检查 / 上架）
 - 脚本路径：`scripts/cfmoto_checkin.py`
 - 青龙命令：`task scripts/cfmoto_checkin.py`
 - 建议 Cron：`5 0 * * *`
-- 发布哈希：`aaa5af4663c13099261f9b83107c3644034ad062ec7f7cd2a08aabe2c6594d6f`
+- 发布哈希：`611e4c72d6b5934c73b6d4bca5dba5d0be4b1224b6377ef63bf117f43c45eb7e`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -112,7 +112,7 @@ CFMOTO_COOKIE 每行一个账号
 
 ## 验证与兼容性
 
-SHA-256 `aaa5af4663c13099261f9b83107c3644034ad062ec7f7cd2a08aabe2c6594d6f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0ba7bb41fd4c339c`。
+SHA-256 `611e4c72d6b5934c73b6d4bca5dba5d0be4b1224b6377ef63bf117f43c45eb7e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0ba7bb41fd4c339c`。
 
 ## 副作用与风险
 
