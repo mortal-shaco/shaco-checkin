@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/nine_bot_checkin.py`
 - 青龙命令：`python3 scripts/nine_bot_checkin.py`
 - 建议 Cron：`0 7 * * *`
-- 发布哈希：`7f974f23ae6545be5f0eac3471006f0cfe1f32882d5df5295217aa4e1a65b4a1`
+- 发布哈希：`984581067f64f0467a9302ec9e0b13d7324cf6bf724013051cdc3ba670c937a8`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -120,7 +120,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `7f974f23ae6545be5f0eac3471006f0cfe1f32882d5df5295217aa4e1a65b4a1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8b80e03b90d5b3a1`。
+SHA-256 `984581067f64f0467a9302ec9e0b13d7324cf6bf724013051cdc3ba670c937a8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8b80e03b90d5b3a1`。
 
 ## 副作用与风险
 

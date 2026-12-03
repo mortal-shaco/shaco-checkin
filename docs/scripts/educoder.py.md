@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/educoder.py`
 - 青龙命令：`python3 scripts/educoder.py`
 - 建议 Cron：`54 8,10,14,16 * * 1-5`
-- 发布哈希：`fcf4e54ff2363cf6926b8d807e1eb887fc0b7e61fd87ca403a7d0907df077e54`
+- 发布哈希：`13890a55a582a8dd356243f2c17dcfae3bd2d42d6b88b096da30a757bac9039d`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -110,7 +110,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `fcf4e54ff2363cf6926b8d807e1eb887fc0b7e61fd87ca403a7d0907df077e54`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/56a92f26b6487e35`。
+SHA-256 `13890a55a582a8dd356243f2c17dcfae3bd2d42d6b88b096da30a757bac9039d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/56a92f26b6487e35`。
 
 ## 副作用与风险
 

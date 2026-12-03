@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_fbfb17a0.py`
 - 青龙命令：`python3 scripts/task_fbfb17a0.py`
 - 建议 Cron：`4 1 * * *`
-- 发布哈希：`9b59c7cc1a0d908041c60c1acca46eb592d9ccf7e93dad2548bd4d27ca13cb75`
+- 发布哈希：`e4d28a6eb9cb7867358eeb8ddb610d0baaa60c057fe354b7a6f1eb76248505c3`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -90,7 +90,7 @@ QIDIAN_ACCOUNTS 中每个非空行代表一个账号，格式为 QDSign|Cookie�
 
 ## 验证与兼容性
 
-SHA-256 `9b59c7cc1a0d908041c60c1acca46eb592d9ccf7e93dad2548bd4d27ca13cb75`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fbfb17a0c5ba2e60`。
+SHA-256 `e4d28a6eb9cb7867358eeb8ddb610d0baaa60c057fe354b7a6f1eb76248505c3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fbfb17a0c5ba2e60`。
 
 ## 副作用与风险
 

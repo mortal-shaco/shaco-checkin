@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_d09de588.py`
 - 青龙命令：`python3 scripts/task_d09de588.py`
 - 建议 Cron：`45 8 * * *`
-- 发布哈希：`c47573bc390560ba82ef3d101a4f9f6b7c3408be0027fff0b130218b65cf1699`
+- 发布哈希：`7944aa601dd7ce80108ae798e0b8840ef0607ae328c562de14c1b9c7479fe05b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -106,7 +106,7 @@ UPYUN_ACCOUNTS 每个非空行一个账号，格式为用户名|密码，仅拆�
 
 ## 验证与兼容性
 
-SHA-256 `c47573bc390560ba82ef3d101a4f9f6b7c3408be0027fff0b130218b65cf1699`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d09de5880a4e46d8`。
+SHA-256 `7944aa601dd7ce80108ae798e0b8840ef0607ae328c562de14c1b9c7479fe05b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d09de5880a4e46d8`。
 
 ## 副作用与风险
 

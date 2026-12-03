@@ -197,7 +197,7 @@ const TIEBA_REFERER = 'https://tieba.baidu.com/';
 const OUTCOMES = { success: 'success', alreadyComplete: 'already_complete', skipped: 'skipped', failed: 'failed' };
 const OUTCOME_ICONS = { success: '✅', alreadyComplete: '📅', skipped: '🚫', failed: '❌' };
 const STATUS_LABELS = { success: '成功', failure: '失败', 'partial-failure': '部分失败',
-  'dry-run': '断网演练通过', skipped: '跳过', 'configuration-error': '配置错误' };
+  'dry-run': '断网预演', skipped: '跳过', 'configuration-error': '配置错误' };
 const LOG_SEPARATOR = '='.repeat(60);
 const enabled = value => /^(1|true|yes|on)$/i.test(value || '');
 const dryRun = enabled(process.env.TIEBA_DRY_RUN);
@@ -244,13 +244,12 @@ function seconds(milliseconds) {
   return `${(milliseconds / 1000).toFixed(2)} 秒`;
 }
 
-function outcomeLines(counts, total = counts.total) {
+function outcomeLines(counts) {
   return [
-    `📋 总数 ${total}`,
-    `✅ 成功 ${counts.success}`,
-    `📅 已完成 ${counts.alreadyComplete ?? counts.already_complete}`,
-    `🚫 跳过 ${counts.skipped}`,
-    `❌ 失败 ${counts.failed}`,
+    `✅ 成功：${counts.success}`,
+    `☑️ 已完成：${counts.alreadyComplete ?? counts.already_complete}`,
+    `⏭️ 跳过：${counts.skipped}`,
+    `❌ 失败：${counts.failed}`,
   ];
 }
 
@@ -1185,7 +1184,7 @@ async function runAccount(account, credentials, totalAccounts, authOnly = false,
       } finally {
         processed++;
         if (processed % 10 === 0 || processed === targets.length || stopped) {
-          log(`📊 签到进度 ${processed}/${targets.length} (${(100 * processed / targets.length).toFixed(1)}%)`);
+          log(`📊 签到进度：${processed}/${targets.length} (${(100 * processed / targets.length).toFixed(1)}%)`);
         }
       }
     }
@@ -1216,15 +1215,16 @@ async function runAccount(account, credentials, totalAccounts, authOnly = false,
     account.elapsedMs = accountFinished - accountStarted;
     const tasks = account.tasks;
     const forumTotals = account.business.selectedForums
-      ? ['🎯 签到统计汇总', ...outcomeLines(account.task_details['逐吧签到'], account.business.selectedForums)] : [];
+      ? [`🎯 签到贴吧 · 总数：${account.business.selectedForums}`, ...outcomeLines(account.task_details['逐吧签到'])] : [];
     logStatistics(`${accountLabel} 任务统计`, [
       `最终状态：${STATUS_LABELS[account.status]}`,
       ...forumTotals,
-      `📋 子任务 ${tasks.total} 项 · 成功 ${tasks.success} · 已完成 ${tasks.alreadyComplete} · 跳过 ${tasks.skipped} · 失败 ${tasks.failed}`,
+      `📋 任务统计 · 总数：${tasks.total}`,
+      ...outcomeLines(tasks),
       `⏱️ 用时：${seconds(account.elapsedMs)}`,
       `🕐 完成时间：${localDateTime(accountFinished)}`,
     ]);
-    log(`==== ${accountLabel} 结束 ====`);
+    log(`==== ${accountLabel} 完成 ====`);
   }
 }
 
@@ -1562,7 +1562,7 @@ async function main() {
   if (!configuredAccounts && !configError) configError = '请填写 BDUSS，每个非空行一个账号';
   log(`==== ${TITLE} 开始 ====`);
   log(`🕐 开始时间：${localDateTime(started)}`);
-  log(`🎯 运行模式：${allDry ? '断网演练' : authOnly ? '只读登录检查' : '正式执行'}`);
+  log(`🎯 运行模式：${allDry ? '断网预演' : authOnly ? '只读登录检查' : '正式执行'}`);
   log(`👥 账号数量：${configuredAccounts}`);
   if (verbose && !configError && !authOnly) {
     log(`详细日志已启用，网页签到间隔 ${timing.webDelayMs}ms，客户端间隔 ${timing.minDelay} 至 ${timing.maxDelay} 秒，客户端批次间隔 ${timing.restEvery} 次`);
@@ -1575,6 +1575,7 @@ async function main() {
     accounts.push(account);
     await runAccount(account, parsedCredentials[index], configuredAccounts, authOnly, authVerificationStopped);
     authVerificationStopped ||= Boolean(account.authVerificationStopped);
+    log(`📊 账号进度：${accounts.length}/${configuredAccounts} (${(100 * accounts.length / configuredAccounts).toFixed(1)}%)`);
   }
   const failed = accounts.filter(account => account.failed).length;
   const status = configError ? 'configuration-error' : failed ? (failed === accounts.length ? 'failure' : 'partial-failure') : allDry ? 'dry-run' : 'success';
@@ -1603,8 +1604,14 @@ async function main() {
   const skippedAccounts = accounts.filter(account => account.status === 'skipped').length;
   logStatistics('汇总统计', [
     `最终状态：${STATUS_LABELS[status]}`,
-    `👥 账号 ${summary.accounts} 个 · 成功 ${summary.success} · 演练 ${summary.dryRunAccounts} · 跳过 ${skippedAccounts} · 失败 ${summary.failed - skippedAccounts} · 未执行 ${summary.unprocessedAccounts}`,
+    `📋 任务统计 · 总数：${summary.tasks.total}`,
     ...outcomeLines(summary.tasks),
+    `👥 账号统计 · 总数：${summary.accounts}`,
+    `✅ 成功：${summary.success}`,
+    `🧪 预演：${summary.dryRunAccounts}`,
+    `⏭️ 跳过：${skippedAccounts}`,
+    `❌ 失败：${summary.failed - skippedAccounts}`,
+    `未执行：${summary.unprocessedAccounts}`,
     ...describeTasks(summary.task_details),
     ...(summary.mode === 'live' && !configError ? [describeBusiness(summary.business)] : []),
     `📢 通知状态：${summary.notification}`,

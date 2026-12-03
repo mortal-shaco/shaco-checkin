@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/webvpn_fixed_api.py`
 - 青龙命令：`python3 scripts/webvpn_fixed_api.py`
 - 建议 Cron：`12 8 * * *`
-- 发布哈希：`4fa896d031a79bd35cd8b262d1a36d70e9b633e0267acb5ea78e342b2bc195a0`
+- 发布哈希：`a88690de20eaa6d5ffa7a6403969fe9eb5afaea2957271a06070191f6f36e7e0`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -126,7 +126,7 @@ CC98_ACCOUNTS 中每个非空行代表一个 CC98 账号，格式为用户名|�
 
 ## 验证与兼容性
 
-SHA-256 `4fa896d031a79bd35cd8b262d1a36d70e9b633e0267acb5ea78e342b2bc195a0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/862ebb51276428df`。
+SHA-256 `a88690de20eaa6d5ffa7a6403969fe9eb5afaea2957271a06070191f6f36e7e0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/862ebb51276428df`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/asynccheckin.py`
 - 青龙命令：`python3 scripts/asynccheckin.py`
 - 建议 Cron：`*/3 7-22 * * 1-5`
-- 发布哈希：`ee2445d331edeeb76bcb8155a7e7308a0304380ec9d90ac333cc3292d93b37d2`
+- 发布哈希：`9e5c2d99f9744fa747b6247e8a33b0d43a52af3311d55cb5ec8a290800afa908`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -121,7 +121,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `ee2445d331edeeb76bcb8155a7e7308a0304380ec9d90ac333cc3292d93b37d2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6e492a5f641ac92d`。
+SHA-256 `9e5c2d99f9744fa747b6247e8a33b0d43a52af3311d55cb5ec8a290800afa908`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6e492a5f641ac92d`。
 
 ## 副作用与风险
 

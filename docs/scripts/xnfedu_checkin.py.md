@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/xnfedu_checkin.py`
 - 青龙命令：`python3 scripts/xnfedu_checkin.py`
 - 建议 Cron：`13 8 * * *`
-- 发布哈希：`505845066b658ddf0de9eceb233915aa5d9a8783ad8ec7ea29851c1c42b75937`
+- 发布哈希：`e572ac3a5d722811696051df639cbd285f2a2a76fc317cd859221cb9a8cc1eea`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -90,7 +90,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `505845066b658ddf0de9eceb233915aa5d9a8783ad8ec7ea29851c1c42b75937`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9bc7812c7df257df`。
+SHA-256 `e572ac3a5d722811696051df639cbd285f2a2a76fc317cd859221cb9a8cc1eea`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9bc7812c7df257df`。
 
 ## 副作用与风险
 

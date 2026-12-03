@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/config.py`
 - 青龙命令：`python3 scripts/config.py`
 - 建议 Cron：`26 9 * * *`
-- 发布哈希：`46cfb1d855fe149e6fe0491d30cde51809a98b2e5601b058780b7e0702f58cce`
+- 发布哈希：`a014ddfebe3941a3753397ef2362343dbee30c19d8cf39fe1b049c549beea021`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -119,7 +119,7 @@ MEIMODU_ACCOUNT 每个非空行一个账号。支持邮箱#密码、cookie:Cooki
 
 ## 验证与兼容性
 
-SHA-256 `46cfb1d855fe149e6fe0491d30cde51809a98b2e5601b058780b7e0702f58cce`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/03d0e66b5d71fba8`。
+SHA-256 `a014ddfebe3941a3753397ef2362343dbee30c19d8cf39fe1b049c549beea021`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/03d0e66b5d71fba8`。
 
 ## 副作用与风险
 

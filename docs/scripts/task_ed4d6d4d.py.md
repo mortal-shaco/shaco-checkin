@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_ed4d6d4d.py`
 - 青龙命令：`python3 scripts/task_ed4d6d4d.py`
 - 建议 Cron：`53 8 * * *`
-- 发布哈希：`b02db9bbf85617edfb105896cb282ca15da6bbd4d58bba239c4883e87d3b048b`
+- 发布哈希：`7707ced6506fc95092c6c9ab08feed4c99a30457f7d260636764e34e6b257c8c`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -91,7 +91,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b02db9bbf85617edfb105896cb282ca15da6bbd4d58bba239c4883e87d3b048b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ed4d6d4d632e033e`。
+SHA-256 `7707ced6506fc95092c6c9ab08feed4c99a30457f7d260636764e34e6b257c8c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ed4d6d4d632e033e`。
 
 ## 副作用与风险
 

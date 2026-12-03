@@ -167,9 +167,51 @@ def log(msg: str) -> None:
     print(f"[{_ts()}] {msg}", flush=True)
 
 
-def log_stage(index: int, title: str, detail: str = "") -> None:
-    suffix = f" — {detail}" if detail else ""
-    log(f"阶段{index} {title}{suffix}")
+def log_stage(index: int, title: str, detail: str = "", total: int = 4) -> None:
+    suffix = f" · {detail}" if detail else ""
+    icon = ICON_SKIP if detail == "跳过真实网络请求" else "📌"
+    log(f"{icon} [{index}/{total}] {title}{suffix}")
+
+
+def log_counts(success, done, skipped, failed):
+    log(f"{ICON_OK} 成功：{success}")
+    log(f"{ICON_DONE} 已完成：{done}")
+    log(f"{ICON_SKIP} 跳过：{skipped}")
+    log(f"{ICON_FAIL} 失败：{failed}")
+
+
+def log_account_end(index, total, identity, stats, elapsed_ms, *, dry=False):
+    log(f"📊 === 账号 {index}/{total} 任务统计 ===")
+    log(f"📋 总数：{stats['total']}")
+    log_counts(0 if dry else stats["success"], stats["alreadyComplete"], stats["skipped"], stats["failed"])
+    if dry:
+        log(f"📝 参数检查通过：{stats['success']}")
+    log(f"👤 账号信息：{identity} · 耗时 {elapsed_ms / 1000:.3f} 秒")
+    log(f"==== 账号 {index}/{total} 完成 ====")
+    log(f"📊 账号进度：{index}/{total} ({index / total:.1%})")
+
+
+def log_final_totals(results, dry, success, done, skipped, failed):
+    log("=" * 60)
+    log("📊 === 汇总统计 ===")
+    log(f"📋 任务统计 · 总数：{success + done + skipped + failed}")
+    log_counts(0 if dry else success, done, skipped, failed)
+    if dry:
+        log(f"📝 参数检查通过：{success}")
+    log(f"👥 账号统计 · 总数：{len(results)}")
+    account_skips = sum(row.get("status") == "skipped" for row in results)
+    account_failures = sum(not row.get("ok") and row.get("status") != "skipped" for row in results)
+    passed = sum(bool(row.get("ok")) for row in results)
+    log_counts(0 if dry else passed, 0, account_skips, account_failures)
+    if dry:
+        log(f"📝 预演通过：{passed}")
+
+
+def log_final_state(status):
+    label = {"success": "成功", "failure": "失败", "partial-failure": "部分失败",
+             "configuration-error": "配置错误", "dry-run": "断网预演"}[status]
+    log(f"🎉 最终状态：{label}")
+    log(f"==== {SCRIPT_NAME} 完成 ====")
 
 
 def _env_truthy(name: str) -> bool:
@@ -538,7 +580,7 @@ def run_account_dry(
 ) -> Dict[str, Any]:
     started = _now()
     label = f"账号{index}"
-    log(f"—— {label}/{total} 开始（预演）——")
+    log(f"==== 账号 {index}/{total} 开始 ====")
     stats = {
         "total": 4,
         "success": 0,
@@ -574,11 +616,7 @@ def run_account_dry(
     elapsed = int((_now() - started).total_seconds() * 1000)
     result["elapsedMs"] = elapsed
     result["stats"] = stats
-    log(
-        f"{label} 统计: 总任务={stats['total']} 成功={stats['success']} "
-        f"已完成={stats['alreadyComplete']} 跳过={stats['skipped']} "
-        f"失败={stats['failed']} 耗时={elapsed}ms"
-    )
+    log_account_end(index, total, result["identity"], stats, elapsed, dry=True)
     return result
 
 
@@ -587,7 +625,7 @@ def run_account_live(
 ) -> Dict[str, Any]:
     started = _now()
     label = f"账号{index}"
-    log(f"—— {label}/{total} 开始 ——")
+    log(f"==== 账号 {index}/{total} 开始 ====")
     stats = {
         "total": 3,
         "success": 0,
@@ -605,14 +643,14 @@ def run_account_live(
         "stats": stats,
     }
     try:
-        log_stage(1, "校验账号格式")
+        log_stage(1, "校验账号格式", total=3)
         if not account.get("cookie") and (not account.get("username") or not account.get("password")):
             raise RuntimeError("账号凭据不完整")
         stats["success"] += 1
         log(f"  {ICON_OK} 参数就绪（不输出凭据）")
 
         stage2_start = _now()
-        log_stage(2, "核对本人官网会话")
+        log_stage(2, "核对本人官网会话", total=3)
         client = ForumClient(timeout=timeout)
         if account.get('cookie'):
             client.use_cookie(account['cookie'])
@@ -626,7 +664,7 @@ def run_account_live(
         stats["success"] += 1
 
         stage3_started = _now()
-        log_stage(3, "执行并确认签到")
+        log_stage(3, "执行并确认签到", total=3)
         outcome = perform_sign(client)
         stage3_ms = int((_now()-stage3_started).total_seconds()*1000)
         sign_msg = f"{outcome.get('sign_message') or ''}（耗时 {stage3_ms}ms）"
@@ -650,11 +688,7 @@ def run_account_live(
 
     elapsed = int((_now() - started).total_seconds() * 1000)
     result["elapsedMs"] = elapsed
-    log(
-        f"{result['identity']} 统计: 总任务={stats['total']} "
-        f"成功={stats['success']} 已完成={stats['alreadyComplete']} "
-        f"跳过={stats['skipped']} 失败={stats['failed']} 耗时={elapsed}ms"
-    )
+    log_account_end(index, total, result["identity"], stats, elapsed)
     return result
 
 
@@ -664,11 +698,9 @@ def main() -> int:
     mode = "dry-run" if dry else "live"
     timeout = _http_timeout()
 
-    print("=" * 56)
-    print(f"  {SCRIPT_NAME}")
-    print("=" * 56)
-    log(f"🚀 开始时间: {_iso(task_start)}")
-    log(f"运行模式: {mode}")
+    log(f"==== {SCRIPT_NAME} 开始 ====")
+    log(f"🕐 开始时间：{_iso(task_start)}")
+    log(f"🎯 运行模式：{'断网预演' if dry else '正式执行'}")
     log(f"目录 ID: {CATALOG_ID}")
 
     notify_status = "pending"
@@ -688,7 +720,7 @@ def main() -> int:
                 f"获取方式: 在青龙环境变量中新增 {CRED_ENV}，"
                 "每行一个账号，填写本人官网 Cookie 或旧的 用户名&密码"
             )
-            log("账号数量: 0")
+            log("账号数量：0")
         else:
             log(f"凭据来源: {source_name}（内容已脱敏）")
             try:
@@ -700,7 +732,7 @@ def main() -> int:
                 log(f"{ICON_FAIL} 账号解析失败: {exc}")
                 accounts = []
 
-            log(f"账号数量: {len(accounts)}")
+            log(f"账号数量：{len(accounts)}")
             if not config_error and not accounts:
                 config_error = True
                 exit_code = 2
@@ -712,7 +744,10 @@ def main() -> int:
                 stopped = False
                 for idx, acc in enumerate(accounts, start=1):
                     if stopped:
-                        log(f'{ICON_SKIP} 账号{idx} 跳过，服务已要求验证或限制请求，耗时 0ms')
+                        log(f"==== 账号 {idx}/{total} 开始 ====")
+                        log(f"{ICON_SKIP} 服务已要求验证或限制请求，跳过该账号")
+                        log_account_end(idx, total, f"账号{idx}",
+                                        {"total": 3, "success": 0, "alreadyComplete": 0, "skipped": 3, "failed": 0}, 0)
                         ar={'index':idx,'identity':f'账号{idx}','ok':False,'status':'skipped',
                             'message':'服务要求验证后停止','elapsedMs':0,'stats':{'skipped':3}}
                     elif dry:
@@ -746,9 +781,6 @@ def main() -> int:
     skipped_count = sum(a.get("status")=="skipped" for a in account_results)
     total_accounts = len(account_results)
 
-    print("-" * 56)
-    log("任务统计")
-    log(f"  账号结果: 总数={total_accounts} {'预演通过' if dry else '成功'}={ok_count} 失败={fail_count}")
     sub_success = sum(
         int((a.get("stats") or {}).get("success") or 0) for a in account_results
     )
@@ -762,12 +794,9 @@ def main() -> int:
         int((a.get("stats") or {}).get("alreadyComplete") or 0)
         for a in account_results
     )
-    log(
-        f"  子任务结果: {'参数检查通过' if dry else '成功'}={sub_success} 已完成={sub_done} "
-        f"跳过={sub_skip} 失败={sub_fail}"
-    )
-    log(f"  总耗时: {elapsed_ms}ms")
-    log(f"  完成时间: {_iso(task_end)}")
+    log_final_totals(account_results, dry, sub_success, sub_done, sub_skip, sub_fail)
+    log(f"⏱️ 总耗时：{elapsed_ms / 1000:.3f} 秒")
+    log(f"🕐 完成时间：{_iso(task_end)}")
 
     if dry and not config_error:
         event = "dry-run"
@@ -796,19 +825,12 @@ def main() -> int:
     body = "\n".join(lines)
     _ql_run_footer, _ = random_text(dry_run=dry or config_error or any(a.get("verificationStop") for a in account_results), timeout=3.0)
     notify_status = send_notification(SCRIPT_NAME, (body + "\n" + _ql_run_footer))
-    log(f"通知状态: {notify_status}")
+    log(f"📢 通知状态：{notify_status}")
 
-    final_icon = {
-        "success": ICON_OK,
-        "dry-run": ICON_OK,
-        "partial-failure": ICON_WARN,
-        "failure": ICON_FAIL,
-        "configuration-error": ICON_FAIL,
-    }.get(summary_status, ICON_WARN)
-    log(f"最终状态: {final_icon} {summary_status}")
     if dry and not config_error:
         print("DRY_RUN_OK")
 
+    log_final_state(summary_status)
     task_summary = {
         "accountStatistics": {
             "total": total_accounts,

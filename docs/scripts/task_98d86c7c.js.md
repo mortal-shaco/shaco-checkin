@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_98d86c7c.js`
 - 青龙命令：`node scripts/task_98d86c7c.js`
 - 建议 Cron：`48 10 * * *`
-- 发布哈希：`33a164fa1a15c50950651e201b70e9f3c1d90581978268fe1fb1c07005ac87af`
+- 发布哈希：`fa910cbc291e2d99432f5f8c5800b98c3b38f7e66f4bdc3d4db9d87703f0b798`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -304,7 +304,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `33a164fa1a15c50950651e201b70e9f3c1d90581978268fe1fb1c07005ac87af`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/98d86c7c8da22e52`。
+SHA-256 `fa910cbc291e2d99432f5f8c5800b98c3b38f7e66f4bdc3d4db9d87703f0b798`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/98d86c7c8da22e52`。
 
 ## 副作用与风险
 

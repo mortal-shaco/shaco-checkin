@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/day.py`
 - 青龙命令：`python3 scripts/day.py`
 - 建议 Cron：`58 8 * * *`
-- 发布哈希：`87e043a394dd503c07880f4dea165ea490c51fe1ca090e43f4ef3c4e11887d7f`
+- 发布哈希：`1c85f9bb638602159fcb4cc993e79ac9e44735349fb592090fed3c8ee3e70b28`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -99,7 +99,7 @@ FORUM_AUTO_SIGN_ACCOUNTS 每个非空行一个账号，格式为用户名|密码
 
 ## 验证与兼容性
 
-SHA-256 `87e043a394dd503c07880f4dea165ea490c51fe1ca090e43f4ef3c4e11887d7f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/44fd1f3761334ce8`。
+SHA-256 `1c85f9bb638602159fcb4cc993e79ac9e44735349fb592090fed3c8ee3e70b28`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/44fd1f3761334ce8`。
 
 ## 副作用与风险
 

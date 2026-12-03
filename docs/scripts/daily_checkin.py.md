@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/daily_checkin.py`
 - 青龙命令：`python3 scripts/daily_checkin.py`
 - 建议 Cron：`21 8 * * *`
-- 发布哈希：`1b13116f12c9125ce032a24f536826926db98fb892d73adfb006277535344add`
+- 发布哈希：`069c371ffbd194a3434ea8afeb67422ee77d61d8f60d7f0b6c634e53936d3c5b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -91,7 +91,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `1b13116f12c9125ce032a24f536826926db98fb892d73adfb006277535344add`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/76ac41287db3688b`。
+SHA-256 `069c371ffbd194a3434ea8afeb67422ee77d61d8f60d7f0b6c634e53936d3c5b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/76ac41287db3688b`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/dawushiye.py`
 - 青龙命令：`python3 scripts/dawushiye.py`
 - 建议 Cron：`7 8 * * *`
-- 发布哈希：`748d6170b700acea62dc931ffd5e33cd1fb4bb3a95bcecf8b454ee7a2049433c`
+- 发布哈希：`702069e186a3e0764f90130181a87ea5b6ca50441524968ed0fcdc9332b658a1`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -76,7 +76,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `748d6170b700acea62dc931ffd5e33cd1fb4bb3a95bcecf8b454ee7a2049433c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e787b4b7d6d30c4b`。
+SHA-256 `702069e186a3e0764f90130181a87ea5b6ca50441524968ed0fcdc9332b658a1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e787b4b7d6d30c4b`。
 
 ## 副作用与风险
 

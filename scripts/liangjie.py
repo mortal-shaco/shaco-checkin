@@ -353,20 +353,34 @@ def is_already_signed(payload: Any) -> bool:
     return any(hint.lower() in lowered for hint in ALREADY_HINTS)
 
 
+def log_task_statistics(statistics) -> None:
+    for state, label in (("success", "成功"), ("alreadyComplete", "已完成"), ("skipped", "跳过"), ("failure", "失败")):
+        log(f"{ICONS[state]} {label}：{statistics[state]}")
+
+
+def display_run_status(status: str) -> str:
+    return {
+        "success": "成功", "alreadyComplete": "已完成", "skipped": "跳过", "failure": "失败",
+        "partial-failure": "部分失败", "configuration-error": "配置错误", "dry-run": "断网预演",
+    }[status]
+
+
 class AccountRunner:
-    def __init__(self, number: int) -> None:
+    def __init__(self, number: int, total_accounts: int, total_stages: int) -> None:
         self.number = number
+        self.total_accounts = total_accounts
+        self.total_stages = total_stages
         self.started = time.monotonic()
         self.stats = dict.fromkeys(STATES, 0)
         self.status = "failure"
         self.identity = ""
+        log(f"==== 账号 {number}/{total_accounts} 开始 ====")
 
     def display(self) -> str:
         return self.identity or "账号{}".format(self.number)
 
     def stage(self, number: int, name: str, operation):
         started = time.monotonic()
-        log("账号 {} · 阶段 {} {}：开始".format(self.display(), number, name))
         state, detail = "failure", "操作未完成"
         try:
             state, detail, result = operation()
@@ -379,33 +393,20 @@ class AccountRunner:
             raise SafeError(detail) from None
         finally:
             self.stats[state] += 1
-            log(
-                "账号 {} · 阶段 {} {}：{} {}（{:.2f}秒）".format(
-                    self.display(),
-                    number,
-                    name,
-                    ICONS.get(state, ICONS["failure"]),
-                    detail,
-                    time.monotonic() - started,
-                )
-            )
+            icon = ICONS.get(state, ICONS["failure"])
+            log(f"{icon} [{number}/{self.total_stages}] {name} · {detail} · {time.monotonic() - started:.2f} 秒")
 
     def skip(self, number: int, name: str, reason: str) -> None:
         self.stage(number, name, lambda: ("skipped", reason, None))
 
     def finish(self) -> None:
-        log(
-            "账号 {} 统计：总任务 {}，成功 {}，已完成 {}，跳过 {}，失败 {}，耗时 {:.2f}秒；状态 {}".format(
-                self.display(),
-                sum(self.stats.values()),
-                self.stats["success"],
-                self.stats["alreadyComplete"],
-                self.stats["skipped"],
-                self.stats["failure"],
-                time.monotonic() - self.started,
-                self.status,
-            )
-        )
+        log(f"📊 === 账号 {self.number}/{self.total_accounts} 任务统计 ===")
+        log(f"📋 总数：{sum(self.stats.values())}")
+        log_task_statistics(self.stats)
+        log(f"{ICONS.get(self.status, '🧪')} {self.display()} · {display_run_status(self.status)} · "
+            f"耗时 {time.monotonic() - self.started:.2f} 秒")
+        log(f"==== 账号 {self.number}/{self.total_accounts} 完成 ====")
+        log(f"📊 账号进度：{self.number}/{self.total_accounts} ({self.number / self.total_accounts:.1%})")
 
 
 class LiangjieClient:
@@ -730,33 +731,26 @@ def main() -> int:
     timeout = float(DEFAULT_TIMEOUT)
     config_error: Optional[str] = None
 
-    log("========== {} ==========".format(TITLE))
-    log(
-        "开始时间：{}；运行模式：{}；账号数：待解析".format(
-            started_at, "断网预演" if dry_run else "真实执行"
-        )
-    )
+    log(f"==== {TITLE} 开始 ====")
+    log(f"🕐 开始时间：{started_at}")
+    log(f"🎯 运行模式：{'断网预演' if dry_run else '正式执行'}")
 
     try:
         if dry_setting not in TRUE_VALUES | FALSE_VALUES | {""}:
             raise SafeError("LIANGJIE_DRY_RUN 配置无效，停止执行")
         timeout = resolve_timeout()
         accounts_data = load_accounts()
-        log(
-            "运行模式：{}；账号数：{}；请求超时：{}秒".format(
-                "断网预演" if dry_run else "真实执行",
-                len(accounts_data),
-                int(timeout) if timeout.is_integer() else timeout,
-            )
-        )
+        log(f"📝 账号数量：{len(accounts_data)}")
+        log("请求超时：{}秒".format(int(timeout) if timeout.is_integer() else timeout))
     except SafeError as error:
         config_error = str(error)
-        log("阶段 0 参数配置：❌ " + config_error)
+        log(f"📝 账号数量：{len(accounts_data)}")
+        log(f"❌ 参数配置：{config_error}")
 
     accounts: List[AccountRunner] = []
     if config_error is None:
         for number, account in enumerate(accounts_data, 1):
-            runner = AccountRunner(number)
+            runner = AccountRunner(number, len(accounts_data), 3)
             accounts.append(runner)
             try:
                 run_account(runner, account, timeout, dry_run)
@@ -799,41 +793,30 @@ def main() -> int:
             "是" if config_error else "否",
         )
     )
-    log("阶段 通知：开始")
-    notification_started = time.monotonic()
     _ql_run_footer, _ = random_text(dry_run=dry_run, timeout=3.0)
     try:
         notification = notify((body + "\n" + _ql_run_footer), dry_run)
     except Exception:
         notification = "unavailable-or-failed"
         log("通知：⚠️ 适配器发现或调用失败；保留业务退出码")
-    log("阶段 通知：结束（{:.2f}秒）".format(time.monotonic() - notification_started))
     finished_at = clock()
     elapsed = round(time.monotonic() - started, 2)
-    log("--------------------------------------------------------")
-    log(
-        "任务统计：账号 {}，成功 {}（含已完成 {}），失败 {}，预演 {}".format(
-            account_total,
-            succeeded,
-            counts["alreadyComplete"],
-            failed,
-            counts["dry-run"],
-        )
-    )
-    log(
-        "子任务统计：总数 {}，成功 {}，已完成 {}，跳过 {}，失败 {}".format(
-            sum(tasks.values()),
-            tasks["success"],
-            tasks["alreadyComplete"],
-            tasks["skipped"],
-            tasks["failure"],
-        )
-    )
-    log(
-        "完成时间：{}；总耗时 {:.2f}秒；通知状态 {}；最终状态 {}".format(
-            finished_at, elapsed, notification, status
-        )
-    )
+    log("=" * 60)
+    log("📊 === 汇总统计 ===")
+    log(f"📋 任务统计 · 总数：{sum(tasks.values())}")
+    log_task_statistics(tasks)
+    log(f"👥 账号统计 · 总数：{account_total}")
+    log(f"✅ 成功：{counts['success']}")
+    log(f"☑️ 已完成：{counts['alreadyComplete']}")
+    log(f"⏭️ 跳过：{account_total - len(accounts)}")
+    log(f"❌ 失败：{counts['failure']}")
+    if dry_run:
+        log(f"🧪 预演：{counts['dry-run']}")
+    log(f"📢 通知状态：{notification}")
+    log(f"⏱️ 总耗时：{elapsed:.2f} 秒")
+    log(f"🕐 完成时间：{finished_at}")
+    log(f"🎉 最终状态：{display_run_status(status)}")
+    log(f"==== {TITLE} 完成 ====")
     if dry_run and exit_code == 0:
         print("DRY_RUN_OK", flush=True)
     print(

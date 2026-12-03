@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_9a14e9eb.py`
 - 青龙命令：`python3 scripts/task_9a14e9eb.py`
 - 建议 Cron：`39 0 * * *`
-- 发布哈希：`79921faf7bca5419e1dde0d4d9945c23778e256e36e3461cd3a4ca9f7009ef72`
+- 发布哈希：`933f6fe32c6e15878fcbf460b326f0a385f1bf875772193beae2ff1921d3dec2`
 - 许可证：`Apache-2.0`
 
 ## 脚本功能
@@ -68,7 +68,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `79921faf7bca5419e1dde0d4d9945c23778e256e36e3461cd3a4ca9f7009ef72`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9a14e9eb7997f1a3`。
+SHA-256 `933f6fe32c6e15878fcbf460b326f0a385f1bf875772193beae2ff1921d3dec2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9a14e9eb7997f1a3`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/pica_punch.py`
 - 青龙命令：`python3 scripts/pica_punch.py`
 - 建议 Cron：`45 5 * * *`
-- 发布哈希：`3d16d2677ab68dc05ce797d95fec125327e71137c9a4638e9cab76dbde314d71`
+- 发布哈希：`9c6768a8823116b619e63607307c51cfa1545c9f922dee00b9f822a522df7581`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -83,7 +83,7 @@ PICA_ACCOUNTS 中每个非空行代表一个账号，格式为邮箱或用户名
 
 ## 验证与兼容性
 
-SHA-256 `3d16d2677ab68dc05ce797d95fec125327e71137c9a4638e9cab76dbde314d71`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4089584217b116a7`。
+SHA-256 `9c6768a8823116b619e63607307c51cfa1545c9f922dee00b9f822a522df7581`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4089584217b116a7`。
 
 ## 副作用与风险
 

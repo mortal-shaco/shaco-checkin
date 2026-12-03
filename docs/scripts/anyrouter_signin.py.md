@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/anyrouter_signin.py`
 - 青龙命令：`python3 scripts/anyrouter_signin.py`
 - 建议 Cron：`6,42 9 * * *`
-- 发布哈希：`8096a6fe09c48be84673c5c33090bc0af63159a3c27d724c4ef513b38e197b0c`
+- 发布哈希：`e053eb22e42d6f0fff0576235db3c008345807a342a2025f0923553b007f7fbe`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -128,7 +128,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `8096a6fe09c48be84673c5c33090bc0af63159a3c27d724c4ef513b38e197b0c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/71b8e4efd81a4495`。
+SHA-256 `e053eb22e42d6f0fff0576235db3c008345807a342a2025f0923553b007f7fbe`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/71b8e4efd81a4495`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/t00ls_sign.py`
 - 青龙命令：`python3 scripts/t00ls_sign.py`
 - 建议 Cron：`21 1 * * *`
-- 发布哈希：`75ce63447502de0f762c27b3080448f78ed636e22b36415ceefe581598ea4f10`
+- 发布哈希：`37319d44043d1d18f2fb83cf5cb0cb7481dd3398cafb2b2dcba31d92b3837214`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -169,7 +169,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `75ce63447502de0f762c27b3080448f78ed636e22b36415ceefe581598ea4f10`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/06364e72aec0863e`。
+SHA-256 `37319d44043d1d18f2fb83cf5cb0cb7481dd3398cafb2b2dcba31d92b3837214`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/06364e72aec0863e`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/nodeoj.py`
 - 青龙命令：`python3 scripts/nodeoj.py`
 - 建议 Cron：`1 10 * * *`
-- 发布哈希：`64f4a20c0b947ebe95ad2d6c6d33371657fd497db12996099aab755c8b626ba4`
+- 发布哈希：`a4485f980fe4cc91cf8d65f3723c21609716a777c31d1a0a42d486edaaae71b9`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -90,7 +90,7 @@ NODEOJ_SSID 每个非空行一个账号 ssid；也可粘贴含 ssid= 的 Cookie 
 
 ## 验证与兼容性
 
-SHA-256 `64f4a20c0b947ebe95ad2d6c6d33371657fd497db12996099aab755c8b626ba4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/046c5c66d83d3094`。
+SHA-256 `a4485f980fe4cc91cf8d65f3723c21609716a777c31d1a0a42d486edaaae71b9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/046c5c66d83d3094`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/arctime_auto_sign.py`
 - 青龙命令：`python3 scripts/arctime_auto_sign.py`
 - 建议 Cron：`56 8 * * *`
-- 发布哈希：`d649300027d17e5ffdcf15ab8b16e1c97a70788bbb38871d08b5e0eaf4682627`
+- 发布哈希：`b333a7becae721402511d3d1a15ae18fff960e0bb6f49f5b32ca8baee22944ee`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -91,7 +91,7 @@ ARCTIME_ACCOUNTS 中每个非空行是一个独立账号，格式为 用户名|�
 
 ## 验证与兼容性
 
-SHA-256 `d649300027d17e5ffdcf15ab8b16e1c97a70788bbb38871d08b5e0eaf4682627`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3c8ee1df1aee7324`。
+SHA-256 `b333a7becae721402511d3d1a15ae18fff960e0bb6f49f5b32ca8baee22944ee`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3c8ee1df1aee7324`。
 
 ## 副作用与风险
 

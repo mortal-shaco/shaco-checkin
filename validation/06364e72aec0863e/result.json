@@ -1,15 +1,17 @@
 {
   "catalogId": "06364e72aec0863e",
-  "candidateSha256": "e2d7dd25987efd18329c75d3d5340b4712afa07a1e73fc17114c16aa8903aa2b",
+  "candidateSha256": "7da52ee8830562c59ce18ef4700be1749eb81ed10363023b2e018798f79dbf36",
   "mode": "basic",
   "exitCode": 0,
   "businessResult": "not-verified",
-  "testedAt": "2026-12-02T10:42:08.848886+00:00",
+  "testedAt": "2026-12-03T02:21:53.429507+00:00",
   "checks": [
     "exact-hash",
     "syntax",
     "provenance",
     "license",
-    "usage-documentation"
-  ]
+    "usage-documentation",
+    "logging-style-offline"
+  ],
+  "loggingStyle": "qinglong-account-progress-v3"
 }

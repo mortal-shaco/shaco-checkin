@@ -233,6 +233,22 @@ def log(text: str) -> None:
     print("[{}] {}".format(time.strftime("%H:%M:%S"), text), flush=True)
 
 
+def _ql_log_task_counts(stats):
+    log(f"✅ 成功：{stats['success']}")
+    log(f"☑️ 已完成：{stats['alreadyComplete']}")
+    log(f"⏭️ 跳过：{stats['skipped']}")
+    log(f"❌ 失败：{stats['failure']}")
+
+
+def _ql_log_status(status):
+    return {
+        "success": "成功", "alreadyComplete": "已完成", "skipped": "已跳过",
+        "partial-failure": "部分失败", "failure": "失败", "dry-run": "断网预演",
+        "configuration-error": "配置错误",
+    }.get(status, status)
+
+
+
 def env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
@@ -358,7 +374,8 @@ class AccountRunner:
 
     def stage(self, number: int, name: str, operation):
         started = time.monotonic()
-        log("账号 {} · 阶段 {} {}：开始".format(self.display(), number, name))
+        phase_total = getattr(self, "_ql_log_phase_count", None)
+        position = f"[{number}/{phase_total}]" if phase_total else f"阶段 {number}"
         state, detail = "failure", "操作未完成"
         try:
             state, detail, result = operation()
@@ -372,32 +389,24 @@ class AccountRunner:
         finally:
             self.stats[state] += 1
             log(
-                "账号 {} · 阶段 {} {}：{} {}（{:.2f}秒）".format(
-                    self.display(),
-                    number,
-                    name,
-                    ICONS.get(state, ICONS["failure"]),
-                    detail,
-                    time.monotonic() - started,
-                )
+                f"{ICONS.get(state, ICONS['failure'])} {position} {name} · {detail} · "
+                f"{time.monotonic() - started:.2f} 秒"
             )
 
     def skip(self, number: int, name: str, reason: str) -> None:
         self.stage(number, name, lambda: ("skipped", reason, None))
 
     def finish(self) -> None:
-        log(
-            "账号 {} 统计：总任务 {}，成功 {}，已完成 {}，跳过 {}，失败 {}，耗时 {:.2f}秒；状态 {}".format(
-                self.display(),
-                sum(self.stats.values()),
-                self.stats["success"],
-                self.stats["alreadyComplete"],
-                self.stats["skipped"],
-                self.stats["failure"],
-                time.monotonic() - self.started,
-                self.status,
-            )
-        )
+        counter = getattr(self, "_ql_log_account_count", None)
+        account_marker = f"{self.number}/{counter}" if counter else str(self.number)
+        log(f"📊 === 账号 {account_marker} 任务统计 ===")
+        identity = self.display()
+        if identity and identity not in {str(self.number), f"账号{self.number}"}:
+            log(f"👤 账号标识：{identity}")
+        log(f"📋 总数：{sum(self.stats.values())}")
+        _ql_log_task_counts(self.stats)
+        log(f"⏱️ 账号耗时：{time.monotonic() - self.started:.2f} 秒")
+        log(f"🎉 账号状态：{_ql_log_status(self.status)}")
 
 
 class OfficialRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -909,9 +918,18 @@ def select_workflow(argv, when, dry):
 
 def skip_schedule(dry, started):
     elapsed = time.monotonic() - started
-    log('⏭️ 阶段 1 调度校验：当前时点无对应账号或任务；手工可指定 --official / --legacy')
-    log('📊 账号统计：0；子任务统计：0；结果：已跳过')
-    log(f'🏁 完成时间 {clock()}，耗时 {elapsed:.2f}秒')
+    log("📝 账号数量：0")
+    log("⏭️ [1/1] 调度校验 · 当前时点无对应账号或任务，可手工指定 --official / --legacy")
+    log("=" * 60)
+    log("📊 === 汇总统计 ===")
+    log("📋 任务统计 · 总数：0")
+    _ql_log_task_counts(dict.fromkeys(STATES, 0))
+    log("👥 账号统计 · 总数：0")
+    log("📢 通知状态：已跳过")
+    log(f"⏱️ 总耗时：{elapsed:.2f} 秒")
+    log(f"🕐 完成时间：{clock()}")
+    log("🎉 最终状态：已跳过")
+    log(f"==== {TITLE} 完成 ====")
     footer, _ = random_text(dry_run=True)
     result = {'task': TITLE, 'status': 'schedule-skip', 'mode': 'dry-run' if dry else 'schedule-skip',
               'accounts': 0, 'tasks': dict.fromkeys(STATES, 0), 'durationSeconds': elapsed, 'notification': 'skipped'}
@@ -933,12 +951,9 @@ def main(argv=(), scheduled_at=None) -> int:
     mail_config = {}
     disabled_keys = set()
 
-    log("========== {} ==========".format(TITLE))
-    log(
-        "🚀 开始时间：{}；运行模式：{}；账号数：待解析".format(
-            started_at, "断网预演" if dry_run else "真实执行"
-        )
-    )
+    log(f"==== {TITLE} 开始 ====")
+    log(f"🕐 开始时间：{started_at}")
+    log(f"🎯 运行模式：{'断网预演' if dry_run else '正式执行'}")
 
     try:
         if dry_setting not in TRUE_VALUES | FALSE_VALUES | {""}:
@@ -960,23 +975,21 @@ def main(argv=(), scheduled_at=None) -> int:
             accounts_data = official_accounts()
         if not accounts_data:
             raise SafeError("ANYROUTER_ACCOUNTS 没有有效账号行")
-        log(
-            "运行模式：{} · {}；账号数：{}；请求超时：{}秒".format(
-                "断网预演" if dry_run else "真实执行",
-                "旧配置模式" if mode == 'legacy' else "官方账号模式", len(accounts_data),
-                int(timeout) if timeout.is_integer() else timeout,
-            )
-        )
+        log('🧩 模式详情：{}；请求超时：{}秒'.format('旧配置模式' if mode == 'legacy' else '官方账号模式', int(timeout) if timeout.is_integer() else timeout))
     except SafeError as error:
         config_error = str(error)
         log("阶段 0 参数配置：❌ " + config_error)
 
+    log(f"📝 账号数量：{len(accounts_data)}")
     accounts: List[AccountRunner] = []
     seen_users, seen_config = set(), set()
     stopped = False
     if config_error is None:
         for number, item in enumerate(accounts_data, 1):
+            log(f"==== 账号 {number}/{len(accounts_data)} 开始 ====")
             runner = AccountRunner(number)
+            runner._ql_log_account_count = len(accounts_data)
+            runner._ql_log_phase_count = 4
             accounts.append(runner)
             key = account_key(item)
             try:
@@ -998,6 +1011,8 @@ def main(argv=(), scheduled_at=None) -> int:
                 log("账号 {}：❌ 未预期的本地错误，详情已抑制".format(number))
             finally:
                 runner.finish()
+                log(f"==== 账号 {number}/{len(accounts_data)} 完成 ====")
+                log(f"📊 账号进度：{number}/{len(accounts_data)} ({number / len(accounts_data):.1%})")
             if not stopped and not dry_run and number != len(accounts_data):
                 time.sleep(1)
 
@@ -1049,30 +1064,21 @@ def main(argv=(), scheduled_at=None) -> int:
     log("阶段 通知：结束（{:.2f}秒）".format(time.monotonic() - notification_started))
     finished_at = clock()
     elapsed = round(time.monotonic() - started, 2)
-    log("--------------------------------------------------------")
-    log(
-        "任务统计：账号 {}，成功 {}（含已完成 {}），失败 {}，预演 {}".format(
-            account_total,
-            succeeded,
-            counts["alreadyComplete"],
-            failed,
-            counts["dry-run"],
-        )
-    )
-    log(
-        "子任务统计：总数 {}，成功 {}，已完成 {}，跳过 {}，失败 {}".format(
-            sum(tasks.values()),
-            tasks["success"],
-            tasks["alreadyComplete"],
-            tasks["skipped"],
-            tasks["failure"],
-        )
-    )
-    log(
-        "完成时间：{}；总耗时 {:.2f}秒；通知状态 {}；最终状态 {}".format(
-            finished_at, elapsed, notification, status
-        )
-    )
+    log("=" * 60)
+    log("📊 === 汇总统计 ===")
+    log(f"📋 任务统计 · 总数：{sum(tasks.values())}")
+    _ql_log_task_counts(tasks)
+    log(f"👥 账号统计 · 总数：{account_total}")
+    log(f"✅ 成功：{counts['success']}")
+    log(f"☑️ 已完成：{counts['alreadyComplete']}")
+    log(f"⏭️ 跳过：{counts.get('skipped', 0)}")
+    log(f"❌ 失败：{failed}")
+    log(f"🧪 预演：{counts['dry-run']}")
+    log(f"📢 通知状态：{notification}")
+    log(f"⏱️ 总耗时：{elapsed:.2f} 秒")
+    log(f"🕐 完成时间：{finished_at}")
+    log(f"🎉 最终状态：{_ql_log_status(status)}")
+    log(f"==== {TITLE} 完成 ====")
     if dry_run and exit_code == 0:
         print("DRY_RUN_OK", flush=True)
     print(

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/haodou.py`
 - 青龙命令：`python3 scripts/haodou.py`
 - 建议 Cron：`14 9 * * *`
-- 发布哈希：`120f9b2fd02058b35e4da5c420e45b710a0551a0097d28046fd66e60fa537d73`
+- 发布哈希：`11b4cac4ee3f09c02f7bb2490960d04cc21959424d108fa29821664f39482319`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -78,7 +78,7 @@ HAODOU_ACCOUNT 每个非空行一个账号，格式为账号|密码，仅拆首�
 
 ## 验证与兼容性
 
-SHA-256 `120f9b2fd02058b35e4da5c420e45b710a0551a0097d28046fd66e60fa537d73`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/bafb80cab6b6c282`。
+SHA-256 `11b4cac4ee3f09c02f7bb2490960d04cc21959424d108fa29821664f39482319`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/bafb80cab6b6c282`。
 
 ## 副作用与风险
 
