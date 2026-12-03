@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kfzy.js`
 - 青龙命令：`node scripts/kfzy.js`
 - 建议 Cron：`0 40 11 * * *`
-- 发布哈希：`9ac28288c45ff7743b11d9eaa136dfa819d8de0b05e70f19c84542d01e3fd7fd`
+- 发布哈希：`81a803a72019b2ab8b793ce4734f65129ca8f4548b18b451f7f3331a148adc79`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -61,7 +61,7 @@ KFZY_COOKIE_LIST 中每个非空行代表一个账号；脚本逐个独立校验
 
 ## 验证与兼容性
 
-SHA-256 `9ac28288c45ff7743b11d9eaa136dfa819d8de0b05e70f19c84542d01e3fd7fd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ec84855cfbf1a288`。
+SHA-256 `81a803a72019b2ab8b793ce4734f65129ca8f4548b18b451f7f3331a148adc79`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ec84855cfbf1a288`。
 
 ## 副作用与风险
 

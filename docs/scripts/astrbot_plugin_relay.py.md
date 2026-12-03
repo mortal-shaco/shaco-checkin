@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/astrbot_plugin_relay.py`
 - 青龙命令：`python3 scripts/astrbot_plugin_relay.py`
 - 建议 Cron：`39 9 * * *`
-- 发布哈希：`5d84d28aca6fd1b9906a7e6ff53f0c4a83cb58d66930ad6fb8567090c4b0a103`
+- 发布哈希：`fec8642e653b40c0fd1f5451e8e9aa44c293f0cb9722c493b450e04ccb22aba8`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -18,6 +18,7 @@
 - 显示服务端安全返回的身份，识别鉴权错误、站点未启用、人机校验和重复签到，避免在日志中输出凭据及原始响应。
 - 支持完全断网预演、分阶段时间轴、账号与任务统计及单行 TASK_SUMMARY。青龙按全局开关和脚本列表发送一次脱敏汇总，先列账号统计，再按执行顺序汇报账号验证与余额查询、每日签到的结果。
 - 旧 scripts/relay_checkin.py 每天北京时间 09:38 的任务并入 scripts/astrbot_plugin_relay.py 每天 09:39。保留旧站点文件及环境变量，订阅更新后移除旧计划，避免同一账号并行签到。
+- 启动时间加图标，方便查看青龙的每次运行。
 
 ## 环境变量与参数
 
@@ -142,7 +143,7 @@ RELAY_ACCOUNTS 每个非空行一个账号，可混用内联 JSON、简单旧行
 
 ## 验证与兼容性
 
-SHA-256 `5d84d28aca6fd1b9906a7e6ff53f0c4a83cb58d66930ad6fb8567090c4b0a103`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c7b19578064eea37`。
+SHA-256 `fec8642e653b40c0fd1f5451e8e9aa44c293f0cb9722c493b450e04ccb22aba8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c7b19578064eea37`。
 
 ## 副作用与风险
 

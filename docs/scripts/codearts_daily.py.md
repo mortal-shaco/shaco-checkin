@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/codearts_daily.py`
 - 青龙命令：`python3 scripts/codearts_daily.py`
 - 建议 Cron：`16 8 * * *`
-- 发布哈希：`d17c98b85a55654b87bd3d70086a51b20c6cb29773924d6c890792b26d788ba4`
+- 发布哈希：`857dcd9c2395d5feb988f43a14eaa263da9c61b3acd469f1c850a85a1cc39c77`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -110,7 +110,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `d17c98b85a55654b87bd3d70086a51b20c6cb29773924d6c890792b26d788ba4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b896028c3fdcd52d`。
+SHA-256 `857dcd9c2395d5feb988f43a14eaa263da9c61b3acd469f1c850a85a1cc39c77`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b896028c3fdcd52d`。
 
 ## 副作用与风险
 

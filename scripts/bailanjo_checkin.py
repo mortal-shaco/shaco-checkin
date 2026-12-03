@@ -77,6 +77,89 @@ SIGN_SUCCESS_WORDS = ("签到成功", "余额增加", "签到完成")
 SIGN_ALREADY_WORDS = ("已签到", "已经签到", "重复签到", "今日签过")
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 def now_text() -> str:
     return datetime.now(BEIJING).strftime("%Y-%m-%d %H:%M:%S")
 
@@ -775,6 +858,7 @@ def main() -> int:
     print(f"账号数量：{len(accounts)}")
 
     results: List[Dict[str, Any]] = []
+    tasks = dict.fromkeys(("total", "success", "already", "skipped", "failed", "dryRunPassed"), 0)
     if config_error:
         print(f"[{clock_text()}] ❌ 配置错误：{config_error}")
     else:
@@ -831,6 +915,11 @@ def main() -> int:
                     }
                     stats["failed"] += 1
                     print(f"[{clock_text()}] ❌ 账号 {index} 签到失败：{result['message']}（耗时 {elapsed_text(stage)}）")
+            if dry_run:
+                tasks["dryRunPassed"] += stats["success"]
+                stats["success"] = 0
+            for key, count in stats.items():
+                tasks[key] += count
             results.append(result)
             print(json.dumps(machine_account_record(index, result), ensure_ascii=False, separators=(",", ":")))
             print(
@@ -844,16 +933,21 @@ def main() -> int:
     if config_error:
         failed = 1
     body = build_notification(results, dry_run) if not config_error else f"配置错误；账号总数：0；成功：0；失败：1；原因：{config_error}"
-    legacy_ok, legacy_total = send_legacy_pushes(TASK_NAME, body, timeout, dry_run)
-    notify_status = send_qinglong_notification(TASK_NAME, body, dry_run)
+    _ql_run_footer, _ = random_text(dry_run=dry_run or bool(config_error), timeout=3.0)
+    notification_body = body + "\n" + _ql_run_footer
+    legacy_ok, legacy_total = send_legacy_pushes(TASK_NAME, notification_body, timeout, dry_run)
+    notify_status = send_qinglong_notification(TASK_NAME, notification_body, dry_run)
     business_ok = not config_error and bool(results) and failed == 0
     final_status = "DRY_RUN" if dry_run and business_ok else ("SUCCESS" if business_ok else "FAILURE")
     exit_code = 0 if business_ok else (2 if config_error else 1)
     finished_at = now_text()
 
     print("\n" + "=" * 64)
-    print(f"任务统计：账号总数={len(results)} 成功={succeeded} 失败={failed}")
-    print(f"子任务统计：签到处理={len(results)} 自定义通知={legacy_ok}/{legacy_total}")
+    print(f"账号统计：总数={len(results)} 成功={0 if dry_run else succeeded} "
+          f"失败={failed} 预演通过={succeeded if dry_run else 0}")
+    print(f"子任务统计：总数={tasks['total']} 成功={tasks['success']} 已完成={tasks['already']} "
+          f"跳过={tasks['skipped']} 失败={tasks['failed']} 预演通过={tasks['dryRunPassed']} "
+          f"自定义通知={legacy_ok}/{legacy_total}")
     print(f"总耗时：{elapsed_text(task_started)}")
     print(f"完成时间：{finished_at}")
     print(f"通知状态：{notify_status}")
@@ -866,11 +960,13 @@ def main() -> int:
         "accounts": len(results),
         "success": succeeded,
         "failed": failed,
+        "taskStatistics": tasks,
         "notification": notify_status,
         "exitCode": exit_code,
         "finishedAt": finished_at,
     }
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 

@@ -28,7 +28,7 @@ JC_ACCOUNTS：每个非空行一个 邮箱|密码，仅按首个 | 分割，密�
 凭据取自本人注册的账号；仅支持邮箱及密码登录，验证码/二步验证会失败。
 单账号兼容 EMAIL、PASSWORD；JC_ACCOUNTS 设置后优先使用，禁止混合分隔账号。
 JC_DRY_RUN=1：断网预演，不登录、不签到、不推送，青龙通知在禁网子进程中尝试。
-QINGLONG_NOTIFY 未设置时按上架状态；0/false/no/off 关闭通知。QINGLONG_NOTIFY_DIR 可指定
+QINGLONG_NOTIFY 默认 1；0/false/no/off 关闭通知。QINGLONG_NOTIFY_DIR 可指定
 notify.py 所在目录。JC_PUSHPLUS=1 且 SCKEY 非空时额外发送 HTTPS PushPlus 通知，
 SCKEY 为本人 PushPlus 控制台 token；默认关闭，避免未经选择向第三方发送内容。
 推荐每天 08:00 执行一次；原始源码没有 cron，用户可调整面板定时规则。
@@ -58,6 +58,89 @@ DISABLED = {"0", "false", "no", "off"}
 ENABLED = {"1", "true", "yes", "on"}
 TIMEOUT = 15
 MAX_BYTES = 1024 * 1024
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 
 def stamp():
@@ -297,7 +380,7 @@ def main():
     started = time.monotonic()
     start = datetime.now().isoformat(timespec="seconds")
     log(f"========== {TITLE} ==========")
-    log(f"开始时间：{start}")
+    log(f"🚀 开始时间：{start}")
     dry = False
     accounts = []
     results = []
@@ -324,7 +407,8 @@ def main():
             f"成功数：{0 if dry else successes}；失败数：{failures}；"
             f"预演账号数：{successes if dry else 0}；配置错误：{int(config_error)}")
     log("阶段 2：发送脱敏通知")
-    notification = notify(body, dry, pushplus)
+    _ql_run_footer, _ = random_text(dry_run=dry, timeout=3.0)
+    notification = notify((body + "\n" + _ql_run_footer), dry, pushplus)
     finish = datetime.now().isoformat(timespec="seconds")
     task_stats = {key: sum(item[key] for item in results)
                   for key in ("total", "success", "alreadyComplete", "skipped", "failed")}
@@ -342,6 +426,7 @@ def main():
         "accounts": results, "notification": notification, "startTime": start,
         "finishTime": finish, "seconds": round(time.monotonic() - started, 2),
         "exitCode": code}, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(_ql_run_footer, flush=True)
     return code
 
 

@@ -1,197 +1,662 @@
 // name: OPPO商城每日签到与任务领奖
-// cron: 12 0 * * *
-/**
- * name: OPPO商城
- * cron: 25 12 * * *
- * SPDX-License-Identifier: GPL-3.0
- * 基于 sudojia/AutoTaskScript src/client/sudojia_opposhop.js
- * 作者 Telegram@sudojia；https://blog.imzjw.cn；上游日期 2024/08/23。
- * OPPOSHOP_ACCOUNTS：每行 User-Agent|Cookie，仅在第一个 | 处分割。
- * 打开 OPPO商城 APP 抓包，进入「我的 - 签到任务」，获取
- * https://hd.opposhop.cn/api/cn/oapi/users/web/member/check?unpaid=0
- * 请求中的 User-Agent 和 Cookie；两者必须属于同一账号，不要分享抓包文件。
- * OPPOSHOP_TASK_IDS：手动核实安全的任务 ID，逗号分隔；默认不执行任务上报。
- * OPPOSHOP_CUMULATIVE_REWARDS=1：核实当月奖励 ID 1327/1328/1329/1330
- * 分别对应 3/5/10/15 天后启用；默认关闭，禁止猜测新活动的奖励 ID。
- * OPPOSHOP_DRY_RUN=1 完全断网预演。QINGLONG_NOTIFY=0 关闭通知。
- * 预演只准备通知内容，不加载可能联网的通知模块。Node.js >=18，无第三方依赖。
- */
+// cron: 12,46 0,10 * * *
+// SPDX-License-Identifier: MIT
+// qinglong-notification-tasks: 会员身份,签到状态与天数,官方任务状态,已符合条件累计奖励
 'use strict';
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
 const https = require('node:https');
+const {createHash} = require('node:crypto');
+const {spawn} = require('node:child_process');
+const {existsSync,readFileSync,statSync} = require('node:fs');
 const path = require('node:path');
-const fs = require('node:fs');
-const BASE = 'https://hd.opposhop.cn';
-const API = '/api/cn/oapi/marketing/';
-const dry = process.env.OPPOSHOP_DRY_RUN === '1';
-const start = Date.now();
-const results = [];
-const totals = {success:0, alreadyComplete:0, skipped:0, failed:0};
-const log = s => console.log(`[${new Date().toTimeString().slice(0,8)}] ${s}`);
-const wait = ms => new Promise(r => setTimeout(r, ms));
-function request(route, account, body, html=false) {
-  if (dry) throw Error('预演禁止网络访问');
-  return new Promise((resolve,reject) => {
-    const payload = body === undefined ? null : JSON.stringify(body);
-    const req = https.request(BASE + route, {method:payload === null?'GET':'POST', headers:{
-      'User-Agent':account.ua, Cookie:account.cookie, Accept:html?'text/html':'application/json',
-      ...(payload === null?{}:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(payload)})
-    }}, res => {
-      let bytes=0; const chunks=[];
-      res.on('data', c => { bytes+=c.length; if(bytes>2*1024*1024) req.destroy(Error('响应过大')); else chunks.push(c); });
-      res.on('error', () => reject(Error('响应读取失败')));
-      res.on('end', () => {
-        if(res.statusCode<200 || res.statusCode>=300) return reject(Error('HTTP 请求失败'));
-        const raw=Buffer.concat(chunks).toString('utf8');
-        if(html) return resolve(raw);
-        try { resolve(JSON.parse(raw)); } catch { reject(Error('响应不是有效 JSON')); }
-      });
-    });
-    const timer=setTimeout(()=>req.destroy(Error('请求超时')),15000);
-    req.on('close',()=>clearTimeout(timer));
-    req.on('error',()=>reject(Error('网络请求失败或超时')));
-    if(payload!==null) req.write(payload);
-    req.end();
-  });
-}
-function dataOf(r) {
-  // 上游仅证明 data 是业务成功字段；不猜测未记录的成功业务码。
-  if(!r || !r.data || r.code===403 || r.code==='403' || r.success===false) throw Error('业务结果未确认');
-  return r.data;
-}
-function parseDSL(html) {
-  const pos=html.indexOf('window.__DSL__');
-  const begin=html.indexOf('{',pos);
-  if(pos<0 || begin<0) throw Error('活动页面缺少 DSL');
-  let depth=0, quote=false, escape=false;
-  for(let i=begin;i<html.length;i++) {
-    const c=html[i];
-    if(quote) { if(escape) escape=false; else if(c==='\\') escape=true; else if(c==='"') quote=false; continue; }
-    if(c==='"') quote=true;
-    else if(c==='{') depth++;
-    else if(c==='}' && --depth===0) { try{return JSON.parse(html.slice(begin,i+1));}catch{throw Error('活动 DSL 格式错误');} }
-  }
-  throw Error('活动 DSL 不完整');
-}
-function id(v) { const s=String(v??''); if(!/^\d+$/.test(s)) throw Error('活动或任务 ID 无效'); return s; }
-async function runAccount(line,index,allowed) {
-  const begun=Date.now(), stats={success:0,alreadyComplete:0,skipped:0,failed:0}; let stage=0;
-  const step=async(name,fn)=>{
-    const at=Date.now(); log(`账号 ${index} 阶段 ${++stage}：${name}`);
-    try { const state=await fn() || 'success'; stats[state]++; log(`账号 ${index} ${name}：${state}，耗时 ${Date.now()-at}ms`); return true; }
-    catch { stats.failed++; log(`❌ 账号 ${index} ${name}失败：配置、网络或业务结果未确认（已隐藏响应）`); return false; }
+
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
   };
-  let a, signId, taskId, days;
-  const valid=await step('解析账号参数',async()=>{
-    const split=line.indexOf('|');
-    if(split<1 || split===line.length-1) throw Error();
-    a={ua:line.slice(0,split).trim(),cookie:line.slice(split+1).trim()};
-    if(!a.ua || !a.cookie || /[\r\n\x00-\x1f\x7f]/.test(a.ua+a.cookie)) throw Error();
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
+const TITLE = 'OPPO商城每日签到与任务领奖';
+const CATALOG = '11bf36237211e761';
+const ORIGIN = 'https://hd.opposhop.cn';
+const HEYTAP_ORIGIN = 'https://store.oppo.com';
+const HEYTAP_CENTER = '/cn/oapi/credits/web/credits/show';
+const HEYTAP_MEMBER = '/cn/oapi/users/web/member/check';
+const API = '/api/cn/oapi/marketing/';
+const LANDING = '/bp/b371ce270f7509f0?nightModelEnable=true&us=wode&um=qiandaobanner';
+const LOGIN = API + 'task/isLogin';
+const MEMBER = '/api/cn/oapi/users/web/member/check';
+const DETAIL = API + 'cumulativeSignIn/getSignInDetail';
+const TASKS = API + 'task/queryTaskList';
+const AWARD = API + 'cumulativeSignIn/drawCumulativeAward';
+const READS = new Set([LOGIN, MEMBER, DETAIL, TASKS]);
+const HEYTAP_READS = new Set([HEYTAP_CENTER, HEYTAP_MEMBER]);
+const RESTRICTIONS = new Set([401, 403, 412, 418, 423, 429, 432, 503, 888888, 999999]);
+const FLAGS = ['riskIntercepted', 'needVerify', 'needCaptcha', 'captchaRequired', 'rateLimited'];
+const RISK = /验证码|人机验证|风控|访问限制|安全验证|请.{0,4}验证|登录失效|重新登录|未登录|限流|(?:请求|操作|访问)(?:过于|太)?频繁|captcha|challenge|rate[ _-]?limit|verification[ _-]+required|too many requests|access denied/i;
+const YES = new Set(['1', 'true', 'yes', 'on']);
+const NO = new Set(['0', 'false', 'no', 'off', '']);
+const CREDENTIALS = new Set(['OPPOSHOP_ACCOUNTS', 'OPPOSHOP_COOKIE', 'OPPO_USER_AGENT', 'HEYTAP_ACCOUNTS']);
+const STATS = ['total', 'success', 'alreadyComplete', 'skipped', 'failed'];
+const ICONS = {success:'✅',alreadyComplete:'☑️',skipped:'⏭️',failed:'❌'};
+const STAGES = ['账号配置','会员身份','当前活动','签到状态与天数','每日签到','任务状态','已完成任务领奖','累计奖励'];
+const HEYTAP_STAGES = ['账号配置','会员身份','旧任务中心','签到与积分状态','旧任务奖励'];
+const HEYTAP_TASKS = {browse:'浏览商品',share:'分享商品到微信',push:'点推送消息'};
+
+class TaskError extends Error {}
+class ServiceStop extends TaskError {}
+
+function log(text) {
+  console.log(`[${new Date().toLocaleTimeString('zh-CN', {hour12:false})}] ${text}`);
+}
+
+function enabled(env, key) {
+  const option = String(env[key] || '').trim().toLowerCase();
+  if (YES.has(option)) return true;
+  if (NO.has(option)) return false;
+  throw new TaskError(`${key} 须为布尔值`);
+}
+
+function decimalId(value) {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return String(value);
+  if (typeof value === 'string' && /^[1-9]\d{0,29}$/.test(value)) return value;
+  return '';
+}
+
+function rows(env) {
+  const canonical = String(env.OPPOSHOP_ACCOUNTS || '').split(/\r?\n/).map(x=>x.trim()).filter(x=>x && !x.startsWith('#'));
+  const legacy = String(env.OPPOSHOP_COOKIE || '').split(/[\r\n&]+/).map(x=>x.trim()).filter(x=>x && !x.startsWith('#'));
+  return [...canonical.map(row=>({row})),...legacy.map(cookie=>({cookie, ua:String(env.OPPO_USER_AGENT || '')}))];
+}
+
+function legacyRows(env, file) {
+  const configured=String(env.HEYTAP_ACCOUNTS||'').trim();
+  if (configured) return configured.split(/\r?\n/).filter(row=>row.trim()&&!row.trimStart().startsWith('#')).map(row=>{
+    const delimiter=row.indexOf('\t');
+    return delimiter<0?{}:{cookie:row.slice(0,delimiter),ua:row.slice(delimiter+1)};
   });
-  if(valid && dry) {
-    await step('无网络预演',async()=>{log('DRY_RUN_OK：已校验账号格式；模拟活动发现、身份核验、签到、天数查询、任务与奖励安全开关；未发送请求');return 'skipped';});
-  } else if(valid) {
-    const ready=await step('发现当月活动',async()=>{
-      const dsl=parseDSL(await request('/bp/b371ce270f7509f0?nightModelEnable=true&us=wode&um=qiandaobanner',a,undefined,true));
-      const components=Object.values(dsl.byId||{});
-      signId=id(components.find(c=>c?.type==='SignIn')?.attr?.activityInfo?.activityId);
-      taskId=id(components.find(c=>c?.type==='Task')?.attr?.taskActivityInfo?.activityId);
-      log(`活动：签到 ${signId}，任务 ${taskId}`);
-    });
-    const auth=ready && await step('核验会员身份',async()=>{
-      const login=await request(API+'task/isLogin',a);
-      if(!login || login.code===403 || login.code==='403' || login.data===false || login.success===false) throw Error();
-      const member=dataOf(await request('/api/cn/oapi/users/web/member/check?unpaid=0',a));
-      if(typeof member.name!=='string' || !member.name.trim()) throw Error();
-      // 只显示官方明确的会员名称；手机号或包含凭据的异常名称不输出。
-      if(!/\d{11}/.test(member.name) && !/[\r\n\x00-\x1f]/.test(member.name) && !member.name.includes(a.cookie) && !/cookie|token|session/i.test(member.name)) log(`OPPO会员：${member.name}`);
-    });
-    if(auth) {
-      const detail=async()=>dataOf(await request(API+`cumulativeSignIn/getSignInDetail?activityId=${signId}`,a));
-      await step('每日签到',async()=>{
-        const before=await detail();
-        if(before.todaySignIn===true) return 'alreadyComplete';
-        if(before.todaySignIn!==false) throw Error();
-        await wait(1200);
-        dataOf(await request(API+'cumulativeSignIn/signIn',a,{activityId:signId}));
-        if((await detail()).todaySignIn!==true) throw Error();
-        log('✅ 签到成功（状态复核通过）');
-      });
-      await step('查询连续签到天数',async()=>{
-        const d=await detail(); days=Number(d.signInDayNum);
-        if(!Number.isInteger(days)||days<0) {days=undefined;throw Error();}
-        log(`已连续签到 ${days} 天`);
-      });
-      let tasks;
-      await step('读取任务列表',async()=>{
-        tasks=dataOf(await request(API+`task/queryTaskList?activityId=${taskId}&source=c`,a)).taskDTOList;
-        if(!Array.isArray(tasks)) {tasks=undefined;throw Error();}
-        log(`返回 ${tasks.length} 个任务，仅执行已核实的白名单 ID`);
-      });
-      const seen=new Set();
-      for(const t of tasks||[]) {
-        await step('任务检查与领奖',async()=>{
-          const tid=id(t.taskId); seen.add(tid);
-          if(Number(t.taskType)===6 || !allowed.has(tid)) {log(`任务 ${tid}：安全策略跳过`);return 'skipped';}
-          const aid=id(t.activityId); if(aid!==taskId) throw Error();
-          await wait(1200);
-          dataOf(await request(API+`taskReport/signInOrShareTask?taskId=${tid}&activityId=${aid}&taskType=1`,a));
-          await wait(2500);
-          const award=dataOf(await request(API+`task/receiveAward?taskId=${tid}&activityId=${aid}`,a));
-          if(award.awardValue===undefined) throw Error();
-          log(`任务 ${tid}：上报成功，奖励已确认`);
-        });
+  if (!existsSync(file)) return [];
+  try {
+    if (statSync(file).size>1_048_576) throw new TaskError('旧 config.json 超出可读取范围');
+    const data=JSON.parse(readFileSync(file,'utf8'));
+    if (!Array.isArray(data)) throw new TaskError('旧 config.json 需要账号数组');
+    return data.map(row=>({cookie:row?.cookies,ua:row?.['User-Agent']}));
+  } catch(error) {
+    if (error instanceof TaskError) throw error;
+    throw new TaskError('旧 config.json 无法读取或格式无效');
+  }
+}
+
+function parseAccount(item) {
+  let {cookie,ua} = item;
+  if (item.row !== undefined) {
+    const split = item.row.indexOf('|');
+    if (split < 1) throw new TaskError('规范账号每行需要 User-Agent|Cookie');
+    ua = item.row.slice(0,split);
+    cookie = item.row.slice(split+1);
+  }
+  ua = typeof ua==='string'?ua.trim():'';
+  cookie = typeof cookie==='string'?cookie.trim():'';
+  if (!ua || !cookie || ua.length > 1024 || cookie.length > 32768 || /[^\x20-\x7e]/.test(ua+cookie)) {
+    throw new TaskError('需填本人官方商城 User-Agent 和完整 Cookie');
+  }
+  const fields = cookie.replace(/;\s*$/,'').split(';').map(fragment=>{
+    const [name,...value] = fragment.trim().split('=');
+    if (!value.length || !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name.trim())) throw new TaskError('Cookie 字段格式无效');
+    return [name.trim(),value.join('=').trim()];
+  });
+  if (!fields.some(([,value])=>value)) throw new TaskError('Cookie 缺少本人会话字段');
+  const fingerprint = createHash('sha256').update(JSON.stringify([...fields].sort(([a],[b])=>a.localeCompare(b)))).digest('hex');
+  return {ua,cookie,fingerprint,secretValues:fields.map(([,value])=>value).filter(Boolean)};
+}
+
+function restricted(reply) {
+  return reply && typeof reply === 'object' && (
+    RESTRICTIONS.has(Number(reply.code)) || RESTRICTIONS.has(Number(reply.status)) ||
+    FLAGS.some(key=>[true,1,'1','true'].includes(reply[key])) ||
+    ['message','msg','error','receiveFailMsg'].some(key=>typeof reply[key]==='string' && RISK.test(reply[key].slice(0,512)))
+  );
+}
+
+function protectNumbers(raw) {
+  return raw.replace(/"(?:[^"\\]|\\.)*"|(:\s*)(-?\d{16,})(?=\s*[,}])/g,
+    (whole,prefix,digits)=>digits ? prefix+JSON.stringify(digits) : whole);
+}
+
+function decodeReply(raw, legacy=false) {
+  if (/^\s*</.test(raw)) throw new ServiceStop('官方页面要求登录或人工验证，请到 OPPO 商城处理');
+  let reply;
+  try { reply = JSON.parse(protectNumbers(raw)); }
+  catch { throw new TaskError('官方业务回执不是有效 JSON'); }
+  if (restricted(reply) || restricted(reply?.data) || restricted(reply?.meta)) throw new ServiceStop('OPPO 商城要求本人验证或限制访问');
+  const code=legacy?(reply?.code??reply?.meta?.code):reply?.code;
+  if (code !== 200 || !Object.hasOwn(reply,'data')) throw new TaskError('官方未确认本次读取或领取');
+  return reply.data;
+}
+
+function request(account, endpoint, {params, body} = {}) {
+  const legacy=account.workflow==='heytap';
+  if (legacy ? !HEYTAP_READS.has(endpoint)||body!==undefined :
+      (endpoint !== LANDING && endpoint !== AWARD && !READS.has(endpoint)
+        || endpoint === AWARD && !body || endpoint !== AWARD && body !== undefined)) {
+    throw new TaskError('拒绝未核验的商城操作');
+  }
+  if (endpoint===AWARD && (params || Object.keys(body).length!==4 || !decimalId(body.activityId) || !decimalId(body.awardId) ||
+      typeof body.creditsAddActionId!=='string' || !/^[a-f0-9]{32}$/i.test(body.creditsAddActionId) ||
+      !Number.isSafeInteger(body.business) || body.business<1)) {
+    throw new TaskError('累计奖励请求参数超出官方活动回执范围');
+  }
+  const url = new URL((legacy?HEYTAP_ORIGIN:ORIGIN)+endpoint);
+  for (const [name,value] of Object.entries(params || {})) url.searchParams.set(name,value);
+  const payload = body ? JSON.stringify(body) : '';
+  const headers = {'User-Agent':account.ua,Accept:endpoint===LANDING?'text/html':'application/json'};
+  if (endpoint !== LANDING) headers.Cookie = account.cookie;
+  if (legacy) headers.Referer=HEYTAP_ORIGIN+'/cn/app/taskList';
+  if (payload) {
+    headers['Content-Type']='application/json';
+    headers['Content-Length']=Buffer.byteLength(payload);
+    headers.Origin=ORIGIN;
+    headers.Referer=ORIGIN+LANDING;
+  }
+  return new Promise((resolve,reject)=>{
+    let timer, settled=false;
+    function finish(error,result) {
+      if (settled) return;
+      settled=true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve(result);
+    }
+    const req=https.request(url,{method:payload?'POST':'GET',headers},response=>{
+      const status=response.statusCode;
+      if (RESTRICTIONS.has(status) || status>=300&&status<400) {
+        finish(new ServiceStop(`商城返回 HTTP ${status}，请在官方页面核对登录或验证`));
+        response.destroy();
+        return;
       }
-      for(const tid of allowed) if(tasks && !seen.has(tid)) await step('核对已配置任务',async()=>{throw Error();});
-      for(const [awardId,threshold] of [[1327,3],[1328,5],[1329,10],[1330,15]]) {
-        await step(`${threshold} 天累计奖励`,async()=>{
-          if(process.env.OPPOSHOP_CUMULATIVE_REWARDS!=='1') return 'skipped';
-          if(days===undefined) throw Error();
-          if(days<threshold) return 'skipped';
-          await wait(1200);
-          const award=dataOf(await request(API+'cumulativeSignIn/drawCumulativeAward',a,{activityId:signId,awardId}));
-          if(award.awardValue===undefined) throw Error();
-          log('累计奖励领取成功');
-        });
+      if (status!==200) {
+        finish(new TaskError(`商城返回 HTTP ${status}，请求结果未确认`));
+        response.destroy();
+        return;
       }
+      const chunks=[];
+      let size=0;
+      response.on('data',part=>{
+        size+=part.length;
+        if (size>2_097_152) {finish(new TaskError('官方响应超出读取上限'));response.destroy();}
+        else chunks.push(part);
+      });
+      response.on('aborted',()=>finish(new TaskError('官方响应中断')));
+      response.on('error',()=>finish(new TaskError('官方响应读取失败')));
+      response.on('end',()=>{
+        try {
+          const raw=Buffer.concat(chunks).toString('utf8');
+          finish(null,endpoint===LANDING?raw:decodeReply(raw,legacy));
+        } catch(error) {finish(error);}
+      });
+    });
+    timer=setTimeout(()=>{finish(new TaskError('商城请求超时，结果请在官方页面核对'));req.destroy();},15000);
+    req.on('error',()=>finish(new TaskError('商城网络请求异常')));
+    req.end(payload||undefined);
+  });
+}
+
+function assignment(html, key) {
+  const marker = new RegExp('window\\.__'+key+'__\\s*=\\s*\\{');
+  const hit=marker.exec(html);
+  if (!hit) throw new TaskError('活动页面缺少官方配置');
+  const first = hit.index+hit[0].length-1;
+  let depth=0, quoted=false, escaped=false;
+  for (let i=first;i<html.length;i++) {
+    const char=html[i];
+    if (quoted) {
+      if (escaped) escaped=false;
+      else if (char==='\\') escaped=true;
+      else if (char==='"') quoted=false;
+    } else if (char==='"') quoted=true;
+    else if (char==='{') depth++;
+    else if (char==='}' && --depth===0) {
+      try {return JSON.parse(protectNumbers(html.slice(first,i+1)));}
+      catch {throw new TaskError('官方活动配置无法核验');}
     }
   }
-  for(const k of Object.keys(totals)) totals[k]+=stats[k];
-  const result={account:index,status:stats.failed?'failure':dry?'dry-run':'success',...stats,total:Object.values(stats).reduce((a,b)=>a+b,0),durationMs:Date.now()-begun};
-  results.push(result);log(`账号统计 ${JSON.stringify(result)}`);
+  throw new TaskError('官方活动配置不完整');
 }
-async function notify(summary) {
-  if(/^(0|false|no|off)$/i.test(process.env.QINGLONG_NOTIFY||'1')) return '已关闭';
-  if(dry) {log('通知预演：已生成脱敏总结；为保证断网未加载通知模块');return '断网预演';}
-  const locations=[process.env.QINGLONG_NOTIFY_DIR && path.join(process.env.QINGLONG_NOTIFY_DIR,'sendNotify.js'),'/ql/data/scripts/sendNotify.js','/ql/scripts/sendNotify.js'].filter(Boolean);
-  for(const file of locations) {
-    if(!fs.existsSync(file)) continue;
-    try {
-      const sender=require(file);
-      await Promise.race([Promise.resolve().then(()=>sender.sendNotify('OPPO商城',summary)),new Promise((_,reject)=>{const timer=setTimeout(()=>reject(Error()),10000);timer.unref();})]);
-      return '已发送';
-    } catch {return '通知失败（业务退出码不变）';}
+
+function currentActivity(html, now) {
+  if (typeof html !== 'string') throw new TaskError('官方活动页面回执格式无效');
+  if (!html.includes('window.__DSL__') && RISK.test(html.slice(0,4096))) {
+    throw new ServiceStop('官方活动页面提示需要人工验证');
   }
-  return '通知模块不可用（业务退出码不变）';
+  const dsl=assignment(html,'DSL');
+  if (!Number.isSafeInteger(dsl.startTime) || !Number.isSafeInteger(dsl.endTime) || now<dsl.startTime || now>=dsl.endTime) {
+    throw new TaskError('未确认当前时段有可执行的商城活动，请在官方页面查看');
+  }
+  const components=Object.values(dsl.byId||{});
+  const sign=components.filter(c=>c?.type==='SignIn');
+  const tasks=components.filter(c=>c?.type==='Task');
+  const signId=sign.length===1?decimalId(sign[0].attr?.activityInfo?.activityId):'';
+  const taskId=tasks.length===1?decimalId(tasks[0].attr?.taskActivityInfo?.activityId):'';
+  if (!signId) throw new TaskError('当前未能唯一核验官方签到活动');
+  let context;
+  try {
+    const app=assignment(html,'APP');
+    const key=app.scoreId?.creditsAddActionId;
+    if (decimalId(app.activityId) && decimalId(app.activityId)===decimalId(dsl.activityId) &&
+        typeof key==='string' && /^[a-f0-9]{32}$/i.test(key) &&
+        Number.isSafeInteger(app.business) && app.business>0) context={creditsAddActionId:key,business:app.business};
+  } catch (error) {if (!(error instanceof TaskError)) throw error;}
+  return {signId,taskId,context};
 }
-async function main() {
-  const lines=(process.env.OPPOSHOP_ACCOUNTS||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
-  log('========== OPPO商城 =========='); log(`开始时间：${new Date(start).toISOString()}；模式：${dry?'断网预演':'正式执行'}；账号数：${lines.length}`);
-  let configError=false;
-  const configured=(process.env.OPPOSHOP_TASK_IDS||'').trim();
-  const allowed=new Set(configured?configured.split(',').map(s=>s.trim()):[]);
-  if(!lines.length || [...allowed].some(s=>!/^\d+$/.test(s)) || !['0','1'].includes(process.env.OPPOSHOP_CUMULATIVE_REWARDS||'0') || !['0','1'].includes(process.env.OPPOSHOP_DRY_RUN||'0')) {
-    configError=true;log('❌ 配置错误：请检查账号变量、任务 ID 和开关格式');
-  } else for(let i=0;i<lines.length;i++) await runAccount(lines[i],i+1,allowed);
-  const failed=results.filter(r=>r.status==='failure').length;
-  const success=results.length-failed;
-  const status=configError?'configuration-error':failed?(success?'partial-failure':'failure'):dry?'dry-run':'success';
-  const notification=await notify(`账号总数 ${lines.length}，成功数 ${dry?0:success}，失败数 ${failed}，预演数 ${dry?success:0}；最终状态 ${status}；子任务成功 ${totals.success}，已完成 ${totals.alreadyComplete}，跳过 ${totals.skipped}，失败 ${totals.failed}`);
-  const summary={status,mode:dry?'dry-run':'live',accounts:lines.length,success:dry?0:success,failed,dryRun:dry?success:0,configurationError:configError,tasks:totals,notification,durationMs:Date.now()-start,finishedAt:new Date().toISOString()};
-  log('--------------------------------');log(`最终任务统计：${JSON.stringify(summary)}`);
-  console.log('TASK_SUMMARY='+JSON.stringify(summary));
-  process.exitCode=configError||failed?1:0;
+
+function readDetail(data) {
+  if (!data || typeof data.todaySignIn!=='boolean' || !Number.isSafeInteger(data.signInDayNum) || data.signInDayNum<0) {
+    throw new TaskError('官方未返回明确的今日状态和签到天数');
+  }
+  return data;
 }
-main().catch(()=>{log('❌ 未预期的内部错误（已隐藏详情）');process.exitCode=1;});
+
+function memberIdentity(member, account) {
+  const label=member?.name??member?.nickname??member?.nickName??member?.displayName;
+  if (!member || typeof label!=='string' || !label.trim()) throw new ServiceStop('官方未确认本人会员，请在 OPPO 商城登录');
+  const stable = decimalId(member.memberId??member.userId??member.uid??member.id);
+  const name=label.trim();
+  const masked = /[\x00-\x1f\x7f@]|\d{7,}|token|cookie|session/i.test(name) ||
+    account.secretValues.some(value=>name.includes(value)) ? '' : Array.from(name)[0]+'***';
+  return {stable,masked};
+}
+
+function makeRecord(account) {
+  return {account,status:'',tasks:Object.fromEntries(STATS.map(key=>[key,0])),stages:[],stopped:false};
+}
+
+async function step(row,name,act) {
+  const since=Date.now();
+  log(`⏳ 账号 ${row.account} · 阶段 ${name}开始`);
+  let result;
+  try {
+    result=row.stopped?{status:'skipped',detail:'已按官方验证或限流停止'}:await act();
+  } catch(error) {
+    if (error instanceof ServiceStop) row.stopped=true;
+    result={status:'failed',detail:error instanceof TaskError?error.message:'操作回执未确认，详情已脱敏'};
+  }
+  const elapsedMs=Date.now()-since;
+  row.tasks.total++;
+  row.tasks[result.status]++;
+  row.stages.push({stage:name,status:result.status,detail:result.detail,elapsedMs});
+  log(`${ICONS[result.status]} 账号 ${row.account} · 阶段 ${name} · ${result.detail} · ${elapsedMs}ms`);
+  return result;
+}
+
+const skip = detail => ({status:'skipped',detail});
+const success = (detail,value) => ({status:'success',detail,value});
+
+async function runAccount(item,index,config,execution,reader) {
+  const row=makeRecord(index);
+  log(`👤 账号 ${index} · 本人 OPPO 商城会话`);
+  const prepared=await step(row,STAGES[0],async()=>{
+    const account=parseAccount(item);
+    if (execution.cookies.has(account.fingerprint)) return skip('同一本人 Cookie 已配置');
+    execution.cookies.add(account.fingerprint);
+    return success('本人账号配置格式已核验',account);
+  });
+  if (config.dry || prepared.status!=='success') {
+    for (const name of STAGES.slice(1)) await step(row,name,async()=>skip(config.dry?'断网预演，未发送业务请求':'账号格式无效或已去重'));
+    row.status=prepared.status==='failed'?'failed':prepared.status==='skipped'?'skipped':'dry-run';
+    return row;
+  }
+  const account=prepared.value;
+  const call=(endpoint,options)=>reader(account,endpoint,options);
+  const user=await step(row,STAGES[1],async()=>{
+    const login=await call(LOGIN);
+    if (login===false || login?.isLogin===false || login?.login===false) {
+      throw new ServiceStop('官方会话未登录，请在 OPPO 商城正常登录');
+    }
+    const member=memberIdentity(await call(MEMBER,{params:{unpaid:0}}),account);
+    if (member.stable && execution.identities.has(member.stable)) return skip('官方确认同一会员，已跳过重复账号');
+    if (member.stable) execution.identities.add(member.stable);
+    return success('官方确认本人会员'+(member.masked?' '+member.masked:''));
+  });
+  if (user.status!=='success') {
+    for (const name of STAGES.slice(2)) await step(row,name,async()=>skip('未确认独立本人会员权限'));
+    row.status=user.status==='skipped'?'skipped':'failed';
+    return row;
+  }
+  const found=await step(row,STAGES[2],async()=>{
+    execution.activity ||= currentActivity(await call(LANDING),config.now);
+    return success('已核验当前积分商城的实际活动',execution.activity);
+  });
+  const activity=found.value;
+  const current=await step(row,STAGES[3],async()=>{
+    if (!activity) return skip('当前官方签到活动未核验');
+    const data=readDetail(await call(DETAIL,{params:{activityId:activity.signId}}));
+    return success(`今日${data.todaySignIn?'已':'未'}签到，官方签到天数 ${data.signInDayNum}`,data);
+  });
+  const state=current.value;
+  row.signinStatus=state ? (state.todaySignIn?'already-completed':'manual-required') : 'not-verified';
+  await step(row,STAGES[4],async()=>{
+    if (state?.todaySignIn) return {status:'alreadyComplete',detail:'官方确认今天已签到'};
+    return skip('如今天尚未签到，请在 OPPO 商城官方活动页完成验证及签到');
+  });
+  const taskRead=await step(row,STAGES[5],async()=>{
+    if (!activity?.taskId) return skip('当前未核验适用任务活动');
+    const {taskDTOList}=await call(TASKS,{params:{activityId:activity.taskId,source:'c'}})||{};
+    if (!Array.isArray(taskDTOList)) throw new TaskError('官方任务列表结构异常');
+    const unique = new Map();
+    for (const item of taskDTOList) {
+      const key=decimalId(item?.taskId);
+      if (key && decimalId(item.activityId)===activity.taskId && !unique.has(key)) unique.set(key,item);
+    }
+    const considered=[...unique].filter(([id])=>!config.taskIds.size||config.taskIds.has(id)).map(([,item])=>item);
+    const claimable=considered.filter(item=>item.taskStatus===2).length;
+    return success(`读取 ${considered.length} 项匹配任务，官方显示 ${claimable} 项已完成待领`,claimable);
+  });
+  row.taskAwardStatus=taskRead.value ? 'manual-required' : taskRead.status==='success'?'none-listed':'not-verified';
+  await step(row,STAGES[6],async()=>skip(taskRead.value?
+    '已完成的任务奖励请在 OPPO 商城官方任务中心领取并核对服务验证' :
+    '当前未核验到匹配的任务奖励，请在 OPPO 商城查看'));
+  await step(row,STAGES[7],async()=>{
+    if (!config.rewards) return skip('累计奖励开关未启用');
+    if (!state || !activity?.context) return skip('未核验当前累计领奖条件及页面参数，请在官方活动页办理');
+    if (!Array.isArray(state.cumulativeAwards)) return skip('官方未提供当前累计奖励状态，请在活动页查看');
+    const option=state.cumulativeAwards.find(item=>item?.status===2);
+    if (!option) return skip('官方当前没有明确可领取的累计奖励');
+    const awardId=decimalId(option.awardId);
+    if (!awardId || !Number.isSafeInteger(option.signDayNum) || option.signDayNum<1 || option.signDayNum>state.signInDayNum ||
+        (option.activityId!==undefined && decimalId(option.activityId)!==activity.signId)) {
+      throw new TaskError('官方首个累计奖励与本人当前活动或资格不一致，请在活动页核对');
+    }
+    const receipt=await call(AWARD,{body:{activityId:activity.signId,awardId,...activity.context}});
+    if (receipt?.receiveStatus!==true) throw new TaskError('累计奖励未取得明确领取回执，请在官方活动页查看');
+    if (receipt.awardId!==undefined && decimalId(receipt.awardId)!==awardId) throw new TaskError('累计奖励回执指向不同奖励，请在官方活动页核对');
+    const confirmed=readDetail(await call(DETAIL,{params:{activityId:activity.signId}}));
+    if (!Array.isArray(confirmed.cumulativeAwards) ||
+        !confirmed.cumulativeAwards.some(item=>decimalId(item?.awardId)===awardId&&item.status===1)) {
+      throw new TaskError('累计奖励结果未获官方状态回读，请在活动页核对');
+    }
+    return success(`官方确认领取累计 ${option.signDayNum} 天奖励`);
+  });
+  row.status=row.tasks.failed?'failed':'success';
+  return row;
+}
+
+async function runLegacy(item,index,config,execution,reader) {
+  const row=makeRecord(index);
+  log(`👤 账号 ${index} · 本人 OPPO 商城旧任务中心会话`);
+  const prepared=await step(row,HEYTAP_STAGES[0],async()=>{
+    const account={...parseAccount(item),workflow:'heytap'};
+    if (execution.cookies.has(account.fingerprint)) return skip('同一本人 Cookie 已配置');
+    execution.cookies.add(account.fingerprint);
+    return success('旧通道本人账号配置格式已核验',account);
+  });
+  if (config.dry || prepared.status!=='success') {
+    for (const name of HEYTAP_STAGES.slice(1)) await step(row,name,async()=>skip(config.dry?'断网预演，未发送业务请求':'账号配置无效或已去重'));
+    row.status=prepared.status==='failed'?'failed':prepared.status==='skipped'?'skipped':'dry-run';
+    return row;
+  }
+  const call=(endpoint,options)=>reader(prepared.value,endpoint,options);
+  const user=await step(row,HEYTAP_STAGES[1],async()=>{
+    const member=memberIdentity(await call(HEYTAP_MEMBER,{params:{unpaid:0}}),prepared.value);
+    if (member.stable && execution.identities.has(member.stable)) return skip('已核验同一商城会员，跳过重复旧通道账号');
+    if (member.stable) execution.identities.add(member.stable);
+    return success('官方旧任务中心确认本人会员'+(member.masked?' '+member.masked:''));
+  });
+  if (user.status!=='success') {
+    for (const name of HEYTAP_STAGES.slice(2)) await step(row,name,async()=>skip('未确认独立本人会员权限'));
+    row.status=user.status==='skipped'?'skipped':'failed';
+    return row;
+  }
+  const center=await step(row,HEYTAP_STAGES[2],async()=>{
+    const data=await call(HEYTAP_CENTER);
+    if (!data || typeof data!=='object' || Array.isArray(data)) throw new TaskError('官方旧任务中心回执格式无效');
+    return success('已读取本人旧任务中心',data);
+  });
+  const state=center.value;
+  await step(row,HEYTAP_STAGES[3],async()=>{
+    if (!state) return skip('旧任务中心状态不可核验');
+    const signed=state.userReportInfoForm?.status;
+    if (![true,false,0,1].includes(signed)) throw new TaskError('官方未返回明确的旧通道签到状态');
+    const credits=state.userCredits;
+    const balance=typeof credits==='number' && Number.isSafeInteger(credits) && credits>=0 ||
+                  typeof credits==='string' && /^\d{1,18}$/.test(credits) ? `，本人积分 ${credits}` : '';
+    row.signinStatus=signed?'already-completed':config.selected.has('sign')?'manual-required':'not-selected';
+    if (signed) return {status:'alreadyComplete',detail:'官方旧任务中心确认今日已签到'+balance};
+    return success('官方旧任务中心显示今日未签到'+balance+
+      (config.selected.has('sign')?'。请在 OPPO 商城任务中心完成官方验证及签到':''));
+  });
+  await step(row,HEYTAP_STAGES[4],async()=>{
+    if (!state || !Array.isArray(state.everydayList)) return skip('旧任务中心任务奖励状态未获核验');
+    const names=new Set([...config.selected].map(key=>HEYTAP_TASKS[key]).filter(Boolean));
+    if (!names.size) return skip('本轮未选择查看旧任务奖励');
+    const pending=new Set(state.everydayList.filter(task=>names.has(task?.name)&&task.completeStatus===1).map(task=>task.name));
+    row.taskAwardStatus=pending.size?'manual-required':'none-listed';
+    return success(`本人所选旧任务有 ${pending.size} 项由官方标明待领。请在任务中心按当前状态自行办理。`);
+  });
+  row.status=row.tasks.failed?'failed':'success';
+  return row;
+}
+
+function scheduleMode(now) {
+  const date=new Date(now);
+  const time=date.getHours()*60+date.getMinutes();
+  return time===12?'campaign':time===646?'heytap':'';
+}
+
+function noticeSelected(env) {
+  const mode=String(env.QINGLONG_NOTIFY||'auto').trim().toLowerCase();
+  if (YES.has(mode)) return true;
+  if (mode!=='auto') return false;
+  const names=[CATALOG,TITLE,'sudojia_opposhop','sudojia_opposhop.js','scripts/sudojia_opposhop.js',
+    '0b0caa60f0060df6','task_0b0caa60.py','scripts/task_0b0caa60.py'];
+  return String(env.QINGLONG_NOTIFY_SCRIPTS||'').split(/[,;\s]+/).filter(Boolean).some(rule=>{
+    const reg=new RegExp('^'+rule.split('*').map(text=>text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('.*')+'$','i');
+    return names.some(name=>reg.test(name));
+  });
+}
+
+async function notice(env,body,dry) {
+  if (!noticeSelected(env)) return 'disabled';
+  if (dry) return 'dry-run';
+  const directories=[env.QINGLONG_NOTIFY_DIR,'/ql/data/scripts','/ql/scripts'].filter(Boolean);
+  const location=directories.map(dir=>path.resolve(dir,'sendNotify.js')).find(existsSync);
+  if (!location) return 'unavailable';
+  const childEnv=Object.fromEntries(Object.entries(env).filter(([name])=>!CREDENTIALS.has(name.toUpperCase())));
+  const payload=JSON.stringify({title:TITLE,body});
+  const send="const data=JSON.parse(require('fs').readFileSync(0,'utf8'));Promise.resolve(require(process.argv[1]).sendNotify(data.title,data.body)).then(ok=>{if(ok===false)process.exitCode=1}).catch(()=>process.exitCode=1);";
+  return new Promise(resolve=>{
+    const child=spawn(process.execPath,['-e',send,location],{env:childEnv,stdio:['pipe','ignore','ignore']});
+    let settled=false;
+    function finish(value) {
+      if (settled) return;
+      settled=true;
+      clearTimeout(timer);
+      resolve(value);
+    }
+    const timer=setTimeout(()=>{finish('timeout');child.kill('SIGKILL');},15000);
+    child.on('error',()=>finish('failed'));
+    child.on('exit',code=>finish(code===0?'sent':'failed'));
+    child.stdin.on('error',()=>finish('failed'));
+    child.stdin.end(payload);
+  });
+}
+
+async function main(env=process.env,deps={}) {
+  const started=Date.now();
+  const startedAt=new Date(started).toISOString();
+  let inputs=[];
+  const execution={cookies:new Set(),identities:new Set()};
+  const config={dry:false, now:deps.now??started};
+  const results=[];
+  let stopped=false,configError='',workflow='',scheduledSkip='';
+  log(`🚀 ${TITLE} · 开始时间 ${startedAt}`);
+  try {
+    const flags=deps.argv??process.argv?.slice(2)??[];
+    const legacyFile=deps.legacyFile??path.resolve('config.json');
+    if (flags.length>1 || (flags.length && !['--campaign','--heytap'].includes(flags[0]))) {
+      throw new TaskError('运行参数请填写 --campaign 或 --heytap');
+    }
+    const campaignRows=rows(env);
+    const legacyConfigured=Boolean(String(env.HEYTAP_ACCOUNTS||'').trim())||existsSync(legacyFile);
+    workflow=flags[0]?.slice(2)||scheduleMode(config.now);
+    if (!workflow) {
+      const campaignDry=YES.has(String(env.OPPOSHOP_DRY_RUN||'').trim().toLowerCase());
+      const legacyDry=YES.has(String(env.HEYTAP_DRY_RUN||'').trim().toLowerCase());
+      if (campaignDry && (campaignRows.length || !legacyDry)) workflow='campaign';
+      else if (legacyDry) workflow='heytap';
+    }
+    if (!workflow) scheduledSkip='当前时段未匹配原 00:12 积分商城或 10:46 旧任务中心';
+    else if (!flags.length && (workflow==='campaign'?!campaignRows.length:!legacyConfigured)) {
+      scheduledSkip='当前时点的对应本人账号未配置';
+    }
+    if (workflow==='heytap' && !scheduledSkip) {
+      config.dry=enabled(env,'HEYTAP_DRY_RUN');
+      inputs=legacyRows(env,legacyFile);
+      config.selected=new Set(String(env.HEYTAP_TASKS||'sign,browse').split(',').map(item=>item.trim()));
+      if ([...config.selected].some(key=>!['sign','browse','share','push'].includes(key))) {
+        throw new TaskError('HEYTAP_TASKS 须为 sign、browse、share 或 push');
+      }
+      if (!inputs.length) throw new TaskError('请填旧 HEYTAP_ACCOUNTS 或本人本机 config.json');
+    } else if (workflow==='campaign' && !scheduledSkip) {
+      config.dry=enabled(env,'OPPOSHOP_DRY_RUN');
+      config.rewards=enabled(env,'OPPOSHOP_CUMULATIVE_REWARDS');
+      const names=String(env.OPPOSHOP_TASK_IDS||'').trim();
+      config.taskIds=new Set(names?names.split(',').map(id=>id.trim()):[]);
+      if ([...config.taskIds].some(id=>!decimalId(id))) throw new TaskError('OPPOSHOP_TASK_IDS 需要逗号分隔的数字任务编号');
+      inputs=campaignRows;
+      if (!inputs.length) throw new TaskError('请配置 OPPOSHOP_ACCOUNTS 或旧 OPPOSHOP_COOKIE 与 OPPO_USER_AGENT');
+    }
+    const modeName=workflow==='heytap'?'旧任务中心':'积分商城';
+    log(`🧭 ${scheduledSkip?'调度跳过':config.dry?'断网预演':'正式执行'} · ${modeName} · 账号 ${inputs.length}`);
+    if (scheduledSkip) log('⏭️ '+scheduledSkip);
+    for (const [offset,input] of inputs.entries()) {
+      const begin=Date.now();
+      let row;
+      if (stopped) {
+        row=makeRecord(offset+1);
+        row.status='skipped';
+        await step(row,STAGES[0],async()=>skip('前序会员遇到官方验证或限流，已停止剩余账号'));
+      } else {
+        const run=workflow==='heytap'?runLegacy:runAccount;
+        row=await run(input,offset+1,config,execution,deps.request||request);
+        stopped=stopped||row.stopped;
+      }
+      row.durationMs=Date.now()-begin;
+      results.push(row);
+      const {total,success,alreadyComplete,skipped,failed}=row.tasks;
+      log(`📋 账号 ${row.account} · 任务 ${total} · 成功 ${success} · 已完成 ${alreadyComplete} · 跳过 ${skipped} · 失败 ${failed} · ${row.durationMs}ms`);
+    }
+  } catch(error) {
+    configError=error instanceof TaskError?error.message:'本地配置解析失败';
+    log('❌ '+configError);
+  }
+  const count=status=>results.filter(row=>row.status===status).length;
+  const failed=count('failed'), succeeded=count('success'), dryRun=count('dry-run'), skippedAccounts=count('skipped');
+  const status=configError?'configuration-error':failed?(succeeded?'partial-failure':'failure'):
+    scheduledSkip?'schedule-skip':config.dry?'dry-run':'success';
+  const tasks=Object.fromEntries(STATS.map(key=>[key,results.reduce((sum,row)=>sum+row.tasks[key],0)]));
+  const totals=[
+    `账号 ${inputs.length} · 成功 ${succeeded} · 失败 ${failed} · 跳过 ${skippedAccounts} · 预演 ${dryRun}`,
+    `任务 ${tasks.total} · 成功 ${tasks.success} · 已完成 ${tasks.alreadyComplete} · 跳过 ${tasks.skipped} · 失败 ${tasks.failed}`,
+    `状态 ${status}`,
+  ];
+  const items=results.flatMap(row=>row.stages.map(item=>`${ICONS[item.status]} 账号 ${row.account} · ${item.stage} · ${item.detail} · ${item.elapsedMs}ms`));
+  if (configError) items.unshift(configError);
+  const {text:footer}=await (deps.footer||qinglongRandomText)({dryRun:config.dry||stopped||Boolean(configError||scheduledSkip)});
+  const noticeStarted=Date.now();
+  log('⏳ 通知汇总开始');
+  let notification='failed';
+  try {notification=scheduledSkip?'schedule-skip':await (deps.notice||notice)(env,[...totals,...items,footer].join('\n'),config.dry);}
+  catch {}
+  log(`📨 通知 ${notification} · ${Date.now()-noticeStarted}ms`);
+  log('📊 '+totals[0]);
+  log('📊 '+totals[1]);
+  const finishedAt=new Date().toISOString(), durationMs=Date.now()-started;
+  log(`🏁 完成时间 ${finishedAt} · 耗时 ${durationMs}ms · 最终状态 ${status}`);
+  console.log('TASK_SUMMARY='+JSON.stringify({status,workflow,mode:scheduledSkip?'schedule-skip':config.dry?'dry-run':'live',accounts:inputs.length,success:succeeded,failed,
+    skippedAccounts,dryRun,configurationError:Boolean(configError),tasks,results,notification,durationMs,startedAt,finishedAt,
+    automaticSignin:false,automaticTaskAward:false,
+    manualSigninPending:results.filter(row=>row.signinStatus==='manual-required').length,
+    manualTaskAwardPending:results.filter(row=>row.taskAwardStatus==='manual-required').length,
+    exitCode:configError||failed?1:0}));
+  console.log(footer);
+  return configError||failed?1:0;
+}
+
+module.exports={main,request,decodeReply,currentActivity,scheduleMode,ServiceStop};
+if (require.main===module) main().then(code=>{process.exitCode=code;}).catch(()=>{
+  console.error('OPPO 商城任务异常，详情已脱敏');
+  process.exitCode=1;
+});

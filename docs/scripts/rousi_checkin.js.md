@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/rousi_checkin.js`
 - 青龙命令：`node scripts/rousi_checkin.js`
 - 建议 Cron：`42 0 * * *`
-- 发布哈希：`2c9ba033921f1a491c08a74257bd7d24fdba5ea4f4c4e1492b70b559a22c2d77`
+- 发布哈希：`5bf36c42f2e0e2fce4efe92babd37f7d0feb57304e069dcdcff65cf501f8c191`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -17,6 +17,7 @@
 - 可选通过 HTTPS 发送 PushPlus 汇总通知，并兼容原有渠道参数
 - 在成功、部分失败、失败、配置错误和预演后生成脱敏总结，并按青龙全局开关尝试通知
 - 提供完全断网预演、分阶段时间轴日志、账号统计、任务统计和单行 TASK_SUMMARY 记录
+- 同一登录账号归一化后只执行一次，日志和已上架通知汇总使用相同尾句。
 
 ## 环境变量与参数
 
@@ -88,11 +89,11 @@
 
 ## 多账号
 
-ROUSI_TOKEN 或 ROUSI_COOKIE 每个非空行表示一个账号；同一账号只需选择一种认证方式。脚本逐个独立处理账号，任一账号失败时整体以非零状态退出。
+ROUSI_TOKEN 或 ROUSI_COOKIE 每个非空行表示一个账号；同一账号只需选择一种认证方式。脚本逐个独立处理账号，任一账号失败时整体以非零状态退出。 同一登录账号仅使用第一项；遇服务验证或限流停止后续请求。
 
 ## 验证与兼容性
 
-SHA-256 `2c9ba033921f1a491c08a74257bd7d24fdba5ea4f4c4e1492b70b559a22c2d77`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3c5c6df4d8a81a7f`。
+SHA-256 `5bf36c42f2e0e2fce4efe92babd37f7d0feb57304e069dcdcff65cf501f8c191`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3c5c6df4d8a81a7f`。
 
 ## 副作用与风险
 
@@ -102,4 +103,4 @@ SHA-256 `2c9ba033921f1a491c08a74257bd7d24fdba5ea4f4c4e1492b70b559a22c2d77`；基
 
 ## 许可证与来源
 
-上游 `373065025/rousi-checkin` / `rousi_checkin.js` / `627ec698dc9d35f69f44e479366a7c31dd46489c`。
+作者自有来源 `candidates/3c5c6df4d8a81a7f/rousi_checkin.js`。

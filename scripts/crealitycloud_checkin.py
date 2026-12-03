@@ -76,6 +76,88 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from http.cookiejar import CookieJar
@@ -1258,7 +1340,8 @@ def stock_main():
     for line in body:
         log(line)
     log(f"子任务统计 · 总任务 {sum(counts.values())} · {count_text(counts)}")
-    delivery = notify("\n".join(body), dry or invalid_dry)
+    footer, _ = random_text(dry_run=dry or invalid_dry or bool(configuration_error), timeout=3.0)
+    delivery = notify("\n".join([*body, footer]), dry or invalid_dry)
     finished = datetime.now(CHINA_TZ).isoformat(timespec="seconds")
     elapsed = round(time.monotonic() - started, 2)
     log(f"完成时间：{finished}（北京时间） · 总耗时 {elapsed:.2f} 秒 · 退出码 {exit_code}")
@@ -1271,6 +1354,7 @@ def stock_main():
                    startTime=start_time, finishTime=finished,
                    elapsedSeconds=elapsed)
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(footer, flush=True)
     return exit_code
 
 
@@ -1411,7 +1495,8 @@ def main():
     for line in body:
         log(line)
     log(f"子任务统计 · 总任务 {sum(counts.values())} · {count_text(counts)}")
-    notification = notify("\n".join(body), dry or invalid_dry)
+    footer, _ = random_text(dry_run=dry or invalid_dry or bool(configuration_error), timeout=3.0)
+    notification = notify("\n".join([*body, footer]), dry or invalid_dry)
     notification_label = {"disabled": "未启用或脚本未入选", "sent": "已调用",
                           "unavailable": "⚠️ 未找到通知接口", "failed": "⚠️ 通知调用失败"}[notification]
     log(f"通知状态：{'跳过（离线预演）' if dry else notification_label}")
@@ -1430,6 +1515,7 @@ def main():
         **{f"accounts_{key}": count for key, count in account_counts.items()},
     )
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(footer, flush=True)
     return exit_code
 
 

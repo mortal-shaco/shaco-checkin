@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/imaotai.py`
 - 青龙命令：`python3 scripts/imaotai.py`
 - 建议 Cron：`38 2 * * *`
-- 发布哈希：`aac656acf78550318db4b71ec5d76979b906feda459a4bec33bdf77618551ac3`
+- 发布哈希：`d1bfa3dfa41339962aed36c5eacdb2a61fae3075b72ae9aaac9c36f6233b2d3e`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -86,7 +86,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `aac656acf78550318db4b71ec5d76979b906feda459a4bec33bdf77618551ac3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ef664085f75113bd`。
+SHA-256 `d1bfa3dfa41339962aed36c5eacdb2a61fae3075b72ae9aaac9c36f6233b2d3e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ef664085f75113bd`。
 
 ## 副作用与风险
 

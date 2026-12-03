@@ -1,6 +1,6 @@
 # 分类索引 · 云盘
 
-共 **9** 个脚本。返回 [`目录首页`](../README.md)。
+共 **7** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -53,22 +53,6 @@
 <td nowrap>1 11 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/checkin_baiduwp.py.md">checkin_baiduwp.py.md</a>（<code>docs/scripts/checkin_baiduwp.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>时光相册每日签到</td>
-<td><code>scripts/ck_everphoto.py</code></td>
-<td><code>python3 scripts/ck_everphoto.py</code></td>
-<td nowrap>3 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_everphoto.py.md">ck_everphoto.py.md</a>（<code>docs/scripts/ck_everphoto.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>每日任务聚合</td>
-<td><code>scripts/polymerization.js</code></td>
-<td><code>node scripts/polymerization.js</code></td>
-<td nowrap>41 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/polymerization.js.md">polymerization.js.md</a>（<code>docs/scripts/polymerization.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>夸克网盘签到</td>

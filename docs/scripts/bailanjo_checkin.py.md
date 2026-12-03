@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/bailanjo_checkin.py`
 - 青龙命令：`python3 scripts/bailanjo_checkin.py`
 - 建议 Cron：`31 2 * * *`
-- 发布哈希：`cb23865f4fc442ba3c6c2f3c26fbfb94588af5b1814b4576900884569cb8e23f`
+- 发布哈希：`a766624ef257dbb8e604eeac3bc818ac2c0d4a8bf5ae10c9c3c45cbda82667ec`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -16,6 +16,7 @@
 - 支持完全断网的多账号预演，不调用业务站点或任何通知服务。
 - 保留 Telegram、Server酱、PushPlus、Bark、Discord、飞书、钉钉和企业微信推送，并支持青龙统一通知。
 - 输出带时间戳的分阶段日志、逐账号统计和单行 TASK_SUMMARY JSON 汇总。
+- 分别统计账号与任务结果，青龙和既有自定义推送共用末句，全部沿用原通知开关。
 
 ## 环境变量与参数
 
@@ -147,7 +148,7 @@ BAILANJO_ACCOUNTS 中每个非空行代表一个账号，格式为账号|密码�
 
 ## 验证与兼容性
 
-SHA-256 `cb23865f4fc442ba3c6c2f3c26fbfb94588af5b1814b4576900884569cb8e23f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `evidence/basic/e052c233e8ebcd95/8c33d77c3da7ceeb6740fcec4f5be595493ffa532bc6c7eeefa139194d592db6`。
+SHA-256 `a766624ef257dbb8e604eeac3bc818ac2c0d4a8bf5ae10c9c3c45cbda82667ec`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e052c233e8ebcd95`。
 
 ## 副作用与风险
 

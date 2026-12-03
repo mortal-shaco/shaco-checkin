@@ -4,59 +4,58 @@
 - 脚本路径：`scripts/xiaomi_sign.py`
 - 青龙命令：`python3 scripts/xiaomi_sign.py`
 - 建议 Cron：`29 8 * * *`
-- 发布哈希：`56b6e2c5e597aa16cffc7e2e1cc87cc9f700afa7ebc028ea03e8e2d6b59bafac`
+- 发布哈希：`469f92cd785fc04553e65113a48d2d0bed7e5350fa2bffa9a69e7f3d1c0f3836`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 调用小米 VIP 会员 checkinV2 接口完成每日签到
-- 从 Cookie 提取 miui_vip_ph，并结合用户提供的签到表单 token 提交
-- 支持逐行多账号，账号间短暂间隔
-- 展示官方返回的公开身份或 Cookie 中的公开 userId 以便核对
-- 断网预演、时间轴日志、脱敏通知与 TASK_SUMMARY
+- 默认提交网页 VIP 签到并区分已完成，使用原接口与账号配套 token。
+- 微信小程序模式确认登录、提交成长值签到并查询成长值。
+- 同一会话同一模式去重，规范配置优先，兼容各模式的旧配置；两个服务动作分别保留。
+- 保留 29 8 * * * 的原会员签到。把原小程序命令改为 python3 scripts/xiaomi_sign.py --community，保留 25 1 * * *。
+- 逐步骤统计与脱敏账号、真实进度和耗时，状态查询可展示安全成长值；汇总与通知共用随机末行。
+- 鉴权异常、验证和限流时停止该账号的后续动作，完全断网预演。
+- 开始时间带图标，账号与任务分项统计，预演校验不计入线上成功。
+- 社区模式仅校验本人完整 Cookie，VIP 模式另校验其专属 token；同会话仍分模式去重。
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
-### `XIAOMI_VIP_COOKIE`
+### `XIAOMI_ACCOUNTS`
 
 - 必填：是
 - 敏感：是
-- 获取或设置：在自己的设备打开小米 VIP 会员中心（web.vip.miui.com 或 VIP 账号 App），登录后用抓包工具拦截签到请求 api.vip.miui.com/mtop/planet/vip/user/checkinV2：从请求头复制完整 Cookie（须含 miui_vip_ph），并从请求体复制 token 字段。每个非空行填写 cookie|token，仅在第一个竖线处分割。失效后重新登录并抓取。勿使用他人公开样例凭据。
-- 填写格式：每行 cookie|token；Cookie 内分号键值对原样保留
+- 获取或设置：用本人小米账号在网页 VIP 活动页或微信小程序正常登录。从对应官方请求复制 Cookie；使用会员网页模式时从本人的签到表单取得 token。
+- 填写格式：每个非空行为 JSON 对象，cookie 为完整请求头，modes 为 ["vip"]、["community"] 或明确同时使用两者；含 vip 时另填 token。支持每行一个账号。社区模式仅需要 Cookie。
+- 迁移别名
+  - `XIAOMI_VIP_COOKIE`：原 VIP 模式兼容设置。继续使用从本人官方登录请求中取得的凭据。 格式：每行 cookie|token；Cookie 内分号键值对原样保留
+  - `MIUI_VIP_COOKIE`：原 VIP 模式兼容设置。继续使用从本人官方登录请求中取得的凭据。 格式：每行 cookie|token
+  - `XIAOMI_COOKIE`：原 VIP 模式兼容设置。继续使用从本人官方登录请求中取得的凭据。 格式：每行 cookie|token
+  - `XIAOMI_COMM_COOKIE`：原微信小程序模式兼容设置。继续使用从本人官方登录请求中取得的凭据。 格式：每个非空行一个账号的完整 Cookie；字段以分号分隔，字段值按第一个等号之后的全部内容保留；不按 & 或 @ 分隔账号。
 
 ### 可选参数
 
-### `MIUI_VIP_COOKIE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：可选兼容别名；仅当 XIAOMI_VIP_COOKIE 未设置有效内容时生效，格式与规范变量相同。
-- 填写格式：每行 cookie|token
-
-### `XIAOMI_COOKIE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：可选兼容别名；仅当规范变量与 MIUI_VIP_COOKIE 均未提供有效内容时生效。
-- 填写格式：每行 cookie|token
-
-### `XIAOMI_VIP_TIMEOUT`
+### `XIAOMI_DRY_RUN`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：可选；单次 HTTPS 请求超时秒数，不设置则默认 20。
-- 填写格式：5 到 120 之间的数字秒数
+- 获取或设置：配置或修改账号时设置为 1，只校验本地参数和展示计划。
+- 填写格式：1 启用断网预演，0 为正式执行。兼容各模式原断网设置。
+- 迁移别名
+  - `XIAOMI_VIP_DRY_RUN`：设为 1/true/yes/on 启用完全断网预演；预演只校验配置，不发起网络请求。 格式：1/true/yes/on 或 0/false/no/off
+  - `XIAOMI_COMM_DRY_RUN`：在青龙环境变量中设置为 1 可完全断网预演。 格式：1 为预演，其他值为正式执行。
 
-### `XIAOMI_VIP_DRY_RUN`
+### `XIAOMI_TIMEOUT`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：设为 1/true/yes/on 启用完全断网预演；预演只校验配置，不发起网络请求。
-- 填写格式：1/true/yes/on 或 0/false/no/off
+- 获取或设置：有需要时设置请求超时。
+- 填写格式：数字秒数，允许 5 至 120。
+- 迁移别名
+  - `XIAOMI_VIP_TIMEOUT`：可选；单次 HTTPS 请求超时秒数，不设置则默认 20。 格式：5 到 120 之间的数字秒数
 
 ### `QINGLONG_NOTIFY`
 
@@ -76,8 +75,8 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：可选；自定义青龙 notify.py / sendNotify.js 所在目录。
-- 填写格式：本地目录路径
+- 获取或设置：可选，填写青龙已有 sendNotify.js 所在目录；未设置时查找 /ql/data/scripts 和 /ql/scripts，缺少模块不影响业务退出码。
+- 填写格式：通知模块目录路径。
 
 ## 参数获取方法
 
@@ -85,16 +84,18 @@
 
 ## 多账号
 
-每个非空行一个账号，格式为 cookie|token；仅在第一个竖线处分割。任一账号失败则进程非零退出。
+每个非空行一个账号和明确模式。同一会话同一模式只执行一次，优先规范配置。旧 VIP 多个变量维持原优先级，小程序旧账号仅用于小程序模式。
 
 ## 验证与兼容性
 
-SHA-256 `56b6e2c5e597aa16cffc7e2e1cc87cc9f700afa7ebc028ea03e8e2d6b59bafac`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/201d530a0f4973ba`。
+SHA-256 `469f92cd785fc04553e65113a48d2d0bed7e5350fa2bffa9a69e7f3d1c0f3836`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/201d530a0f4973ba`。
 
 ## 副作用与风险
 
-- 向小米 VIP 会员账户提交每日签到，可能变更签到状态或会员积分
+- 正式默认模式提交网页 VIP 签到，可能变更会员积分或当日签到状态。
+- 显式 --community 提交微信小程序签到，可能增加成长值；其余请求用于确认账号或查询成长值。
+- 符合已上架及选择范围时发送一次脱敏汇总。
 
 ## 许可证与来源
 
-上游 `James081105/xiaomiautosign` / `xiaomi_sign.py` / `708955c2b40503ee7b38c1d8a1ba0e0690502866`。
+作者自有来源 `candidates/201d530a0f4973ba/xiaomi_sign.py`。

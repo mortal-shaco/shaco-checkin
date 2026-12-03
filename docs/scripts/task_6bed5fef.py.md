@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_6bed5fef.py`
 - 青龙命令：`python3 scripts/task_6bed5fef.py`
 - 建议 Cron：`*/5 * * * *`
-- 发布哈希：`8c8034283ce929d44401f73f06d723bbddd678f8efbb8e02ada80a68d4f1f842`
+- 发布哈希：`d0a6bb1aa5ad03b6a17f2872231f5c1de41c5a3d66f5a37a04314b37e99440d6`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -16,6 +16,7 @@
 - 多账号逐行独立处理与失败汇总
 - 完全断网预演、时间轴日志与单行 TASK_SUMMARY
 - 青龙脱敏通知及全局通知开关
+- 在既有开始时间行显示启动图标，保留旧运行模式、统计字段和退出码。
 
 ## 环境变量与参数
 
@@ -112,7 +113,7 @@ UO_MOODLE_ACCOUNTS 中每个非空行是一个独立账号，格式 username|pas
 
 ## 验证与兼容性
 
-SHA-256 `8c8034283ce929d44401f73f06d723bbddd678f8efbb8e02ada80a68d4f1f842`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6bed5fef3c9bac1c`。
+SHA-256 `d0a6bb1aa5ad03b6a17f2872231f5c1de41c5a3d66f5a37a04314b37e99440d6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6bed5fef3c9bac1c`。
 
 ## 副作用与风险
 

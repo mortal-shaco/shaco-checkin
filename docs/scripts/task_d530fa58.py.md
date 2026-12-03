@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_d530fa58.py`
 - 青龙命令：`python3 scripts/task_d530fa58.py`
 - 建议 Cron：`0 5 * * *`
-- 发布哈希：`9596e4e33100b96229ec4818387e03754da53b66db05c9afa29bf971d89599cb`
+- 发布哈希：`41ec4ddf508ea318b3d25ff0eceae69651e52f5d7683784760895da03e151e9c`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -82,7 +82,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `9596e4e33100b96229ec4818387e03754da53b66db05c9afa29bf971d89599cb`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d530fa5843da0143`。
+SHA-256 `41ec4ddf508ea318b3d25ff0eceae69651e52f5d7683784760895da03e151e9c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d530fa5843da0143`。
 
 ## 副作用与风险
 

@@ -1,10 +1,10 @@
 # 快手奖励任务
 
-- 管理状态：`上架`（与本地脚本管理一致：待检查 / 已检查 / 上架）
+- 管理状态：`待检查`（与本地脚本管理一致：待检查 / 已检查 / 上架）
 - 脚本路径：`scripts/kuaishou_reward_status.py`
 - 青龙命令：`python3 scripts/kuaishou_reward_status.py`
 - 建议 Cron：`22 8,14,20 * * *`
-- 发布哈希：`2cba8db4a3d1257c1ebc83e8928285588b5cca81e7d9a88876fea439b40543cb`
+- 发布哈希：`06ef05e6f7ba3c7782359f2ed5c9e606215c5df707deb302470a20a5bd76858d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -12,6 +12,7 @@
 - 只读查询快手收益与任务状态
 - 按白名单输出非敏感状态字段
 - 换行多账号独立执行并汇总
+- 显示逐账号各阶段及耗时，分项报告账号和任务结果，验证及限流时暂停后续业务请求。
 
 ## 环境变量与参数
 
@@ -67,7 +68,7 @@ KUAISHOU_COOKIE 每个非空行对应一个账号；任一账号失败时任务�
 
 ## 验证与兼容性
 
-SHA-256 `2cba8db4a3d1257c1ebc83e8928285588b5cca81e7d9a88876fea439b40543cb`；live 业务成功证据位于 `projects/checkin/validation/ks_cleanroom_v1`。
+SHA-256 `06ef05e6f7ba3c7782359f2ed5c9e606215c5df707deb302470a20a5bd76858d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ks_cleanroom_v1`。
 
 ## 副作用与风险
 

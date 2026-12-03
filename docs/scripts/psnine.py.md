@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/psnine.py`
 - 青龙命令：`python3 scripts/psnine.py`
 - 建议 Cron：`16 0 * * *`
-- 发布哈希：`0f178ebb1afd08d0fb5149ba5ce7759925d07223d9f05a29a9daedf2a3847dbd`
+- 发布哈希：`341d9e703dad2c40ac4a8cd20d92262188c9613a8d77d5a89a8a289e54d7709f`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -16,6 +16,7 @@
 - 完全断网预演、分阶段日志和单行结构化总结
 - 实时任务结束时发送脱敏青龙通知，预演展示本地通知摘要
 - 响应提供公开用户名时展示账号身份
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -84,7 +85,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `0f178ebb1afd08d0fb5149ba5ce7759925d07223d9f05a29a9daedf2a3847dbd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/190d89a73fbfe28e`。
+SHA-256 `341d9e703dad2c40ac4a8cd20d92262188c9613a8d77d5a89a8a289e54d7709f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/190d89a73fbfe28e`。
 
 ## 副作用与风险
 

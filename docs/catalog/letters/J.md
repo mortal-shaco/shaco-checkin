@@ -1,6 +1,6 @@
 # 字母索引 · J
 
-共 **8** 个脚本。返回 [`目录首页`](../README.md)。
+共 **6** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -23,28 +23,12 @@
 <td><a href="../../scripts/jc_checkin.py.md">jc_checkin.py.md</a>（<code>docs/scripts/jc_checkin.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>jcqd 多站签到</td>
-<td><code>scripts/jcqd.py</code></td>
-<td><code>python3 scripts/jcqd.py</code></td>
-<td nowrap>5 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/jcqd.py.md">jcqd.py.md</a>（<code>docs/scripts/jcqd.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>交易猫签到</td>
 <td><code>scripts/jiaoyimao.py</code></td>
 <td><code>python3 scripts/jiaoyimao.py</code></td>
 <td nowrap>35 6 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/jiaoyimao.py.md">jiaoyimao.py.md</a>（<code>docs/scripts/jiaoyimao.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>ikuuu 每日签到</td>
-<td><code>scripts/jihcang_daily.py</code></td>
-<td><code>python3 scripts/jihcang_daily.py</code></td>
-<td nowrap>45 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/jihcang_daily.py.md">jihcang_daily.py.md</a>（<code>docs/scripts/jihcang_daily.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>精易论坛签到</td>

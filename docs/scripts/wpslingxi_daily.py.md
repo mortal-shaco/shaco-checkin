@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/wpslingxi_daily.py`
 - 青龙命令：`python3 scripts/wpslingxi_daily.py`
 - 建议 Cron：`19 11 * * *`
-- 发布哈希：`f06ce0e99847acc87ed179ad101b9192ced61ed5a5392e3202f3bbe0aa23816e`
+- 发布哈希：`80895cbc9d7fd00f27d652d7bd39757f2a44e1d95bbeb780ddcfb6460749b181`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -119,7 +119,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `f06ce0e99847acc87ed179ad101b9192ced61ed5a5392e3202f3bbe0aa23816e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1b9cd877bdf7b93d`。
+SHA-256 `80895cbc9d7fd00f27d652d7bd39757f2a44e1d95bbeb780ddcfb6460749b181`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1b9cd877bdf7b93d`。
 
 ## 副作用与风险
 

@@ -247,7 +247,7 @@ def request_json(url, headers, method, body, timeout, accept_any_2xx=False, max_
         code = exc.code
         challenged = (exc.headers or {}).get("cf-mitigated", "").lower() == "challenge"
         exc.close()
-        if challenged or code == 403 or 300 <= code < 400:
+        if challenged or code in {403, 412, 418, 429, 451} or 300 <= code < 400:
             raise ChallengeError() from None
         if code == 401:
             raise TaskError("NO_SESSION", "登录态已失效，请更新访问令牌") from None
@@ -1301,6 +1301,89 @@ def collect_accounts(action, scope, transport, dry_run, stack):
     return entries, config, web_options, issues, duplicates
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 def main(args):
     started = time.monotonic()
     start_time = timestamp("%Y-%m-%d %H:%M:%S %z")
@@ -1318,6 +1401,8 @@ def main(args):
     success = failed = config_failed = dry_passed = already = awarded = 0
     config_error = ""
     scope = ""
+    service_stopped = False
+    service_skipped = 0
     log(f"========== {TITLE} ==========")
     log(f"开始时间 {start_time}")
     mode = "断网预演" if dry_run else "正式运行"
@@ -1362,6 +1447,16 @@ def main(args):
             legacy = legacy_result() if is_web else None
             business = {"account": index}
             account_status = "failed"
+            if service_stopped:
+                service_skipped += 1
+                for stage_name in STAGES:
+                    timeline.skip(stage_name,"服务要求验证或限制请求，停止后续尝试")
+                for bucket in steps:
+                    steps[bucket] += timeline.counts[bucket]
+                timeline.finish()
+                account_details.append({"account":index,"results":["服务已停止后续请求"]})
+                business_results.append({**business,"status":"skipped","result":"SERVICE_STOPPED","awarded_points":0})
+                continue
             try:
                 if is_web:
                     if window_pending and isinstance(account, WebAccount):
@@ -1371,6 +1466,7 @@ def main(args):
                 else:
                     result = run_account(account, credentials, config, dry_run, timeline, results)
             except TaskError as exc:
+                service_stopped |= isinstance(exc, ChallengeError)
                 failed += 1
                 config_failed += exc.result == "NO_AUTH"
                 result = {"result": exc.result, "report": str(exc)}
@@ -1435,14 +1531,15 @@ def main(args):
         "success": success, "failed": failed, "steps": steps, "exitCode": code,
         "dryRunPassed": dry_passed, "task_details": task_details, "account_details": account_details,
         "dry_run": dry_run, "accounts_total": total, "accounts_success": success - already,
-        "accounts_already_complete": already, "accounts_skipped": dry_passed, "accounts_failed": failed,
+        "accounts_already_complete": already, "accounts_skipped": dry_passed + service_skipped, "accounts_failed": failed,
         "business_results": business_results, "awarded_points": awarded, "exit_code": code,
     }
     if config_error:
         summary["configuration_error"] = config_error
     body = notification_body(summary, status_label)
+    footer, _ = random_text(dry_run=offline or status == "configuration-error" or service_stopped, timeout=3.0)
     try:
-        notification = deliver_notification(body, offline)
+        notification = deliver_notification(body + "\n" + footer, offline)
     except Exception:
         notification = "通知失败"
     finish_time = timestamp("%Y-%m-%d %H:%M:%S %z")
@@ -1458,6 +1555,7 @@ def main(args):
     log(f"结束时间 {finish_time} · 总耗时 {elapsed:.2f} 秒 · 通知 {notification}")
     log(f"最终状态 · {status_label}（退出码 {code}）")
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(footer, flush=True)
     return code
 
 

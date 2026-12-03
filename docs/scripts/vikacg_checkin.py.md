@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/vikacg_checkin.py`
 - 青龙命令：`python3 scripts/vikacg_checkin.py`
 - 建议 Cron：`59 9 * * *`
-- 发布哈希：`4d5d1b85f739a4cacb150c1a418e1a2443e95d5d3705f8893bb898ec51d51bb0`
+- 发布哈希：`cbe79edfd0b7debe350a22617ebbdef4242539f719cae8d6fcfce61dacd17842`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -17,6 +17,7 @@
 - 每行多账号独立处理，任一账号失败整体非零退出
 - 完全断网预演，中文时间轴日志、账号与任务统计及唯一单行 JSON 汇总
 - 统一青龙通知开关与脚本选择，所有结果生成脱敏摘要，通知失败保留业务退出码
+- 单行汇总分别报告账号与任务，预演通过与线上完成独立计数。
 
 ## 环境变量与参数
 
@@ -162,7 +163,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `4d5d1b85f739a4cacb150c1a418e1a2443e95d5d3705f8893bb898ec51d51bb0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6eade06114ebb48c`。
+SHA-256 `cbe79edfd0b7debe350a22617ebbdef4242539f719cae8d6fcfce61dacd17842`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6eade06114ebb48c`。
 
 ## 副作用与风险
 

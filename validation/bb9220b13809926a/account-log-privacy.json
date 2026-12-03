@@ -1,0 +1,162 @@
+{
+  "catalogId": "bb9220b13809926a",
+  "path": "scripts/check_in.py",
+  "cron": "23 8 * * *",
+  "candidateSha256": "d936d743863662d1327a13d86b2bb988c3c3e209231cc74ba40a6a68dbe96cdb",
+  "releaseSha256": "2120e8a2784d2a5757fd10864fc37b8f279d55ad261e842c8f2a3036a43db220",
+  "previousCandidateSha256": "aa4e2bb2e324cc4decb88dc09d4929507c094cf590ffead5569ead5d6897a315",
+  "previousPackageSha256": "d89a273c8c66a307d31cac8e28af8d60c9242811b1893748bf3e4aafdeae2e23",
+  "publicReleaseSha256": "45fecc18561dd7d96638ce2a829da5e754b318f4828795c5aa0e3bff55cf34ba",
+  "type": "account-log-privacy",
+  "mockVariants": [
+    "previousPackage",
+    "candidate",
+    "package"
+  ],
+  "mockCases": {
+    "dryJWTAndOldLabel": {
+      "status": "dry-run",
+      "exitCode": 0,
+      "accounts": 3,
+      "requests": 0,
+      "tracesContainingSensitiveValues": 0,
+      "serialLogged": true,
+      "summaryCount": 1,
+      "tasks": {
+        "success": 3,
+        "alreadyComplete": 0,
+        "skipped": 3,
+        "failure": 0
+      },
+      "alreadyComplete": 0
+    },
+    "successWithSensitiveReceipt": {
+      "status": "success",
+      "exitCode": 0,
+      "accounts": 1,
+      "requests": 1,
+      "tracesContainingSensitiveValues": 0,
+      "serialLogged": true,
+      "summaryCount": 1,
+      "tasks": {
+        "success": 2,
+        "alreadyComplete": 0,
+        "skipped": 0,
+        "failure": 0
+      },
+      "alreadyComplete": 0
+    },
+    "failedBusinessMessage": {
+      "status": "failure",
+      "exitCode": 1,
+      "accounts": 1,
+      "requests": 1,
+      "tracesContainingSensitiveValues": 0,
+      "serialLogged": true,
+      "summaryCount": 1,
+      "tasks": {
+        "success": 1,
+        "alreadyComplete": 0,
+        "skipped": 0,
+        "failure": 1
+      },
+      "alreadyComplete": 0
+    },
+    "invalidAuthorizationNoPayload": {
+      "status": "failure",
+      "exitCode": 1,
+      "accounts": 1,
+      "requests": 1,
+      "tracesContainingSensitiveValues": 0,
+      "serialLogged": true,
+      "summaryCount": 1,
+      "tasks": {
+        "success": 1,
+        "alreadyComplete": 0,
+        "skipped": 0,
+        "failure": 1
+      },
+      "alreadyComplete": 0
+    },
+    "rateLimitNoPayload": {
+      "status": "failure",
+      "exitCode": 1,
+      "accounts": 1,
+      "requests": 1,
+      "tracesContainingSensitiveValues": 0,
+      "serialLogged": true,
+      "summaryCount": 1,
+      "tasks": {
+        "success": 1,
+        "alreadyComplete": 0,
+        "skipped": 0,
+        "failure": 1
+      },
+      "alreadyComplete": 0
+    },
+    "alreadyCompletePreserved": {
+      "status": "success",
+      "exitCode": 0,
+      "accounts": 1,
+      "requests": 1,
+      "tracesContainingSensitiveValues": 0,
+      "serialLogged": true,
+      "summaryCount": 1,
+      "tasks": {
+        "success": 1,
+        "alreadyComplete": 1,
+        "skipped": 0,
+        "failure": 0
+      },
+      "alreadyComplete": 1
+    },
+    "latchedEmptyResponsePreserved": {
+      "status": "success",
+      "exitCode": 0,
+      "accounts": 1,
+      "requests": 1,
+      "tracesContainingSensitiveValues": 0,
+      "serialLogged": true,
+      "summaryCount": 1,
+      "tasks": {
+        "success": 2,
+        "alreadyComplete": 0,
+        "skipped": 0,
+        "failure": 0
+      },
+      "alreadyComplete": 0
+    },
+    "malformedResponsePreserved": {
+      "status": "failure",
+      "exitCode": 1,
+      "accounts": 1,
+      "requests": 1,
+      "tracesContainingSensitiveValues": 0,
+      "serialLogged": true,
+      "summaryCount": 1,
+      "tasks": {
+        "success": 1,
+        "alreadyComplete": 0,
+        "skipped": 0,
+        "failure": 1
+      },
+      "alreadyComplete": 0
+    }
+  },
+  "priorDisclosureCounts": {
+    "dryJWTAndOldLabel": 20,
+    "successWithSensitiveReceipt": 9,
+    "latchedEmptyResponsePreserved": 5
+  },
+  "outcomesAndRequestCountsUnchanged": true,
+  "packageDryRun": {
+    "status": "dry-run",
+    "accounts": 1,
+    "exitCode": 0,
+    "logSha256": "bb58d93bedf524099766fc21ed25f6ba67c768cbad0c317c03abc13825531480",
+    "log": ".cache/concentrated-release-20261202/vmanapi-log-privacy/package-cli.log"
+  },
+  "networkAndWritesDenied": true,
+  "realAccountRequests": false,
+  "businessResult": "not-verified"
+}

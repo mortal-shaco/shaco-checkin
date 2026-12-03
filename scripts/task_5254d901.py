@@ -14,14 +14,11 @@
 #
 """阅次元（abooky.com）Discuz 每日签到 - 青龙维护版。
 
-功能清点（相对上游 main.py）：
-- 使用账号密码登录 https://www.abooky.com（密码按上游 MD5 后提交）
-- 登录页验证码：下载 seccode 图片，ddddocr 本地识别并校验（最多 5 次）
-- 打开 k_misign 签到页，识别「您的签到排名」为今日已签
-- 提取 formhash 后执行 plugin.php?id=k_misign:sign&operation=qiandao，再回读确认
-- 移除硬编码空账号/密码、Server酱硬依赖、打印 loginhash/formhash/验证码原文、无超时请求
-- 多账号：ABOOKY_ACCOUNT 每行「用户名&密码」（仅拆首个 &）
-- ABOOKY_DRY_RUN 完全断网预演、时间轴日志、青龙通知、TASK_SUMMARY
+使用本人在 www.abooky.com 正常登录后的 Cookie，或配置已有的用户名与密码。
+站点要求验证码、安全提问、人机验证或限流时停止，请在官网登录后更新 Cookie。
+读取 k_misign 同站签到页，提交一次签到并回读榜单确认。
+ABOOKY_COOKIE 按行填写完整 Cookie。旧 ABOOKY_ACCOUNT 使用用户名&密码。
+ABOOKY_DRY_RUN 完全断网预演，日志和通知共用一次汇总尾句。
 
 建议 Cron：18 8 * * *。不打印密码、Cookie、Token、验证码原文或原始响应。
 """
@@ -38,20 +35,18 @@ import json
 import os
 import re
 import sys
-import traceback
 from datetime import datetime
-from http.cookiejar import CookieJar
+from http.cookiejar import Cookie, CookieJar
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urljoin
-from urllib.request import HTTPCookieProcessor, Request, build_opener
+from urllib.parse import urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, Request, build_opener
 
 SCRIPT_NAME = "阅次元论坛签到"
 CATALOG_ID = "5254d901222129dc"
 SCRIPT_FILENAME = "candidate.py"
 BASE_URL = "https://www.abooky.com/"
 MEMBER_URL = "https://www.abooky.com/member.php"
-MISC_URL = "https://www.abooky.com/misc.php"
 SIGN_PAGE = "https://www.abooky.com/plugin.php?id=k_misign:sign"
 SIGN_URL_TMPL = (
     "https://www.abooky.com/plugin.php?id=k_misign:sign"
@@ -61,9 +56,9 @@ UA = (
     "Mozilla/5.0 (Windows NT 6.1; WOW64; Trident/7.0; rv:11.0) like Gecko"
 )
 HTTP_TIMEOUT = 20
-MAX_CAPTCHA_ATTEMPTS = 5
 DRY_RUN_ENV = "ABOOKY_DRY_RUN"
 CRED_ENV = "ABOOKY_ACCOUNT"
+COOKIE_ENV = "ABOOKY_COOKIE"
 
 ICON_OK = "✅"
 ICON_DONE = "☑️"
@@ -71,7 +66,89 @@ ICON_SKIP = "⏭️"
 ICON_WARN = "⚠️"
 ICON_FAIL = "❌"
 
-_OCR = None
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 
 def _now() -> datetime:
@@ -119,33 +196,35 @@ def password_md5(password: str) -> str:
     return hashlib.md5(password.encode("utf-8")).hexdigest()
 
 
-def _read_credential_raw() -> Tuple[str, str]:
-    primary = os.getenv(CRED_ENV)
-    if primary is not None and primary.strip() != "":
-        return primary, CRED_ENV
-    return "", ""
+def _read_credential_raw() -> Tuple[str, str, str]:
+    legacy = os.getenv(CRED_ENV,'')
+    cookies = os.getenv(COOKIE_ENV,'')
+    sources = ','.join(name for name,value in [(COOKIE_ENV,cookies),(CRED_ENV,legacy)] if value.strip())
+    return legacy,cookies,sources
 
 
-def parse_accounts(raw: str) -> List[Dict[str, str]]:
-    """每行一个账号；仅按第一个 & 分割用户名与密码。"""
-    accounts: List[Dict[str, str]] = []
-    for line_no, line in enumerate(raw.splitlines(), start=1):
-        text = line.strip()
-        if not text or text.startswith("#"):
+def parse_accounts(raw: str, cookies: str = '') -> List[Dict[str,str]]:
+    accounts = {}
+    for line_no,line in enumerate(cookies.splitlines(),1):
+        if not line.strip():
             continue
-        if "&" not in text:
-            raise ValueError(
-                f"第 {line_no} 行账号格式无效：缺少用户名与密码分隔符 &"
-            )
-        username, password = text.split("&", 1)
-        username = username.strip()
-        password = password.strip()
-        if not username or not password:
-            raise ValueError(
-                f"第 {line_no} 行账号格式无效：用户名或密码为空"
-            )
-        accounts.append({"username": username, "password": password})
-    return accounts
+        pairs = [item.strip().partition('=') for item in line.split(';') if item.strip()]
+        if not pairs or any(not sep or not re.fullmatch(r'[A-Za-z0-9_.-]+',name)
+                            or not value or any(not 32<=ord(char)<=126 for char in value)
+                            for name,sep,value in pairs):
+            raise ValueError(f'第 {line_no} 行官网 Cookie 格式无效')
+        names = [name for name,_,_ in pairs]
+        key = tuple(sorted(pairs) if len(names)==len(set(names)) else pairs)
+        accounts.setdefault(('cookie',key),{'cookie':line.strip()})
+    for line_no,line in enumerate(raw.splitlines(),1):
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        username,sep,password = line.partition('&')
+        username,password = username.strip(),password.strip()
+        if not sep or not username or not password or any(ord(char)<32 for char in username+password):
+            raise ValueError(f'第 {line_no} 行旧配置应为用户名&密码')
+        accounts.setdefault(('account',username),{'username':username,'password':password})
+    return list(accounts.values())
 
 
 def _notify_global_mode() -> str:
@@ -255,26 +334,33 @@ def send_notification(title: str, body: str) -> str:
         return "failed"
 
 
-def _get_ocr():
-    global _OCR
-    if _OCR is not None:
-        return _OCR
-    try:
-        import ddddocr  # type: ignore
+class VerificationStop(RuntimeError):
+    pass
 
-        _OCR = ddddocr.DdddOcr(show_ad=False)
-        return _OCR
-    except Exception as exc:
-        raise RuntimeError(
-            "本地 OCR 依赖不可用（ddddocr）。请在运行环境安装：pip install ddddocr"
-        ) from exc
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, url):
+        return None
+
+
+def require_no_verification(html):
+    if re.search(r'cf-chl-|cf-turnstile|challenge-platform|updateseccode\(|(?:输入|填写|需要)验证码|验证码(?:错误|无效)|安全提问|人机验证|请求频繁|风控',
+                 html,re.I):
+        raise VerificationStop('阅次元要求额外验证，请在官网登录后更新本域 Cookie')
 
 
 class ForumClient:
     def __init__(self, timeout: int = HTTP_TIMEOUT) -> None:
         self.timeout = timeout
         self.cj = CookieJar()
-        self.opener = build_opener(HTTPCookieProcessor(self.cj))
+        self.opener = build_opener(NoRedirect(), HTTPCookieProcessor(self.cj))
+
+    def use_cookie(self, value):
+        for field in value.split(';'):
+            if field.strip():
+                name,cookie = field.strip().split('=',1)
+                self.cj.set_cookie(Cookie(0,name,cookie,None,False,'www.abooky.com',False,False,
+                                          '/',True,True,None,True,None,None,{},False))
 
     def request_bytes(
         self,
@@ -284,6 +370,9 @@ class ForumClient:
         params: Optional[Dict[str, str]] = None,
         referer: Optional[str] = None,
     ) -> bytes:
+        parsed = urlsplit(url)
+        if parsed.scheme!='https' or parsed.netloc!='www.abooky.com':
+            raise RuntimeError("网址超出阅次元本人授权范围")
         full_url = url
         if params:
             sep = "&" if "?" in url else "?"
@@ -303,9 +392,16 @@ class ForumClient:
         req = Request(full_url, data=body, headers=headers, method=method)
         try:
             with self.opener.open(req, timeout=self.timeout) as resp:
-                return resp.read()
+                data = resp.read(1_048_577)
+                if len(data)>1_048_576:
+                    raise RuntimeError('站点响应超过读取上限')
+                return data
         except HTTPError as exc:
-            raise RuntimeError(f"HTTP {exc.code}") from exc
+            if exc.code in {403,412,418,429,503}:
+                raise VerificationStop('阅次元要求验证或限制访问，请在官网完成') from None
+            if exc.code==401 or 300<=exc.code<400:
+                raise RuntimeError('阅次元会话失效，请在官网登录后更新 Cookie') from None
+            raise RuntimeError(f'HTTP {exc.code}') from None
         except URLError as exc:
             raise RuntimeError(f"网络错误: {type(exc.reason).__name__}") from exc
         except Exception as exc:
@@ -322,7 +418,9 @@ class ForumClient:
         raw = self.request_bytes(
             url, method=method, data=data, params=params, referer=referer
         )
-        return raw.decode("utf-8", errors="replace")
+        text=raw.decode('utf-8',errors='replace')
+        require_no_verification(text)
+        return text
 
 
 def _extract_formhash(html: str) -> str:
@@ -347,19 +445,6 @@ def _extract_loginhash(html: str) -> str:
     if m:
         return m.group(1)
     raise RuntimeError("未能解析 loginhash")
-
-
-def _extract_seccodehash(html: str) -> str:
-    m = re.search(
-        r"<script type=\"text/javascript\" reload=\"1\">updateseccode\('(.+?)'",
-        html,
-    )
-    if m:
-        return m.group(1)
-    m = re.search(r"updateseccode\('([^']+)'", html)
-    if m:
-        return m.group(1)
-    raise RuntimeError("未能解析验证码 seccodehash")
 
 
 def _extract_display_name(html: str, username: str) -> str:
@@ -392,130 +477,31 @@ def _login_looks_failed(html: str) -> bool:
     return any(m in html for m in markers)
 
 
-def _solve_and_check_captcha(
-    client: ForumClient, seccodehash: str
-) -> str:
-    update_html = client.request_text(
-        MISC_URL,
-        params={
-            "mod": "seccode",
-            "action": "update",
-            "idhash": seccodehash,
-            "modid": "member::logging",
-        },
-    )
-    img_m = re.search(r'width="100" height="30" src="(.+?)"', update_html)
-    if not img_m:
-        img_m = re.search(r'src="(misc\.php\?[^"]*seccode[^"]*)"', update_html)
-    if not img_m:
-        raise RuntimeError("未能解析验证码图片地址")
-    img_path = img_m.group(1)
-    img_url = img_path if img_path.startswith("http") else urljoin(BASE_URL, img_path)
-    img_bytes = client.request_bytes(img_url)
-    if not img_bytes:
-        raise RuntimeError("验证码图片为空")
-
-    ocr = _get_ocr()
-    try:
-        code = ocr.classification(img_bytes)
-    except Exception as exc:
-        raise RuntimeError(f"验证码识别失败: {type(exc).__name__}") from exc
-    if not isinstance(code, str) or not code.strip():
-        raise RuntimeError("验证码识别结果为空")
-    code = code.strip()
-
-    check_html = client.request_text(
-        MISC_URL,
-        params={
-            "mod": "seccode",
-            "action": "check",
-            "inajax": "1",
-            "idhash": seccodehash,
-            "modid": "member::logging",
-            "secverify": code,
-        },
-    )
-    if re.search(r"succeed", check_html, re.I):
-        return code
-    if re.search(r"invalid", check_html, re.I):
-        raise RuntimeError("验证码识别未通过校验")
-    raise RuntimeError("验证码校验响应异常")
+def verified_identity(client, account):
+    page = client.request_text(SIGN_PAGE)
+    if not (_already_signed(page) or re.search(r'action=logout|退出登录|欢迎您回来',page)):
+        raise RuntimeError('官网会话未获确认，请在官网重新登录')
+    identity = _extract_display_name(page,'')
+    secrets = [account.get('password',''), account.get('cookie','')]
+    secrets += [part.partition('=')[2].strip() for part in account.get('cookie','').split(';')]
+    if any(secret and secret in identity for secret in secrets):
+        return ''
+    return identity if identity and not re.search(r'@|1[3-9][0-9]{9}|[\x00-\x1f\x7f]',identity) else ''
 
 
-def login_with_captcha(
-    client: ForumClient, username: str, password: str
-) -> str:
-    """登录阅次元；返回可展示身份名。密码按上游 MD5 后提交。"""
-    hashed = password_md5(password)
-    last_error = "登录失败"
-    for attempt in range(1, MAX_CAPTCHA_ATTEMPTS + 1):
-        log(f"  登录尝试 {attempt}/{MAX_CAPTCHA_ATTEMPTS}")
-        login_html = client.request_text(
-            MEMBER_URL,
-            params={"referer": "", "mod": "logging", "action": "login"},
-        )
-        try:
-            loginhash = _extract_loginhash(login_html)
-            formhash = _extract_formhash(login_html)
-            seccodehash = _extract_seccodehash(login_html)
-        except RuntimeError as exc:
-            last_error = str(exc)
-            continue
-
-        try:
-            captcha = _solve_and_check_captcha(client, seccodehash)
-            log(f"  {ICON_OK} 验证码识别通过（不输出原文）")
-        except RuntimeError as exc:
-            last_error = str(exc)
-            log(f"  {ICON_WARN} {last_error}，将重试")
-            continue
-
-        post_data = {
-            "formhash": formhash,
-            "questionid": "0",
-            "answer": "",
-            "username": username,
-            "password": hashed,
-            "referer": "https://www.abooky.com/./",
-            "seccodehash": seccodehash,
-            "seccodemodid": "member::logging",
-            "seccodeverify": captcha,
-        }
-        login_resp = client.request_text(
-            MEMBER_URL,
-            method="POST",
-            params={
-                "mod": "logging",
-                "action": "login",
-                "loginsubmit": "yes",
-                "loginhash": loginhash,
-                "inajax": "1",
-            },
-            data=post_data,
-        )
-        if _login_looks_failed(login_resp):
-            if "验证码" in login_resp:
-                last_error = "登录响应提示验证码相关失败"
-                continue
-            raise RuntimeError("登录失败：账号或密码不正确")
-
-        identity = _extract_display_name(login_resp, username)
-        # 回读签到页确认会话
-        sign_page = client.request_text(SIGN_PAGE)
-        if (
-            username not in sign_page
-            and "退出" not in sign_page
-            and "退出登录" not in sign_page
-            and "您的签到排名" not in sign_page
-            and "JD_sign" not in sign_page
-        ):
-            if _login_looks_failed(login_resp):
-                raise RuntimeError("登录失败：账号或密码不正确")
-            last_error = "登录失败：签到页未检测到已登录会话"
-            continue
-        return _extract_display_name(sign_page, identity)
-
-    raise RuntimeError(f"登录失败（已重试 {MAX_CAPTCHA_ATTEMPTS} 次）: {last_error}")
+def login_regular(client: ForumClient, username: str, password: str) -> str:
+    login_page = client.request_text(MEMBER_URL,params={'referer':'','mod':'logging','action':'login'})
+    require_no_verification(login_page)
+    loginhash = _extract_loginhash(login_page)
+    formhash = _extract_formhash(login_page)
+    reply = client.request_text(
+        MEMBER_URL,method='POST',params={'mod':'logging','action':'login','loginsubmit':'yes',
+                                         'loginhash':loginhash,'inajax':'1'},
+        data={'formhash':formhash,'questionid':'0','answer':'','username':username,
+              'password':password_md5(password),'referer':'https://www.abooky.com/./'})
+    if _login_looks_failed(reply):
+        raise RuntimeError('普通登录未获确认，请在官网完成登录')
+    return verified_identity(client,{'username':username,'password':password})
 
 
 def perform_sign(client: ForumClient) -> Dict[str, Any]:
@@ -541,7 +527,7 @@ def perform_sign(client: ForumClient) -> Dict[str, Any]:
 
 def login_and_sign(username: str, password: str, timeout: int) -> Dict[str, Any]:
     client = ForumClient(timeout=timeout)
-    identity = login_with_captcha(client, username, password)
+    identity = login_regular(client, username, password)
     outcome = perform_sign(client)
     outcome["identity"] = identity
     return outcome
@@ -569,13 +555,13 @@ def run_account_dry(
         "elapsedMs": 0,
     }
 
-    log_stage(1, "校验账号格式", "用户名与密码均已提供")
+    log_stage(1, "校验账号格式", "官网 Cookie 或普通账号配置已提供")
     stats["success"] += 1
     log(f"  {ICON_OK} 格式有效（不输出凭据）")
 
-    log_stage(2, "预演验证码登录", "跳过真实网络请求与 OCR")
+    log_stage(2, "预演官网会话", "跳过真实网络请求")
     stats["skipped"] += 1
-    log(f"  {ICON_SKIP} 断网预演：将登录 www.abooky.com（含验证码识别）")
+    log(f"  {ICON_SKIP} 断网预演：核对 www.abooky.com 官网会话计划")
 
     log_stage(3, "预演签到", "跳过真实网络请求")
     stats["skipped"] += 1
@@ -620,25 +606,30 @@ def run_account_live(
     }
     try:
         log_stage(1, "校验账号格式")
-        if not account.get("username") or not account.get("password"):
+        if not account.get("cookie") and (not account.get("username") or not account.get("password")):
             raise RuntimeError("账号凭据不完整")
         stats["success"] += 1
         log(f"  {ICON_OK} 参数就绪（不输出凭据）")
 
         stage2_start = _now()
-        log_stage(2, "验证码登录阅次元")
+        log_stage(2, "核对本人官网会话")
         client = ForumClient(timeout=timeout)
-        identity = login_with_captcha(
-            client, account["username"], account["password"]
-        )
+        if account.get('cookie'):
+            client.use_cookie(account['cookie'])
+            identity = verified_identity(client,account)
+        else:
+            identity = login_regular(client,account['username'],account['password'])
+        identity = identity or label
         result["identity"] = identity
         stage2_ms = int((_now() - stage2_start).total_seconds() * 1000)
         log(f"  {ICON_OK} 登录成功，身份: {identity}（耗时 {stage2_ms}ms）")
         stats["success"] += 1
 
+        stage3_started = _now()
         log_stage(3, "执行并确认签到")
         outcome = perform_sign(client)
-        sign_msg = outcome.get("sign_message") or ""
+        stage3_ms = int((_now()-stage3_started).total_seconds()*1000)
+        sign_msg = f"{outcome.get('sign_message') or ''}（耗时 {stage3_ms}ms）"
         if outcome.get("already_signed"):
             stats["alreadyComplete"] += 1
             log(f"  {ICON_DONE} {sign_msg}")
@@ -653,7 +644,8 @@ def run_account_live(
         stats["failed"] += 1
         result["ok"] = False
         result["status"] = "failure"
-        result["message"] = str(exc)[:200]
+        result["message"] = str(exc)[:200] if isinstance(exc,RuntimeError) else "站点操作异常，详细信息已隐藏"
+        result["verificationStop"] = isinstance(exc,VerificationStop)
         log(f"  {ICON_FAIL} {result['message']}")
 
     elapsed = int((_now() - started).total_seconds() * 1000)
@@ -675,7 +667,7 @@ def main() -> int:
     print("=" * 56)
     print(f"  {SCRIPT_NAME}")
     print("=" * 56)
-    log(f"开始时间: {_iso(task_start)}")
+    log(f"🚀 开始时间: {_iso(task_start)}")
     log(f"运行模式: {mode}")
     log(f"目录 ID: {CATALOG_ID}")
 
@@ -686,21 +678,21 @@ def main() -> int:
     summary_status = "success"
 
     try:
-        raw, source_name = _read_credential_raw()
-        if not raw:
+        raw, cookies, source_name = _read_credential_raw()
+        if not source_name:
             config_error = True
             exit_code = 2
             summary_status = "configuration-error"
             log(f"{ICON_FAIL} 未配置必填环境变量 {CRED_ENV}")
             log(
                 f"获取方式: 在青龙环境变量中新增 {CRED_ENV}，"
-                "每行一个账号，格式 用户名&密码"
+                "每行一个账号，填写本人官网 Cookie 或旧的 用户名&密码"
             )
             log("账号数量: 0")
         else:
             log(f"凭据来源: {source_name}（内容已脱敏）")
             try:
-                accounts = parse_accounts(raw)
+                accounts = parse_accounts(raw,cookies)
             except ValueError as exc:
                 config_error = True
                 exit_code = 2
@@ -717,14 +709,20 @@ def main() -> int:
 
             if not config_error:
                 total = len(accounts)
+                stopped = False
                 for idx, acc in enumerate(accounts, start=1):
-                    if dry:
+                    if stopped:
+                        log(f'{ICON_SKIP} 账号{idx} 跳过，服务已要求验证或限制请求，耗时 0ms')
+                        ar={'index':idx,'identity':f'账号{idx}','ok':False,'status':'skipped',
+                            'message':'服务要求验证后停止','elapsedMs':0,'stats':{'skipped':3}}
+                    elif dry:
                         ar = run_account_dry(idx, total, acc)
                     else:
                         ar = run_account_live(idx, total, acc, timeout=timeout)
                     account_results.append(ar)
+                    stopped |= bool(ar.get("verificationStop"))
 
-                failed = [a for a in account_results if not a.get("ok")]
+                failed = [a for a in account_results if a.get("status")=="failure"]
                 succeeded = [a for a in account_results if a.get("ok")]
                 if failed and succeeded:
                     summary_status = "partial-failure"
@@ -739,18 +737,18 @@ def main() -> int:
         config_error = True
         exit_code = 2
         summary_status = "configuration-error"
-        log(f"{ICON_FAIL} 未处理异常: {type(exc).__name__}: {exc}")
-        traceback.print_exc()
+        log(f"{ICON_FAIL} 本地运行异常，详情已隐藏")
 
     task_end = _now()
     elapsed_ms = int((task_end - task_start).total_seconds() * 1000)
     ok_count = sum(1 for a in account_results if a.get("ok"))
-    fail_count = sum(1 for a in account_results if not a.get("ok"))
+    fail_count = sum(a.get("status")=="failure" for a in account_results)
+    skipped_count = sum(a.get("status")=="skipped" for a in account_results)
     total_accounts = len(account_results)
 
     print("-" * 56)
     log("任务统计")
-    log(f"  账号结果: 总数={total_accounts} 成功={ok_count} 失败={fail_count}")
+    log(f"  账号结果: 总数={total_accounts} {'预演通过' if dry else '成功'}={ok_count} 失败={fail_count}")
     sub_success = sum(
         int((a.get("stats") or {}).get("success") or 0) for a in account_results
     )
@@ -765,7 +763,7 @@ def main() -> int:
         for a in account_results
     )
     log(
-        f"  子任务结果: 成功={sub_success} 已完成={sub_done} "
+        f"  子任务结果: {'参数检查通过' if dry else '成功'}={sub_success} 已完成={sub_done} "
         f"跳过={sub_skip} 失败={sub_fail}"
     )
     log(f"  总耗时: {elapsed_ms}ms")
@@ -787,7 +785,7 @@ def main() -> int:
         f"模式: {mode}",
         f"事件: {event}",
         f"账号总数: {total_accounts if not config_error else 0}",
-        f"成功: {ok_count}",
+        f"{'预演通过' if dry else '成功'}: {ok_count}",
         f"失败: {fail_count}",
         f"状态: {summary_status}",
     ]
@@ -796,7 +794,8 @@ def main() -> int:
             f"- {a.get('identity')}: {a.get('status')} / {a.get('message', '')[:80]}"
         )
     body = "\n".join(lines)
-    notify_status = send_notification(SCRIPT_NAME, body)
+    _ql_run_footer, _ = random_text(dry_run=dry or config_error or any(a.get("verificationStop") for a in account_results), timeout=3.0)
+    notify_status = send_notification(SCRIPT_NAME, (body + "\n" + _ql_run_footer))
     log(f"通知状态: {notify_status}")
 
     final_icon = {
@@ -811,6 +810,21 @@ def main() -> int:
         print("DRY_RUN_OK")
 
     task_summary = {
+        "accountStatistics": {
+            "total": total_accounts,
+            "success": 0 if dry else ok_count,
+            "dryRunPassed": ok_count if dry else 0,
+            "failed": fail_count,
+            "skipped": sum(row.get("status") == "skipped" for row in account_results),
+        },
+        "taskStatistics": {
+            "total": sub_success + sub_done + sub_skip + sub_fail,
+            "success": 0 if dry else sub_success,
+            "configurationChecks": sub_success if dry else 0,
+            "alreadyComplete": sub_done,
+            "skipped": sub_skip,
+            "failed": sub_fail,
+        },
         "script": SCRIPT_NAME,
         "catalogId": CATALOG_ID,
         "mode": mode,
@@ -818,12 +832,14 @@ def main() -> int:
         "accountsTotal": total_accounts if not config_error else 0,
         "accountsSuccess": ok_count,
         "accountsFailed": fail_count,
+        "accountsSkipped": skipped_count,
         "elapsedMs": elapsed_ms,
         "notify": notify_status,
         "dryRun": dry,
         "exitCode": exit_code,
     }
     print(f"TASK_SUMMARY={json.dumps(task_summary, ensure_ascii=False)}")
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 

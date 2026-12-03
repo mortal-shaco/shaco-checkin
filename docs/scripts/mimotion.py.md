@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/mimotion.py`
 - 青龙命令：`python3 scripts/mimotion.py`
 - 建议 Cron：`46 0 * * *`
-- 发布哈希：`77da3e59c8a8c66e4c8debfbc2a54cc31592f2be0f750a47763a3dac76eaa981`
+- 发布哈希：`26246475885da66a606835f3f96d96ec8112a667c2a06fa69e2ae80494bd4d71`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -13,6 +13,7 @@
 - 显式开启后在设定的随机范围内修改本人当天运动记录的步数并上传，要求接口 code=0 且 message=success。
 - 优先获取远程时间戳，失败使用本地毫秒时间；HTTP 表单编码、超时、响应大小限制及禁止凭据重定向。
 - 多账号独立执行、失败非零退出、断网预演、脱敏分阶段日志、单行 TASK_SUMMARY 汇总及青龙通知。
+- 合并两个小米运动入口。保留 Zepp 和旧华米认证、原模板参数、显式上传和分入口业务回执。同一账号一轮只处理一次。
 
 ## 环境变量与参数
 
@@ -25,7 +26,7 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：在 Zepp Life 注册或绑定手机号、邮箱并设置登录密码；使用 Zepp Life 凭据，不是小米账号密码。在青龙环境变量中填写账号，切勿分享凭据。上传时从本人当天的 Zepp Life 运动同步请求取得 data_json 与 last_deviceid，先对 data_json 做 URL 解码，再放入同一账号 JSON 对象。
-- 填写格式：每个非空行一个 手机号或邮箱|密码，仅在第一个 | 分割；也支持每行一个 JSON 对象，字段 phone、password，上传时另需 data_json、last_deviceid，可选 min_step、max_step。data_json 是仅含当天一条记录的数组或 JSON 字符串，必须有非空 data 数组和 summary.stp.ttl；summary 可为对象或 JSON 字符串。
+- 填写格式：每个非空行一个 手机号或邮箱|密码，仅在第一个 | 分割；也支持每行一个 JSON 对象，字段 phone、password，上传时另需 data_json、last_deviceid，可选 min_step、max_step。data_json 是仅含当天一条记录的数组或 JSON 字符串，必须有非空 data 数组和 summary.stp.ttl；summary 可为对象或 JSON 字符串。 兼容旧 band_data、device_id、last_sync_data_time。含 band_data 的旧记录默认使用华米登录；单一账号可填写 provider=huami 或 zepp。
 
 ### 可选参数
 
@@ -78,6 +79,13 @@
 - 获取或设置：可选青龙通知模块目录；自动优先导入 notify，再查该目录以及 /ql/data/scripts、/ql/scripts。
 - 填写格式：包含 notify.py 的本地目录；不是业务脚本依赖。
 
+### `MIMOTION_PROVIDER`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：旧登录账号可明确选择 huami；手机号和邮箱的规范入口默认使用 zepp。账号 JSON 中的 provider 优先。
+- 填写格式：设置为 zepp 或 huami。留空时会识别旧 band_data 格式。
+
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
@@ -95,7 +103,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `77da3e59c8a8c66e4c8debfbc2a54cc31592f2be0f750a47763a3dac76eaa981`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4b7d4969e07369fa`。
+SHA-256 `26246475885da66a606835f3f96d96ec8112a667c2a06fa69e2ae80494bd4d71`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4b7d4969e07369fa`。
 
 ## 副作用与风险
 

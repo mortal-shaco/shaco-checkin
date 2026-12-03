@@ -3,6 +3,7 @@
 # cron: 9 0 * * *
 # filename: acfun.py
 # qinglong-notification-tasks: 登录验证,签到,等级和香蕉余额查询,点赞,点赞后取消,发布弹幕,投一根香蕉,分享任务上报
+# DAILY_ACCOUNTS 中旧 ACFUN 行随此任务执行，原账号选项和专用账号分开。
 # Sitoi/dailycheckin @ 135cc236e59ac4f14bcddc44acb3cbb3ed6010b5
 # BeacherZ/dailycheckin-plus @ 8d3078bd1418fb6cef268cb9ccc5b8389dffcf86
 # MIT License
@@ -50,13 +51,95 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 TITLE = "AcFun每日任务"
 CATALOG_ID = "0f0989a0ef3d7803"
 WEB = "https://www.acfun.cn"
 IDENTITY = "https://id.app.acfun.cn"
 INTERACTION = "https://kuaishouzt.com"
 APP = "https://api-ipv6.acfunchina.com"
-TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
 ALLOWED_ORIGINS = {WEB, IDENTITY, INTERACTION, APP}
 WEB_HOSTS = ("www.acfun.cn", "id.app.acfun.cn")
 COOKIE_FIELDS = ("acPasstoken", "auth_key")
@@ -78,6 +161,8 @@ LABELS = {
 }
 VIDEO_ACTIONS = {"like", "like-cycle", "danmu", "banana"}
 RESULTS = ("success", "already_complete", "skipped", "failed")
+RESULT_NAMES = {"success": "成功", "already_complete": "已完成", "skipped": "跳过", "failed": "失败"}
+ICONS = {"success": "✅", "already_complete": "☑️", "skipped": "⏭️", "failed": "❌"}
 LEGACY_NOTIFY_IDENTITIES = (
     CATALOG_ID,
     "acfun",
@@ -109,16 +194,20 @@ class Account:
     phone: str = ""
     password: str = ""
     cookies: dict = None
+    migrated: bool = False
+    text: str = ""
 
     def exact_key(self):
         if self.mode == "phone":
             return self.mode, self.phone, self.password
-        return self.mode, *(self.cookies[name] for name in COOKIE_FIELDS)
+        if all(name in self.cookies for name in COOKIE_FIELDS):
+            return self.mode, *(self.cookies[name] for name in COOKIE_FIELDS)
+        return self.mode, tuple(sorted(self.cookies.items()))
 
     def secrets(self):
         if self.mode == "phone":
             return self.phone, self.password
-        return tuple(self.cookies[name] for name in COOKIE_FIELDS)
+        return tuple(value for value in self.cookies.values() if len(value) >= 4)
 
 
 def log(message):
@@ -127,10 +216,8 @@ def log(message):
 
 def rows_from_env():
     phone = os.getenv("ACFUN_ACCOUNTS", "")
-    cookie = os.getenv("ACFUN_COOKIE", "")
-    if not cookie.strip():
-        cookie = os.getenv("ACFUN_COOKIES", "")
-    return [(mode, line) for mode, text in (("phone", phone), ("cookie", cookie))
+    cookies = [os.getenv(name, "") for name in ("ACFUN_COOKIE", "ACFUN_COOKIES")]
+    return [(mode, line) for mode, text in (("phone", phone), ("cookie", "\n".join(cookies)))
             for line in text.splitlines() if line.strip()]
 
 
@@ -138,27 +225,27 @@ def valid_cookie_value(value):
     return isinstance(value, str) and bool(value) and re.fullmatch(r"[!-~]+", value) and ";" not in value
 
 
-def parse_account(mode, line):
+def parse_account(mode, line, migrated=False):
     if not line.isprintable():
         raise TaskError("账号参数含有无效字符")
     if mode == "phone":
         phone, separator, password = line.partition("|")
         if not separator or not phone.strip() or not password:
             raise TaskError("手机号账号需为 手机号|密码")
-        return Account(mode, phone.strip(), password)
+        return Account(mode, phone.strip(), password, migrated=migrated)
     pairs = {}
     for item in line.split(";"):
         name, separator, value = item.strip().partition("=")
         if not separator:
             continue
         name, value = name.strip(), value.strip()
-        if name in COOKIE_FIELDS and name in pairs and pairs[name] != value:
+        if (migrated or name in COOKIE_FIELDS) and name in pairs and pairs[name] != value:
             raise TaskError("网页 Cookie 含有冲突的登录字段")
         if re.fullmatch(r"[A-Za-z0-9_!#$%&'*+.^`|~-]+", name) and valid_cookie_value(value):
             pairs[name] = value
-    if not all(pairs.get(name) for name in COOKIE_FIELDS):
+    if not pairs or (not migrated and not all(pairs.get(name) for name in COOKIE_FIELDS)):
         raise TaskError("网页 Cookie 登录字段不完整，请从官方站点更新本人会话")
-    return Account(mode, cookies=pairs)
+    return Account(mode, cookies=pairs, migrated=migrated)
 
 
 def challenge(data):
@@ -306,7 +393,8 @@ class Client:
         if not video or not channel:
             raise TaskError("未获取可核验的视频或分区，弹幕未提交")
         successful(self.request(WEB, "/rest/pc-direct/new-danmaku/add", fields={
-            "mode": "1", "color": "16777215", "size": "25", "body": public_text(),
+            "mode": "1", "color": "16777215", "size": "25",
+            "body": public_text(self.account.text) if self.account.text else public_text(),
             "videoId": video[1], "position": "2719", "type": "douga", "id": content,
             "subChannelId": channel[1], "subChannelName": channel[2],
         }, method="POST"))
@@ -325,11 +413,16 @@ class Client:
 
     def action(self, action, content):
         if action == "sign":
-            result = successful(self.request(WEB, "/rest/pc-direct/user/signIn", method="POST"))
+            result = self.request(WEB, "/rest/pc-direct/user/signIn", method="POST")
+            if self.account.migrated and isinstance(result, dict) and type(result.get("result")) is int and result["result"] == 122:
+                successful(result, 122)
+                self.profile = None
+                return "already_complete", "官方确认今日已签到"
+            result = successful(result)
             msg = result.get("msg") or result.get("message") or ""
             if isinstance(msg, str) and any(x in msg for x in ("已签到", "签过到", "签到过")):
                 return "already_complete", "官方确认今日已签到"
-            if self.account.mode == "phone":
+            if self.account.mode == "phone" or self.account.migrated:
                 self.profile = None
         elif action == "info":
             profile = self.profile or self.read_profile()
@@ -382,26 +475,11 @@ def fallback_text():
     return normalize(os.getenv("ACFUN_LOCAL_TEXT", "今天也要保持好心情。"))
 
 
-def public_text():
-    try:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-        data = json.loads(frontend_request(opener, TEXT_URL, headers={"Accept": "application/json"}, limit=16384))
-        text = normalize(data.get("hitokoto"))
-        author, source = (normalize(data.get(k)) for k in ("from_who", "from"))
-        if not text:
-            raise ValueError()
-        if author and source:
-            text += f" —— {author}《{source}》"
-        elif source:
-            text += f" ——《{source}》"
-        elif author:
-            text += f" —— {author}"
-        if len(text) <= 280:
-            return text
-    except (TaskError, ValueError, AttributeError):
-        pass
-    log("文案提供方不可用或内容未通过校验，使用本地备用文案")
-    return fallback_text()
+def public_text(migrated_fallback=""):
+    text, error = random_text([migrated_fallback or fallback_text()])
+    if error:
+        log("文案提供方不可用或内容未通过校验，使用本地备用文案")
+    return text
 
 
 def notify_enabled():
@@ -437,6 +515,15 @@ def call_sender(sender, body):
 
 
 def notify(body, dry_run):
+    names = ("DAILY_ACCOUNTS", "DAILY_OPTIONS", "DAILY_LOCAL_TEXT", "ACFUN_ACCOUNTS", "ACFUN_COOKIE", "ACFUN_COOKIES")
+    protected = {name: os.environ.pop(name) for name in names if name in os.environ}
+    try:
+        return send_notification(body, dry_run)
+    finally:
+        os.environ.update(protected)
+
+
+def send_notification(body, dry_run):
     if not notify_enabled():
         return "已关闭"
     if dry_run:
@@ -474,110 +561,215 @@ def notify(body, dry_run):
         return "通知不可用或发送失败"
 
 
-def run_account(index, mode, line, tasks, dry, identify, seen_exact, seen_uids):
+@dataclass
+class AccountRun:
+    attempted: set
+    challenged: bool = False
+
+
+def counts_lines(counts):
+    return [f"📋 总数 {sum(counts.values())}",
+            *(f"{ICONS[result]} {RESULT_NAMES[result]} {counts.get(result, 0)}" for result in RESULTS)]
+
+
+def run_account(index, mode, line, tasks, dry, identify, seen_exact, seen_uids, *, migrated=False, text=""):
     outcomes = {}
     details = []
     started = time.monotonic()
+    planned = len(tasks) + 1
+
+    def begin(action):
+        log(f"账号 {index} · 阶段 {len(outcomes) + 1}/{planned} {LABELS[action]} · 开始")
+        return time.monotonic()
 
     def record(action, result, message, stage_started):
         outcomes[action] = result
-        log(f"账号 {index} 阶段 {len(outcomes)}/{len(tasks) + 1} {LABELS[action]}："
-            f"{result}，{message}；耗时 {time.monotonic() - stage_started:.2f} 秒")
+        count = len(outcomes)
+        log(f"账号 {index} · 阶段 {count}/{planned} {LABELS[action]} · "
+            f"{ICONS[result]} {RESULT_NAMES[result]}，{message} · 耗时 {time.monotonic() - stage_started:.2f} 秒")
+        log(f"📊 账号 {index} · 进度 {count}/{planned} ({100 * count / planned:.1f}%)")
 
     client = None
+    state = AccountRun(set())
+    action_keys = {"like" if action == "like-cycle" else action for action in tasks}
     duplicate = False
+    auth_started = begin("auth")
     try:
-        account = parse_account(mode, line)
+        account = parse_account(mode, line, migrated=True) if migrated else parse_account(mode, line)
+        account.text = text
         key = account.exact_key()
-        duplicate = key in seen_exact
-        seen_exact.add(key)
-        if not duplicate and not dry:
-            client = Client(account)
-            profile = client.authenticate(identify)
-            uid = account_id(profile)
-            if identify and uid is None and any(action != "info" for action in tasks):
-                raise TaskError("多账号配置的去重需要 AcFun 返回明确帐号标识，本账号未提交动作")
-            duplicate = uid is not None and uid in seen_uids
-            if uid is not None:
-                seen_uids.add(uid)
+        if not dry:
+            state = seen_exact.get(key, state)
+            duplicate = state.challenged or action_keys <= state.attempted
             if not duplicate:
-                show_identity(profile, account)
+                client = Client(account)
+                profile = client.authenticate(identify)
+                uid = account_id(profile)
+                if identify and uid is None and any(action != "info" for action in tasks):
+                    raise TaskError("多账号配置的去重需要 AcFun 返回明确帐号标识，本账号未提交动作")
+                if uid is not None:
+                    state = seen_uids.setdefault(uid, state)
+                seen_exact[key] = state
+                duplicate = state.challenged or action_keys <= state.attempted
+                if not duplicate:
+                    show_identity(profile, account)
         if duplicate:
-            record("auth", "skipped", "同一账号已处理，不重复执行", started)
+            record("auth", "skipped", "同账号业务已处理或暂停", auth_started)
         else:
             record("auth", "skipped" if dry else "success",
-                   "配置格式通过，预演未验证登录" if dry else "已验证官方登录状态", started)
+                   "配置格式通过，预演未验证登录" if dry else "已验证官方登录状态", auth_started)
+    except AuthChallenge as exc:
+        state.challenged = True
+        seen_exact[key] = state
+        record("auth", "failed", str(exc), auth_started)
     except TaskError as exc:
-        record("auth", "failed", str(exc), started)
+        record("auth", "failed", str(exc), auth_started)
     except Exception:
-        record("auth", "failed", "账号验证未完成", started)
+        record("auth", "failed", "账号验证未完成", auth_started)
 
     content = None
-    challenged = False
     for action in tasks:
-        stage_started = time.monotonic()
-        if duplicate or outcomes["auth"] == "failed" or challenged or dry:
+        stage_started = begin(action)
+        action_key = "like" if action == "like-cycle" else action
+        if duplicate or action_key in state.attempted:
+            record(action, "skipped", "同账号动作已处理或暂停", stage_started)
+            continue
+        if outcomes["auth"] == "failed" or state.challenged or dry or (migrated and "failed" in outcomes.values()):
             reason = "断网预演，未执行业务" if dry and outcomes["auth"] != "failed" else "账号或安全前置条件未通过"
-            if duplicate:
-                reason = "同一账号动作已由现有会话安排"
             record(action, "skipped", reason, stage_started)
             continue
         try:
             if content is None and action in VIDEO_ACTIONS:
                 content = client.video()
+            state.attempted.add(action_key)
             result, message = client.action(action, content)
             record(action, result, message, stage_started)
             if action in ("sign", "info"):
                 details.append(f"{LABELS[action]} {message}")
         except AuthChallenge as exc:
-            challenged = True
+            state.challenged = True
             record(action, "failed", str(exc), stage_started)
         except TaskError as exc:
             record(action, "failed", str(exc), stage_started)
         except Exception:
             record(action, "failed", "业务结果未确认", stage_started)
-    counts = {name: list(outcomes.values()).count(name) for name in RESULTS}
-    log(f"账号 {index} 统计：{counts}；耗时 {time.monotonic() - started:.2f} 秒")
+    counts = {result: list(outcomes.values()).count(result) for result in RESULTS}
+    log(f"📊 账号 {index} 签到统计汇总")
+    for line in counts_lines(counts):
+        log(line)
+    log(f"==== 账号 {index} 签到结束 · 耗时 {time.monotonic() - started:.2f} 秒 ====")
     return outcomes, details
+
+
+def migration_rows():
+    for line in os.getenv("DAILY_ACCOUNTS", "").split("\n"):
+        task, divider, raw = line.strip().partition("|")
+        if divider and task.strip().upper() == "ACFUN":
+            yield raw.strip()
+
+
+def migrated_plan(raw):
+    options = json.loads(os.getenv("DAILY_OPTIONS") or "{}")
+    if not isinstance(options, dict):
+        raise TaskError("聚合选项必须是对象")
+    settings = options.get("ACFUN")
+    if settings in (None, False, ""):
+        settings = {}
+    if not isinstance(settings, dict) or any(re.search(r"cookie|token|password|phone|url", key, re.I) for key in settings):
+        raise TaskError("聚合选项不得包含账号凭据")
+    original = json.loads(raw) if raw.startswith("{") else {"cookie": raw}
+    if not isinstance(original, dict):
+        raise TaskError("聚合账号必须是 Cookie 或 JSON 对象")
+    config = {**settings, **original}
+    if config.get("proxy") not in (None, False, ""):
+        raise TaskError("AcFun 聚合账号不支持代理")
+    cookie = config.get("cookie")
+    phone, password = config.get("phone"), config.get("password")
+    if isinstance(cookie, str) and cookie.strip():
+        mode, row = "cookie", cookie.strip()
+    elif type(phone) in (str, int) and str(phone).strip() and isinstance(password, str) and password:
+        mode, row = "phone", f"{phone}|{password}"
+    else:
+        raise TaskError("AcFun 聚合账号缺少 Cookie 或手机号和密码")
+    tasks = ["sign", "info"]
+    if config.get("like") in (True, 1, "1", "true", "是"):
+        tasks.append("like-cycle")
+    raw_text = config.get("danmu_text")
+    if raw_text not in (None, False, "") and not isinstance(raw_text, str):
+        raise TaskError("弹幕文本必须为字符串")
+    text = ""
+    if isinstance(raw_text, str) and raw_text:
+        tasks.append("danmu")
+        text = normalize(os.getenv("DAILY_LOCAL_TEXT") or raw_text)
+        if not 1 <= len(text) <= 280:
+            text = "记录生活，珍惜今天。"
+    if config.get("banana") in (True, 1, "1", "true", "是"):
+        tasks.append("banana")
+    return mode, row, tasks, text
 
 
 def main():
     started = time.monotonic()
     dry_flag = os.getenv("ACFUN_DRY_RUN", "0").strip().lower()
-    dry = dry_flag in TRUE
+    global_dry = dry_flag in TRUE
+    daily_dry = os.getenv("DAILY_DRY_RUN") == "1"
+    source = os.getenv("ACFUN_ACCOUNT_SOURCE", "all").strip().lower()
+    dedicated = rows_from_env() if source in {"all", "dedicated"} else []
+    migrations = list(migration_rows()) if source in {"all", "migrated"} else []
+    dry = global_dry or (daily_dry and bool(migrations) and not dedicated)
     mode = "dry-run" if dry else "live"
-    rows = rows_from_env()
+    rows = [(kind, row, False) for kind, row in dedicated] + [("", row, True) for row in migrations]
     tasks = [name.strip() for name in os.getenv("ACFUN_TASKS", "sign,info").split(",") if name.strip()]
-    config_error = (
-        dry_flag not in TRUE | FALSE or not rows or not tasks
+    invalid_dedicated_tasks = (not tasks
         or bool(set(tasks) - (LABELS.keys() - {"auth"}))
         or len(tasks) != len(set(tasks)) or {"like", "like-cycle"} <= set(tasks)
-        or ("danmu" in tasks and not 1 <= len(fallback_text()) <= 280)
-    )
+        or ("danmu" in tasks and not 1 <= len(fallback_text()) <= 280))
+    config_error = (source not in {"all", "dedicated", "migrated"} or dry_flag not in TRUE | FALSE
+                    or not rows or (not migrations and invalid_dedicated_tasks))
     log(f"========== {TITLE} ==========")
     log(f"开始时间 {datetime.datetime.now():%Y-%m-%d %H:%M:%S}，模式 {mode}，账号配置 {len(rows)} 行")
     task_details = {label: dict.fromkeys(RESULTS, 0) for label in LABELS.values()}
-    seen_exact, seen_uids = set(), set()
+    seen_exact, seen_uids = {}, {}
     verified = failed = duplicates = 0
     useful = []
     if config_error:
         failed = len(rows) or 1
-        log("配置错误：请核对账号、任务、预演开关或弹幕备用文案")
+        log("配置错误：请核对账号、账号来源、任务、预演开关或弹幕备用文案")
     else:
         identify = len(rows) > 1
-        for index, (kind, row) in enumerate(rows, 1):
-            log(f"账号 {index} 开始")
-            outcomes, details = run_account(index, kind, row, tasks, dry, identify, seen_exact, seen_uids)
+        for index, (kind, row, migrated) in enumerate(rows, 1):
+            account_started = time.monotonic()
+            log(f"==== 账号 {index}/{len(rows)} 开始 ====")
+            account_dry = global_dry or (migrated and daily_dry)
+            account_tasks, text = tasks, ""
+            if migrated:
+                try:
+                    kind, row, account_tasks, text = migrated_plan(row)
+                except (TaskError, ValueError, RecursionError):
+                    log(f"❌ 账号 {index} 阶段 1/1 配置失败：旧聚合凭据或选项无效；耗时 {time.monotonic() - account_started:.2f} 秒")
+                    task_details[LABELS["auth"]]["failed"] += 1
+                    failed += 1
+                    useful.append(f"账号 {index}：配置失败，未执行任务")
+                    continue
+            elif invalid_dedicated_tasks:
+                log(f"❌ 账号 {index} 阶段 1/1 配置失败：专用任务选项无效；耗时 {time.monotonic() - account_started:.2f} 秒")
+                task_details[LABELS["auth"]]["failed"] += 1
+                failed += 1
+                useful.append(f"账号 {index}：配置失败，未执行任务")
+                continue
+            outcomes, details = run_account(index, kind, row, account_tasks, account_dry,
+                                            identify, seen_exact, seen_uids, migrated=migrated, text=text)
             for action, result in outcomes.items():
                 task_details[LABELS[action]][result] += 1
             if "failed" in outcomes.values():
                 failed += 1
-            elif all(outcomes[action] == "skipped" for action in outcomes) and not dry:
+            elif all(outcomes[action] == "skipped" for action in outcomes) and not account_dry:
                 duplicates += 1
-            elif not dry:
+            elif not account_dry:
                 verified += 1
-            if details:
-                useful.append(f"账号 {index}：" + "，".join(details))
+            counts_text = "，".join(f"{RESULT_NAMES[name]} {list(outcomes.values()).count(name)}" for name in RESULTS)
+            useful.append(f"账号 {index}：共 {len(outcomes)} 项，{counts_text}，耗时 {time.monotonic() - account_started:.2f} 秒"
+                          + ("；" + "，".join(details) if details else ""))
     if config_error:
         status = "configuration-error"
     elif failed:
@@ -592,10 +784,12 @@ def main():
              "alreadyComplete": totals["already_complete"], "skipped": totals["skipped"],
              "failed": totals["failed"]}
     counts = f"账号配置 {len(rows)} 行，成功 {verified}，重复 {duplicates}，失败 {failed}，状态 {status}"
-    task_lines = [label + "：" + "，".join(f"{k} {n}" for k, n in detail.items())
+    task_lines = [label + "：" + "，".join(f"{RESULT_NAMES[k]} {n}" for k, n in detail.items())
                   for label, detail in task_details.items() if any(detail.values())]
-    body = "\n".join([counts, *task_lines, *useful])
-    notification = notify(body, dry or dry_flag not in TRUE | FALSE)
+    completed = f"任务总计 {steps['total']} 项 · 业务耗时 {time.monotonic() - started:.2f} 秒"
+    body = "\n".join([counts, completed, *counts_lines(totals), *task_lines, *useful])
+    footer, _ = random_text(dry_run=dry or config_error, timeout=3.0)
+    notification = notify(f"{body}\n{footer}", dry or dry_flag not in TRUE | FALSE)
     log(body)
     log(f"任务统计 {steps}，通知 {notification}，完成时间 {datetime.datetime.now():%Y-%m-%d %H:%M:%S}，"
         f"总耗时 {time.monotonic() - started:.2f} 秒，最终状态 {status}")
@@ -604,6 +798,7 @@ def main():
         "success": verified, "failed": failed, "duplicateAccounts": duplicates, "steps": steps,
         "task_details": task_details, "status": status, "notification": notification, "exitCode": code,
     }, ensure_ascii=False, separators=(",", ":")))
+    print(footer)
     return code
 
 

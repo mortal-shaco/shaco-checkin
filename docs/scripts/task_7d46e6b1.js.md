@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_7d46e6b1.js`
 - 青龙命令：`node scripts/task_7d46e6b1.js`
 - 建议 Cron：`59 15 8 * * *`
-- 发布哈希：`017715797f2bacf4774a5b39b7dc2ede4bbfc99c4037badc0434c4f5027626b8`
+- 发布哈希：`e7ce111c4a05e34d1133b2090380099ece3258f0785d1cfbfa52bfe8b47eed14`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -16,6 +16,7 @@
 - 提供完全断网的参数与请求结构预演，预演结果不代表真实业务成功。
 - 提供带时间戳的编号阶段日志、账号统计、任务统计和唯一的单行 TASK_SUMMARY 汇总。
 - 按青龙全局开关和任务选择列表发送脱敏汇总，保留天数信息；通知失败不改变业务退出码。
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -91,7 +92,7 @@ YSF_ACCOUNTS 每个非空行一个账号，Authorization 与 Cookie 必须属于
 
 ## 验证与兼容性
 
-SHA-256 `017715797f2bacf4774a5b39b7dc2ede4bbfc99c4037badc0434c4f5027626b8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7d46e6b18960482b`。
+SHA-256 `e7ce111c4a05e34d1133b2090380099ece3258f0785d1cfbfa52bfe8b47eed14`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7d46e6b18960482b`。
 
 ## 副作用与风险
 

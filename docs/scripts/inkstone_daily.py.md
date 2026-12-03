@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/inkstone_daily.py`
 - 青龙命令：`python3 scripts/inkstone_daily.py`
 - 建议 Cron：`8 11 * * *`
-- 发布哈希：`b314af59afe80ff41b30e40f0af56512d3ec27003c03b6ec4f510485790b5e94`
+- 发布哈希：`cd438d3aea94b94ec6f1a628539b79a62b0bf2f1f7d9e562392fd3f4d84f6b0e`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -90,7 +90,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b314af59afe80ff41b30e40f0af56512d3ec27003c03b6ec4f510485790b5e94`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/161723a320ae83a7`。
+SHA-256 `cd438d3aea94b94ec6f1a628539b79a62b0bf2f1f7d9e562392fd3f4d84f6b0e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/161723a320ae83a7`。
 
 ## 副作用与风险
 

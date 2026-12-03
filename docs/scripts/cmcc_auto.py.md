@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/cmcc_auto.py`
 - 青龙命令：`python3 scripts/cmcc_auto.py`
 - 建议 Cron：`29 10 * * *`
-- 发布哈希：`db5306ae17896c07ebf79344424c792f2e90d27b932ec71dcc1db933d199c126`
+- 发布哈希：`c95b36d376e1b82ebe75ae33009af9299fed213267d6c6d0cb6836bdae433ec6`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -197,7 +197,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `db5306ae17896c07ebf79344424c792f2e90d27b932ec71dcc1db933d199c126`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c4106d0130339343`。
+SHA-256 `c95b36d376e1b82ebe75ae33009af9299fed213267d6c6d0cb6836bdae433ec6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c4106d0130339343`。
 
 ## 副作用与风险
 

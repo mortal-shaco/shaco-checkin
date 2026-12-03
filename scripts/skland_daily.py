@@ -15,6 +15,8 @@
 # 合并来源：AdiEcho/skyland-auto-sign-ql，skyland.py，Author: AdiEcho，Update: 2026/1/29
 # 来源提交：2497b43c9b764e054dadd2dd86e354dacaffc840
 # 终末地接口交叉参考：e02ed814df52c998、0bde30a1db078051（MIT）。
+# 终末地双区来源：Andrewww1228/Python-Endfield-Auto-Sign-In-with-Github，
+# Endfield_auto_signin.py，ee4f48341e6e896f257076f4cd6a79d8f0d2bb74（MIT）。
 # 合并来源：bwmgd/skyland-auto-sign，skyland.py，Author: Bwmgd，Update: 2024/10/09
 # 原始归属：https://github.com/xxyz30/skyland-auto-sign
 # 镜像归属：https://gitee.com/FancyCabbage/skyland-auto-sign
@@ -38,11 +40,10 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-"""森空岛每日任务：版区检票、浏览、点赞、分享。
+"""森空岛每日任务与终末地双区签到。
 
-森空岛的每个版区都有独立的每日检票，检票之后还可以通过浏览、点赞、分享
-版区帖子领取当天的社区任务奖励。本脚本使用鹰角网络通行证凭据登录，自动
-完成上述操作，支持单账号与多账号。
+森空岛的每个版区都有独立的每日检票；版区帖子支持读取及显式点赞。
+社区分享需要在本人官方客户端完成。独立终末地模式仅执行游戏角色签到。
 
 既可作为青龙面板的定时任务运行，也可在命令行独立运行。
 
@@ -66,14 +67,18 @@
       两项须属于同一个账号；不要将凭据发给他人。
     SKLAND_PHONE / SKLAND_PASSWORD 兼容旧账密输入，必须成对设置。
     SKLAND_TOKEN_N / SKLAND_PHONE_N / SKLAND_PASSWORD_N 兼容旧序号输入。
-    SKLAND_DID 可选，本人官方客户端请求头的 dId；未设置时自动注册设备标识。
+    SKLAND_DID 为本人官方会话使用的 dId；国际服使用 SKPORT_DID。
+    每行 JSON 的 did 优先，缺少对应区服的本人设备标识时，正式运行停止该账号。
     SKLAND_ZONE_IDS 逗号分隔的 gameId，从官方版区列表接口获取；默认全部。
-    SKLAND_ACTIONS 默认 checkin,view；点赞和分享改变账号状态，显式添加 like,share。
+    SKLAND_ACTIONS 默认 checkin,view；显式添加 like 可为已读取帖子点赞；share 保留官方操作提示。
     attendance 为明日方舟绑定角色签到（领取游戏奖励），与社区 checkin 不同。
     SKLAND_ACTIONS=attendance 可只运行原始签到；attendance,checkin,view 可一起运行。
     endfield 为终末地绑定角色签到，必须显式开启，不改变 attendance 的明日方舟语义。
-    SKLAND_ACTIONS=attendance,endfield 可运行上游两种游戏签到，调度可设 30 8 * * *。
+    SKLAND_ACTIONS=attendance,endfield 可以在森空岛原调度运行两款游戏签到。
     终末地自动读取绑定接口中的 roles，无需另配角色凭据；单角色失败继续其余角色。
+    原终末地调度使用 --endfield。原 ENDFIELD_ACCOUNTS、SKYLAND_TOKEN、SKPORT_TOKEN 仍可用。
+    国服若归并到 SKLAND_TOKEN，使用单行 JSON 并加 scheduledEndfield:true，使该账号也进入 08:35 调度。
+    双区分别使用本人鹰角通行证或 GRYPHLINE 会话；签到前按官方当日状态判断是否需要提交。
     SKLAND_ZONE_IDS 只筛选社区版区，不筛选游戏绑定角色。
     SKYLAND_TYPE 仅在旧 SKLAND_ACCOUNTS/TOKEN 输入且未设置 SKLAND_ACTION 时兼容 sign/send-code。
     SKLAND_VIEW_COUNT / SKLAND_LIKE_COUNT / SKLAND_SHARE_COUNT 默认 5/10/1。
@@ -83,8 +88,9 @@
     QINGLONG_NOTIFY_DIR 可选，青龙 notify.py 所在目录。
 
 命令行:
-    python3 candidate.py [--dry-run] [--actions checkin,view] [--zones 1,2]
-规范调度为 33 1 * * *；归档独立调度不再新增。分享接口只记任务次数，不发布文本。
+    python3 skland_daily.py [--dry-run] [--actions checkin,view] [--zones 1,2]
+    python3 skland_daily.py --endfield [--dry-run]
+保留森空岛 33 1 * * * 与终末地 35 8 * * * 两个独立调度，沿用面板时区。
 
 退出码:
     0 全部账号成功；1 存在失败或配置错误，便于定时任务判断执行结果。
@@ -95,9 +101,7 @@ _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
 import argparse
-import base64
-import gzip
-import uuid
+import fcntl
 import hashlib
 import hmac
 import json
@@ -118,6 +122,89 @@ from urllib.parse import urlencode
 
 from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 from urllib.error import HTTPError, URLError
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 
 class HttpFailure(Exception):
@@ -185,14 +272,22 @@ __version__ = "1.0.0"
 
 ZONAI_BASE = "https://zonai.skland.com"
 HYPERGRYPH_BASE = "https://as.hypergryph.com"
-DEVICE_PROFILE_URL = "https://fp-it.portal101.cn/deviceprofile/v4"
 
 #: 森空岛应用标识，用于把鹰角通行证 token 换成授权码
 SKLAND_APP_CODE = "4ca99fa6b56cc2ba"
 
-#: 设备指纹服务使用的应用标识
-DEVICE_ORGANIZATION = "UWXspnCCJN4sfYlNfqps"
-DEVICE_APP_ID = "default"
+END_FAMILY = {
+    "cn": (ZONAI_BASE, HYPERGRYPH_BASE, SKLAND_APP_CODE, "https://game.skland.com"),
+    "global": ("https://zonai.skport.com", "https://as.gryphline.com", "6eb76d4e13aa36e6", "https://game.skport.com"),
+}
+END_ROUTE = "/web/v1/game/endfield/attendance"
+BINDING_ROUTE = "/api/v1/game/player/binding"
+REGION_NAMES = {"cn": "国服", "global": "国际服"}
+END_REGION = {"cn": "cn", "skland": "cn", "国服": "cn", "china": "cn",
+              "global": "global", "skport": "global", "国际服": "global", "overseas": "global"}
+RESTRICTED_CODES = {401, 403, 412, 418, 423, 429, 451, 503}
+RESTRICTED_NOTICE = re.compile(r"验证码|人机验证|安全验证|风控|访问受限|请求频繁|限流|captcha|rate.limit|too many requests", re.I)
+
 
 PLATFORM = "3"
 VERSION_NAME = "1.0.0"
@@ -211,7 +306,6 @@ WEB_USER_AGENT = (
 )
 
 DEFAULT_TIMEOUT = 30.0
-DEVICE_PROFILE_TIMEOUT = 10.0
 
 #: 连续请求之间的间隔，避免对接口造成无谓压力
 REQUEST_INTERVAL = 0.3
@@ -248,6 +342,10 @@ log = logging.getLogger("skland")
 
 class SklandError(Exception):
     """脚本可预期的错误：配置、网络或接口返回异常。"""
+
+
+class ServiceStop(SklandError):
+    """需要在本人官方会话中完成人机验证或处理请求限制。"""
 
 
 class SklandApiError(SklandError):
@@ -329,73 +427,6 @@ class Signer:
         return headers
 
 
-def fetch_device_id(
-    timeout: float = DEVICE_PROFILE_TIMEOUT, retries: int = REQUEST_RETRIES
-) -> str:
-    """向设备指纹服务注册一个设备标识。
-
-    森空岛换取凭据时会校验设备标识的来源，必须是设备指纹服务签发的 ID，
-    自行构造的值会返回「设备信息无效」。该标识只在当前进程内使用，不落盘。
-    """
-    raw = {
-        "appId": DEVICE_APP_ID,
-        "organization": DEVICE_ORGANIZATION,
-        "os": "web",
-        "sdkver": "3.0.0",
-        "version": "3.0.0",
-        "subVersion": "1.0.0",
-        "rtype": "all",
-        "smid": "",
-        "box": "",
-        "gBox": "",
-        "tn": "",
-        "time": 0,
-    }
-    payload = {
-        "appId": DEVICE_APP_ID,
-        "organization": DEVICE_ORGANIZATION,
-        "ep": "",
-        "data": base64.b64encode(compact_json(raw).encode("utf-8")).decode("ascii"),
-        "os": "web",
-        "encode": 1,
-        "compress": 0,
-    }
-
-    last_error = "设备标识获取失败"
-    for attempt in range(retries + 1):
-        try:
-            response = HttpClient.post(
-                DEVICE_PROFILE_URL,
-                json=payload,
-                headers={
-                    "content-type": "application/json",
-                    "user-agent": WEB_USER_AGENT,
-                    "referer": "https://www.skland.com/",
-                    "origin": "https://www.skland.com",
-                },
-                timeout=timeout,
-            )
-            response.raise_for_status()
-            payload = response.json()
-            if not isinstance(payload, dict):
-                raise ValueError
-            detail = payload.get("detail") or {}
-            if not isinstance(detail, dict):
-                raise ValueError
-            if detail.get("deviceId"):
-                return "B{}".format(detail["deviceId"])
-            last_error = "设备标识获取失败：响应中缺少 deviceId"
-        except (HttpFailure, ValueError) as exc:
-            last_error = "设备标识获取失败：网络或响应异常"
-
-        if attempt < retries:
-            time.sleep(1.5 * (attempt + 1))
-
-    raise SklandError("{}，可设置环境变量 SKLAND_DID 手动指定".format(last_error))
-
-
-# ----------------------------------------------------------------- 配置 --
-
 def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, "").strip() or default
 
@@ -426,11 +457,11 @@ class Account:
     """
 
     configuration_error: str = ""
+    region: str = "cn"
     entry: str = ""
     code: str = ""
     device_protocol: str = "current"
     passport_only: bool = False
-    time_offset: float = 0.0
     phone: str = ""
     password: str = ""
     cred: str = ""
@@ -440,7 +471,7 @@ class Account:
 
     @property
     def label(self) -> str:
-        return "uid={}".format(self.user_id) if self.user_id else "未登录"
+        return REGION_NAMES[self.region]
 
 
 def _account_indexes() -> List[str]:
@@ -453,7 +484,7 @@ def _account_indexes() -> List[str]:
     return sorted(indexes, key=lambda item: (item != "", int(item or 0)))
 
 
-def _env_accounts() -> List[Account]:
+def _env_accounts(*, endfield_only=False) -> List[Account]:
     """收集账号：先取直接凭据，再补账密登录，相同序号视为同一个账号。"""
     accounts: List[Account] = []
     seen: Set[str] = set()
@@ -464,13 +495,22 @@ def _env_accounts() -> List[Account]:
             entry = entry.strip()
             if not entry:
                 continue
+            if endfield_only:
+                try:
+                    value = json.loads(entry)
+                except ValueError:
+                    continue
+                if not isinstance(value, dict) or value.get("scheduledEndfield") is not True:
+                    continue
             if entry not in seen:
                 seen.add(entry)
                 try:
-                    accounts.append(parse_account(entry))
+                    accounts.append(parse_account(entry, community=not endfield_only))
                 except SklandError as exc:
                     accounts.append(Account(configuration_error=str(exc)))
 
+        if endfield_only:
+            continue
         phone = _env("SKLAND_PHONE" + suffix)
         password = _env("SKLAND_PASSWORD" + suffix)
         if not phone and not password:
@@ -497,9 +537,22 @@ class Config:
     like_count: int = 10
     share_count: int = 1
     notify_url: str = ""
+    endfield_mode: bool = False
+    timeout: float = DEFAULT_TIMEOUT
 
     @classmethod
     def from_env(cls, args: argparse.Namespace) -> "Config":
+        if getattr(args, "endfield", False):
+            if args.actions or args.zones:
+                raise SklandError("--endfield 的独立调度仅支持终末地，不叠加社区任务")
+            try:
+                timeout = float(_env("ENDFIELD_TIMEOUT", "20"))
+            except ValueError:
+                raise SklandError("ENDFIELD_TIMEOUT 须为 5 至 60 秒") from None
+            if not 5 <= timeout <= 60:
+                raise SklandError("ENDFIELD_TIMEOUT 须为 5 至 60 秒")
+            return cls(accounts=endfield_accounts(), actions={ACTION_ENDFIELD},
+                       endfield_mode=True, timeout=timeout, notify_url=_env("SKLAND_NOTIFY_URL"))
         explicit_action = compatibility_action()
         actions = _split_entries(args.actions) if args.actions else _split_entries(
             _env("SKLAND_ACTIONS", "checkin,view")
@@ -534,9 +587,6 @@ class Config:
 
         did = _env("SKLAND_DID")
         accounts = compatible_accounts()
-        for account in accounts:
-            account.did = account.did or did
-
         return cls(
             accounts=accounts,
             did=did,
@@ -564,15 +614,14 @@ class SklandClient:
         self.timeout = timeout
         self.retries = retries
         self.session = HttpClient()
+        self.stopped = False
+        self.zonai, self.passport, self.app_code, self.game_site = END_FAMILY[account.region]
 
     # -- 鉴权 ------------------------------------------------------------
 
     def authenticate(self) -> None:
         """换取可用的 cred 与签名 token。重复调用是安全的。"""
-        if self.account.device_protocol == "legacy0":
-            calibrate_time(self)
-        if not self.account.did:
-            self.account.did = compatible_device(self.account)
+        self.require_official_device()
         source = self.account.entry or self._login_by_password()
         entry = self._unwrap(source)
         direct = None if self.account.passport_only else self._direct_credential(entry)
@@ -581,13 +630,17 @@ class SklandClient:
         self.account.cred, self.account.token, self.account.user_id = direct
         SECRETS.extend(v for v in (self.account.cred, self.account.token, self.account.did) if v)
 
+    def require_official_device(self) -> None:
+        if not re.fullmatch(r"[!-~]{1,512}", self.account.did):
+            raise SklandError("缺本人官方会话设备标识，请在对应官方站点正常登录并核对配置")
+
     def _login_by_password(self) -> str:
         """用手机号与密码换取鹰角通行证 token。"""
         use_code = bool(self.account.code and not self.account.password)
         payload = {"phone": self.account.phone, "code" if use_code else "password": self.account.code if use_code else self.account.password}
         data = self._send(
             "POST",
-            HYPERGRYPH_BASE + ("/user/auth/v2/token_by_phone_code" if use_code else "/user/auth/v1/token_by_phone_password"),
+            self.passport + ("/user/auth/v2/token_by_phone_code" if use_code else "/user/auth/v1/token_by_phone_password"),
             headers={"user-agent": APP_USER_AGENT, "content-type": "application/json", "dId": self.account.did},
             body=compact_json(payload),
             action="登录鹰角通行证",
@@ -634,14 +687,13 @@ class SklandClient:
 
     def _grant_code(self, hypergryph_token: str, did: str) -> str:
         """用鹰角通行证 token 换取森空岛授权码。"""
-        payload = {"appCode": SKLAND_APP_CODE, "token": hypergryph_token, "type": 0}
+        payload = {"appCode": self.app_code, "token": hypergryph_token, "type": 0}
         data = self._send(
             "POST",
-            "{}/user/oauth2/v2/grant".format(HYPERGRYPH_BASE),
+            "{}/user/oauth2/v2/grant".format(self.passport),
             headers={
                 "user-agent": APP_USER_AGENT,
                 "dId": did,
-                "x-requested-with": "com.hypergryph.skland",
                 "content-type": "application/json",
             },
             body=compact_json(payload),
@@ -659,12 +711,12 @@ class SklandClient:
         body = compact_json({"code": code, "kind": 1})
         data = self._send(
             "POST",
-            "{}/web/v1/user/auth/generate_cred_by_code".format(ZONAI_BASE),
+            "{}/web/v1/user/auth/generate_cred_by_code".format(self.zonai),
             headers={
                 "content-type": "application/json",
                 "user-agent": WEB_USER_AGENT,
-                "referer": "https://www.skland.com/",
-                "origin": "https://www.skland.com",
+                "referer": self.game_site + "/",
+                "origin": self.game_site,
                 "dId": did,
                 "platform": PLATFORM,
                 "timestamp": str(int(time.time())),
@@ -682,10 +734,6 @@ class SklandClient:
         cred, token = result.get("cred"), result.get("token")
         if not all(isinstance(v, str) and v for v in (cred, token)):
             raise SklandError("换取森空岛凭据失败：响应中缺少 cred 或 token")
-        for key in ("nickname", "username", "displayName"):
-            identity = result.get(key)
-            if isinstance(identity, str) and identity:
-                stamp("官方账号 {}：{}".format(key, identity))
         user_id = result.get("userId")
         return str(cred), str(token), (str(user_id) if user_id else None)
 
@@ -702,6 +750,8 @@ class SklandClient:
         action: str,
     ) -> Dict[str, Any]:
         """发送请求并返回解析后的 JSON，网络异常与 5xx 会自动重试。"""
+        if self.stopped:
+            raise ServiceStop("服务已要求验证或限制访问，停止后续请求")
         last_error = "{}失败".format(action)
         for attempt in range((self.retries if method == "GET" else 0) + 1):
             try:
@@ -712,15 +762,28 @@ class SklandClient:
             except HttpFailure as exc:
                 last_error = "{}网络异常（未输出响应或凭据）".format(action)
             else:
+                if 300 <= response.status_code < 400:
+                    self.stop_for_verification("官方接口返回跳转，请在对应官方站点核对会话")
+                if response.status_code in RESTRICTED_CODES:
+                    self.stop_for_verification()
                 try:
                     payload = response.json()
                 except ValueError:
+                    incoming = response.body[:4096].decode("utf-8", "replace").lstrip()
+                    if incoming.startswith("<") and RESTRICTED_NOTICE.search(incoming):
+                        self.stop_for_verification()
                     last_error = "{}失败：HTTP {} 响应不是有效 JSON".format(
                         action, response.status_code
                     )
                 else:
                     if not isinstance(payload, dict):
                         raise SklandError("{}失败：响应结构无效".format(action))
+                    if any(str(payload.get(key)) in {str(code) for code in RESTRICTED_CODES}
+                           for key in ("code", "status", "errorCode")) or any(
+                        isinstance(payload.get(key), str) and RESTRICTED_NOTICE.search(payload[key][:1024])
+                        for key in ("message", "msg", "errorMessage")
+                    ):
+                        self.stop_for_verification()
                     if response.status_code >= 500:
                         last_error = "{}失败：HTTP {}".format(action, response.status_code)
                     elif not 200 <= response.status_code < 300:
@@ -737,6 +800,10 @@ class SklandClient:
             if method == "GET" and attempt < self.retries:
                 time.sleep(1.5 * (attempt + 1))
         raise SklandError(last_error)
+
+    def stop_for_verification(self, message="服务要求验证或限制访问，请在对应官方站点处理") -> None:
+        self.stopped = True
+        raise ServiceStop(message)
 
     def request(
         self,
@@ -757,11 +824,11 @@ class SklandClient:
             did=self.account.did,
             query=query,
             body=body,
-            now=int(time.time() + self.account.time_offset),
+            now=int(time.time()),
         )
         if extra_headers:
             # 仅允许游戏角色路由头；签名、凭据和签名公共头不能被覆盖。
-            allowed = {"content-type", "sk-game-role", "referer", "origin"}
+            allowed = {"content-type", "sk-game-role", "referer", "origin", "sk-language"}
             if any(key.lower() not in allowed for key in extra_headers):
                 raise SklandError("游戏请求包含不允许覆盖的请求头")
             headers.update(extra_headers)
@@ -770,7 +837,7 @@ class SklandClient:
 
         payload = self._send(
             method,
-            ZONAI_BASE + path,
+            self.zonai + path,
             headers=headers,
             body=body,
             params=urlencode(query or {}) or None,
@@ -814,7 +881,6 @@ class ZoneReport:
     already_checked: bool = False
     viewed: int = 0
     liked: int = 0
-    shared: int = 0
     note: Optional[str] = None
     failed: bool = False
 
@@ -828,19 +894,69 @@ class AccountReport:
     zones: List[ZoneReport] = field(default_factory=list)
     attendance: List[Dict[str, Any]] = field(default_factory=list)
 
+    manual_share: bool = False
+
     @property
     def ok(self) -> bool:
-        return (self.error is None and not any(zone.failed for zone in self.zones)
+        return (self.error is None and not self.manual_share and not any(zone.failed for zone in self.zones)
                 and all(item["ok"] for item in self.attendance))
+
+
+def endfield_roles(binding):
+    if not isinstance(binding, dict):
+        return []
+    if isinstance(binding.get("roles"), list) and binding["roles"]:
+        return binding["roles"]
+    if isinstance(binding.get("defaultRole"), dict):
+        return [binding["defaultRole"]]
+    if binding.get("roleId") and binding.get("serverId"):
+        return [binding]
+    return []
+
+
+def endfield_rewards(data):
+    if not isinstance(data, dict):
+        return []
+    awards, resources = data.get("awardIds"), data.get("resourceInfoMap")
+    if not isinstance(awards, list) or not isinstance(resources, dict):
+        return []
+    values = []
+    for award in awards:
+        if not isinstance(award, dict) or "id" not in award:
+            continue
+        item = resources.get(str(award["id"]))
+        if not isinstance(item, dict):
+            continue
+        name, count = item.get("name"), item.get("count")
+        if isinstance(name, str) and name.strip() and re.fullmatch(r"[0-9]+", str(count)):
+            values.append("{}×{}".format(name.strip()[:80], count))
+    return values
+
+
+@contextmanager
+def endfield_request_lock():
+    # 两个原调度通过同一个发布脚本执行，无需把角色信息写入本地。
+    try:
+        handle = open(__file__, "rb")
+    except OSError as error:
+        raise SklandError("无法取得终末地签到进程锁，停止本次请求") from error
+    with handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            raise SklandError("另一次终末地签到正在核对，停止并发提交") from error
+        yield
 
 
 class DailyTasks:
     """按配置执行森空岛每日任务。"""
 
-    def __init__(self, client: SklandClient, config: Config, dry_run: bool = False) -> None:
+    def __init__(self, client: SklandClient, config: Config, dry_run: bool = False,
+                 endfield_attempts=None) -> None:
         self.client = client
         self.config = config
         self.dry_run = dry_run
+        self.endfield_attempts = {} if endfield_attempts is None else endfield_attempts
 
     # -- 版区与检票状态 --------------------------------------------------
 
@@ -888,7 +1004,10 @@ class DailyTasks:
     def run(self) -> AccountReport:
         report = AccountReport(account=self.client.account)
         selected = set(self.config.actions)
-        if compatibility_action() == "sign":
+        if ACTION_SHARE in selected and self.config.share_count:
+            report.manual_share = True
+            stamp("⏭️ 社区分享需要在官方客户端实际完成")
+        if not self.config.endfield_mode and compatibility_action() == "sign":
             try:
                 games = self._binding_data().get("list")
                 if not isinstance(games, list):
@@ -915,6 +1034,8 @@ class DailyTasks:
                     self._attendance(report)
             except Exception:
                 report.attendance.append({"ok": False, "message": "绑定角色接口或签到结构异常"})
+            if self.client.stopped:
+                return report
         if ACTION_ENDFIELD in selected:
             try:
                 with stage("获取绑定角色及终末地签到"):
@@ -922,8 +1043,9 @@ class DailyTasks:
             except Exception:
                 stamp("❌ 终末地绑定角色接口或签到结构异常")
                 report.attendance.append({"ok": False, "message": "终末地绑定角色接口或签到结构异常"})
-        if not any(self._wants(a) for a in
-                   (ACTION_CHECKIN, ACTION_VIEW, ACTION_LIKE, ACTION_SHARE)):
+            if self.client.stopped:
+                return report
+        if not any(self._wants(a) for a in (ACTION_CHECKIN, ACTION_VIEW, ACTION_LIKE)):
             return report
 
         try:
@@ -948,11 +1070,13 @@ class DailyTasks:
 
         for zone in zones:
             report.zones.append(self._run_zone(zone, checked))
+            if self.client.stopped:
+                break
         return report
 
     def _binding_data(self):
         if not hasattr(self, "_bindings_cache"):
-            self._bindings_cache = self.client.get("/api/v1/game/player/binding", action="获取游戏绑定角色")
+            self._bindings_cache = self.client.get(BINDING_ROUTE, action="获取游戏绑定角色")
         return self._bindings_cache
 
     def _attendance(self, report: AccountReport) -> None:
@@ -989,12 +1113,8 @@ class DailyTasks:
                     game_id = character.get("gameId")
                     if game_id in (None, ""):
                         raise SklandError("绑定角色缺少 gameId")
-                    identity = character.get("nickName")
                     channel = character.get("channelName")
-                    stamp("官方角色：{}；渠道：{}；公开 UID：{}".format(
-                        identity if identity is not None else "未返回昵称",
-                        channel if channel not in (None, "") else "未返回渠道",
-                        character["uid"]))
+                    stamp("官方角色 {}：绑定状态已核验".format(index))
                     result = self.client.post(
                         "/api/v1/game/attendance",
                         json_body={"gameId": game_id, "uid": character["uid"]},
@@ -1023,11 +1143,11 @@ class DailyTasks:
                 channel_suffix = "（{}）".format(channel) if channel not in (None, "") else ""
                 stamp("❌ 角色 {}{} 签到失败，未确认业务成功或奖励结构".format(index, channel_suffix))
                 report.attendance.append({"ok": False, "message": "明日方舟签到未通过核验{}".format(channel_suffix)})
+                if self.client.stopped:
+                    return
 
     def _endfield(self, report: AccountReport) -> None:
-        """终末地签到：保留上游空请求体、角色路由头和奖励映射契约。"""
-        data = self._binding_data()
-        games = data.get("list")
+        games = self._binding_data().get("list")
         if not isinstance(games, list):
             raise SklandError("绑定角色列表结构无效")
         attempted = 0
@@ -1042,60 +1162,65 @@ class DailyTasks:
                 report.attendance.append({"ok": False, "message": "终末地绑定列表结构无效"})
                 continue
             for binding in bindings:
-                roles = binding.get("roles") if isinstance(binding, dict) else None
-                if not isinstance(roles, list) or not roles:
-                    stamp("❌ 终末地绑定记录缺少角色列表")
+                roles = endfield_roles(binding)
+                if not roles:
                     report.attendance.append({"ok": False, "message": "终末地绑定记录缺少角色列表"})
                     continue
                 for role in roles:
                     attempted += 1
                     try:
-                        with stage("终末地角色 {} 签到".format(attempted)):
-                            if not isinstance(role, dict):
-                                raise SklandError("终末地角色结构无效")
-                            role_id, server_id = role.get("roleId"), role.get("serverId")
-                            # 来自官方绑定接口；只允许明确的数字角色路由，避免请求头注入。
-                            if (role_id is None or server_id is None or
-                                    not str(role_id).isdigit() or not str(server_id).isdigit()):
-                                raise SklandError("终末地角色缺少有效角色或服务器编号")
-                            nickname = role.get("nickname")
-                            stamp("官方终末地角色：{}".format(
-                                nickname if nickname is not None else "未返回昵称"))
-                            if role.get("uid") is not None:
-                                stamp("公开 UID：{}".format(role["uid"]))
-                            result = self.client.post(
-                                "/web/v1/game/endfield/attendance",
-                                extra_headers={
-                                    "content-type": "application/json",
-                                    "sk-game-role": "3_{}_{}".format(role_id, server_id),
-                                    "referer": "https://game.skland.com/",
-                                    "origin": "https://game.skland.com/",
-                                },
-                                action="终末地角色签到")
-                            award_ids, resources = result.get("awardIds"), result.get("resourceInfoMap")
-                            if not isinstance(award_ids, list) or (not award_ids and self.client.account.device_protocol == "current") or not isinstance(resources, dict):
-                                raise SklandError("终末地签到响应缺少有效奖励映射")
-                            rewards = []
-                            for award in award_ids:
-                                if not isinstance(award, dict) or "id" not in award:
-                                    raise SklandError("终末地奖励编号结构无效")
-                                resource = resources.get(str(award["id"]))
-                                if not isinstance(resource, dict):
-                                    raise SklandError("终末地奖励映射缺失")
-                                name, count = resource.get("name"), resource.get("count")
-                                if (not isinstance(name, str) or not name or
-                                        isinstance(count, bool) or
-                                        not isinstance(count, (int, str)) or not str(count).isdigit()):
-                                    raise SklandError("终末地奖励名称或数量无效")
-                                rewards.append("{}×{}".format(name, count))
-                            stamp("✅ 终末地签到成功，奖励：" + "，".join(rewards))
-                            report.attendance.append({"ok": True, "message": "终末地签到成功"})
-                    except Exception:
-                        stamp("❌ 终末地角色 {} 签到未通过核验，继续其余角色".format(attempted))
-                        report.attendance.append({"ok": False, "message": "终末地签到未通过核验"})
+                        with stage("{}终末地角色 {} 签到".format(self.client.account.label, attempted)):
+                            result, message = self._sign_endfield_role(role)
+                        stamp(("☑️ " if result == "alreadyComplete" else "✅ ") + message)
+                        report.attendance.append({"ok": True, "result": result, "message": message})
+                    except SklandError as error:
+                        stamp("❌ 终末地角色 {}：{}".format(attempted, error))
+                        report.attendance.append({"ok": False, "message": "终末地角色签到未确认"})
+                        if self.client.stopped:
+                            return
         if not attempted:
             stamp("❌ 未找到可签到的终末地角色")
             report.attendance.append({"ok": False, "message": "未绑定可用终末地角色，未执行签到"})
+
+    def _sign_endfield_role(self, role):
+        role_id, server_id = (role.get("roleId"), role.get("serverId")) if isinstance(role, dict) else (None, None)
+        if not all(re.fullmatch(r"[0-9]+", str(value)) for value in (role_id, server_id)):
+            raise SklandError("绑定结果缺少有效角色或服务器编号")
+        key = (self.client.account.region, str(role_id), str(server_id))
+        previous = self.endfield_attempts.get(key)
+        if previous == "checked":
+            return "alreadyComplete", "本次运行已核对相同角色"
+        if previous == "uncertain":
+            raise SklandError("本次运行已有未确认的签到请求，停止重复提交")
+        headers = {"content-type": "application/json", "sk-game-role": "3_{}_{}".format(role_id, server_id),
+                   "referer": self.client.game_site + "/", "origin": self.client.game_site, "sk-language": "zh-CN"}
+        with endfield_request_lock():
+            if self._endfield_checked(headers):
+                self.endfield_attempts[key] = "checked"
+                return "alreadyComplete", "当日状态已签到"
+            self.endfield_attempts[key] = "uncertain"
+            try:
+                reply = self.client.post(END_ROUTE, extra_headers=headers, action="提交终末地角色签到")
+            except ServiceStop:
+                raise
+            except SklandError:
+                if self._endfield_checked(headers):
+                    self.endfield_attempts[key] = "checked"
+                    return "alreadyComplete", "已核对当日签到状态，提交回执未确认"
+                raise SklandError("签到回执未确认且状态未更新，停止重复提交") from None
+            if not self._endfield_checked(headers):
+                raise SklandError("签到后未核对到当日状态更新，停止重复提交")
+            self.endfield_attempts[key] = "checked"
+            rewards = endfield_rewards(reply)
+            return "success", "终末地签到已回读确认" + ("；奖励：" + "，".join(rewards) if rewards else "")
+
+    def _endfield_checked(self, headers):
+        state = self.client.get(END_ROUTE, extra_headers=headers, action="核对终末地当日签到")
+        checked = state.get("hasToday") if isinstance(state, dict) else None
+        if not isinstance(checked, bool):
+            raise SklandError("当日签到状态缺少明确回执，请在官方站点核对")
+        return checked
+
 
     def _run_zone(self, zone: Zone, checked: Dict[int, bool]) -> ZoneReport:
         report = ZoneReport(zone=zone, checked=checked.get(zone.game_id, False))
@@ -1110,7 +1235,7 @@ class DailyTasks:
                 report.note = str(exc)
                 return report
 
-        if not (self._wants(ACTION_VIEW) or self._wants(ACTION_LIKE) or self._wants(ACTION_SHARE)):
+        if not (self._wants(ACTION_VIEW) or self._wants(ACTION_LIKE)):
             return report
 
         if zone.cate_id is None:
@@ -1174,6 +1299,8 @@ class DailyTasks:
                 if self._browse_done(report):
                     return
                 self._handle_post(zone, post, report)
+                if self.client.stopped:
+                    return
 
             page_token = str(data.get("pageToken") or "")
             if not data.get("hasMore") or not page_token:
@@ -1211,19 +1338,6 @@ class DailyTasks:
                     report.liked += 1
                 self._pause()
 
-        if self._wants(ACTION_SHARE) and report.shared < self.config.share_count:
-            if self._attempt(
-                report,
-                lambda: self.client.post(
-                    "/api/v1/score/share",
-                    json_body={"gameId": str(zone.game_id)},
-                    action="分享帖子",
-                ),
-                "分享",
-            ):
-                report.shared += 1
-            self._pause()
-
     @staticmethod
     def _attempt(report: ZoneReport, call: Any, action: str) -> bool:
         try:
@@ -1239,7 +1353,6 @@ class DailyTasks:
         return (
             (not self._wants(ACTION_VIEW) or report.viewed >= self.config.view_count)
             and (not self._wants(ACTION_LIKE) or report.liked >= self.config.like_count)
-            and (not self._wants(ACTION_SHARE) or report.shared >= self.config.share_count)
         )
 
     def _wants(self, action: str) -> bool:
@@ -1298,8 +1411,8 @@ def _format_zone(zone_report: ZoneReport, config: Config, dry_run: bool) -> str:
         segments.append("浏览 {}/{}".format(zone_report.viewed, config.view_count))
     if ACTION_LIKE in config.actions:
         segments.append("点赞 {}/{}".format(zone_report.liked, config.like_count))
-    if ACTION_SHARE in config.actions:
-        segments.append("分享 {}/{}".format(zone_report.shared, config.share_count))
+    if ACTION_SHARE in config.actions and config.share_count:
+        segments.append("分享待在官方客户端办理")
 
     line = "{}（gameId={}）  {}".format(zone.name, zone.game_id, " | ".join(segments))
     if zone_report.note:
@@ -1321,6 +1434,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     )
     parser.add_argument("--actions", help="覆盖 SKLAND_ACTIONS，例如 checkin,view")
     parser.add_argument("--zones", help="覆盖 SKLAND_ZONE_IDS，例如 1,2")
+    parser.add_argument("--endfield", action="store_true", help="沿用 08:35 的独立终末地签到调度")
     parser.add_argument("--version", action="version", version="%(prog)s {}".format(__version__))
     return parser.parse_args(argv)
 
@@ -1436,19 +1550,22 @@ def account_stats(report: AccountReport, config: Config) -> Dict[str, int]:
     stats = {"total": 0, "success": 0, "alreadyComplete": 0, "skipped": 0, "failed": 0}
     for item in report.attendance:
         stats["total"] += 1
-        stats["success" if item["ok"] else "failed"] += 1
+        stats[item.get("result", "success") if item["ok"] else "failed"] += 1
     if report.error:
         stats["total"] += 1
         stats["failed"] += 1
         return stats
+    if report.manual_share:
+        pending = config.share_count * max(1, len(report.zones))
+        stats["total"] += pending
+        stats["skipped"] += pending
     for zone in report.zones:
         if ACTION_CHECKIN in config.actions:
             stats["total"] += 1
             key = "alreadyComplete" if zone.already_checked else "success" if zone.checked else "failed"
             stats[key] += 1
         for action, done, count in ((ACTION_VIEW, zone.viewed, config.view_count),
-                                    (ACTION_LIKE, zone.liked, config.like_count),
-                                    (ACTION_SHARE, zone.shared, config.share_count)):
+                                    (ACTION_LIKE, zone.liked, config.like_count)):
             if action in config.actions:
                 stats["total"] += count
                 stats["success"] += done
@@ -1463,22 +1580,26 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     started = time.monotonic()
     dry_run = offline_mode()
     stamp("========== 森空岛每日任务 ==========")
-    stamp("开始时间：" + time.strftime("%Y-%m-%d %H:%M:%S"))
+    stamp("🕒 开始时间：" + time.strftime("%Y-%m-%d %H:%M:%S"))
     config = None
-    reports = []
     account_results = []
+    notify_details = []
     code = 1
     status = "configuration-error"
     count = succeeded = 0
+    skipped_accounts = 0
+    stopped_regions = set()
+    endfield_attempts = {}
     try:
         args = parse_args(argv)
-        dry_run = dry_run or args.dry_run
+        dry_run = dry_run or args.dry_run or (args.endfield and flag("ENDFIELD_DRY_RUN"))
         OFFLINE_OVERRIDE = dry_run
-        stamp("运行模式：" + ("断网预演" if dry_run else "正式执行"))
+        stamp("运行模式：{} · {}".format("断网预演" if dry_run else "正式执行",
+                                  "终末地独立调度" if args.endfield else "森空岛原调度"))
         with stage("校验配置"):
             config = Config.from_env(args)
             if not config.accounts:
-                raise SklandError("未配置账号：请设置 SKLAND_TOKEN，每个非空行一个账号")
+                raise SklandError("未配置此调度的账号，请检查规范变量和兼容项")
         count = len(config.accounts)
         stamp("账号数量：{}".format(count))
         for index, account in enumerate(config.accounts, 1):
@@ -1488,33 +1609,52 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 stamp("❌ " + account.configuration_error)
                 stats = {"total": 1, "success": 0, "alreadyComplete": 0, "skipped": 0, "failed": 1}
                 ok = False
+                if config.endfield_mode:
+                    notify_details.append("账号 {}：{}".format(index, account.configuration_error))
             elif dry_run:
                 with stage("账号配置预演"):
                     stamp("DRY_RUN_OK：已校验账号格式；动作 {}；不访问任何网络".format(
                         ",".join(a for a in ALL_ACTIONS if a in config.actions)))
+                    if not account.did:
+                        stamp("正式运行前需补充本人官方会话设备标识")
                 stats = {"total": len(config.actions), "success": 0, "alreadyComplete": 0,
                          "skipped": len(config.actions), "failed": 0}
                 ok = True
+            elif account.region in stopped_regions:
+                stamp("⏭️ 同一区服已要求验证或限制访问，跳过后续账号")
+                stats = {"total": 1, "success": 0, "alreadyComplete": 0, "skipped": 1, "failed": 0}
+                skipped_accounts += 1
+                ok = False
+                if config.endfield_mode:
+                    notify_details.append("账号 {}：服务要求验证，已跳过".format(index))
             else:
-                client = SklandClient(account)
+                client = SklandClient(account, timeout=config.timeout)
                 try:
                     with stage("账号登录"):
                         if "send-code" in config.actions:
                             send_phone_code(client)
                         else:
                             client.authenticate()
-                            if flag("SKLAND_REFRESH"):
+                            if not config.endfield_mode and flag("SKLAND_REFRESH"):
                                 refresh_token(client)
                         stamp("账号 {}：{}".format(index, account.label))
                     report = (AccountReport(account=account, attendance=[{"ok": True, "message": "验证码发送成功"}])
-                              if "send-code" in config.actions else DailyTasks(client, config).run())
+                              if "send-code" in config.actions else
+                              DailyTasks(client, config, endfield_attempts=endfield_attempts).run())
                 except SklandError as exc:
                     report = AccountReport(account=account, error=str(exc))
                 except Exception:
                     report = AccountReport(account=account, error="接口结构或执行异常（未输出敏感数据）")
                 finally:
                     client.session.close()
-                reports.append(report)
+                if client.stopped:
+                    stopped_regions.add(account.region)
+                if config.endfield_mode:
+                    detail = [item["message"] for item in report.attendance]
+                    if report.error:
+                        detail.append(report.error)
+                    if detail:
+                        notify_details.append("账号 {}：{}".format(index, "；".join(detail)))
                 ok = report.ok
                 stats = account_stats(report, config)
                 for zone in report.zones:
@@ -1537,11 +1677,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         status = "failure"
     if config is None:
         stamp("账号数量：0")
-    failed = count - succeeded
-    body = "状态：{}；账号总数 {}，成功 {}，失败 {}".format(status, count, succeeded, failed)
+    failed = count - succeeded - skipped_accounts
+    already = sum(row["ok"] and row["alreadyComplete"] > 0 and row["success"] == 0 for row in account_results)
+    account_success = 0 if dry_run else succeeded - already
+    body = "账号统计：总数 {}，成功 {}，已完成 {}，预演通过 {}，跳过 {}，失败 {}，状态 {}".format(
+        count, account_success, already, succeeded if dry_run else 0, skipped_accounts, failed, status)
     if status == "configuration-error":
         body += "；配置错误，未执行账号任务"
-    notification = qinglong_notify(body, dry_run, config.notify_url if config else "")
+    _ql_run_footer, _ = random_text(dry_run=dry_run or bool(stopped_regions), timeout=3.0)
+    _ql_run_footer = safe_text(_ql_run_footer)
+    notification_body = safe_text("\n".join([body, *notify_details, _ql_run_footer]))
+    notification = qinglong_notify(notification_body, dry_run, config.notify_url if config else "")
     stamp(SEPARATOR)
     stamp(body)
     totals = {key: sum(r[key] for r in account_results) for key in
@@ -1550,316 +1696,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     stamp("通知状态：" + notification)
     stamp("完成时间：{}；总耗时 {:.2f} 秒；最终状态 {}".format(
         time.strftime("%Y-%m-%d %H:%M:%S"), time.monotonic() - started, status))
-    print("TASK_SUMMARY=" + compact_json({"status": status, "dryRun": dry_run,
+    print("TASK_SUMMARY=" + compact_json({"status": status, "dryRun": dry_run, "mode": "dry-run" if dry_run else "live",
           "accounts": count, "success": succeeded, "failed": failed, "exitCode": code,
+          "accountStatistics": {"total": count, "success": account_success, "alreadyComplete": already,
+                                "dryRunPassed": succeeded if dry_run else 0, "skipped": skipped_accounts, "failed": failed},
           "accountResults": account_results, "taskStatistics": totals, "notification": notification}))
     OFFLINE_OVERRIDE = False
+    print(_ql_run_footer, flush=True)
     return code
-
-
-# 查询dId请求头
-devices_info_url = "https://fp-it.portal101.cn/deviceprofile/v4"
-
-# 数美配置
-SM_CONFIG = {
-    "organization": "UWXspnCCJN4sfYlNfqps",
-    "appId": "default",
-    "publicKey": "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCmxMNr7n8ZeT0tE1R9j/mPixoinPkeM+k4VGIn/s0k7N5rJAfnZ0eMER+QhwFvshzo0LNmeUkpR8uIlU/GEVr8mN28sKmwd2gpygqj0ePnBmOW4v0ZVwbSYK+izkhVFk2V/doLoMbWy6b+UnA8mkjvg0iYWRByfRsK2gdl7llqCwIDAQAB",
-    "protocol": "https",
-    "apiHost": "fp-it.portal101.cn"
-}
-
-
-
-DES_RULE = {
-    "appId": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "uy7mzc4h",
-        "obfuscated_name": "xx"
-    },
-    "box": {
-        "is_encrypt": 0,
-        "obfuscated_name": "jf"
-    },
-    "canvas": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "snrn887t",
-        "obfuscated_name": "yk"
-    },
-    "clientSize": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "cpmjjgsu",
-        "obfuscated_name": "zx"
-    },
-    "organization": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "78moqjfc",
-        "obfuscated_name": "dp"
-    },
-    "os": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "je6vk6t4",
-        "obfuscated_name": "pj"
-    },
-    "platform": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "pakxhcd2",
-        "obfuscated_name": "gm"
-    },
-    "plugins": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "v51m3pzl",
-        "obfuscated_name": "kq"
-    },
-    "pmf": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "2mdeslu3",
-        "obfuscated_name": "vw"
-    },
-    "protocol": {
-        "is_encrypt": 0,
-        "obfuscated_name": "protocol"
-    },
-    "referer": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "y7bmrjlc",
-        "obfuscated_name": "ab"
-    },
-    "res": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "whxqm2a7",
-        "obfuscated_name": "hf"
-    },
-    "rtype": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "x8o2h2bl",
-        "obfuscated_name": "lo"
-    },
-    "sdkver": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "9q3dcxp2",
-        "obfuscated_name": "sc"
-    },
-    "status": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "2jbrxxw4",
-        "obfuscated_name": "an"
-    },
-    "subVersion": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "eo3i2puh",
-        "obfuscated_name": "ns"
-    },
-    "svm": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "fzj3kaeh",
-        "obfuscated_name": "qr"
-    },
-    "time": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "q2t3odsk",
-        "obfuscated_name": "nb"
-    },
-    "timezone": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "1uv05lj5",
-        "obfuscated_name": "as"
-    },
-    "tn": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "x9nzj1bp",
-        "obfuscated_name": "py"
-    },
-    "trees": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "acfs0xo4",
-        "obfuscated_name": "pi"
-    },
-    "ua": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "k92crp1t",
-        "obfuscated_name": "bj"
-    },
-    "url": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "y95hjkoo",
-        "obfuscated_name": "cf"
-    },
-    "version": {
-        "is_encrypt": 0,
-        "obfuscated_name": "version"
-    },
-    "vpw": {
-        "cipher": "DES",
-        "is_encrypt": 1,
-        "key": "r9924ab5",
-        "obfuscated_name": "ca"
-    }
-}
-
-BROWSER_ENV = {
-    'plugins': 'MicrosoftEdgePDFPluginPortableDocumentFormatinternal-pdf-viewer1,MicrosoftEdgePDFViewermhjfbmdgcfjbbpaeojofohoefgiehjai1',
-    'ua': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36 Edg/129.0.0.0',
-    'canvas': '259ffe69',  # 基于浏览器的canvas获得的值，不知道复用行不行
-    'timezone': -480,  # 时区，应该是固定值吧
-    'platform': 'Win32',
-    'url': 'https://www.skland.com/',  # 固定值
-    'referer': '',
-    'res': '1920_1080_24_1.25',  # 屏幕宽度_高度_色深_window.devicePixelRatio
-    'clientSize': '0_0_1080_1920_1920_1080_1920_1080',
-    'status': '0011',  # 不知道在干啥
-}
-
-
-# // 将浏览器环境对象的key全部排序，然后对其所有的值及其子对象的值加入数字并字符串相加。若值为数字，则乘以10000(0x2710)再将其转成字符串存入数组,最后再做md5,存入tn变量（tn变量要做加密）
-# //把这个对象用加密规则进行加密，然后对结果做GZIP压缩（结果是对象，应该有序列化），最后做AES加密（加密细节目前不清除），密钥为变量priId
-# //加密规则：新对象的key使用相对应加解密规则的obfuscated_name值，value为字符串化后进行进行DES加密，再进行btoa加密
-
-# 通过测试
-def _DES(o: dict):
-    result = {}
-    for i in o.keys():
-        if i in DES_RULE.keys():
-            rule = DES_RULE[i]
-            res = o[i]
-            if rule['is_encrypt'] == 1:
-                c = Cipher(TripleDES(rule['key'].encode('utf-8')), ECB())
-                data = str(res).encode('utf-8')
-                # 补足字节
-                data += b'\x00' * (8 - len(data) % 8)
-                res = base64.b64encode(c.encryptor().update(data)).decode('utf-8')
-            result[rule['obfuscated_name']] = res
-        else:
-            result[i] = o[i]
-    return result
-
-
-# 通过测试
-def _AES(v: bytes, k: bytes):
-    iv = '0102030405060708'
-    key = AES(k)
-    c = Cipher(key, CBC(iv.encode('utf-8')))
-    c.encryptor()
-    # 填充明文
-    v += b'\x00'
-    while len(v) % 16 != 0:
-        v += b'\x00'
-    return c.encryptor().update(v).hex()
-
-
-def GZIP(o: dict):
-    # 这个压缩结果似乎和前台不太一样,不清楚是否会影响
-    json_str = json.dumps(o, ensure_ascii=False, **({"separators": (",", ":")} if DEVICE_COMPACT else {}))
-    stream = gzip.compress(json_str.encode('utf-8'), 2, mtime=0)
-    return base64.b64encode(stream)
-
-
-# 获得tn的值,后续做DES加密用
-# 通过测试
-def get_tn(o: dict):
-    sorted_keys = sorted(o.keys())
-
-    result_list = []
-
-    for i in sorted_keys:
-        v = o[i]
-        if isinstance(v, (int, float)):
-            v = str(v * 10000)
-        elif isinstance(v, dict):
-            v = get_tn(v)
-        result_list.append(v)
-    return ''.join(result_list)
-
-
-def get_smid():
-    t = time.localtime(time.time() + DEVICE_TIME_OFFSET)
-    _time = '{}{:0>2d}{:0>2d}{:0>2d}{:0>2d}{:0>2d}'.format(t.tm_year, t.tm_mon, t.tm_mday, t.tm_hour, t.tm_min,
-                                                           t.tm_sec)
-    uid = str(uuid.uuid4())
-    v = _time + hashlib.md5(uid.encode('utf-8')).hexdigest() + '00'
-    smsk_web = hashlib.md5(('smsk_web_' + v).encode('utf-8')).hexdigest()[0:14]
-    return v + smsk_web + '0'
-
-
-def get_d_id():
-    # storageName = '.thumbcache_' + md5(SM_CONFIG['organization']) // 用于从本地存储获得值
-    # uid = uuid()
-    # priId=md5(uid)[0:16]
-    # ep=rsa(uid,publicKey)
-    # SMID = localStorage.get(storageName);// 获得本地存储存的值
-    # _0x30b2eb为递归md5
-
-    from cryptography.hazmat.primitives import serialization
-    from cryptography.hazmat.primitives.asymmetric import padding
-    global Cipher, TripleDES, AES, CBC, ECB
-    from cryptography.hazmat.primitives.ciphers.base import Cipher
-    from cryptography.hazmat.decrepit.ciphers.algorithms import TripleDES
-    from cryptography.hazmat.primitives.ciphers.algorithms import AES
-    from cryptography.hazmat.primitives.ciphers.modes import CBC, ECB
-    PK = serialization.load_der_public_key(base64.b64decode(SM_CONFIG['publicKey']))
-    uid = str(uuid.uuid4()).encode('utf-8')
-    priId = hashlib.md5(uid).hexdigest()[0:16]
-    # ep不一定对，先走走看
-    ep = PK.encrypt(uid, padding.PKCS1v15())
-    ep = base64.b64encode(ep).decode('utf-8')
-
-    browser = BROWSER_ENV.copy()
-    current_time = int(time.time() * 1000)
-    browser.update({
-        'vpw': str(uuid.uuid4()),
-        'svm': current_time,
-        'trees': str(uuid.uuid4()),
-        'pmf': current_time
-    })
-
-    des_target = {
-        **browser,
-        'protocol': 102,
-        'organization': SM_CONFIG['organization'],
-        'appId': SM_CONFIG['appId'],
-        'os': 'web',
-        'version': '3.0.0',
-        'sdkver': '3.0.0',
-        'box': '',  # 似乎是个SMID，但是第一次的时候是空,不过不影响结果
-        'rtype': 'all',
-        'smid': get_smid(),
-        'subVersion': '1.0.0',
-        'time': 0
-    }
-    des_target['tn'] = hashlib.md5(get_tn(des_target).encode()).hexdigest()
-
-    des_result = _AES(GZIP(_DES(des_target)), priId.encode('utf-8'))
-
-    resp = http_json(devices_info_url, 'POST', {
-        'appId': 'default', 'compress': 2, 'data': des_result, 'encode': 5,
-        'ep': ep, 'organization': SM_CONFIG['organization'], 'os': 'web'
-    })
-    require_device_code(resp)
-    if not isinstance(resp.get('detail'), dict) or not resp['detail'].get('deviceId'):
-        raise SklandError('设备接口缺少必需字段')
-    # 开头必须是B
-    return 'B' + resp['detail']['deviceId']
 
 
 # 兼容规则：规范账号优先处理，随后按旧变量顺序追加并按解析后的凭据去重。
@@ -1868,9 +1712,6 @@ def get_d_id():
 # 文件必须同时指定 SKYLAND_READ_FILE=1，预演从不读取凭据文件。
 SECRETS = []
 OFFLINE_OVERRIDE = False
-DEVICE_COMPACT = False
-DEVICE_TIME_OFFSET = 0.0
-DEVICE_CACHE = {}
 
 
 def offline_mode():
@@ -1901,7 +1742,7 @@ def compatibility_action():
     return action
 
 
-def parse_account(entry):
+def parse_account(entry, *, community=True):
     SECRETS.append(entry)
     value = None
     if entry.startswith("{"):
@@ -1927,7 +1768,7 @@ def parse_account(entry):
             if not isinstance(token, str) or not token.strip():
                 raise SklandError("token 必须是非空字符串")
             account = Account(entry=token.strip(), passport_only=True)
-        elif compatibility_action() == "send-code":
+        elif community and compatibility_action() == "send-code":
             if not isinstance(value.get("phone"), str) or not value["phone"].strip():
                 raise SklandError("send-code 需要同一行 JSON 的 phone")
             account = Account(phone=value["phone"])
@@ -1940,7 +1781,7 @@ def parse_account(entry):
         account.did = did
     else:
         account = parse_current_account(entry)
-    if compatibility_action() == "send-code" and not account.phone:
+    if community and compatibility_action() == "send-code" and not account.phone:
         raise SklandError("发送验证码只接受明确手机号，不从 Token 推断")
     SECRETS.extend(v for v in (account.entry, account.phone, account.password, account.code, account.did) if v)
     direct = SklandClient._direct_credential(account.entry)
@@ -1985,17 +1826,66 @@ def compatible_accounts():
         except SklandError as exc:
             account = Account(configuration_error=str(exc))
         accounts.append(account)
-    unique, seen = [], set()
+    return deduplicated_accounts(accounts)
+
+
+def endfield_accounts():
+    accounts = _env_accounts(endfield_only=True)
+    scoped = []
+    for entry in _env("ENDFIELD_ACCOUNTS").splitlines():
+        if not entry.strip() or entry.lstrip().startswith("#"):
+            continue
+        region, delimiter, token = entry.partition("|")
+        key = END_REGION.get(region.strip().lower())
+        if not delimiter or not key:
+            accounts.append(Account(configuration_error="旧终末地账号须为 cn|Token 或 global|Token"))
+        else:
+            scoped.append((key, token.strip()))
+    for region, name in (("cn", "SKYLAND_TOKEN"), ("global", "SKPORT_TOKEN")):
+        scoped.extend((region, line.strip()) for line in _env(name).splitlines()
+                      if line.strip() and not line.lstrip().startswith("#"))
+    for region, token in scoped:
+        try:
+            if not token or ";" in token or any(ord(char) < 32 for char in token):
+                raise SklandError("旧终末地凭据须每行一个有效账号")
+            if token.startswith("{"):
+                payload = json.loads(token)
+                if isinstance(payload, dict) and isinstance(payload.get("content"), str):
+                    payload = {"token": payload["content"], **{key: payload[key] for key in ("did",) if key in payload}}
+                    token = compact_json(payload)
+                account = parse_account(token, community=False)
+            else:
+                account = Account(entry=token, passport_only=True)
+        except (ValueError, SklandError) as exc:
+            message = str(exc) if isinstance(exc, SklandError) else "旧终末地账号 JSON 格式无效"
+            account = Account(configuration_error=message)
+        account.region = region
+        accounts.append(account)
+
+    return deduplicated_accounts(accounts)
+
+
+def deduplicated_accounts(accounts):
+    resolved = []
+    by_credential = {}
     for account in accounts:
-        SECRETS.extend(v for v in (account.phone, account.password, account.code, account.did, _env("SKLAND_DID"), _env("SKLAND_NOTIFY_URL")) if v)
-        # 相同通行证原文与官方 JSON 去重；不同 did/账密协议不盲目合并。
+        device_env = "SKLAND_DID" if account.region == "cn" else "SKPORT_DID"
+        account.did = account.did or _env(device_env)
+        SECRETS.extend(v for v in (account.phone, account.password, account.code, account.did,
+                                    account.entry, _env("SKLAND_NOTIFY_URL")) if v)
         entry = SklandClient._unwrap(account.entry)
         direct = None if account.passport_only else SklandClient._direct_credential(entry)
-        key = (direct[:2] if direct else entry, account.phone, account.password, account.code, account.did)
-        if account.configuration_error or key not in seen:
-            unique.append(account)
-            seen.add(key)
-    return unique
+        key = (account.region, direct[:2] if direct else entry, account.phone, account.password, account.code)
+        if account.configuration_error:
+            resolved.append(account)
+            continue
+        preferred = by_credential.get(key)
+        if preferred is None:
+            resolved.append(account)
+            by_credential[key] = account
+        elif not preferred.did:
+            preferred.did = account.did
+    return resolved
 
 
 def safe_text(value):
@@ -2032,56 +1922,11 @@ def log_stream():
     return sys.stderr if hermes_mode() else sys.stdout
 
 
-def require_device_code(resp):
-    if not isinstance(resp, dict) or type(resp.get("code")) is not int or resp["code"] != 1100:
-        raise SklandError("设备服务业务失败")
-
-
-def http_json(url, method="GET", body=None):
-    response = HttpClient().request(method, url, json=body, headers={"User-Agent": WEB_USER_AGENT}, timeout=15)
-    response.raise_for_status()
-    return response.json()
-
-
-def compatible_device(account):
-    global DEVICE_COMPACT, DEVICE_TIME_OFFSET
-    if account.device_protocol == "current":
-        return fetch_device_id()
-    if account.device_protocol == "legacy0" and "legacy0" in DEVICE_CACHE:
-        return DEVICE_CACHE["legacy0"]
-    DEVICE_COMPACT = account.device_protocol == "legacy0"
-    DEVICE_TIME_OFFSET = account.time_offset
-    try:
-        result = get_d_id()
-    except ImportError:
-        raise SklandError("旧设备协议需要 cryptography>=43；不自动安装或降级设备协议") from None
-    finally:
-        DEVICE_COMPACT = False
-        DEVICE_TIME_OFFSET = 0.0
-    SECRETS.append(result)
-    if account.device_protocol == "legacy0":
-        DEVICE_CACHE["legacy0"] = result
-    return result
-
-
-def calibrate_time(client):
-    import email.utils
-    try:
-        response = client.session.request("HEAD", ZONAI_BASE + "/", timeout=10)
-        response.raise_for_status()
-        value = response.headers.get("Date") or response.headers.get("date")
-        client.account.time_offset = email.utils.parsedate_to_datetime(value).timestamp() - time.time()
-    except Exception:
-        client.account.time_offset = 0.0
-        stamp("时间校准不可用，使用本地时间")
-
-
 def send_phone_code(client):
     if not client.account.phone:
         raise SklandError("send-code 需要明确手机号")
-    if not client.account.did:
-        client.account.did = compatible_device(client.account)
-    payload = client._send("POST", HYPERGRYPH_BASE + "/general/v1/send_phone_code",
+    client.require_official_device()
+    payload = client._send("POST", client.passport + "/general/v1/send_phone_code",
         headers={"dId": client.account.did, "content-type": "application/json"},
         body=compact_json({"phone": client.account.phone, "type": 2}), action="显式发送短信验证码")
     if type(payload.get("status")) is not int or payload["status"] != 0:

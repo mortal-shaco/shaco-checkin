@@ -1,15 +1,21 @@
 {
   "catalogId": "5db8e35e0c0f374a",
-  "candidateSha256": "dee8ee54c6c2177d416e5e51a0b1d70d563fb0d0345c6223822e477d16f4de37",
+  "candidateSha256": "69fc7469264b24775395323a8491c15264dff8262c158bf52ee1dfd7ce5ecb1c",
   "mode": "basic",
   "exitCode": 0,
   "businessResult": "not-verified",
-  "testedAt": "2026-11-29T09:44:26.636252+00:00",
+  "testedAt": "2026-12-02T11:13:57.433599+00:00",
   "checks": [
     "exact-hash",
     "syntax",
     "provenance",
     "license",
     "usage-documentation"
-  ]
+  ],
+  "offlineMock": {
+    "passed": 8,
+    "draftRuntime": 2,
+    "realAccountRequests": false,
+    "candidateSha256": "69fc7469264b24775395323a8491c15264dff8262c158bf52ee1dfd7ce5ecb1c"
+  }
 }

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_f7e4fa18.py`
 - 青龙命令：`python3 scripts/task_f7e4fa18.py`
 - 建议 Cron：`21 9 * * *`
-- 发布哈希：`2c2c7259030e4032227f1e5f90dd8d796e7e6e36ed162efa055408e67851a966`
+- 发布哈希：`e3b44517a73531485120e96c887275c732f3db0661c572ff69138c8cab773ba5`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -16,6 +16,7 @@
 - 多账号逐行独立处理与失败汇总
 - 完全断网预演、时间轴日志与单行 TASK_SUMMARY
 - 青龙脱敏通知及全局通知开关
+- 在既有开始时间行显示启动图标，保留旧运行模式、统计字段和退出码。
 
 ## 环境变量与参数
 
@@ -112,7 +113,7 @@ NETEASE_MUSICIAN_ACCOUNTS 中每个非空行是一个独立账号；密码账号
 
 ## 验证与兼容性
 
-SHA-256 `2c2c7259030e4032227f1e5f90dd8d796e7e6e36ed162efa055408e67851a966`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f7e4fa182acc7d66`。
+SHA-256 `e3b44517a73531485120e96c887275c732f3db0661c572ff69138c8cab773ba5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f7e4fa182acc7d66`。
 
 ## 副作用与风险
 

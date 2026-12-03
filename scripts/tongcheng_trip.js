@@ -25,6 +25,83 @@
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
 const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -267,10 +344,12 @@ async function finish() {
   log('----------------------------------------');
   log(body);
   let notification;
-  try { notification = await notify(body); } catch { notification = 'failed'; log('⚠️ 通知异常，保留业务退出码'); }
+  const {text: _qlRunFooter} = await qinglongRandomText({dryRun: dry, timeoutMs: 3000});
+  try { notification = await notify((body + '\n' + _qlRunFooter)); } catch { notification = 'failed'; log('⚠️ 通知异常，保留业务退出码'); }
   const finishedAt = new Date().toISOString();
   log(`完成时间：${finishedAt}；总耗时 ${Date.now() - started}ms；通知 ${notification}；最终状态 ${status}`);
   console.log('TASK_SUMMARY=' + JSON.stringify({ task: TITLE, mode: dry ? 'dry-run' : 'live', status, accountCount: accounts.length, success, failed, configError, steps, accounts, notification, startedAt: new Date(started).toISOString(), finishedAt, durationMs: Date.now() - started, exitCode }));
   process.exitCode = exitCode;
+  console.log(_qlRunFooter);
 }
 main().catch(() => { configError = true; log('❌ 执行异常，详情已隐藏'); }).then(finish);

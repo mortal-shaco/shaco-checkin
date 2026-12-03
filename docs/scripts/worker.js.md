@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/worker.js`
 - 青龙命令：`node scripts/worker.js`
 - 建议 Cron：`9 8 * * *`
-- 发布哈希：`f99b9a74342981596232bbd0674575af0842806e4add5afe10ee0fb7aa85276c`
+- 发布哈希：`71a14a5b680e3685f98ec813ae70c1ab0ba9493c14f803ec39cdb1691b748727`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -91,7 +91,7 @@ ABLESCI_COOKIE（或兼容 COOKIE）每个非空行一个账号的完整 Cookie�
 
 ## 验证与兼容性
 
-SHA-256 `f99b9a74342981596232bbd0674575af0842806e4add5afe10ee0fb7aa85276c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ac5bf2222e757d4e`。
+SHA-256 `71a14a5b680e3685f98ec813ae70c1ab0ba9493c14f803ec39cdb1691b748727`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ac5bf2222e757d4e`。
 
 ## 副作用与风险
 

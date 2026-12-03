@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ck_fmapp.py`
 - 青龙命令：`python3 scripts/ck_fmapp.py`
 - 建议 Cron：`57 1 * * *`
-- 发布哈希：`8c12c2e9fb3b84c4dd35a1994930547f061081be51aa6d5fab04771a489e2965`
+- 发布哈希：`bd8096f04d654ad526110b7c21b4619b4233fc7ae63f5a5f40c6110f3cd4cf00`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -18,10 +18,12 @@
 - 兼容 FMAPP_ACCOUNTS 旧变量和 blackBox、deviceId、fmVersion、userAgent 字段别名
 - 支持 FMAPP_TIMEOUT 1 至 60 秒；原 FMAPP 默认 15 秒、旧 FMAPP_ACCOUNTS 默认 10 秒
 - 旧 Fa米家脚本 ID 和文件名仍可选择青龙通知
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
@@ -31,6 +33,8 @@
 - 敏感：是
 - 获取或设置：在自己的手机登录 Fa米家 App，使用本人授权的抓包工具查看 fmapp.chinafamilymart.com.cn 的 App 请求头。将 token、cookie、blackBox、deviceId 分别填入 token、cookie、blackbox、device_id；可从同一请求头获取 fmVersion、os、User-Agent，分别填入可选字段 fmversion、os、useragent。不要公开或分享抓包内容，登录失效后重新获取。
 - 填写格式：每个非空行为一个 JSON 对象，必须包含非空字符串 token、cookie、blackbox、device_id。同一账号的全部凭据合并在该对象中；Cookie 中的分号、&、@ 等字符按 JSON 字符串原样保存，不用于账号分隔。可选字段 fmversion 默认 2.2.3、os 默认 ios、useragent 默认 Fa；字段值不可含换行。
+- 迁移别名
+  - `FMAPP_ACCOUNTS`：旧版迁移名，保持原账号格式。两套变量同时使用时保留不同账号，归一化后的重复凭据以规范名为先。 格式：每个非空行一个 JSON 账号对象；仅在 FMAPP 为空时读取；兼容 blackBox、deviceId、fmVersion、userAgent 字段别名。
 
 ### 可选参数
 
@@ -54,13 +58,6 @@
 - 敏感：否
 - 获取或设置：使用自定义青龙通知模块目录时设置，通常无需配置。
 - 填写格式：包含 notify.py 或 sendNotify.js 的本机目录；也会自动检查可导入的 notify 模块及 /ql/data/scripts、/ql/scripts。通知不可用不改变业务退出码。
-
-### `FMAPP_ACCOUNTS`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：与 FMAPP 相同；旧 Fa米家任务已使用该变量时可直接沿用。
-- 填写格式：每个非空行一个 JSON 账号对象；仅在 FMAPP 为空时读取；兼容 blackBox、deviceId、fmVersion、userAgent 字段别名。
 
 ### `FMAPP_TIMEOUT`
 
@@ -86,7 +83,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `8c12c2e9fb3b84c4dd35a1994930547f061081be51aa6d5fab04771a489e2965`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b448219b57620cb7`。
+SHA-256 `bd8096f04d654ad526110b7c21b4619b4233fc7ae63f5a5f40c6110f3cd4cf00`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b448219b57620cb7`。
 
 ## 副作用与风险
 
@@ -94,4 +91,4 @@ SHA-256 `8c12c2e9fb3b84c4dd35a1994930547f061081be51aa6d5fab04771a489e2965`；基
 
 ## 许可证与来源
 
-上游 `OreosLab/checkinpanel` / `ck_fmapp.py` / `911402e4b2e559ffd62c4949a971ddd6834edd7d`。
+作者自有来源 `candidates/b448219b57620cb7/ck_fmapp.py`。

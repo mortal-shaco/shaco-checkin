@@ -1,264 +1,383 @@
 #!/usr/bin/env python3
 # name: Ole精品超市签到
 # cron: 53 9 * * *
-# 来源: comeonbabyy1/qiandao-jiaob
-# script/huaruntong/ole/main.py 与 api.py，commit ce494881ab17ef23b5b9de9df30ea60567b3865c
-# 原源码未附版权声明；沿用任务声明的 MIT 许可。
-# MIT License
-# Permission is hereby granted, free of charge, to any person obtaining a copy
-# of this software and associated documentation files (the "Software"), to deal
-# in the Software without restriction, including without limitation the rights
-# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-# copies of the Software, and to permit persons to whom the Software is
-# furnished to do so, subject to the following conditions:
-# The above copyright notice and this permission notice shall be included in all
-# copies or substantial portions of the Software.
-# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-# SOFTWARE.
-"""OLE_ACCOUNTS：每行一个原账号 JSON 对象，字段说明见 contract.json。
-仅执行签到，不更改账号资料、不消费积分。OLE_DRY_RUN=1 时完全不联网，通知亦预演。
-上游没有成功响应样例，仅接受 JSON 顶层 success 为布尔 true，且无 error；
-若返回其他结构，失败闭合并提示核实契约，不根据 HTTP 200 或任意响应猜测成功。
-"""
+# SPDX-License-Identifier: MIT
+# qinglong-notification-tasks: 检查账号参数,每日签到
+"""汇合 Ole 每日任务的两种账号输入，按同一门店和账号避免重复签到。"""
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
-import fnmatch
+
+import asyncio
+import builtins
+from contextlib import redirect_stderr, redirect_stdout
+import inspect
+import io
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
 import time
 from datetime import datetime
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from fnmatch import fnmatchcase
+from pathlib import Path
+from urllib import error, request
 
-TITLE = 'Ole精品超市签到'
-URL = 'https://ole-app.crvole.com.cn/vgdt_app_api/v1/vgdt-fea-app-member/front_api/member_sign'
-UA = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 '
-      '(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 '
-      'MicroMessenger/7.0.20.1781(0x6700143B) NetType/WIFI MiniProgramEnv/Mac '
-      'MacWechat/WMPF MacWechat/3.8.7(0x13080712) UnifiedPCMacWechat(0xf26405f0) XWEB/13910')
-TRUE = {'1', 'true', 'yes', 'on'}
-FALSE = {'0', 'false', 'no', 'off'}
-FIELDS = ('session_id', 'device_name', 'unique', 'ole_wx_open_id')
-SECRETS = set()
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
 
 
-def log(text):
-    print(f'[{datetime.now():%H:%M:%S}] {text}', flush=True)
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
 
 
-def account_config(line):
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
     try:
-        obj = json.loads(line)
-    except (ValueError, TypeError):
-        raise ValueError('账号必须为单行 JSON 对象') from None
-    if not isinstance(obj, dict):
-        raise ValueError('账号必须为 JSON 对象')
-    for key in FIELDS + ('shop_code', 'city_id', 'user_agent'):
-        value = obj.get(key, {'shop_code': '205368', 'city_id': 'c_region_11122', 'user_agent': UA}.get(key))
-        if not isinstance(value, str) or not value.strip() or any(ord(c) < 32 or ord(c) > 255 for c in value):
-            raise ValueError('凭据或请求头字段缺失或格式无效，请核对字段说明')
-        obj[key] = value
-        if key in FIELDS:
-            SECRETS.add(value)
-    return obj
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
 
 
-class NoRedirect(HTTPRedirectHandler):
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
+TITLE = "Ole 精品超市签到"
+FIELDS = {"session_id": "sessionId", "device_name": "Device-Name", "unique": "unique", "ole_wx_open_id": "oleWxOpenId"}
+STEPS = ("检查账号参数", "每日签到")
+URL = "https://ole-app.crvole.com.cn/vgdt_app_api/v1/vgdt-fea-app-member/front_api/member_sign"
+DEFAULTS = {"shop_code": "205368", "city_id": "c_region_11122",
+            "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
+                          "Chrome/126.0.0.0 Safari/537.36 MicroMessenger/7.0.20.1781(0x6700143B) "
+                          "NetType/WIFI MiniProgramEnv/Mac MacWechat/WMPF MacWechat/3.8.7(0x13080712) UnifiedPCMacWechat(0xf26405f0) XWEB/13910"}
+SELECTORS = ("298cb5cdd1a60602", "89d9992e56504271", "ole.py", "scripts/ole.py",
+             "comeonbabyy1_qiandao_jiaob_ole.py", "scripts/comeonbabyy1_qiandao_jiaob_ole.py")
+ENABLED = {"1", "true", "yes", "on"}
+STATUS = {"success": ("✅", "成功"), "already_complete": ("☑️", "已完成"),
+          "skipped": ("⏭️", "跳过"), "failed": ("❌", "失败")}
+
+
+class TaskError(RuntimeError):
+    pass
+
+
+class FixedOrigin(request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 
-def sign_in(account):
-    headers = {
-        'User-Agent': account['user_agent'], 'Content-Type': 'application/json',
-        'Tenant-Channel': 'OLE', 'cityId': account['city_id'],
-        'oleWxOpenId': account['ole_wx_open_id'], 'Tenant': 'VGDT',
-        'sessionId': account['session_id'], 'Device-Name': account['device_name'],
-        'unique': account['unique'], 'channel': 'wxmini',
-        'shopCode': account['shop_code'], 'os': 'ios', 'appVersion': '1.10.17',
-        'Referer': 'https://servicewechat.com/wx6c61aaeba1551439/93/page-frame.html',
-        'Accept-Language': 'zh-CN,zh;q=0.9',
-    }
-    payload = json.dumps({'enter_shop_code': account['shop_code']}).encode()
-    request = Request(URL, data=payload, headers=headers, method='POST')
-    # 不跟随重定向，防止认证请求头被转发。签到不自动重试，避免重复副作用。
-    with build_opener(NoRedirect()).open(request, timeout=20) as response:
-        if response.status != 200:
-            raise ValueError('HTTP 状态异常，签到未获确认')
-        raw = response.read(262145)
-    if len(raw) > 262144:
-        raise ValueError('响应超长，签到未获确认')
-    try:
-        data = json.loads(raw)
-    except (ValueError, UnicodeError):
-        raise ValueError('响应不是有效 JSON，签到未获确认') from None
-    if not isinstance(data, dict):
-        raise ValueError('响应未明确确认业务成功，请核实会话及业务响应契约')
-    nested = data.get('data')
-    for obj in (data, nested):
-        if not isinstance(obj, dict):
-            continue
-        for field in ('nickname', 'nickName', 'username', 'userName', 'displayName', 'uid'):
-            identity = obj.get(field)
-            if isinstance(identity, (str, int)) and not isinstance(identity, bool):
-                text = str(identity)
-                # 仅显示官方身份；不打印响应、手机号、凭据或设备值。
-                if (text and not any(s and s in text for s in SECRETS)
-                        and not re.search(r'(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)', text)
-                        and not any(ord(c) < 32 for c in text)):
-                    log(f'官方账号身份: {text}')
-    if data.get('success') is not True or data.get('error'):
-        raise ValueError('响应未明确确认业务成功，请核实会话及业务响应契约')
-    if isinstance(nested, dict) and (nested.get('success') is False or nested.get('error')):
-        raise ValueError('响应包含业务失败，签到未获确认')
-    return True
+def log(text):
+    print(f"[{datetime.now():%H:%M:%S}] {text}", flush=True)
 
 
-def notify(summary, dry):
-    switch = os.getenv('QINGLONG_NOTIFY', 'auto').strip().lower()
-    if switch in FALSE:
-        return '已关闭'
-    if switch not in TRUE | {'auto'}:
-        return '开关无效，未投递'
-    selection = os.getenv('QINGLONG_NOTIFY_SCRIPTS')
-    names = ('298cb5cdd1a60602', 'candidate.py', Path(__file__).name,
-             'script/huaruntong/ole/main.py', 'scripts/candidate.py')
-    if selection is not None:
-        selected = any(fnmatch.fnmatchcase(name, pattern)
-                       for pattern in re.split(r'[,;\s]+', selection.strip()) if pattern
-                       for name in names)
-    else:
-        selected = True  # 本任务属于通知默认名单。
-    if switch == 'auto' and not selected:
-        return '未在通知名单中'
-    if dry:
-        return '预演汇总已生成，断网模式不投递'
-    body = (f"状态: {summary['status']}\n账号总数: {summary['accounts']}\n"
-            f"成功数: {summary['success']}\n失败数: {summary['failed']}\n"
-            f"配置错误: {summary['configurationErrors']}")
-    # 隔离通知库输出和异常，避免其日志泄漏，不改变签到退出码。
-    paths = []
-    if os.getenv('QINGLONG_NOTIFY_DIR'):
-        paths.append(Path(os.environ['QINGLONG_NOTIFY_DIR']))
-    paths.extend([Path('/ql/data/scripts'), Path('/ql/scripts')])
-    python_sender = r"""
-import importlib, importlib.util, json, pathlib, sys
-item = json.load(sys.stdin)
-try:
-    module = importlib.import_module('notify')
-except ImportError:
-    module = None
-if module is None or not callable(getattr(module, 'send', None)):
-    for folder in item['paths']:
-        path = pathlib.Path(folder) / 'notify.py'
-        if path.is_file():
-            spec = importlib.util.spec_from_file_location('ole_ql_notify', path)
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            break
-if module is None or not callable(getattr(module, 'send', None)):
-    sys.exit(3)
-module.send(item['title'], item['body'])
-"""
-    try:
-        sent = subprocess.run([sys.executable, '-c', python_sender],
-                              input=json.dumps({'paths': [str(p) for p in paths],
-                                                'title': TITLE, 'body': body}),
-                              text=True, timeout=30, stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL)
-        if sent.returncode == 0:
-            return '已调用青龙通知'
-        if sent.returncode != 3:
-            return '投递失败，保留业务退出码'
-        for directory in paths:
-            js = directory / 'sendNotify.js'
-            if js.is_file():
-                subprocess.run(['node', '-e',
-                                'Promise.resolve(require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).catch(()=>process.exit(1))',
-                                str(js), TITLE, body], check=True, timeout=30,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                return '已调用青龙通知'
-    except Exception:
-        return '投递失败，保留业务退出码'
-    return '通知模块不可用，保留业务退出码'
-
-
-def main():
-    start = time.monotonic()
-    dry = os.getenv('OLE_DRY_RUN', '').strip().lower() in TRUE
-    lines = [line.strip() for line in os.getenv('OLE_ACCOUNTS', '').splitlines() if line.strip()]
-    log('=' * 50)
-    log(TITLE)
-    log(f'开始时间: {datetime.now():%Y-%m-%d %H:%M:%S} | 模式: {"断网预演" if dry else "实际签到"} | 账号数: {len(lines)}')
-    results = []
-    if not lines:
-        log('❌ 配置错误: 必须设置 OLE_ACCOUNTS，每行一个账号 JSON 对象')
-    for index, line in enumerate(lines, 1):
-        began = time.monotonic()
-        stats = {'account': index, 'total': 1, 'success': 0, 'alreadyComplete': 0,
-                 'skipped': 0, 'failed': 0, 'configurationError': False}
-        stage = time.monotonic()
-        log(f'账号 {index} / 阶段 1: 核对参数')
+def account_rows(env):
+    source = env.get("OLE_ACCOUNT_SOURCE", "all").strip().lower()
+    if source not in {"all", "canonical", "legacy"}:
+        raise TaskError("账号来源须为 all、canonical 或 legacy")
+    rows = [line for line in env.get("OLE_ACCOUNTS", "").splitlines() if line.strip()] if source != "legacy" else []
+    legacy = env.get("OLE_CONFIG_JSON", "")
+    if source != "canonical" and legacy.strip():
         try:
-            account = account_config(line)
-            log(f'✅ 参数校验通过 | 阶段耗时 {time.monotonic()-stage:.2f} 秒')
-        except ValueError as error:
-            stats.update(failed=1, configurationError=True)
-            log(f'❌ {error} | 阶段耗时 {time.monotonic()-stage:.2f} 秒')
-        else:
-            stage = time.monotonic()
-            log(f'账号 {index} / 阶段 2: {"预演签到" if dry else "提交签到"}')
-            try:
-                if dry:
-                    log('⏭️ DRY_RUN_OK：参数有效；未请求签到接口、文本服务或通知服务')
-                    stats['skipped'] = 1
+            legacy_rows = json.loads(legacy)["huaruntong"]["ole"]["accounts"]
+            if not isinstance(legacy_rows, list):
+                raise ValueError()
+            rows.extend(legacy_rows)
+        except (TypeError, KeyError, ValueError, RecursionError):
+            rows.append(TaskError("旧配置缺少 Ole 账号数组"))
+    return rows
+
+
+def parse_account(row):
+    if isinstance(row, TaskError):
+        raise row
+    try:
+        data = json.loads(row) if isinstance(row, str) else row
+    except (ValueError, RecursionError):
+        raise TaskError("账号须为单行 JSON 对象") from None
+    if not isinstance(data, dict):
+        raise TaskError("账号须为单行 JSON 对象")
+    values = {**{k: data.get(k, v) for k, v in DEFAULTS.items()},
+              **{k: data.get(k) for k in FIELDS}}
+    for name, value in values.items():
+        if not isinstance(value, str) or not value.strip() or not re.fullmatch(r"[\x20-\x7e\xa0-\xff]+", value):
+            raise TaskError(f"字段 {name} 缺少有效的请求头值")
+    return values
+
+
+def checkin(opener, account):
+    headers = {name: account[key] for key, name in FIELDS.items()}
+    headers.update({"User-Agent": account["user_agent"], "Content-Type": "application/json", "Tenant-Channel": "OLE",
+                    "cityId": account["city_id"], "shopCode": account["shop_code"], "Tenant": "VGDT", "channel": "wxmini",
+                    "os": "ios", "appVersion": "1.10.17", "Accept-Language": "zh-CN,zh;q=0.9",
+                    "Referer": "https://servicewechat.com/wx6c61aaeba1551439/93/page-frame.html"})
+    data = json.dumps({"enter_shop_code": account["shop_code"]}).encode()
+    req = request.Request(URL, headers=headers, data=data, method="POST")
+    try:
+        with opener.open(req, timeout=20) as res:
+            if res.getcode() != 200:
+                raise TaskError("HTTP 响应未确认签到")
+            raw = res.read(262145)
+    except error.HTTPError as exc:
+        status = exc.code
+        exc.close()
+        raise TaskError(f"签到接口返回 HTTP {status}") from None
+    except (OSError, ValueError):
+        raise TaskError("网络请求未取得回执") from None
+    if len(raw) > 262144:
+        raise TaskError("响应超过限制")
+    try:
+        body = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise TaskError("签到返回非 JSON 数据") from None
+    if not isinstance(body, dict) or body.get("success") is not True or body.get("error"):
+        raise TaskError("官方未确认签到成功")
+    inner = body.get("data")
+    if isinstance(inner, dict) and (inner.get("error") or inner.get("success") is False):
+        raise TaskError("接口返回内层业务失败")
+    for item in (body, inner):
+        if not isinstance(item, dict):
+            continue
+        for field in ("nickname", "nickName", "username", "userName", "displayName", "publicUid", "uid"):
+            value = item.get(field)
+            text = str(value) if type(value) in (str, int) else ""
+            if (text and len(text) <= 80 and not any(account[k] in text for k in FIELDS)
+                    and not re.search(r"[\x00-\x1f\x7f]|(?<!\d)1[3-9]\d{9}(?!\d)|\S+@\S+", text)):
+                return f"官方账号 {text} · 签到已确认"
+    return "官方签到已确认"
+
+
+def log_counts(title, values):
+    log("=" * 60)
+    log(f"📊 === {title} ===")
+    log(f"📋 总数 {sum(values.values())}")
+    for state, (icon, label) in STATUS.items():
+        log(f"{icon} {label} {values.get(state, 0)}")
+    log("=" * 60)
+
+
+def run_account(number, size, row, dry, seen, opener_factory):
+    start = time.monotonic()
+    log(f"==== 账号 {number}/{size} 开始签到 ====")
+    account, details = None, {}
+    for index, step in enumerate(STEPS, 1):
+        tick = time.monotonic()
+        log(f"账号 {number} · 阶段 {index}/{len(STEPS)} {step} · 开始")
+        try:
+            if index == 1:
+                account = parse_account(row)
+                status, text = "success", "账号字段格式通过"
+            elif account is None:
+                status, text = "skipped", "前置步骤失败"
+            elif dry:
+                status, text = "skipped", "断网预演"
+            else:
+                key = (account["ole_wx_open_id"], account["shop_code"], account["city_id"])
+                if key in seen:
+                    status, text = "skipped", "同账号及门店已列入本轮"
                 else:
-                    sign_in(account)
-                    stats['success'] = 1
-                    log('✅ 签到成功（success=true）')
-            except ValueError as error:
-                stats['failed'] = 1
-                log(f'❌ {error}')
-            except Exception:
-                stats['failed'] = 1
-                log('❌ 网络、HTTP 或响应处理失败；未输出原始响应或异常，请核对网络与凭据')
-            log(f'阶段 2 耗时 {time.monotonic()-stage:.2f} 秒')
-        stats['durationSeconds'] = round(time.monotonic()-began, 2)
-        results.append(stats)
-        log(f"账号 {index} 统计: 总任务 1 / 成功 {stats['success']} / 已完成 0 / 跳过 {stats['skipped']} / 失败 {stats['failed']} / 耗时 {stats['durationSeconds']} 秒")
-    failed = sum(r['failed'] for r in results)
-    success = sum(r['success'] for r in results)
-    config_errors = sum(r['configurationError'] for r in results) + int(not lines)
-    exit_code = 1 if failed or config_errors else 0
-    status = ('configuration-error' if config_errors else
-              'partial-failure' if failed and (success or (dry and failed < len(lines))) else
-              'failure' if failed else 'dry-run' if dry else 'success')
-    summary = {'status': status, 'mode': 'dry-run' if dry else 'live', 'accounts': len(lines),
-               'success': success, 'failed': failed, 'configurationErrors': config_errors,
-               'tasks': {'total': len(lines), 'success': success, 'alreadyComplete': 0,
-                         'skipped': sum(r['skipped'] for r in results), 'failed': failed},
-               'results': results, 'exitCode': exit_code}
-    summary['notification'] = notify(summary, dry)
-    summary['durationSeconds'] = round(time.monotonic()-start, 2)
-    summary['finishedAt'] = datetime.now().isoformat(timespec='seconds')
-    log('-' * 50)
-    log(f'账号结果: 总计 {len(lines)} / 成功 {success} / 失败 {failed} / 配置错误 {config_errors}')
-    log(f"子任务结果: {json.dumps(summary['tasks'], ensure_ascii=False)}")
-    log(f"总耗时: {summary['durationSeconds']} 秒 | 完成时间: {summary['finishedAt']}")
-    log(f"通知状态: {summary['notification']} | 最终状态: {status}")
-    print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
-    return exit_code
+                    seen.add(key)
+                    status, text = "success", checkin(opener_factory(), account)
+        except TaskError as exc:
+            status, text = "failed", str(exc)
+        elapsed = round(time.monotonic() - tick, 3)
+        details[step] = {"status": status, "message": text, "durationSeconds": elapsed}
+        log(f"账号 {number} · 阶段 {index}/{len(STEPS)} {step} · {STATUS[status][0]} {text} · 耗时 {elapsed:.3f} 秒")
+        log(f"📊 账号 {number} · 签到进度 {index}/{len(STEPS)} ({100 * index / len(STEPS):.1f}%)")
+    counts = {key: sum(i["status"] == key for i in details.values()) for key in STATUS}
+    log_counts(f"账号 {number} 签到统计汇总", counts)
+    elapsed = round(time.monotonic() - start, 3)
+    log(f"==== 账号 {number} 签到结束 · 耗时 {elapsed:.3f} 秒 ====")
+    return {"account": number, "tasks": details, "failed": bool(counts["failed"]), "elapsedSeconds": elapsed}
+NOTIFY = '''import importlib.util
+from pathlib import Path
+import sys
+file, title = sys.argv[1:]
+if file:
+    sys.path.insert(0, str(Path(file).parent))
+    spec = importlib.util.spec_from_file_location("ql_ole_notify", file)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    send = module.send
+else:
+    try:
+        from notify import send
+    except ImportError:
+        raise SystemExit(3)
+raise SystemExit(1 if send(title, sys.stdin.read()) is False else 0)
+'''
 
 
-if __name__ == '__main__':
-    sys.exit(main())
+def notify(env, body, dry):
+    mode = str(env.get("QINGLONG_NOTIFY", "auto")).strip().lower()
+    if mode not in ENABLED | {"auto"}:
+        return "未启用"
+    if "QINGLONG_NOTIFY_SCRIPTS" in env:
+        patterns = re.split(r"[,;\s]+", env["QINGLONG_NOTIFY_SCRIPTS"])
+        if not any(fnmatchcase(name, pattern) for name in SELECTORS for pattern in patterns if pattern):
+            return "未选中"
+    if dry:
+        log(body.replace("\n", " | "))
+        return "断网预演"
+    panel = getattr(getattr(builtins, "QLAPI", None), "systemNotify", None)
+    if callable(panel):
+        try:
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                sent = panel(TITLE, body)
+                if inspect.isawaitable(sent):
+                    sent = asyncio.run(sent)
+            return "已发送" if sent is not False else "通知失败"
+        except Exception:
+            return "通知失败"
+    paths = [Path(__file__).resolve().parent, Path("/ql/data/scripts"), Path("/ql/scripts")]
+    if directory := env.get("QINGLONG_NOTIFY_DIR"):
+        paths.insert(0, Path(directory))
+    candidates = [str(root / "notify.py") for root in paths if (root / "notify.py").is_file()] + [""]
+    child_env = {k: v for k, v in env.items() if not k.startswith("OLE_")}
+    for script in candidates:
+        try:
+            run = subprocess.run([sys.executable, "-c", NOTIFY, script, TITLE], input=body, text=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, env=child_env)
+        except (OSError, subprocess.TimeoutExpired):
+            return "通知失败"
+        if run.returncode != 3:
+            return "已发送" if run.returncode == 0 else "通知失败"
+    for folder in paths:
+        script = folder / "sendNotify.js"
+        if not script.is_file():
+            continue
+        js = """
+const fs = require('node:fs');
+const {sendNotify} = require(process.argv[1]);
+Promise.resolve().then(() => sendNotify(process.argv[2], fs.readFileSync(0, 'utf8')))
+  .then(result => { if (result === false) process.exitCode = 1; })
+  .catch(() => { process.exitCode = 1; });
+"""
+        try:
+            run = subprocess.run(["node", "-e", js, str(script), TITLE], input=body, text=True, env=child_env,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+            return "已发送" if run.returncode == 0 else "通知失败"
+        except (OSError, subprocess.TimeoutExpired):
+            return "通知失败"
+    return "通知组件不可用"
+
+
+def main(env=None, opener_factory=None):
+    env = os.environ if env is None else env
+    opener_factory = opener_factory or (lambda: request.build_opener(FixedOrigin(), request.ProxyHandler({})))
+    started = datetime.now().astimezone()
+    tick = time.monotonic()
+    dry = env.get("OLE_DRY_RUN", "").strip().lower() in ENABLED
+    log(f"==== {TITLE}开始 ====")
+    log(f"🕐 开始时间 {started:%Y-%m-%d %H:%M:%S} · 运行模式 {'断网预演' if dry else '正式运行'}")
+    config_error = None
+    accounts = []
+    try:
+        accounts = account_rows(env)
+        if not accounts:
+            raise TaskError("请填写 OLE_ACCOUNTS，每个非空行一个账号")
+    except TaskError as error_:
+        config_error = str(error_)
+        log(f"❌ {config_error}")
+    log(f"📋 账号总数 {len(accounts)}")
+    seen = set()
+    results = [run_account(i, len(accounts), row, dry, seen, opener_factory) for i, row in enumerate(accounts, 1)]
+    failures = sum(row["failed"] for row in results)
+    signed = sum(row["tasks"]["每日签到"]["status"] == "success" for row in results)
+    metrics = {step: {key: sum(row["tasks"][step]["status"] == key for row in results) for key in STATUS} for step in STEPS}
+    counts = {key: sum(step[key] for step in metrics.values()) for key in STATUS}
+    state = ("configuration-error" if config_error else "dry-run" if dry and not failures else
+             "partial-failure" if failures and failures < len(results) else "failure" if failures else "success")
+    code = 2 if config_error else int(bool(failures))
+    log_counts("全任务统计汇总", counts)
+    body = [f"📋 账号总数 {len(accounts)}，签到已确认 {signed}，失败 {failures}"]
+    if dry:
+        body.append(f"⏭️ 预演通过 {len(results) - failures}")
+    if config_error:
+        body.append(f"❌ {config_error}")
+    for row in results:
+        for step, value in row["tasks"].items():
+            body.append(f"账号 {row['account']} · {step} · {STATUS[value['status']][1]} · {value['message']}")
+    duration = round(time.monotonic() - tick, 3)
+    body.append(f"业务用时 {duration:.3f} 秒")
+    footer, _ = random_text(dry_run=dry or bool(config_error), timeout=3.0)
+    notification = notify(env, "\n".join([*body, footer]), dry or bool(config_error))
+    finished = datetime.now().astimezone()
+    elapsed = round(time.monotonic() - tick, 3)
+    log(f"完成时间 {finished:%Y-%m-%d %H:%M:%S} · 总耗时 {elapsed:.3f} 秒 · 通知 {notification} · 最终状态 {state}")
+    print("TASK_SUMMARY=" + json.dumps({"task": TITLE, "mode": "dry-run" if dry else "live", "status": state,
+        "accounts": len(accounts), "success": signed, "failed": failures, "task_details": metrics,
+        "accountResults": results, "notification": notification, "elapsedSeconds": elapsed,
+        "startedAt": started.isoformat(), "finishedAt": finished.isoformat(), "exitCode": code},
+        ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(footer)
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

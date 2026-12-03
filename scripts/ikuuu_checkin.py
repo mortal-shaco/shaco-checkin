@@ -1,801 +1,1114 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # name: ikuuu 签到
 # cron: 1 21 * * *
-# SPDX-License-Identifier: MIT
-# Cookie 与流量查询参考：liang97-gz/ikuuu-for-cookies（Apache-2.0）
-# 合并维护版 effectiveLicense：MIT；原始来源及其许可声明保留。
-"""Standalone Qinglong check-in task for ikuuu.
+# qinglong-notification-tasks: 连接,登录,资料,签到,流量,会话退出
+# Upstream: Yun-Xn/jihcang_dailycheckin, main.py
+# Source commit: 5fb092f554b4153116f63678d51facaea5ded112
+# Session cleanup: liudl-hub/ikuuu_checkIn, main.py, 04f9abc493ed573bf8e136a63210c38b1e44a20e
+# Session validity reference: supplied checkin.py (catalog 16659a6b86127fbe).
+# License: MIT (effectiveLicense supplied by source catalog).
+# The upstream input contains no additional copyright/license notices.
+#
+# MIT License
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+"""Qinglong ikuuu sign-in with independent email and existing session modes.
 
-Adapted from ``ikuuu_checkin.py`` in agluo/ql-script-hub and the original
-project at https://github.com/bighammer-link/jichang_dailycheckin .
-The upstream attribution and MIT license are preserved.
-新增域名探测与状态页解析参考 HenryFone/ikuuu-auto-checkin 的 checkin.py（MIT）。
-同时合并 cloudcranes/some_scripts 的 ikuuu/checkin_ikuuu.py（MIT）资料读取能力。
-原始脚本来源: https://github.com/bighammer-link/jichang_dailycheckin
-本脚本基于原作者的代码进行了适配和优化，以符合本脚本库的统一标准
-感谢原作者的贡献！
-
-青龙每天 21:00 执行。IKUUU_ACCOUNT 每行一个邮箱|密码，在服务官网注册或
-找回密码后填写；密码中后续的 | 会完整保留。兼容 ikuuu，每行邮箱#密码，
-仅在未设置 IKUUU_ACCOUNT 时使用。不再用 & 分隔账号。
-IKUUU_MAX_RANDOM_DELAY 可设 0..3600 秒，默认 0。
-IKUUU_DRY_RUN=1 完全断网预演，不发送通知、不等待。
-QINGLONG_NOTIFY 默认 auto，设 0/false/no/off 关闭通知。
-IKUUU_PROFILE=1 开启资料读取，默认 0 保留原维护版本的签到流程。
-开启后资料读取失败仍继续签到，但该账号整体失败；不输出页面或服务端原始消息。
-新增 Cookie 登录：IKUUU_ACCOUNT 每行也可填写 cookie:完整 Cookie，
-或兼容 IKUUU_COOKIES 每行 Cookie 或备注||Cookie；两种凭据变量同时设置时
-合并处理各行账号。浏览器登录官网后，在开发者工具 Network 的 /user 请求中
-复制 Cookie 请求头（需要 uid、email、key），不要复制到聊天或日志。
-Cookie 模式默认 ikuuu.win；邮箱密码模式默认 ikuuu.nl。IKUUU_HOST 可覆盖
-官方当前域名，仅填主机名，不含协议、路径；不要填不受信任的站点。
-IKUUU_FLOW=1 开启剩余流量查询；默认仅 Cookie 模式开启，不改变原有邮箱流程。
-流量读取失败仍继续签到，账号整体失败。可选 PUSHPLUS_TOKEN 来自 PushPlus
-官网账号；兼容原脚本的 TOKEN 仅在同时明确设置 SCKEY=1 时读取，避免误用其他
-任务的通用 TOKEN。可选 SERVERCHAN_SENDKEY 来自 Server酱，兼容原脚本非空且
-不为 1 的 SCKEY。两者都受 QINGLONG_NOTIFY 总开关与
-QINGLONG_NOTIFY_SCRIPTS 选择规则控制；青龙通知无需额外配置。
-IKUUU_AUTO_DOMAIN=1 显式开启多域名切换（默认 0），授权将该账号凭据用于
-探测选中的官方域名。先探测原默认域名或 IKUUU_HOST，再按
-IKUUU_CANDIDATE_HOSTS 每行一个官方 ikuuu 主机名的顺序探测；全部不可用时
-读取 https://ikuuu.uk/ 官方状态页补充域名。探测只请求 /auth/login，不带凭据，
-禁止跨域重定向；选定域名后才建立账号会话，不自动重放签到或登录。
-状态页只接受 ikuuu.顶级域名，不接受任意链接；最多读取 64 KiB、探测 12 个域名。
-请通过官网核对备用域名归属后再开启。预演只验证并展示计划，不探测、不缓存。
-不依赖 cookies.json、config.json、登录助手或系统浏览器；凭据失效须手动更新
-青龙环境变量。不使用本地日期作为业务成功依据，不默认写文件或启动进程。
-基础预演成功并不表示真实账号业务成功。
+The maintained entry supports the .nl/.win routes and the older .de settings.
+The public service contract was checked against the following pinned sources:
+bighammer-link/jichang_dailycheckin (MIT, form and reply), cloudcranes/some_scripts
+(MIT, profile), HenryFone/ikuuu-auto-checkin (MIT, domain discovery),
+liang97-gz/ikuuu-for-cookies (Apache-2.0, session and traffic page contract),
+and mahaoxiong/ikuuu-checkin (MIT, session and verification indicators).
 """
-
 from __future__ import annotations
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
+import asyncio
 import base64
-from fnmatch import fnmatchcase
-import importlib.util
+import builtins
+from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import dataclass, field
+import fnmatch
 from html.parser import HTMLParser
+from http.cookiejar import Cookie, CookieJar
+import importlib
+import inspect
 import json
+import math
 import os
+from pathlib import Path
 import random
 import re
+import subprocess
 import sys
 import time
-from dataclasses import dataclass
-from datetime import datetime
-from pathlib import Path
-from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlsplit
-from urllib.request import HTTPCookieProcessor, HTTPRedirectHandler, Request, build_opener
+from urllib.parse import unquote, urlencode, urljoin, urlsplit
+from urllib.request import HTTPCookieProcessor, HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
 
-BASE_URL = "https://ikuuu.nl"
-LOGIN_URL = f"{BASE_URL}/auth/login"
-CHECKIN_URL = f"{BASE_URL}/user/checkin"
-TIMEOUT_SECONDS = 15
-TITLE = "ikuuu签到"
-DRY_RUN_ENV = "IKUUU_DRY_RUN"
-DISABLED = {"0", "false", "no", "off"}
-ALREADY_WORDS = (
-    "已经签到",
-    "已签到",
-    "签到过",
-    "重复签到",
-    "already checked",
-    "already check",
-    "already signed",
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
 )
-HEADERS = {
-    "Origin": BASE_URL,
-    "Referer": f"{BASE_URL}/user",
-    "Accept": "application/json, text/plain, */*",
-    "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-    "X-Requested-With": "XMLHttpRequest",
-    "User-Agent": "Mozilla/5.0 (Qinglong ikuuu maintained task)",
-}
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+TITLE = "ikuuu 签到"
+CATALOG = "7ea70c9e9d579efb"
+YES = {"1", "true", "yes", "on"}
+NO = {"0", "false", "no", "off"}
+STATUS_PAGE = "https://ikuuu.uk/"
+LOGIN = "/auth/login"
+CHECKIN = "/user/checkin"
+OFFICIAL_HOSTS = {"ikuuu.nl", "ikuuu.win", "ikuuu.de", "ikuuu.art", "ikuuu.club", "ikuuu.ch", "ikuuu.pw", "ikuuu.top"}
+STEPS = ("连接", "登录", "资料", "签到", "流量", "会话退出")
+ICONS = {"success": "✅", "alreadyComplete": "☑️", "skipped": "⏭️", "failed": "❌"}
+EMAIL = re.compile(r"[^\s\x00-\x1f\x7f@|:]+@[^\s\x00-\x1f\x7f@|:]+")
+COOKIE_NAME = re.compile(r"[\w!#$%&'*+.^`|~-]+", re.ASCII)
+LIMIT_CODES = {401, 403, 418, 423, 429}
+REDIRECTS = {301, 302, 303, 307, 308}
+LIMIT_SIGNAL = re.compile(
+    r"captcha|rate[_ -]?limit|too many requests|verification required|"
+    r"access denied|cf-chl-|challenge-platform|verify you are human|"
+    r"验证码|二次验证|邮箱验证|请.{0,8}验证|访问过于频繁|请求频繁|风控|限流|请重新登录",
+    re.I,
+)
+HTML_CHALLENGE = re.compile(r"access denied|cf-chl-|challenge-platform|verify you are human|checking your browser|"
+                            r"请完成验证|访问过于频繁|请求过于频繁|请求已被限制", re.I)
+REWARD = re.compile(r"(?<![\d.])(\d{1,9}(?:\.\d{1,3})?)\s*([KMGT]?B)\b", re.I)
 
 
 class TaskError(Exception):
-    """A safe, user-facing task error that contains no credentials."""
+    """Safe message for logs and notification summary."""
 
 
-def enabled(name: str, default: str = "0") -> bool:
-    return os.getenv(name, default).strip().lower() not in DISABLED
+class StopService(TaskError):
+    """Service requires normal manual verification or is limiting requests."""
 
 
-def parse_accounts(name: str) -> list[str]:
-    raw = os.getenv(name, "")
-    if not raw:
-        raise TaskError(f"缺少环境变量 {name}")
-    lines = raw.splitlines()
-    if not lines or any(not line.strip() for line in lines):
-        raise TaskError(f"{name} 必须每行填写一个非空值，不能有空行")
-    return [line.strip() for line in lines]
+@dataclass(frozen=True)
+class Route:
+    login: str
+    checkin: str
+    timeout: float
+    user_agent: str
+    proxy: dict[str, str] | None
+    discover: bool = False
 
+    @property
+    def origin(self):
+        parsed = urlsplit(self.login)
+        return f"https://{parsed.netloc.lower()}"
 
-def parse_account_pairs() -> list[tuple[str, str]]:
-    # Cookie entries use an internal sentinel, never an email or a printed label.
-    pairs: list[tuple[str, str]] = []
-    if "IKUUU_ACCOUNT" in os.environ or "ikuuu" in os.environ:
-        name = "IKUUU_ACCOUNT" if "IKUUU_ACCOUNT" in os.environ else "ikuuu"
-        delimiter = "|" if name == "IKUUU_ACCOUNT" else "#"
-        for value in parse_accounts(name):
-            if name == "IKUUU_ACCOUNT" and value.startswith("cookie:"):
-                pairs.append(("", value[len("cookie:"):]))
-            elif delimiter in value:
-                email, password = (part.strip() for part in value.split(delimiter, 1))
-                pairs.append((email, password))
-            else:
-                # Defer malformed account errors so other accounts still run.
-                pairs.append((value, ""))
-    if "IKUUU_COOKIES" in os.environ:
-        for value in parse_accounts("IKUUU_COOKIES"):
-            if value.startswith("#"):
-                continue
-            cookie = value.split("||", 1)[1].strip() if "||" in value else value
-            pairs.append(("", cookie))
-    if not pairs:
-        raise TaskError("缺少 IKUUU_ACCOUNT；兼容 ikuuu 或 IKUUU_COOKIES")
-    return pairs
-
-
-def parse_cookie(value: str) -> str:
-    if any(ord(c) < 32 or ord(c) == 127 for c in value):
-        raise TaskError("Cookie 含不合法控制字符")
-    fields = {}
-    for part in value.split(";"):
-        if "=" not in part:
-            raise TaskError("Cookie 必须为分号分隔的名称=值")
-        key, item = (v.strip() for v in part.split("=", 1))
-        if not re.fullmatch(r"[A-Za-z0-9_!#$%&'*+.^`|~-]+", key) or not item:
-            raise TaskError("Cookie 字段格式无效")
-        fields[key] = item
-    if not {"uid", "email", "key"}.issubset(fields):
-        raise TaskError("Cookie 缺少 uid、email 或 key 字段")
-    return "; ".join(f"{key}={item}" for key, item in fields.items())
-
-
-def service_url(cookie_mode: bool) -> str:
-    host = os.getenv("IKUUU_HOST", "ikuuu.win" if cookie_mode else "ikuuu.nl").strip()
-    # No scheme, port, credentials, path, or injected header content.
-    if not re.fullmatch(r"(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?", host) or "." not in host:
-        raise TaskError("IKUUU_HOST 必须是官方 HTTPS 主机名，不含协议或路径")
-    return "https://" + host.lower()
-
-
-def domain_options(cookie_mode: bool) -> list[str]:
-    urls = [service_url(cookie_mode)]
-    raw = os.getenv("IKUUU_CANDIDATE_HOSTS", "")
-    for line in raw.splitlines():
-        host = line.strip().lower()
-        if not host:
-            continue
-        if not re.fullmatch(r"ikuuu\.[a-z]{2,24}", host) or host == "ikuuu.uk":
-            raise TaskError("IKUUU_CANDIDATE_HOSTS 必须每行填写一个官方 ikuuu 主机名，不含协议或路径")
-        url = "https://" + host
-        if url not in urls:
-            urls.append(url)
-    if len(urls) > 12:
-        raise TaskError("域名候选不得超过 12 个（含主域名）")
-    return urls
-
-
-def status_domains(page: str) -> list[str]:
-    # Only official-shaped hosts; never follow arbitrary page links with credentials.
-    suffixes = re.findall(r"https?://ikuuu\.([a-z]{2,24})(?=[/\s\"'<>]|$)", page, re.I)
-    suffixes += re.findall(r"ikuuu\s*['\"]?\s*\+\s*['\"]\.([a-z]{2,24})['\"]", page, re.I)
-    urls = []
-    for suffix in suffixes:
-        url = "https://ikuuu." + suffix.lower()
-        if suffix.lower() != "uk" and url not in urls:
-            urls.append(url)
-    return urls[:12]
-
-
-def probe_domain(url: str) -> bool:
-    # Separate opener: no account Cookie jar, password, or authorization header.
-    request = Request(url + "/auth/login", headers={"User-Agent": HEADERS["User-Agent"]}, method="GET")
-    try:
-        with build_opener(SameOriginRedirect(url)).open(request, timeout=12) as response:
-            return response.status == 200
-    except Exception:
-        return False
-
-
-def resolve_domain(cookie_mode: bool, dry_run: bool = False) -> str:
-    primary = service_url(cookie_mode)
-    if not enabled("IKUUU_AUTO_DOMAIN"):
-        return primary
-    urls = domain_options(cookie_mode)
-    if dry_run:
-        log("⏭️ 阶段 0/1 域名选择：预演无凭据 GET /auth/login；候选 " + ", ".join(urls)
-            + "；全部失败后 GET https://ikuuu.uk/ 补充候选；未发送请求")
-        return primary
-    started = time.monotonic()
-    log("阶段 0/1 域名选择：开始无凭据探测")
-    tried = set()
-    def choose(candidates):
-        for url in candidates:
-            if url in tried or len(tried) >= 12:
-                continue
-            tried.add(url)
-            step_started = time.monotonic()
-            ok = probe_domain(url)
-            log(f"域名探测 {url}：{'可用' if ok else '不可用'}；耗时 {time.monotonic()-step_started:.2f} 秒")
-            if ok:
-                return url
-        return ""
-    hit = choose(urls)
-    if not hit and len(tried) < 12:
-        log("本地候选均不可用，读取官方状态页（不带账号凭据）")
-        try:
-            request = Request("https://ikuuu.uk/", headers={"User-Agent": HEADERS["User-Agent"]})
-            with build_opener(SameOriginRedirect("https://ikuuu.uk")).open(request, timeout=15) as response:
-                raw = response.read(65537)
-                if response.status != 200 or len(raw) > 65536:
-                    raise TaskError("状态页响应异常或过大")
-            hit = choose(status_domains(raw.decode("utf-8")))
-        except Exception:
-            log("⚠️ 官方状态页读取或解析失败，未输出原始响应")
-    elapsed = time.monotonic() - started
-    if not hit:
-        log(f"❌ 阶段 0/1 域名选择：失败；耗时 {elapsed:.2f} 秒")
-        raise TaskError("全部候选域名不可用；请从官网核对 IKUUU_HOST 或候选域名")
-    log(f"✅ 阶段 0/1 域名选择：选定 {hit}；耗时 {elapsed:.2f} 秒")
-    return hit
-
-
-class FlowText(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.parts = []
-        self.hidden = 0
-
-    def handle_starttag(self, tag, attrs):
-        if tag in ("script", "style"):
-            self.hidden += 1
-
-    def handle_endtag(self, tag):
-        if tag in ("script", "style") and self.hidden:
-            self.hidden -= 1
-
-    def handle_data(self, data):
-        if not self.hidden:
-            self.parts.append(data)
-
-
-def remaining_from_html(page: str) -> str:
-    # Match explicitly remaining/available traffic, never total or used traffic.
-    pages = [page]
-    encoded = re.search(r"(?:var\s+)?originBody\s*=\s*[\"']([^\"']+)[\"']", page)
-    if encoded:
-        try:
-            raw = encoded.group(1).strip()
-            decoded = base64.b64decode(raw + "=" * (-len(raw) % 4), validate=True)
-            try:
-                content = decoded.decode("utf-8")
-            except UnicodeError:
-                content = decoded.decode("gbk")
-            pages.insert(0, content)
-        except (ValueError, UnicodeError):
-            pass
-    for content in pages:
-        parser = FlowText()
-        parser.feed(content)
-        text = " ".join(parser.parts)
-        match = re.search(r"(?:剩余流量|Traffic\s+Left|Available)\s*[：:]?\s*(\d[\d,]*(?:\.\d+)?)\s*([KMGT](?:B)?)(?![A-Za-z])", text, re.I)
-        if match:
-            return match.group(1).replace(",", "") + match.group(2).upper()
-    raise TaskError("剩余流量读取失败：未找到明确的剩余流量字段")
-
-
-def masked_email(value: str) -> str:
-    if "@" not in value:
-        return "***"
-    local, domain = value.rsplit("@", 1)
-    shown = local[:1] + "***" + (local[-1:] if len(local) > 1 else "")
-    return f"{shown}@{domain}"
-
-
-def safe_message(value: Any, fallback: str) -> str:
-    """Return a short single-line business message, never a raw response."""
-    if not isinstance(value, str):
-        return fallback
-    value = re.sub(r"\s+", " ", value).strip()
-    return value[:160] or fallback
-
-
-def redact_message(value: str, email: str, password: str) -> str:
-    if email:
-        value = value.replace(email, masked_email(email))
-    if password:
-        value = value.replace(password, "***")
-    return value
-
-
-def reward_from(message: str) -> str | None:
-    match = re.search(r"(\d+(?:\.\d+)?)\s*([KMGT]?B)", message, re.I)
-    return f"{match.group(1)}{match.group(2).upper()}" if match else None
+    @property
+    def realm(self):
+        login, checkin = urlsplit(self.login), urlsplit(self.checkin)
+        if login.hostname in OFFICIAL_HOSTS and login.port in (None, 443) and login.path == LOGIN and checkin.path == CHECKIN:
+            return "ikuuu"
+        return self.origin
 
 
 @dataclass
-class AccountResult:
-    index: int
-    account: str
-    success: bool
-    status: str
-    detail: str
+class Account:
+    group: str
+    email: str = field(default="", repr=False)
+    password: str = field(default="", repr=False)
+    raw_cookie: str = field(default="", repr=False)
+    cookie_mode: bool = False
+    route: Route | None = None
+    fields: dict[str, str] = field(default_factory=dict, repr=False)
+    error: str = ""
+
+    @property
+    def identities(self):
+        values = set()
+        email = self.email or unquote(self.fields.get("email", ""))
+        if EMAIL.fullmatch(email):
+            values.add(("email", email.casefold()))
+        if self.fields.get("uid"):
+            values.add(("uid", self.fields["uid"]))
+        if self.fields.get("PHPSESSID"):
+            values.add(("session", self.fields["PHPSESSID"]))
+        return {(self.route.realm, *value) for value in values}
 
 
-def log(message: str) -> None:
-    print(f"[{datetime.now():%H:%M:%S}] {message}")
+def log(message):
+    print(time.strftime("[%H:%M:%S] ") + message, flush=True)
 
 
-def show_identity(payload: dict[str, Any], email: str, password: str, cookie_values: tuple[str, ...] = ()) -> None:
-    # Only explicit official identity fields; do not traverse session/token fields.
-    containers = [payload]
-    for key in ("data", "user", "profile"):
-        value = payload.get(key)
-        if isinstance(value, dict):
-            containers.append(value)
-    for container in containers:
-        for key in ("nickname", "username", "display_name", "displayName", "public_uid", "uid"):
-            value = container.get(key)
-            if not isinstance(value, (str, int)) or isinstance(value, bool):
-                continue
-            identity = str(value)
-            # Identity values that are credentials, email addresses, phone numbers,
-            # or unsafe control sequences cannot be printed as public identity.
-            if (not identity or any(secret in identity for secret in cookie_values if secret) or identity == email or (password and password in identity) or "@" in identity
-                    or re.search(r"(?<!\d)1[3-9]\d{9}(?!\d)", identity)
-                    or any(ord(c) < 32 or ord(c) == 127 for c in identity)):
-                continue
-            log(f"官方账号身份 {key}：{identity}")
-            return
+def timestamp():
+    return time.strftime("%Y-%m-%d %H:%M:%S %z")
 
 
-class SameOriginRedirect(HTTPRedirectHandler):
-    def __init__(self, base_url=BASE_URL):
-        super().__init__()
-        self.base_url = base_url
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        from urllib.parse import urlsplit
-        if urlsplit(newurl).scheme != "https" or urlsplit(newurl).netloc != urlsplit(self.base_url).netloc:
-            raise TaskError("服务重定向到非同源地址，已停止请求")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+def selected(name, default=False):
+    value = os.getenv(name)
+    return default if value is None else value.strip().lower() in YES
 
 
-class IkuuuClient:
-    def __init__(self, cookie_mode: bool = False, cookie: str = "") -> None:
-        self.base_url = resolve_domain(cookie_mode)
-        self.cookie_mode = cookie_mode
-        self.cookie_values = tuple(item.split("=", 1)[1] for item in parse_cookie(cookie).split("; ")) if cookie_mode else ()
-        self.headers = dict(HEADERS, Origin=self.base_url, Referer=self.base_url + "/user")
-        self.opener = build_opener(HTTPCookieProcessor(), SameOriginRedirect(self.base_url))
-        if cookie_mode:
-            # Scope Cookie through a jar: redirects cannot leak it to other paths/hosts.
-            from http.cookiejar import Cookie, CookieJar
-            jar = CookieJar()
-            for item in parse_cookie(cookie).split("; "):
-                key, value = item.split("=", 1)
-                jar.set_cookie(Cookie(0, key, value, None, False, urlsplit(self.base_url).hostname,
-                                      False, False, "/", True, True, None, True, None, None, {}, False))
-            self.opener = build_opener(HTTPCookieProcessor(jar), SameOriginRedirect(self.base_url))
-
-    def post_json(self, url: str, data: dict[str, str] | None = None) -> dict[str, Any]:
-        body = urlencode(data).encode("utf-8") if data is not None else b""
-        request = Request(url, data=body, headers=self.headers, method="POST")
-        try:
-            with self.opener.open(request, timeout=TIMEOUT_SECONDS) as response:
-                if response.status != 200:
-                    raise TaskError(f"服务返回 HTTP {response.status}")
-                payload = response.read(65537)
-        except HTTPError as exc:
-            raise TaskError(f"服务返回 HTTP {exc.code}") from None
-        except (URLError, TimeoutError):
-            raise TaskError("网络连接失败或请求超时") from None
-        if len(payload) > 65536:
-            raise TaskError("服务响应过大")
-        try:
-            value = json.loads(payload.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            raise TaskError("服务响应不是有效 JSON") from None
-        if not isinstance(value, dict):
-            raise TaskError("服务响应结构无效")
-        return value
-
-    def profile(self, email: str, password: str) -> None:
-        request = Request(f"{self.base_url}/user/profile", headers=self.headers, method="GET")
-        try:
-            with self.opener.open(request, timeout=TIMEOUT_SECONDS) as response:
-                if response.status != 200 or "/auth/" in response.geturl():
-                    raise TaskError("资料读取失败：状态异常或会话失效")
-                payload = response.read(1048577)
-        except HTTPError as exc:
-            raise TaskError(f"资料读取失败：HTTP {exc.code}") from None
-        except (URLError, TimeoutError):
-            raise TaskError("资料读取失败：网络错误或超时") from None
-        if not payload.strip() or len(payload) > 1048576:
-            raise TaskError("资料读取失败：响应为空或过大")
-        # Upstream returns HTML: a nonempty page is only a basic read check.
-        # Some compatible deployments return JSON with public identity fields.
-        if payload.lstrip().startswith(b"{"):
-            try:
-                value = json.loads(payload)
-            except (ValueError, UnicodeError):
-                raise TaskError("资料读取失败：JSON 格式异常") from None
-            if not isinstance(value, dict) or ("ret" in value and (type(value["ret"]) is not int or value["ret"] != 1)):
-                raise TaskError("资料读取失败：业务状态异常")
-            show_identity(value, email, password, self.cookie_values)
-
-    def remaining_flow(self) -> str:
-        request = Request(self.base_url + "/user", headers=self.headers, method="GET")
-        try:
-            with self.opener.open(request, timeout=TIMEOUT_SECONDS) as response:
-                if response.status != 200 or "/auth/" in response.geturl():
-                    raise TaskError("剩余流量读取失败：状态异常或会话失效")
-                payload = response.read(1048577)
-        except HTTPError as exc:
-            raise TaskError(f"剩余流量读取失败：HTTP {exc.code}") from None
-        except (URLError, TimeoutError):
-            raise TaskError("剩余流量读取失败：网络错误或超时") from None
-        if not payload.strip() or len(payload) > 1048576:
-            raise TaskError("剩余流量读取失败：响应为空或过大")
-        try:
-            return remaining_from_html(payload.decode("utf-8"))
-        except UnicodeError:
-            raise TaskError("剩余流量读取失败：页面编码异常") from None
-
-    def run(self, email: str, password: str, stats: dict[str, int]) -> tuple[str, str]:
-        flow_enabled = enabled("IKUUU_FLOW", "1" if self.cookie_mode else "0")
-        stage_total = 4 if flow_enabled else 3
-        def stage(number, title, action):
-            started = time.monotonic()
-            log(f"阶段 {number}/{stage_total} {title}：开始")
-            try:
-                result = action()
-            except Exception:
-                stats["failed"] += 1
-                log(f"❌ 阶段 {number}/{stage_total} {title}：失败；耗时 {time.monotonic()-started:.2f} 秒")
-                raise
-            if result == "already-checked-in":
-                stats["alreadyComplete"] += 1
-                log(f"☑️ 阶段 {number}/{stage_total} {title}：今日已签到；耗时 {time.monotonic()-started:.2f} 秒")
-            else:
-                stats["succeeded"] += 1
-                log(f"✅ 阶段 {number}/{stage_total} {title}：完成；耗时 {time.monotonic()-started:.2f} 秒")
-            return result
-
-        def login_action():
-            if self.cookie_mode:
-                log("Cookie 格式检查通过；会话有效性由后续官方响应核验")
-                return
-            value = self.post_json(self.base_url + "/auth/login", {"email": email, "passwd": password})
-            if type(value.get("ret")) is not int or value["ret"] != 1:
-                raise TaskError("登录失败：凭据或服务状态异常")
-            show_identity(value, email, password, self.cookie_values)
-
-        try:
-            stage(1, "Cookie 会话载入" if self.cookie_mode else "邮箱密码登录", login_action)
-        except Exception:
-            stats["skipped"] += stage_total - 1
-            log(f"⏭️ 阶段 2 至 {stage_total}/{stage_total}：登录失败，跳过后续任务；耗时 0.00 秒")
-            raise
-        profile_error = None
-        if enabled("IKUUU_PROFILE"):
-            try:
-                stage(2, "读取个人资料", lambda: self.profile(email, password))
-            except TaskError as exc:
-                profile_error = exc
-                log(str(exc))
-            except Exception:
-                profile_error = TaskError("资料读取发生执行错误")
-        else:
-            stats["skipped"] += 1
-            log(f"⏭️ 阶段 2/{stage_total} 读取个人资料：默认关闭，IKUUU_PROFILE=1 可开启；耗时 0.00 秒")
-
-        detail = ""
-        def checkin_action():
-            nonlocal detail
-            value = self.post_json(self.base_url + "/user/checkin")
-            show_identity(value, email, password, self.cookie_values)
-            message = redact_message(safe_message(value.get("msg"), ""), email, password)
-            if type(value.get("ret")) is int and value["ret"] == 1:
-                reward = reward_from(message)
-                detail = "签到成功" + (f"，获得流量 {reward}" if reward else "")
-                log(detail)
-                return "checked-in"
-            if type(value.get("ret")) is int and value["ret"] == 0 and any(word in message.lower() for word in ALREADY_WORDS):
-                detail = "今日已签到"
-                return "already-checked-in"
-            raise TaskError("签到失败：未获得官方成功或已签到证明")
-
-        checkin_error = None
-        try:
-            status = stage(3, "每日签到", checkin_action)
-        except TaskError as exc:
-            checkin_error = exc
-        flow_error = None
-        if flow_enabled:
-            try:
-                remaining = stage(4, "查询剩余流量", self.remaining_flow)
-                log(f"剩余流量：{remaining}")
-                detail += f"；剩余流量 {remaining}"
-            except TaskError as exc:
-                flow_error = exc
-                log(str(exc))
-        if checkin_error:
-            raise checkin_error
-        if flow_error:
-            raise TaskError("签到已完成，但剩余流量读取失败，账号整体失败")
-        if profile_error:
-            raise TaskError("签到已完成，但资料读取失败，账号整体失败")
-        return status, detail
-
-
-def load_notify_sender():
+def option(name, default, low, high, *, integer=False):
     try:
-        from notify import send  # type: ignore
+        value = (int if integer else float)(os.getenv(name, str(default)))
+        if not math.isfinite(value) or not low <= value <= high:
+            raise ValueError
+        return value
+    except (TypeError, ValueError):
+        raise TaskError(f"{name} 需要 {low:g} 至 {high:g} 秒内的有效数值") from None
 
-        return send
-    except Exception:
-        pass
-    candidates: list[Path] = []
-    custom_dir = os.getenv("QINGLONG_NOTIFY_DIR", "").strip()
-    if custom_dir:
-        candidates.append(Path(custom_dir) / "notify.py")
-    candidates.extend((Path("/ql/data/scripts/notify.py"), Path("/ql/scripts/notify.py")))
-    for path in candidates:
-        if not path.is_file():
-            continue
+
+def secure_url(value):
+    try:
+        parsed = urlsplit(value)
+        if (not isinstance(value, str) or any(ord(c) <= 32 or ord(c) == 127 for c in value)
+                or parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+                or parsed.password is not None or not parsed.path.startswith("/")
+                or parsed.query or parsed.fragment or "\\" in value
+                or parsed.port is not None and not 0 < parsed.port <= 65535):
+            raise ValueError
+    except (ValueError, TypeError, AttributeError):
+        raise TaskError("登录和签到地址须为无凭据、无查询参数的 HTTPS 地址") from None
+    return parsed
+
+
+def read_legacy_config():
+    path = Path(__file__).with_name("config.json")
+    if not path.is_file():
+        return {}
+    try:
+        value = json.loads(path.read_bytes())
+        if not isinstance(value, dict) or any(not isinstance(value.get(k, {}), dict) for k in ("urls", "settings", "proxy", "push")):
+            raise ValueError
+    except (OSError, ValueError):
+        raise TaskError("旧 config.json 无法读取或格式有误") from None
+    return value
+
+
+def old_route(config, primary):
+    urls, settings = config.get("urls", {}), config.get("settings", {})
+    proxy = config.get("proxy", {})
+    if not isinstance(proxy.get("enabled", False), bool):
+        raise TaskError("旧配置 proxy.enabled 须为布尔值")
+    login = os.getenv("IKUUU_LOGIN_URL", urls.get("login", "https://ikuuu.de" + LOGIN))
+    checkin = os.getenv("IKUUU_CHECKIN_URL", urls.get("checkin", "https://ikuuu.de" + CHECKIN))
+    if secure_url(login).netloc.lower() != secure_url(checkin).netloc.lower():
+        raise TaskError("旧登录和签到地址必须同源")
+    timeout = option("IKUUU_TIMEOUT", settings.get("timeout", 10), 0.001, 120)
+    agent = settings.get("user_agent", primary.user_agent)
+    if not isinstance(agent, str) or not agent or re.search(r"[\x00-\x1f\x7f]", agent):
+        raise TaskError("旧配置 settings.user_agent 格式无效")
+    routes = {}
+    if proxy.get("enabled"):
+        for scheme in ("http", "https"):
+            address = proxy.get(scheme, "http://127.0.0.1:7890")
+            try:
+                parsed = urlsplit(address)
+                if (not parsed.hostname or parsed.scheme not in {"http", "https"} or not parsed.port
+                        or parsed.path not in ("", "/") or parsed.query or parsed.fragment
+                        or re.search(r"[\x00-\x20\x7f]", address)):
+                    raise ValueError
+            except (TypeError, ValueError, AttributeError):
+                raise TaskError("旧配置 proxy 地址格式无效") from None
+            routes[scheme] = address
+    return Route(login, checkin, timeout, agent, routes)
+
+
+def native_route(cookie_mode):
+    default = "ikuuu.win" if cookie_mode else "ikuuu.nl"
+    hostname = os.getenv("IKUUU_HOST", default).strip().lower()
+    if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9][a-z0-9-]*", hostname):
+        raise TaskError("IKUUU_HOST 须为已核对的官方主机名")
+    origin = "https://" + hostname
+    agent = "Mozilla/5.0 (Qinglong; ikuuu)"
+    return Route(origin + LOGIN, origin + CHECKIN, option("IKUUU_TIMEOUT", 15, 1, 120),
+                 agent, None, selected("IKUUU_AUTO_DOMAIN"))
+
+
+def cookiefields(value):
+    if re.search(r"[\x00-\x1f\x7f]", value):
+        raise TaskError("Cookie 含无效控制字符")
+    fields = {}
+    for part in value.rstrip("; ").split(";"):
+        key, sep, content = part.strip().partition("=")
+        if not sep or not COOKIE_NAME.fullmatch(key) or not content.strip() or key in fields:
+            raise TaskError("每行需要一份完整且字段唯一的 Cookie")
+        fields[key] = content.strip()
+    if not ({"uid", "email", "key"} <= fields.keys() or "PHPSESSID" in fields):
+        raise TaskError("Cookie 需要 uid、email、key 或 PHPSESSID")
+    return fields
+
+
+def password_account(line, separator, group, route):
+    name, sep, password = line.partition(separator)
+    if not sep:
+        return Account(group, route=route, error="邮箱与密码没有使用对应的分隔符")
+    return Account(group, name.strip(), password, route=route)
+
+
+
+def jcqd_sites():
+    values = list(dict.fromkeys(item.strip() for item in os.getenv("JCQD_TASKS", "ikuuu").split(",")))
+    if not set(values) <= {"ikuuu", "v2free", "gw"}:
+        raise TaskError("JCQD_TASKS 仅支持 ikuuu、v2free、gw")
+    return values
+
+
+def jcqd_credentials():
+    if "JCQD_ACCOUNTS" in os.environ:
+        return [raw for raw in os.environ["JCQD_ACCOUNTS"].splitlines() if raw.strip()]
+    name, password = os.getenv("jcuname", ""), os.getenv("jcpasswd", "")
+    return [f"{name}|{password}"] if name.strip() and password else []
+
+
+def jcqd_route(primary):
+    legacy_origin = os.getenv("IKUUU_BASE_URL", "").strip()
+    if not legacy_origin and "IKUUU_HOST" in os.environ:
+        return primary
+    parts = secure_url((legacy_origin or "https://ikuuu.ch").rstrip("/") + "/")
+    if parts.hostname not in OFFICIAL_HOSTS or parts.port not in (None, 443) or parts.path != "/":
+        raise TaskError("旧 IKUUU_BASE_URL 需要已核对的 iKuuu 官方 HTTPS 站点")
+    origin = f"https://{parts.hostname}"
+    return Route(origin + LOGIN, origin + CHECKIN, primary.timeout, primary.user_agent, None)
+
+
+def load_accounts(mode):
+    primary, cookie = native_route(False), native_route(True)
+    rows = []
+    for name, delimiter in (("IKUUU_ACCOUNT", "|"), ("ikuuu", "#")):
+        for raw in os.getenv(name, "").splitlines():
+            if not raw.strip():
+                continue
+            if name == "IKUUU_ACCOUNT" and raw.lstrip().startswith("cookie:"):
+                rows.append(Account("primary", raw_cookie=raw.lstrip()[7:].strip(), cookie_mode=True, route=cookie))
+            else:
+                rows.append(password_account(raw, delimiter, "primary", primary))
+    for name in ("IKUUU_COOKIES", "IKUUU_COOKIE"):
+        for raw in os.getenv(name, "").splitlines():
+            value = raw.strip()
+            if value and not value.startswith("#"):
+                rows.append(Account("primary", raw_cookie=value.split("||", 1)[-1].strip(), cookie_mode=True, route=cookie))
+
+    legacy = read_legacy_config() if mode != "primary" else {}
+    legacy_rows = legacy.get("accounts", [])
+    explicit = os.getenv("IKUUU_ACCOUNTS") if mode != "primary" else None
+    if explicit is not None:
+        legacy_rows = []
+        for raw in explicit.splitlines():
+            if not raw.strip():
+                continue
+            prefix = re.match(r"^\s*([^\s@|:]+@[^\s@|:]+)\s*([|:])", raw)
+            if not prefix:
+                legacy_rows.append({})
+            else:
+                legacy_rows.append({"email": prefix[1], "password": raw[prefix.end():], "nativeAlias": prefix[2] == ":"})
+    if not isinstance(legacy_rows, list):
+        raise TaskError("旧配置 accounts 须为数组")
+    old = None
+    for row in legacy_rows:
+        if not isinstance(row, dict):
+            row = {}
+        route = primary
+        if row.get("nativeAlias") is not True or legacy.get("urls") or {"IKUUU_LOGIN_URL", "IKUUU_CHECKIN_URL"} & os.environ.keys():
+            if old is None:
+                old = old_route(legacy, primary)
+            route = old
+        rows.append(Account("legacy", row.get("email", ""), row.get("password", ""), route=route))
+
+    if mode == "jcqd":
+        if "ikuuu" not in jcqd_sites():
+            return [], legacy.get("push", {})
+        credentials = jcqd_credentials()
+        if not credentials:
+            raise TaskError("请配置 JCQD_ACCOUNTS 或旧 jcuname、jcpasswd")
+        route = jcqd_route(primary)
+        rows.extend(password_account(raw, "|", "jcqd", route) for raw in credentials)
+
+    if not any(mode == "all" or account.group == mode for account in rows):
+        raise TaskError("当前模式没有账号。请填写 IKUUU_ACCOUNT、兼容账号变量或旧 config.json")
+    for account in rows:
         try:
-            spec = importlib.util.spec_from_file_location("qinglong_task_notify", path)
-            if spec and spec.loader:
-                module = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(module)
-                sender = getattr(module, "send", None)
-                if callable(sender):
-                    return sender
-        except Exception:
-            continue
-    return None
+            if account.cookie_mode:
+                account.fields = cookiefields(account.raw_cookie)
+            elif not isinstance(account.email, str) or not EMAIL.fullmatch(account.email) or not isinstance(account.password, str) or not account.password:
+                raise TaskError("账号需要有效邮箱和非空密码")
+        except TaskError as error:
+            account.error = account.error or str(error)
+    return rows, legacy.get("push", {})
 
 
 class NoRedirect(HTTPRedirectHandler):
-    """Reject redirects so notification credentials stay on their configured origin."""
-
-    def redirect_request(self, *args, **kwargs):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 
-def notification_selected() -> bool:
-    """Implement the policy's replace-listed-defaults selector."""
-    raw = os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
-    if raw is None:
-        # This maintained scheduled task is in the policy's default listed set.
-        return True
-    selectors = [item for item in re.split(r"[,;\s]+", raw.strip()) if item]
-    if not selectors:
-        return False
-    identities = {
-        "444530f6f4a25554",
-        "16659a6b86127fbe",
-        "7ea70c9e9d579efb",
-        "candidate.py",
-        "ikuuu_checkin.py",
-        "scripts/ikuuu_checkin.py",
-        Path(__file__).name,
-    }
-    return any(
-        selector == "*" or any(fnmatchcase(identity, selector) for identity in identities)
-        for selector in selectors
-    )
+def new_opener(proxy, jar=None):
+    transport = [NoRedirect(), ProxyHandler(proxy) if proxy is not None else ProxyHandler()]
+    if jar is not None:
+        transport.append(HTTPCookieProcessor(jar))
+    return build_opener(*transport)
 
 
-def pushplus_token() -> str:
-    token = os.getenv("PUSHPLUS_TOKEN", "").strip()
-    if token:
-        return token
-    # TOKEN is too generic to read implicitly. SCKEY=1 was the upstream's
-    # explicit switch to its PushPlus branch, so require that legacy marker.
-    if os.getenv("SCKEY", "").strip() == "1":
-        return os.getenv("TOKEN", "").strip()
-    return ""
-
-
-def pushplus_summary(body: str) -> str:
-    token = pushplus_token()
-    if not token:
-        return ""
+def read_response(opener, req, timeout, *, tolerate=(), size=262144):
     try:
-        data = json.dumps({"token": token, "title": TITLE, "content": body, "template": "txt"}).encode("utf-8")
-        request = Request("https://www.pushplus.plus/send", data=data,
-                          headers={"Content-Type": "application/json"}, method="POST")
-        with build_opener(NoRedirect()).open(request, timeout=10) as response:
-            raw = response.read(16385)
-            value = json.loads(raw)
-            if response.status != 200 or len(raw) > 16384 or not isinstance(value, dict) or value.get("code") != 200:
-                raise TaskError("PushPlus 未确认通知成功")
-        log("PushPlus 通知投递完成")
-        return ";pushplus-sent"
-    except Exception:
-        log("⚠️ PushPlus 通知投递失败，业务退出状态保持不变")
-        return ";pushplus-failed"
+        try:
+            response = opener.open(req, timeout=timeout)
+        except HTTPError as error:
+            response = error
+        with response:
+            code = response.code
+            if code in LIMIT_CODES:
+                raise StopService(f"HTTP {code}。服务需要登录验证或限制访问，请在官网处理后再运行")
+            location = response.headers.get("Location", "")
+            if code in REDIRECTS:
+                if code in tolerate:
+                    return code, location, b""
+                if urlsplit(urljoin(req.full_url, location)).path.startswith("/auth/"):
+                    raise StopService("服务要求重新登录，请在官网完成验证")
+                raise TaskError("服务返回重定向，已停止该请求")
+            start = time.monotonic()
+            pieces = []
+            remaining = size + 1
+            while remaining:
+                chunk = response.read(min(remaining, 8192))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+                if remaining <= 0 or time.monotonic() - start > timeout:
+                    raise TaskError("服务回应过大或读取超时")
+                pieces.append(chunk)
+            payload = b"".join(pieces)
+    except (URLError, OSError, TimeoutError, ValueError) as error:
+        import ssl
+        if isinstance(getattr(error, "reason", error), ssl.SSLError):
+            raise TaskError("TLS 校验失败，请核对官网域名、系统时间与证书") from None
+        raise TaskError("连接失败或超时，请核对服务状态及已配置的代理") from None
+    content_type = response.headers.get("Content-Type", "").lower()
+    html = content_type.startswith("text/html") or payload.lstrip().startswith(b"<")
+    if html and HTML_CHALLENGE.search(payload[:65536].decode("utf-8", "ignore")):
+        raise StopService("服务返回访问验证页面，请在官网正常登录")
+    if code != 200 and code not in tolerate:
+        raise TaskError(f"服务返回 HTTP {code}")
+    return code, location, payload
 
 
-def serverchan_summary(body: str) -> str:
-    sendkey = os.getenv("SERVERCHAN_SENDKEY", "").strip()
-    legacy = os.getenv("SCKEY", "").strip()
-    if not sendkey and legacy and legacy != "1":
-        sendkey = legacy
-    if not sendkey:
-        return ""
-    if not re.fullmatch(r"[A-Za-z0-9._-]{6,128}", sendkey):
-        log("⚠️ Server酱 SendKey 格式无效，已跳过；业务退出状态保持不变")
-        return ";serverchan-invalid"
-    try:
-        data = urlencode({"title": TITLE, "desp": body}).encode("utf-8")
-        request = Request(
-            f"https://sctapi.ftqq.com/{sendkey}.send",
-            data=data,
-            headers={"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"},
-            method="POST",
-        )
-        with build_opener(NoRedirect()).open(request, timeout=10) as response:
-            raw = response.read(16385)
-            value = json.loads(raw)
-            if response.status != 200 or len(raw) > 16384 or not isinstance(value, dict) or value.get("code") not in (0, "0"):
-                raise TaskError("Server酱未确认通知成功")
-        log("Server酱通知投递完成")
-        return ";serverchan-sent"
-    except Exception:
-        log("⚠️ Server酱通知投递失败，业务退出状态保持不变")
-        return ";serverchan-failed"
+def candidate_origins(route):
+    names = [urlsplit(route.login).hostname]
+    for line in os.getenv("IKUUU_CANDIDATE_HOSTS", "").splitlines():
+        host = line.strip().lower()
+        if not host:
+            continue
+        if host == "ikuuu.uk" or not re.fullmatch(r"ikuuu\.[a-z]{2,24}", host):
+            raise TaskError("备用域名须为经官网核对的 ikuuu 主机名")
+        if host not in names:
+            names.append(host)
+    if len(names) > 12:
+        raise TaskError("最多允许 12 个域名候选")
+    return ["https://" + name for name in names]
 
 
-def notify_summary(body: str, dry_run: bool) -> str:
-    if not enabled("QINGLONG_NOTIFY", "auto"):
-        print("通知已由 QINGLONG_NOTIFY 关闭")
-        return "disabled"
-    if not notification_selected():
-        print("通知已由 QINGLONG_NOTIFY_SCRIPTS 排除")
-        return "not-selected"
-    # A dry-run is strictly no-network; importing notify.py could itself perform I/O.
-    if dry_run:
-        print("DRY-RUN 通知摘要（未投递以保证完全断网）：" + body)
-        return "dry-run"
-    provider_state = pushplus_summary(body) + serverchan_summary(body)
-    sender = load_notify_sender()
-    if sender is None:
-        print("警告：未找到青龙通知模块，业务退出状态保持不变", file=sys.stderr)
-        return "unavailable" + provider_state
-    try:
-        sender(TITLE, body)
-        print("通知投递完成")
-        return "sent" + provider_state
-    except Exception:
-        print("警告：通知投递失败，业务退出状态保持不变", file=sys.stderr)
-        return "failed" + provider_state
+def discovered_origins(payload):
+    page = payload.decode("utf-8")
+    hosts = re.findall(r"https?://(ikuuu\.[a-z]{2,24})(?=[^a-z0-9.\-]|$)", page, re.I)
+    hosts += ["ikuuu." + part for part in re.findall(
+        r"""['"]?ikuuu['"]?\s*\+\s*['"]\.([a-z]{2,24})['"]""", page, re.I)]
+    return list(dict.fromkeys("https://" + host.lower() for host in hosts if host.lower() != "ikuuu.uk"))
 
 
-def delay_seconds() -> int:
-    raw = os.getenv("IKUUU_MAX_RANDOM_DELAY", "0").strip()
-    try:
-        value = int(raw)
-    except ValueError:
-        raise TaskError("IKUUU_MAX_RANDOM_DELAY 必须是非负整数秒") from None
-    if value < 0 or value > 3600:
-        raise TaskError("IKUUU_MAX_RANDOM_DELAY 必须在 0 到 3600 之间")
-    return random.randint(0, value) if value else 0
+def resolved_route(route, candidates):
+    if not route.discover:
+        return route
+    anonymous = new_opener(route.proxy)
+    headers = {"User-Agent": route.user_agent}
+    tried = set()
 
-
-def emit_summary(event: str, total: int, succeeded: int, failed: int) -> str:
-    value = {"event": event, "total": total, "succeeded": succeeded, "failed": failed}
-    line = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-    print("IKUUU_SUMMARY=" + line)
-    return f"状态：{event}；账号总数：{total}；成功：{succeeded}；失败：{failed}"
-
-
-def main() -> int:
-    started = time.monotonic()
-    dry_run = enabled(DRY_RUN_ENV)
-    log(f"========== {TITLE} ==========\n开始时间：{datetime.now():%Y-%m-%d %H:%M:%S}\n模式：{'断网预演' if dry_run else '实际运行'}")
-    total = succeeded = failed = 0
-    task_stats = {"total": 0, "succeeded": 0, "alreadyComplete": 0, "skipped": 0, "failed": 0}
-    results = []
-    try:
-        accounts = parse_account_pairs()
-        maximum_delay = delay_seconds()
-    except TaskError as exc:
-        log(f"❌ 配置错误：{exc}")
-        event, code = "configuration-error", 2
-        log("账号数量：0（配置无效）")
-    else:
-        total = len(accounts)
-        log(f"账号数量：{total}")
-        if not dry_run and maximum_delay:
-            log(f"随机错峰等待 {maximum_delay} 秒")
-            time.sleep(maximum_delay)
-        for index, (email, password) in enumerate(accounts, 1):
-            account_started = time.monotonic()
-            cookie_mode = not email
-            flow_enabled = enabled("IKUUU_FLOW", "1" if cookie_mode else "0")
-            stage_total = 4 if flow_enabled else 3
-            stats = {"total": stage_total, "succeeded": 0, "alreadyComplete": 0, "skipped": 0, "failed": 0}
-            log(f"---------- 账号 {index}/{total} ----------")
+    def try_origins(origins):
+        for origin in origins:
+            if origin in tried or len(tried) >= 12:
+                continue
+            tried.add(origin)
+            tick = time.monotonic()
             try:
-                base_url = resolve_domain(cookie_mode, dry_run=True) if dry_run else service_url(cookie_mode)
-                if cookie_mode:
-                    parse_cookie(password)
-                elif not email or not password:
-                    raise TaskError("邮箱密码账号必须包含非空邮箱和密码")
-                if dry_run:
-                    plan = [
-                        (1, "Cookie 会话载入", "LOCAL", "") if cookie_mode else (1, "登录", "POST", "/auth/login"),
-                        (2, "读取资料", "GET", "/user/profile"),
-                        (3, "签到", "POST", "/user/checkin"),
-                    ]
-                    if flow_enabled:
-                        plan.append((4, "查询剩余流量", "GET", "/user"))
-                    for number, title, method, path in plan:
-                        if number == 2 and not enabled("IKUUU_PROFILE"):
-                            log(f"⏭️ 阶段 2/{stage_total} 读取资料：默认关闭，未计划请求；耗时 0.00 秒")
-                            continue
-                        log(f"⏭️ 阶段 {number}/{stage_total} {title}：预演 {method} {base_url}{path}；耗时 0.00 秒，未发送请求")
-                    stats["skipped"] = stage_total
-                    status, detail = "dry-run", "参数与请求计划预演通过"
+                _, _, body = read_response(anonymous, Request(origin + LOGIN, headers=headers),
+                                            min(route.timeout, 12), size=65536)
+                if not body.strip():
+                    raise TaskError("登录页内容为空")
+            except StopService:
+                raise
+            except TaskError:
+                log(f"⚠️ 无凭据探测 {origin}，不可用，耗时 {time.monotonic()-tick:.2f} 秒")
+                continue
+            log(f"✅ 无凭据探测 {origin}，可用，耗时 {time.monotonic()-tick:.2f} 秒")
+            return Route(origin + LOGIN, origin + CHECKIN, route.timeout, route.user_agent, route.proxy)
+        return None
+
+    selected_route = try_origins(candidates)
+    if selected_route is None and len(tried) < 12:
+        try:
+            _, _, body = read_response(anonymous, Request(STATUS_PAGE, headers=headers), min(route.timeout, 15), size=65536)
+            extra = discovered_origins(body)
+        except StopService:
+            raise
+        except (TaskError, UnicodeError):
+            log("⚠️ 官方状态页读取失败")
+        else:
+            selected_route = try_origins(extra)
+    if selected_route is None:
+        raise TaskError("无可用的登录域名，请从官网核对配置")
+    return selected_route
+
+
+def business_reply(payload):
+    try:
+        data = json.loads(payload)
+        if not isinstance(data, dict):
+            raise ValueError
+    except (ValueError, UnicodeError):
+        raise TaskError("服务未返回有效业务 JSON") from None
+    values = [data.get(key) for key in ("phase", "result", "msg", "message", "error", "code")]
+    if data.get("code") in (403, 429, "403", "429") or any(value in ("totp", "email_code", "reverse_email_verify", "captcha_failed")
+           or isinstance(value, str) and LIMIT_SIGNAL.search(value[:400]) for value in values):
+        raise StopService("服务要求图形验证码、邮件或双重认证，或已限制访问，请在官网处理")
+    return data
+
+
+def is_ret(data, expected, old):
+    value = data.get("ret")
+    return type(value) is int and value == expected or old and type(value) is str and value == str(expected)
+
+
+def is_already(data, old):
+    message = data.get("msg")
+    if not is_ret(data, 0, old) or not isinstance(message, str):
+        return False
+    return bool(re.fullmatch(
+        r"(?:您[，,]?\s*)?(?:今天|今日)?(?:已经|已)签到(?:过)?(?:了)?[！!。.]?"
+        r"|(?:you (?:have )?)?already (?:checked in|signed in)(?: today)?[.!]?"
+        r"|重复签到[！!。.]?|今日签到过[！!。.]?",
+        message[:400].strip(), re.I))
+
+
+def reply_identity(data, route, secret_values):
+    private = set()
+    label = ""
+    nested = (data.get(key) for key in ("data", "user", "profile"))
+    for part in (data, *nested):
+        if not isinstance(part, dict):
+            continue
+        email = part.get("email")
+        if isinstance(email, str) and EMAIL.fullmatch(email):
+            private.add((route.realm, "email", email.casefold()))
+        uid = part.get("uid", part.get("public_uid"))
+        if type(uid) in (str, int) and re.fullmatch(r"[\w-]{1,80}", str(uid)):
+            private.add((route.realm, "uid", str(uid)))
+        for key in ("nickname", "username", "display_name", "displayName", "public_uid", "uid"):
+            value = part.get(key)
+            if type(value) not in (str, int):
+                continue
+            identity = str(value)
+            if (not label and 0 < len(identity) <= 80 and identity.isprintable()
+                    and not re.search(r"[\x00-\x1f\x7f@]|cookie|session|token|bearer", identity, re.I)
+                    and not re.search(r"(?:\+?\d[ -]?){7,}", identity)
+                    and not any(secret and secret in identity for secret in secret_values)):
+                label = identity
+    return private, label
+
+
+class VisibleText(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.hidden = 0
+        self.text = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"script", "style", "template"}:
+            self.hidden += 1
+
+    def handle_endtag(self, tag):
+        if tag in {"script", "style", "template"} and self.hidden:
+            self.hidden -= 1
+
+    def handle_data(self, text):
+        if not self.hidden:
+            self.text.append(text)
+
+
+def page_text(payload):
+    for encoding in ("utf-8", "gbk"):
+        try:
+            return payload.decode(encoding)
+        except UnicodeError:
+            continue
+    raise TaskError("页面编码异常")
+
+
+def traffic_remaining(payload):
+    html = page_text(payload)
+    content = [html]
+    token = re.search(r"""\boriginBody\s*=\s*['"]([^'"]+)['"]""", html)
+    if token:
+        try:
+            encoded = token[1].strip()
+            padded = encoded + "=" * (-len(encoded) % 4)
+            content.insert(0, page_text(base64.b64decode(padded, validate=True)))
+        except (ValueError, TaskError):
+            pass
+    for markup in content:
+        parser = VisibleText()
+        parser.feed(markup)
+        match = re.search(r"(?:剩余流量|Traffic\s+Left|Available)\s*[:：]?\s*(\d[\d,]*(?:\.\d+)?)\s*([KMGT]B?)(?![A-Z])",
+                          " ".join(parser.text), re.I)
+        if match:
+            return match[1].replace(",", "") + " " + match[2].upper()
+    raise TaskError("页面未明确返回剩余流量")
+
+
+class Client:
+    def __init__(self, route, account):
+        self.route = route
+        self.account = account
+        self.jar = CookieJar()
+        host = urlsplit(route.login).hostname
+        for name, content in account.fields.items():
+            self.jar.set_cookie(Cookie(0, name, content, None, False, host, False, False,
+                                       "/", True, True, None, True, None, None, {}, False))
+        self.opener = new_opener(route.proxy, self.jar)
+        self.identities = account.identities
+        self.headers = {"Origin": route.origin, "Referer": route.origin + "/user",
+                        "User-Agent": route.user_agent, "Accept": "application/json, text/plain, */*",
+                        "X-Requested-With": "XMLHttpRequest"}
+        self.known_label = ""
+
+    def read(self, address, *, data=None, commit=False, tolerate=(), size=262144, reuse=None):
+        req = reuse or Request(address, data=data, headers=self.headers,
+                               method="POST" if commit else "GET")
+        return read_response(self.opener, req, self.route.timeout, tolerate=tolerate, size=size)
+
+    @property
+    def old(self):
+        return self.route.proxy is not None
+
+    def remember(self, data):
+        account = self.account
+        identities, label = reply_identity(data, account.route, (account.email, account.password,
+                                           *account.fields.values(), *(cookie.value for cookie in self.jar)))
+        self.identities |= identities
+        if label and label != self.known_label:
+            self.known_label = label
+            log("👤 已核对的官方账号信息 " + label)
+
+    def login(self):
+        if self.account.cookie_mode:
+            expiry = self.account.fields.get("expire_in", "")
+            if expiry.isdigit() and len(expiry) <= 16:
+                epoch = int(expiry)
+                days = ((epoch / 1000 if epoch > 10**12 else epoch) - time.time()) / 86400
+                if days <= 0:
+                    log("⚠️ Cookie 已到期，请在官网更新会话")
+                elif days <= 3:
+                    log(f"⚠️ Cookie 将在 {days:.1f} 天内到期")
+            return "skipped", "使用手动登录取得的会话，签到时核验有效性"
+        body = urlencode({"email": self.account.email, "passwd": self.account.password}).encode()
+        data = business_reply(self.read(self.route.login, data=body, commit=True)[2])
+        if not is_ret(data, 1, self.old):
+            raise TaskError("登录未获明确成功，请核对本人凭据和官方接口")
+        self.remember(data)
+        return "success", "服务明确确认登录"
+
+    def profile(self):
+        body = self.read(self.route.origin + "/user/profile", size=1048576)[2]
+        if not body.strip():
+            raise TaskError("资料页为空")
+        if body.lstrip().startswith(b"{"):
+            data = business_reply(body)
+            if "ret" in data and not is_ret(data, 1, self.old):
+                raise TaskError("个人资料接口未明确成功")
+            self.remember(data)
+        return "success", "资料页已读取"
+
+    def checkin(self):
+        data = business_reply(self.read(self.route.checkin, data=b"", commit=True)[2])
+        if is_ret(data, 1, self.old):
+            self.remember(data)
+            message = data.get("msg")
+            match = REWARD.search(message[:512]) if isinstance(message, str) else None
+            reward = f"，流量奖励 {match[1]} {match[2].upper()}" if match else ""
+            return "success", "签到成功" + reward
+        if is_already(data, self.old):
+            self.remember(data)
+            return "alreadyComplete", "今日已签到"
+        raise TaskError("签到未获成功或今日已完成的明确回执")
+
+    def remaining(self):
+        payload = self.read(self.route.origin + "/user", size=1048576)[2]
+        return "success", "剩余流量 " + traffic_remaining(payload)
+
+    def logout(self):
+        probe = Request(self.route.origin + "/user", headers=self.headers)
+        self.jar.add_cookie_header(probe)
+        if not probe.has_header("Cookie"):
+            raise TaskError("本次登录未建立可验证会话，未发退出请求")
+        allowed = (*REDIRECTS, 201, 202, 204)
+        code, location, _ = self.read(self.route.origin + "/user/logout", tolerate=allowed)
+        if code in REDIRECTS and not self.same_login_origin(location):
+            raise TaskError("退出接口返回非同源跳转")
+        code, location, _ = self.read(probe.full_url, tolerate=REDIRECTS, reuse=probe)
+        parsed = self.same_login_origin(location)
+        if code not in REDIRECTS or parsed is None or parsed.path not in (urlsplit(self.route.login).path, LOGIN):
+            raise TaskError("退出后无法确认服务端要求重新登录")
+        return "success", "受保护页面已要求重新登录"
+
+    def same_login_origin(self, location):
+        if not location:
+            return None
+        target = urlsplit(urljoin(self.route.origin + "/", location))
+        return target if target.scheme == "https" and target.netloc.lower() == urlsplit(self.route.login).netloc.lower() else None
+
+
+class Batch:
+    def __init__(self, dry, mode):
+        self.dry = dry
+        self.mode = mode
+        self.configured = set()
+        self.seen = set()
+        self.routes = {}
+        self.stopped = False
+
+    def account(self, index, account):
+        started = time.monotonic()
+        identity = account.email or unquote(account.fields.get("email", ""))
+        label = (identity[0] + "***@***") if isinstance(identity, str) and EMAIL.fullmatch(identity) else "账号编号"
+        login_mode = "Cookie 会话" if account.cookie_mode else "邮箱登录"
+        log(f"👤 账号 {index} · {login_mode} · {label}")
+        steps, detail, failures = {}, "", []
+        skipped = account.group != self.mode and self.mode != "all"
+        inactive = "当前调度模式未选中此账号" if skipped else ""
+        if self.stopped:
+            skipped, inactive = True, "已按服务访问限制停止本轮任务"
+        elif not inactive and not account.error and (self.configured | self.seen) & account.identities:
+            skipped, inactive = True, "已由同服务的规范账号或同一次运行的前序账号覆盖"
+        precedence = (self.mode == "legacy" and account.group == "primary"
+                      or self.mode == "jcqd" and account.group in {"primary", "legacy"})
+        if not account.error and (not inactive or precedence):
+            # Older schedules skip accounts covered by an earlier configuration group.
+            self.configured |= account.identities
+        flow = selected("IKUUU_FLOW", account.cookie_mode)
+        profile = selected("IKUUU_PROFILE")
+        logout = not account.cookie_mode and selected("IKUUU_LOGOUT")
+        client = None
+        blocked = False
+
+        for number, step in enumerate(STEPS, 1):
+            tag = f"阶段 {number}/{len(STEPS)} {step}"
+            tick = time.monotonic()
+            log(f"⏳ {tag} 开始")
+            status = "skipped"
+            message = inactive or "前置阶段未通过"
+            try:
+                if inactive or blocked or self.stopped:
+                    pass
+                elif step == "连接":
+                    if account.error:
+                        raise TaskError(account.error)
+                    candidates = candidate_origins(account.route) if account.route.discover else [account.route.origin]
+                    if self.dry:
+                        message = "预演已校验主机和动作计划，未发送请求"
+                        if account.route.discover:
+                            log("🔎 无凭据域名探测计划 " + "、".join(candidates) + " · 官方状态页")
+                    else:
+                        key = id(account.route)
+                        if key not in self.routes:
+                            self.routes[key] = resolved_route(account.route, candidates)
+                        route = self.routes[key]
+                        client = Client(route, account)
+                        proxy_mode = "指定代理" if route.proxy else "直连或系统代理"
+                        log(f"🔗 HTTPS 主机 {route.origin} · {proxy_mode}")
+                        status, message = "success", "会话已配置"
+                elif step == "登录":
+                    if self.dry:
+                        message = ("预演载入 Cookie 格式，未验证服务会话" if account.cookie_mode
+                                   else "预演 POST " + urlsplit(account.route.login).path + "，未发送请求")
+                    else:
+                        status, message = client.login()
+                elif step == "资料":
+                    if not profile:
+                        message = "未开启 IKUUU_PROFILE"
+                    elif self.dry:
+                        message = "预演 GET /user/profile，未发送请求"
+                    else:
+                        status, message = client.profile()
+                elif step == "签到":
+                    identities = account.identities if self.dry else client.identities
+                    if self.seen & identities:
+                        skipped = True
+                        message = "已确认相同账号，跳过重复签到"
+                        inactive = message
+                        if logout and client is not None:
+                            inactive = ""
+                    else:
+                        # Reserve before the mutation to cover timeouts with uncertain results.
+                        self.seen |= identities
+                        if self.dry:
+                            message = "预演 POST " + urlsplit(account.route.checkin).path + "，未发送请求"
+                        else:
+                            status, message = client.checkin()
+                            self.seen |= client.identities
+                    detail = message
+                elif step == "流量":
+                    if skipped:
+                        message = "已去重"
+                    elif not flow:
+                        message = "未开启剩余流量读取"
+                    elif self.dry:
+                        message = "预演 GET /user，未发送请求"
+                    else:
+                        status, message = client.remaining()
+                elif not logout:
+                    message = "未开启 IKUUU_LOGOUT 或使用本人已有会话"
+                elif self.dry:
+                    message = "预演 GET /user/logout 和 GET /user，未发送请求"
                 else:
-                    status, detail = IkuuuClient(cookie_mode, password if cookie_mode else "").run(email, "" if cookie_mode else password, stats)
-                succeeded += 1
-                ok = True
-            except TaskError as exc:
-                status, detail, ok = "failed", str(exc), False
-                failed += 1
-                if not stats["failed"]:
-                    stats["failed"] = 1
+                    status, message = client.logout()
+            except StopService as error:
+                status, message = "failed", str(error)
+                self.stopped = True
+            except TaskError as error:
+                status, message = "failed", str(error)
+                blocked = step in ("连接", "登录")
             except Exception:
-                status, detail, ok = "failed", "未预期的执行错误", False
-                failed += 1
-                if not stats["failed"]:
-                    stats["failed"] = 1
-            accounted = stats["succeeded"] + stats["alreadyComplete"] + stats["skipped"] + stats["failed"]
-            stats["skipped"] += max(0, stage_total - accounted)
-            for key in task_stats:
-                task_stats[key] += stats[key]
-            elapsed = round(time.monotonic() - account_started, 2)
-            log(f"账号 {index} {'✅' if ok else '❌'} {detail}；总任务 {stage_total}，成功 {stats['succeeded']}，已完成 {stats['alreadyComplete']}，跳过 {stats['skipped']}，失败 {stats['failed']}；耗时 {elapsed:.2f} 秒")
-            results.append({"index": index, "success": ok, "status": status, "detail": detail, "statistics": stats, "elapsedSeconds": elapsed})
-        event = "dry-run" if dry_run else ("success" if not failed else ("partial-failure" if succeeded else "failure"))
-        code = 0 if not failed else 1
-        if dry_run and not failed:
-            print(f"DRY-RUN OK: validated {total} account(s); no network requests or mutations performed")
-    body = emit_summary(event, total, succeeded, failed)
+                status, message = "failed", "网络、配置或服务回应处理异常"
+                blocked = step in ("连接", "登录")
+            if self.stopped and status == "skipped" and not inactive:
+                message = "已按服务访问限制停止后续操作"
+            if status == "failed":
+                failures.append(f"{step} · {message}")
+            elapsed = round(time.monotonic() - tick, 3)
+            steps[step] = {"status": status, "message": message, "seconds": elapsed}
+            log(f"{ICONS[status]} {tag} {message} · {elapsed:.3f} 秒")
+
+        counts = {name: sum(record["status"] == name for record in steps.values()) for name in ICONS}
+        event = "failed" if counts["failed"] else "skipped" if skipped else "dry-run" if self.dry else "success"
+        if failures:
+            detail = "；".join(failures)
+        elif event == "skipped" and inactive:
+            detail = inactive
+        statistics = {"total": len(STEPS), **counts, "succeeded": counts["success"]}
+        elapsed = round(time.monotonic() - started, 3)
+        log(f"📊 账号 {index} 总任务 {len(STEPS)} | 成功 {counts['success']} | 已完成 {counts['alreadyComplete']} "
+            f"| 跳过 {counts['skipped']} | 失败 {counts['failed']} · {elapsed:.3f} 秒")
+        return {"index": index, "account": index, "status": event, "success": event == "success",
+                "detail": detail, "statistics": statistics, "steps": steps, "elapsedSeconds": elapsed}
+
+
+def notify_selected():
+    switch = os.getenv("QINGLONG_NOTIFY", "auto").strip().lower()
+    if switch in NO or selected("IKUUU_NO_NOTIFY"):
+        return False
+    if switch in YES or "QINGLONG_NOTIFY_SCRIPTS" not in os.environ:
+        return True
+    aliases = {CATALOG, "ae5775497353fb56", "2e5d05676f41acb8", "444530f6f4a25554", "16659a6b86127fbe",
+               "ikuuu_checkin.py", "scripts/ikuuu_checkin.py", "jihcang_daily.py", "scripts/jihcang_daily.py",
+               "757bc6292780fb17", "jcqd.py", "scripts/jcqd.py", Path(__file__).name}
+    selectors = os.environ["QINGLONG_NOTIFY_SCRIPTS"].strip()
+    return any(fnmatch.fnmatchcase(alias, token) for token in re.split(r"[,;\s]+", selectors) if token for alias in aliases)
+
+
+async def wait_for_notify(result):
+    return await asyncio.wait_for(result, 30)
+
+
+def panel_api_notify(body):
+    payload = {'title': TITLE, 'content': body}
+    with open(os.devnull, 'w') as sink, redirect_stdout(sink), redirect_stderr(sink):
+        api = globals().get('QLAPI') or getattr(builtins, 'QLAPI', None)
+        if api is None:
+            try:
+                api = importlib.import_module('QLAPI')
+            except ModuleNotFoundError as exc:
+                if exc.name != 'QLAPI':
+                    raise
+                return None
+        send = getattr(api, 'systemNotify', None)
+        if not callable(send):
+            return None
+        try:
+            params = inspect.signature(send)
+        except (TypeError, ValueError):
+            response = send(payload)
+        else:
+            for args, kwargs in (((), payload), ((payload,), {}), ((TITLE, body), {})):
+                try:
+                    params.bind(*args, **kwargs)
+                except TypeError:
+                    continue
+                response = send(*args, **kwargs)
+                break
+            else:
+                return 'failed'
+        if inspect.isawaitable(response):
+            response = asyncio.run(wait_for_notify(response))
+    return 'failed' if response is False else 'sent'
+
+def qinglong_notify(body):
+    result = panel_api_notify(body)
+    if result is not None:
+        return result
+    python_notify = ('import importlib.util,sys; spec=importlib.util.spec_from_file_location("ql_notify",sys.argv[1]); '
+                     'mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); '
+                     'sys.exit(mod.send(sys.argv[2],sys.argv[3]) is False)')
+    node_notify = ('Promise.resolve(require(process.argv[1]).sendNotify(process.argv[2],process.argv[3]))'
+                   '.then(x=>{if(x===false)process.exitCode=1}).catch(()=>process.exit(1))')
+    directories = [Path(__file__).parent, Path("/ql/data/scripts"), Path("/ql/scripts")]
+    if os.getenv("QINGLONG_NOTIFY_DIR"):
+        directories.insert(1, Path(os.environ["QINGLONG_NOTIFY_DIR"]))
+    commands = []
+    for directory in dict.fromkeys(directories):
+        py, js = directory / "notify.py", directory / "sendNotify.js"
+        if py.is_file():
+            commands.append([sys.executable, "-c", python_notify, str(py), TITLE, body])
+        elif js.is_file():
+            commands.append(["node", "-e", node_notify, str(js), TITLE, body])
+    if not commands and importlib.util.find_spec("notify"):
+        commands.append([sys.executable, "-c", "from notify import send; import sys; sys.exit(send(sys.argv[1],sys.argv[2]) is False)",
+                         TITLE, body])
+    if not commands:
+        return "unavailable"
+    try:
+        process = subprocess.run(commands[0], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
+        return "sent" if process.returncode == 0 else "failed"
+    except (OSError, subprocess.TimeoutExpired):
+        return "failed"
+
+
+def notify_external(provider, secret, body, legacy=False):
+    if not isinstance(secret, str) or not secret:
+        return provider + "-invalid"
+    if provider == "serverchan":
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", secret):
+            return provider + "-invalid"
+        address = "https://sctapi.ftqq.com/" + secret + ".send"
+        headers = {"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"}
+        content = urlencode({"title": TITLE, "desp": body}).encode()
+        expected = 0
+    else:
+        address = "https://www.pushplus.plus/send"
+        headers = {"Content-Type": "application/json"}
+        content = json.dumps({"token": secret, "title": TITLE, "content": body,
+                              "template": "json" if legacy else "txt"}, ensure_ascii=False).encode()
+        expected = 200
+    try:
+        req = Request(address, headers=headers, data=content, method="POST")
+        payload = read_response(new_opener({}), req, 10, size=16384)[2]
+        code = json.loads(payload).get("code")
+        ok = type(code) is int and code == expected or provider == "serverchan" and code == "0" and not legacy
+        return provider + ("-sent" if ok else "-failed")
+    except Exception:
+        return provider + "-failed"
+
+
+def notify(body, dry, push):
+    if dry:
+        return "dry-run-no-network"
+    if not notify_selected():
+        return "disabled"
+    try:
+        states = [qinglong_notify(body)]
+    except Exception:
+        states = ["failed"]
+    key = os.getenv("SCKEY", "").strip()
+    server = os.getenv("SERVERCHAN_SENDKEY", "").strip() or os.getenv("PUSH_KEY", "").strip() or (key if key != "1" else "")
+    token = os.getenv("PUSHPLUS_TOKEN", "").strip() or (os.getenv("TOKEN", "").strip() if key == "1" else "")
+    if server:
+        states.append(notify_external("serverchan", server, body))
+    if token:
+        states.append(notify_external("pushplus", token, body))
+    if not server and not token:
+        if push.get("sckey", "1") != "1":
+            states.append(notify_external("serverchan", push["sckey"], body, legacy=True))
+        elif push.get("token", "1") != "1":
+            states.append(notify_external("pushplus", push["token"], body, legacy=True))
+    return ",".join(states)
+
+
+def print_totals(results, outcomes, counts, elapsed):
+    log(f"📊 账号总计 {len(results)} | 成功 {outcomes['success']} | 已完成 {outcomes['alreadyComplete']} "
+        f"| 跳过 {outcomes['skipped']} | 失败 {outcomes['failed']} | 断网预演 {outcomes['dry-run']}")
+    log(f"📊 阶段总计 {sum(counts.values())} | 成功 {counts['success']} | 已完成 {counts['alreadyComplete']} "
+        f"| 跳过 {counts['skipped']} | 失败 {counts['failed']}")
+    log(f"🏁 完成时间 {timestamp()} · 耗时 {elapsed:.3f} 秒")
+
+
+def main():
+    started, started_at = time.monotonic(), timestamp()
+    dry = selected("IKUUU_DRY_RUN") or (os.getenv("IKUUU_MODE", "").strip().lower() == "jcqd" and selected("JCQD_DRY_RUN"))
+    mode = os.getenv("IKUUU_MODE", "all").strip().lower()
+    log(f"🚀 {TITLE} · 开始时间 {started_at}")
+    log(f"🧭 运行模式 {'断网预演' if dry else '实跑'}")
+    results, push = [], {}
+    configuration_error = ""
+    batch = Batch(dry, mode)
+    try:
+        if mode not in {"all", "primary", "legacy", "jcqd"}:
+            raise TaskError("IKUUU_MODE 需要 all、primary、legacy 或 jcqd")
+        accounts, push = load_accounts(mode)
+        maximum = option("IKUUU_MAX_RANDOM_DELAY", 0, 0, 3600, integer=True)
+        delay = option("IKUUU_DELAY", 0, 0, 3600)
+        log(f"👥 调度模式 {mode} · 账号配置 {len(accounts)} 行")
+        if maximum and not dry:
+            seconds = random.randint(0, maximum)
+            log(f"🕒 随机错峰 {seconds} 秒")
+            time.sleep(seconds)
+        for index, account in enumerate(accounts, 1):
+            if delay and index > 1 and not dry and not batch.stopped and mode in ("all", account.group):
+                time.sleep(delay)
+            results.append(batch.account(index, account))
+    except TaskError as error:
+        configuration_error = str(error)
+        log(f"❌ 配置失败 {configuration_error}")
+    except Exception:
+        configuration_error = "账号配置或运行初始化异常"
+        log(f"❌ 配置失败 {configuration_error}")
+    counts = {key: sum(result["statistics"][key] for result in results) for key in ICONS}
+    outcomes = {status: sum(result["status"] == status for result in results)
+                for status in ("success", "failed", "skipped", "dry-run")}
+    outcomes["alreadyComplete"] = sum(result["status"] == "success" and
+                                      result["steps"]["签到"]["status"] == "alreadyComplete" for result in results)
+    outcomes["success"] -= outcomes["alreadyComplete"]
+    succeeded = outcomes["success"] + outcomes["alreadyComplete"]
+    failed = outcomes["failed"]
+    event = ("configuration-error" if configuration_error else "partial-failure" if failed and succeeded
+             else "failure" if failed else "skipped" if mode == "jcqd" and not results
+             else "dry-run" if dry else "success")
+    exit_code = 2 if configuration_error else 1 if failed else 0
+    if event == "dry-run":
+        log(f"🔒 DRY-RUN OK · 已校验 {outcomes['dry-run']} 个账号，未发送请求")
+    stats = {"total": sum(counts.values()), "succeeded": counts["success"], **counts}
+    details = {task: {key: sum(record["steps"][task]["status"] == key for record in results) for key in ICONS}
+               for task in STEPS}
+    old_summary = {"event": event, "total": len(results), "succeeded": succeeded, "failed": failed}
+    summary = {**old_summary, "status": event, "statistics": stats, "accountStatistics": outcomes,
+               "dryRunAccounts": outcomes["dry-run"], "accounts": results, "task_details": details,
+               "startedAt": started_at, "configurationError": configuration_error, "exitCode": exit_code}
+    idle = mode == "jcqd" and event == "skipped"
+    footer, _ = random_text(dry_run=dry or batch.stopped or idle, timeout=3)
+    lines = [f"最终状态 {event} | 账号 {len(results)} | 成功 {outcomes['success']} | 已完成 {outcomes['alreadyComplete']} "
+             f"| 跳过 {outcomes['skipped']} | 失败 {failed} | 预演 {outcomes['dry-run']}"]
+    if configuration_error:
+        lines.append(configuration_error)
+    for task, tally in details.items():
+        lines.append(f"{task} · 成功 {tally['success']} | 已完成 {tally['alreadyComplete']} "
+                     f"| 跳过 {tally['skipped']} | 失败 {tally['failed']}")
     for result in results:
-        body += f"\n账号 {result['index']}：{result['detail']}"
-    # Details are fixed local messages plus validated numeric traffic, never raw responses.
-    log("汇总阶段 1/1 通知：开始")
-    notify_started = time.monotonic()
-    notification = notify_summary(body, dry_run)
-    log(f"通知状态：{notification}；耗时 {time.monotonic()-notify_started:.2f} 秒")
-    elapsed = round(time.monotonic() - started, 2)
-    finished = datetime.now().isoformat(timespec="seconds")
-    log(f"----------------------------------------\n账号统计：总数 {total}，成功 {succeeded}，失败 {failed}\n子任务统计：{json.dumps(task_stats, ensure_ascii=False)}\n总耗时：{elapsed:.2f} 秒\n完成时间：{finished}\n最终状态：{event}；退出码：{code}")
-    print("TASK_SUMMARY=" + json.dumps({"event": event, "total": total, "succeeded": succeeded,
-          "failed": failed, "statistics": task_stats, "accounts": results,
-          "elapsedSeconds": elapsed, "finishedAt": finished, "notification": notification,
-          "exitCode": code}, ensure_ascii=False, separators=(",", ":")))
-    return code
+        lines.append(f"账号 {result['index']} · {result['detail']}")
+    tick = time.monotonic()
+    log("⏳ 通知汇总开始")
+    try:
+        summary["notification"] = "skipped" if idle else notify("\n".join([*lines, footer]), dry, push)
+    except Exception:
+        summary["notification"] = "failed"
+    log(f"📨 通知 {summary['notification']} · {time.monotonic() - tick:.3f} 秒")
+    elapsed = round(time.monotonic() - started, 3)
+    summary.update(elapsedSeconds=elapsed, finishedAt=timestamp())
+    print_totals(results, outcomes, counts, elapsed)
+    log(f"🏁 最终状态 {event}")
+    print("IKUUU_SUMMARY=" + json.dumps(old_summary, ensure_ascii=False, separators=(",", ":")))
+    print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
+    print(footer, flush=True)
+    return exit_code
 
 
-def handler(event: Any = None, context: Any = None) -> int:
-    """Compatibility entrypoint for runtimes that call a handler."""
+def handler(event=None, context=None):
     return main()
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

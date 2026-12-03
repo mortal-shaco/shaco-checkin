@@ -1,769 +1,558 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # name: 欧文 Soul-Mates 每日签到
 # cron: 0 18 * * *
-from __future__ import annotations
-#
-# 来源：yangsongh/OuwenAutoSignIn main.py（MIT）
-# https://github.com/yangsongh/OuwenAutoSignIn
-# 提交：874784ab7a298b7514a116c6cc95d9ab18c3e580
-#
-# MIT License
-#
-# Copyright (c) yangsongh / OuwenAutoSignIn contributors
-#
-# Permission is hereby granted, free of charge, to any person obtaining a copy
-# of this software and associated documentation files (the "Software"), to deal
-# in the Software without restriction, including without limitation the rights
-# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-# copies of the Software, and to permit persons to whom the Software is
-# furnished to do so, subject to the following conditions:
-#
-# The above copyright notice and this permission notice shall be included in all
-# copies or substantial portions of the Software.
-#
-# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-# SOFTWARE.
-"""欧文 Soul-Mates（pc.chatclient.soul-mates.ai）每日签到 - 青龙维护版。
-
-功能清点（相对上游 main.py）：
-- 账号密码登录（密码 MD5），获取会话 token 后调用 H5 签到接口
-- 上游内置 APScheduler 长期驻留、每日 18:00 触发；青龙改由 cron 调度，已移除常驻调度器
-- 上游命令行 --account/--password；本版改为环境变量多账号，并保留同名 CLI 兼容
-
-OUWEN_ACCOUNTS：每个非空行一个账号，格式 账号|密码；仅在第一个竖线处分割，
-密码中后续竖线保留。不要用 & 或 @ 分隔账号。浏览器或 App 注册的登录账号与明文密码。
-OUWEN_TIMEOUT：单次 HTTPS 请求超时秒数，默认 15，范围 5..60。
-OUWEN_DRY_RUN=1：完全断网预演，只校验配置，不发起网络请求，不声明业务成功。
-QINGLONG_NOTIFY / QINGLONG_NOTIFY_SCRIPTS / QINGLONG_NOTIFY_DIR：青龙通知策略。
-建议 Cron：每天 18:00（与上游调度一致）。不打印密码、Token 或原始响应。
-"""
+"""按正常登录及签到接口实现的欧文 Soul-Mates 青龙任务。"""
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
-import argparse
-import fnmatch
-import hashlib
+# qinglong-http-checkin: begin
+from dataclasses import dataclass
+from datetime import datetime
+from importlib import import_module, util
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 import os
-import re
-import shutil
-import subprocess
-import sys
-import time
-import urllib.error
-import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+import re
+import subprocess
+import time
+from typing import Callable, Optional
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-TITLE = "欧文 Soul-Mates 每日签到"
-CATALOG_ID = "51cc62b8a3878ec3"
-LOGIN_URL = "https://pc.chatclient.soul-mates.ai/user/login/login"
-SIGN_URL = "https://pc.chatclient.soul-mates.ai/user/activity/signIn/h5"
-DEFAULT_TIMEOUT = 15
-MAX_BYTES = 65536
-TRUE_VALUES = {"1", "true", "yes", "on"}
-FALSE_VALUES = {"0", "false", "no", "off"}
-STATES = ("success", "alreadyComplete", "skipped", "failure")
-ICONS = {
-    "success": "✅",
-    "alreadyComplete": "☑️",
-    "skipped": "⏭️",
-    "warning": "⚠️",
-    "failure": "❌",
-}
-ALREADY_MARKERS = ("已签到", "已经签到", "重复签到", "今日已签", "签到过")
-IDENTITY_KEYS = (
-    "nickname",
-    "nickName",
-    "username",
-    "userName",
-    "displayName",
-    "name",
-    "nick",
-    "uid",
-    "userId",
-    "user_id",
-    "id",
+
+class CheckinError(Exception):
+    """A fixed diagnostic that is safe to show in logs."""
+
+
+class ServiceStop(CheckinError):
+    """The service sent a verification, throttling, or risk-control response."""
+
+
+class AuthorizationStop(CheckinError):
+    """The current account needs a fresh authorized login."""
+
+
+class RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, msg, headers, new_url):
+        return None
+
+
+@dataclass(frozen=True)
+class Result:
+    status: str
+    detail: str
+    identity: str = ""
+    values: dict = None
+
+
+@dataclass(frozen=True)
+class Checkin:
+    title: str
+    catalog_id: str
+    credential_name: str
+    dry_run_name: str
+    phases: tuple
+    timeout: float = 15
+    timeout_name: str = ""
+    maximum_timeout: int = 60
+    credential_alias: str = ""
+    cookie: bool = False
+    fail_invalid_configuration: bool = False
+    account_labels_name: str = ""
+    normalize_account: Optional[Callable] = None
+    continue_after_failure: bool = False
+
+
+@dataclass(frozen=True)
+class Credential:
+    value: str
+    label: str = ""
+    error: str = ""
+
+
+ICONS = {"success": "✅", "already": "☑️", "skipped": "⏭️", "failed": "❌"}
+STATUS_LABELS = {"success": "成功", "already": "已完成", "skipped": "跳过", "failed": "失败"}
+ENABLED = {"1", "true", "on", "yes"}
+DISABLED = {"", "0", "false", "off", "no"}
+BLOCKED = re.compile(r"验证码|人机验证|安全验证|风险控制|操作频繁|请求频繁|请求过多|稍后再试|captcha|too many requests", re.I)
+
+
+def safe_text(value, credential):
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        return ""
+    value = str(value)
+    secrets = {credential}
+    secrets.update(part.partition("=")[2].strip() for part in credential.split(";") if "=" in part)
+    for secret in sorted(secrets - {""}, key=len, reverse=True):
+        value = value.replace(secret, "[凭据已隐藏]")
+    value = re.sub(r"(?<!\d)1[3-9]\d{9}(?!\d)|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", "[联系方式已隐藏]", value)
+    value = re.sub(r"(?:cookie|token|password|authorization|session|deviceid)\s*[:=]\s*\S+", "[凭据已隐藏]", value, flags=re.I)
+    return " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())[:100]
+
+
+def check_service_message(message):
+    if BLOCKED.search(message):
+        raise ServiceStop("服务要求验证、限流或限制操作，已停止，请在浏览器检查账号状态")
+
+
+def read_reply(url, timeout, *, headers, method="GET", max_bytes=65_536, post_data=None):
+    body = (b"" if post_data is None else json.dumps(post_data, ensure_ascii=False).encode("utf-8")) if method == "POST" else None
+    request = Request(url, data=body, headers=headers, method=method)
+    try:
+        with build_opener(RejectRedirects()).open(request, timeout=timeout) as reply:
+            raw = reply.read(max_bytes + 1)
+            encoding = reply.headers.get_content_charset() or "utf-8"
+    except HTTPError as error:
+        if error.code in {403, 429, 503}:
+            raise ServiceStop(f"服务拒绝访问或要求稍后重试（HTTP {error.code}）") from None
+        if 300 <= error.code < 400 or error.code == 401:
+            raise AuthorizationStop("会话未获授权，请在浏览器重新登录") from None
+        raise CheckinError(f"请求失败（HTTP {error.code}）") from None
+    except (URLError, TimeoutError, OSError, ValueError):
+        raise CheckinError("网络请求失败或超时") from None
+    if len(raw) > max_bytes:
+        raise CheckinError("响应过大，已停止读取")
+    try:
+        return raw.decode(encoding).strip()
+    except (LookupError, UnicodeError):
+        raise CheckinError("响应编码无法识别") from None
+
+
+def json_reply(url, timeout, **request):
+    raw = read_reply(url, timeout, **request)
+    try:
+        payload = json.loads(raw.lstrip("\ufeff"))
+    except ValueError:
+        check_service_message(raw)
+        raise CheckinError("服务未返回预期的 JSON，请检查会话状态") from None
+    if not isinstance(payload, dict):
+        raise CheckinError("服务返回了未知响应结构")
+    return payload
+
+
+def notify_checkin(title, body, dry_run):
+    if dry_run:
+        return "dry-run"
+    if os.getenv("QINGLONG_NOTIFY", "0").strip().lower() not in ENABLED:
+        return "disabled"
+    roots = []
+    if directory := os.getenv("QINGLONG_NOTIFY_DIR"):
+        roots.append(Path(directory))
+    roots.extend(Path(path) for path in ("/ql/data/scripts", "/ql/scripts", "/ql/data/config"))
+    installed = False
+    for root in roots:
+        path = root / "notify.py"
+        if not path.is_file():
+            continue
+        installed = True
+        try:
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                spec = util.spec_from_file_location("_checkin_local_notify", path)
+                notifier = util.module_from_spec(spec)
+                spec.loader.exec_module(notifier)
+                if notifier.send(title, body) is not False:
+                    return "sent"
+        except Exception:
+            continue
+    try:
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            notifier = import_module("notify")
+            installed = True
+            if notifier.send(title, body) is not False:
+                return "sent"
+    except ModuleNotFoundError:
+        pass
+    except Exception:
+        installed = True
+    for root in roots:
+        path = root / "sendNotify.js"
+        if not path.is_file():
+            continue
+        installed = True
+        code = "async function send() { const [module, title, body] = process.argv.slice(1); return await require(module).sendNotify(title, body); } send().then(x => { if (x === false) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });"
+        try:
+            result = subprocess.run(["node", "-e", code, str(path.resolve()), title, body], timeout=30,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            if result.returncode == 0:
+                return "sent"
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return "failed" if installed else "unavailable"
+
+
+def stamp():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def log(message):
+    print(f"[{stamp()}] {message}", flush=True)
+
+
+def counts(results):
+    return {status: sum(item["status"] == status for item in results) for status in ICONS}
+
+
+def describe(statistics):
+    return "\n".join(f"{ICONS[status]} {label} {statistics[status]} 项" for status, label in STATUS_LABELS.items())
+
+
+def credentials(task):
+    primary = [line.strip() for line in os.getenv(task.credential_name, "").splitlines() if line.strip()]
+    alias = []
+    if task.credential_alias:
+        alias = [line.strip() for line in os.getenv(task.credential_alias, "").splitlines() if line.strip()]
+    labels = os.getenv(task.account_labels_name, "").splitlines() if task.account_labels_name else []
+    values = {}
+    for index, raw in enumerate(primary + alias):
+        key = raw
+        label = safe_text(labels[index], raw) if index < len(labels) else ""
+        problem = ""
+        try:
+            if task.normalize_account:
+                key, raw = task.normalize_account(raw)
+            elif task.cookie:
+                raw = re.sub(r"^cookie\s*:\s*", "", raw, flags=re.I)
+                pairs = [part.strip().partition("=") for part in raw.split(";") if part.strip()]
+                if not pairs or any(not re.fullmatch(r"[!#$%&'*+.^_`|~a-zA-Z0-9-]+", name.strip()) or not sep
+                                    for name, sep, _ in pairs):
+                    raise CheckinError(f"{task.credential_name} 需要每行一个完整 Cookie")
+                names = [name.strip() for name, _, _ in pairs]
+                normalized = tuple((name.strip(), value.strip()) for name, _, value in pairs)
+                key = tuple(sorted(normalized)) if len(names) == len(set(names)) else normalized
+            if any(ord(char) < 32 or ord(char) == 127 or (task.cookie and ord(char) > 255) for char in raw):
+                raise CheckinError(f"{task.credential_name} 含有无效字符")
+        except CheckinError as error:
+            if task.fail_invalid_configuration:
+                raise
+            problem = str(error)
+        values.setdefault(key, Credential(raw, label, problem))
+    if not values:
+        raise CheckinError(f"缺少 {task.credential_name}，每个非空行填写一个账号")
+    return list(values.values())
+
+
+def run_checkin(task, legacy_summary, *, send_notice=None, prepare=None, stagger=None, configuration_exit=1):
+    start_time, started = stamp(), time.monotonic()
+    dry_run_value = os.getenv(task.dry_run_name, "0").strip().lower()
+    dry_run = dry_run_value not in DISABLED
+    log(f"🚀 {task.title} | 开始时间 {start_time} | {'断网预演' if dry_run else '正式执行'}")
+    config_error = ""
+    planned_accounts = 0
+    try:
+        log("🔄 阶段 1 检查账号配置")
+        phase_start = time.monotonic()
+        if dry_run_value not in ENABLED | DISABLED:
+            raise CheckinError(f"{task.dry_run_name} 须填写 1 或 0")
+        accounts = credentials(task)
+        planned_accounts = len(accounts)
+        if prepare:
+            prepare()
+        timeout = task.timeout
+        if task.timeout_name and (raw_timeout := os.getenv(task.timeout_name)):
+            try:
+                timeout = float(raw_timeout)
+            except ValueError:
+                raise CheckinError(f"{task.timeout_name} 须填写秒数") from None
+            if not 5 <= timeout <= task.maximum_timeout:
+                raise CheckinError(f"{task.timeout_name} 须在 5 至 {task.maximum_timeout} 秒之间")
+        log(f"✅ 阶段 1 共 {len(accounts)} 个账号 | {time.monotonic() - phase_start:.2f} 秒")
+    except CheckinError as error:
+        accounts, config_error = [], str(error)
+        log(f"❌ 阶段 1 {config_error} | {time.monotonic() - phase_start:.2f} 秒")
+
+    schedule = [(0, index, credential) for index, credential in enumerate(accounts, 1)]
+    if stagger and not dry_run:
+        schedule = sorted(((stagger(), index, credential) for _, index, credential in schedule), key=lambda row: row[0])
+    history = []
+    service_stopped = False
+    for delay, number, credential in schedule:
+        alias = f" | {credential.label}" if credential.label else ""
+        log(f"──────── 账号 {number}/{len(accounts)} 开始{alias} ────────")
+        account_start = time.monotonic()
+        outcomes = []
+        blocked = "服务已停止后续请求" if service_stopped else ""
+        identity = credential.label or f"账号{number}"
+        waiting = delay - (time.monotonic() - started)
+        if not blocked and waiting > 0:
+            log(f"⏳ 账号 {number} 按错峰配置等待约 {waiting:.1f} 秒")
+            time.sleep(waiting)
+        for phase, (label, action) in enumerate(task.phases, 2):
+            phase_start = time.monotonic()
+            log(f"🔄 阶段 {phase} {label}")
+            try:
+                if blocked:
+                    result = Result("skipped", blocked)
+                elif credential.error:
+                    raise CheckinError(credential.error)
+                elif dry_run:
+                    result = Result("skipped", "DRY_RUN_OK 断网预演，未发出请求")
+                else:
+                    result = action(credential.value, timeout)
+            except CheckinError as error:
+                result = Result("failed", str(error))
+                service_stopped |= isinstance(error, ServiceStop)
+                if credential.error or service_stopped or isinstance(error, AuthorizationStop) or not task.continue_after_failure:
+                    blocked = "服务已停止后续请求" if service_stopped else "前置阶段未完成"
+            except Exception:
+                result = Result("failed", "执行异常，详情已隐藏")
+                blocked = "前置阶段未完成"
+            if result.identity:
+                identity = result.identity
+            elapsed = round(time.monotonic() - phase_start, 3)
+            phase_data = {"task": label, "status": result.status, "detail": result.detail, "elapsedSeconds": elapsed}
+            if result.values is not None:
+                phase_data["values"] = result.values
+            outcomes.append(phase_data)
+            log(f"{ICONS[result.status]} 阶段 {phase} {label} | {result.detail} | {elapsed:.3f} 秒")
+        statistics = counts(outcomes)
+        if statistics["failed"]:
+            status = "failed"
+        elif statistics["skipped"] == len(outcomes):
+            status = "skipped"
+        elif any(outcome["status"] == "already" for outcome in outcomes):
+            status = "already"
+        else:
+            status = "success"
+        elapsed = round(time.monotonic() - account_start, 3)
+        history.append({"account": number, "identity": identity, "status": status, "subtasks": outcomes,
+                        "elapsedSeconds": elapsed})
+        log(f"{ICONS[status]} 账号 {number}/{len(accounts)} {identity} | {STATUS_LABELS[status]} | {elapsed:.3f} 秒")
+        log(describe(statistics))
+
+    task_counts = counts([outcome for row in history for outcome in row["subtasks"]])
+    account_counts = counts(history)
+    failed = account_counts["failed"]
+    passed = account_counts["success"] + account_counts["already"] + (account_counts["skipped"] if dry_run else 0)
+    status = ("configuration-error" if config_error else "partial-failure" if failed and passed
+              else "failure" if failed else "dry-run" if dry_run else "success")
+    exit_code = configuration_exit if config_error else int(bool(failed))
+    elapsed = round(time.monotonic() - started, 3)
+    finished = stamp()
+    details = "\n".join(f"{ICONS[row['status']]} {row['identity']} {STATUS_LABELS[row['status']]}\n" + "\n".join(
+        f"  {ICONS[item['status']]} {item['task']} {item['detail']}" for item in row["subtasks"]) for row in history)
+    totals = f"任务统计（{sum(task_counts.values())} 项）\n{describe(task_counts)}\n账号统计（{len(history)} 个）\n{describe(account_counts)}"
+    footer, _ = random_text(dry_run=dry_run or bool(config_error) or service_stopped, timeout=3.0)
+    log(totals)
+    sender = send_notice or notify_checkin
+    notice = sender(task.title, "\n".join(filter(None, [config_error, details, totals, footer])), dry_run)
+    log(f"🏁 完成时间 {finished} | 总耗时 {elapsed:.3f} 秒 | 最终状态：{status} | 通知 {notice}")
+    data = {"catalogId": task.catalog_id, "status": status, "dryRun": dry_run, "exitCode": exit_code,
+            "configurationError": bool(config_error), "accountStatistics": account_counts,
+            "taskStatistics": {"tasks": sum(task_counts.values()), **task_counts}, "notification": notice,
+            "startTime": start_time, "finishTime": finished, "elapsedSeconds": elapsed,
+            "accountsPlanned": planned_accounts, "accounts": history}
+    data.update(legacy_summary(data))
+    print("TASK_SUMMARY=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(footer, flush=True)
+    return exit_code
+# qinglong-http-checkin: end
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
 )
 
 
-class SafeError(Exception):
-    """只允许固定的脱敏说明进入日志。"""
-
-
-def clock() -> str:
-    return time.strftime("%Y-%m-%d %H:%M:%S")
-
-
-def log(text: str) -> None:
-    print("[{}] {}".format(time.strftime("%H:%M:%S"), text), flush=True)
-
-
-def env(name: str, default: str = "") -> str:
-    return os.environ.get(name, default).strip()
-
-
-def truthy(name: str) -> bool:
-    return env(name, "0").lower() in TRUE_VALUES
-
-
-def resolve_timeout() -> float:
-    raw = env("OUWEN_TIMEOUT")
-    if not raw:
-        return float(DEFAULT_TIMEOUT)
-    try:
-        value = float(raw)
-    except ValueError as exc:
-        raise SafeError("OUWEN_TIMEOUT 须为数字秒数") from exc
-    if value < 5 or value > 60:
-        raise SafeError("OUWEN_TIMEOUT 须在 5 到 60 秒之间")
-    return value
-
-
-def md5_encode(text: str) -> str:
-    digest = hashlib.md5()
-    digest.update(text.encode("utf-8"))
-    return digest.hexdigest()
-
-
-def ms_timestamp() -> str:
-    return str(int(time.time() * 1000))
-
-
-def compact(value: Any, limit: int = 160) -> str:
-    text = re.sub(r"\s+", " ", str(value or "")).strip()
-    return text[:limit]
-
-
-def parse_accounts(raw: str) -> List[Dict[str, str]]:
-    accounts: List[Dict[str, str]] = []
-    for line in raw.splitlines():
-        text = line.strip()
-        if not text or text.startswith("#"):
-            continue
-        if "|" not in text:
-            raise SafeError("账号行缺少分隔符；格式为 账号|密码")
-        account, password = text.split("|", 1)
-        account = account.strip()
-        password = password.strip()
-        if not account or not password:
-            raise SafeError("账号或密码为空")
-        if any(ord(ch) < 32 for ch in account) or any(ord(ch) < 32 for ch in password):
-            raise SafeError("账号行含控制字符")
-        accounts.append({"account": account, "password": password})
-    return accounts
-
-
-def extract_identity(payload: Any) -> str:
-    if not isinstance(payload, dict):
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
         return ""
-    data = payload.get("data")
-    candidates: List[Any] = []
-    if isinstance(data, dict):
-        candidates.append(data)
-        user = data.get("user") or data.get("userInfo") or data.get("profile")
-        if isinstance(user, dict):
-            candidates.append(user)
-    candidates.append(payload)
-    for mapping in candidates:
-        if not isinstance(mapping, dict):
-            continue
-        for key in IDENTITY_KEYS:
-            value = mapping.get(key)
-            if isinstance(value, (str, int, float)):
-                text = compact(value, 64)
-                if text and key.lower() not in {"token", "password"}:
-                    # 过滤疑似 token / 长凭据
-                    if len(text) > 48 and re.fullmatch(r"[A-Za-z0-9._\-]+", text):
-                        continue
-                    return text
-    return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
 
 
-def business_message(payload: Any) -> str:
-    if not isinstance(payload, dict):
-        return ""
-    for key in ("msg", "message", "errorMsg", "error_msg", "tip", "desc"):
-        value = payload.get(key)
-        if isinstance(value, str) and value.strip():
-            return compact(value)
-    data = payload.get("data")
-    if isinstance(data, dict):
-        for key in ("msg", "message", "tip", "desc"):
-            value = data.get(key)
-            if isinstance(value, str) and value.strip():
-                return compact(value)
-    if isinstance(data, str):
-        return compact(data)
-    return ""
-
-
-def classify_sign(payload: Any) -> Tuple[str, str]:
-    if not isinstance(payload, dict):
-        return "failure", "响应不是可解析的业务对象"
-    message = business_message(payload)
-    if any(marker in message for marker in ALREADY_MARKERS):
-        return "alreadyComplete", "今日已签到（业务提示）"
-    code = payload.get("code")
-    if code == 1:
-        reward = payload.get("data")
-        detail = "签到成功（业务字段已核实）"
-        if isinstance(reward, (int, float)) or (
-            isinstance(reward, str) and reward.strip() and len(reward) < 32
-        ):
-            detail = "签到成功；奖励积分 {}".format(compact(reward, 32))
-        return "success", detail
-    if message:
-        return "failure", "签到业务失败"
-    return "failure", "签到业务失败（缺少可核实成功字段）"
-
-
-class AccountRunner:
-    def __init__(self, number: int, label: str) -> None:
-        self.number = number
-        self.label = label
-        self.started = time.monotonic()
-        self.stats = dict.fromkeys(STATES, 0)
-        self.status = "failure"
-        self.identity = ""
-
-    def display(self) -> str:
-        return self.identity or "账号{}".format(self.number)
-
-    def stage(self, number: int, name: str, operation):
-        started = time.monotonic()
-        log("账号 {} · 阶段 {} {}：开始".format(self.display(), number, name))
-        state, detail = "failure", "操作未完成"
-        try:
-            state, detail, result = operation()
-            return result
-        except SafeError as error:
-            detail = str(error)
-            raise
-        except Exception:
-            detail = "内部处理失败，已抑制异常详情"
-            raise SafeError(detail) from None
-        finally:
-            self.stats[state] += 1
-            log(
-                "账号 {} · 阶段 {} {}：{} {}（{:.2f}秒）".format(
-                    self.display(),
-                    number,
-                    name,
-                    ICONS.get(state, ICONS["failure"]),
-                    detail,
-                    time.monotonic() - started,
-                )
-            )
-
-    def skip(self, number: int, name: str, reason: str) -> None:
-        self.stage(number, name, lambda: ("skipped", reason, None))
-
-    def finish(self) -> None:
-        log(
-            "账号 {} 统计：总任务 {}，成功 {}，已完成 {}，跳过 {}，失败 {}，耗时 {:.2f}秒；状态 {}".format(
-                self.display(),
-                sum(self.stats.values()),
-                self.stats["success"],
-                self.stats["alreadyComplete"],
-                self.stats["skipped"],
-                self.stats["failure"],
-                time.monotonic() - self.started,
-                self.status,
-            )
-        )
-
-
-def http_json(
-    url: str,
-    *,
-    method: str = "POST",
-    headers: Optional[Dict[str, str]] = None,
-    body: Optional[bytes] = None,
-    timeout: float = DEFAULT_TIMEOUT,
-) -> Tuple[int, Any]:
-    request = urllib.request.Request(url, data=body, headers=headers or {}, method=method)
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
     try:
-        with opener.open(request, timeout=timeout) as response:
-            status = getattr(response, "status", 200)
-            raw = response.read(MAX_BYTES + 1)
-    except urllib.error.HTTPError as error:
-        status = error.code
-        try:
-            raw = error.read(MAX_BYTES + 1)
-        except Exception:
-            raw = b""
-        finally:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
             error.close()
-    except Exception as exc:
-        raise SafeError("网络、超时或连接失败") from exc
-    if len(raw) > MAX_BYTES:
-        raise SafeError("响应超过大小限制")
-    if not raw:
-        return status, None
-    try:
-        return status, json.loads(raw.decode("utf-8"))
-    except (ValueError, UnicodeError) as exc:
-        raise SafeError("响应不是合法 JSON") from exc
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
 
 
-def login_headers() -> Dict[str, str]:
-    return {
-        "accept": "application/json",
-        "accept-language": "zh-CN,zh;q=0.9",
-        "content-type": "application/json",
-        "platid": "7",
-        "sec-fetch-dest": "empty",
-        "sec-fetch-mode": "cors",
-        "sec-fetch-site": "same-origin",
-        "user-agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36"
-        ),
-        "x-timestamp": ms_timestamp(),
-    }
-
-
-def sign_headers(token: str) -> Dict[str, str]:
-    headers = login_headers()
-    headers["accept"] = "*/*"
-    headers.pop("content-type", None)
-    headers["token"] = token
-    headers["x-timestamp"] = ms_timestamp()
-    return headers
-
-
-def do_login(account: str, password: str, timeout: float) -> Tuple[str, str]:
-    payload = {
-        "type": 3,
-        "ip": "",
-        "clientType": 2,
-        "channelCode": 7012,
-        "platId": 7,
-        "parentId": "0",
-        "password": md5_encode(password),
-        "account": account,
-        "registerType": 2,
-        "regDevice": "ZH_H5",
-    }
-    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    status, result = http_json(
-        LOGIN_URL, method="POST", headers=login_headers(), body=body, timeout=timeout
-    )
-    if status in (401, 403):
-        raise SafeError("登录凭据无效或没有访问权限")
-    if status != 200:
-        raise SafeError("登录请求失败（HTTP {}）".format(status))
-    if not isinstance(result, dict):
-        raise SafeError("登录响应无法解析")
-    code = result.get("code")
-    data = result.get("data") if isinstance(result.get("data"), dict) else {}
-    token = data.get("token") if isinstance(data, dict) else None
-    if code == 1 and isinstance(token, str) and token.strip():
-        identity = extract_identity(result)
-        return token.strip(), identity
-    message = business_message(result)
-    if any(word in message for word in ("密码", "账号", "用户", "凭证", "登录")):
-        raise SafeError("登录业务失败（账号或密码可能无效）")
-    raise SafeError("登录业务失败")
-
-
-def do_sign(token: str, timeout: float) -> Tuple[str, str]:
-    status, result = http_json(
-        SIGN_URL, method="POST", headers=sign_headers(token), timeout=timeout
-    )
-    if status in (401, 403):
-        raise SafeError("签到凭据无效或会话已过期")
-    if status != 200:
-        raise SafeError("签到请求失败（HTTP {}）".format(status))
-    return classify_sign(result)
-
-
-def run_account(
-    runner: AccountRunner,
-    account: str,
-    password: str,
-    timeout: float,
-    dry_run: bool,
-) -> None:
-    def parameter_check():
-        return "success", "凭据本地格式检查通过，内容不输出", None
-
-    runner.stage(1, "参数检查", parameter_check)
-
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
     if dry_run:
-        runner.skip(2, "登录获取会话", "断网预演：不请求登录接口")
-        runner.skip(3, "公开身份", "断网预演：无官方身份返回")
-        runner.skip(4, "提交每日签到", "断网预演：不请求签到接口")
-        runner.status = "dry-run"
-        log(
-            "账号 {}：断网预演通过；未验证真实凭据或业务结果".format(runner.display())
-        )
-        return
-
-    token_box: Dict[str, str] = {}
-
-    def login_stage():
-        token, identity = do_login(account, password, timeout)
-        token_box["token"] = token
-        if identity:
-            runner.identity = identity
-            return "success", "登录成功；公开身份：{}".format(identity), token
-        return "success", "登录成功；官方未返回可展示身份，使用账号序号", token
-
-    runner.stage(2, "登录获取会话", login_stage)
-
-    def identity_stage():
-        if runner.identity:
-            return "success", "公开账号身份：{}".format(runner.identity), None
-        return "success", "公开账号身份：账号{}".format(runner.number), None
-
-    runner.stage(3, "公开身份", identity_stage)
-
-    def sign_stage():
-        state, detail = do_sign(token_box["token"], timeout)
-        if state == "failure":
-            raise SafeError(detail)
-        return state, detail, None
-
-    runner.stage(4, "提交每日签到", sign_stage)
-    runner.status = (
-        "alreadyComplete" if runner.stats["alreadyComplete"] else "success"
-    )
-
-
-PY_NOTIFY_RUNNER = r'''
-import importlib, importlib.util, json, os, socket, subprocess, sys
-specification = json.loads(sys.stdin.read())
-if specification["dry_run"]:
-    def denied(*args, **kwargs):
-        raise RuntimeError("dry-run forbids network and external processes")
-    class OfflineSocket(socket.socket):
-        connect = denied
-        connect_ex = denied
-        sendto = denied
-        sendmsg = denied
-    socket.socket = OfflineSocket
-    socket.create_connection = denied
-    socket.getaddrinfo = denied
-    subprocess.Popen = denied
-    os.system = denied
-    os.popen = denied
-    for name in dir(os):
-        if name.startswith(("exec", "spawn")) or name in ("fork", "forkpty", "posix_spawn", "posix_spawnp"):
-            setattr(os, name, denied)
-sys.path.insert(0, specification["directory"])
-module = None
-if specification["path"] is None:
-    try:
-        module = importlib.import_module("notify")
-    except ModuleNotFoundError as error:
-        sys.exit(3 if error.name == "notify" else 1)
-else:
-    spec = importlib.util.spec_from_file_location("qinglong_notify_adapter", specification["path"])
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-sender = getattr(module, "send", None)
-if not callable(sender):
-    sys.exit(3)
-result = sender(specification["title"], specification["body"])
-sys.exit(1 if result is False else 0)
-'''
-
-JS_NOTIFY_RUNNER = r'''
-const fs = require('fs');
-const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-if (input.dry_run) {
-  const denied = () => { throw new Error('dry-run forbids network and external processes'); };
-  require('net').Socket.prototype.connect = denied;
-  require('dgram').createSocket = denied;
-  for (const name of ['http', 'https']) {
-    require(name).request = denied;
-    require(name).get = denied;
-  }
-  require('tls').connect = denied;
-  require('http2').connect = denied;
-  const dns = require('dns');
-  for (const key of Object.keys(dns)) if (typeof dns[key] === 'function') dns[key] = denied;
-  for (const key of Object.keys(dns.promises)) if (typeof dns.promises[key] === 'function') dns.promises[key] = denied;
-  const cp = require('child_process');
-  for (const key of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) cp[key] = denied;
-  require('worker_threads').Worker = denied;
-  globalThis.fetch = denied;
-}
-Promise.resolve().then(() => require(input.path).sendNotify(input.title, input.body))
-  .then(result => process.exit(result === false ? 1 : 0))
-  .catch(() => process.exit(1));
-'''
-
-
-def notification_enabled() -> Tuple[bool, str]:
-    switch = env("QINGLONG_NOTIFY", "auto").lower() or "auto"
-    if switch in FALSE_VALUES:
-        return False, "全局通知已关闭"
-    if switch in TRUE_VALUES:
-        return True, "全局通知已启用"
-    if switch != "auto":
-        return False, "通知开关无效，仅允许 auto 或布尔值"
-    selectors = re.split(r"[,;\s]+", env("QINGLONG_NOTIFY_SCRIPTS"))
-    script = Path(__file__).resolve()
-    identities = {
-        CATALOG_ID,
-        script.name,
-        "ouwen_signin.py",
-        "candidate.py",
-        "scripts/ouwen_signin.py",
-    }
-    for root in (Path("/ql/data/scripts"), Path("/ql/scripts")):
-        try:
-            identities.add(script.relative_to(root).as_posix())
-        except ValueError:
-            pass
-    enabled = any(
-        selector
-        and any(fnmatch.fnmatchcase(identity, selector) for identity in identities)
-        for selector in selectors
-    )
-    return enabled, "已匹配通知选择列表" if enabled else "默认仅通知名单内脚本，本任务未被选择"
-
-
-def notify(body: str, dry_run: bool) -> str:
-    enabled, reason = notification_enabled()
-    if not enabled:
-        log("通知：⏭️ " + reason)
-        return "disabled"
-    specification = {
-        "title": TITLE,
-        "body": body,
-        "dry_run": dry_run,
-        "directory": str(Path(__file__).resolve().parent),
-        "path": None,
-    }
-    paths = []
-    directory = env("QINGLONG_NOTIFY_DIR")
-    if directory:
-        paths.append(Path(directory).expanduser())
-    paths.extend((Path("/ql/data/scripts"), Path("/ql/scripts")))
-    adapters = [("python", None)]
-    adapters.extend(
-        ("python", directory / "notify.py")
-        for directory in paths
-        if (directory / "notify.py").is_file()
-    )
-    node = shutil.which("node")
-    if node:
-        adapters.extend(
-            ("javascript", directory / "sendNotify.js")
-            for directory in paths
-            if (directory / "sendNotify.js").is_file()
-        )
-    for kind, path in adapters:
-        specification["path"] = str(path.resolve()) if path is not None else None
-        command = (
-            [sys.executable, "-c", PY_NOTIFY_RUNNER]
-            if kind == "python"
-            else [node, "-e", JS_NOTIFY_RUNNER]
-        )
-        try:
-            result = subprocess.run(
-                command,
-                input=json.dumps(specification, ensure_ascii=False),
-                text=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=15,
-                check=False,
-            )
-            if result.returncode == 0:
-                log(
-                    "通知：✅ 脱敏总结已交给青龙适配器"
-                    + ("（断网保护启用）" if dry_run else "")
-                )
-                return "sent"
-        except Exception:
-            pass
-    log("通知：⚠️ 青龙适配器不可用、投递失败或被断网保护阻止；保留业务退出码")
-    return "unavailable-or-failed"
-
-
-def load_accounts_from_env_and_cli() -> str:
-    raw = env("OUWEN_ACCOUNTS")
-    if raw:
-        return raw
-    parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument("--account", "-a", default="")
-    parser.add_argument("--password", "-p", default="")
-    args, _ = parser.parse_known_args()
-    account = (args.account or "").strip()
-    password = (args.password or "").strip()
-    if account and password:
-        return "{}|{}".format(account, password)
-    return ""
-
-
-def main() -> int:
-    started = time.monotonic()
-    started_at = clock()
-    dry_setting = env("OUWEN_DRY_RUN", "0").lower()
-    dry_run = dry_setting in TRUE_VALUES
-    accounts_data: List[Dict[str, str]] = []
-    timeout = float(DEFAULT_TIMEOUT)
-    config_error: Optional[str] = None
-
-    log("========== {} ==========".format(TITLE))
-    log(
-        "开始时间：{}；运行模式：{}；账号数：待解析".format(
-            started_at, "断网预演" if dry_run else "真实执行"
-        )
-    )
-
-    try:
-        if dry_setting not in TRUE_VALUES | FALSE_VALUES | {""}:
-            raise SafeError("OUWEN_DRY_RUN 配置无效，停止执行")
-        timeout = resolve_timeout()
-        raw_accounts = load_accounts_from_env_and_cli()
-        if not raw_accounts:
-            raise SafeError(
-                "未配置 OUWEN_ACCOUNTS；请按每个非空行 账号|密码 填写（也可临时使用 --account/--password）"
-            )
-        accounts_data = parse_accounts(raw_accounts)
-        if not accounts_data:
-            raise SafeError("OUWEN_ACCOUNTS 没有有效账号行")
-        log(
-            "运行模式：{}；账号数：{}；请求超时：{}秒".format(
-                "断网预演" if dry_run else "真实执行",
-                len(accounts_data),
-                int(timeout) if timeout.is_integer() else timeout,
-            )
-        )
-    except SafeError as error:
-        config_error = str(error)
-        log("阶段 0 参数配置：❌ " + config_error)
-
-    accounts: List[AccountRunner] = []
-    if config_error is None:
-        for number, item in enumerate(accounts_data, 1):
-            runner = AccountRunner(number, "账号{}".format(number))
-            accounts.append(runner)
-            try:
-                run_account(
-                    runner,
-                    item["account"],
-                    item["password"],
-                    timeout,
-                    dry_run,
-                )
-            except SafeError:
-                runner.status = "failure"
-            except Exception:
-                runner.status = "failure"
-                log("账号 {}：❌ 未预期的本地错误，详情已抑制".format(number))
-            finally:
-                runner.finish()
-            if not dry_run and number != len(accounts_data):
-                time.sleep(1)
-
-    account_total = len(accounts_data)
-    counts = {
-        state: sum(a.status == state for a in accounts)
-        for state in ("success", "alreadyComplete", "failure", "dry-run")
-    }
-    succeeded = counts["success"] + counts["alreadyComplete"]
-    failed = account_total if config_error else counts["failure"]
-    exit_code = 1 if config_error or failed else 0
-    if config_error:
-        status = "configuration-error"
-    elif failed and (succeeded or counts["dry-run"]):
-        status = "partial-failure"
-    elif failed:
-        status = "failure"
-    elif dry_run:
-        status = "dry-run"
+        error = "断网预演"
     else:
-        status = "success"
-    tasks = {key: sum(account.stats[key] for account in accounts) for key in STATES}
-    body = (
-        "状态：{}；账号总数：{}；成功数：{}；失败数：{}；预演数：{}；配置错误：{}。".format(
-            status,
-            account_total,
-            succeeded,
-            failed,
-            counts["dry-run"],
-            "是" if config_error else "否",
-        )
-    )
-    log("阶段 通知：开始")
-    notification_started = time.monotonic()
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+from hashlib import md5
+
+OUWEN_ORIGIN = 'https://pc.chatclient.soul-mates.ai'
+OUWEN_TITLE = '欧文 Soul-Mates 每日签到'
+OUWEN_USER_AGENT = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+                    '(KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36')
+SIGNED = re.compile(r'已签到|已经签到|重复签到|今日已签|签到过')
+
+
+def ouwen_pair(value):
+    account, _, password = value.partition('|')
+    account, password = account.strip(), password.strip()
+    if not account or not password or any(ord(ch) < 32 or ord(ch) == 127 for ch in account + password):
+        raise CheckinError('账号行需要填写 账号|密码')
+    return account, f'{account}|{password}'
+
+
+def ouwen_message(reply):
+    data = reply.get('data')
+    sources = [reply, data] if isinstance(data, dict) else [reply]
+    fields = ('msg', 'message', 'errorMsg', 'error_msg', 'tip', 'desc')
+    found = [str(obj[field])[:200] for obj in sources for field in fields if isinstance(obj.get(field), str)]
+    if isinstance(data, str):
+        found.append(data[:200])
+    return ' '.join(found)
+
+
+def ouwen_request(path, timeout, *, payload=None, token=None):
+    headers = {'User-Agent': OUWEN_USER_AGENT, 'platid': '7', 'x-timestamp': str(time.time_ns() // 1_000_000),
+               'Accept': '*/*' if token else 'application/json', 'Accept-Language': 'zh-CN,zh;q=0.9'}
+    if payload is not None:
+        headers['Content-Type'] = 'application/json'
+    if token is not None:
+        headers['token'] = token
+    reply = json_reply(OUWEN_ORIGIN + path, timeout, headers=headers, method='POST',
+                       post_data=payload, max_bytes=1_048_576)
+    check_service_message(ouwen_message(reply))
+    if str(reply.get('code')) in {'403', '412', '418', '429'}:
+        raise ServiceStop('服务拒绝当前操作或要求验证')
+    return reply
+
+
+def ouwen_identity(data, account, password, token):
+    fields = ('nickname', 'nickName', 'username', 'displayName', 'publicUid', 'uid')
+    for obj in [data, *(data.get(field) for field in ('user', 'userInfo', 'profile'))]:
+        if not isinstance(obj, dict):
+            continue
+        for field in fields:
+            value = obj.get(field)
+            if type(value) not in (str, int) or any(secret in str(value) for secret in (account, password, token)):
+                continue
+            if name := safe_text(value, token):
+                return name
+    return ''
+
+
+def ouwen_workflow():
+    session = {}
+
+    def login(credential, timeout):
+        account, _, password = credential.partition('|')
+        body = {'account': account, 'password': md5(password.encode()).hexdigest(), 'type': 3,
+                'ip': '', 'clientType': 2, 'channelCode': 7012, 'platId': 7,
+                'parentId': '0', 'registerType': 2, 'regDevice': 'ZH_H5'}
+        reply = ouwen_request('/user/login/login', timeout, payload=body)
+        data = reply.get('data')
+        token = data.get('token') if isinstance(data, dict) else None
+        if (type(reply.get('code')) is not int or reply['code'] != 1 or not isinstance(token, str)
+                or not token or any(ord(ch) < 32 or ord(ch) == 127 or ord(ch) > 255 for ch in token)):
+            raise AuthorizationStop('正常登录未取得已确认的会话，请在客户端核对账号')
+        session[credential] = token
+        return Result('success', '登录取得本人会话', ouwen_identity(data, account, password, token))
+
+    def signin(credential, timeout):
+        reply = ouwen_request('/user/activity/signIn/h5', timeout, token=session.pop(credential))
+        if SIGNED.search(ouwen_message(reply)):
+            return Result('already', '服务端确认今日已签到')
+        if type(reply.get('code')) is not int or reply['code'] != 1:
+            raise CheckinError('服务端未确认签到成功')
+        reward = reply.get('data')
+        if type(reward) in (int, float, str) and re.fullmatch(r'[0-9]{1,12}(?:\.[0-9]{1,4})?', str(reward)):
+            return Result('success', f'签到成功，奖励积分 {reward}', values={'points': reward})
+        return Result('success', '服务端确认签到成功')
+
+    return Checkin(OUWEN_TITLE, '51cc62b8a3878ec3', 'OUWEN_ACCOUNTS', 'OUWEN_DRY_RUN',
+                   (('登录及读取公开身份', login), ('每日签到', signin)), timeout_name='OUWEN_TIMEOUT',
+                   normalize_account=ouwen_pair, fail_invalid_configuration=True)
+
+
+def ouwen_summary(data):
+    accounts = data['accountStatistics']
+    tasks = data['taskStatistics']
+    rows = data['accounts']
+    return {'task': OUWEN_TITLE, 'mode': 'dry-run' if data['dryRun'] else 'live',
+            'accounts': len(rows), 'success': accounts['success'] + accounts['already'],
+            'failed': accounts['failed'], 'alreadyComplete': accounts['already'],
+            'tasks': {'total': tasks['tasks'], 'alreadyComplete': tasks['already'],
+                      **{key: tasks[key] for key in ('success', 'skipped', 'failed')}},
+            'results': rows, 'durationSeconds': data['elapsedSeconds']}
+
+
+def without_ouwen_password(title, body, dry_run):
+    credentials = os.environ.pop('OUWEN_ACCOUNTS', None)
     try:
-        notification = notify(body, dry_run)
-    except Exception:
-        notification = "unavailable-or-failed"
-        log("通知：⚠️ 适配器发现或调用失败；保留业务退出码")
-    log("阶段 通知：结束（{:.2f}秒）".format(time.monotonic() - notification_started))
-    finished_at = clock()
-    elapsed = round(time.monotonic() - started, 2)
-    log("--------------------------------------------------------")
-    log(
-        "任务统计：账号 {}，成功 {}（含已完成 {}），失败 {}，预演 {}".format(
-            account_total,
-            succeeded,
-            counts["alreadyComplete"],
-            failed,
-            counts["dry-run"],
-        )
-    )
-    log(
-        "子任务统计：总数 {}，成功 {}，已完成 {}，跳过 {}，失败 {}".format(
-            sum(tasks.values()),
-            tasks["success"],
-            tasks["alreadyComplete"],
-            tasks["skipped"],
-            tasks["failure"],
-        )
-    )
-    log(
-        "完成时间：{}；总耗时 {:.2f}秒；通知状态 {}；最终状态 {}".format(
-            finished_at, elapsed, notification, status
-        )
-    )
-    if dry_run and exit_code == 0:
-        print("DRY_RUN_OK", flush=True)
-    print(
-        "TASK_SUMMARY="
-        + json.dumps(
-            {
-                "task": TITLE,
-                "mode": "dry-run" if dry_run else "live",
-                "status": status,
-                "accounts": account_total,
-                "success": succeeded,
-                "alreadyComplete": counts["alreadyComplete"],
-                "failure": failed,
-                "dryRun": counts["dry-run"],
-                "configurationError": bool(config_error),
-                "tasks": tasks,
-                "notification": notification,
-                "startTime": started_at,
-                "finishTime": finished_at,
-                "durationSeconds": elapsed,
-                "exitCode": exit_code,
-            },
-            ensure_ascii=False,
-            separators=(",", ":"),
-        ),
-        flush=True,
-    )
-    return exit_code
+        return notify_checkin(title, body, dry_run)
+    finally:
+        if credentials is not None:
+            os.environ['OUWEN_ACCOUNTS'] = credentials
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+def main():
+    raw = os.environ.get('OUWEN_ACCOUNTS')
+    if raw is not None:
+        os.environ['OUWEN_ACCOUNTS'] = '\n'.join(line for line in raw.splitlines() if not line.lstrip().startswith('#'))
+    try:
+        return run_checkin(ouwen_workflow(), ouwen_summary, send_notice=without_ouwen_password)
+    finally:
+        if raw is not None:
+            os.environ['OUWEN_ACCOUNTS'] = raw
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

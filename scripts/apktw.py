@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 # name: apk.tw每日签到
 # cron: 19 9 * * *
+# qinglong-notification-tasks: 建立会话,校验登录态,每日签到,读取积分摘要
 #
 # 来源：ychsieh95/auto-check-in apktw/apktw.py（MIT）
 # https://github.com/ychsieh95/auto-check-in
@@ -29,1130 +30,699 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-"""apk.tw（Discuz!）每日签到 — 青龙维护版。
-
-功能清点（相对上游 apktw/apktw.py + README 入口流程）：
-- 用户名密码登录（登录页 formhash；图像验证码或 Cloudflare Turnstile 经 2captcha）
-- Cookie 会话复用（环境变量提供 Cookie，不再默认 pickle 落盘）
-- 校验登录态（home.php?mod=spacecp）
-- 每日 dsu_amupper 签到，解析累计/连续天数与今日是否已签
-- 读取用户组与积分摘要（鑽石/碎鑽/經驗/金豆等，只读展示）
-- 移除对私有 i18n / BeautifulSoup 依赖、默认 .session_cookies.pkl、原始响应片段打印
-- 多账号换行、APKTW_DRY_RUN 断网预演、超时、业务核验、时间轴日志、青龙通知、TASK_SUMMARY
-
-APKTW_ACCOUNT（必填）：每个非空行一个账号。
-  1) 用户名|密码
-  2) 用户名|密码|2captcha密钥（仅按最后一个疑似密钥拆分）
-  3) 备注|用户名|密码[|2captcha密钥]
-  4) 完整 Cookie（须含 auth= 或 saltkey=）；可选 备注|Cookie
-全局可选 APKTW_2CAPTCHA_KEY；仅当账号行未带密钥时用于密码登录。
-APKTW_COOKIE：兼容别名，仅当 APKTW_ACCOUNT 为空时读取（Cookie 行格式同上）。
-APKTW_DRY_RUN=1：完全断网预演。
-建议 Cron：0 8 * * *。不打印密码、Cookie、Token、验证码密钥或原始响应。
-"""
-
+"""APK.TW 每日签到。配置本人登录 Cookie，或使用无附加验证的普通登录。"""
 from __future__ import annotations
-
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
-import base64
+from dataclasses import dataclass, field
+from datetime import datetime
+import fnmatch
+import hashlib
+from html import unescape
+from html.parser import HTMLParser
 import http.cookiejar
+import importlib.util
 import json
+import math
 import os
+from pathlib import Path
 import re
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
-from datetime import datetime
-from html import unescape
-from typing import Any, Dict, List, Optional, Tuple
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 SCRIPT_NAME = "apk.tw每日签到"
 CATALOG_ID = "22d5d26fa295b1ea"
-SCRIPT_FILENAME = "candidate.py"
 BASE_URL = "https://apk.tw"
-LOGIN_URL = f"{BASE_URL}/member.php?mod=logging&action=login"
-LOGIN_POST_URL = (
-    f"{BASE_URL}/member.php?mod=logging&action=login&loginsubmit=yes"
-)
-SECCODE_MODID = "member::logging"
-TWOCAPTCHA_SUBMIT_URL = "https://2captcha.com/in.php"
-TWOCAPTCHA_RESULT_URL = "https://2captcha.com/res.php"
-TWOCAPTCHA_POLL_INTERVAL = 5
-TWOCAPTCHA_POLL_TIMEOUT = 120
-MAX_LOGIN_ATTEMPTS = 3
-HTTP_TIMEOUT = 20
+LOGIN_URL = BASE_URL + "/member.php?mod=logging&action=login"
+LOGIN_POST_URL = LOGIN_URL + "&loginsubmit=yes"
+SESSION_URL = BASE_URL + "/home.php?mod=spacecp"
+FORUM_URL = BASE_URL + "/forum.php"
+PROFILE_URL = BASE_URL + "/home.php?mod=space&do=profile"
+CREDITS_URL = BASE_URL + "/home.php?mod=spacecp&ac=credit&showcredit=1&inajax=1&ajaxtarget=extcreditmenu_menu"
+HOSTS = {"apk.tw", "www.apk.tw"}
+REDIRECTS = {301, 302, 303, 307, 308}
+RESTRICTED_HTTP = {401, 403, 418, 423, 429, 503}
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
-DRY_RUN_ENV = "APKTW_DRY_RUN"
-ACCOUNT_ENV = "APKTW_ACCOUNT"
-COOKIE_ALIAS_ENV = "APKTW_COOKIE"
-CAPTCHA_ENV = "APKTW_2CAPTCHA_KEY"
-UA = (
-    "Mozilla/5.0 (X11; Linux x86_64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/125.0.0.0 Safari/537.36"
-)
-TRUE_VALUES = {"1", "true", "yes", "on"}
-FALSE_VALUES = {"0", "false", "no", "off"}
-ICONS = {
-    "success": "✅",
-    "alreadyComplete": "☑️",
-    "skipped": "⏭️",
-    "warning": "⚠️",
-    "failure": "❌",
-}
-CREDIT_FIELDS = {
-    "1": "鑽石",
-    "2": "碎鑽",
-    "3": "經驗",
-    "4": "幫助",
-    "5": "技術",
-    "6": "貢獻",
-    "7": "宣傳",
-    "8": "金豆",
-}
+YES = {"1", "true", "yes", "on"}
+NO = {"0", "false", "no", "off"}
+ICONS = {"success": "✅", "alreadyComplete": "☑️", "skipped": "⏭️", "failed": "❌"}
+STEPS = ("建立会话", "校验登录态", "每日签到", "读取积分摘要")
+CREDIT_NAMES = {"1": "鑽石", "2": "碎鑽", "3": "經驗", "8": "金豆"}
+FIELD_NAME = re.compile(r"[A-Za-z0-9_!#$%&'*+.^`|~-]+")
+COOKIE_MARKER = re.compile(r"(?:^|;)\s*(?:[A-Za-z0-9_]+_)?(?:auth|saltkey)\s*=", re.I)
+FORUM_CHALLENGE = re.compile(
+    r"cf-chl-|challenge-platform|<[^<>]*class=[\"'][^\"']*\bcf-turnstile\b|"
+    r"<[^<>]*name=[\"'](?:cf-turnstile-response|g-recaptcha-response)[\"']|"
+    r"verify you are human|checking your browser|too many requests", re.I)
+LOGIN_VERIFICATION = re.compile(
+    r"\bupdateseccode\s*\(\s*[\"']|\bupdateseccheck\s*\(\s*[\"']|"
+    r"<(?:input|div)[^<>]*\b(?:name|id)=[\"'](?:seccodeverify|seccheckverify)[\"']|"
+    r"<(?:div|iframe)[^<>]*\bdata-sitekey=[\"']|"
+    r"(?:請|请)(?:先)?(?:輸入|输入|完成)(?:圖形|图形|安全|人機|人机)?(?:驗證|验证)|"
+    r"(?:安全提問|安全提问|二次驗證|二次验证|雙重認證|双重认证).{0,20}(?:必須|必须|需要|錯誤|错误)|"
+    r"(?:驗證碼|验证码)(?:不正確|不正确|錯誤|错误|必填|為空|为空)|"
+    r"密碼錯誤次數過多|密码错误次数过多|請稍後再嘗試登錄|请稍后再尝试登录|"
+    r"操作過於頻繁|操作过于频繁|訪問過於頻繁|访问过于频繁|請求過於頻繁|请求过于频繁|"
+    r"您的請求已被限制|您的请求已被限制|暫時封鎖|暂时封锁|已達到訪問上限|已达到访问上限", re.I)
 
 
 class SafeError(Exception):
-    """脱敏业务/配置错误。"""
+    """Message contains no secrets or remote response content."""
+
+
+class StopService(SafeError):
+    """A verification or rate restriction stops the remaining APK.TW requests."""
 
 
 @dataclass
 class Account:
     index: int
-    label: str
-    username: str = ""
-    password: str = ""
-    captcha_key: str = ""
-    cookie: str = ""
+    nickname: str = field(default="", repr=False)
+    username: str = field(default="", repr=False)
+    password: str = field(default="", repr=False)
+    cookie: dict[str, str] = field(default_factory=dict, repr=False)
 
     @property
-    def mode(self) -> str:
-        return "cookie" if self.cookie else "password"
+    def mode(self):
+        return "Cookie 会话" if self.cookie else "普通密码登录"
 
-    def secrets(self) -> List[str]:
-        values = [self.password, self.captcha_key, self.cookie]
-        return [v for v in values if v]
+    @property
+    def keys(self):
+        return cookie_keys(self.cookie) if self.cookie else {("username", self.username.casefold())}
 
-
-def now() -> datetime:
-    return datetime.now()
-
-
-def ts(dt: Optional[datetime] = None) -> str:
-    return (dt or now()).strftime("%H:%M:%S")
+    @property
+    def secrets(self):
+        return (self.password, self.username, *self.cookie.values())
 
 
-def iso(dt: Optional[datetime] = None) -> str:
-    return (dt or now()).strftime("%Y-%m-%d %H:%M:%S")
+def timestamp():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def log(message: str) -> None:
-    print(f"[{ts()}] {message}", flush=True)
+def log(message):
+    print(f"[{time.strftime('%H:%M:%S')}] {message}", flush=True)
 
 
-def log_stage(index: int, title: str, detail: str = "") -> None:
-    suffix = f" — {detail}" if detail else ""
-    log(f"阶段{index} {title}{suffix}")
+def plain_text(value):
+    return " ".join(unescape(re.sub(r"<[^>]+>", "", str(value))).split())
 
 
-def env(name: str, default: str = "") -> str:
-    value = os.environ.get(name)
-    return default if value is None else value.strip()
-
-
-def env_truthy(name: str, default: bool = False) -> bool:
-    raw = env(name)
-    if not raw:
-        return default
-    low = raw.lower()
-    if low in TRUE_VALUES:
-        return True
-    if low in FALSE_VALUES:
-        return False
-    raise SafeError(f"{name} 须为开关值（1/0、true/false）")
-
-
-def clean_text(value: Any) -> str:
-    if value is None:
+def public_label(value, secrets):
+    if not isinstance(value, str):
         return ""
-    text = str(value).replace("\r", " ").replace("\n", " ")
-    return " ".join(text.split()).strip()
-
-
-def redact(text: str, secrets: List[str]) -> str:
-    out = clean_text(text)
-    for secret in sorted({s for s in secrets if s}, key=len, reverse=True):
-        if len(secret) >= 4:
-            out = out.replace(secret, "[敏感值]")
-    out = re.sub(
-        r"(?i)(cookie|token|authorization|session|password|auth|key)=([^;\s&]+)",
-        r"\1=[敏感值]",
-        out,
-    )
-    return "".join(ch for ch in out if ch.isprintable())[:240]
-
-
-def looks_like_cookie(text: str) -> bool:
-    low = text.lower()
-    if "=" not in text:
-        return False
-    return (
-        "auth=" in low
-        or "saltkey=" in low
-        or ";" in text
-        or re.search(r"(?i)\b[a-z0-9_]*auth\b\s*=", text) is not None
-    )
-
-
-def looks_like_captcha_key(text: str) -> bool:
-    value = text.strip()
-    return bool(re.fullmatch(r"[0-9a-fA-F]{32}", value))
-
-
-def parse_account_line(line_no: int, text: str, global_captcha: str) -> Account:
-    label = ""
-    payload = text
-    if "|" in text:
-        head, rest = text.split("|", 1)
-        head = head.strip()
-        rest = rest.strip()
-        if head and looks_like_cookie(rest) and not looks_like_cookie(head):
-            label = head
-            payload = rest
-        elif head and not looks_like_cookie(text) and text.count("|") >= 2:
-            # 备注|用户名|密码[...]
-            parts = [p.strip() for p in text.split("|")]
-            captcha = ""
-            if looks_like_captcha_key(parts[-1]):
-                captcha = parts[-1]
-                parts = parts[:-1]
-            if len(parts) < 3:
-                raise SafeError(f"第 {line_no} 行账号格式无效")
-            label = parts[0]
-            username = parts[1]
-            password = "|".join(parts[2:])
-            if not username or not password:
-                raise SafeError(f"第 {line_no} 行用户名或密码为空")
-            return Account(
-                index=0,
-                label=label or username,
-                username=username,
-                password=password,
-                captcha_key=captcha or global_captcha,
-            )
-
-    if looks_like_cookie(payload):
-        if any(ord(ch) < 32 for ch in payload):
-            raise SafeError(f"第 {line_no} 行 Cookie 含控制字符")
-        return Account(
-            index=0,
-            label=label or f"账号Cookie",
-            cookie=payload,
-        )
-
-    if "|" not in payload:
-        raise SafeError(
-            f"第 {line_no} 行格式无效：密码登录须为 用户名|密码，"
-            "Cookie 行须含 auth= 或 saltkey="
-        )
-    left, right = payload.split("|", 1)
-    username = left.strip()
-    password = right.strip()
-    captcha = ""
-    if "|" in password:
-        maybe_user_pass, maybe_key = password.rsplit("|", 1)
-        if looks_like_captcha_key(maybe_key):
-            password = maybe_user_pass.strip()
-            captcha = maybe_key.strip()
-    if not username or not password:
-        raise SafeError(f"第 {line_no} 行用户名或密码为空")
-    if any(ord(ch) < 32 for ch in password):
-        raise SafeError(f"第 {line_no} 行密码含控制字符")
-    return Account(
-        index=0,
-        label=label or username,
-        username=username,
-        password=password,
-        captcha_key=captcha or global_captcha,
-    )
-
-
-def load_accounts() -> List[Account]:
-    raw = env(ACCOUNT_ENV)
-    source = ACCOUNT_ENV
-    if not raw:
-        raw = env(COOKIE_ALIAS_ENV)
-        source = COOKIE_ALIAS_ENV
-    if not raw:
-        raise SafeError(
-            f"请设置必填环境变量 {ACCOUNT_ENV}（或兼容别名 {COOKIE_ALIAS_ENV}）"
-        )
-    global_captcha = env(CAPTCHA_ENV)
-    accounts: List[Account] = []
-    for line_no, line in enumerate(raw.splitlines(), 1):
-        text = line.strip()
-        if not text or text.startswith("#"):
-            continue
-        account = parse_account_line(line_no, text, global_captcha)
-        account.index = len(accounts) + 1
-        if account.label == "账号Cookie":
-            account.label = f"账号{account.index}"
-        accounts.append(account)
-    if not accounts:
-        raise SafeError(f"{source} 未解析到任何有效账号")
-    return accounts
-
-
-def http_timeout() -> float:
-    raw = env("APKTW_TIMEOUT")
-    if not raw:
-        return float(HTTP_TIMEOUT)
-    try:
-        value = float(raw)
-    except ValueError as exc:
-        raise SafeError("APKTW_TIMEOUT 须为数字秒数") from exc
-    if value < 5 or value > 60:
-        raise SafeError("APKTW_TIMEOUT 须在 5 到 60 秒之间")
+    value = value.strip()
+    if (not value or len(value) > 48 or not value.isprintable()
+            or re.search(r"@|https?://|(?:\+?\d[ -]?){7,}|bearer|token|session|cookie|password", value, re.I)
+            or any(secret and secret in value for secret in secrets)):
+        return ""
     return value
 
 
+def normalized_cookie(text, line):
+    result = {}
+    for part in text.strip(" ;").split(";"):
+        name, separator, value = part.strip().partition("=")
+        if (not separator or not FIELD_NAME.fullmatch(name) or not value
+                or not value.isascii() or not value.isprintable() or name in result):
+            raise SafeError(f"第 {line} 行 Cookie 字段格式无效")
+        result[name] = value
+    if not COOKIE_MARKER.search(";".join(f"{name}=" for name in result)):
+        raise SafeError(f"第 {line} 行 Cookie 须含论坛 auth 或 saltkey 字段")
+    return result
+
+
+def cookie_keys(fields):
+    keys = set()
+    if fields:
+        ordered = json.dumps(sorted(fields.items()), separators=(",", ":")).encode()
+        keys.add(("cookie", hashlib.sha256(ordered).digest()))
+    for key, value in fields.items():
+        if key.lower() == "auth" or key.lower().endswith("_auth"):
+            keys.add(("session", hashlib.sha256(value.encode()).digest()))
+    return keys
+
+
+def parse_account_line(line, text, *, cookie_only=False):
+    label, separator, tail = text.partition("|")
+    if COOKIE_MARKER.search(label) or not separator and COOKIE_MARKER.search(text):
+        return Account(line, cookie=normalized_cookie(text, line))
+    if separator and COOKIE_MARKER.search(tail):
+        return Account(line, nickname=label.strip(), cookie=normalized_cookie(tail, line))
+    if cookie_only:
+        raise SafeError(f"第 {line} 行旧 Cookie 变量须填写本人论坛会话")
+    columns = [item.strip() for item in text.split("|")]
+    # Old rows may end in a fixed-format retired credential. Discard it locally.
+    if len(columns) >= 3 and re.fullmatch(r"[A-Fa-f0-9]{32}", columns[-1]):
+        columns.pop()
+    nickname, username, password = "", "", ""
+    if len(columns) == 2:
+        username, password = columns
+    elif len(columns) > 2:
+        nickname, username, *remaining = columns
+        password = "|".join(remaining)
+    if (not username or not password or not username.isprintable() or not password.isprintable()
+            or len(username) > 128 or len(password) > 4096):
+        raise SafeError(f"第 {line} 行需填写有效的 用户名|密码 或本人完整 Cookie")
+    return Account(line, nickname, username, password)
+
+
+def load_accounts():
+    accounts = []
+    for key in ("APKTW_ACCOUNT", "APKTW_COOKIE"):
+        for line, raw in enumerate(os.getenv(key, "").splitlines(), 1):
+            value = raw.strip()
+            if value and not value.startswith("#"):
+                account = parse_account_line(line, value, cookie_only=key == "APKTW_COOKIE")
+                account.index = len(accounts) + 1
+                accounts.append(account)
+    if not accounts:
+        raise SafeError("请设置 APKTW_ACCOUNT 或兼容的 APKTW_COOKIE")
+    return accounts
+
+
+def settings():
+    raw = os.getenv("APKTW_DRY_RUN", "").strip().lower()
+    if raw not in YES | NO | {""}:
+        raise SafeError("APKTW_DRY_RUN 须为 1、0 或对应的真假值")
+    try:
+        timeout = float(os.getenv("APKTW_TIMEOUT", "").strip() or "20")
+    except ValueError:
+        raise SafeError("APKTW_TIMEOUT 须为 5 至 60 秒") from None
+    if not math.isfinite(timeout) or not 5 <= timeout <= 60:
+        raise SafeError("APKTW_TIMEOUT 须为 5 至 60 秒")
+    return raw in YES, timeout
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def approved_url(url):
+    parts = urllib.parse.urlsplit(url)
+    if (parts.scheme != "https" or parts.netloc.lower() not in HOSTS
+            or parts.fragment or parts.path not in ("/", "/forum.php", "/index.php", "/member.php", "/home.php", "/plugin.php")):
+        raise StopService("请求地址或跳转脱离本站核定范围")
+    return parts
+
+
+def is_login(parts):
+    args = urllib.parse.parse_qs(parts.query)
+    return parts.path == "/member.php" and args.get("mod") == ["logging"] and args.get("action") == ["login"]
+
+
+def read_page(response, timeout):
+    pieces = []
+    remaining = MAX_RESPONSE_BYTES + 1
+    started = time.monotonic()
+    while remaining:
+        chunk = response.read(min(8192, remaining))
+        if not chunk:
+            break
+        pieces.append(chunk)
+        remaining -= len(chunk)
+        if remaining <= 0 or time.monotonic() - started > timeout:
+            raise SafeError("论坛响应过大或读取超时")
+    body = b"".join(pieces)
+    encoding = response.headers.get_content_charset() or "utf-8"
+    try:
+        return body.decode(encoding, errors="replace")
+    except LookupError:
+        return body.decode("utf-8", errors="replace")
+
+
+def stop_on_response(status, body, *, account_login=False, ajax=False):
+    if status in RESTRICTED_HTTP:
+        raise StopService(f"论坛返回 HTTP {status}，请在官网核对登录验证或访问限制")
+    if FORUM_CHALLENGE.search(body):
+        raise StopService("论坛要求网页验证，请在官网手动完成")
+    if (account_login or ajax or len(body) < 4096) and LOGIN_VERIFICATION.search(body):
+        raise StopService("论坛要求登录验证或已限制访问，请在官网处理")
+
+
 class HttpClient:
-    def __init__(self, timeout: float, cookie_header: str = "") -> None:
+    def __init__(self, timeout, cookie=None):
         self.timeout = timeout
         self.jar = http.cookiejar.CookieJar()
+        for name, value in (cookie or {}).items():
+            self.jar.set_cookie(http.cookiejar.Cookie(0, name, value, None, False, "apk.tw",
+                False, False, "/", True, True, None, True, None, None, {}, False))
         self.opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(self.jar)
-        )
-        self.cookie_header = cookie_header.strip()
+            urllib.request.HTTPCookieProcessor(self.jar), NoRedirect())
 
-    def _headers(self, extra: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+    def request(self, url, *, data=None, mutation=False, ajax=False):
+        path = approved_url(url)
+        login = is_login(path)
         headers = {
-            "User-Agent": UA,
+            "User-Agent": "Mozilla/5.0 (Qinglong APK.TW task)",
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8",
             "Referer": BASE_URL + "/",
         }
-        if self.cookie_header:
-            headers["Cookie"] = self.cookie_header
-        if extra:
-            headers.update(extra)
-        return headers
-
-    def request(
-        self,
-        url: str,
-        *,
-        data: Optional[Dict[str, str]] = None,
-        headers: Optional[Dict[str, str]] = None,
-        method: Optional[str] = None,
-        allow_hosts: Optional[Tuple[str, ...]] = None,
-    ) -> Tuple[str, str]:
-        parts = urllib.parse.urlsplit(url)
-        allowed = allow_hosts or ("apk.tw", "www.apk.tw")
-        if parts.scheme != "https" or parts.netloc.lower() not in allowed:
-            raise SafeError("拒绝非本站或非 HTTPS 请求")
-        body = None
-        req_headers = self._headers(headers)
-        if data is not None:
-            body = urllib.parse.urlencode(data).encode("utf-8")
-            req_headers.setdefault(
-                "Content-Type", "application/x-www-form-urlencoded"
-            )
-        req = urllib.request.Request(
-            url,
-            data=body,
-            headers=req_headers,
-            method=method or ("POST" if body is not None else "GET"),
-        )
+        if ajax:
+            headers["X-Requested-With"] = "XMLHttpRequest"
+        body = urllib.parse.urlencode(data).encode() if data is not None else None
+        if body is not None:
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        request = urllib.request.Request(url, data=body, headers=headers, method="POST" if body is not None else "GET")
         try:
-            with self.opener.open(req, timeout=self.timeout) as resp:
-                raw = resp.read(MAX_RESPONSE_BYTES + 1)
-                if len(raw) > MAX_RESPONSE_BYTES:
-                    raise SafeError("业务响应超过大小限制")
-                charset = resp.headers.get_content_charset() or "utf-8"
-                final_url = resp.geturl()
-                return raw.decode(charset, errors="replace"), final_url
-        except SafeError:
-            raise
-        except urllib.error.HTTPError as exc:
-            raise SafeError(f"HTTP {exc.code}") from exc
-        except urllib.error.URLError as exc:
-            raise SafeError("网络错误或超时") from exc
-        except TimeoutError as exc:
-            raise SafeError("请求超时") from exc
+            try:
+                response = self.opener.open(request, timeout=self.timeout)
+            except urllib.error.HTTPError as error:
+                response = error
+            with response:
+                code = response.code
+                stop_on_response(code, "")
+                if code in REDIRECTS:
+                    location = response.headers.get("Location")
+                    if not location:
+                        raise SafeError("论坛重定向回执缺少目标")
+                    moved = urllib.parse.urljoin(url, location)
+                    redirected = approved_url(moved)
+                    if is_login(redirected):
+                        if not login:
+                            raise SafeError("本站会话已失效，请手动登录后更新 Cookie")
+                        raise StopService("论坛继续要求登录验证，请在官网处理")
+                    if code in (307, 308) and (data is not None or mutation):
+                        raise SafeError("论坛要求重复提交，本次写入状态待核对")
+                    if (data is not None or mutation) and redirected.path in ("/", "/forum.php", "/index.php", "/home.php"):
+                        # The caller verifies the result via the fixed account/status route.
+                        return "", moved
+                    raise SafeError("论坛接口返回重定向，请在官网核对当前地址")
+                page = read_page(response, self.timeout)
+                stop_on_response(code, page, account_login=login, ajax=ajax)
+                if not 200 <= code < 300:
+                    raise SafeError(f"论坛返回 HTTP {code}，请核对服务状态")
+                if not login and re.search(r"您需要先登[錄录]", page):
+                    raise SafeError("论坛登录态无效，请手动登录后更新本人 Cookie")
+                final_url = response.geturl()
+                approved_url(final_url)
+                return page, final_url
+        except (urllib.error.URLError, OSError, TimeoutError):
+            raise SafeError("网络错误或请求超时，写入结果请在官网核对") from None
+
+    def cookie_keys(self):
+        return cookie_keys({cookie.name: cookie.value for cookie in self.jar})
 
 
-def extract_form_hash(html: str) -> str:
-    match = re.search(
-        r'name=["\']formhash["\']\s+value=["\']([a-f0-9]+)["\']',
-        html,
-        flags=re.I,
-    )
-    if match:
-        return match.group(1)
-    match = re.search(r'formhash["\s]+value="([a-f0-9]+)"', html)
-    if match:
-        return match.group(1)
-    match = re.search(r"formhash=([a-f0-9]+)", html)
-    if match:
-        return match.group(1)
-    raise SafeError("未能解析登录表单令牌")
+class LoginForm(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.token = ""
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "input":
+            fields = dict(attrs)
+            value = fields.get("value", "")
+            if fields.get("name") == "formhash" and isinstance(value, str) and re.fullmatch(r"[a-fA-F0-9]{4,32}", value):
+                self.token = value
 
 
-def extract_seccode_idhash(html: str) -> Optional[str]:
-    match = re.search(r"updateseccode\('([^']+)'", html)
-    return match.group(1) if match else None
+def extract_form_hash(html):
+    parser = LoginForm()
+    parser.feed(html)
+    if parser.token:
+        return parser.token
+    token = re.search(r"\bformhash=([a-f0-9]{4,32})\b", html, re.I)
+    if token:
+        return token[1]
+    raise SafeError("普通登录表单令牌不可用，请在官网核对页面")
 
 
-def extract_turnstile_sitekey(html: str) -> Optional[str]:
-    text = re.sub(r"\\+(['\"])", r"\1", html)
-    if "turnstile" not in text.lower():
-        return None
-    match = re.search(r'data-sitekey=["\']([^"\']+)["\']', text, flags=re.I)
-    if match:
-        return match.group(1)
-    match = re.search(r"\bsitekey\s*:\s*['\"]([^'\"]+)['\"]", text)
-    if match:
-        return match.group(1)
-    raise SafeError("检测到 Turnstile 但缺少 sitekey")
+def login_with_password(account, client):
+    html, _ = client.request(LOGIN_URL)
+    stop_on_response(200, html, account_login=True)
+    form = {
+        "formhash": extract_form_hash(html), "referer": BASE_URL, "loginfield": "username",
+        "username": account.username, "password": account.password, "questionid": "0",
+        "answer": "", "cookietime": "2592000",
+    }
+    receipt, final_url = client.request(LOGIN_POST_URL, data=form, mutation=True)
+    stop_on_response(200, receipt, account_login=True)
+    if re.search(r"密码错误|密碼錯誤|login_invalid|用户名不存在|用戶名不存在", receipt):
+        raise SafeError("用户名或密码未获论坛确认，请在官网核对")
+    if (not is_login(approved_url(final_url))
+            or any(key in receipt for key in ("欢迎您回来", "歡迎您回來", "succeedhandle_login", "main_succeed"))
+            or any(kind == "session" for kind, _ in client.cookie_keys())):
+        return
+    raise SafeError("论坛登录回执不明确，请手动登录后更新会话")
 
 
-def extract_nickname(html: str) -> Optional[str]:
-    patterns = [
+def verified_identity(html):
+    patterns = (
         r'title=["\']訪問我的空間["\']>([^<]+)</a>',
         r'title=["\']访问我的空间["\']>([^<]+)</a>',
         r'id=["\']um["\'][\s\S]{0,400}?>([^<]{1,64})</strong>',
         r'class=["\'][^"\']*vwmy[^"\']*["\'][^>]*>([^<]+)<',
-    ]
+        r'(?:歡迎您回來|欢迎您回来)[，,]\s*([^，,<\s]+)',
+    )
     for pattern in patterns:
-        match = re.search(pattern, html, flags=re.I)
+        match = re.search(pattern, html, re.I)
         if match:
-            name = clean_text(re.sub(r"<[^>]+>", "", match.group(1)))
-            if name and len(name) <= 64 and "http" not in name.lower():
-                return name
-    return None
+            value = plain_text(match[1])
+            if value and len(value) <= 64 and value.isprintable() and "http" not in value.lower():
+                return value
+    return ""
 
 
-def external_json_request(
-    url: str,
-    *,
-    timeout: float,
-    data: Optional[Dict[str, str]] = None,
-    params: Optional[Dict[str, str]] = None,
-) -> Dict[str, Any]:
-    if params:
-        url = url + ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
-    body = None
-    headers = {"User-Agent": UA, "Accept": "application/json"}
-    if data is not None:
-        body = urllib.parse.urlencode(data).encode("utf-8")
-        headers["Content-Type"] = "application/x-www-form-urlencoded"
-    parts = urllib.parse.urlsplit(url)
-    if parts.scheme != "https" or parts.netloc.lower() not in {
-        "2captcha.com",
-        "www.2captcha.com",
-    }:
-        raise SafeError("拒绝非 2captcha HTTPS 请求")
-    req = urllib.request.Request(
-        url, data=body, headers=headers, method="POST" if body else "GET"
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read(65536)
-            return json.loads(raw.decode("utf-8", errors="replace"))
-    except Exception as exc:
-        raise SafeError("2captcha 请求失败或超时") from exc
+def verify_login(client):
+    page, url = client.request(SESSION_URL)
+    if (is_login(approved_url(url)) or "您需要先登錄" in page or "您需要先登录" in page
+            or "action=logout" not in page):
+        raise SafeError("论坛登录态无效，请手动登录后更新本人 Cookie")
+    return verified_identity(page)
 
 
-def solve_2captcha(captcha_key: str, task: Dict[str, str], timeout: float) -> str:
-    if not captcha_key:
-        raise SafeError("登录需要验证码，但未配置 APKTW_2CAPTCHA_KEY")
-    payload = {"key": captcha_key, "json": "1"}
-    payload.update(task)
-    data = external_json_request(
-        TWOCAPTCHA_SUBMIT_URL, timeout=timeout, data=payload
-    )
-    if data.get("status") != 1:
-        raise SafeError("2captcha 提交失败")
-    task_id = str(data.get("request") or "")
-    if not task_id:
-        raise SafeError("2captcha 未返回任务编号")
-    deadline = time.monotonic() + TWOCAPTCHA_POLL_TIMEOUT
-    while time.monotonic() < deadline:
-        time.sleep(TWOCAPTCHA_POLL_INTERVAL)
-        result = external_json_request(
-            TWOCAPTCHA_RESULT_URL,
-            timeout=timeout,
-            params={
-                "key": captcha_key,
-                "action": "get",
-                "id": task_id,
-                "json": "1",
-            },
-        )
-        if result.get("status") == 1:
-            token = str(result.get("request") or "").strip()
-            if not token:
-                raise SafeError("2captcha 返回空结果")
-            return token
-        if result.get("request") != "CAPCHA_NOT_READY":
-            raise SafeError("2captcha 识别失败")
-    raise SafeError("2captcha 识别超时")
+def checkin_receipt(html):
+    total = re.search(r"累[計计][簽签]到[：:](?:</strong>)?\s*(\d{1,8})\s*次", html)
+    streak = re.search(r"[連连][續续][簽签]到[：:](?:</strong>)?\s*(\d{1,8})\s*次", html)
+    last = re.search(r"您上次[簽签]到[時时][間间][為为]</strong>\s*[:：]?\s*(\d{4}-\d{1,2}-\d{1,2})", html)
+    today = re.search(r"GMT\+8,\s*(\d{4}-\d{1,2}-\d{1,2})", html)
+    positive = bool(re.search(r"/source/plugin/dsu_amupper/images/wb\.gif", html))
+    if today and last:
+        positive = positive or tuple(map(int, today[1].split("-"))) == tuple(map(int, last[1].split("-")))
+    return positive, (int(total[1]) if total else None), (int(streak[1]) if streak else None)
 
 
-def validate_captcha_image(image_bytes: bytes) -> None:
-    if not image_bytes or not image_bytes.startswith(
-        (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a", b"BM")
-    ):
-        raise SafeError("验证码图片无效")
+def perform_checkin(client):
+    page, _ = client.request(FORUM_URL)
+    confirmed, total, streak = checkin_receipt(page)
+    if confirmed:
+        return "alreadyComplete", total, streak
+    available = re.search(r'''id=["']my_amupper["'][^>]*\bformhash=([a-f0-9]{4,32})''', page, re.I)
+    if not available:
+        raise SafeError("未发现可用签到入口或明确已签到回执")
+    params = urllib.parse.urlencode({"id": "dsu_amupper:pper", "ajax": 1, "formhash": available[1],
+                                    "zjtesttimes": int(time.time() * 1000)}, safe=":")
+    client.request(BASE_URL + "/plugin.php?" + params, mutation=True, ajax=True)
+    page, _ = client.request(FORUM_URL)
+    confirmed, total, streak = checkin_receipt(page)
+    if not confirmed:
+        raise SafeError("论坛未回读确认今日签到，写入结果请在官网核对")
+    return "success", total, streak
 
 
-def fetch_seccode_challenge(client: HttpClient, idhash: str) -> str:
-    url = (
-        f"{BASE_URL}/misc.php?"
-        + urllib.parse.urlencode(
-            {
-                "mod": "seccode",
-                "action": "update",
-                "idhash": idhash,
-                "modid": SECCODE_MODID,
-                "inajax": "1",
-                "ajaxtarget": f"seccode_{idhash}",
-            }
-        )
-    )
-    text, _ = client.request(url)
-    return re.sub(r"\\+(['\"])", r"\1", text)
-
-
-def fetch_captcha_image(
-    client: HttpClient, idhash: str, challenge_html: str, timeout: float
-) -> bytes:
-    if extract_turnstile_sitekey(challenge_html):
-        raise SafeError("站点使用 Turnstile，无图像验证码")
-    img_url = (
-        f"{BASE_URL}/misc.php?mod=seccode&update={int(time.time() * 1000)}"
-        f"&idhash={idhash}"
-    )
-    for src in re.findall(
-        r'''<img\b[^>]*\bsrc=["']([^"']+)["']''', challenge_html, flags=re.I
-    ):
-        if "mod=seccode" in unescape(src):
-            img_url = urllib.parse.urljoin(BASE_URL + "/", unescape(src))
-            break
-    parts = urllib.parse.urlsplit(img_url)
-    if parts.scheme != "https" or parts.netloc.lower() not in {"apk.tw", "www.apk.tw"}:
-        raise SafeError("验证码图片地址非法")
-    req = urllib.request.Request(img_url, headers=client._headers())
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read(512 * 1024)
-    except Exception as exc:
-        raise SafeError("下载验证码失败") from exc
-    validate_captcha_image(raw)
-    return raw
-
-
-def login_with_password(account: Account, client: HttpClient, timeout: float) -> None:
-    for attempt in range(1, MAX_LOGIN_ATTEMPTS + 1):
-        html, _ = client.request(LOGIN_URL)
-        formhash = extract_form_hash(html)
-        payload = {
-            "formhash": formhash,
-            "referer": BASE_URL,
-            "loginfield": "username",
-            "username": account.username,
-            "password": account.password,
-            "questionid": "0",
-            "answer": "",
-            "cookietime": "2592000",
-        }
-        idhash = extract_seccode_idhash(html)
-        challenge = ""
-        sitekey = None
-        if idhash:
-            payload.update(
-                {
-                    "seccodehash": idhash,
-                    "seccodemodid": SECCODE_MODID,
-                    "seccodeverify": "",
-                }
-            )
-            challenge = fetch_seccode_challenge(client, idhash)
-            sitekey = extract_turnstile_sitekey(challenge)
-        else:
-            sitekey = extract_turnstile_sitekey(html)
-
-        if sitekey:
-            token = solve_2captcha(
-                account.captcha_key,
-                {
-                    "method": "turnstile",
-                    "sitekey": sitekey,
-                    "pageurl": LOGIN_URL,
-                },
-                timeout,
-            )
-            payload["cf-turnstile-response"] = token
-        elif idhash:
-            image_bytes = fetch_captcha_image(client, idhash, challenge, timeout)
-            captcha_text = solve_2captcha(
-                account.captcha_key,
-                {
-                    "method": "base64",
-                    "body": base64.b64encode(image_bytes).decode("ascii"),
-                    "regsense": "1",
-                    "min_len": "4",
-                    "max_len": "4",
-                },
-                timeout,
-            )
-            payload["seccodeverify"] = captcha_text
-
-        log(f"  提交登录（第 {attempt}/{MAX_LOGIN_ATTEMPTS} 次，不输出凭据）")
-        resp_text, resp_url = client.request(LOGIN_POST_URL, data=payload)
-        if resp_url and "mod=logging" not in resp_url:
-            return
-        if any(
-            key in resp_text
-            for key in ("欢迎您回来", "歡迎您回來", "succeedhandle_login", "main_succeed")
-        ):
-            return
-        if idhash and ("驗證碼" in resp_text or "验证码" in resp_text):
-            log(f"  {ICONS['warning']} 验证码未通过，重试")
-            continue
-        if any(
-            key in resp_text
-            for key in ("密碼錯誤次數過多", "请稍后再尝试登录", "請稍後再嘗試登錄")
-        ):
-            raise SafeError("登录失败：账号被临时锁定")
-        if any(
-            key in resp_text
-            for key in ("密码错误", "密碼錯誤", "login_invalid", "errorhandle_")
-        ):
-            raise SafeError("登录失败：用户名或密码错误")
-        if any(
-            cookie.name == "auth" and cookie.value
-            for cookie in client.jar
-        ):
-            return
-        raise SafeError("登录结果不明确，请检查凭据或验证码配置")
-    raise SafeError(f"登录失败：已尝试 {MAX_LOGIN_ATTEMPTS} 次")
-
-
-def verify_login(client: HttpClient) -> Tuple[bool, Optional[str]]:
-    html, url = client.request(f"{BASE_URL}/home.php?mod=spacecp")
-    if "login" in url or "您需要先登錄" in html or "您需要先登录" in html:
-        return False, None
-    if "action=logout" not in html:
-        return False, None
-    nick = extract_nickname(html)
-    if not nick and html:
-        # 回退：部分皮肤把用户名放在顶部导航
-        match = re.search(r"歡迎您回來[，,]\s*([^，,<\s]+)", html)
-        if not match:
-            match = re.search(r"欢迎您回来[，,]\s*([^，,<\s]+)", html)
+def fetch_user_info(client, secrets):
+    entries = []
+    page, _ = client.request(PROFILE_URL)
+    group = re.search(r"用[戶户][組组].*?<a[^>]*ac=usergroup[^>]*>(.*?)</a>", page, re.S)
+    if group:
+        title = public_label(plain_text(group[1]), secrets)
+        if title:
+            entries.append("用户组 " + title)
+    balance, _ = client.request(CREDITS_URL, ajax=True)
+    for cid, label in CREDIT_NAMES.items():
+        match = re.search(rf'''id=["']hcredit_{cid}["']>([^<]*)</span>''', balance)
         if match:
-            nick = clean_text(match.group(1))
-    return True, nick
+            value = plain_text(match[1])
+            if re.fullmatch(r"-?\d[\d,]{0,14}(?:\.\d{1,4})?", value):
+                entries.append(label + " " + value)
+    return "，".join(entries)
 
 
-def perform_checkin(client: HttpClient) -> Dict[str, Any]:
-    html, _ = client.request(f"{BASE_URL}/forum.php")
-    pending = re.search(r'id="my_amupper"[^>]*formhash=([a-f0-9]+)', html)
-    triggered = False
-    if pending:
-        checkin_url = (
-            f"{BASE_URL}/plugin.php?id=dsu_amupper:pper&ajax=1"
-            f"&formhash={pending.group(1)}&zjtesttimes={int(time.time() * 1000)}"
-        )
-        client.request(
-            checkin_url,
-            headers={"X-Requested-With": "XMLHttpRequest"},
-        )
-        triggered = True
-        html, _ = client.request(f"{BASE_URL}/forum.php")
-
-    result: Dict[str, Any] = {
-        "triggered": triggered,
-        "total": None,
-        "consecutive": None,
-        "last_checkin": None,
-        "checked_in_today": False,
-        "message": None,
-    }
-    total_m = re.search(r"累計簽到[：:](?:</strong>)?\s*(\d+)\s*次", html)
-    if total_m:
-        result["total"] = int(total_m.group(1))
-    consec_m = re.search(r"連續簽到[：:](?:</strong>)?\s*(\d+)\s*次", html)
-    if consec_m:
-        result["consecutive"] = int(consec_m.group(1))
-    last_m = re.search(
-        r"您上次簽到時間為</strong>:?\s*([\d\-]+\s+[\d:]+)", html
-    )
-    if last_m:
-        result["last_checkin"] = last_m.group(1)
-    msg_m = re.search(r'<font color="red">(.*?)</font>', html)
-    if msg_m:
-        result["message"] = clean_text(msg_m.group(1))
-    footer_m = re.search(r"GMT\+8,\s*(\d+)-(\d+)-(\d+)", html)
-    if footer_m and last_m:
-        today = tuple(int(p) for p in footer_m.groups())
-        last_date = tuple(int(p) for p in last_m.group(1).split()[0].split("-"))
-        result["checked_in_today"] = today == last_date
-    # 已签到图标（chavyleung 同源判定）也可辅助确认
-    if not result["checked_in_today"] and re.search(
-        r"/source/plugin/dsu_amupper/images/wb\.gif", html
-    ):
-        result["checked_in_today"] = True
-    if result["total"] is None and result["last_checkin"] is None and not result["checked_in_today"]:
-        raise SafeError("未找到签到结果区域，请确认登录态")
-    if not result["checked_in_today"]:
-        raise SafeError("签到后未能确认今日已签到")
-    return result
-
-
-def fetch_user_info(client: HttpClient) -> Dict[str, Any]:
-    info: Dict[str, Any] = {"usergroup": None, "credits": {}}
-    html, _ = client.request(f"{BASE_URL}/home.php?mod=space&do=profile")
-    match = re.search(
-        r"用戶組.*?<a[^>]*ac=usergroup[^>]*>(.*?)</a>", html, flags=re.S
-    )
-    if not match:
-        match = re.search(
-            r"用户组.*?<a[^>]*ac=usergroup[^>]*>(.*?)</a>", html, flags=re.S
-        )
-    if match:
-        info["usergroup"] = clean_text(re.sub(r"<[^>]+>", "", match.group(1)))
-    credit_html, _ = client.request(
-        f"{BASE_URL}/home.php?mod=spacecp&ac=credit&showcredit=1"
-        "&inajax=1&ajaxtarget=extcreditmenu_menu"
-    )
-    for cid, name in CREDIT_FIELDS.items():
-        cm = re.search(rf'id="hcredit_{cid}">([^<]*)</span>', credit_html)
-        if cm:
-            info["credits"][name] = clean_text(cm.group(1))
-    return info
-
-
-def empty_stats() -> Dict[str, int]:
-    return {
-        "total": 0,
-        "success": 0,
-        "alreadyComplete": 0,
-        "skipped": 0,
-        "failed": 0,
-    }
+def run_account(account, total, timeout, dry, seen, privacy, service_stopped=False):
+    begin = time.monotonic()
+    label = f"账号 {account.index}/{total}"
+    nickname = public_label(account.nickname, privacy)
+    if nickname:
+        label += " · " + nickname
+    log(f"👤 {label} · 凭据模式 {account.mode}")
+    outcomes = {}
+    known_keys = account.keys
+    duplicate = bool(known_keys & seen)
+    blocked = duplicate or service_stopped
+    restriction = False
+    details = []
+    client = None
+    reason = "同账号配置已覆盖" if duplicate else "前序账号触发服务验证或限流" if service_stopped else ""
+    for number, name in enumerate(STEPS, 1):
+        tick = time.monotonic()
+        tag = f"阶段 {number}/{len(STEPS)} {name}"
+        log(f"⏳ {tag} 开始")
+        status, message = "skipped", reason
+        try:
+            if blocked:
+                pass
+            elif dry:
+                message = ("参数与请求计划通过，未发送请求" if number == 1 else "断网预演，未发送请求")
+                if number == 1:
+                    seen.update(known_keys)
+            elif number == 1:
+                client = HttpClient(timeout, account.cookie)
+                if not account.cookie:
+                    login_with_password(account, client)
+                status, message = "success", "普通登录回执已校验" if not account.cookie else "已载入本人会话"
+            elif number == 2:
+                official_id = verify_login(client)
+                keys = known_keys | client.cookie_keys()
+                if official_id:
+                    keys.add(("username", official_id.casefold()))
+                if keys & seen:
+                    duplicate, blocked, reason = True, True, "确认同一账号，跳过重复签到"
+                    message = reason
+                else:
+                    safe_id = public_label(official_id, privacy)
+                    message = f"会话已核验 · 官方账号 {safe_id}" if safe_id else "论坛登录态有效"
+                    status = "success"
+                seen.update(keys)
+            elif number == 3:
+                status, days, streak = perform_checkin(client)
+                message = "签到成功" if status == "success" else "今日已签到"
+                if days is not None:
+                    message += f" · 累计 {days} 次"
+                if streak is not None:
+                    message += f" · 连续 {streak} 次"
+            else:
+                info = fetch_user_info(client, privacy)
+                if info:
+                    status, message = "success", info
+                else:
+                    message = "论坛未返回可解析积分摘要"
+        except StopService as error:
+            status, message, reason = "failed", str(error), str(error)
+            blocked = restriction = True
+        except SafeError as error:
+            status, message = "failed", str(error)
+            blocked, reason = True, "前序阶段失败"
+            seen.update(known_keys)
+        except Exception:
+            status, message = "failed", "请求或回执处理异常"
+            blocked, reason = True, "前序阶段失败"
+            seen.update(known_keys)
+        if status != "skipped" or dry and number == 1 and not blocked:
+            details.append(message)
+        elapsed = round(time.monotonic() - tick, 3)
+        outcomes[name] = {"status": status, "message": message, "seconds": elapsed}
+        log(f"{ICONS[status]} {tag} {message} · {elapsed:.3f} 秒")
+    counts = {key: sum(value["status"] == key for value in outcomes.values()) for key in ICONS}
+    status = ("failure" if counts["failed"] else "skipped" if duplicate or service_stopped else "dry-run" if dry
+              else "alreadyComplete" if counts["alreadyComplete"] else "success")
+    elapsed = round(time.monotonic() - begin, 3)
+    log(f"📊 {label} 总任务 {len(STEPS)} | 成功 {counts['success']} | 已完成 {counts['alreadyComplete']} "
+        f"| 跳过 {counts['skipped']} | 失败 {counts['failed']} · {elapsed:.3f} 秒")
+    return {"account": account.index, "label": label, "status": status, "steps": outcomes, "stats": counts,
+            "elapsedSeconds": elapsed, "serviceRestricted": restriction, "detail": "；".join(details) or reason}
 
 
-def run_account_dry(account: Account, total: int) -> Dict[str, Any]:
-    started = time.monotonic()
-    stats = empty_stats()
-    identity = account.label or account.username or f"账号{account.index}"
-    log(f"—— 账号{account.index}/{total}（{identity}）开始 ——")
-    log_stage(1, "校验账号格式")
-    stats["total"] += 1
-    if account.mode == "cookie":
-        if not account.cookie or "=" not in account.cookie:
-            stats["failed"] += 1
-            log(f"  {ICONS['failure']} Cookie 无效")
-            ok = False
-            message = "Cookie 无效"
-        else:
-            stats["success"] += 1
-            log(f"  {ICONS['success']} Cookie 格式有效（不输出内容）")
-            ok = True
-            message = "Cookie 预演就绪"
-    else:
-        if not account.username or not account.password:
-            stats["failed"] += 1
-            log(f"  {ICONS['failure']} 用户名或密码缺失")
-            ok = False
-            message = "凭据不完整"
-        else:
-            stats["success"] += 1
-            has_key = "已配置" if account.captcha_key else "未配置（若遇验证码将失败）"
-            log(f"  {ICONS['success']} 密码登录参数就绪；2captcha {has_key}")
-            ok = True
-            message = "密码登录预演就绪"
-
-    log_stage(2, "预演登录校验", "跳过真实网络请求")
-    stats["total"] += 1
-    stats["skipped"] += 1
-    log(f"  {ICONS['skipped']} 断网预演：将校验 spacecp 登录态")
-
-    log_stage(3, "预演每日签到", "跳过真实网络请求")
-    stats["total"] += 1
-    stats["skipped"] += 1
-    log(f"  {ICONS['skipped']} 断网预演：将触发 dsu_amupper 签到并核验今日状态")
-
-    log_stage(4, "预演积分摘要", "跳过真实网络请求")
-    stats["total"] += 1
-    stats["skipped"] += 1
-    log(f"  {ICONS['skipped']} 断网预演：将读取用户组与积分")
-
-    elapsed = time.monotonic() - started
-    log(
-        f"{identity} 统计: 总任务={stats['total']} 成功={stats['success']} "
-        f"已完成={stats['alreadyComplete']} 跳过={stats['skipped']} "
-        f"失败={stats['failed']} 耗时={elapsed:.2f}秒"
-    )
-    return {
-        "ok": ok and stats["failed"] == 0,
-        "identity": identity,
-        "status": "success" if ok else "failure",
-        "message": message,
-        "stats": stats,
-        "elapsed": elapsed,
-    }
-
-
-def run_account_live(
-    account: Account, total: int, timeout: float
-) -> Dict[str, Any]:
-    started = time.monotonic()
-    stats = empty_stats()
-    identity = account.label or account.username or f"账号{account.index}"
-    secrets = account.secrets()
-    result: Dict[str, Any] = {
-        "ok": False,
-        "identity": identity,
-        "status": "failure",
-        "message": "",
-        "stats": stats,
-        "elapsed": 0.0,
-    }
-    log(f"—— 账号{account.index}/{total}（{identity}）开始 ——")
-    try:
-        log_stage(1, "建立会话")
-        stats["total"] += 1
-        client = HttpClient(
-            timeout, cookie_header=account.cookie if account.mode == "cookie" else ""
-        )
-        if account.mode == "password":
-            login_with_password(account, client, timeout)
-            log(f"  {ICONS['success']} 密码登录完成")
-        else:
-            log(f"  {ICONS['success']} 已载入 Cookie 会话")
-        stats["success"] += 1
-
-        log_stage(2, "校验登录态")
-        stats["total"] += 1
-        ok_login, nick = verify_login(client)
-        if not ok_login:
-            raise SafeError("登录态无效，请更新 Cookie 或检查账号密码")
-        if nick:
-            identity = nick
-            result["identity"] = nick
-            log(f"  {ICONS['success']} 官方身份：{nick}")
-        elif account.username:
-            identity = account.username
-            result["identity"] = identity
-            log(f"  {ICONS['success']} 登录成功，用户名：{account.username}")
-        else:
-            log(f"  {ICONS['success']} 登录态有效")
-        stats["success"] += 1
-
-        log_stage(3, "每日签到")
-        stats["total"] += 1
-        checkin = perform_checkin(client)
-        streak = checkin.get("consecutive")
-        total_days = checkin.get("total")
-        if checkin.get("triggered"):
-            stats["success"] += 1
-            message = (
-                f"签到成功：累计{total_days}次，连续{streak}次"
-                if total_days is not None
-                else "签到成功"
-            )
-            log(f"  {ICONS['success']} {message}")
-        else:
-            stats["alreadyComplete"] += 1
-            message = (
-                f"今日已签到：累计{total_days}次，连续{streak}次"
-                if total_days is not None
-                else "今日已签到"
-            )
-            log(f"  {ICONS['alreadyComplete']} {message}")
-        if checkin.get("message"):
-            log(f"  站点提示：{redact(str(checkin['message']), secrets)}")
-        result["message"] = message
-
-        log_stage(4, "读取积分摘要")
-        stats["total"] += 1
-        info = fetch_user_info(client)
-        parts = []
-        if info.get("usergroup"):
-            parts.append(f"用户组={info['usergroup']}")
-        for key in ("鑽石", "碎鑽", "經驗", "金豆"):
-            if key in info.get("credits", {}):
-                parts.append(f"{key}={info['credits'][key]}")
-        if parts:
-            stats["success"] += 1
-            summary = "，".join(parts)
-            log(f"  {ICONS['success']} {summary}")
-            result["message"] = f"{result['message']}；{summary}"
-        else:
-            stats["skipped"] += 1
-            log(f"  {ICONS['skipped']} 未解析到积分摘要（不影响签到成功）")
-
-        result["ok"] = True
-        result["status"] = "success"
-    except Exception as exc:
-        stats["failed"] += 1
-        message = (
-            str(exc) if isinstance(exc, SafeError) else "执行失败（已脱敏）"
-        )
-        result["ok"] = False
-        result["status"] = "failure"
-        result["message"] = redact(message, secrets)
-        log(f"  {ICONS['failure']} {result['message']}")
-
-    elapsed = time.monotonic() - started
-    result["elapsed"] = elapsed
-    result["stats"] = stats
-    log(
-        f"{result['identity']} 统计: 总任务={stats['total']} "
-        f"成功={stats['success']} 已完成={stats['alreadyComplete']} "
-        f"跳过={stats['skipped']} 失败={stats['failed']} 耗时={elapsed:.2f}秒"
-    )
-    return result
-
-
-def notify_should_send() -> bool:
-    switch = env("QINGLONG_NOTIFY", "auto").lower() or "auto"
-    if switch in FALSE_VALUES:
+def notify_should_send():
+    switch = os.getenv("QINGLONG_NOTIFY", "auto").strip().lower() or "auto"
+    if switch in NO or switch not in YES | {"auto"}:
         return False
-    if switch in TRUE_VALUES:
+    if switch in YES:
         return True
-    selectors_raw = os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
-    if selectors_raw is None:
-        return True
-    if selectors_raw.strip() == "":
-        return False
-    selectors = [s for s in re.split(r"[,;\s]+", selectors_raw.strip()) if s]
-    identities = {
-        CATALOG_ID,
-        SCRIPT_FILENAME,
-        f"scripts/{SCRIPT_FILENAME}",
-        "scripts/apktw_checkin.py",
-        "apktw_checkin.py",
-        "apktw.py",
-        SCRIPT_NAME,
-    }
-    for selector in selectors:
-        if selector == "*":
-            return True
-        for identity in identities:
-            if _ql_notify_fnmatch.fnmatch(identity.lower(), selector.lower()):
-                return True
-    return False
+    names = {CATALOG_ID, SCRIPT_NAME, "scripts/apktw.py", "apktw.py", Path(__file__).name,
+             "scripts/apktw_checkin.py", "apktw_checkin.py", "candidate.py"}
+    selected = re.split(r"[,;\s]+", os.getenv("QINGLONG_NOTIFY_SCRIPTS", "").lower())
+    return any(fnmatch.fnmatchcase(name.lower(), selector) for selector in selected for name in names if selector)
 
 
-def send_notification(title: str, body: str) -> str:
+def send_notification(title, body):
     if not notify_should_send():
         return "skipped"
+    extra = os.getenv("QINGLONG_NOTIFY_DIR", "").strip()
     try:
-        from notify import send as notify_send  # type: ignore
-
-        notify_send(title, body)
-        return "sent"
-    except Exception:
-        pass
-    search_dirs = []
-    custom = env("QINGLONG_NOTIFY_DIR")
-    if custom:
-        search_dirs.append(custom)
-    search_dirs.extend(["/ql/data/scripts", "/ql/scripts"])
-    for directory in search_dirs:
-        path = os.path.join(directory, "notify.py")
-        if not os.path.isfile(path):
-            continue
         try:
-            import importlib.util
-
-            spec = importlib.util.spec_from_file_location("ql_notify", path)
-            if spec is None or spec.loader is None:
+            from notify import send as notify_send
+        except ImportError:
+            notify_send = None
+        if callable(notify_send):
+            return "failed" if notify_send(title, body) is False else "sent"
+        folders = ([extra] if extra else []) + ["/ql/data/scripts", "/ql/scripts"]
+        for folder in folders:
+            path = Path(folder) / "notify.py"
+            if not path.is_file():
                 continue
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            send = getattr(mod, "send", None)
-            if callable(send):
-                send(title, body)
-                return "sent"
-        except Exception:
-            continue
+            spec = importlib.util.spec_from_file_location("ql_notify", path)
+            if spec and spec.loader:
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                if callable(getattr(module, "send", None)):
+                    return "failed" if module.send(title, body) is False else "sent"
+    except Exception:
+        return "failed"
     return "unavailable"
 
 
-def main() -> int:
-    task_start = now()
-    print("=" * 56)
-    print(f"  {SCRIPT_NAME}")
-    print("=" * 56)
-    dry = False
-    try:
-        dry = env_truthy(DRY_RUN_ENV, False)
-    except SafeError as exc:
-        log(f"{ICONS['failure']} 配置错误：{exc}")
-        print(
-            "TASK_SUMMARY="
-            + json.dumps(
-                {
-                    "script": SCRIPT_NAME,
-                    "catalogId": CATALOG_ID,
-                    "mode": "live",
-                    "status": "configuration-error",
-                    "accountsTotal": 0,
-                    "accountsSuccess": 0,
-                    "accountsFailed": 0,
-                    "elapsedMs": 0,
-                    "notify": "skipped",
-                    "dryRun": False,
-                    "exitCode": 2,
-                },
-                ensure_ascii=False,
-            )
-        )
-        return 2
-
+def main():
+    started, started_at = time.monotonic(), timestamp()
+    dry = os.getenv("APKTW_DRY_RUN", "").strip().lower() in YES
     mode = "dry-run" if dry else "live"
-    log(f"开始时间: {iso(task_start)}")
-    log(f"运行模式: {mode}")
-    log(f"目录 ID: {CATALOG_ID}")
-
-    exit_code = 0
-    config_error = False
-    account_results: List[Dict[str, Any]] = []
-    summary_status = "success"
-    accounts: List[Account] = []
-
+    log(f"🚀 {SCRIPT_NAME} · 开始时间 {started_at}")
+    log(f"🧭 运行模式 {'断网预演' if dry else '实跑'}")
+    log("⏳ 配置检查开始")
+    tick = time.monotonic()
+    results, error, restricted = [], "", False
     try:
-        timeout = http_timeout()
+        dry, timeout = settings()
         accounts = load_accounts()
-        log(f"账号数量: {len(accounts)}")
+        log(f"✅ 配置检查 {len(accounts)} 个账号 · {time.monotonic() - tick:.3f} 秒")
+        seen = set()
+        privacy = {value for account in accounts for value in account.secrets if value}
         for account in accounts:
-            if dry:
-                account_results.append(run_account_dry(account, len(accounts)))
-            else:
-                account_results.append(
-                    run_account_live(account, len(accounts), timeout)
-                )
-        failed = [a for a in account_results if not a.get("ok")]
-        succeeded = [a for a in account_results if a.get("ok")]
-        if failed and succeeded:
-            summary_status = "partial-failure"
-            exit_code = 1
-        elif failed:
-            summary_status = "failure"
-            exit_code = 1
-        else:
-            summary_status = "dry-run" if dry else "success"
-            exit_code = 0
-    except SafeError as exc:
-        config_error = True
-        exit_code = 2
-        summary_status = "configuration-error"
-        log(f"{ICONS['failure']} 配置错误: {exc}")
-    except Exception as exc:
-        config_error = True
-        exit_code = 2
-        summary_status = "configuration-error"
-        log(f"{ICONS['failure']} 未处理异常: {type(exc).__name__}")
-
-    task_end = now()
-    elapsed_ms = int((task_end - task_start).total_seconds() * 1000)
-    ok_count = sum(1 for a in account_results if a.get("ok"))
-    fail_count = sum(1 for a in account_results if not a.get("ok"))
-    total_accounts = len(account_results)
-
-    print("-" * 56)
-    log("任务统计")
-    log(f"  账号结果: 总数={total_accounts} 成功={ok_count} 失败={fail_count}")
-    sub_success = sum(int((a.get("stats") or {}).get("success") or 0) for a in account_results)
-    sub_fail = sum(int((a.get("stats") or {}).get("failed") or 0) for a in account_results)
-    sub_skip = sum(int((a.get("stats") or {}).get("skipped") or 0) for a in account_results)
-    sub_done = sum(
-        int((a.get("stats") or {}).get("alreadyComplete") or 0) for a in account_results
-    )
-    log(
-        f"  子任务结果: 成功={sub_success} 已完成={sub_done} "
-        f"跳过={sub_skip} 失败={sub_fail}"
-    )
-    log(f"  总耗时: {elapsed_ms}ms")
-    log(f"  完成时间: {iso(task_end)}")
-
-    if dry and not config_error:
-        event = "dry-run"
-    elif config_error:
-        event = "configuration-error"
-    elif fail_count and ok_count:
-        event = "partial-failure"
-    elif fail_count:
-        event = "failure"
-    else:
-        event = "success"
-
-    lines = [
-        f"任务: {SCRIPT_NAME}",
-        f"模式: {mode}",
-        f"事件: {event}",
-        f"账号总数: {total_accounts if not config_error else 0}",
-        f"成功: {ok_count}",
-        f"失败: {fail_count}",
-        f"状态: {summary_status}",
-    ]
-    for item in account_results:
-        lines.append(
-            f"- {item.get('identity')}: {item.get('status')} / "
-            f"{str(item.get('message') or '')[:120]}"
-        )
-    body = "\n".join(lines)
-    notify_status = "skipped"
-    try:
-        if dry and not config_error:
-            log(f"{ICONS['skipped']} 断网预演：跳过真实通知发送")
-            notify_status = "simulated"
-        else:
-            notify_status = send_notification(SCRIPT_NAME, body)
+            result = run_account(account, len(accounts), timeout, dry, seen, privacy, restricted)
+            results.append(result)
+            restricted = restricted or result["serviceRestricted"]
+    except SafeError as failure:
+        error = str(failure)
+        log(f"❌ 配置失败 {error} · {time.monotonic() - tick:.3f} 秒")
     except Exception:
-        notify_status = "failed"
-    log(f"通知状态: {notify_status}")
-
-    final_label = {
-        "success": "成功",
-        "dry-run": "预演完成",
-        "partial-failure": "部分失败",
-        "failure": "失败",
-        "configuration-error": "配置错误",
-    }.get(summary_status, summary_status)
-    log(f"最终状态：{final_label}")
-    if dry and not config_error:
-        print("DRY_RUN_OK", flush=True)
-        print("无网络预演通过", flush=True)
-
-    task_summary = {
-        "script": SCRIPT_NAME,
-        "catalogId": CATALOG_ID,
-        "mode": mode,
-        "status": summary_status,
-        "accountsTotal": total_accounts if not config_error else 0,
-        "accountsSuccess": ok_count,
-        "accountsFailed": fail_count,
-        "elapsedMs": elapsed_ms,
-        "notify": notify_status,
-        "dryRun": dry,
-        "exitCode": exit_code,
-    }
-    print(f"TASK_SUMMARY={json.dumps(task_summary, ensure_ascii=False)}", flush=True)
-    return exit_code
+        error = "配置或执行初始化异常"
+        log(f"❌ {error} · {time.monotonic() - tick:.3f} 秒")
+    accounts = {key: sum(result["status"] == key for result in results)
+                for key in ("success", "alreadyComplete", "failure", "skipped", "dry-run")}
+    complete = accounts["success"] + accounts["alreadyComplete"]
+    failed = accounts["failure"]
+    status = ("configuration-error" if error else "partial-failure" if failed and complete
+              else "failure" if failed else "dry-run" if dry else "success")
+    code = 2 if error else 1 if failed else 0
+    counts = {key: sum(result["stats"][key] for result in results) for key in ICONS}
+    task_details = {name: {key: sum(result["steps"][name]["status"] == key for result in results) for key in ICONS}
+                    for name in STEPS}
+    body = [f"模式 {mode} · 最终状态 {status}",
+            f"账号 {len(results)} · 成功 {accounts['success']} · 已完成 {accounts['alreadyComplete']} "
+            f"· 跳过 {accounts['skipped']} · 失败 {failed} · 断网预演 {accounts['dry-run']}"]
+    body.extend(f"{name} · 成功 {tally['success']} · 已完成 {tally['alreadyComplete']} "
+                f"· 跳过 {tally['skipped']} · 失败 {tally['failed']}" for name, tally in task_details.items())
+    body.extend(f"账号 {result['account']} · {result['detail']}" for result in results)
+    if error:
+        body.append(error)
+    footer, _ = random_text(dry_run=dry or bool(error) or restricted, timeout=3)
+    tick = time.monotonic()
+    log("⏳ 通知汇总开始")
+    if dry:
+        delivery = "simulated"
+    elif error:
+        delivery = "skipped"
+    else:
+        delivery = send_notification(SCRIPT_NAME, "\n".join([*body, footer]))
+    log(f"📨 通知 {delivery} · {time.monotonic() - tick:.3f} 秒")
+    elapsed = round(time.monotonic() - started, 3)
+    finished_at = timestamp()
+    log("📊 " + body[1])
+    log(f"📊 任务总数 {sum(counts.values())} · 成功 {counts['success']} · 已完成 {counts['alreadyComplete']} "
+        f"· 跳过 {counts['skipped']} · 失败 {counts['failed']}")
+    log(f"🏁 完成时间 {finished_at} · 总耗时 {elapsed:.3f} 秒")
+    label = {"configuration-error": "配置错误", "partial-failure": "部分失败", "failure": "失败",
+             "dry-run": "预演完成", "success": "成功"}[status]
+    log(f"最终状态：{label}")
+    if status == "dry-run":
+        log("🔒 DRY_RUN_OK 无网络预演通过")
+    summary = {"script": SCRIPT_NAME, "catalogId": CATALOG_ID, "mode": mode, "status": status,
+               "accountsTotal": len(results), "accountsSuccess": complete, "accountsFailed": failed,
+               "accountStatistics": accounts, "statistics": counts, "task_details": task_details, "results": results,
+               "startedAt": started_at, "finishedAt": finished_at, "elapsedMs": round(elapsed * 1000),
+               "notify": delivery, "dryRun": dry, "exitCode": code, "configurationError": error}
+    print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(footer, flush=True)
+    return code
 
 
 if __name__ == "__main__":

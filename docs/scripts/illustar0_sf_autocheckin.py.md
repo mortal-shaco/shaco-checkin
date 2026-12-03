@@ -4,16 +4,15 @@
 - 脚本路径：`scripts/illustar0_sf_autocheckin.py`
 - 青龙命令：`python3 scripts/illustar0_sf_autocheckin.py`
 - 建议 Cron：`16 9 * * *`
-- 发布哈希：`d9989ee09581c823ee5cb59f6108f3b48d2e3b772a5dfb972ce1c73a12af918b`
+- 发布哈希：`768f764d6c686dc506438b402d2f1aa938e252449f377c60f97762d3ddf9a804`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 校验 SFACG Cookie 会话并显示昵称、火券余额与 VIP 等级
-- 每日签到（newSignInfo；今日已签视为成功）
-- 上报听书/阅读时长并领取、完成日常任务 4/5/17
-- 多账号换行配置与完全断网预演
-- 时间轴日志、TASK_SUMMARY 与青龙脱敏通知
+- 每天 09:16 使用本人菠萝包轻小说 App 会话校验登录，查询火券与 VIP，并依据服务端回执确认每日签到。
+- 阅读、听书以及任务 4/5/17 请在菠萝包 App 真实使用后领取。签到仅携带当日信息，阅读秒数为零。
+- 本人会话的可选授权和 sfsecurity 按原值传入。遇服务验证、限流、风控或会话无效时结束当前账号。
+- 断网预演、脱敏阶段日志与耗时、账号和任务分项统计、唯一 TASK_SUMMARY，以及与通知同句的随机尾句。
 
 ## 环境变量与参数
 
@@ -34,15 +33,15 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：可选。来自 App 客户端请求头 authorization（Basic …）。未配置时使用上游公开客户端默认值。
-- 填写格式：Basic <base64> 或纯 base64（脚本会自动补 Basic 前缀）
+- 获取或设置：填写本人正常 App 会话实际发出的 Authorization 请求头。
+- 填写格式：完整请求头值，旧纯 Basic base64 格式仍可用。
 
 ### `SFACG_SFSECURITY`
 
 - 必填：否
 - 敏感：是
-- 获取或设置：可选。全局 sfsecurity 请求头；账号行未附带时使用。均未配置时按上游固定 nonce/device/sign 并刷新 timestamp。
-- 填写格式：nonce=...&timestamp=...&devicetoken=...&sign=...
+- 获取或设置：填写本人正常 App 会话实际发出的 sfsecurity 请求头。同一账号可以在 Cookie 行用 | 后缀覆盖。
+- 填写格式：完整头值，按原值传递。
 
 ### `SFACG_DRY_RUN`
 
@@ -85,17 +84,16 @@
 
 ## 多账号
 
-SFACG_COOKIE 每个非空行一个账号；同一账号配套 Cookie 与可选 sfsecurity 写在同一行，仅按第一个 | 分割，后续文本保留。
+每行一个本人 Cookie，可用首个 | 追加该会话的 sfsecurity；重复会话只执行一次。
 
 ## 验证与兼容性
 
-SHA-256 `d9989ee09581c823ee5cb59f6108f3b48d2e3b772a5dfb972ce1c73a12af918b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/11d080ed77bec3d2`。
+SHA-256 `768f764d6c686dc506438b402d2f1aa938e252449f377c60f97762d3ddf9a804`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/11d080ed77bec3d2`。
 
 ## 副作用与风险
 
-- 写入每日签到状态
-- 上报阅读/听书时长
-- 领取并完成日常任务（任务 4/5/17）
+- 正式运行时向菠萝包轻小说提交每日签到，可能改变当日签到状态。
+- 已上架且青龙通知选中时发送脱敏汇总。
 
 ## 许可证与来源
 

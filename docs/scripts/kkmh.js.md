@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kkmh.js`
 - 青龙命令：`node scripts/kkmh.js`
 - 建议 Cron：`19 10 * * *`
-- 发布哈希：`37de7362ad08afa7fe01a558a0abbf7c50a3fa6729461c882781ec6334cb4115`
+- 发布哈希：`e73e8141050e5b93de291279fea67d9c1c0e0ad2519fbb2173e3834e931ba13b`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -84,7 +84,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `37de7362ad08afa7fe01a558a0abbf7c50a3fa6729461c882781ec6334cb4115`；基础核验通过，尚未验证真实账号业务；基础证据位于 `evidence/basic/6240bc42b411cdf6/97a02bccbebd26f931325b2770e2563576e571155c4e19e51108778be13a0419`。
+SHA-256 `e73e8141050e5b93de291279fea67d9c1c0e0ad2519fbb2173e3834e931ba13b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6240bc42b411cdf6`。
 
 ## 副作用与风险
 

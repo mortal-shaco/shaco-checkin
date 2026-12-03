@@ -37,7 +37,7 @@
 - 本地按 CryptoJS.AES.encrypt(token, \"dyd\") 兼容算法生成 dyd-token Cookie，
   不再依赖 localhost:3002 加密服务或 Node 可执行文件
 - POST /api/user/sign/ 每日签到；errno==0 为成功，识别「已签」类业务提示
-- POST /api/voice/ 发言获取积分；文案优先一言 HTTPS 随机文本，失败回落本地列表
+- POST /api/voice/ 发言获取积分；优先逐字使用本人明确配置的正文，留空时由共享随机文案方法生成
 - GET /api/user/my_info/ 读取公开用户名等非凭据身份用于核对
 - 移除 argv 明文传参、token/dyd-token 日志、无超时请求与写盘 log.log
 
@@ -45,7 +45,7 @@ DOYOUDO_ACCOUNTS：每个非空行一个账号，格式 用户名|密码；仅�
 兼容单账号别名：同时设置 DOYOUDO_USERNAME 与 DOYOUDO_PASSWORD（仅当
 DOYOUDO_ACCOUNTS 为空）。
 DOYOUDO_ACTIONS：逗号/分号/空白分隔，默认 sign,say,info（与上游顺序一致）。
-DOYOUDO_LOCAL_TEXT：发言在一言不可用时的本地正文覆盖（最多 280 字）。
+DOYOUDO_LOCAL_TEXT：明确提供的公开发言正文，按原文发送（最多 280 字）；留空时使用共享随机文案。
 DOYOUDO_TIMEOUT：单次 HTTPS 请求超时秒数，默认 15，范围 5..60。
 DOYOUDO_DRY_RUN=1：完全断网预演，只校验配置，不发起网络请求，不声明业务成功。
 正式运行需安装公开包 pycryptodome（本地 AES）；断网预演不要求安装。
@@ -65,7 +65,6 @@ import hashlib
 import http.cookiejar
 import json
 import os
-import random
 import re
 import shutil
 import subprocess
@@ -80,17 +79,13 @@ from typing import Any, Dict, List, Optional, Tuple
 TITLE = "Doyoudo每日签到发言"
 CATALOG_ID = "aa8ce405ac3abf85"
 HOST = "www.doyoudo.com"
-HITOKOTO_HOST = "v1.hitokoto.cn"
 LOGIN_URL = "https://www.doyoudo.com/api/user/login/"
 SIGN_URL = "https://www.doyoudo.com/api/user/sign/"
 SAY_URL = "https://www.doyoudo.com/api/voice/"
 INFO_URL = "https://www.doyoudo.com/api/user/my_info/"
-HITOKOTO_URL = "https://v1.hitokoto.cn/?encode=json"
 DYD_AES_PASSPHRASE = "dyd"
 DEFAULT_TIMEOUT = 15
 MAX_BYTES = 65536
-HITOKOTO_TIMEOUT = 8
-HITOKOTO_LIMIT = 16384
 TRUE_VALUES = {"1", "true", "yes", "on"}
 FALSE_VALUES = {"0", "false", "no", "off"}
 ALLOWED_ACTIONS = ("sign", "say", "info")
@@ -124,6 +119,89 @@ ALREADY_MARKERS = (
 )
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 class SafeError(Exception):
     """只允许固定的脱敏说明进入日志。"""
 
@@ -143,13 +221,6 @@ def env(name: str, default: str = "") -> str:
 def compact(value: Any, limit: int = 160) -> str:
     text = re.sub(r"\s+", " ", str(value or "")).strip()
     return text[:limit]
-
-
-def normalize_public_text(value: Any) -> str:
-    if not isinstance(value, str):
-        return ""
-    text = " ".join(value.split())
-    return text[:280]
 
 
 def resolve_timeout() -> float:
@@ -362,46 +433,19 @@ def is_already_complete(message: str) -> bool:
     return any(marker in text for marker in ALREADY_MARKERS)
 
 
-def format_hitokoto(payload: Any) -> str:
-    text = normalize_public_text(payload.get("hitokoto") if isinstance(payload, dict) else "")
-    if not text:
-        raise SafeError("文案缺失")
-    author = normalize_public_text(payload.get("from_who") if isinstance(payload, dict) else "")
-    source = normalize_public_text(payload.get("from") if isinstance(payload, dict) else "")
-    if author and source:
-        text = "{} —— {}《{}》".format(text, author, source)
-    elif source:
-        text = "{} ——《{}》".format(text, source)
-    elif author:
-        text = "{} —— {}".format(text, author)
-    text = normalize_public_text(text)
-    if not text:
-        raise SafeError("文案缺失")
-    if len(text) > 280:
-        raise SafeError("署名后的文案过长")
-    return text
 
 
 def published_text(dry_run: bool, timeout: float) -> Tuple[str, str]:
-    override = normalize_public_text(env("DOYOUDO_LOCAL_TEXT"))
-    fallback = override or random.choice(LOCAL_SAY_TEXTS)
-    fallback = normalize_public_text(fallback) or LOCAL_SAY_TEXTS[0]
+    override = os.environ.get("DOYOUDO_LOCAL_TEXT", "")
+    if override.strip():
+        if len(override) > 280:
+            raise SafeError("DOYOUDO_LOCAL_TEXT 正文超过 280 字，已停止发言")
+        return override, "使用明确配置的原文"
+    text, error = random_text(LOCAL_SAY_TEXTS, dry_run=dry_run, timeout=min(timeout, 8.0))
     if dry_run:
-        return fallback, "断网预演：不请求一言，使用本地文案"
-    try:
-        result = http_json(
-            HITOKOTO_URL,
-            method="GET",
-            timeout=min(timeout, HITOKOTO_TIMEOUT),
-            limit=HITOKOTO_LIMIT,
-            dry_run=False,
-            allow_hosts=(HITOKOTO_HOST,),
-        )
-        if result["status"] != 200 or not isinstance(result["json"], dict):
-            raise SafeError("文案接口响应不可用")
-        return format_hitokoto(result["json"]), "使用一言文案，保留作者和作品署名"
-    except Exception:
-        return fallback, "一言不可用，使用本地发言文案"
+        return text, "断网预演：不请求一言，使用本地文案"
+    return text, "一言不可用，使用本地发言文案" if error else "使用一言文案，保留作者和作品署名"
+
 
 
 class AccountRunner:
@@ -943,8 +987,9 @@ def main() -> int:
     )
     log("阶段 通知：开始")
     notification_started = time.monotonic()
+    footer, _ = random_text(dry_run=dry_run or bool(config_error), timeout=3.0)
     try:
-        notification = notify(body, dry_run)
+        notification = notify(f"{body}\n{footer}", dry_run)
     except Exception:
         notification = "unavailable-or-failed"
         log("通知：⚠️ 适配器发现或调用失败；保留业务退出码")
@@ -1003,6 +1048,7 @@ def main() -> int:
         ),
         flush=True,
     )
+    print(footer, flush=True)
     return exit_code
 
 

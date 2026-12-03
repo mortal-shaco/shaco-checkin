@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ctrip.js`
 - 青龙命令：`node scripts/ctrip.js`
 - 建议 Cron：`11 10 * * *`
-- 发布哈希：`e4a215aafdbe0a763484686fa45ae93018f109ee7b73e50350ea28a03be8a9b2`
+- 发布哈希：`4ec41a08c12d9493d7f51b2a5483ad745fc9e34bc332f0f119d719f540910925`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -16,6 +16,8 @@
 - 可选 Bark 推送和青龙 sendNotify.js 脱敏汇总，支持全局开关、列表及通配符选择
 - 提供完全断网预演、分阶段时间轴、账号及任务统计和唯一 TASK_SUMMARY 记录
 - 独立实现 HTTPS POST，限制请求时间和响应体大小，禁止重定向及签到自动重试
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
+- 单行汇总分别报告账号和任务，离线校验与线上成功独立计数。
 
 ## 环境变量与参数
 
@@ -77,7 +79,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e4a215aafdbe0a763484686fa45ae93018f109ee7b73e50350ea28a03be8a9b2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5e853b28200fc8af`。
+SHA-256 `4ec41a08c12d9493d7f51b2a5483ad745fc9e34bc332f0f119d719f540910925`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5e853b28200fc8af`。
 
 ## 副作用与风险
 

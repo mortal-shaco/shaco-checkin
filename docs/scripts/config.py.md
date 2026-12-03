@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/config.py`
 - 青龙命令：`python3 scripts/config.py`
 - 建议 Cron：`26 9 * * *`
-- 发布哈希：`af7ae048afb9af6c61af1302a7be5e43af93f8f1c753f0e8648865e638cd38b3`
+- 发布哈希：`46cfb1d855fe149e6fe0491d30cde51809a98b2e5601b058780b7e0702f58cce`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -15,6 +15,7 @@
 - 多账号逐行配置、独立执行及任一失败非零退出
 - 完全断网预演、编号阶段与耗时、账号及子任务统计、单行 TASK_SUMMARY
 - 按青龙通知策略发送脱敏汇总，通知不可用不改变业务退出码
+- 终端和单行汇总分别报告账号、任务与预演参数核验数量。
 
 ## 环境变量与参数
 
@@ -118,7 +119,7 @@ MEIMODU_ACCOUNT 每个非空行一个账号。支持邮箱#密码、cookie:Cooki
 
 ## 验证与兼容性
 
-SHA-256 `af7ae048afb9af6c61af1302a7be5e43af93f8f1c753f0e8648865e638cd38b3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/03d0e66b5d71fba8`。
+SHA-256 `46cfb1d855fe149e6fe0491d30cde51809a98b2e5601b058780b7e0702f58cce`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/03d0e66b5d71fba8`。
 
 ## 副作用与风险
 

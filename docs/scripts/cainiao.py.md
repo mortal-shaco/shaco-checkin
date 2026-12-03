@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/cainiao.py`
 - 青龙命令：`python3 scripts/cainiao.py`
 - 建议 Cron：`27 10 * * *`
-- 发布哈希：`24174ef60c864081046736b22cea253f72125f28c501c1af47c99eec2a99410f`
+- 发布哈希：`66ba5eada023dc7c3b0d2ae36681dd18edc65727ddc8671cc35b2ad785f33e58`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -14,6 +14,8 @@
 - 支持每行一个账号、可选本地账号标签及官方非敏感身份展示。
 - 支持原有可选 PushPlus 通知及青龙通知选择列表和全局开关，发送脱敏汇总。
 - 支持完全断网预演、逐阶段时间轴、账号及任务统计、单行 TASK_SUMMARY 结构化结果和云函数 main_handler 入口。
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
 
 ## 环境变量与参数
 
@@ -82,7 +84,7 @@ CAINIAO_COOKIE 每个非空行一个账号，完整保留该行 Cookie。逐账�
 
 ## 验证与兼容性
 
-SHA-256 `24174ef60c864081046736b22cea253f72125f28c501c1af47c99eec2a99410f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1abfc0b939e55837`。
+SHA-256 `66ba5eada023dc7c3b0d2ae36681dd18edc65727ddc8671cc35b2ad785f33e58`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1abfc0b939e55837`。
 
 ## 副作用与风险
 
@@ -91,4 +93,4 @@ SHA-256 `24174ef60c864081046736b22cea253f72125f28c501c1af47c99eec2a99410f`；基
 
 ## 许可证与来源
 
-上游 `Jim6699/Python_scripts` / `菜鸟图库图币签到/cainiao.py` / `3b17c42aac3604cc842c6c94821603699f0bd071`。
+作者自有来源 `candidates/1abfc0b939e55837/cainiao.py`。

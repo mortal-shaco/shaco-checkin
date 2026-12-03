@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/nodeoj.py`
 - 青龙命令：`python3 scripts/nodeoj.py`
 - 建议 Cron：`1 10 * * *`
-- 发布哈希：`4daac6283a4dcd5c1597222544b69e118e64852899c93e9d6e807c9f508e8de8`
+- 发布哈希：`64f4a20c0b947ebe95ad2d6c6d33371657fd497db12996099aab755c8b626ba4`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -14,6 +14,7 @@
 - 支持每行一个 ssid 的多账号独立处理，任一账号失败时整体非零退出
 - 提供完全断网预演、时间轴脱敏日志、账号与任务统计及单行 TASK_SUMMARY
 - 按青龙全局开关发送脱敏通知，通知故障不改变业务退出码
+- 终端和单行汇总分别报告账号、任务与预演参数核验数量。
 
 ## 环境变量与参数
 
@@ -89,7 +90,7 @@ NODEOJ_SSID 每个非空行一个账号 ssid；也可粘贴含 ssid= 的 Cookie 
 
 ## 验证与兼容性
 
-SHA-256 `4daac6283a4dcd5c1597222544b69e118e64852899c93e9d6e807c9f508e8de8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/046c5c66d83d3094`。
+SHA-256 `64f4a20c0b947ebe95ad2d6c6d33371657fd497db12996099aab755c8b626ba4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/046c5c66d83d3094`。
 
 ## 副作用与风险
 

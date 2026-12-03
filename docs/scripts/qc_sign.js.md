@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/qc_sign.js`
 - 青龙命令：`node scripts/qc_sign.js`
 - 建议 Cron：`53 * * * *`
-- 发布哈希：`e525599d9af0c6da3f81e7d4159968b5d57a76ef3c162162ab851b2ae970f0a6`
+- 发布哈希：`7701f3aad9a64b02d3be4acd35b56514b075c9027e7d51bd762d0605acac881b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -120,7 +120,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e525599d9af0c6da3f81e7d4159968b5d57a76ef3c162162ab851b2ae970f0a6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/17218a3f4a2a30a6`。
+SHA-256 `7701f3aad9a64b02d3be4acd35b56514b075c9027e7d51bd762d0605acac881b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/17218a3f4a2a30a6`。
 
 ## 副作用与风险
 

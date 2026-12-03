@@ -4,18 +4,15 @@
 - 脚本路径：`scripts/comeonbabyy1_qiandao_jiaob_erke.py`
 - 青龙命令：`python3 scripts/comeonbabyy1_qiandao_jiaob_erke.py`
 - 建议 Cron：`48 9 * * *`
-- 发布哈希：`8c507362c8e5e183b57183ff3f485d224d9c9c222534f77aed022ff6487aa04f`
+- 发布哈希：`8a0f0b435a9ddef6c25275ce3dd8da1999bbc1c0bd57a67fec7d716934e733ee`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 查询积分明细第一页（每页 5 条），显示累计、冻结、可用积分和接口提供的记录总数
-- 执行会员签到，业务码 0000 表示成功、1001 表示今日已签到
-- 保留原请求 URL、方法、签名、企业请求头及五项账号字段，不依赖原仓库模块
-- 逐行多账号独立处理；查询失败仍尝试签到，任一步失败则账号和整体失败
-- 官方响应包含昵称、用户名、显示名或公开 UID 时展示公开身份，隐藏凭据和设备标识
-- 提供完全断网预演、分阶段计时、账号和任务统计以及唯一 TASK_SUMMARY JSON 记录
-- 按照全局开关和名单使用青龙通知模块发送脱敏统计；通知失败保留业务退出码
+- 合并两个鸿星尔克小程序入口，保留积分查询、会员签到、已签到识别和通知。
+- 现有 ERKE_ACCOUNTS 和账号字段继续兼容。同一企业中的同一会员只签到一次。
+- 按账号与步骤展示进度、结果和耗时，汇总日志及推送正文追加同一句随机文案。
+- 建议沿用每日规范调度。原定时可迁到同一脚本路径，青龙保留一条同账号任务即可。
 
 ## 环境变量与参数
 
@@ -70,7 +67,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `8c507362c8e5e183b57183ff3f485d224d9c9c222534f77aed022ff6487aa04f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8f2a9a5ae3fed5d4`。
+SHA-256 `8a0f0b435a9ddef6c25275ce3dd8da1999bbc1c0bd57a67fec7d716934e733ee`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8f2a9a5ae3fed5d4`。
 
 ## 副作用与风险
 
@@ -79,4 +76,4 @@ SHA-256 `8c507362c8e5e183b57183ff3f485d224d9c9c222534f77aed022ff6487aa04f`；基
 
 ## 许可证与来源
 
-上游 `comeonbabyy1/qiandao-jiaob` / `script/erke/main.py` / `ce494881ab17ef23b5b9de9df30ea60567b3865c`。
+作者自有来源 `candidates/8f2a9a5ae3fed5d4/erke.py`。

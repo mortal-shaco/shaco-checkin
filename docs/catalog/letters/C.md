@@ -1,6 +1,6 @@
 # 字母索引 · C
 
-共 **47** 个脚本。返回 [`目录首页`](../README.md)。
+共 **41** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -51,7 +51,7 @@
 <td><code>scripts/cfmoto_checkin.py</code></td>
 <td><code>task scripts/cfmoto_checkin.py</code></td>
 <td nowrap>5 0 * * *</td>
-<td nowrap>上架</td>
+<td nowrap>待检查</td>
 <td><a href="../../scripts/cfmoto_checkin.py.md">cfmoto_checkin.py.md</a>（<code>docs/scripts/cfmoto_checkin.py.md</code>）</td>
 </tr>
 <tr>
@@ -191,20 +191,12 @@
 <td><a href="../../scripts/ck_du163.js.md">ck_du163.js.md</a>（<code>docs/scripts/ck_du163.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>EUserv 自动续期</td>
+<td nowrap>EUserv 续期状态检查</td>
 <td><code>scripts/ck_euserv.py</code></td>
 <td><code>python3 scripts/ck_euserv.py</code></td>
 <td nowrap>56 10 */7 * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/ck_euserv.py.md">ck_euserv.py.md</a>（<code>docs/scripts/ck_euserv.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>时光相册每日签到</td>
-<td><code>scripts/ck_everphoto.py</code></td>
-<td><code>python3 scripts/ck_everphoto.py</code></td>
-<td nowrap>3 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_everphoto.py.md">ck_everphoto.py.md</a>（<code>docs/scripts/ck_everphoto.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>Fa米家每日签到与发米粒查询</td>
@@ -213,22 +205,6 @@
 <td nowrap>57 1 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/ck_fmapp.py.md">ck_fmapp.py.md</a>（<code>docs/scripts/ck_fmapp.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>FreeNom 域名续期维护</td>
-<td><code>scripts/ck_freenom.py</code></td>
-<td><code>python3 scripts/ck_freenom.py</code></td>
-<td nowrap>30 7 */10 * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_freenom.py.md">ck_freenom.py.md</a>（<code>docs/scripts/ck_freenom.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>全民K歌每日任务</td>
-<td><code>scripts/ck_kgqq.py</code></td>
-<td><code>python3 scripts/ck_kgqq.py</code></td>
-<td nowrap>35 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_kgqq.py.md">ck_kgqq.py.md</a>（<code>docs/scripts/ck_kgqq.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>魅族社区签到</td>
@@ -247,28 +223,12 @@
 <td><a href="../../scripts/ck_mgtv.py.md">ck_mgtv.py.md</a>（<code>docs/scripts/ck_mgtv.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>小米运动</td>
-<td><code>scripts/ck_mimotion.py</code></td>
-<td><code>python3 scripts/ck_mimotion.py</code></td>
-<td nowrap>1 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_mimotion.py.md">ck_mimotion.py.md</a>（<code>docs/scripts/ck_mimotion.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>一加手机社区官方论坛</td>
 <td><code>scripts/ck_oneplusbbs.py</code></td>
 <td><code>python3 scripts/ck_oneplusbbs.py</code></td>
 <td nowrap>40 2 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/ck_oneplusbbs.py.md">ck_oneplusbbs.py.md</a>（<code>docs/scripts/ck_oneplusbbs.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>中山大学人脸签到</td>
-<td><code>scripts/cli.py</code></td>
-<td><code>python3 scripts/cli.py</code></td>
-<td nowrap>*/5 7-22 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/cli.py.md">cli.py.md</a>（<code>docs/scripts/cli.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>云原神每日签到</td>
@@ -321,7 +281,7 @@
 <tr>
 <td nowrap>Ole精品超市签到</td>
 <td><code>scripts/comeonbabyy1_qiandao_jiaob_ole.py</code></td>
-<td><code>python3 scripts/comeonbabyy1_qiandao_jiaob_ole.py</code></td>
+<td><code>python3 scripts/ole.py</code></td>
 <td nowrap>53 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/comeonbabyy1_qiandao_jiaob_ole.py.md">comeonbabyy1_qiandao_jiaob_ole.py.md</a>（<code>docs/scripts/comeonbabyy1_qiandao_jiaob_ole.py.md</code>）</td>
@@ -333,14 +293,6 @@
 <td nowrap>56 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/comeonbabyy1_qiandao_jiaob_sf.py.md">comeonbabyy1_qiandao_jiaob_sf.py.md</a>（<code>docs/scripts/comeonbabyy1_qiandao_jiaob_sf.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>文体未来荟签到与积分查询</td>
-<td><code>scripts/comeonbabyy1_qiandao_jiaob_wentiweilaihui.py</code></td>
-<td><code>python3 scripts/comeonbabyy1_qiandao_jiaob_wentiweilaihui.py</code></td>
-<td nowrap>47 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/comeonbabyy1_qiandao_jiaob_wentiweilaihui.py.md">comeonbabyy1_qiandao_jiaob_wentiweilaihui.py.md</a>（<code>docs/scripts/comeonbabyy1_qiandao_jiaob_wentiweilaihui.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>ComicAI 每日签到</td>

@@ -6,7 +6,7 @@
 # Licensed under the GNU General Public License v3.0
 #
 # 维护说明：本文件基于 Dimlitter/huazhu-auto-checkin 的 checkin.py（GPL-3.0）
-# 独立维护。保留纯 HTTP 签到、签到状态摘要、超时重试与青龙元信息；
+# 独立维护。保留纯 HTTP 签到、签到状态摘要、只读查询重试与青龙元信息；
 # 移除 & 多账号分隔、内置 PushPlus、默认长时间随机错峰、常驻 --loop、
 # 以及可选 token 文件自动覆写。账号仅按换行分隔；通知遵循青龙策略。
 """
@@ -37,6 +37,88 @@ import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
 import fnmatch
 import json
 import os
@@ -63,7 +145,7 @@ USER_AGENT = (
     "(KHTML, like Gecko) Version/4.0 Chrome/114 Mobile Safari/537.36"
 )
 MAX_RESPONSE_BYTES = 256 * 1024
-RETRY_HTTP_CODES = {429, 500, 502, 503, 504}
+RETRY_HTTP_CODES = {500, 502, 503, 504}
 TRUE_VALUES = {"1", "true", "yes", "on"}
 FALSE_VALUES = {"0", "false", "no", "off"}
 ICONS = {
@@ -129,7 +211,7 @@ def load_accounts() -> List[str]:
         if len(token) < 8:
             raise ValueError("HZ_TOKEN 长度过短，请确认复制了完整 userToken")
         SECRETS.append(token)
-    return accounts
+    return list(dict.fromkeys(accounts))
 
 
 def extract_public_identity(content: Dict[str, Any]) -> Optional[str]:
@@ -155,13 +237,26 @@ def extract_public_identity(content: Dict[str, Any]) -> Optional[str]:
             continue
         if redact(text, len(text)) != text:
             continue
-        return text
+        return text[:1] + "***"
     return None
+
+
+class ServiceStop(RuntimeError):
+    pass
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise RuntimeError("接口重定向已阻止，未转发凭据")
+        raise ServiceStop("接口要求跳转，请在华住会检查登录")
+
+
+def require_normal_session(code: Any, message: str = "") -> None:
+    if str(code) in {"401", "403", "429"} or re.search(
+        r"验证码|安全验证|验证后|验证失败|访问频繁|风控|频率限制|限流|登录过期|未登录|captcha|challenge|rate limit",
+        message,
+        re.IGNORECASE,
+    ):
+        raise ServiceStop("服务要求重新登录、验证或暂缓访问，请在华住会确认")
 
 
 def http_get_json(path: str, token: str, timeout: float, retries: int, retry_delay: int) -> Dict[str, Any]:
@@ -181,18 +276,23 @@ def http_get_json(path: str, token: str, timeout: float, retries: int, retry_del
             with opener.open(request, timeout=timeout) as response:
                 status = getattr(response, "status", 200)
                 body = response.read(MAX_RESPONSE_BYTES + 1)
+            require_normal_session(status)
             if status < 200 or status >= 300:
                 raise RuntimeError("接口返回 HTTP {}".format(status))
             if len(body) > MAX_RESPONSE_BYTES:
                 raise RuntimeError("接口响应超过安全上限")
+            if body.lstrip().startswith(b"<"):
+                raise ServiceStop("接口返回网页，请在华住会确认登录及验证状态")
             try:
                 payload = json.loads(body.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                 raise RuntimeError("接口未返回有效 JSON") from exc
             if not isinstance(payload, dict):
                 raise RuntimeError("接口 JSON 顶层结构无效")
+            require_normal_session(payload.get("code"), str(payload.get("message") or payload.get("msg") or ""))
             return payload
         except urllib.error.HTTPError as exc:
+            require_normal_session(exc.code)
             last_error = RuntimeError("接口返回 HTTP {}".format(exc.code))
             if exc.code in RETRY_HTTP_CODES and attempt < retries:
                 wait = retry_delay * (attempt + 1)
@@ -286,13 +386,20 @@ def run_account(
     stats = {"total": total, "success": 0, "already": 0, "skipped": 0, "failed": 0}
     identity = "账号{}".format(index)
     errors: List[str] = []
+    stopped = False
     print("\n========== {} ==========".format(identity), flush=True)
 
     for stage_no, stage_name in enumerate(stages, 1):
         stage_started = time.monotonic()
         prefix = "[账号{}][{}/{}]".format(index, stage_no, total)
-        log("{} {}开始".format(prefix, stage_name))
+        log("🔹 {} {}开始".format(prefix, stage_name))
         try:
+            if stopped:
+                stats["skipped"] += 1
+                log("{} {} 验证或限流后停止（{:.2f}秒）".format(
+                    prefix, ICONS["skipped"], time.monotonic() - stage_started
+                ))
+                continue
             if dry_run:
                 stats["skipped"] += 1
                 log(
@@ -303,7 +410,7 @@ def run_account(
                 continue
             if stage_no == 1:
                 path = "{}?date={}".format(SIGN_IN_PATH, int(time.time()))
-                payload = http_get_json(path, token, timeout, retries, retry_delay)
+                payload = http_get_json(path, token, timeout, 0, retry_delay)
                 outcome, message = classify_sign(payload)
                 if outcome == "already":
                     stats["already"] += 1
@@ -329,6 +436,7 @@ def run_account(
                     )
                 )
         except Exception as exc:
+            stopped = isinstance(exc, ServiceStop)
             stats["failed"] += 1
             if isinstance(exc, (RuntimeError, ValueError)):
                 message = redact(exc)
@@ -500,7 +608,8 @@ def finish_config_error(started_at: str, overall_started: float, dry_run: bool, 
     log("账号数量：0")
     log("[0/0] {} 配置错误：{}".format(ICONS["failure"], message))
     body = "账号总数：0；成功：0；失败：1；状态：配置错误"
-    notify_state = send_notification(TASK_NAME, body, dry_run)
+    footer, _ = random_text(dry_run=dry_run)
+    notify_state = send_notification(TASK_NAME, f"{body}\n{footer}", dry_run)
     finished_at = now_text()
     print("-" * 56)
     print("账号结果：总数 0，成功 0，失败 1")
@@ -526,6 +635,7 @@ def finish_config_error(started_at: str, overall_started: float, dry_run: bool, 
             "finishedAt": finished_at,
         }
     )
+    print(footer)
     return 2
 
 
@@ -534,7 +644,7 @@ def main() -> int:
     started_at = now_text()
     dry_run = truthy("HZ_DRY_RUN")
     print("=" * 56)
-    print("{} | 独立维护版".format(TASK_NAME))
+    print("🏨 {} | 独立维护版".format(TASK_NAME))
     print("开始时间：{}".format(started_at))
     print("运行模式：{}".format("DRY_RUN（完全断网）" if dry_run else "LIVE"))
     print("=" * 56, flush=True)
@@ -577,7 +687,8 @@ def main() -> int:
     body = "账号总数：{}；成功：{}；失败：{}；状态：{}".format(
         len(results), account_success, account_failed, status
     )
-    notify_state = send_notification(TASK_NAME, body, dry_run)
+    footer, _ = random_text(dry_run=dry_run)
+    notify_state = send_notification(TASK_NAME, f"{body}\n{footer}", dry_run)
     finished_at = now_text()
     elapsed = time.monotonic() - overall_started
     print("\n" + "-" * 56)
@@ -619,6 +730,7 @@ def main() -> int:
             "finishedAt": finished_at,
         }
     )
+    print(footer)
     return exit_code
 
 

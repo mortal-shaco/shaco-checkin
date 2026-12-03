@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/nssctf_checkin.py`
 - 青龙命令：`python3 scripts/nssctf_checkin.py`
 - 建议 Cron：`8 8 * * *`
-- 发布哈希：`01453b28c2ee311d28041d547cf2449de83b115236a02f3c104c728ada327b5e`
+- 发布哈希：`7fc4eccf9321af30e9ec1a8b1887c7c6b722db6d41d8590c9dcc5652e0356265`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -105,7 +105,7 @@ NSSCTF_ACCOUNTS 每行一个「邮箱或用户名|密码」。各账号使用独
 
 ## 验证与兼容性
 
-SHA-256 `01453b28c2ee311d28041d547cf2449de83b115236a02f3c104c728ada327b5e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c604755589e5c490`。
+SHA-256 `7fc4eccf9321af30e9ec1a8b1887c7c6b722db6d41d8590c9dcc5652e0356265`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c604755589e5c490`。
 
 ## 副作用与风险
 

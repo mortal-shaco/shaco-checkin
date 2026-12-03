@@ -78,6 +78,88 @@ import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
 import fnmatch
 import json
 import os
@@ -231,6 +313,13 @@ def parse_features() -> Dict[str, bool]:
     return features
 
 
+def first_account_by_uin(accounts):
+    selected = {}
+    for account in accounts:
+        selected.setdefault(account['uin'],account)
+    return list(selected.values())
+
+
 def load_accounts() -> List[Dict[str, str]]:
     accounts: List[Dict[str, str]] = []
     primary = os.getenv("QM_ACCOUNT", "")
@@ -257,7 +346,7 @@ def load_accounts() -> List[Dict[str, str]]:
             remember_secret(key)
             accounts.append({"uin": uin, "qm_keyst": key, "source": "QM_ACCOUNT"})
         if accounts:
-            return accounts
+            return first_account_by_uin(accounts)
         raise ValueError("QM_ACCOUNT 已设置但没有有效账号行")
 
     keys = [k.strip() for k in (os.getenv("QM_KEY") or "").splitlines() if k.strip()]
@@ -277,7 +366,7 @@ def load_accounts() -> List[Dict[str, str]]:
                 raise ValueError("QM_KEY 第 {} 行 qm_keyst 无效".format(idx))
             remember_secret(key)
             accounts.append({"uin": uin, "qm_keyst": key, "source": "QM_KEY+QM_UIN"})
-        return accounts
+        return first_account_by_uin(accounts)
 
     raise ValueError(
         "未配置凭证：请设置 QM_ACCOUNT（每行 uin|qm_keyst），"
@@ -369,6 +458,15 @@ class AccountResult:
         return stats
 
 
+class ServiceStop(RuntimeError):
+    pass
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class QMClient:
     def __init__(
         self,
@@ -442,15 +540,21 @@ class QMClient:
 
     def _open(self, url: str, data: Optional[bytes], headers: Dict[str, str], tag: str) -> str:
         last: Optional[BaseException] = None
-        for i in range(self.retry + 1):
+        retries = self.retry if re.match(r'^(?:Get|Query|List)',tag) else 0
+        for i in range(retries + 1):
             try:
                 req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data else "GET")
-                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                with urllib.request.build_opener(NoRedirect()).open(req, timeout=self.timeout) as resp:
                     raw = resp.read(512 * 1024).decode("utf-8", "replace")
                 return raw
-            except Exception as exc:  # noqa: BLE001 - 收敛网络异常
+            except urllib.error.HTTPError as error:
+                with error:
+                    if error.code in (301,302,303,307,308,401,403,412,429):
+                        raise ServiceStop(f'官方要求登录、人工验证或降低频率（HTTP {error.code}）') from None
+                last = error
+            except (OSError, ValueError) as exc:
                 last = exc
-                if i < self.retry:
+            if i < retries:
                     log(
                         "{} {} 第 {} 次请求失败，稍后重试".format(
                             ICONS["warning"], tag, i + 1
@@ -492,6 +596,9 @@ class QMClient:
             payload = json.loads(raw).get("req_0", {}) or {}
         except ValueError as exc:
             raise RuntimeError("{} 响应不是 JSON".format(method)) from exc
+        if str(payload.get('code')) in ('403','412','429') or any(isinstance(payload.get(key),str) and
+                re.search(r'验证码|风控|安全验证|操作频繁|captcha', payload[key], re.I) for key in ('msg','message')):
+            raise ServiceStop('官方要求人工验证或降低频率')
         if payload.get("code") == CODE_LOGIN_EXPIRED:
             raise RuntimeError("登录态失效（code 2000）：请重新抓包更新 qm_keyst")
         return payload
@@ -519,6 +626,8 @@ class QMClient:
         try:
             raw = self._open(url, None, headers, "QQLogin/" + tag)
             return json.loads(raw).get("req1", {}).get("data", {}) or {}
+        except ServiceStop:
+            raise
         except Exception as exc:  # noqa: BLE001
             log("{} 续期 {} 异常，沿用当前 key：{}".format(ICONS["warning"], tag, redact(exc)))
             return {}
@@ -982,11 +1091,16 @@ class VipStationSigner(QMClient):
         results: List[StepResult] = []
         enabled = [(k, n) for k, n in FEATURE_ORDER if features.get(k, True)]
         total = len(enabled)
+        blocked = False
         for index, (key, label) in enumerate(enabled, 1):
             stage_started = time.monotonic()
             log("[阶段 {}/{}] 开始：{}".format(index, total, label))
             try:
-                step = handlers[key](check_only=check_only)
+                step = (StepResult(key,label,True,'账号已安全停止','skipped') if blocked else
+                        handlers[key](check_only=check_only))
+            except ServiceStop as error:
+                blocked = True
+                step = StepResult(key,label,False,redact(error),'failure')
             except Exception as exc:  # noqa: BLE001
                 step = StepResult(
                     key, label, False, "异常：{}".format(redact(exc)), "failure"
@@ -1159,6 +1273,17 @@ def send_notification(title: str, body: str, dry_run: bool) -> str:
 
 
 def print_summary(summary: Dict[str, Any]) -> None:
+    accounts = summary["accounts"]
+    status = summary["status"]
+    summary["accountStatistics"] = {
+        "total": accounts["total"],
+        "success": accounts["success"],
+        "alreadyComplete": accounts.get("alreadyComplete", 0),
+        "skipped": 0 if status == "dry-run" else accounts.get("skipped", 0),
+        "dryRunPassed": accounts.get("skipped", 0) if status == "dry-run" else 0,
+        "failed": accounts["failed"] if status != "configuration-error" else 0,
+    }
+    summary["taskStatistics"] = summary["tasks"]
     print(
         "TASK_SUMMARY="
         + json.dumps(summary, ensure_ascii=False, separators=(",", ":")),
@@ -1172,11 +1297,12 @@ def finish_config_error(
     log("账号数量：0")
     log("[0/0] {} 配置错误：{}".format(ICONS["failure"], message))
     body = "账号总数：0；成功：0；失败：1；状态：配置错误"
-    notify_state = send_notification(TASK_NAME, body, dry_run)
+    footer, _ = random_text(dry_run=True, timeout=3)
+    notify_state = send_notification(TASK_NAME, body + '\n' + footer, dry_run)
     finished_at = now_text()
     print("-" * 56, flush=True)
-    print("账号结果：总数 0，成功 0，失败 1", flush=True)
-    print("子任务结果：总数 0，成功 0，已完成 0，跳过 0，失败 0", flush=True)
+    print("账号统计：总数 0，成功 0，失败 0；配置失败 1", flush=True)
+    print("任务统计：总数 0，成功 0，已完成 0，跳过 0，失败 0", flush=True)
     print("总耗时：{:.2f}秒".format(time.monotonic() - overall_started), flush=True)
     print("完成时间：{}".format(finished_at), flush=True)
     print("通知状态：{}".format(notify_state), flush=True)
@@ -1198,6 +1324,7 @@ def finish_config_error(
             "finishedAt": finished_at,
         }
     )
+    print(footer, flush=True)
     return 1
 
 
@@ -1209,7 +1336,7 @@ def main() -> int:
 
     print("=" * 56, flush=True)
     print("{} | 独立维护版".format(TASK_NAME), flush=True)
-    print("开始时间：{}".format(started_at), flush=True)
+    print("🕒 开始时间：{}".format(started_at), flush=True)
     if dry_run:
         mode_text = "DRY_RUN（完全断网）"
     elif check_only:
@@ -1239,8 +1366,8 @@ def main() -> int:
     results: List[AccountResult] = []
     for index, account in enumerate(accounts, 1):
         started = time.monotonic()
-        identity = account["uin"]
-        log("----- 账号 {}/{} | UID {} -----".format(index, len(accounts), identity))
+        identity = "QQ 尾号 " + account["uin"][-4:]
+        log("════ 账号 {}/{} · {} ════".format(index, len(accounts), identity))
         log("账号身份：{}".format(identity))
         if dry_run:
             steps = dry_run_modules(features, check_only)
@@ -1294,9 +1421,13 @@ def main() -> int:
             )
         )
         results.append(item)
+        log(f"📊 账号进度 {index}/{len(accounts)} ({index/len(accounts):.1%})")
 
-    success_accounts = sum(1 for item in results if item.ok)
-    failed_accounts = len(results) - success_accounts
+    good = sum(1 for item in results if item.ok)
+    already_accounts = sum(item.ok and item.stats['already'] > 0 and not item.stats['success'] for item in results)
+    skipped_accounts = good if dry_run else sum(item.ok and not (item.stats['already'] or item.stats['success']) for item in results)
+    success_accounts = good - already_accounts - skipped_accounts
+    failed_accounts = len(results) - good
     task_totals = {"total": 0, "success": 0, "already": 0, "skipped": 0, "failed": 0}
     for item in results:
         for key in task_totals:
@@ -1311,7 +1442,7 @@ def main() -> int:
         final_status = "SUCCESS"
         summary_status = "success"
         exit_code = 0
-    elif success_accounts == 0:
+    elif good == 0:
         final_status = "FAILURE"
         summary_status = "failure"
         exit_code = 1
@@ -1320,21 +1451,22 @@ def main() -> int:
         summary_status = "partial-failure"
         exit_code = 1
 
-    body = "账号总数：{}；成功：{}；失败：{}；状态：{}".format(
-        len(results), success_accounts, failed_accounts, final_status
-    )
-    notify_state = send_notification(TASK_NAME, body, dry_run)
+    body = (f"账号总数 {len(results)} · 成功 {success_accounts} · 已完成 {already_accounts} · 跳过 {skipped_accounts} · 失败 {failed_accounts} · {final_status}"
+            f"\n任务总数 {task_totals['total']} · 成功 {task_totals['success']} · 已完成 {task_totals['already']} · 跳过 {task_totals['skipped']} · 失败 {task_totals['failed']}")
+    footer, _ = random_text(dry_run=dry_run, timeout=3)
+    notify_state = send_notification(TASK_NAME, body + '\n' + footer, dry_run)
     finished_at = now_text()
 
     print("-" * 56, flush=True)
     print(
-        "账号结果：总数 {}，成功 {}，失败 {}".format(
-            len(results), success_accounts, failed_accounts
+        "账号统计：总数 {}，成功 {}，已完成 {}，跳过 {}，预演通过 {}，失败 {}".format(
+            len(results), success_accounts, already_accounts, 0 if dry_run else skipped_accounts,
+            skipped_accounts if dry_run else 0, failed_accounts
         ),
         flush=True,
     )
     print(
-        "子任务结果：总数 {}，成功 {}，已完成 {}，跳过 {}，失败 {}".format(
+        "任务统计：总数 {}，成功 {}，已完成 {}，跳过 {}，失败 {}".format(
             task_totals["total"],
             task_totals["success"],
             task_totals["already"],
@@ -1354,6 +1486,8 @@ def main() -> int:
             "accounts": {
                 "total": len(results),
                 "success": success_accounts,
+                "alreadyComplete": already_accounts,
+                "skipped": skipped_accounts,
                 "failed": failed_accounts,
             },
             "tasks": {
@@ -1368,6 +1502,7 @@ def main() -> int:
             "finishedAt": finished_at,
         }
     )
+    print(footer, flush=True)
     return exit_code
 
 

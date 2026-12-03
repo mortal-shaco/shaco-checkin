@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_ff3e1720.py`
 - 青龙命令：`python3 scripts/task_ff3e1720.py`
 - 建议 Cron：`29 11 * * *`
-- 发布哈希：`46ab0c8e2bcba040b04304b05edb3542deffdebc83163a74aa18c27b5fe1787d`
+- 发布哈希：`f0eae22aefa7b85ea6195dec4331dfd7f41ff2f2c9c1c17b88d90159c6a0186b`
 - 许可证：`Apache-2.0`
 
 ## 脚本功能
@@ -82,7 +82,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `46ab0c8e2bcba040b04304b05edb3542deffdebc83163a74aa18c27b5fe1787d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ff3e1720b1236665`。
+SHA-256 `f0eae22aefa7b85ea6195dec4331dfd7f41ff2f2c9c1c17b88d90159c6a0186b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ff3e1720b1236665`。
 
 ## 副作用与风险
 

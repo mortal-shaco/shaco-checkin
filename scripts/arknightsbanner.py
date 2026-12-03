@@ -25,7 +25,7 @@
 #
 # 必填 ARKNIGHTS_STATE_FILE：独立可写 JSON 文件路径；兼容原 config/.arknights_banner_state.json。
 # ARKNIGHTS_DRY_RUN=1：使用内置公告样例，不请求网络、不加载通知代码、不读写状态。
-# QINGLONG_NOTIFY 未设置时按上架状态：通过青龙 notify.py 发送公告文字与每次运行总结。
+# QINGLONG_NOTIFY 默认 1：通过青龙 notify.py 发送公告文字与每次运行总结。
 # 可选 ARKNIGHTS_TELEGRAM：每行一个“机器人 Token|聊天 ID”，仅在有封面时发图片。
 # Token 由 Telegram BotFather 获取，聊天 ID 由自己机器人的 getUpdates 获取；不要公开。
 # Telegram 是可选封面补充，文字仍走青龙通知，图片失败保留公告重试。
@@ -492,13 +492,96 @@ def dry_run_fixture():
     log_info("阶段 3 ✅ 正文识别、卡池字段、封面、报告分段及页脚过滤预演通过")
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 def main():
     began = time.monotonic()
     dry = enabled("ARKNIGHTS_DRY_RUN")
     notifications = enabled("QINGLONG_NOTIFY", "1")
     stats = {"scanned": 0, "tasks": 0, "success": 0, "already_complete": 0, "skipped": 0, "failed": 0, "published": 0}
     status, code, sender = "success", 0, None
-    log_info("===== 明日方舟寻访公告监控 =====")
+    log_info("📢 明日方舟寻访公告监控")
     log_info(f"开始时间：{beijing_time_str()}；模式：{'断网预演' if dry else '正式运行'}；账号数：0（公开公告，无需登录）；监控源：1")
     try:
         stage = time.monotonic()
@@ -604,6 +687,7 @@ def main():
             f"公告扫描：{stats['scanned']}；子任务：{stats['tasks']}；成功：{stats['success']}；"
             f"已完成：{stats['already_complete']}；跳过：{stats['skipped']}；失败：{stats['failed']}；"
             f"新推送：{stats['published']}；耗时：{time.monotonic()-began:.2f} 秒")
+    footer, _ = random_text(dry_run=dry, timeout=3.0)
     if dry:
         notice = "断网预演模拟" if notifications else "全局关闭"
     elif not notifications:
@@ -612,18 +696,19 @@ def main():
         try:
             if sender is None:
                 sender = find_notifier()
-            send_text(sender, "明日方舟寻访公告", body)
+            send_text(sender, "明日方舟寻访公告", body + "\n" + footer)
             notice = "通知调用完成"
         except Exception:
             notice = "通知不可用或失败，保留业务退出码"
     print("-" * 48)
-    log_info("监控源 1 统计：" + body)
+    log_info("📊 监控源 1 运行汇总｜" + body)
     log_info(f"通知状态：{notice}；完成时间：{beijing_time_str()}；最终状态：{status}")
     print("TASK_SUMMARY=" + json.dumps({
         "task": "明日方舟寻访公告", "mode": "dry-run" if dry else "live", "status": status,
         "accounts": 0, "successful_accounts": 0, "failed_accounts": 0, **stats,
         "notification": notice, "elapsed_seconds": round(time.monotonic()-began, 3), "exit_code": business_code
     }, ensure_ascii=False, separators=(",", ":")))
+    print(footer, flush=True)
     return business_code
 
 

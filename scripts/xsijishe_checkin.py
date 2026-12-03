@@ -22,11 +22,11 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 """
-司机社签到，Python 3.10+，依赖 requests，验证码出现时另需 ddddocr。
+司机社签到，Python 3.10+，依赖 requests。遇官网验证或限流时停止该站请求。
 SIJISHE_ACCOUNTS 必填，每个非空行一个账号，可混用以下格式。
 邮箱&密码（仅在第一个 & 处分割，密码中的 &、=、; 均保留），或浏览器完整 Cookie。
 从司机社登录页面取得自己的注册邮箱和密码，或登录后在开发者工具网络面板
-查看本人站内请求的 Cookie 请求头。禁止分享凭据。
+查看本人站内请求的 Cookie 请求头。Cookie 只用于已配置域名或默认首个域名。
 SIJISHE_HOST 可锁定经本人核实的镜像裸域名。默认依次尝试内置镜像，全部失败后
 以独立无凭据 HTTP 请求读取发布页 47447.net 的普通链接。无法解析挑战页时失败，
 请从发布页人工核实后设置 SIJISHE_HOST。脚本不安装或调用浏览器。
@@ -71,6 +71,89 @@ TRUE = {'1', 'true', 'yes', 'y', 'on'}
 FALSE = {'0', 'false', 'no', 'off'}
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 class SafeError(Exception):
     """仅携带可公开的固定错误信息。"""
 
@@ -80,6 +163,10 @@ class MirrorError(SafeError):
 
 
 class LoginError(SafeError):
+    pass
+
+
+class VerificationStop(SafeError):
     pass
 
 
@@ -107,7 +194,18 @@ def parse_accounts(raw):
             pieces = [part.strip() for part in cookie.split(';') if part.strip()]
             valid = bool(pieces) and all(re.fullmatch(r'[^\s=;]+=[^\r\n]*', p) for p in pieces)
             accounts.append({'type': 'cookie', 'cookie': cookie, 'valid': valid})
-    return accounts
+    records = {}
+    for index,record in enumerate(accounts):
+        if not record['valid']:
+            key = ('invalid',index)
+        elif record['type']=='credential':
+            key = ('credential',record['email'].casefold())
+        else:
+            fields = [field.strip() for field in record['cookie'].split(';') if field.strip()]
+            names = [field.partition('=')[0] for field in fields]
+            key = ('cookie',tuple(sorted(fields) if len(names)==len(set(names)) else fields))
+        records.setdefault(key,record)
+    return list(records.values())
 
 
 def host_name(value):
@@ -119,7 +217,7 @@ def host_name(value):
     return value
 
 
-def http(session, host, path, method='GET', **kwargs):
+def http(session, host, path, method='GET', *, follow_redirects=True, **kwargs):
     """自有 HTTP 实现，限制响应大小、超时和重定向，凭据仅发送到当前镜像。"""
     url = f'https://{host}{path}'
     for _ in range(4):
@@ -131,10 +229,12 @@ def http(session, host, path, method='GET', **kwargs):
                     parsed = urlsplit(target)
                     if parsed.scheme != 'https' or parsed.netloc != host:
                         raise MirrorError('拒绝跨域或非 HTTPS 重定向')
-                    if method != 'GET':
+                    if method != 'GET' or not follow_redirects:
                         raise MirrorError('登录提交重定向未获确认')
                     url = target
                     continue
+                if response.status_code in {403,412,418,429,503}:
+                    raise VerificationStop('站点要求验证或限制请求，请在该域官网完成')
                 if not 200 <= response.status_code < 300:
                     raise MirrorError(f'接口 HTTP {response.status_code}')
                 content = bytearray()
@@ -145,7 +245,10 @@ def http(session, host, path, method='GET', **kwargs):
                 encoding = response.encoding or 'utf-8'
                 if encoding.lower() == 'iso-8859-1':
                     encoding = 'utf-8'
-                return bytes(content), bytes(content).decode(encoding, errors='replace')
+                text = bytes(content).decode(encoding,errors='replace')
+                if re.search(r'cf-chl-|cf-turnstile|challenge-platform|请先完成人机验证|请求频繁|访问受限',text,re.I):
+                    raise VerificationStop('站点要求验证或限制请求，请在该域官网完成')
+                return bytes(content),text
         except SafeError:
             raise
         except Exception:
@@ -207,21 +310,25 @@ def cache_locked():
             fcntl.flock(lock, fcntl.LOCK_UN)
 
 
-def cached_cookie(email):
+def cached_cookie(email, default_host):
     try:
         with cache_locked() as (_, data):
             entry = data['accounts'].get(email, {})
-            return entry.get('cookies', '') if isinstance(entry, dict) else ''
+            if not isinstance(entry,dict):
+                return '',default_host
+            stored = entry.get('host')
+            host = stored if isinstance(stored,str) and stored else default_host
+            return entry.get('cookies',''),host
     except Exception:
         log('⚠️ 缓存读取不可用，将使用邮箱密码登录')
-        return ''
+        return '',default_host
 
 
-def update_cache(email, cookie):
+def update_cache(email, cookie, host=''):
     try:
         with cache_locked() as (path, data):
             if cookie:
-                data['accounts'][email] = {'cookies': cookie, 'update_time': datetime.now().isoformat()}
+                data['accounts'][email] = {'cookies':cookie,'host':host,'update_time':datetime.now().isoformat()}
             else:
                 data['accounts'].pop(email, None)
             data.update(site='司机社', update_time=datetime.now().isoformat())
@@ -277,37 +384,18 @@ def login(session, host, account):
                'loginfield': 'email', 'username': account['email'], 'password': account['password'],
                'questionid': '0', 'answer': '', 'cookietime': '2592000'}
     if seccode:
-        try:
-            import ddddocr
-            ocr = ddddocr.DdddOcr(old=False, show_ad=False)
-        except Exception:
-            raise SafeError('需要本地验证码识别，请安装可用的 ddddocr 依赖') from None
-        for attempt in range(1, 4):
-            log(f'验证码识别与验证 第 {attempt}/3 次')
-            image, _ = http(session, host, '/misc.php', params={'mod': 'seccode', 'update': random.randint(10000, 99999), 'idhash': seccode})
-            try:
-                captcha = ocr.classification(image).strip()
-            except Exception:
-                captcha = ''
-            if not captcha:
-                continue
-            _, check = http(session, host, '/misc.php', params={'mod': 'seccode', 'action': 'check',
-                           'inajax': '1', 'modid': 'member::logging', 'idhash': seccode, 'secverify': captcha})
-            if re.search(r'<!\[CDATA\[\s*succeed\s*\]\]>', check):
-                payload.update(seccodehash=seccode, seccodemodid='member::logging', seccodeverify=captcha)
-                break
-            time.sleep(random.uniform(2, 4))
-        else:
-            raise LoginError('验证码验证失败')
+        raise VerificationStop('登录要求验证码，请在当前镜像官网登录后提供同域 Cookie')
     _, text = http(session, host, f'/member.php?mod=logging&action=login&loginsubmit=yes&loginhash={loginhash}&inajax=1',
                    method='POST', data=payload)
+    if re.search(r'(?:请输入|必填|错误|不正确).{0,8}验证码|验证码.{0,8}(?:错误|不正确|必填)',text):
+        raise VerificationStop('登录要求验证码，请在当前镜像官网完成')
     if '欢迎您回来' not in text:
         raise LoginError('登录未获明确成功，请核对凭据或验证码')
     show_identity(text)
     log('✅ 登录成功')
     cookies = '; '.join(f'{c.name}={c.value}' for c in session.cookies if host == c.domain.lstrip('.') or host.endswith(c.domain))
     if cookies:
-        update_cache(account['email'], cookies)
+        update_cache(account['email'], cookies, host)
 
 
 def signin(session, host):
@@ -317,8 +405,11 @@ def signin(session, host):
     formhash = extract(r'formhash=([a-z0-9]{8})', text)
     if not formhash:
         raise MirrorError('签到页缺少 formhash，可能为挑战页')
-    _, response = http(session, host, SIGN_PAGE, params={'operation': 'qiandao', 'format': 'button',
-                      'formhash': formhash, 'inajax': '1', 'ajaxtarget': 'midaben_sign'})
+    try:
+        _, response = http(session, host, SIGN_PAGE, follow_redirects=False, params={'operation':'qiandao','format':'button',
+                           'formhash':formhash,'inajax':'1','ajaxtarget':'midaben_sign'})
+    except MirrorError:
+        raise SafeError('已尝试提交签到，结果未知，请在当前域官网核对') from None
     # 仅保留上游已有明确业务标记。未知响应失败闭合，不将 HTTP 200 当成成功。
     inner = extract(r'<!\[CDATA\[(.*?)\]\]>', response) or response
     if '签到成功' in inner and not re.search(r'(?:未|没有|尚未)签到成功', inner):
@@ -339,6 +430,8 @@ def signin(session, host):
             value = extract(r'id=["\']' + field + r'["\']\s+value=["\'](\d+)', stats)
             if value:
                 log(f'{label} {value}')
+    except VerificationStop:
+        raise
     except SafeError:
         log('⚠️ 附加签到统计暂不可用')
     return status
@@ -387,8 +480,9 @@ def run_account(account, hosts, state, proxy, stages):
     if not account['valid']:
         raise SafeError('账号格式无效，请使用邮箱&密码或完整 Cookie')
     failures = 0
-    cached = cached_cookie(account['email']) if account['type'] == 'credential' else account['cookie']
-    ordered = list(hosts)
+    user_cookie = account['type']=='cookie'
+    cached,cache_host = (account['cookie'],hosts[0]) if user_cookie else cached_cookie(account['email'],hosts[0])
+    ordered = [cache_host] if user_cookie else list(hosts)
     preferred = state.get('preferred')
     if preferred in ordered:
         ordered.remove(preferred)
@@ -400,7 +494,7 @@ def run_account(account, hosts, state, proxy, stages):
         log(f'尝试镜像 {host}')
         try:
             with session_for(host, proxy) as session:
-                if cached:
+                if cached and host==cache_host:
                     apply_cookies(session, cached, host)
                     def validate():
                         _, text = http(session, host, '/home.php?mod=space')
@@ -416,7 +510,7 @@ def run_account(account, hosts, state, proxy, stages):
                 else:
                     authenticated = False
                 if not authenticated:
-                    stages.run('邮箱密码登录及可选 OCR', lambda: login(session, host, account))
+                    stages.run('官网普通邮箱密码登录', lambda: login(session, host, account))
                 status = stages.run('签到并读取统计', lambda: signin(session, host))
                 state['preferred'] = host
                 return status
@@ -427,7 +521,7 @@ def run_account(account, hosts, state, proxy, stages):
                 raise SafeError('连续两次登录失败，停止该账号以减少锁号风险') from None
         except MirrorError as error:
             log(f'⚠️ {error}，尝试下一镜像')
-        if index == len(ordered) and not state['manual'] and not state.get('discovered'):
+        if index == len(ordered) and not user_cookie and not state['manual'] and not state.get('discovered'):
             state['discovered'] = True
             ordered.extend(h for h in discover_hosts(proxy) if h not in ordered)
     raise SafeError('全部镜像均未完成签到')
@@ -484,11 +578,12 @@ def main():
     start = time.monotonic()
     dry = enabled('SIJISHE_DRY_RUN')
     log('=' * 50)
-    log(f'{TITLE} 开始时间 {datetime.now():%Y-%m-%d %H:%M:%S}')
+    log(f'🚀 {TITLE} 开始时间 {datetime.now():%Y-%m-%d %H:%M:%S}')
     log('运行模式 ' + ('断网预演' if dry else '正式执行'))
     accounts = parse_accounts(os.getenv('SIJISHE_ACCOUNTS', ''))
     log(f'账号总数 {len(accounts)}')
     results = []
+    stopped = False
     config_error = False
     totals = dict(total=0, success=0, already=0, skipped=0, failed=0)
     config_start = time.monotonic()
@@ -513,7 +608,10 @@ def main():
             stages = Stages()
             log(f'--- 账号 {index} 开始，类型 {account["type"]} ---')
             try:
-                if dry:
+                if stopped:
+                    stages.run('检查服务状态',lambda:'skipped')
+                    status = 'skipped'
+                elif dry:
                     def preview():
                         if not account['valid']:
                             raise SafeError('账号格式无效')
@@ -523,7 +621,11 @@ def main():
                     status = 'dry-run'
                 else:
                     status = run_account(account, hosts, state, proxy, stages)
-                results.append({'account': index, 'status': status, 'success': True})
+                results.append({'account':index,'status':status,'success':status!='skipped'})
+            except VerificationStop as error:
+                stopped = True
+                log(f'🛑 账号 {index} {error}')
+                results.append({'account':index,'status':'failure','success':False})
             except Exception as error:
                 message = str(error) if isinstance(error, SafeError) else '执行异常，已隐藏可能含凭据的错误详情'
                 log(f'❌ 账号 {index} {message}')
@@ -531,14 +633,15 @@ def main():
             for key in totals:
                 totals[key] += stages.counts[key]
             log(f'账号 {index} 统计 {json.dumps(stages.counts, ensure_ascii=False)}，耗时 {time.monotonic() - before:.2f} 秒')
-            if not dry and index < len(accounts):
+            if not dry and not stopped and index < len(accounts):
                 time.sleep(random.uniform(2, 6))
     except Exception as error:
         config_error = True
         log(f'阶段 0 ❌ 配置检查失败，耗时 {time.monotonic() - config_start:.2f} 秒')
         log(str(error) if isinstance(error, SafeError) else '配置检查失败，详情已脱敏')
     success = sum(r['success'] for r in results)
-    failed = len(accounts) - success
+    skipped = sum(row['status']=='skipped' for row in results)
+    failed = len(accounts)-success-skipped
     if config_error:
         status = 'configuration-error'
     elif failed:
@@ -546,16 +649,18 @@ def main():
     else:
         status = 'dry-run' if dry else 'success'
     body = f'{TITLE}\n状态 {status}\n账号总数 {len(accounts)}，成功 {success}，失败 {failed}\n预演 {dry}'
-    notification = notify_summary(body, dry, config_error or bool(failed))
+    _ql_run_footer, _ = random_text(dry_run=dry or stopped or config_error, timeout=3.0)
+    notification = notify_summary((body + "\n" + _ql_run_footer), dry, config_error or bool(failed))
     log('-' * 50)
     log(body.replace('\n', ' | '))
     log(f'子任务统计 {json.dumps(totals, ensure_ascii=False)}')
     log(f'通知状态 {notification}')
     log(f'完成时间 {datetime.now():%Y-%m-%d %H:%M:%S}，总耗时 {time.monotonic() - start:.2f} 秒，最终状态 {status}')
     print('TASK_SUMMARY=' + json.dumps({'task': TITLE, 'status': status, 'dryRun': dry,
-          'accounts': len(accounts), 'success': success, 'failed': failed,
+          'accounts': len(accounts), 'success': success, 'failed': failed, 'skipped': skipped,
           'configurationError': config_error, 'results': results, 'steps': totals,
           'notification': notification}, ensure_ascii=False, separators=(',', ':')))
+    print(_ql_run_footer, flush=True)
     return 1 if config_error or failed else 0
 
 

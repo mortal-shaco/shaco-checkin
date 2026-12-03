@@ -47,6 +47,89 @@ TITLE = "SSL证书检查"
 TZ = timezone(timedelta(hours=8))
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 def stamp():
     return datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S")
 
@@ -287,6 +370,7 @@ def main():
     counts = {'valid': 0, 'warning': 0, 'expired': 0, 'error': 0}
     total = success = failed = 0
     reports = []
+    task_counts = dict.fromkeys(('total','success','failure','skipped','dryRunPassed'), 0)
     config_error = False
     try:
         log('阶段1：参数检查')
@@ -364,7 +448,12 @@ def main():
             success += 1
         good = sum(r['status'] in ('valid', 'warning') for r in results)
         bad = sum(r['status'] in ('expired', 'error') for r in results) + errors
-        log(f'账号{index}统计：总任务 {len(results)+errors+skipped}，成功 {good}，已完成 0，'
+        task_counts['total'] += len(results) + errors + skipped
+        task_counts['success'] += 0 if dry else good
+        task_counts['failure'] += bad
+        task_counts['skipped'] += skipped
+        task_counts['dryRunPassed'] += good if dry else 0
+        log(f'账号{index}统计：总任务 {len(results)+errors+skipped}，成功 {0 if dry else good}，已完成 0，'
             f'跳过 {skipped}，失败 {bad}，耗时 {time.monotonic()-start:.2f}秒，'
             f'结果 {"失败" if account_failed else "预演通过" if dry else "成功"}')
     exit_code = 1 if config_error or failed else 0
@@ -373,13 +462,17 @@ def main():
     body = f'状态：{status}\n账号总数：{total}，成功：{success}，失败：{failed}\n' + (
         '预演仅验证配置，没有验证业务成功。' if dry else
         f"正常：{counts['valid']}，警告：{counts['warning']}，过期：{counts['expired']}，检查失败：{counts['error']}")
-    notification = send_notification(body + ('\n' + '\n'.join(reports) if reports else ''), dry)
+    _ql_run_footer, _ = random_text(dry_run=dry, timeout=3.0)
+    notification = send_notification((body + ('\n' + '\n'.join(reports) if reports else '') + "\n" + _ql_run_footer), dry)
     log('─' * 50)
     log(body)
+    log(f'任务统计：总数 {task_counts["total"]}，成功 {task_counts["success"]}，失败 {task_counts["failure"]}，'
+        f'跳过 {task_counts["skipped"]}，预演通过 {task_counts["dryRunPassed"]}')
     log(f'完成时间：{stamp()} | 总耗时：{time.monotonic()-started:.2f}秒 | 通知：{notification} | 最终状态：{status}')
     print('TASK_SUMMARY=' + json.dumps({'task': TITLE, 'status': status, 'dryRun': dry,
-          'accounts': total, 'success': success, 'failed': failed, 'certificates': counts,
+          'accounts': total, 'success': success, 'failed': failed, 'certificates': counts, 'taskStatistics': task_counts,
           'notification': notification, 'exitCode': exit_code}, ensure_ascii=False, separators=(',', ':')))
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 

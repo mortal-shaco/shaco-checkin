@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/officeace_daily.py`
 - 青龙命令：`python3 scripts/officeace_daily.py`
 - 建议 Cron：`57 0 * * *`
-- 发布哈希：`6216f70b4d36af3d69b68423742926a39e8088fbf5e39e14c8ee86baa1ae7eb6`
+- 发布哈希：`fc07fcde928a871a0e90337d91f1dff38ee05f4d4a7b2dcbaffb103ede3e6012`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -16,6 +16,8 @@
 - 在离线预演中验证配置、签名和执行计划，独立处理账号，任一账号失败时非零退出。
 - 输出带时间戳的阶段日志、官方非敏感身份、匿名账号统计及 TASK_SUMMARY。
 - 集中生成脱敏结果通知，优先走青龙面板配置，兼容企业微信和 PushPlus。通知失败时保留业务退出码。
+- 保留只读、现有幂等奖励确认和通知渠道；限流或验证后同时停止领取重做和领取后查询。
+- 阶段包含耗时和脱敏结果，账号与任务分别统计；通知和终端的最后一行使用同一句共享文案。
 
 ## 环境变量与参数
 
@@ -140,7 +142,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `6216f70b4d36af3d69b68423742926a39e8088fbf5e39e14c8ee86baa1ae7eb6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/61204ec3f68839fd`。
+SHA-256 `fc07fcde928a871a0e90337d91f1dff38ee05f4d4a7b2dcbaffb103ede3e6012`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/61204ec3f68839fd`。
 
 ## 副作用与风险
 

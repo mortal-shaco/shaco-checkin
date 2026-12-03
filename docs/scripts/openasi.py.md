@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/openasi.py`
 - 青龙命令：`python3 scripts/openasi.py`
 - 建议 Cron：`52 9 * * *`
-- 发布哈希：`f743c59fb51479f8da7050c24f6ea51daebc6bf351c0fdc1957131f4ae8edf0f`
+- 发布哈希：`273605a3348bbc993df3b0dea0edda04fca8fed9d730b0452a0761081720456f`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -12,6 +12,7 @@
 - 查询本人账号今天是否已签到。
 - 仅在服务明确返回尚未签到时提交一次签到。
 - 支持多账号、断网预演和青龙汇总通知。
+- 显示每个账号的签到状态和提交阶段、耗时、成功或跳过原因，并在风控后暂停服务请求。
 
 ## 环境变量与参数
 
@@ -59,7 +60,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `f743c59fb51479f8da7050c24f6ea51daebc6bf351c0fdc1957131f4ae8edf0f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2209eb63ba0ac304`。
+SHA-256 `273605a3348bbc993df3b0dea0edda04fca8fed9d730b0452a0761081720456f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2209eb63ba0ac304`。
 
 ## 副作用与风险
 

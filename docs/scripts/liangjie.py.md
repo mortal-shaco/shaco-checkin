@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/liangjie.py`
 - 青龙命令：`python3 scripts/liangjie.py`
 - 建议 Cron：`10 9 * * *`
-- 发布哈希：`30fe041f50f7628b2f4cd947dacb0d72fa2ce234bd749f2240c75de105f67854`
+- 发布哈希：`df8e8c008af7e072bb70be89d269498e3225fe2dc6d4ba52b86756d4360afd04`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -77,7 +77,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `30fe041f50f7628b2f4cd947dacb0d72fa2ce234bd749f2240c75de105f67854`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/62fd8997988ca1e4`。
+SHA-256 `df8e8c008af7e072bb70be89d269498e3225fe2dc6d4ba52b86756d4360afd04`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/62fd8997988ca1e4`。
 
 ## 副作用与风险
 

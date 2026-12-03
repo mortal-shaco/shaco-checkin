@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/bahamutdailybonus.js`
 - 青龙命令：`node scripts/bahamutdailybonus.js`
 - 建议 Cron：`15 10 * * *`
-- 发布哈希：`d6efd9d9d6169c8fd7cff9b4559823aa52a2c67eac656cd423128b25d5e8729b`
+- 发布哈希：`c4f78f6e5835ca03b6f8dc109b715c6ccafe47d507e6d54a32df80be7e1eff22`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -18,6 +18,7 @@
 - 每行一个账号，隔离会话，单账号失败不阻断其他账号
 - 无网络预演、请求超时、响应大小限制及明确业务成功检查
 - 脱敏阶段日志、逐账号统计、单行 TASK_SUMMARY 以及青龙统一通知
+- 在既有开始时间行显示启动图标，保留旧运行模式、统计字段和退出码。
 
 ## 环境变量与参数
 
@@ -100,7 +101,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `d6efd9d9d6169c8fd7cff9b4559823aa52a2c67eac656cd423128b25d5e8729b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/62449b894277f9fb`。
+SHA-256 `c4f78f6e5835ca03b6f8dc109b715c6ccafe47d507e6d54a32df80be7e1eff22`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/62449b894277f9fb`。
 
 ## 副作用与风险
 

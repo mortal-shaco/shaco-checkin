@@ -81,10 +81,8 @@ CATALOG_ID = "ba4842f946bbd44b"
 DEFAULT_BASE = "https://www.tsdm39.net"
 DRY_RUN_ENV = "TSDM_DRY_RUN"
 COOKIE_ENV = "TSDM_COOKIE"
-HITOKOTO_URL = "https://v1.hitokoto.cn/?encode=json"
 DEFAULT_TIMEOUT = 20
 MAX_BYTES = 2 * 1024 * 1024
-HITOKOTO_MAX = 16384
 TRUE_VALUES = {"1", "true", "yes", "on"}
 FALSE_VALUES = {"0", "false", "no", "off"}
 ICONS = {
@@ -104,6 +102,89 @@ UA = (
     "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.36"
 )
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 
 class SafeError(Exception):
@@ -348,45 +429,9 @@ def visible_text(html: str) -> str:
 
 
 def fetch_sign_say(dry_run: bool) -> str:
-    """签到发言属于公开内容：先一言，失败再用本地文字。Dry-run 不请求一言。"""
-    local = clean_text(env("TSDM_LOCAL_TEXT"))
-    if not local:
-        local = random.choice(LOCAL_SAY_FALLBACK)
-    if len(local) > 280:
-        local = LOCAL_SAY_FALLBACK[0]
-    if dry_run:
-        return local
-    try:
-        req = urllib.request.Request(
-            HITOKOTO_URL,
-            headers={"User-Agent": "Qinglong-TSDM", "Accept": "application/json"},
-            method="GET",
-        )
-        with urllib.request.urlopen(req, timeout=8) as response:
-            raw = response.read(HITOKOTO_MAX + 1)
-        if len(raw) > HITOKOTO_MAX:
-            raise ValueError("oversized")
-        obj = json.loads(raw.decode("utf-8", errors="replace"))
-        text = clean_text(obj.get("hitokoto"))
-        author = clean_text(obj.get("from_who"))
-        source = clean_text(obj.get("from"))
-        if not text:
-            raise ValueError("missing-text")
-        if author and source:
-            composed = "{} —— {}《{}》".format(text, author, source)
-        elif source:
-            composed = "{} ——《{}》".format(text, source)
-        elif author:
-            composed = "{} —— {}".format(text, author)
-        else:
-            composed = text
-        if len(composed) > 280:
-            raise ValueError("overlong-text")
-        log("签到发言：一言内容及出处已取得（不输出正文）")
-        return composed
-    except Exception:
-        log("{} 签到发言：一言不可用或内容不合规，使用本地文字".format(ICONS["warning"]))
-        return local
+    override = clean_text(env("TSDM_LOCAL_TEXT"))
+    return random_text([override] if override else LOCAL_SAY_FALLBACK, dry_run=dry_run)[0]
+
 
 
 def parse_sign_result(html: str) -> str:
@@ -678,7 +723,7 @@ notify.send(sys.argv[1], sys.argv[2])
 def main() -> int:
     started = time.monotonic()
     log("========== {} ==========".format(TITLE))
-    log("开始时间：{}".format(clock()))
+    log("🚀 开始时间：{}".format(clock()))
     config_error = False
     dry_run = False
     accounts: List[Dict[str, str]] = []
@@ -755,7 +800,8 @@ def main() -> int:
         failed_accounts,
         "；预演未验证业务" if dry_run and not config_error else "",
     )
-    notification = send_notification(body, dry_run=dry_run or config_error)
+    footer, _ = random_text(dry_run=dry_run or config_error, timeout=3.0)
+    notification = send_notification(f"{body}\n{footer}", dry_run=dry_run or config_error)
 
     log("----------------------------------------")
     log(body)
@@ -782,6 +828,7 @@ def main() -> int:
     )
     if not config_error and failed_accounts == 0:
         print("DRY_RUN_OK" if dry_run else "天使动漫签到打工成功", flush=True)
+    print(footer, flush=True)
     return 1 if config_error or failed_accounts else 0
 
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kakou_daily.py`
 - 青龙命令：`python3 scripts/kakou_daily.py`
 - 建议 Cron：`16 11 * * *`
-- 发布哈希：`a85085c6f3b1787abc86330517db759d0f1da33582cd9f9fc1beb04c4877adef`
+- 发布哈希：`664396230a29abe8ce403bf2b964e0c74ac91c8074402acb2d995d5d08a152fb`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -14,6 +14,7 @@
 - 支持 --query 或 --status 只读查询，支持 --only 按序号选择账号。
 - 支持多账号、旧凭据变量、旧 JSON 账号配置和本地账号文件。
 - 支持断网预演、逐阶段日志、机器可读结果和按开关发送的青龙脱敏通知。
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -103,7 +104,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `a85085c6f3b1787abc86330517db759d0f1da33582cd9f9fc1beb04c4877adef`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6bc6c3dd8e22609e`。
+SHA-256 `664396230a29abe8ce403bf2b964e0c74ac91c8074402acb2d995d5d08a152fb`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6bc6c3dd8e22609e`。
 
 ## 副作用与风险
 

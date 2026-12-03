@@ -36,6 +36,88 @@ import re
 import subprocess
 import sys
 import time
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 from datetime import datetime
 from html.parser import HTMLParser
 from urllib import error, parse, request
@@ -178,6 +260,7 @@ def run_account(index, account, dry_run, ticket):
     user, password = account
     failed = False
     client = None
+    icons = {"success":"✅", "already":"☑️", "skipped":"⏭️", "failed":"❌"}
     for stage, name in enumerate(("登录", "每日签到", "查询连续签到天数"), 1):
         tick = time.monotonic()
         detail = ""
@@ -214,14 +297,14 @@ def run_account(index, account, dry_run, ticket):
         except Exception:
             state, detail, failed = "failed", "处理响应失败，已隐藏异常内容", True
         result[state] += 1
-        log(f"账号 {index} · 阶段 {stage}/3 {name} · {state} · {detail} · 耗时 {time.monotonic() - tick:.2f} 秒")
+        log(f"{icons[state]} 账号 {index} · 阶段 {stage}/3 {name} · {state} · {detail} · 耗时 {time.monotonic() - tick:.2f} 秒")
     result["ok"] = not failed
     result["seconds"] = round(time.monotonic() - started, 2)
     log(f"账号 {index} 统计：总任务 3，成功 {result['success']}，已完成 {result['already']}，跳过 {result['skipped']}，失败 {result['failed']}，耗时 {result['seconds']} 秒")
     return result
 
 
-def notify(summary, dry_run):
+def notify(summary, dry_run, footer):
     switch = os.getenv("QINGLONG_NOTIFY", "auto").lower().strip()
     if switch in FALSE:
         return "已全局关闭"
@@ -233,6 +316,7 @@ def notify(summary, dry_run):
         fnmatch.fnmatch(name, pattern) for pattern in re.split(r"[,;\s]+", selected.strip()) if pattern for name in names)
     body = f"账号总数 {summary['accounts']}，成功 {summary['succeeded']}，失败 {summary['failed']}；状态 {summary['status']}。"
     body += " 子任务成功 {success}，已完成 {already}，跳过 {skipped}，失败 {failed}。".format(**summary["tasks"])
+    body += "\n" + footer
     statuses = []
     if enabled:
         # 在子进程中执行通知，屏蔽通知模块可能输出的凭据和原始响应。
@@ -292,7 +376,7 @@ def main():
     start_time = datetime.now().astimezone().isoformat(timespec="seconds")
     dry_run = os.getenv("LENOVO_DRY_RUN", "0").lower().strip() in TRUE
     accounts = accounts_from_env()
-    log(f"========== {TITLE} ==========\n开始时间：{start_time}\n运行模式：{'离线预演' if dry_run else '正式执行'}\n账号数：{len(accounts)}")
+    log(f"========== {TITLE} ==========\n🚀 开始时间：{start_time}\n运行模式：{'离线预演' if dry_run else '正式执行'}\n账号数：{len(accounts)}")
     results = []
     ticket = os.getenv("LENOVO_TICKET", TICKET).strip()
     configuration_error = not accounts or not ticket
@@ -306,13 +390,15 @@ def main():
     status = "configuration-error" if configuration_error else ("partial-failure" if failed and succeeded else "failure" if failed else "dry-run" if dry_run else "success")
     summary = {"status": status, "mode": "dry-run" if dry_run else "live", "accounts": len(accounts), "succeeded": succeeded, "failed": failed,
                "tasks": {k: sum(r[k] for r in results) for k in ("total", "success", "already", "skipped", "failed")}, "results": results, "exitCode": code, "startTime": start_time}
+    footer, _ = random_text(dry_run=dry_run or configuration_error, timeout=3.0)
     try:
-        notification = notify(summary, dry_run)
+        notification = notify(summary, dry_run, footer)
     except Exception:
         notification = "通知异常，保留业务退出码"
     summary.update(notification=notification, seconds=round(time.monotonic() - started, 2), finishTime=datetime.now().astimezone().isoformat(timespec="seconds"))
     log(f"--------------------\n账号统计：总数 {len(accounts)}，成功 {succeeded}，失败 {failed}\n子任务统计：{json.dumps(summary['tasks'], ensure_ascii=False)}\n总耗时：{summary['seconds']} 秒\n完成时间：{summary['finishTime']}\n通知状态：{notification}\n最终状态：{status}")
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
+    print(footer, flush=True)
     return code
 
 

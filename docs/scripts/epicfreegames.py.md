@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/epicfreegames.py`
 - 青龙命令：`python3 scripts/epicfreegames.py`
 - 建议 Cron：`11 8 * * 6`
-- 发布哈希：`901dc4dfe7bc6234b8288624a003b223cf26bd5959ae95e0ef3812b75af55836`
+- 发布哈希：`ecab8f70c709453b32005b2f0fcf3a004e58d3db84316d0cf88cbb517a537b1c`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -15,6 +15,8 @@
 - 保留每周六 08:00 调度及 TG_BOT_TOKEN/TG_USER_ID 单账号兼容输入，支持每行一个 Telegram 通知账号。
 - 通过本地样例断网预演，记录带时间戳的分阶段日志、账号统计及唯一 TASK_SUMMARY JSON；业务失败返回非零退出码。
 - 成功、部分失败、失败、配置错误和预演均生成脱敏青龙通知汇总；实际通知失败保留业务退出码，预演仅模拟。
+- 启动时间加图标，方便查看青龙的每次运行。
+- 单行汇总分别报告账号与任务分项，独立统计预演通过。
 
 ## 环境变量与参数
 
@@ -104,7 +106,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `901dc4dfe7bc6234b8288624a003b223cf26bd5959ae95e0ef3812b75af55836`；基础核验通过，尚未验证真实账号业务；基础证据位于 `evidence/basic/62f8f8c670e36faa/1041728a49df581d1065a8eaa72a96ab7472a033834159bd38b1ad7133800136`。
+SHA-256 `ecab8f70c709453b32005b2f0fcf3a004e58d3db84316d0cf88cbb517a537b1c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/62f8f8c670e36faa`。
 
 ## 副作用与风险
 

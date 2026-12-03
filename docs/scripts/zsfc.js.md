@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/zsfc.js`
 - 青龙命令：`node scripts/zsfc.js`
 - 建议 Cron：`51 0,21 * * *`
-- 发布哈希：`7ceb75839760bcd994170cfa4bc2427d9a802e3706e8dce66eb3e6197691b980`
+- 发布哈希：`0458e338f34d9da593cd01fd3b57898d0e59eda4b44a0447ec86c325e5ce0f13`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -134,7 +134,7 @@ ZSFC_CONFIG 每个非空行一个完整账号 JSON 对象；同账号登录及�
 
 ## 验证与兼容性
 
-SHA-256 `7ceb75839760bcd994170cfa4bc2427d9a802e3706e8dce66eb3e6197691b980`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d0e6679f8cb579d7`。
+SHA-256 `0458e338f34d9da593cd01fd3b57898d0e59eda4b44a0447ec86c325e5ce0f13`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d0e6679f8cb579d7`。
 
 ## 副作用与风险
 

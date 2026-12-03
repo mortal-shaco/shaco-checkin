@@ -7,19 +7,15 @@
 new Env('尚香书苑签到');
 cron: 4 10 * * *
 
-尚香书苑 Discuz! X3.5 论坛 k_misign 插件每日签到。
-站点主域名不定期更换（旧域名 301 到"最新地址"导航页），脚本启动时自动探测可用域名：
-先试内置候选，再解析导航页里站点自维护的最新域名。
-登录强制图片验证码（Discuz seccode，idhash 固定为 cS），本地 ddddocr 自动识别；
-k_misign 签到需通过算术验证（"签到验证：A - B = ?"），脚本解析后自动计算二次请求；
-登录 Cookie JSON 缓存复用，失效自动重新登录。
-网络默认直连（本站国内可达，走境外代理会被 Cloudflare 当数据中心 IP 发人机质询）；
-站点偶发 Cloudflare 522（回源超时）等瞬时错误页会自动退避重试，不会误判成改版或掉登录；
-Cloudflare 人机质询页（403 "Just a moment..."）单独识别，按出口 IP 风控处理，不清 Cookie 缓存。
+使用本人在尚香书苑正常登录后的 Cookie，读取 k_misign 签到状态与积分。
+站点要求登录、签到人工验证或限制访问时停止，请在官网完成。
+保留官网域名变更提示、旧账号会话缓存和已配置的通知方式。
 
 环境变量：
-  SXSY_ACCOUNTS          账号列表：用户名#密码，多账号仅用换行分隔（每行一个账号）；
-                         也支持直接填 Cookie 字符串（不含 # 时按 Cookie 处理，不参与缓存）
+  SXSY_COOKIE           每个非空行填写一个本人官网完整 Cookie
+  SXSY_COOKIE_DOMAIN    这些 Cookie 所属官网域名，默认 sxsy33.com
+  SXSY_ACCOUNTS         旧配置，每行一个 Cookie 或用户名#密码。账密仅用于查找
+                         本脚本原已存在的本人缓存会话，缺失或失效时请在官网重新登录。
   SXSY_DRY_RUN           true/false 断网预演，默认 false
   QINGLONG_NOTIFY        auto 按名单、true 全开、false 全关
   QINGLONG_NOTIFY_SCRIPTS 逗号、分号或空白分隔的通知名单
@@ -29,7 +25,7 @@ Cloudflare 人机质询页（403 "Just a moment..."）单独识别，按出口 I
   SXSY_DEBUG             true/false 调试模式，默认 false
   SXSY_PROXY             HTTP 代理（可选）；**默认直连**，不读全局 HTTPS_PROXY。
                          填 URL 走代理，填 direct/none/off 同样强制直连
-依赖：requests 必装；ddddocr 仅账密登录时需要（Cookie 模式无需安装）
+依赖：requests（断网预演只用标准库）
 作者: zephyr_xiao
 """
 from __future__ import annotations
@@ -44,12 +40,10 @@ import re
 import sys
 import time
 import fnmatch
-import tempfile
 import contextlib
-import fcntl
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import quote, urlsplit, urljoin
+from urllib.parse import urlsplit, urljoin
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -67,39 +61,37 @@ except ImportError:
 # 站点主域名会不定期更换：旧域名 301 到一个纯 JS 的"最新地址"导航页（不是新站），
 # 跟随重定向只会拿到导航页。所以 BASE 仅作默认值，运行时由 resolve_base() 探测后覆盖。
 DEFAULT_BASE = "https://sxsy33.com"
-DOMAIN_CANDIDATES = ("https://sxsy33.com", "https://sxsy45.com")
 NAV_URL = "https://sxsy.pw"     # "最新地址"导航页：旧域名 301 的落点，页面内写着当前主域名
 BASE = DEFAULT_BASE
 SITE_NAME = "尚香书苑"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
-MODID = "member::logging"       # Discuz seccode 的 modid
 SIGN_URL = f"{BASE}/plugin.php?id=k_misign:sign"
-LOGIN_URL = f"{BASE}/member.php?mod=logging&action=login"
+
 FORUM_URL = f"{BASE}/forum.php"
 
 # 命名须匹配仓库 .gitignore 的 *_cookie.json 规则（含真实凭证，严禁入库）
 COOKIE_CACHE = Path(__file__).resolve().parent / "sxsy45_cookie.json"
-LOGIN_MAX_TRIES = 3             # 验证码 OCR 识别重试上限（含首次）
-
-# 致命登录错误关键词：出现即停止重试（避免反复触发风控/封禁计数）
-_LOGIN_FATAL_KEYWORDS = ("密码错误", "密码不正确", "登录失败次数过多", "账户被", "帐号被", "被锁定", "被禁止")
-
 # 站点间歇性返回 Cloudflare 522（回源超时）等错误页，属于瞬时故障：
 # 必须退避重试，不能当成"Cookie 失效"或"站点改版"，否则会白白丢掉有效会话。
-_SITE_ERROR_STATUS = frozenset({408, 425, 429, 500, 502, 503, 504,
+_SITE_ERROR_STATUS = frozenset({408, 425, 500, 502, 503, 504,
                                 520, 521, 522, 523, 524, 525, 526})
 HTTP_TRIES = 3                  # 单个 GET 请求最大尝试次数（含首次）
 HTTP_BACKOFF = (5, 15)          # 各次重试前等待秒数，末项复用
 
 # Cloudflare 托管质询（403 "Just a moment..." / 503 challenge-platform）：
-# 判定依据是出口 IP 被风控，与账号密码、Cookie 都无关。刷重试只会加重风控，
-# 也不能据此认定"Cookie 失效"，所以单独一类、只给一次重试机会（代理节点有机会切换）。
-CF_CHALLENGE_MARK = "Cloudflare 人机质询"
+# 收到验证页面时停止本站请求。
 CF_CHALLENGE_TITLE_MARKERS = ("Just a moment", "Attention Required",
                               "Checking your browser", "Verify you are human")
-CF_CHALLENGE_TRIES = 2          # 同一出口最多尝试次数（含首次）
-CF_CHALLENGE_BACKOFF = 15       # 两次尝试之间的等待秒数
+_PROTECTED_HTTP = {403, 412, 418, 429}
+
+
+class VerificationStop(RuntimeError):
+    pass
+
+
+class AccountFailure(RuntimeError):
+    pass
 
 
 # ---------------- 通用工具 ----------------
@@ -110,13 +102,6 @@ def env_bool(name: str, default: bool) -> bool:
     return v.strip().lower() in ("1", "true", "yes", "y", "on")
 
 
-def env_int(name: str, default: int) -> int:
-    try:
-        return int(os.getenv(name) or default)
-    except Exception:
-        return default
-
-
 def parse_credentials(env_value: str):
     """每个非空行保留一个账号，密码仅按第一个 # 分割。"""
     accounts = []
@@ -124,7 +109,7 @@ def parse_credentials(env_value: str):
         raw = raw.strip()
         if not raw:
             continue
-        if "#" in raw:
+        if "#" in raw and "=" not in raw.partition("#")[0]:
             user, password = raw.split("#", 1)
             accounts.append((user.strip(), password))
         else:
@@ -142,25 +127,6 @@ def parse_cookie_str(s: str) -> dict:
         k, v = part.split("=", 1)
         jar[k.strip()] = v.strip()
     return jar
-
-
-def solve_math(question: str):
-    """解析 k_misign 算术验证题 '签到验证：9 + 15 = ?'，返回整数答案；解析失败返回 None。"""
-    m = re.search(r"(\d+)\s*([+\-×xX*/÷])\s*(\d+)", question or "")
-    if not m:
-        return None
-    a, op, b = int(m.group(1)), m.group(2), int(m.group(3))
-    if op == "+":
-        return a + b
-    if op == "-":
-        return a - b
-    if op in ("×", "x", "X", "*"):
-        return a * b
-    if op in ("÷", "/"):
-        if b == 0:
-            return None
-        return a // b if a % b == 0 else a / b
-    return None
 
 
 def fetch_sign_stats(html: str) -> str:
@@ -207,13 +173,16 @@ def resolve_proxy() -> tuple:
 
 
 def trusted_url(url):
-    parsed = urlsplit(url)
-    return (parsed.scheme == "https" and not parsed.username and not parsed.password
-            and parsed.port in (None, 443)
-            and bool(re.fullmatch(r"sxsy(?:[0-9]+\.com|\.pw)", parsed.hostname or "")))
+    try:
+        parsed = urlsplit(url)
+        return (parsed.scheme == "https" and not parsed.username and not parsed.password
+                and parsed.port in (None, 443)
+                and bool(re.fullmatch(r"sxsy(?:[0-9]+\.com|\.pw)", parsed.hostname or "")))
+    except ValueError:
+        return False
 
 
-def build_session(proxy: str, timeout: int):
+def build_session(proxy: str, timeout: int, *, follow_site_redirects: bool = False):
     if requests is None:
         raise RuntimeError("缺少 requests，请在青龙 Python 依赖中安装")
 
@@ -226,8 +195,10 @@ def build_session(proxy: str, timeout: int):
 
         def get_redirect_target(self, response):
             target = super().get_redirect_target(response)
-            if target and not trusted_url(urljoin(response.url, target)):
-                raise ValueError("拒绝不受信任的重定向")
+            if target:
+                url = urljoin(response.url, target)
+                if not trusted_url(url) or (not follow_site_redirects and urlsplit(url).hostname != urlsplit(response.url).hostname):
+                    raise VerificationStop("站点会话跳转到其他域名，请在官网重新登录")
             return target
 
     s = SiteSession()
@@ -237,16 +208,12 @@ def build_session(proxy: str, timeout: int):
     if proxy:
         s.proxies.update({"http": proxy, "https": proxy})
     s._timeout = timeout
-    s.identity_seen = set()
     return s
 
 
-def show_identity(session, text):
-    # Discuz 的公开 UID 直接展示。只读数字 UID，不读取 Cookie 中的身份字段。
-    match = re.search(r"discuz_uid\s*=\s*['\"]([1-9][0-9]*)['\"]", text)
-    if match and match.group(1) not in session.identity_seen:
-        session.identity_seen.add(match.group(1))
-        print(f"公开 UID {match.group(1)}")
+def confirmed_user(html):
+    match = re.search(r"""discuz_uid\s*=\s*['"]([1-9][0-9]*)['"]""", html)
+    return match.group(1) if match else ""
 
 
 # ---------------- HTTP 重试层 ----------------
@@ -280,66 +247,39 @@ def is_cf_challenge(resp) -> bool:
     headers = getattr(resp, "headers", None) or {}
     if str(headers.get("cf-mitigated") or "").lower() == "challenge":
         return True
-    if resp.status_code not in (403, 429, 503):
-        return False
     if any(mark in page_title(resp.text) for mark in CF_CHALLENGE_TITLE_MARKERS):
         return True
     return "challenge-platform" in (resp.text or "")
 
 
-def _is_challenge_err(err: str) -> bool:
-    """get_retry 的错误描述是否来自 CF 人机质询。"""
-    return CF_CHALLENGE_MARK in (err or "")
+def stop_if_protected(response):
+    if (is_cf_challenge(response) or response.status_code in _PROTECTED_HTTP
+            or re.search(r"请求频繁|访问受限|人机验证", page_title(response.text))):
+        raise VerificationStop(f"站点要求验证或限制访问（HTTP {response.status_code}），请在官网处理")
 
 
-def get_retry(session: requests.Session, url: str, headers: dict = None,
-              debug: bool = False, label: str = "请求",
-              tries: int = HTTP_TRIES) -> tuple:
-    """GET 带退避重试，返回 (响应, 错误描述)；成功时错误描述为空串。
-
-    网络异常与 CDN/源站 5xx（Cloudflare 522 等）都重试——这类故障通常持续几秒
-    到几十秒，一次成功请求就能继续流程，比直接判失败划算得多。
-    CF 人机质询单独处理：绑定出口 IP，同一出口连打只会加重风控，故最多试
-    CF_CHALLENGE_TRIES 次；仍被拦则返回带 CF_CHALLENGE_MARK 的错误，交调用方定性。
-    """
-    last_err = ""
-    cf_hits = 0
+def get_retry(session, url, headers=None, debug=False, label="请求", tries=HTTP_TRIES):
+    """仅对读取和瞬时服务错误重试；写操作明确传入一次尝试。"""
+    last_error = ""
     for attempt in range(1, tries + 1):
         try:
-            r = session.get(url, timeout=session._timeout, headers=headers)
-        except Exception as e:
-            last_err = f"网络异常（{type(e).__name__}）"
+            response = session.get(url, timeout=session._timeout, headers=headers)
+        except VerificationStop:
+            raise
+        except Exception as error:
+            last_error = f"网络异常（{type(error).__name__}）"
         else:
-            if is_cf_challenge(r):
-                cf_hits += 1
-                last_err = f"{CF_CHALLENGE_MARK}（HTTP {r.status_code}）"
-                if debug:
-                    print(f"    [debug] {label} 命中 CF 质询页（第 {cf_hits} 次）")
-                if cf_hits >= CF_CHALLENGE_TRIES or attempt >= tries:
-                    print(f"    ⛔ {label} 命中 {last_err}，停止重试")
-                    return None, last_err
-                print(f"    ⏳ {label} 命中 {last_err}，{CF_CHALLENGE_BACKOFF}s 后重试")
-                time.sleep(CF_CHALLENGE_BACKOFF)
-                continue
-            if not is_site_error(r):
-                if 200 <= r.status_code < 300:
-                    show_identity(session, r.text)
-                    return r, ""
-                # 4xx（以及未列入瞬时故障的 5xx）不是可重试的临时错误：原样报出状态码与标题，
-                # 避免调用方把 WAF 拦截页/404 误读成"未登录/页面改版"
-                title = ""
-                last_err = f"HTTP {r.status_code}" + (f"「{title}」" if title else "")
-                print(f"    ⛔ {label} 返回 {last_err}，不是可用页面")
-                return None, last_err
-            title = ""
-            last_err = f"HTTP {r.status_code}" + (f"「{title}」" if title else "")
-            if debug:
-                print(f"    [debug] {label} 第 {attempt}/{tries} 次返回错误页: {last_err}")
+            stop_if_protected(response)
+            if not is_site_error(response) and 200 <= response.status_code < 300:
+                return response, ""
+            last_error = f"HTTP {response.status_code}"
+            if not is_site_error(response):
+                return None, last_error
         if attempt < tries:
             delay = HTTP_BACKOFF[min(attempt - 1, len(HTTP_BACKOFF) - 1)]
-            print(f"    ⏳ {label} 暂时不可用（{last_err}），{delay}s 后重试（{attempt}/{tries}）")
+            print(f"⏳ {label} 暂不可用（{last_error}），{delay}s 后重试")
             time.sleep(delay)
-    return None, last_err
+    return None, last_error
 
 
 # ---------------- 域名发现 ----------------
@@ -348,10 +288,10 @@ def get_retry(session: requests.Session, url: str, headers: dict = None,
 # 看着像改版或风控，实际只是域名换了。运行前先探测可用域名，避免整轮签到白跑。
 def apply_base(base: str) -> None:
     """切换站点根地址，并同步所有派生 URL。"""
-    global BASE, SIGN_URL, LOGIN_URL, FORUM_URL
+    global BASE, SIGN_URL, FORUM_URL
     BASE = base.rstrip("/")
     SIGN_URL = f"{BASE}/plugin.php?id=k_misign:sign"
-    LOGIN_URL = f"{BASE}/member.php?mod=logging&action=login"
+
     FORUM_URL = f"{BASE}/forum.php"
 
 
@@ -362,7 +302,7 @@ def _login_page_probe(session: requests.Session, base: str,
                       debug: bool = False) -> tuple:
     """探测 base 是否为可用站点，返回 (状态, 说明, 页面文本)。
 
-    状态语义：True 可用；False 不可用；None 出口 IP 被 CF 质询（换域名同样会被拦）。
+    状态语义：True 可用；False 不可用。遇访问限制抛出停止信号。
     只对网络异常重试一次（本站偶发读超时很常见）；HTTP 层结果不重试，
     4xx/5xx 的语义要原样保留，且逐个别重试比单点长等更快出结果。
     """
@@ -373,6 +313,8 @@ def _login_page_probe(session: requests.Session, base: str,
         try:
             r = session.get(url, timeout=timeout)
             break
+        except VerificationStop:
+            raise
         except Exception as e:
             last_err = f"网络异常（{type(e).__name__}）"
             if debug:
@@ -381,11 +323,11 @@ def _login_page_probe(session: requests.Session, base: str,
                 time.sleep(2)
     if r is None:
         return False, last_err, ""
-    if is_cf_challenge(r):
-        return None, f"{CF_CHALLENGE_MARK}（HTTP {r.status_code}）", ""
+    stop_if_protected(r)
     if r.status_code >= 400:
         return False, f"HTTP {r.status_code}", ""
-    if re.search(r'name="formhash"\s+value="[a-f0-9]+"', r.text):
+    if (urlsplit(getattr(r, "url", url)).hostname == urlsplit(base).hostname
+            and re.search(r'name="formhash"\s+value="[a-f0-9]+"', r.text)):
         return True, f"HTTP {r.status_code}", r.text
     return False, f"HTTP {r.status_code} 无 formhash", r.text
 
@@ -401,255 +343,36 @@ def _domain_from_nav(html: str) -> str:
     return f"https://{urlsplit(url).hostname}" if trusted_url(url) else ""
 
 
-def resolve_base(session: requests.Session, debug: bool = False) -> tuple:
-    """确定本次运行使用的站点域名，返回 (base, 说明)；找不到返回 ("", 原因汇总)。
-
-    顺序：候选域名逐个探测 -> 探测中若落到导航页则解析其最新域名 -> 主动再取一次导航页。
-    命中 CF 质询时立即返回该域名：同一出口换域名一样被拦，继续探测只是徒增风控。
-    """
-    notes, nav_domains = [], []
-
-    def _try(base: str):
-        state, note, html = _login_page_probe(session, base, debug)
-        if state is True:
-            return base, note
-        if state is None:
-            return base, note
-        notes.append(f"{base} {note}")
-        found = _domain_from_nav(html)
-        if found:
-            nav_domains.append(found)
-        return None
-
-    for base in DOMAIN_CANDIDATES:
-        hit = _try(base)
-        if hit:
-            return hit
-
-    # 候选都不可用：导航页是站点自维护的最新域名来源，主动再取一次
-    r, err = get_retry(session, NAV_URL, debug=debug, label="最新地址页", tries=2)
-    if r is not None:
-        found = _domain_from_nav(r.text)
-        if found:
-            nav_domains.append(found)
-    else:
-        notes.append(f"{NAV_URL} {err}")
-
-    tried = {b.rstrip("/").lower() for b in DOMAIN_CANDIDATES}
-    for base in dict.fromkeys(nav_domains):
-        if base.rstrip("/").lower() in tried:
-            continue
-        hit = _try(base)
-        if hit:
-            return hit
-    return "", "；".join(notes)
+def resolve_base(session: requests.Session, cookie_base: str, debug: bool = False) -> tuple:
+    """会话只发送给配置域名。公开探测仅用于确认官网地址。"""
+    available, note, html = _login_page_probe(session, cookie_base, debug)
+    if available:
+        return cookie_base, note
+    alternative, _ = get_retry(session, NAV_URL, debug=debug, label="官网地址页", tries=1)
+    latest = _domain_from_nav(alternative.text if alternative is not None else html)
+    if latest and latest != cookie_base:
+        return "", "官网显示已迁移，请重新登录并更新 SXSY_COOKIE 和 SXSY_COOKIE_DOMAIN"
+    return "", f"Cookie 所属官网未能确认（{note}）"
 
 
-# ---------------- Cookie 缓存（仅账密模式使用） ----------------
-@contextlib.contextmanager
-def cache_lock():
-    # 同目录锁保护整段读改写，临时文件创建时即为 0600。
-    fd = os.open(str(COOKIE_CACHE) + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
-    with os.fdopen(fd, "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
-
-
+# 兼容旧账密配置已保存的本人会话，仅执行原子缓存的读操作。
 def read_cookie_cache() -> dict:
     try:
-        with cache_lock():
-            data = json.loads(COOKIE_CACHE.read_text(encoding="utf-8"))
-            accounts = data.get("accounts", {})
-            return accounts if isinstance(accounts, dict) else {}
-    except Exception:
+        data = json.loads(COOKIE_CACHE.read_text(encoding="utf-8"))
+        accounts = data.get("accounts", {})
+        return accounts if isinstance(accounts, dict) else {}
+    except (OSError, ValueError, AttributeError):
         return {}
 
 
-def write_cookie_cache(username: str, cookie_str: str):
-    temporary = None
-    try:
-        with cache_lock():
-            try:
-                data = json.loads(COOKIE_CACHE.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                data = {}
-            if not isinstance(data, dict) or not isinstance(data.get("accounts"), dict):
-                data = {"accounts": {}}
-            data["accounts"][username] = {
-                "cookies": cookie_str,
-                "update_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            }
-            fd, temporary = tempfile.mkstemp(prefix=".sxsy_cookie_", dir=COOKIE_CACHE.parent)
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                json.dump(data, handle, ensure_ascii=False)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, COOKIE_CACHE)
-    except Exception:
-        print("⚠️ Cookie 缓存写入失败，本次签到继续")
-    finally:
-        if temporary and os.path.exists(temporary):
-            os.unlink(temporary)
-
-
-# ---------------- 登录层 ----------------
-def check_cookie_valid(session: requests.Session, debug: bool = False):
-    """GET forum.php 判登录态：discuz_uid > 0 即有效。
-
-    返回 True/False；站点临时故障（重试后仍拿不到正常页面）返回 None，
-    调用方据此保留缓存而不是误判为"Cookie 失效"。
-    """
-    r, err = get_retry(session, FORUM_URL, debug=debug, label="论坛首页")
-    if r is None:
-        if _is_challenge_err(err):
-            print(f"    ⚠️ 论坛首页被拦截（{err}）：出口 IP 被风控，与 Cookie 无关，保留缓存先试签到")
-        else:
-            print(f"    ⚠️ 论坛首页暂时不可用（{err}）")
-        return None
-    m = re.search(r"discuz_uid\s*=\s*'(\d+)'", r.text)
-    uid = m.group(1) if m else "0"
-    if debug:
-        print(f"    [debug] forum.php uid={uid}, HTTP {r.status_code}")
-    show_identity(session, r.text)
-    return (uid != "0") if m else None
-
-
-def _ocr(session: requests.Session, idhash: str, ocr, debug: bool) -> str:
-    """下载 seccode 图片并识别一次，返回识别文本；图片拿不到时返回空串（交给登录重试）。"""
-    r, err = get_retry(
-        session,
-        f"{BASE}/misc.php?mod=seccode&update={time.time()}&idhash={idhash}",
-        debug=debug, label="验证码图片", tries=2)
-    if r is None:
-        print(f"    ⚠️ 验证码图片暂时不可用（{err}）")
-        return ""
-    if debug:
-        print(f"    [debug] 验证码图片 HTTP {r.status_code}, {len(r.content)}B")
-    return ocr.classification(r.content)
-
-
-def discuz_login(session: requests.Session, username: str, password: str,
-                 debug: bool = False) -> tuple:
-    """账密登录（含 seccode OCR）。返回 (是否成功, 消息)。成功时会话已带登录 Cookie。"""
-    try:
-        import ddddocr
-        ocr = ddddocr.DdddOcr(old=False)
-    except ImportError:
-        return False, "缺少 ddddocr 库：账密登录需要它识别验证码，请在「依赖管理」-「Python」安装 ddddocr（或改用 Cookie 模式）"
-
-    login_referer = LOGIN_URL
-    last_reason = "未知原因"
-    for attempt in range(1, LOGIN_MAX_TRIES + 1):
-        r, err = get_retry(session, login_referer, debug=debug,
-                           label="登录页", tries=2)
-        if r is None:
-            if _is_challenge_err(err):
-                # 质询绑定出口 IP：再打只会加重风控，也不该耗掉登录重试次数
-                return False, (f"登录页被拦截（{err}）：出口 IP 被 Cloudflare 风控，"
-                               f"与账号密码无关；稍后重试，或用 SXSY_PROXY=direct 强制直连")
-            last_reason = f"登录页暂时不可用（{err}）"
-            print(f"    ⚠️ 第 {attempt}/{LOGIN_MAX_TRIES} 次 {last_reason}，重试...")
-            time.sleep(2)
-            continue
-
-        m = re.search(r'name="formhash"\s+value="([a-f0-9]+)"', r.text)
-        formhash = m.group(1) if m else ""
-        m = re.search(r"updateseccode\('([a-zA-Z0-9]+)'", r.text)
-        idhash = m.group(1) if m else ""
-        if not formhash:
-            # 排除瞬时错误页后仍无 formhash，才可能是改版或风控页；带上状态码与标题便于定位
-            last_reason = (f"登录页无 formhash（HTTP {r.status_code}"
-                           f"，页面结构不符）")
-            print(f"    ⚠️ 第 {attempt}/{LOGIN_MAX_TRIES} 次 {last_reason}，重试...")
-            time.sleep(3)
-            continue
-
-        data = {
-            "formhash": formhash,
-            "referer": FORUM_URL,
-            "loginfield": "username",
-            "username": username,
-            "password": password,
-            "questionid": "0",
-            "answer": "",
-            "cookietime": "2592000",
-        }
-        if idhash:
-            # seccode 链路：update 接口拿 seccodehash -> 取图 -> OCR
-            ru, err = get_retry(
-                session,
-                f"{BASE}/misc.php?mod=seccode&action=update&idhash={idhash}"
-                f"&{time.time()}&modid={MODID}&inajax=1",
-                debug=debug, label="验证码接口", tries=2,
-            )
-            if ru is None:
-                if _is_challenge_err(err):
-                    return False, (f"验证码接口被拦截（{err}）：出口 IP 被 Cloudflare 风控，"
-                                   f"与账号密码无关；稍后重试，或用 SXSY_PROXY=direct 强制直连")
-                last_reason = f"验证码接口暂时不可用（{err}）"
-                print(f"    ⚠️ 第 {attempt}/{LOGIN_MAX_TRIES} 次 {last_reason}，重试...")
-                time.sleep(2)
-                continue
-            hm = re.search(r'name="seccodehash"\s+type="hidden"\s+value="([a-zA-Z0-9]+)"', ru.text)
-            seccodehash = hm.group(1) if hm else ""
-            if not seccodehash:
-                last_reason = "验证码 update 接口未返回 seccodehash（站点可能改版）"
-                print(f"    ⚠️ 第 {attempt}/{LOGIN_MAX_TRIES} 次 {last_reason}，重试...")
-                time.sleep(2)
-                continue
-            try:
-                code = _ocr(session, idhash, ocr, debug)
-            except Exception as e:
-                return False, "验证码识别异常，请检查 ddddocr 安装"
-            if debug:
-                print(f"    [debug] 第 {attempt} 次 OCR 完成，不记录验证码")
-            if code:
-                data["seccodehash"] = seccodehash
-                data["seccodemodid"] = MODID
-                data["seccodeverify"] = code
-        # 无 idhash 说明站点关闭验证码，直接裸登录
-
-        try:
-            r2 = session.post(
-                f"{LOGIN_URL}&loginsubmit=yes",
-                data=data,
-                timeout=session._timeout,
-                headers={"Referer": login_referer},
-                allow_redirects=False,
-            )
-        except Exception as e:
-            return False, f"登录请求失败（{type(e).__name__}）"
-
-        body = r2.text
-        if r2.status_code == 200 and ("succeedhandle" in body or "succeedlocation" in body):
-            return True, "登录成功"
-
-        if is_cf_challenge(r2):
-            # POST 同样会被质询：继续重试只会被拦，直接如实报出
-            return False, (f"登录接口被拦截（{CF_CHALLENGE_MARK}，HTTP {r2.status_code}）："
-                           f"出口 IP 被 Cloudflare 风控，与账号密码无关；稍后重试，或用 SXSY_PROXY=direct 强制直连")
-
-        if is_site_error(r2):
-            last_reason = f"登录接口返回错误页（HTTP {r2.status_code}）"
-            print(f"    ⚠️ 第 {attempt}/{LOGIN_MAX_TRIES} 次 {last_reason}，重试...")
-            time.sleep(3)
-            continue
-
-        # 失败原因分类
-        if any(kw in body for kw in _LOGIN_FATAL_KEYWORDS):
-            err = re.search(r"show_error\('([^']{0,120})", body)
-            return False, "账号密码错误或账号受限，停止重试"
-        if "验证码" in body:
-            last_reason = "验证码识别错误"
-            print(f"    ⚠️ 第 {attempt}/{LOGIN_MAX_TRIES} 次验证码识别错误，重试...")
-            time.sleep(2)
-            continue
-        err = re.search(r"show_error\('([^']{0,120})", body)
-        last_reason = "登录未成功，响应未包含成功标志"
-        print(f"    ⚠️ 第 {attempt}/{LOGIN_MAX_TRIES} 次{last_reason}，重试...")
-        time.sleep(2)
-
-    return False, f"登录失败（{last_reason}）"
+def check_cookie_valid(session, debug=False):
+    response, error = get_retry(session, FORUM_URL, debug=debug, label="论坛首页")
+    if response is None:
+        raise AccountFailure(f"论坛首页读取失败（{error}）")
+    uid = confirmed_user(response.text)
+    if not uid:
+        raise AccountFailure("登录态未经确认，请在官网重新登录并更新 SXSY_COOKIE")
+    return uid
 
 
 # ---------------- 签到层 ----------------
@@ -665,21 +388,17 @@ def _get_sign_page(session: requests.Session, debug: bool = False) -> tuple:
     return r.text, ""
 
 
-def do_signin(session: requests.Session, debug: bool = False) -> dict:
-    """
-    k_misign 签到。流程（均为实测）：
-      1. GET 签到页：有 id="JD_sign" -> 今天未签；无 -> 已签/未登录
-      2. GET ...&operation=qiandao&formhash=<fh>&format=text -> 算术题 XML
-      3. 计算答案后 GET ...&mathverify_answer=<ans> -> 结果 XML（CDATA 文本）
-      4. 回查签到页确认 JD_sign 消失
-    返回 {"state": signed_today|success|failed, "message": str, "stats": str}
-    """
+def do_signin(session: requests.Session, uid: str, debug: bool = False) -> dict:
+    """读取签到状态，正常流程只尝试一次；遇官网验证停止。"""
     html, err = _get_sign_page(session, debug)
     if not html:
         return {"state": "failed", "message": f"签到页请求失败：{err}", "stats": ""}
 
-    if re.search(r"discuz_uid\s*=\s*['\"]0['\"]", html):
+    if confirmed_user(html) != uid:
         return {"state": "failed", "message": "登录态失效（签到页未登录）", "stats": ""}
+
+    if re.search(r"签到验证|需要验证码|请先验证", html):
+        raise VerificationStop("签到需要官网验证，请在签到页面完成")
 
     if 'id="JD_sign"' not in html:
         # 无签到按钮：区分「已签」与「Cookie 失效被踢回登录页」
@@ -697,37 +416,24 @@ def do_signin(session: requests.Session, debug: bool = False) -> dict:
     formhash = m.group(1)
 
     sign_headers = {"Referer": SIGN_URL, "X-Requested-With": "XMLHttpRequest"}
-    r, err = get_retry(
-        session,
-        f"{SIGN_URL}&operation=qiandao&formhash={formhash}&format=text",
-        headers=sign_headers, debug=debug, label="签到接口", tries=2)
-    if r is None:
-        return {"state": "failed", "message": f"签到接口请求失败：{err}", "stats": ""}
+    response, error = get_retry(
+        session, f"{SIGN_URL}&operation=qiandao&formhash={formhash}&format=text",
+        headers=sign_headers, debug=debug, label="签到接口", tries=1)
+    if response is None:
+        return {"state": "failed", "message": f"签到结果未知，请在官网核对（{error}）", "stats": ""}
+    if re.search(r'var q\s*=|签到验证|需要验证码|请先验证', response.text, re.I):
+        raise VerificationStop("签到需要官网验证，请在签到页面完成")
 
-    q = re.search(r'var q="([^"]*)"', r.text)
-    response = r
-    if q:
-        answer = solve_math(q.group(1))
-        if answer is None:
-            return {"state": "failed", "message": "算术验证题解析失败", "stats": ""}
-        response, err = get_retry(
-            session,
-            f"{SIGN_URL}&operation=qiandao&formhash={formhash}&format=text"
-            f"&mathverify_answer={quote(str(answer))}",
-            headers=sign_headers, debug=debug, label="签到确认接口", tries=2)
-        if response is None:
-            return {"state": "failed", "message": f"签到确认请求失败：{err}", "stats": ""}
-
-    # 支持不开启算术验证的插件，必须由回查或明确业务文案确认。
+    # 普通签到以回查或明确业务回执确认。
     cdata = re.search(r"<!\[CDATA\[(.*?)\]\]>", response.text, re.S)
     result_text = cdata.group(1).strip() if cdata else response.text
     confirmed = bool(re.search(r"^(?:今日)?(?:您)?(?:已经|已)?签到成功[！!。.]?$|^(?:您)?(?:今日|今天)?已(?:经)?签到[！!。.]?$", result_text.strip()))
     page, recheck_err = _get_sign_page(session, debug)
     if page:
+        if confirmed_user(page) != uid:
+            return {"state": "failed", "message": "回查无法确认原会话", "stats": ""}
         if 'id="JD_sign"' not in page and re.search(r'id="lxdays"\s+value="\d+"', page):
             return {"state": "success", "message": "签到成功（回查已确认）", "stats": fetch_sign_stats(page)}
-        if re.search(r"discuz_uid\s*=\s*['\"]0['\"]", page):
-            return {"state": "failed", "message": "登录态失效（回查未登录）", "stats": ""}
         return {"state": "failed", "message": "签到未生效或回查页面结构变化", "stats": ""}
     if confirmed:
         return {"state": "success", "message": "签到成功（接口明确确认，回查暂不可用）", "stats": ""}
@@ -735,65 +441,30 @@ def do_signin(session: requests.Session, debug: bool = False) -> dict:
 
 
 # ---------------- 单账号执行 ----------------
-def run_one_account(cred, proxy: str, timeout: int, debug: bool) -> dict:
-    """
-    cred: (username, password) tuple（账密模式，带缓存）或整段 Cookie 字符串（直签模式）。
-    返回 {"success": bool, "message": str, "label": str}
-    """
-    if isinstance(cred, tuple):
-        username, password = cred
-        label = "账密账号"
-        session = build_session(proxy, timeout)
-
-        # 1) Cookie 缓存优先
-        cached = read_cookie_cache().get(username, {}).get("cookies", "")
-        if cached:
-            for k, v in parse_cookie_str(cached).items():
-                session.cookies.set(k, v, domain=urlsplit(BASE).hostname, path="/")
-            valid = check_cookie_valid(session, debug)
-            if valid is True:
-                print("    💾 缓存 Cookie 有效，跳过登录")
-            elif valid is False:
-                print("    ⚠️ 缓存 Cookie 失效，重新登录")
-                session.cookies.clear()
-            else:
-                # 站点瞬时故障或出口被 CF 质询、无法判断登录态：保留缓存先试签到，避免白白丢会话
-                print("    ⚠️ 无法确认 Cookie 状态（站点临时故障/出口被拦），先按缓存继续")
-
-        # 2) 缓存缺失/失效 -> 账密登录
-        if not session.cookies:
-            ok, msg = discuz_login(session, username, password, debug)
-            if not ok:
-                return {"success": False, "message": msg, "label": label}
-            write_cookie_cache(username, "; ".join(f"{c.name}={c.value}" for c in session.cookies))
-
-        result = do_signin(session, debug)
-
-        # 3) 登录态失效则重登一次再签（只重试一次，防死循环）
-        if result["state"] == "failed" and "登录态失效" in result["message"]:
-            print("    🔄 登录态失效，重新登录后重试一次")
-            session.cookies.clear()
-            ok, msg = discuz_login(session, username, password, debug)
-            if not ok:
-                return {"success": False, "message": msg, "label": label}
-            write_cookie_cache(username, "; ".join(f"{c.name}={c.value}" for c in session.cookies))
-            result = do_signin(session, debug)
+def run_one_account(credential, proxy, timeout, debug, identities):
+    if isinstance(credential, tuple):
+        username, _ = credential
+        profile = read_cookie_cache().get(username, {})
+        cookie = profile.get("cookies", "") if isinstance(profile, dict) else ""
+        if not cookie:
+            return {"success": False, "message": "旧账号没有官网会话，请登录官网并设置 SXSY_COOKIE"}
     else:
-        # Cookie 直签模式：不缓存、不自动登录
-        label = "Cookie"
-        session = build_session(proxy, timeout)
-        for k, v in parse_cookie_str(cred).items():
-            session.cookies.set(k, v, domain=urlsplit(BASE).hostname, path="/")
-        result = do_signin(session, debug)
-        if result["state"] == "failed" and "登录态失效" in result["message"]:
-            result["message"] += "；Cookie 模式失效请重新抓取 Cookie 更新环境变量"
-
+        cookie = credential
+    validate_credential(cookie)
+    with build_session(proxy, timeout) as session:
+        for name, value in parse_cookie_str(cookie).items():
+            session.cookies.set(name, value, domain=urlsplit(BASE).hostname, path="/", secure=True)
+        uid = check_cookie_valid(session, debug)
+        if uid in identities:
+            return {"success": True, "state": "duplicate", "message": "同一官网账号已处理，合并重复配置"}
+        identities.add(uid)
+        result = do_signin(session, uid, debug)
     success = result["state"] in ("success", "signed_today")
-    icon = "✅" if result["state"] == "success" else "🔁" if result["state"] == "signed_today" else "❌"
+    icon = "✅" if success else "❌"
     message = f"{icon} {result['message']}"
     if result.get("stats"):
         message += f"\n      📊 {result['stats']}"
-    return {"success": success, "state": result["state"], "message": message, "label": label}
+    return {"success": success, "state": result["state"], "message": message}
 
 
 # ---------------- 时间轴、通知与主流程 ----------------
@@ -831,9 +502,8 @@ def timed_action(name, action):
 
 
 resolve_base = timed_action("候选域名及导航页探测", resolve_base)
-check_cookie_valid = timed_action("缓存登录态检查", check_cookie_valid)
-discuz_login = timed_action("账密登录与验证码识别", discuz_login)
-do_signin = timed_action("签到、算术验证与结果回查", do_signin)
+check_cookie_valid = timed_action("官网会话与账号检查", check_cookie_valid)
+do_signin = timed_action("签到状态、普通签到与回执", do_signin)
 
 
 def notify_summary(body, dry_run, status):
@@ -907,17 +577,118 @@ def validate_credential(credential):
     if isinstance(credential, tuple):
         if not credential[0] or not credential[1]:
             raise ValueError("账密格式错误，需要非空用户名#密码")
-    elif not parse_cookie_str(credential) or any(
-            "=" not in part for part in credential.split(";") if part.strip()):
+        return
+    fields = [part.strip().partition("=") for part in credential.split(";") if part.strip()]
+    if not fields or any(not separator or not re.fullmatch(r"[A-Za-z0-9_.-]+", name)
+                         or not value or any(ord(char) < 32 or ord(char) >= 127 for char in value)
+                         for name, separator, value in fields):
         raise ValueError("Cookie 格式错误，需要完整请求 Cookie")
+
+
+def account_configuration():
+    options = [line.strip() for line in os.getenv("SXSY_COOKIE", "").splitlines() if line.strip()]
+    options += parse_credentials(os.getenv("SXSY_ACCOUNTS", ""))
+    accounts = {}
+    for number, account in enumerate(options, 1):
+        try:
+            validate_credential(account)
+        except ValueError:
+            key = ("invalid", number)
+        else:
+            key = ("login", account[0].casefold()) if isinstance(account, tuple) else ("cookie", tuple(sorted(parse_cookie_str(account).items())))
+        accounts.setdefault(key, account)
+    return list(accounts.values())
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 
 def main():
     started = time.monotonic()
     dry_run = env_bool("SXSY_DRY_RUN", False)
-    accounts = parse_credentials(os.getenv("SXSY_ACCOUNTS", ""))
+    accounts = account_configuration()
     print("=" * 60)
-    print("尚香书苑签到")
+    print("📚 尚香书苑签到")
     print(f"开始时间 {datetime.now():%Y-%m-%d %H:%M:%S}")
     print(f"运行模式 {'断网预演' if dry_run else '正式执行'} · 账号数 {len(accounts)}")
     results = []
@@ -932,7 +703,11 @@ def main():
                 raise ValueError("SXSY_TIMEOUT 必须为整数") from None
             if not 1 <= timeout <= 300:
                 raise ValueError("SXSY_TIMEOUT 需在 1 至 300 秒之间")
-            proxy, proxy_source = resolve_proxy()
+            domain = os.getenv("SXSY_COOKIE_DOMAIN", urlsplit(DEFAULT_BASE).hostname).strip().lower()
+            if not re.fullmatch(r"sxsy[0-9]+\.com", domain):
+                raise ValueError("SXSY_COOKIE_DOMAIN 需要本人当前登录的书苑官网域名")
+            cookie_base = f"https://{domain}"
+            proxy, _ = resolve_proxy()
             try:
                 valid_proxy = not proxy or (urlsplit(proxy).scheme in ("http", "https")
                                             and bool(urlsplit(proxy).hostname))
@@ -947,23 +722,29 @@ def main():
         print(f"❌ {config_error}")
     debug = env_bool("SXSY_DEBUG", False)
     domain_error = False
+    stopped = False
+    identities = set()
     if not config_error and not dry_run:
         try:
-            with build_session(proxy, timeout) as probe:
-                base, note = resolve_base(probe, debug)
+            with build_session(proxy, timeout, follow_site_redirects=True) as probe:
+                base, note = resolve_base(probe, cookie_base, debug)
             if not base:
-                print("❌ 未确认可用站点，停止账号请求")
+                print(f"❌ {note}，停止账号请求")
                 domain_error = True
             else:
                 apply_base(base)
                 print(f"站点 {BASE} · 已完成域名探测")
+        except VerificationStop as error:
+            print(f"🛑 {error}")
+            stopped = True
+            domain_error = True
         except Exception as exc:
             print(f"❌ 域名探测失败（{type(exc).__name__}）")
             domain_error = True
     if not config_error:
         for index, credential in enumerate(accounts, 1):
             account_started = time.monotonic()
-            print(f"账号 {index}/{len(accounts)} · 开始")
+            print(f"👤 账号 {index}/{len(accounts)} · 开始（身份已隐藏）")
             try:
                 with stage("账号参数验证"):
                     validate_credential(credential)
@@ -972,10 +753,17 @@ def main():
                     with stage("断网预演"):
                         print("DRY_RUN_OK · 已验证配置，模拟域名探测、登录、签到与回查；无网络和缓存写入")
                     result = {"success": True, "state": "dry-run", "message": "断网预演通过"}
+                elif stopped and (not domain_error or index > 1):
+                    result = {"success": False, "state": "skipped", "message": "服务已停止请求，跳过"}
                 elif domain_error:
                     result = {"success": False, "state": "failed", "message": "域名或运行依赖不可用"}
                 else:
-                    result = run_one_account(credential, proxy, timeout, debug)
+                    result = run_one_account(credential, proxy, timeout, debug, identities)
+            except VerificationStop as error:
+                stopped = True
+                result = {"success": False, "state": "failed", "message": str(error)}
+            except AccountFailure as error:
+                result = {"success": False, "state": "failed", "message": str(error)}
             except ValueError:
                 result = {"success": False, "state": "failed", "message": "账号参数格式错误"}
             except Exception as exc:
@@ -984,16 +772,18 @@ def main():
             state = result.get("state", "success" if result["success"] else "failed")
             counts = {"total": 1, "success": int(state == "success"),
                       "alreadyComplete": int(state == "signed_today"),
-                      "skipped": int(state == "dry-run"), "failed": int(not result["success"])}
+                      "skipped": int(state in ("dry-run", "duplicate", "skipped")),
+                      "failed": int(state == "failed")}
             print(result["message"])
             print(f"账号 {index} 统计 · 总任务 1，成功 {counts['success']}，已完成 {counts['alreadyComplete']}，"
                   f"跳过 {counts['skipped']}，失败 {counts['failed']}，耗时 {elapsed:.2f} 秒")
             results.append({"account": index, "success": result["success"], "state": state,
-                            "tasks": counts, "elapsedSeconds": elapsed})
-            if not dry_run and index < len(accounts):
+                            "reason": result["message"], "tasks": counts, "elapsedSeconds": elapsed})
+            if not dry_run and not stopped and not domain_error and index < len(accounts):
                 time.sleep(2)
-    success = sum(item["success"] for item in results)
-    failed = len(accounts) - success
+    success = sum(item["success"] and item["state"] != "duplicate" for item in results)
+    skipped = sum(item["state"] in ("skipped", "duplicate") for item in results)
+    failed = sum(item["state"] == "failed" for item in results)
     if config_error:
         status, exit_code = "configuration-error", 2
     elif failed:
@@ -1002,10 +792,11 @@ def main():
         status, exit_code = ("dry-run" if dry_run else "success"), 0
     task_counts = {key: sum(item["tasks"][key] for item in results)
                    for key in ("total", "success", "alreadyComplete", "skipped", "failed")}
-    report = (f"尚香书苑签到 · 状态 {status}\n账号总数 {len(accounts)}，成功 {success}，失败 {failed}\n"
+    report = (f"尚香书苑签到 · 状态 {status}\n账号总数 {len(accounts)}，成功 {success}，跳过 {skipped}，失败 {failed}\n"
               f"子任务总数 {task_counts['total']}，成功 {task_counts['success']}，已完成 {task_counts['alreadyComplete']}，"
               f"跳过 {task_counts['skipped']}，失败 {task_counts['failed']}")
-    notification = notify_summary(report, dry_run, status)
+    footer, _ = random_text(dry_run=dry_run or stopped or bool(config_error), timeout=3.0)
+    notification = notify_summary(f"{report}\n{footer}", dry_run, status)
     print("-" * 60)
     print(report)
     print(f"通知状态 {notification}")
@@ -1013,11 +804,12 @@ def main():
     elapsed = round(time.monotonic() - started, 2)
     print(f"完成时间 {finished} · 总耗时 {elapsed:.2f} 秒 · 最终状态 {status}")
     summary = {"status": status, "mode": "dry-run" if dry_run else "live", "accounts": len(accounts),
-               "success": success, "failed": failed, "tasks": task_counts, "results": results,
+               "success": success, "failed": failed, "skipped": skipped, "tasks": task_counts, "results": results,
                "notification": notification, "elapsedSeconds": elapsed, "finishedAt": finished,
                "exitCode": exit_code}
     # 单行机器记录不附加时间戳。
     builtins.print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
+    builtins.print(footer)
     return exit_code
 
 

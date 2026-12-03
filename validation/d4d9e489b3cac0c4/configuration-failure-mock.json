@@ -1,0 +1,15 @@
+{
+  "previousCandidateSha256": "f2b4d3703d734c3f816870ab310af459f7e196ac97ff7198bb7d7a69cb832ad6",
+  "candidateSha256": "988bd815e048ad327e5d283136bab17967954fa047f069e00d5b552f4463c4ae",
+  "releaseSha256": "d4ee8bc4b708d4ff111ae679bd5ded86f347b8a42d97104976129356d22a8f87",
+  "cron": "21 0,12 * * *",
+  "emptyConfig": {
+    "exitCode": 2,
+    "logSha256": "141d257b8f859bcc6a96b7a8a67691e788c75f340a56eb81cf9381a66cd6b944"
+  },
+  "evidence": "evidence/basic/d4d9e489b3cac0c4/988bd815e048ad327e5d283136bab17967954fa047f069e00d5b552f4463c4ae/configuration-failure-mock.json",
+  "realAccountRequests": 0,
+  "offlineMockTestsPerPair": 4,
+  "mockLogSha256": "56e03afda220e7ba78bbcecf9a2e53a0149cfc3e311fa10bbd01b25e8e5ba671",
+  "redactionVerified": true
+}

@@ -35,8 +35,9 @@
 BJMF_COOKIE：每个非空行一个账号 Cookie。可含可选备注 username=<备注>，
 以及 remember_student_59ba36addc2b2f9401580f014c7f58ea4e30989d=<令牌>。
 仅在第一个字段分隔符处拆分同账号配套字段时保留后续凭据原文。
-BJMF_CLASS_ID / BJMF_LAT / BJMF_LNG：班级与定位（可全班共用）。
-BJMF_ACC：海拔，可空。
+BJMF_CLASS_ID：本人班级。默认只读任务，活动需二维码或其他校验时在官网操作。
+BJMF_ACTION=sign 只提交官网明确开放普通定位入口的活动，填写本人当前实际 BJMF_LAT、BJMF_LNG。
+BJMF_ACC：本人定位材料中的原字段，可空。旧配置不生成或调整位置。
 BJMF_DRY_RUN=1：完全断网预演，不发起网络请求。
 """
 
@@ -48,6 +49,7 @@ _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
 import fnmatch
+import math
 import gzip
 import html
 import importlib
@@ -231,20 +233,6 @@ def redact(text: str, secrets: List[str]) -> str:
     return cleaned[:240]
 
 
-def modify_decimal_part(num: str) -> str:
-    """保留上游多人签到微偏移逻辑，避免同坐标冲突。"""
-    value = float(num)
-    num_str = f"{value:.8f}"
-    decimal_index = num_str.find(".")
-    decimal_part = num_str[decimal_index + 4 : decimal_index + 9]
-    decimal_value = int(decimal_part or "0")
-    random_offset = random.randint(-15000, 15000)
-    new_decimal_value = abs(decimal_value + random_offset)
-    new_decimal_str = f"{new_decimal_value:05d}"
-    new_num_str = num_str[: decimal_index + 4] + new_decimal_str + num_str[decimal_index + 9 :]
-    return f"{float(new_num_str):.8f}"
-
-
 def parse_account_line(line: str) -> Dict[str, str]:
     """每行一个账号；可选 username=备注；提取 remember_student Cookie。"""
     raw = line.strip()
@@ -283,11 +271,12 @@ def parse_account_line(line: str) -> Dict[str, str]:
 
 
 def parse_accounts(raw: str) -> List[Dict[str, str]]:
-    accounts = []
+    accounts = {}
     for line in raw.splitlines():
         if line.strip():
-            accounts.append(parse_account_line(line))
-    return accounts
+            account = parse_account_line(line)
+            accounts.setdefault(account["cookie"],account)
+    return list(accounts.values())
 
 
 def extract_title(page: str) -> str:
@@ -307,39 +296,30 @@ def extract_div_title(page: str) -> str:
     return html.unescape(re.sub(r"\s+", " ", text)).strip()
 
 
-def extract_identity(page: str) -> str:
-    patterns = (
-        r'class=["\'][^"\']*user[^"\']*["\'][^>]*>([^<]{1,40})<',
-        r"(?:姓名|昵称|学生)[：:]\s*([^<\s]{1,40})",
-        r'class=["\']name["\'][^>]*>([^<]{1,40})<',
-    )
-    for pattern in patterns:
-        match = re.search(pattern, page, re.I)
-        if match:
-            value = html.unescape(match.group(1)).strip()
-            if value and value not in {"签到成功", "出错", "登录"}:
-                return value
-    return ""
-
-
 def find_punch_ids(page: str) -> List[str]:
-    gps = re.findall(r"punch_gps\((\d+)\)", page)
-    scan = re.findall(r"punchcard_(\d+)", page)
-    seen = set()
-    ordered: List[str] = []
-    for item in gps + scan:
-        if item not in seen:
-            seen.add(item)
-            ordered.append(item)
-    return ordered
+    """只识别学校页面明确开放的普通定位入口。"""
+    return list(dict.fromkeys(re.findall(r"punch_gps\((\d+)\)",page)))
 
 
-class SameHostRedirect(urllib.request.HTTPRedirectHandler):
+class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        parsed = urllib.parse.urlsplit(newurl)
-        if parsed.hostname != BASE_HOST:
-            raise urllib.error.HTTPError(newurl, code, "拒绝向站外重定向发送凭据", headers, fp)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        return None
+
+
+class SchoolProtection(RuntimeError):
+    pass
+
+
+class TransportError(RuntimeError):
+    pass
+
+
+def stop_when_protected(status, page=""):
+    if (status in {403,412,418,429,451,503} or
+        re.search(r"cf-chl-|challenge-platform|turnstile|人机验证|请求频繁|访问受限",page,re.I)):
+        raise SchoolProtection("学校站点限制访问或要求验证，请在官网处理")
+
+
 
 
 def http_request(
@@ -349,6 +329,9 @@ def http_request(
     data: Optional[Dict[str, str]],
     timeout: int,
 ) -> Tuple[int, str]:
+    target = urllib.parse.urlsplit(url)
+    if target.scheme!="https" or target.netloc!=BASE_HOST:
+        raise RuntimeError("请求超出本人班级官网权限范围")
     body = None
     req_headers = dict(headers)
     if data is not None:
@@ -358,13 +341,13 @@ def http_request(
             "application/x-www-form-urlencoded; charset=UTF-8",
         )
     request = urllib.request.Request(url, data=body, headers=req_headers, method=method)
-    opener = urllib.request.build_opener(SameHostRedirect())
+    opener = urllib.request.build_opener(NoRedirect())
     try:
         response = opener.open(request, timeout=timeout)
     except urllib.error.HTTPError as exc:
         response = exc
     except (urllib.error.URLError, TimeoutError, socket.timeout) as exc:
-        raise RuntimeError(f"网络错误：{type(exc).__name__}") from None
+        raise TransportError(f"网络错误（{type(exc).__name__}）") from None
     try:
         raw = response.read(MAX_RESPONSE_BYTES + 1)
         status = int(getattr(response, "status", getattr(response, "code", 0)) or 0)
@@ -380,10 +363,8 @@ def http_request(
         with gzip.GzipFile(fileobj=io.BytesIO(raw)) as gz:
             raw = gz.read(MAX_RESPONSE_BYTES + 1)
     elif encoding == "deflate":
-        try:
-            raw = zlib.decompress(raw)
-        except zlib.error:
-            raw = zlib.decompress(raw, -zlib.MAX_WBITS)
+        decoder = zlib.decompressobj()
+        raw = decoder.decompress(raw, MAX_RESPONSE_BYTES + 1)
     if len(raw) > MAX_RESPONSE_BYTES:
         raise RuntimeError("解压响应超过大小限制")
     charset = "utf-8"
@@ -538,222 +519,119 @@ def notify(body: str, dry_run: bool) -> str:
     return "unavailable-or-failed"
 
 
-def load_shared_config() -> Dict[str, str]:
-    class_id = first_env("BJMF_CLASS_ID", "BJMF_CLASS", "ClassID")
-    lat = first_env("BJMF_LAT", "X")
-    lng = first_env("BJMF_LNG", "Y")
-    acc = first_env("BJMF_ACC", "ACC", default="")
-    if not class_id:
-        raise ValueError("缺少 BJMF_CLASS_ID（班级 ID）")
-    if not re.fullmatch(r"[0-9A-Za-z_-]{1,64}", class_id):
-        raise ValueError("BJMF_CLASS_ID 格式无效")
-    if not lat:
-        raise ValueError("缺少 BJMF_LAT（纬度）")
-    if not lng:
-        raise ValueError("缺少 BJMF_LNG（经度）")
-    try:
-        float(lat)
-        float(lng)
-    except ValueError as exc:
-        raise ValueError("BJMF_LAT / BJMF_LNG 必须是数字") from exc
-    return {"class_id": class_id, "lat": lat, "lng": lng, "acc": acc}
-
-
-def run_account(
-    number: int,
-    account: Dict[str, str],
-    shared: Dict[str, str],
-    timeout: int,
-    gps_offset: bool,
-    retries: int,
-    retry_delay: int,
-) -> AccountRunner:
-    runner = AccountRunner(number, account.get("remark", ""))
-    secrets = [account["cookie"], account.get("token", ""), account.get("raw", "")]
-    class_id = shared["class_id"]
-    list_url = f"http://{BASE_HOST}/student/course/{class_id}/punchs"
-    headers = {
-        "User-Agent": UA,
-        "Accept": (
-            "text/html,application/xhtml+xml,application/xml;q=0.9,"
-            "image/avif,image/wxpic,image/tpg,image/webp,image/apng,*/*;q=0.8,"
-            "application/signed-exchange;v=b3;q=0.7"
-        ),
-        "X-Requested-With": "com.tencent.mm",
-        "Referer": f"http://{BASE_HOST}/student/course/{class_id}",
-        "Accept-Encoding": "gzip, deflate",
-        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-        "Cookie": account["cookie"],
-    }
-
-    attempt = 0
-    last_error = "未执行"
-    while attempt <= retries:
-        attempt += 1
+def load_shared_config():
+    class_id=first_env("BJMF_CLASS_ID","BJMF_CLASS","ClassID")
+    if not re.fullmatch(r"[0-9A-Za-z_-]{1,64}",class_id):
+        raise ValueError("请配置本人班级 ID")
+    action=first_env("BJMF_ACTION",default="query").lower()
+    if action not in ("query","sign"):
+        raise ValueError("BJMF_ACTION 须为 query 或 sign")
+    lat=first_env("BJMF_LAT","X")
+    lon=first_env("BJMF_LNG","Y")
+    if action=="sign":
         try:
-            began = runner.stage_begin(1, "拉取进行中签到")
-            status, page = http_request("GET", list_url, headers, None, timeout)
-            if status != 200:
-                runner.stage_end(1, "拉取进行中签到", "failure", f"HTTP {status}", began)
-                last_error = f"列表页 HTTP {status}"
-                if attempt <= retries:
-                    time.sleep(retry_delay)
-                    continue
-                runner.status = "failure"
-                runner.message = last_error
-                runner.finish_log()
-                return runner
+            coordinates=[float(lat),float(lon)]
+            if not all(math.isfinite(x) for x in coordinates) or not -90<=coordinates[0]<=90 or not -180<=coordinates[1]<=180:
+                raise ValueError
+        except ValueError:
+            raise ValueError("签到模式须填写本人当前真实经纬度") from None
+    return {"class_id":class_id,"lat":lat,"lng":lon,"acc":first_env("BJMF_ACC","ACC"),"action":action}
 
-            title = extract_title(page)
-            identity = extract_identity(page)
-            if identity:
-                runner.identity = identity
-                log(f"账号{number} · 用户：{identity}")
-            elif runner.remark:
-                log(f"账号{number} · 备注：{runner.remark}")
 
-            if title and "出错" in title:
-                runner.stage_end(1, "拉取进行中签到", "failure", "登录状态异常，请更新 Cookie", began)
-                runner.status = "failure"
-                runner.message = "登录状态异常"
-                runner.finish_log()
-                return runner
-
-            punch_ids = find_punch_ids(page)
-            if not punch_ids:
-                runner.stage_end(1, "拉取进行中签到", "skipped", "当前无进行中的签到", began)
-                runner.status = "skipped"
-                runner.message = "当前无进行中的签到"
-                runner.finish_log()
-                return runner
-
-            runner.stage_end(
-                1,
-                "拉取进行中签到",
-                "success",
-                f"发现 {len(punch_ids)} 个签到任务",
-                began,
-            )
-
-            punch_states: List[str] = []
-            punch_messages: List[str] = []
-            for index, punch_id in enumerate(punch_ids, 1):
-                began_p = runner.stage_begin(1 + index, f"提交签到#{punch_id}")
-                lat = modify_decimal_part(shared["lat"]) if gps_offset else shared["lat"]
-                lng = modify_decimal_part(shared["lng"]) if gps_offset else shared["lng"]
-                punch_url = f"http://{BASE_HOST}/student/punchs/course/{class_id}/{punch_id}"
-                payload = {
-                    "id": punch_id,
-                    "lat": lat,
-                    "lng": lng,
-                    "acc": shared["acc"],
-                    "res": "",
-                    "gps_addr": "",
-                }
-                try:
-                    p_status, p_page = http_request("POST", punch_url, headers, payload, timeout)
-                except RuntimeError as exc:
-                    state = "failure"
-                    detail = redact(str(exc), secrets)
-                    runner.stage_end(1 + index, f"提交签到#{punch_id}", state, detail, began_p)
-                    punch_states.append(state)
-                    punch_messages.append(detail)
-                    continue
-                if p_status != 200:
-                    state = "failure"
-                    detail = f"HTTP {p_status}"
-                    runner.stage_end(1 + index, f"提交签到#{punch_id}", state, detail, began_p)
-                    punch_states.append(state)
-                    punch_messages.append(detail)
-                    continue
-                message = extract_div_title(p_page) or extract_title(p_page) or "未找到签到结果"
-                message = redact(message, secrets)
-                state = classify_punch_message(message)
-                # 无明确成功文案时不猜测成功
-                if state == "failure" and message and "未找到" not in message:
-                    # 保留业务原文摘要（已脱敏）
-                    pass
-                runner.stage_end(1 + index, f"提交签到#{punch_id}", state, message, began_p)
-                punch_states.append(state)
-                punch_messages.append(message)
-
-            if any(state == "success" for state in punch_states) and not any(
-                state == "failure" for state in punch_states
-            ):
-                runner.status = "success"
-                runner.message = "签到成功"
-            elif any(state == "alreadyComplete" for state in punch_states) and not any(
-                state == "failure" for state in punch_states
-            ):
-                runner.status = "alreadyComplete"
-                runner.message = "今日已签到"
-            elif any(state == "success" for state in punch_states) or any(
-                state == "alreadyComplete" for state in punch_states
-            ):
-                # 部分成功仍视为账号未完全成功，触发非零退出
-                runner.status = "failure"
-                runner.message = "部分签到失败：" + "；".join(punch_messages)
-            else:
-                runner.status = "failure"
-                runner.message = "签到失败：" + "；".join(punch_messages)
-                if attempt <= retries:
-                    log(f"账号{number} · 准备短重试（{retry_delay}秒）", ICONS["warning"])
-                    time.sleep(retry_delay)
-                    # 重置本轮失败计数后重试列表页（保留已记录阶段）
-                    continue
-            runner.finish_log()
-            return runner
-        except RuntimeError as exc:
-            last_error = redact(str(exc), secrets)
-            log(f"账号{number} · {ICONS['failure']} {last_error}")
-            if attempt <= retries:
+def run_account(number,account,shared,timeout,retries,retry_delay,service):
+    runner=AccountRunner(number)
+    runner.identity=f"账号 {number}"
+    class_id=shared["class_id"]
+    site=f"https://{BASE_HOST}"
+    list_url=f"{site}/student/course/{class_id}/punchs"
+    headers={"User-Agent":UA,"Accept":"text/html","Cookie":account["cookie"],
+             "Referer":f"{site}/student/course/{class_id}"}
+    began=runner.stage_begin(1,"读取本人班级当前签到")
+    if service["stopped"]:
+        runner.stage_end(1,"读取本人班级当前签到","skipped","站点已停止后续请求",began)
+        runner.status="skipped"
+        runner.message="站点已停止后续请求"
+        runner.finish_log()
+        return runner
+    try:
+        for attempt in range(retries+1):
+            try:
+                status,page=http_request("GET",list_url,headers,None,timeout)
+                break
+            except TransportError:
+                if attempt==retries:
+                    raise
                 time.sleep(retry_delay)
-                continue
-            runner.stats["failure"] += 1
-            runner.status = "failure"
-            runner.message = last_error
-            runner.finish_log()
-            return runner
-        except Exception:
-            last_error = "内部处理失败，已抑制异常详情"
-            runner.stats["failure"] += 1
-            runner.status = "failure"
-            runner.message = last_error
-            runner.finish_log()
-            return runner
+        stop_when_protected(status,page)
+        if status!=200 or re.search(r"/student/login|请先登录|登录失效",page,re.I) or "出错" in extract_title(page):
+            raise RuntimeError("未确认本人班级会话，请从官网重新登录")
+        ids=find_punch_ids(page)
+        has_manual=re.search(r"扫码|二维码|punchcard_\d+",page) is not None
+        if not (ids or has_manual or re.search(r"签到记录|无签到|暂无签到|正在进行|班级签到|课程签到",page)):
+            raise RuntimeError("无法确认当前班级任务页面")
+        runner.stage_end(1,"读取本人班级当前签到","success",
+                         f"普通定位入口 {len(ids)} 项"+("，含需官网处理的签到形式" if has_manual else ""),began)
+    except RuntimeError as error:
+        if isinstance(error,SchoolProtection):
+            service["stopped"]=True
+        runner.status="failure"
+        runner.message=str(error)
+        runner.stage_end(1,"读取本人班级当前签到","failure",runner.message,began)
+        runner.finish_log()
+        return runner
+    if shared["action"]=="query" or not ids:
+        began=runner.stage_begin(2,"核对签到计划")
+        message=("请在官网完成所需签到" if ids or has_manual else "当前没有普通定位签到")
+        runner.stage_end(2,"核对签到计划","skipped",message,began)
+        runner.status=("manual-action-required" if shared["action"]=="sign" and has_manual
+                       else "skipped" if ids or has_manual else "success")
+        runner.message=message
+        runner.finish_log()
+        return runner
 
-    runner.status = "failure"
-    runner.message = last_error
+    for offset,punch in enumerate(ids,2):
+        title="官方普通定位签到"
+        began=runner.stage_begin(offset,title)
+        payload={"id":punch,"lat":shared["lat"],"lng":shared["lng"],"acc":shared["acc"],"res":"","gps_addr":""}
+        target=f"{site}/student/punchs/course/{class_id}/{punch}"
+        try:
+            status,body=http_request("POST",target,headers,payload,timeout)
+            stop_when_protected(status,body)
+            if re.search(r"二维码|扫码|位置不符|定位异常|定位验证",body):
+                raise SchoolProtection("学校要求额外签到核验，请在官网完成")
+            response=extract_div_title(body) or extract_title(body)
+            state=classify_punch_message(response) if status==200 else "failure"
+            if state=="failure":
+                raise RuntimeError("学校未确认签到结果，请在官网核对")
+            label="官网确认已签到" if state=="alreadyComplete" else "官网确认普通签到"
+            runner.stage_end(offset,title,state,label,began)
+            runner.status=state
+            runner.message=label
+        except RuntimeError as error:
+            if isinstance(error,SchoolProtection):
+                service["stopped"]=True
+            runner.status="failure"
+            runner.message="签到回执未知，请在官网核对" if isinstance(error,TransportError) else str(error)
+            runner.stage_end(offset,title,"failure",runner.message,began)
+            break
+    if has_manual:
+        log("扫码或其他需核验的签到，请在官网完成",ICONS["skipped"])
+        if runner.status!="failure":
+            runner.status="manual-action-required"
+            runner.message="普通签到已处理；扫码或其他核验仍需在官网完成"
     runner.finish_log()
     return runner
 
 
-def dry_run_account(number: int, account: Dict[str, str], shared: Dict[str, str]) -> AccountRunner:
-    runner = AccountRunner(number, account.get("remark", ""))
-    if runner.remark:
-        runner.identity = runner.remark
-        log(f"账号{number} · 备注：{runner.remark}")
-    stages = (
-        (1, "校验 Cookie 与班级定位配置"),
-        (2, "拉取进行中签到"),
-        (3, "提交 GPS/扫码签到"),
-    )
-    for number_stage, name in stages:
-        began = runner.stage_begin(number_stage, name)
-        if number_stage == 1:
-            ok = bool(account.get("cookie") and shared.get("class_id") and shared.get("lat") and shared.get("lng"))
-            state = "success" if ok else "failure"
-            detail = "配置校验通过" if ok else "配置不完整"
-            runner.stage_end(number_stage, name, state, detail, began)
-            if not ok:
-                runner.status = "failure"
-                runner.message = detail
-                runner.finish_log()
-                return runner
-        else:
-            runner.stage_end(number_stage, name, "skipped", "断网预演跳过，未访问网络", began)
-    runner.status = "dry-run"
-    runner.message = "断网预演通过"
+def dry_run_account(number,account,shared):
+    runner=AccountRunner(number)
+    for stage,label,text in ((1,"校验本人学校会话","格式已核验"),
+                             (2,"查看班级进行中任务","完全断网预演"),
+                             (3,"核对本轮办理方式",f"模式 {shared['action']}，完全断网预演")):
+        began=runner.stage_begin(stage,label)
+        runner.stage_end(stage,label,"success" if stage==1 else "skipped",text,began)
+    runner.status="dry-run"
+    runner.message="DRY_RUN_OK 断网预演通过"
     runner.finish_log()
     return runner
 
@@ -789,6 +667,89 @@ def emit_summary(payload: Dict[str, Any]) -> None:
     print("TASK_SUMMARY=" + encoded, flush=True)
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 def main() -> int:
     started = time.monotonic()
     started_at = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -806,10 +767,9 @@ def main() -> int:
         timeout = bounded_int("BJMF_TIMEOUT", 20, 5, 120)
         retries = bounded_int("BJMF_RETRY", 1, 0, 3)
         retry_delay = bounded_int("BJMF_RETRY_DELAY", 3, 0, 30)
-        gps_offset = env_bool("BJMF_GPS_OFFSET", True)
         shared = load_shared_config()
-        cookie_raw = first_env("BJMF_COOKIE", "BJMF_COOKIES", "Cookies")
-        if not cookie_raw:
+        cookie_raw = "\n".join(os.environ.get(name,"") for name in ("BJMF_COOKIE","BJMF_COOKIES","Cookies"))
+        if not cookie_raw.strip():
             raise ValueError("缺少 BJMF_COOKIE：请每行填写一个账号 Cookie")
         accounts = parse_accounts(cookie_raw)
         if not accounts:
@@ -819,8 +779,11 @@ def main() -> int:
         log(f"账号数 0；{ICONS['failure']} 配置错误：{config_error}")
         exit_code = 2
         status = "configuration_error"
+        task_totals = dict.fromkeys(STATES, 0)
         body = build_notify_body([], dry_run, status, config_error)
-        notify_status = notify(body, dry_run=True if dry_run else False)
+        body += "\n子任务成功 0，已完成 0，跳过 0，失败 0（配置校验未通过，未执行）"
+        footer, _ = random_text(dry_run=True,timeout=3.0)
+        notify_status = notify(body+"\n"+footer,dry_run=dry_run)
         finished_at = datetime.now().astimezone().isoformat(timespec="seconds")
         log("----------------------------------------")
         log(body.replace("\n", "；"))
@@ -842,11 +805,15 @@ def main() -> int:
                 "finishedAt": finished_at,
                 "elapsedSeconds": round(time.monotonic() - started, 2),
                 "message": config_error,
+                "configurationErrors": 1,
+                "taskStatistics": task_totals,
+                "accounts": [],
             }
         )
+        print(footer,flush=True)
         return exit_code
 
-    log(f"账号数 {len(accounts)}；班级ID已配置；定位已配置；凭据已隐藏")
+    log(f"账号数 {len(accounts)} · 本人班级 ID 已配置 · 模式 {shared['action']} · 凭据已隐藏")
     if dry_run:
         for index, account in enumerate(accounts, 1):
             runners.append(dry_run_account(index, account, shared))
@@ -856,6 +823,7 @@ def main() -> int:
         if ok:
             log("断网预演通过", ICONS["success"])
     else:
+        service = {"stopped":False}
         for index, account in enumerate(accounts, 1):
             runners.append(
                 run_account(
@@ -863,9 +831,9 @@ def main() -> int:
                     account,
                     shared,
                     timeout=timeout,
-                    gps_offset=gps_offset,
                     retries=retries,
                     retry_delay=retry_delay,
+                    service=service,
                 )
             )
         ok = all(account_ok(item) for item in runners)
@@ -884,8 +852,13 @@ def main() -> int:
                 else "failure"
             )
 
-    body = build_notify_body(runners, dry_run, status, config_error)
-    notify_status = notify(body, dry_run=dry_run)
+    if not dry_run and shared["action"]=="query" and status=="success":
+        status="query-success"
+    if not dry_run and any(item.status=="manual-action-required" for item in runners):
+        status="manual-action-required" if all(item.status in ("success","manual-action-required") for item in runners) else "partial-failure"
+    body = build_notify_body(runners,dry_run,status,config_error)
+    footer, _ = random_text(dry_run=dry_run or service["stopped"],timeout=3.0)
+    notify_status = notify(body+"\n"+footer,dry_run=dry_run)
     finished_at = datetime.now().astimezone().isoformat(timespec="seconds")
     totals = {key: sum(item.stats.get(key, 0) for item in runners) for key in STATES}
     succeeded = sum(1 for item in runners if account_ok(item))
@@ -927,6 +900,7 @@ def main() -> int:
             ],
         }
     )
+    print(footer,flush=True)
     return exit_code
 
 

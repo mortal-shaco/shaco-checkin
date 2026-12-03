@@ -64,6 +64,83 @@ const path = require('node:path');
 const { parseArgs } = require('node:util');
 const zlib = require('node:zlib');
 
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
 const TITLE = '蔚来APP每日签到';
 const CATALOG_ID = '276c7c90b90de432';
 const INCOMING_ID = '2a402fcef3686062';
@@ -719,7 +796,7 @@ except Exception:
   return '通知组件不可用';
 }
 
-async function sendNioReminders(results) {
+async function sendNioReminders(results, footer = '') {
   if (!notificationSelected(true)) return null;
   const reminders = [];
   for (const { account, result } of results) {
@@ -730,7 +807,7 @@ async function sendNioReminders(results) {
     else if (account.nio.notifyDaily && result.outcome === 'success') detail = '今日签到已确认';
     if (detail) reminders.push(`账号 ${account.index} · ${detail}`);
   }
-  return reminders.length ? notifyPanel(reminders.join('\n'), '蔚来签到提醒') : null;
+  return reminders.length ? notifyPanel([...reminders, footer].filter(Boolean).join('\n'), '蔚来签到提醒') : null;
 }
 
 const CLI_OPTIONS = {
@@ -880,7 +957,7 @@ async function main() {
   const mode = standalone || command.mode === 'list' ? command.mode : dryRun ? 'dry-run' : 'live';
   const scheduled = command.mode === 'once';
   const task = { list: TASKS[1], 'self-test': TASKS[2] }[command.mode] || TASKS[0];
-  console.log(`========================================\n【${TITLE}】\n开始时间：${stamp(new Date(started))}\n运行模式：${dryRun ? 'DRY_RUN（完全断网） · ' : ''}${mode}\n账号数量：${accounts.length}\n========================================`);
+  console.log(`========================================\n【${TITLE}】\n🚀 开始时间：${stamp(new Date(started))}\n运行模式：${dryRun ? 'DRY_RUN（完全断网） · ' : ''}${mode}\n账号数量：${accounts.length}\n========================================`);
   log('阶段 1/3 · 配置检查');
   for (const problem of configErrors) log(`  ❌ ${problem}`);
   log(`阶段 1 完成 · ${configErrors.length ? '配置有误' : '配置已读取'} · 耗时 ${Date.now() - stage}ms`);
@@ -946,6 +1023,7 @@ async function main() {
   ].join('\n');
   stage = Date.now();
   log('阶段 3/3 · 脱敏总结通知');
+  const {text: footer} = await qinglongRandomText({dryRun: dryRun || !scheduled || Boolean(configErrors.length), timeoutMs: 3000});
   let notification = dryRun ? '通知预演已跳过真实投递（断网）' : '已关闭';
   if (!dryRun && scheduled) {
     try {
@@ -955,9 +1033,9 @@ async function main() {
             detail: result.authFailed ? '认证失败，请在蔚来 App 更新凭据' : OUTCOMES[result.outcome],
             streak: result.streak, total: result.total,
           })}`)].join('\n');
-        notification = await notifyPanel(safeBody);
+        notification = await notifyPanel(safeBody + '\n' + footer);
       }
-      const reminder = await sendNioReminders(results);
+      const reminder = await sendNioReminders(results, footer);
       if (reminder) log(`  独立提醒 · ${reminder}`);
     } catch {
       notification = '通知失败';
@@ -983,17 +1061,20 @@ async function main() {
     task_details: taskDetails,
     durationMs, elapsedSeconds: Math.round(durationMs / 10) / 100, finishedAt: isoCN(finished), notification,
   }));
+  console.log(footer);
   process.exitCode = ['success', 'dry-run'].includes(status) ? 0 : 1;
 }
 
 if (require.main === module) {
-  main().catch(() => {
+  main().catch(async () => {
     console.error('任务执行异常（已脱敏）');
     const taskDetails = Object.fromEntries(TASKS.map((name) => [name, { ...EMPTY_COUNTS }]));
     console.log('TASK_SUMMARY=' + JSON.stringify({
       task: TITLE, catalogId: CATALOG_ID, status: 'failure',
       task_details: taskDetails, notification: '任务异常，未确认投递',
     }));
+    const {text: footer} = await qinglongRandomText({dryRun: true});
+    console.log(footer);
     process.exitCode = 1;
   });
 }

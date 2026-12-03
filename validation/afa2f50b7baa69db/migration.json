@@ -1,0 +1,79 @@
+{
+  "catalogId": "afa2f50b7baa69db",
+  "candidateSha256": "97ba489bb6ae0239024719b9f538685aa81c1ba32d33993244c71056929bdf8f",
+  "oldCatalogId": "34d1495efaa008cc",
+  "oldReleaseSha256": "97ee842fbf47a2a8b418c4919764fb7f8804117516a8aa2a6bd099c9a24ae873",
+  "status": "offline-verified",
+  "oldCron": "47 9 * * *",
+  "modes": [
+    "venue",
+    "--legacy-wtmp",
+    "--legacy-points"
+  ],
+  "releaseSha256ByCatalogId": {
+    "afa2f50b7baa69db": "012df008ec9aeadc355bc94c886227c31554ab37d6c5b59607cc9a725a3d7fad"
+  },
+  "evidence": "evidence/basic/afa2f50b7baa69db/97ba489bb6ae0239024719b9f538685aa81c1ba32d33993244c71056929bdf8f/migration.json",
+  "modeVerification": {
+    "venue": {
+      "sha256": "012df008ec9aeadc355bc94c886227c31554ab37d6c5b59607cc9a725a3d7fad",
+      "status": "dry-run",
+      "exitCode": 0,
+      "accounts": 1,
+      "taskCount": 2,
+      "cron": "31 1 1 1 1",
+      "command": "python3 scripts/wentiweilaihui.py"
+    },
+    "--legacy-wtmp": {
+      "sha256": "012df008ec9aeadc355bc94c886227c31554ab37d6c5b59607cc9a725a3d7fad",
+      "status": "dry-run",
+      "exitCode": 0,
+      "accounts": 1,
+      "taskCount": 2,
+      "cron": "47 9 * * *",
+      "command": "python3 scripts/wentiweilaihui.py --legacy-wtmp"
+    },
+    "--legacy-points": {
+      "sha256": "012df008ec9aeadc355bc94c886227c31554ab37d6c5b59607cc9a725a3d7fad",
+      "status": "dry-run",
+      "exitCode": 0,
+      "accounts": 1,
+      "taskCount": 1,
+      "command": "python3 scripts/wentiweilaihui.py --legacy-points"
+    }
+  },
+  "offlineMockTestsPassed": 11,
+  "realAccountRequests": false,
+  "businessResult": "not-verified",
+  "migrationSourceFacts": {
+    "migration": {
+      "upstreamCommit": "https://github.com/Cat-zaizai/ZaiZaiCat-Checkin/commit/8a0219d",
+      "issue": "https://github.com/Cat-zaizai/ZaiZaiCat-Checkin/issues/34",
+      "finding": "同一个文体未来荟模块迁移接口、认证和小程序。"
+    },
+    "legacy": {
+      "catalogId": "34d1495efaa008cc",
+      "miniAppId": "wx3c35b1f0737c23ce",
+      "origin": "https://wtmp.crland.com.cn",
+      "credential": "本人小程序专用 token 与手机号",
+      "publicReadRoute": "GET /pointsAccount/app/queryAccount 无账号返回 HTTP 200，业务码 401",
+      "knownAuthenticatedPointFields": [
+        "points",
+        "availablePoints",
+        "holdPoints"
+      ]
+    },
+    "venue": {
+      "catalogId": "afa2f50b7baa69db",
+      "miniAppId": "wx020209beec4251e0",
+      "origin": "https://wlhmobile.crland.com.cn",
+      "credential": "本人小程序 Wechat JWT（OpenID 由同一 JWT 提取）",
+      "publicReadRoute": "GET /member/client/detail 无账号返回 HTTP 200，业务码 2000",
+      "knownAuthenticatedPointFields": [
+        "points"
+      ]
+    },
+    "realAccountRequests": false,
+    "writeRequests": false
+  }
+}

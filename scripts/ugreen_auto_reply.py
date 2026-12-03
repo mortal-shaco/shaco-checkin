@@ -91,10 +91,6 @@ BASE_HOST = "club.ugnas.com"
 BASE_URL = "https://club.ugnas.com"
 HOME_URL = BASE_URL + "/"
 FORMHASH_URL = BASE_URL + "/forum.php?mod=post&action=newthread&fid=10"
-HITOKOTO_URL = "https://v1.hitokoto.cn/?encode=json"
-HITOKOTO_HOST = "v1.hitokoto.cn"
-HITOKOTO_TIMEOUT = 8
-HITOKOTO_MAX_BYTES = 16384
 HTTP_TIMEOUT = 30
 MAX_RESPONSE_BYTES = 1024 * 1024
 DEFAULT_REPLY_COUNT = 3
@@ -183,6 +179,89 @@ TAG_RE = re.compile(r"<[^>]+>")
 WS_RE = re.compile(r"\s+")
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 class SafeError(Exception):
     """仅携带可安全打印的说明。"""
 
@@ -234,10 +313,6 @@ def compact(text: str, limit: int = 160) -> str:
 
 def strip_html(text: str) -> str:
     return WS_RE.sub(" ", TAG_RE.sub(" ", html.unescape(text or ""))).strip()
-
-
-def normalize_public_text(text: Any) -> str:
-    return WS_RE.sub(" ", str(text or "")).strip()
 
 
 def parse_accounts(raw: str) -> List[str]:
@@ -368,31 +443,15 @@ def reply_success(body: str, status: int) -> Tuple[bool, str]:
     return False, f"HTTP {status}"
 
 
-def format_hitokoto(payload: Any) -> str:
-    text = normalize_public_text(payload.get("hitokoto") if isinstance(payload, dict) else "")
-    if not text:
-        raise SafeError("missing-text")
-    author = normalize_public_text(payload.get("from_who") if isinstance(payload, dict) else "")
-    source = normalize_public_text(payload.get("from") if isinstance(payload, dict) else "")
-    if author and source:
-        text = f"{text} —— {author}《{source}》"
-    elif source:
-        text = f"{text} ——《{source}》"
-    elif author:
-        text = f"{text} —— {author}"
-    text = normalize_public_text(text)
-    if not text:
-        raise SafeError("missing-text")
-    if len(text) > 280:
-        raise SafeError("overlong-text")
-    return text
 
 
-def local_public_text() -> str:
-    override = normalize_public_text(env_raw(LOCAL_TEXT_ENV))
-    if override:
-        return override[:280]
-    return random.choice(LOCAL_REPLY_POOL)
+def configured_reply() -> str:
+    value = env_raw(LOCAL_TEXT_ENV)
+    if not value.strip():
+        return ""
+    if len(value) > 280 or any(ord(char) < 32 and char not in "\t\r\n" for char in value):
+        raise SafeError("UGREEN_LOCAL_TEXT 需要有效文字，不超过 280 字")
+    return value
 
 
 def http_request(
@@ -444,29 +503,12 @@ def http_request(
 
 
 def fetch_public_text(*, dry_run: bool, timeout: float) -> Tuple[str, str]:
-    if dry_run:
-        return local_public_text(), "dry-run-local"
-    try:
-        result = http_request(
-            HITOKOTO_URL,
-            method="GET",
-            headers={"User-Agent": UA, "Accept": "application/json"},
-            timeout=min(timeout, HITOKOTO_TIMEOUT),
-            dry_run=False,
-            allow_hosts=(HITOKOTO_HOST,),
-            max_bytes=HITOKOTO_MAX_BYTES,
-        )
-        if result["status"] != 200:
-            raise SafeError("http-error")
-        try:
-            payload = json.loads(result["text"])
-        except json.JSONDecodeError as exc:
-            raise SafeError("invalid-json") from exc
-        return format_hitokoto(payload), "一言"
-    except SafeError:
-        return local_public_text(), "local-fallback"
-    except Exception:
-        return local_public_text(), "local-fallback"
+    configured = configured_reply()
+    if configured:
+        return configured, "显式配置"
+    text, error = random_text(LOCAL_REPLY_POOL, dry_run=dry_run, timeout=min(timeout, 8.0))
+    return text, "dry-run-local" if dry_run else "local-fallback" if error else "一言"
+
 
 
 def _notify_global_mode() -> str:
@@ -720,12 +762,12 @@ def run_account(
         planned = reply_count
         reply_ok = 0
         for i in range(planned):
-            text, source = fetch_public_text(dry_run=True, timeout=timeout)
+            _, source = fetch_public_text(dry_run=True, timeout=timeout)
             stage(
                 4 + i,
                 f"回复帖子({i + 1}/{planned})",
                 "success",
-                f"dry-run 使用{source}文案（{compact(text, 40)}）",
+                f"dry-run 使用{source}文案，未提交",
             )
             reply_ok += 1
         elapsed = time.monotonic() - started
@@ -909,12 +951,14 @@ def main() -> int:
         timeout = bounded_float(TIMEOUT_ENV, float(HTTP_TIMEOUT), 5.0, 120.0)
         reply_count = bounded_int(REPLY_COUNT_ENV, DEFAULT_REPLY_COUNT, 1, MAX_REPLY_COUNT)
         delay_sec = bounded_float(ACTION_DELAY_ENV, DEFAULT_ACTION_DELAY, 0.0, 60.0)
+        configured_reply()
         accounts = parse_accounts(env_raw(COOKIE_ENV))
     except SafeError as exc:
         log(f"{STATUS_ICONS['failure']} 配置错误：{exc}")
+        footer, _ = random_text(dry_run=True)
         notify_status = send_notification(
             SCRIPT_NAME,
-            f"配置错误\n原因：{exc}\n模式：{'dry-run' if dry_run else 'live'}",
+            f"配置错误\n原因：{exc}\n模式：{'dry-run' if dry_run else 'live'}\n{footer}",
         )
         summary = {
             "catalogId": CATALOG_ID,
@@ -924,6 +968,9 @@ def main() -> int:
             "accountTotal": 0,
             "accountSuccess": 0,
             "accountFailed": 0,
+            "accountStatistics": {"total": 0, "success": 0, "dryRunPassed": 0, "failed": 0},
+            "taskStatistics": {"total": 0, "success": 0, "dryRunChecks": 0, "alreadyComplete": 0, "skipped": 0, "failed": 0},
+            "mode": "dry-run" if dry_run else "live",
             "dryRun": dry_run,
             "notifyStatus": notify_status,
             "message": str(exc),
@@ -932,14 +979,16 @@ def main() -> int:
         print_task_summary(summary)
         log(f"结束时间：{_full_ts()}")
         log(f"最终状态：{STATUS_ICONS['failure']} 配置错误")
+        print(footer, flush=True)
         return 2
 
     if not accounts:
         msg = f"未配置必填环境变量 {COOKIE_ENV}"
         log(f"{STATUS_ICONS['failure']} {msg}")
+        footer, _ = random_text(dry_run=True)
         notify_status = send_notification(
             SCRIPT_NAME,
-            f"配置错误\n原因：{msg}\n模式：{'dry-run' if dry_run else 'live'}",
+            f"配置错误\n原因：{msg}\n模式：{'dry-run' if dry_run else 'live'}\n{footer}",
         )
         summary = {
             "catalogId": CATALOG_ID,
@@ -949,6 +998,9 @@ def main() -> int:
             "accountTotal": 0,
             "accountSuccess": 0,
             "accountFailed": 0,
+            "accountStatistics": {"total": 0, "success": 0, "dryRunPassed": 0, "failed": 0},
+            "taskStatistics": {"total": 0, "success": 0, "dryRunChecks": 0, "alreadyComplete": 0, "skipped": 0, "failed": 0},
+            "mode": "dry-run" if dry_run else "live",
             "dryRun": dry_run,
             "notifyStatus": notify_status,
             "message": msg,
@@ -957,6 +1009,7 @@ def main() -> int:
         print_task_summary(summary)
         log(f"结束时间：{_full_ts()}")
         log(f"最终状态：{STATUS_ICONS['failure']} 配置错误")
+        print(footer, flush=True)
         return 2
 
     log(f"账号数量：{len(accounts)}")
@@ -981,6 +1034,12 @@ def main() -> int:
     failed_count = len(results) - success_count
     reply_ok_total = sum(int(item.get("replies_ok") or 0) for item in results)
     reply_fail_total = sum(int(item.get("replies_fail") or 0) for item in results)
+    task_statistics = {key: sum((item.get("stats") or {}).get(key, 0) for item in results)
+                       for key in ("success", "alreadyComplete", "skipped", "failed")}
+    task_statistics["total"] = sum(task_statistics.values())
+    task_statistics["dryRunChecks"] = task_statistics["success"] if dry_run else 0
+    if dry_run:
+        task_statistics["success"] = 0
     elapsed = time.monotonic() - mono_start
     finished_at = _full_ts()
 
@@ -1008,7 +1067,7 @@ def main() -> int:
     log("-" * 62)
     log(
         f"任务统计：账号成功 {success_count}/{len(accounts)}，失败 {failed_count}；"
-        f"回复成功 {reply_ok_total}，回复失败 {reply_fail_total}；"
+        f"{'回复预演' if dry_run else '回复成功'} {reply_ok_total}，回复失败 {reply_fail_total}；"
         f"总耗时 {elapsed:.2f}秒"
     )
     for item in results:
@@ -1021,13 +1080,14 @@ def main() -> int:
         f"账号总数：{len(accounts)}",
         f"成功：{success_count}",
         f"失败：{failed_count}",
-        f"回复成功：{reply_ok_total}",
+        f"{'回复预演' if dry_run else '回复成功'}：{reply_ok_total}",
         f"回复失败：{reply_fail_total}",
         f"结果：{final_text}",
     ]
     for item in results:
         body_lines.append(f"- {item.get('identity')}: {item.get('message')}")
-    notify_status = send_notification(SCRIPT_NAME, "\n".join(body_lines))
+    footer, _ = random_text(dry_run=dry_run, timeout=3.0)
+    notify_status = send_notification(SCRIPT_NAME, "\n".join([*body_lines, footer]))
     log(f"通知状态：{notify_status}")
     log(f"最终状态：{final_icon} {final_text}")
 
@@ -1039,7 +1099,12 @@ def main() -> int:
         "accountTotal": len(accounts),
         "accountSuccess": success_count,
         "accountFailed": failed_count,
-        "replySuccess": reply_ok_total,
+        "accountStatistics": {"total": len(accounts), "success": 0 if dry_run else success_count,
+                              "dryRunPassed": success_count if dry_run else 0, "failed": failed_count},
+        "taskStatistics": task_statistics,
+        "mode": "dry-run" if dry_run else "live",
+        "replySuccess": 0 if dry_run else reply_ok_total,
+        "replyPreview": reply_ok_total if dry_run else 0,
         "replyFailed": reply_fail_total,
         "dryRun": dry_run,
         "notifyStatus": notify_status,
@@ -1047,6 +1112,7 @@ def main() -> int:
         "finishedAt": finished_at,
     }
     print_task_summary(summary)
+    print(footer, flush=True)
     return exit_code
 
 

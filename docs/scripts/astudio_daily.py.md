@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/astudio_daily.py`
 - 青龙命令：`python3 scripts/astudio_daily.py`
 - 建议 Cron：`17 9 * * *`
-- 发布哈希：`f533e80fbb4627ba308a12c0910de4e661fa2e1f0c58782f3d8a740ccf96fa45`
+- 发布哈希：`079e55d5f3be2b3180c1115fb69378cef7323c012e59206933080a9388671ba5`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -111,7 +111,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `f533e80fbb4627ba308a12c0910de4e661fa2e1f0c58782f3d8a740ccf96fa45`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/56e1597cff520f65`。
+SHA-256 `079e55d5f3be2b3180c1115fb69378cef7323c012e59206933080a9388671ba5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/56e1597cff520f65`。
 
 ## 副作用与风险
 

@@ -59,6 +59,88 @@ import os
 import re
 import sys
 import time
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -106,7 +188,11 @@ class SafeError(Exception):
     """可写入日志的脱敏业务/配置错误。"""
 
 
-class RateLimitError(SafeError):
+class ServiceRestrictionError(SafeError):
+    """站点要求本人验证或限制访问，本轮停止后续请求。"""
+
+
+class RateLimitError(ServiceRestrictionError):
     """站点限流，本轮停止后续请求。"""
 
 
@@ -210,13 +296,38 @@ def require_field(data: Dict[str, Any], key: str, expected: Any) -> Any:
     raise SafeError("响应字段 {} 缺失或类型异常".format(key))
 
 
+def restriction_reason(message: str) -> str:
+    message = message.lower() if isinstance(message, str) else ""
+    if any(word in message for word in ("验证码", "请先验证", "安全验证", "captcha", "verification required")):
+        return "服务要求本人验证"
+    if any(word in message for word in ("限流", "过于频繁", "too many requests")):
+        return "服务限制请求频率"
+    return ""
+
+
 def require_success(result: Dict[str, Any], operation: str) -> None:
     code = result.get("code")
     if code != 1:
-        message = result.get("msg") or "服务端未提供原因"
-        if not isinstance(message, str):
-            message = "服务端未提供原因"
-        raise SafeError("{}失败（code={}）：{}".format(operation, code, compact(message)))
+        message = result.get("msg")
+        restriction = restriction_reason(message)
+        if restriction:
+            raise ServiceRestrictionError(restriction)
+        message = message if isinstance(message, str) else ""
+        if "积分不足" in message or "余额不足" in message:
+            reason = "可用积分或余额不足"
+        elif any(word in message for word in ("未登录", "会话过期", "登录过期")):
+            reason = "会话已失效"
+        else:
+            reason = "服务未确认成功"
+        raise SafeError("{}失败（code={}）：{}".format(operation, code, reason))
+
+
+def identity_label(user: Dict[str, Any]) -> str:
+    uid = user.get("user_id")
+    if type(uid) is int and uid >= 0:
+        digits = str(uid)
+        return "官方 UID 尾号 {}".format(digits[-4:]) if len(digits) > 4 else "官方身份已核对"
+    return ""
 
 
 def compact(value: Any, limit: int = 120) -> str:
@@ -293,7 +404,7 @@ def show_rewards(data: Dict[str, Any], key: str) -> str:
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
-        raise SafeError("接口跳转已拒绝")
+        raise ServiceRestrictionError("接口跳转已拒绝，本轮停止请求")
 
 
 class ODDBAClient:
@@ -303,7 +414,7 @@ class ODDBAClient:
         self.timeout = timeout
         self.dry_run = dry_run
         self._reauthenticated = False
-        self._rate_limited = False
+        self._restricted = False
         self.cookie_jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(
             NoRedirect(),
@@ -346,8 +457,8 @@ class ODDBAClient:
     ) -> Dict[str, Any]:
         if self.dry_run:
             raise SafeError("断网预演禁止 HTTP 请求")
-        if self._rate_limited:
-            raise RateLimitError("站点已限流，本轮不再发送请求")
+        if self._restricted:
+            raise ServiceRestrictionError("站点已限制访问，本轮不再发送请求")
         read_only = path in READ_ONLY_PATHS
         retries = DEFAULT_RETRIES if read_only else 0
         body = None
@@ -373,8 +484,12 @@ class ODDBAClient:
                 if len(raw) > MAX_BYTES:
                     raise SafeError("接口响应过大")
                 if status == 429:
-                    self._rate_limited = True
+                    self._restricted = True
                     raise RateLimitError("站点返回 HTTP 429，已停止本轮请求，请稍后再运行")
+                if (300 <= int(status) < 400 or status in {403, 423, 451}
+                        or raw.lstrip().lower().startswith((b"<!doctype html", b"<html"))):
+                    self._restricted = True
+                    raise ServiceRestrictionError("服务要求本人验证或限制访问，本轮停止请求")
                 if not 200 <= int(status) < 300:
                     retryable = int(status) == 408 or int(status) >= 500
                     if retryable and attempt < retries:
@@ -396,9 +511,29 @@ class ODDBAClient:
                 msg = result.get("msg")
                 if msg is not None and not isinstance(msg, str):
                     raise SafeError("响应字段 msg 类型异常")
+                if result["code"] != 1:
+                    reason = restriction_reason(msg)
+                    if reason or result["code"] in {403, 423, 429, 451}:
+                        self._restricted = True
+                        raise ServiceRestrictionError(reason or "服务限制访问，本轮停止请求")
                 return result
-            except RateLimitError:
+            except ServiceRestrictionError:
+                self._restricted = True
                 raise
+            except urllib.error.HTTPError as error:
+                if error.code == 429:
+                    self._restricted = True
+                    raise RateLimitError("站点返回 HTTP 429，已停止本轮请求，请稍后再运行") from None
+                if 300 <= error.code < 400 or error.code in {403, 423, 451}:
+                    self._restricted = True
+                    raise ServiceRestrictionError("服务要求本人验证或限制访问，本轮停止请求") from None
+                retryable = error.code == 408 or error.code >= 500
+                if retryable and read_only and attempt < retries:
+                    time.sleep(RETRY_DELAY * (attempt + 1))
+                    continue
+                if retryable and not read_only:
+                    raise UncertainResultError("HTTP {}，请求结果不确定：{}".format(error.code, path)) from None
+                raise SafeError("HTTP {}：{}".format(error.code, path)) from None
             except UncertainResultError:
                 raise
             except SafeError:
@@ -448,12 +583,7 @@ class ODDBAClient:
         if not isinstance(logged_in, bool):
             raise SafeError("响应字段 is_login 缺失或类型异常")
         if logged_in:
-            nick = strip_html(data.get("nickname"))
-            uid = data.get("user_id")
-            if nick:
-                self.identity = nick
-            elif isinstance(uid, int) and not isinstance(uid, bool):
-                self.identity = str(uid)
+            self.identity = identity_label(data)
         return logged_in
 
     def _login(self) -> None:
@@ -554,7 +684,7 @@ class AccountStats:
 
 def stage_header(account: AccountStats, stage_no: int, stage_total: int, name: str) -> float:
     log(
-        "◆ {}：[{}/{}] {}".format(
+        "🔄 {}：阶段 [{}/{}] {}".format(
             account.identity or account.label, stage_no, stage_total, name
         )
     )
@@ -562,7 +692,7 @@ def stage_header(account: AccountStats, stage_no: int, stage_total: int, name: s
 
 
 def stage_result(ok: bool, text: str, started: float, already: bool = False) -> None:
-    icon = "☑" if already else ("✓" if ok else "✗")
+    icon = ICONS["alreadyComplete"] if already else (ICONS["success"] if ok else ICONS["failure"])
     elapsed = time.monotonic() - started
     log("└─ {} {}  {:.1f}s".format(icon, text, elapsed))
 
@@ -571,7 +701,7 @@ def confirm_claim(check: Callable[[], bool], label: str) -> bool:
     log("⚠️ {} 请求结果不确定，重新查询领取状态".format(label))
     try:
         confirmed = check()
-    except RateLimitError:
+    except ServiceRestrictionError:
         raise
     except SafeError as exc:
         log("{} 无法核验领取状态：{}".format(ICONS["failure"], compact(exc)))
@@ -589,15 +719,10 @@ def run_sign(client: ODDBAClient, stats: AccountStats) -> Tuple[Dict[str, Any], 
         state = client.get_sign_state()
         user = require_field(state, "user", dict)
         signed = require_field(user, "signed", bool)
-        nick = strip_html(user.get("nickname"))
-        uid = user.get("user_id")
-        if nick:
-            stats.identity = nick
-            client.identity = nick
-        elif isinstance(uid, int) and not isinstance(uid, bool):
-            stats.identity = str(uid)
-            client.identity = str(uid)
-    except RateLimitError:
+        if label := identity_label(user):
+            stats.identity = label
+            client.identity = label
+    except ServiceRestrictionError:
         raise
     except SafeError as exc:
         stage_result(False, "获取签到中心失败：{}".format(compact(exc)), started)
@@ -611,14 +736,14 @@ def run_sign(client: ODDBAClient, stats: AccountStats) -> Tuple[Dict[str, Any], 
 
     try:
         data = client.do_sign()
-    except RateLimitError:
+    except ServiceRestrictionError:
         raise
     except UncertainResultError:
         log("⚠️ 签到请求结果不确定，重新查询签到中心")
         try:
             refreshed = client.get_sign_state()
             confirmed = require_field(require_field(refreshed, "user", dict), "signed", bool)
-        except RateLimitError:
+        except ServiceRestrictionError:
             raise
         except SafeError as exc:
             stage_result(False, "无法核验签到状态：{}".format(compact(exc)), started)
@@ -700,7 +825,7 @@ def run_treasure(client: ODDBAClient, stats: AccountStats, state: Dict[str, Any]
     for day in available:
         try:
             data = client.claim_treasure(day)
-        except RateLimitError:
+        except ServiceRestrictionError:
             raise
         except UncertainResultError:
             if confirm_claim(lambda d=day: treasure_claimed(client, d), "累签宝箱·{} 天".format(day)):
@@ -780,7 +905,7 @@ def run_task(client: ODDBAClient, stats: AccountStats) -> None:
     started = stage_header(stats, 4, 4, "每日任务奖励")
     try:
         items, parse_failures = daily_items(client.get_task_state())
-    except RateLimitError:
+    except ServiceRestrictionError:
         raise
     except SafeError as exc:
         stage_result(False, "获取任务中心失败：{}".format(compact(exc)), started)
@@ -804,7 +929,7 @@ def run_task(client: ODDBAClient, stats: AccountStats) -> None:
         group, task_id, name = task["group"], task["id"], task["name"]
         try:
             data = client.claim_task(group, task_id)
-        except RateLimitError:
+        except ServiceRestrictionError:
             raise
         except UncertainResultError:
             if confirm_claim(
@@ -860,12 +985,12 @@ def run_account_live(stats: AccountStats, account: Dict[str, str], timeout: floa
         stage_result(
             True,
             "登录成功{}".format(
-                "，昵称 {}".format(stats.identity) if stats.identity else ""
+                "，{}".format(stats.identity) if stats.identity else ""
             ),
             t0,
         )
         stats.note("success", "登录成功")
-    except RateLimitError:
+    except ServiceRestrictionError:
         raise
     except SafeError as exc:
         stage_result(False, compact(str(exc)), t0)
@@ -882,7 +1007,7 @@ def run_account_live(stats: AccountStats, account: Dict[str, str], timeout: floa
             stage_result(False, "因签到状态缺失已跳过", t)
             stats.note("skipped", "累签宝箱因签到失败跳过")
         run_task(client, stats)
-    except RateLimitError:
+    except ServiceRestrictionError:
         raise
     finally:
         if client.identity and not stats.identity:
@@ -941,12 +1066,12 @@ def print_account_summary(stats: AccountStats) -> None:
         summary = "失败：成功 {} / 已完成 {} / 跳过 {} / 失败 {}".format(
             stats.success, stats.already, stats.skipped, stats.failed
         )
-        icon = "✗"
+        icon = ICONS["failure"]
     else:
         summary = "成功：成功 {} / 已完成 {} / 跳过 {} / 失败 {}".format(
             stats.success, stats.already, stats.skipped, stats.failed
         )
-        icon = "✓"
+        icon = ICONS["success"]
     log("└─ {} {}  耗时 {:.1f}s".format(icon, summary, stats.elapsed()))
 
 
@@ -968,13 +1093,16 @@ def main() -> int:
         print("开始时间  {}".format(started_at), flush=True)
         print(banner_line(), flush=True)
         log("{} 配置错误：{}".format(ICONS["failure"], compact(exc)))
+        footer, _ = random_text(dry_run=True)
         notify_status = send_qinglong_notify(
             TITLE,
-            "配置错误：{}\n账号总数 0\n成功 0\n失败 0\n模式 {}".format(compact(exc), mode),
+            "配置错误：{}\n账号总数 0\n成功 0\n失败 0\n子任务 成功 0 / 已完成 0 / 跳过 0 / 失败 0\n模式 {}\n{}".format(compact(exc), mode, footer),
         )
         finish = now_full()
         print(banner_line("═"), flush=True)
         print("最终状态  配置错误", flush=True)
+        print("任务统计  总数 0 │ 成功 0 │ 已完成 0 │ 跳过 0 │ 失败 0", flush=True)
+        print("总耗时    {:.1f} 秒".format(time.monotonic() - started_mono), flush=True)
         print("通知状态  {}".format(notify_status), flush=True)
         print("完成时间  {}".format(finish), flush=True)
         print(banner_line(), flush=True)
@@ -985,10 +1113,15 @@ def main() -> int:
             "accountTotal": 0,
             "accountSuccess": 0,
             "accountFailed": 0,
+            "configurationErrors": 1,
+            "taskStatistics": {"total": 0, "success": 0, "dryRunChecks": 0,
+                               "alreadyComplete": 0, "skipped": 0, "failed": 0},
+            "elapsedSeconds": round(time.monotonic() - started_mono, 3),
             "notifyStatus": notify_status,
             "catalogId": CATALOG_ID,
         }
         print("TASK_SUMMARY={}".format(json.dumps(summary, ensure_ascii=False, separators=(",", ":"))), flush=True)
+        print(footer, flush=True)
         return 2
 
     print("账号数量  {}".format(len(accounts)), flush=True)
@@ -996,7 +1129,7 @@ def main() -> int:
     print(banner_line(), flush=True)
 
     results: List[AccountStats] = []
-    rate_limited = False
+    service_restricted = False
     for idx, account in enumerate(accounts, start=1):
         stats = AccountStats(idx)
         print("", flush=True)
@@ -1005,17 +1138,16 @@ def main() -> int:
                 run_account_dry(stats, account["username"])
             else:
                 run_account_live(stats, account, timeout)
-        except RateLimitError as exc:
-            rate_limited = True
+        except ServiceRestrictionError as exc:
+            service_restricted = True
             log("{} {}".format(ICONS["failure"], compact(exc)))
-            stats.note("failure", "站点限流中止")
+            stats.note("failure", "服务验证或限制访问中止")
             stats.status = "failure"
             results.append(stats)
             print_account_summary(stats)
-            # 限流后不再处理后续账号
             for rest_idx in range(idx + 1, len(accounts) + 1):
                 skipped = AccountStats(rest_idx)
-                skipped.note("skipped", "因站点限流未执行")
+                skipped.note("skipped", "因服务验证或限制访问未执行")
                 skipped.status = "failure"
                 results.append(skipped)
                 print_account_summary(skipped)
@@ -1041,7 +1173,7 @@ def main() -> int:
     if dry_run:
         final_status = "dry-run"
         exit_code = 0
-    elif rate_limited:
+    elif service_restricted:
         final_status = "failure"
         exit_code = 2
     elif account_failed == 0 and account_partial == 0:
@@ -1074,7 +1206,8 @@ def main() -> int:
             else ("partial-failure" if final_status == "partial_success" else "failure")
         )
     )
-    notify_status = send_qinglong_notify(TITLE, "\n".join(body_lines))
+    footer, _ = random_text(dry_run=dry_run or service_restricted, timeout=3.0)
+    notify_status = send_qinglong_notify(TITLE, "\n".join([*body_lines, footer]))
     finish = now_full()
     elapsed = time.monotonic() - started_mono
 
@@ -1105,6 +1238,12 @@ def main() -> int:
         "accountTotal": len(results),
         "accountSuccess": account_success,
         "accountPartialSuccess": account_partial,
+        "accountStatistics": {"total": len(results), "success": 0 if dry_run else account_success,
+                              "dryRunPassed": account_success if dry_run else 0,
+                              "partial": account_partial, "failed": account_failed},
+        "taskStatistics": {"total": task_total, "success": 0 if dry_run else task_success,
+                           "dryRunChecks": task_success if dry_run else 0,
+                           "alreadyComplete": task_already, "skipped": task_skipped, "failed": task_failed},
         "accountFailed": account_failed,
         "taskTotal": task_total,
         "taskSuccess": task_success,
@@ -1120,6 +1259,7 @@ def main() -> int:
         "TASK_SUMMARY={}".format(json.dumps(summary, ensure_ascii=False, separators=(",", ":"))),
         flush=True,
     )
+    print(footer, flush=True)
     return exit_code
 
 

@@ -1,0 +1,97 @@
+{
+  "status": "offline-verified",
+  "catalogId": "aa8ce405ac3abf85",
+  "cron": "59 8 * * *",
+  "path": "scripts/doyoudo_auto_sign.py",
+  "candidateSha256": "fc1e020ab8c3fca74c463e644623b04257986c732db71046dd2036a2092143f0",
+  "releaseSha256": "d2d50eedc321d2fa022d87caf471c9f60682b4682f339695b784475bf9a1a6b2",
+  "previousPublicReleaseSha256": "00a5ce64f16f0f3ed23becb4750da5091de8e745e7998b9066602b9373a233a3",
+  "mockedRequestCases": {
+    "explicitWhitespaceAndUnicode": {
+      "voicePostCount": 1,
+      "signPostCount": 1,
+      "profileGetCount": 1,
+      "sharedBodyQuoteCalls": 0,
+      "independentFooterCalls": 1,
+      "uniqueTaskSummary": true,
+      "exitCode": 0
+    },
+    "exact280Characters": {
+      "voicePostCount": 1,
+      "signPostCount": 1,
+      "profileGetCount": 1,
+      "sharedBodyQuoteCalls": 0,
+      "independentFooterCalls": 1,
+      "uniqueTaskSummary": true,
+      "exitCode": 0
+    },
+    "overLimitStopsVoiceOnly": {
+      "voicePostCount": 0,
+      "signPostCount": 1,
+      "profileGetCount": 1,
+      "sharedBodyQuoteCalls": 0,
+      "independentFooterCalls": 1,
+      "uniqueTaskSummary": true,
+      "exitCode": 1
+    },
+    "unsetUsesSharedRandom": {
+      "voicePostCount": 1,
+      "signPostCount": 1,
+      "profileGetCount": 1,
+      "sharedBodyQuoteCalls": 1,
+      "independentFooterCalls": 1,
+      "uniqueTaskSummary": true,
+      "exitCode": 0
+    },
+    "emptyUsesSharedRandom": {
+      "voicePostCount": 1,
+      "signPostCount": 1,
+      "profileGetCount": 1,
+      "sharedBodyQuoteCalls": 1,
+      "independentFooterCalls": 1,
+      "uniqueTaskSummary": true,
+      "exitCode": 0
+    },
+    "onlyWhitespaceUsesSharedRandom": {
+      "voicePostCount": 1,
+      "signPostCount": 1,
+      "profileGetCount": 1,
+      "sharedBodyQuoteCalls": 1,
+      "independentFooterCalls": 1,
+      "uniqueTaskSummary": true,
+      "exitCode": 0
+    },
+    "randomUnavailableUsesLocalList": {
+      "voicePostCount": 1,
+      "signPostCount": 1,
+      "profileGetCount": 1,
+      "sharedBodyQuoteCalls": 1,
+      "independentFooterCalls": 1,
+      "uniqueTaskSummary": true,
+      "exitCode": 0
+    },
+    "noSayActionIgnoresInvalidBody": {
+      "voicePostCount": 0,
+      "signPostCount": 1,
+      "profileGetCount": 1,
+      "sharedBodyQuoteCalls": 0,
+      "independentFooterCalls": 1,
+      "uniqueTaskSummary": true,
+      "exitCode": 0
+    }
+  },
+  "mockedVariants": [
+    "raw",
+    "release"
+  ],
+  "wireAssertions": "校验实际序列化 JSON 请求体中的正文和发言请求次数。",
+  "releaseDryRun": {
+    "exitCode": 0,
+    "status": "dry-run",
+    "accounts": 1,
+    "logSha256": "e659910ff755090cd39613870ea559279caae68cc6cd7d1d6192cee557549772"
+  },
+  "businessResult": "not-verified",
+  "networkAndWritesDenied": true,
+  "realAccountRequests": false
+}

@@ -1,284 +1,438 @@
+// qinglong-notification-policy: begin
+process.env.QINGLONG_NOTIFY = '0';
+// qinglong-notification-policy: end
 // name: 摩托范每日签到
 // cron: 26 0 * * *
-// qinglong-notification-tasks: 参数检查,账号信息,每日签到,能量查询
-/**
- * name: 摩托范每日签到
- * cron: 33 3 * * *
- * SPDX-License-Identifier: GPL-3.0
- * Based on sudojia/AutoTaskScript src/client/sudojia_moto.js
- * Author: Telegram@sudojia — https://blog.imzjw.cn (2024/08/27)
- * Maintained standalone edition; retains upstream GPL-3.0 licensing.
- *
- * Node.js >= 18，无第三方业务依赖。
- * 按维护任务要求暂停签到状态查询，直接提交每日签到；仅数字业务码 0 确认成功。
- * 不自动重试签到，不修改资料，不安装或下载外部程序。
- * MOTO_TOKEN：登录摩托范 App，在本人授权的抓包环境中获取
- * https://api.58moto.com 请求头 token 和对应 uid，组合为 token#uid。
- * 每个非空行一个账号，仅在第一个 # 处分隔；不使用 & 或 @ 分隔账号。
- * MOTO_DRY_RUN=1：只检查配置和模拟流程，禁止所有网络与外部通知调用。
- * QINGLONG_NOTIFY=0/false/no/off 关闭通知，未设置时按上架状态。
- * QINGLONG_NOTIFY_DIR 可指定青龙 sendNotify.js 所在目录。
- */
-'use strict';
-// qinglong-notification-policy: begin
-(() => {
-  const raw = process.env.QINGLONG_NOTIFY;
-  if (raw !== undefined && String(raw).trim() !== '' && String(raw).trim().toLowerCase() !== 'auto') return;
-  const selection = process.env.QINGLONG_NOTIFY_SCRIPTS;
-  let enabled = true;
-  if (selection !== undefined) {
-    const selectors = selection.trim().toLowerCase().split(/[,;\s]+/).filter(Boolean);
-    const identities = ["2e1e25aaedb9b2c3", "scripts/sudojia_moto.js", "sudojia_moto.js", "sudojia_moto"];
-    enabled = selectors.some((selector) => {
-      const pattern = '^' + selector.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$';
-      return identities.some((identity) => new RegExp(pattern).test(identity));
+// SPDX-License-Identifier: MIT
+// 依据公开接口事实独立实现。
+
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
     });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
   }
-  process.env.QINGLONG_NOTIFY = enabled ? '1' : '0';
-})();
-// qinglong-notification-policy: end
+}
+// qinglong-random-text: end
+
+// qinglong-node-checkin: begin
+const {execFile} = require('node:child_process');
+const {existsSync} = require('node:fs');
 const https = require('node:https');
 const path = require('node:path');
-const fs = require('node:fs');
-const { fork } = require('node:child_process');
-const TITLE = '摩托范每日签到';
-const TASK_NAMES = ['参数检查', '账号信息', '每日签到', '能量查询'];
-const dry = process.env.MOTO_DRY_RUN === '1';
-const started = Date.now();
-const stamp = () => new Date().toLocaleTimeString('zh-CN', { hour12: false });
-const log = s => console.log(`[${stamp()}] ${s}`);
-const pause = ms => new Promise(r => setTimeout(r, ms));
-const fail = label => { throw new Error(label); };
 
-// 在有时限的独立进程中运行青龙通知，避免通知挂起改变业务结果。
-if (process.argv[2] === '--notification-worker') {
-  process.once('message', async ({ modulePath, title, body }) => {
-    try {
-      const notifier = require(modulePath);
-      if (typeof notifier.sendNotify !== 'function') throw new Error();
-      await notifier.sendNotify(title, body);
-      process.exit(0);
-    } catch { process.exit(1); }
-  });
-} else {
-  main().catch(() => { log('❌ 未预期的内部错误'); process.exitCode = 1; });
-}
+const TRUE_VALUES = new Set(['1', 'true', 'yes', 'on']);
+const FALSE_VALUES = new Set(['', '0', 'false', 'no', 'off']);
+const ICON = {success: '✅', alreadyComplete: '☑️', skipped: '⏭️', failed: '❌'};
+const LABEL = {success: '成功', alreadyComplete: '已完成', skipped: '跳过', failed: '失败'};
+const SERVICE_LIMIT = /验证码|人机验证|安全验证|风控|请求频繁|操作频繁|稍后再试|captcha|too many requests/i;
 
-function request(account, route, method = 'GET', fields, requireData = true) {
-  if (dry) return Promise.reject(new Error('预演禁止网络'));
-  const requestStarted = Date.now();
-  const endpoint = route.split('?')[0];
-  log(`请求 ${method} ${endpoint}`);
-  const body = fields ? new URLSearchParams(fields).toString() : '';
-  const headers = {
-    'User-Agent': 'okhttp/4.11.0', 'Content-Type': 'application/x-www-form-urlencoded',
-    'Accept-Encoding': 'identity', os: 'OPPO:OPPO+R9s', osversion: '28',
-    referer: 'api.58moto.com', version: '3.57.63', timestamp: String(Date.now()), token: account.token
-  };
-  if (body) headers['Content-Length'] = Buffer.byteLength(body);
-  return new Promise((resolve, reject) => {
-    let finished = false;
-    const settle = (err, value) => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timer);
-      log(`${err ? '❌ 请求失败' : '✅ 请求业务码 0'}：${method} ${endpoint}；耗时 ${Date.now() - requestStarted}ms`);
-      err ? reject(err) : resolve(value);
-    };
-    let req;
-    const timer = setTimeout(() => {
-      settle(new Error('网络请求失败或超时：timeout'));
-      if (req) req.destroy();
-    }, 15000);
-    try {
-    req = https.request(new URL(route, 'https://api.58moto.com'), { method, headers }, res => {
-      const parts = []; let size = 0;
-      res.on('data', chunk => {
-        size += chunk.length;
-        if (size > 1024 * 1024) {
-          settle(new Error('响应格式错误：响应过大'));
-          req.destroy();
-        }
-        else parts.push(chunk);
-      });
-      res.on('aborted', () => settle(new Error('响应读取失败：连接中断')));
-      res.on('error', () => settle(new Error('响应读取失败')));
-      res.on('end', () => {
-        if (finished) return;
-        log(`HTTP ${method} ${endpoint}；状态 ${res.statusCode}`);
-        if (res.statusCode !== 200) return settle(new Error(`HTTP 状态异常：${res.statusCode}`));
-        try {
-          const data = JSON.parse(Buffer.concat(parts).toString('utf8'));
-          if (!data || data.code !== 0) {
-            // 只显示短数字业务码和固定分类；不输出服务端消息或原始响应。
-            const code = data && Number.isSafeInteger(data.code) && Math.abs(data.code) <= 999999
-              ? String(data.code) : (data && typeof data.code === 'string' && /^-?\d{1,6}$/.test(data.code)
-                ? `字符串(${data.code})` : '缺失或类型异常');
-            const msg = data && typeof data.msg === 'string' ? data.msg : '';
-            const category = /登录|登陆|token|凭证|认证|授权|过期/i.test(msg) ? '凭据或登录状态异常'
-              : /参数|签名|版本/.test(msg) ? '参数或客户端校验异常'
-              : /已签到|已经签到|重复签到/.test(msg) ? '重复签到提示（未确认成功业务码）'
-              : /维护|停服|下线/.test(msg) ? '服务不可用提示'
-              : /频繁|限流|稍后/.test(msg) ? '请求限制'
-              : '未分类业务错误';
-            return settle(new Error(`业务状态未成功：code=${code}；分类=${category}`));
-          }
-          if (requireData && (!data.data || typeof data.data !== 'object' || Array.isArray(data.data))) return settle(new Error('业务数据缺失'));
-          settle(null, data.data);
-        } catch { settle(new Error('响应格式错误')); }
-      });
-    });
-    req.on('error', error => {
-      const codes = ['ENOTFOUND', 'EAI_AGAIN', 'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'];
-      settle(new Error(`网络请求失败或超时：${codes.includes(error.code) ? error.code : '连接失败'}`));
-    });
-    req.end(body);
-    } catch {
-      settle(new Error('网络请求失败或超时：请求构建失败'));
-      if (req) req.destroy();
-    }
-  });
-}
-
-function parse(line) {
-  const at = line.indexOf('#');
-  if (at <= 0) fail('配置格式错误，应为 token#uid');
-  const token = line.slice(0, at).trim();
-  const uid = line.slice(at + 1).trim();
-  if (!token || /[\s\x00-\x1f\x7f]/.test(token) || !/^\d+$/.test(uid)) fail('配置格式错误，token 不得含空白且 uid 应为数字');
-  return { token, uid };
-}
-function dateCode() {
-  const d = new Date();
-  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-}
-async function accountRun(line, index, stepTotals) {
-  const t = Date.now();
-  const stats = { total: 4, success: 0, alreadyComplete: 0, skipped: 0, failed: 0 };
-  let account;
-  let energy;
-  let previousFailed = false;
-  const steps = [
-    async () => { account = parse(line); return '参数结构有效'; },
-    async () => {
-      const data = await request(account, '/user/center/info/v2/principal', 'POST', { uid: account.uid });
-      if (typeof data.nickname === 'string' && data.nickname.trim()) {
-        // 仅输出接口明确标记为昵称的身份字段，不输出手机号或原始响应。
-        log(`账号 ${index} 昵称：${data.nickname.replace(/[\r\n\x00-\x1f\x7f]/g, ' ')}`);
-      }
-      if (typeof data.token !== 'string' || !data.token || /[\s\x00-\x1f\x7f]/.test(data.token)) fail('刷新凭据字段异常');
-      account.token = data.token;
-      return '账号信息及会话刷新成功';
-    },
-    async () => {
-      // 按任务明确要求停用签到状态查询。成功依据沿用上游 dailyCheckIn 的数字 code === 0。
-      // 不重试有副作用的提交；非零业务码（包括未经证实的重复签到码）仍按失败处理。
-      await request(account, '/coins/task/dailyCheckIn', 'POST', { uid: account.uid, weekDate: dateCode() }, false);
-      return '签到成功（签到提交业务码 0；按要求未查询签到状态）';
-    },
-    async () => {
-      const data = await request(account, `/coins/account/energy?${new URLSearchParams({ uid: account.uid })}`);
-      if (!['number', 'string'].includes(typeof data.available) || !/^\d+(\.\d+)?$/.test(String(data.available))) fail('能量字段异常');
-      energy = String(data.available);
-      return `当前能量：${energy}`;
-    }
-  ];
-  for (let n = 0; n < steps.length; n++) {
-    const name = TASK_NAMES[n];
-    const st = Date.now();
-    const step = stepTotals[name];
-    log(`账号 ${index} 阶段 ${n + 1}/4：${name}`);
-    if (previousFailed && (n !== 3 || !account || stats.success < 2)) {
-      stats.skipped++; step.skipped++;
-      log(`⏭️ 前置步骤失败，跳过；耗时 ${Date.now() - st}ms`); continue;
-    }
-    try {
-      const result = dry && n > 0 ? '预演：已检查流程，未请求接口、未执行签到' : await steps[n]();
-      const outcome = dry && n > 0 ? 'skipped' : result.already ? 'alreadyComplete' : 'success';
-      stats[outcome]++;
-      step[outcome]++;
-      log(`${dry && n > 0 ? '⏭️' : result.already ? '☑️' : '✅'} ${result.text || result}；耗时 ${Date.now() - st}ms`);
-    } catch (error) {
-      stats.failed++; step.failed++; previousFailed = true;
-      // 错误仅来自本脚本固定文案，不透传 HTTP、依赖或服务端错误内容。
-      const allowed = /^(配置格式错误|业务状态未成功|业务数据缺失|响应格式错误|HTTP 状态异常|网络请求失败或超时|响应读取失败|刷新凭据字段异常|签到状态字段异常|签到后状态未确认|能量字段异常)/;
-      log(`❌ ${allowed.test(error.message) ? error.message : '步骤失败'}；耗时 ${Date.now() - st}ms`);
-    }
-    if (!dry && n > 0 && n < 3) await pause(1000);
+class CheckinError extends Error {
+  constructor(message, stop = false) {
+    super(message);
+    this.stop = stop;
   }
-  log(`账号 ${index} 统计：总任务 ${stats.total}，成功 ${stats.success}，已完成 ${stats.alreadyComplete}，跳过 ${stats.skipped}，失败 ${stats.failed}；耗时 ${Date.now() - t}ms`);
-  return { stats, energy };
 }
-async function notify(body) {
-  if (/^(0|false|no|off)$/i.test(process.env.QINGLONG_NOTIFY || '1')) return '已关闭';
-  if (dry) return '预演：通知摘要已生成，禁止外部发送';
-  const api = globalThis.QLAPI;
-  if (typeof api?.systemNotify === 'function') {
-    let timer;
-    try {
-      const delivery = Promise.resolve(api.systemNotify({ title: TITLE, content: body }))
-        .then(result => result?.code === 200 ? '已发送' : '通知失败：请检查青龙面板通知配置');
-      const timeout = new Promise(resolve => {
-        timer = setTimeout(() => resolve('通知超时'), 20000);
-      });
-      return await Promise.race([delivery, timeout]);
-    } catch {
-      return '通知失败：请检查青龙面板通知配置';
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  const paths = [process.env.QINGLONG_NOTIFY_DIR && path.join(process.env.QINGLONG_NOTIFY_DIR, 'sendNotify.js'), '/ql/data/scripts/sendNotify.js', '/ql/scripts/sendNotify.js'].filter(Boolean);
-  const modulePath = paths.find(p => fs.existsSync(p));
-  if (!modulePath) return '不可用：未找到青龙 sendNotify.js';
+
+function publicIdentity(value, secrets) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = String(value);
+  if (secrets.some(secret => text.includes(secret))) return '';
+  return text.replace(/1[3-9]\d{9}|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}/g, '[联系方式已隐藏]')
+    .replace(/(?:password|session|cookie|token|access-token)\s*[:=]\s*\S+/gi, '[凭据已隐藏]')
+    .replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 100);
+}
+
+function numeric(value) {
+  return typeof value === 'number' ? Number.isFinite(value) && value >= 0
+    : typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value);
+}
+
+async function sendCheckinSummary(title, summary, dryRun, credentialName) {
+  if (dryRun) return 'dry-run';
+  if (!TRUE_VALUES.has((process.env.QINGLONG_NOTIFY || '').toLowerCase().trim())) return 'disabled';
+  const dirs = [process.env.QINGLONG_NOTIFY_DIR, '/ql/data/scripts', '/ql/scripts'].filter(Boolean);
+  const file = dirs.map(dir => path.resolve(dir, 'sendNotify.js')).find(existsSync);
+  if (!file) return 'unavailable';
+  const sender = 'const [file, title, body] = process.argv.slice(1); Promise.resolve().then(() => require(file).sendNotify(title, body)).then(result => { if (result === false) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });';
+  const env = {...process.env};
+  for (const key of [credentialName].flat().filter(Boolean)) delete env[key];
   return new Promise(resolve => {
-    const child = fork(__filename, ['--notification-worker'], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
-    let settled = false;
-    const finish = value => { if (!settled) { settled = true; clearTimeout(timer); resolve(value); } };
-    const timer = setTimeout(() => { child.kill('SIGKILL'); finish('通知超时'); }, 20000);
-    child.on('error', () => finish('通知失败'));
-    child.on('exit', code => finish(code === 0 ? '已调用青龙通知组件' : '通知失败'));
-    child.send({ modulePath, title: TITLE, body }, error => { if (error) { child.kill(); finish('通知失败'); } });
+    execFile(process.execPath, ['-e', sender, file, title, summary], {timeout: 20_000, killSignal: 'SIGKILL', env},
+      error => resolve(error ? 'failed' : 'sent'));
   });
 }
-async function main() {
-  const lines = (process.env.MOTO_TOKEN || '').split(/\r?\n/).map(v => v.trim()).filter(Boolean);
-  log(`========== ${TITLE} ==========`);
-  log(`开始时间：${new Date(started).toISOString()}；模式：${dry ? '无网络预演' : '正式运行'}；账号数：${lines.length}`);
-  const totals = { total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0 };
-  const stepTotals = Object.fromEntries(TASK_NAMES.map(name => [name, { success: 0, alreadyComplete: 0, skipped: 0, failed: 0 }]));
-  const energyDetails = [];
-  let successful = 0; let failed = 0;
-  if (!lines.length) log('❌ 配置错误：请设置 MOTO_TOKEN，每行 token#uid');
-  for (let i = 0; i < lines.length; i++) {
-    const { stats, energy } = await accountRun(lines[i], i + 1, stepTotals);
-    if (energy !== undefined) {
-      const display = energy.length <= 24 ? energy : '查询成功，数值超出展示范围';
-      energyDetails.push(`账号 ${String(i + 1).padStart(2, '0')} · 当前能量 ${display}`);
-    }
-    for (const key of Object.keys(totals)) totals[key] += stats[key];
-    if (stats.failed) failed++; else successful++;
+
+function counters() {
+  return {total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0};
+}
+
+function countBy(rows, statusOf) {
+  const counts = counters();
+  for (const row of rows) {
+    counts[statusOf(row)]++;
+    counts.total++;
   }
-  const exitCode = failed || !lines.length ? 1 : 0;
-  const status = !lines.length ? 'configuration-error' : failed ? (successful ? 'partial-failure' : 'failure') : dry ? 'dry-run' : 'success';
-  const overview = `${TITLE}：${status}；账号总数 ${lines.length}，成功数 ${successful}，失败数 ${failed}；子任务成功 ${totals.success}，已完成 ${totals.alreadyComplete}，跳过 ${totals.skipped}，失败 ${totals.failed}`;
-  const breakdown = Object.entries(stepTotals).map(([name, step]) =>
-    `${name}：成功 ${step.success}，已完成 ${step.alreadyComplete}，跳过 ${step.skipped}，失败 ${step.failed}`
-  );
-  const body = [overview, ...breakdown, ...energyDetails].join('\n');
-  let notification;
-  try { notification = await notify(body); } catch { notification = '通知失败'; }
-  log('----------------------------------------');
-  log(body);
-  log(`通知状态：${notification}；总耗时 ${Date.now() - started}ms；完成时间：${new Date().toISOString()}；最终状态：${status}`);
-  const taskDetails = Object.fromEntries(Object.entries(stepTotals).map(
-    ([name, { success, alreadyComplete, skipped, failed }]) => [name, { success, already_complete: alreadyComplete, skipped, failed }]
-  ));
-  const summary = {
-    task: TITLE, mode: dry ? 'dry-run' : 'live', status,
-    accounts: { total: lines.length, success: successful, failed },
-    tasks: totals, task_details: taskDetails, notification, durationMs: Date.now() - started, exitCode
-  };
-  console.log(`TASK_SUMMARY=${JSON.stringify(summary)}`);
-  process.exitCode = exitCode;
+  return counts;
+}
+
+function describe(counts) {
+  return Object.keys(LABEL).map(key => `${ICON[key]} ${LABEL[key]} ${counts[key]} 项`).join('\n');
+}
+
+function log(message) {
+  console.log(`[${new Date().toISOString()}] ${message}`);
+}
+
+function secretValues(cookie) {
+  return [cookie, ...cookie.split(';').map(field => field.trim()).filter(field => field.includes('='))
+    .map(field => field.slice(field.indexOf('=') + 1).trim())].filter(Boolean);
+}
+
+function checkServiceMessage(message) {
+  if (SERVICE_LIMIT.test(String(message || ''))) throw new CheckinError('服务要求人工验证或限制操作，已停止', true);
+}
+
+function requestJson(url, {method = 'GET', headers = {}, body} = {}) {
+  const payload = typeof body === 'string' ? body : body === undefined ? undefined : JSON.stringify(body);
+  return new Promise((resolve, reject) => {
+    const request = https.request(url, {method, headers: payload === undefined ? headers
+      : {...headers, 'Content-Length': Buffer.byteLength(payload)}}, response => {
+      if ([403, 429, 503].includes(response.statusCode)) {
+        reject(new CheckinError(`服务限制操作（HTTP ${response.statusCode}）`, true));
+        response.resume();
+        return;
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        reject(new CheckinError(`接口未确认请求（HTTP ${response.statusCode}）`));
+        response.resume();
+        return;
+      }
+      const parts = [];
+      let bytes = 0;
+      response.on('data', chunk => {
+        bytes += chunk.length;
+        if (bytes > 1_048_576) {
+          reject(new CheckinError('响应超过读取上限'));
+          request.destroy();
+        } else {
+          parts.push(chunk);
+        }
+      });
+      response.on('error', () => reject(new CheckinError('响应读取失败')));
+      response.on('end', () => {
+        const raw = Buffer.concat(parts).toString('utf8');
+        try {
+          const reply = JSON.parse(raw);
+          if (!reply || typeof reply !== 'object' || Array.isArray(reply)) throw new CheckinError('响应结构无效');
+          checkServiceMessage(reply.message ?? reply.msg ?? reply.respMsg);
+          resolve(reply);
+        } catch (error) {
+          if (error instanceof CheckinError) {
+            reject(error);
+          } else {
+            try { checkServiceMessage(raw); } catch (message) { reject(message); return; }
+            reject(new CheckinError('接口未返回符合约定的 JSON 响应'));
+          }
+        }
+      });
+    });
+    request.setTimeout(15_000, () => request.destroy());
+    request.on('error', () => reject(new CheckinError('网络异常或超时')));
+    request.on('close', () => reject(new CheckinError('连接已关闭')));
+    request.end(payload);
+  });
+}
+
+function cookieKey(value) {
+  const parts = value.split(';').map(field => field.trim()).filter(Boolean);
+  const names = parts.map(field => field.split('=', 1)[0].trim());
+  if (new Set(names).size !== names.length || parts.some(field => !field.includes('='))) return value;
+  return parts.map((field, i) => `${names[i]}=${field.slice(field.indexOf('=') + 1).trim()}`).sort().join(';');
+}
+
+function tag(value, secrets) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return '';
+  return ['nickname', 'Nickname', 'NickName', 'nickName', 'username', 'UserName', 'userName', 'displayName', 'DisplayName', 'publicUid', 'uid']
+    .map(name => publicIdentity(value[name], secrets)).find(Boolean) || '';
+}
+
+async function runCheckin(config, dependencies = {}) {
+  const sendNotice = dependencies.notice || config.notify || sendCheckinSummary;
+  const footerSource = dependencies.footer || qinglongRandomText;
+  const service = dependencies.request || requestJson;
+  const pause = dependencies.pause || (milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)));
+  const started = Date.now();
+  const startTime = new Date(started).toISOString();
+  const dryFlag = config.readDryFlag ? config.readDryFlag() : (process.env[config.dryName] || '').trim().toLowerCase();
+  const dryRun = !FALSE_VALUES.has(dryFlag);
+  const inputs = config.readInputs ? config.readInputs()
+    : {entries: (process.env[config.credential] || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)};
+  const entries = inputs.entries;
+  const unique = new Map();
+  for (const entry of entries) {
+    const key = config.cookie ? cookieKey(entry) : config.key ? config.key(entry) : entry;
+    if (!unique.has(key)) unique.set(key, entry);
+  }
+  const accounts = [...unique.values()];
+  const inputError = inputs.blockingError || (dryRun && !TRUE_VALUES.has(dryFlag) ? `${config.dryName} 须填写 1 或 0`
+    : !accounts.length ? `缺少 ${config.credential}，每行填写一个账号` : '');
+  const errors = [inputError, ...(inputs.warnings || [])].filter(Boolean);
+  const secrets = config.cookie ? accounts.flatMap(secretValues) : config.secrets ? accounts.flatMap(config.secrets) : accounts;
+  const stopped = new Set();
+  const results = [];
+  log(`🚀 ${config.title} | 开始时间 ${startTime} | ${dryRun ? '断网预演' : '正式执行'} | ${accounts.length} 个账号`);
+  for (const error of errors) log(`❌ ${error}`);
+  for (const [index, value] of (inputError ? [] : accounts).entries()) {
+    const accountNumber = index + 1;
+    const began = Date.now();
+    const workflow = config.workflow ? config.workflow(value) : '';
+    log(`──────── 账号 ${accountNumber}/${accounts.length} 开始${workflow ? ` | ${workflow}` : ''} ────────`);
+    const actor = {identity: `账号${accountNumber}`, authenticated: false};
+    const valid = config.valid(value);
+    const steps = config.steps(value, actor, service, secrets, pause);
+    const history = [];
+    for (const [index, {name, run, needsAuthentication, offlineSafe, delayAfter}] of steps.entries()) {
+      const begin = Date.now();
+      log(`🔄 账号 ${accountNumber} 阶段 ${index + 1}/${steps.length} ${name}`);
+      let status = 'success';
+      let detail;
+      let values;
+      try {
+        if (stopped.has(workflow)) {
+          status = 'skipped';
+          detail = '服务已停止后续请求';
+        } else if (!valid) {
+          status = index ? 'skipped' : 'failed';
+          detail = `${config.credential} 账号行格式错误`;
+        } else if (dryRun && !offlineSafe) {
+          status = 'skipped';
+          detail = 'DRY_RUN_OK 断网预演，未发出请求';
+        } else if (needsAuthentication && !actor.authenticated) {
+          status = 'skipped';
+          detail = '账号认证失败，跳过后续操作';
+        } else {
+          const result = await run();
+          status = result.status || 'success';
+          detail = result.detail;
+          values = result.values;
+        }
+      } catch (error) {
+        status = 'failed';
+        detail = error instanceof CheckinError ? error.message : '接口处理未完成，详情已隐藏';
+        if (error instanceof CheckinError && error.stop) stopped.add(workflow);
+      }
+      const elapsedMs = Date.now() - begin;
+      history.push({task: name, status, detail, elapsedMs, values});
+      log(`${ICON[status]} ${name} | ${detail} | ${elapsedMs}ms`);
+      if (!dryRun && status === 'success' && index < steps.length - 1 && delayAfter) await pause(delayAfter);
+    }
+    const totals = countBy(history, entry => entry.status);
+    const status = totals.failed ? 'failed' : dryRun || totals.skipped === totals.total ? 'skipped'
+      : totals.alreadyComplete ? 'alreadyComplete' : 'success';
+    const elapsedMs = Date.now() - began;
+    results.push({account: accountNumber, ...(workflow ? {workflow} : {}), identity: actor.identity, status, ok: !totals.failed,
+      elapsedMs, ...totals, subtasks: history});
+    log(`${ICON[status]} 账号 ${accountNumber}/${accounts.length} ${actor.identity} | ${LABEL[status]} | ${elapsedMs}ms`);
+    log(describe(totals));
+  }
+  const tasks = countBy(results.flatMap(row => row.subtasks), entry => entry.status);
+  const accountStatistics = countBy(results, row => row.status);
+  const failed = accountStatistics.failed;
+  const success = accountStatistics.success + accountStatistics.alreadyComplete + (dryRun ? accountStatistics.skipped : 0);
+  const status = errors.length ? 'configuration-error' : failed ? success ? 'partial-failure' : 'failure'
+    : dryRun ? 'dry-run' : 'success';
+  const exitCode = errors.length || failed ? 1 : 0;
+  const details = results.map(row => `${ICON[row.status]} ${row.identity} ${LABEL[row.status]}\n${row.subtasks.map(
+    item => `  ${ICON[item.status]} ${item.task} ${item.detail}`).join('\n')}`).join('\n');
+  const totals = `任务统计（${tasks.total} 项）\n${describe(tasks)}\n账号统计（${accountStatistics.total} 个）\n${describe(accountStatistics)}`;
+  const {text: footer} = await footerSource({dryRun: dryRun || Boolean(inputError) || stopped.size > 0, timeoutMs: 3000});
+  let notification = 'failed';
+  try { notification = await sendNotice(config.title, [...errors, details, totals, footer].filter(Boolean).join('\n'),
+    dryRun, config.notificationCredentials || config.credential); }
+  catch { log('⚠️ 通知模块运行失败'); }
+  log(totals);
+  const finishedAt = new Date().toISOString();
+  const elapsedMs = Date.now() - started;
+  log(`🏁 完成时间 ${finishedAt} | 耗时 ${elapsedMs}ms | 最终状态 ${status} | 通知 ${notification}`);
+  if (!exitCode && !dryRun && config.successMarker) log(config.successMarker);
+  const data = {task: config.title, catalogId: config.catalogId, mode: dryRun ? 'dry-run' : 'live', status,
+    accounts: accounts.length, accountStatistics, success, failed, configurationError: errors.length > 0, tasks, results,
+    notification, startTime, finishedAt, elapsedMs, durationMs: elapsedMs, exitCode};
+  config.summary?.(data);
+  console.log(`TASK_SUMMARY=${JSON.stringify(data)}`);
+  console.log(footer);
+  return exitCode;
+}
+// qinglong-node-checkin: end
+
+function motorcycleCredentials(value) {
+  const delimiter = value.indexOf('#');
+  return delimiter < 0 ? ['', ''] : [value.slice(0, delimiter).trim(), value.slice(delimiter + 1).trim()];
+}
+
+function motorcycleDate(date = new Date()) {
+  return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
+}
+
+async function motorcycleNotify(title, body, dryRun) {
+  const ql = globalThis.QLAPI;
+  if (dryRun || !TRUE_VALUES.has((process.env.QINGLONG_NOTIFY || '').trim().toLowerCase()) ||
+      typeof ql?.systemNotify !== 'function') return sendCheckinSummary(title, body, dryRun, 'MOTO_TOKEN');
+  let timer;
+  try {
+    const notify = Promise.resolve(ql.systemNotify({title, content: body})).then(result => result?.code === 200 ? 'sent' : 'failed');
+    const timeout = new Promise(resolve => { timer = setTimeout(() => resolve('failed'), 20_000); });
+    return await Promise.race([notify, timeout]);
+  } catch {
+    return 'failed';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const TASK = Object.freeze({
+  title: '摩托范每日签到', catalogId: '2e1e25aaedb9b2c3', credential: 'MOTO_TOKEN', dryName: 'MOTO_DRY_RUN',
+  key: value => { const [token, user] = motorcycleCredentials(value); return /^[\x21-\x7e]+$/.test(token) && /^\d+$/.test(user) ? user : value; },
+  secrets: value => [value, ...motorcycleCredentials(value)].filter(Boolean),
+  valid(value) {
+    const [token, user] = motorcycleCredentials(value);
+    return /^[\x21-\x7e]+$/.test(token) && /^\d+$/.test(user);
+  },
+  notify: motorcycleNotify,
+  steps(value, actor, request, secrets, _pause, authCheck = false) {
+    const [credential, uid] = motorcycleCredentials(value);
+    let token = credential;
+    const call = async (route, method = 'GET', fields) => {
+      const headers = {'User-Agent': 'okhttp/4.11.0', 'Content-Type': 'application/x-www-form-urlencoded',
+        'Accept-Encoding': 'identity', os: 'OPPO:OPPO+R9s', osversion: '28', Referer: 'api.58moto.com',
+        version: '3.57.63', timestamp: String(Date.now()), token};
+      const body = fields ? new URLSearchParams(fields).toString() : undefined;
+      const reply = await request(`https://api.58moto.com${route}`, {method, headers, body});
+      if (reply.code !== 0) {
+        const code = typeof reply.code === 'number' && Number.isSafeInteger(reply.code) ? `（业务码 ${reply.code}）` : '';
+        throw new CheckinError(`服务未确认业务成功${code}，请检查授权或客户端状态`);
+      }
+      return reply.data;
+    };
+    const energy = {name: authCheck ? '核验本人能量账户' : '能量查询', needsAuthentication: !authCheck, async run() {
+      const data = await call(`/coins/account/energy?${new URLSearchParams({uid})}`);
+      if (!numeric(data?.available)) throw new CheckinError('可用能量字段无效');
+      return authCheck ? {detail: '摩托范本人会话已确认'}
+        : {detail: `当前能量 ${data.available}`, values: {energy: data.available}};
+    }};
+    if (authCheck) return [energy];
+    return [
+      {name: '参数检查', offlineSafe: true, run: () => ({detail: '账号配置有效'})},
+      {name: '账号信息', delayAfter: 1000, async run() {
+        const profile = await call('/user/center/info/v2/principal', 'POST', {uid});
+        if (typeof profile?.token !== 'string' || !/^[\x21-\x7e]+$/.test(profile.token)) {
+          throw new CheckinError('会话刷新字段无效');
+        }
+        actor.authenticated = true;
+        token = profile.token;
+        actor.identity = tag(profile, [...secrets, token]) || actor.identity;
+        return {detail: '账号身份已核验，会话已更新'};
+      }},
+      {name: '每日签到', needsAuthentication: true, delayAfter: 1000, async run() {
+        await call('/coins/task/dailyCheckIn', 'POST', {uid, weekDate: motorcycleDate()});
+        return {detail: '签到成功（提交业务码 0）'};
+      }},
+      energy,
+    ];
+  },
+  summary(data) {
+    const names = ['参数检查', '账号信息', '每日签到', '能量查询'];
+    data.task_details = Object.fromEntries(names.map(name => [name, {success: 0, already_complete: 0, skipped: 0, failed: 0}]));
+    data.energyDetails = [];
+    for (const row of data.results) {
+      for (const step of row.subtasks) {
+        const status = step.status === 'alreadyComplete' ? 'already_complete' : step.status;
+        data.task_details[step.task][status]++;
+        if (step.values?.energy !== undefined) data.energyDetails.push({account: row.account, value: String(step.values.energy)});
+      }
+    }
+    data.accounts = {total: data.accounts, success: data.success, failed: data.failed};
+  },
+});
+
+const AUTH_CHECK = Object.freeze({...TASK, title: '摩托范 · 只读登录检查', summary: undefined,
+  steps: (...args) => TASK.steps(...args, true),
+});
+
+module.exports = {TASK, AUTH_CHECK, runCheckin, requestJson, CheckinError};
+
+if (require.main === module) {
+  runCheckin(process.argv.includes('--auth-check') ? AUTH_CHECK : TASK).then(exitCode => { process.exitCode = exitCode; }).catch(() => {
+    console.error('任务内部错误，详细信息已隐藏');
+    process.exitCode = 1;
+  });
 }

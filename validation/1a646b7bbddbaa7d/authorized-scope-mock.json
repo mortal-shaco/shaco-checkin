@@ -1,0 +1,42 @@
+{
+  "catalogId": "1a646b7bbddbaa7d",
+  "publicPath": "scripts/hsay.py",
+  "publicCron": "21 9,18 * * *",
+  "previousPublicSha256": "df3a61afd16a031955fe24d02c8bf7c668fc8a3bf0e9edc167736b602c76b30a",
+  "candidateSha256": "828750b1c104c44ec5963bdb92f33fe0a227c80e5abf6884de0c37740fa6e072",
+  "releaseSha256": "eb10e2e777f72df7a83097ff69966e17218fb00cfafbabf01ee901a6a5cff5a4",
+  "offlineMockCount": 6,
+  "applicationMocks": {
+    "existing-app-suite": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/1a646b7bbddbaa7d/scripts/mock.log",
+      "logSha256": "1e43b905e11ca028139fe5078016515111aaf7cebf8d6a3e224b7d03b9cb6ac9",
+      "case": "application",
+      "passed": 6
+    }
+  },
+  "packagedCli": {
+    "canonical-token": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/1a646b7bbddbaa7d/scripts/cli-canonical-token.log",
+      "logSha256": "017e8d4d246b6dd7e65609029a312cf485b5c84bd981dd93b8cc7f08b4958bf6",
+      "case": "canonical-token"
+    },
+    "legacy-token": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/1a646b7bbddbaa7d/scripts/cli-legacy-token.log",
+      "logSha256": "52d81cebf03c3691b4c1cb50ae29b0ad6f0748c882514fe32aafe42e7377162b",
+      "case": "legacy-token"
+    }
+  },
+  "networkAndWritesDenied": true,
+  "realAccountRequests": false,
+  "businessResult": "not-verified",
+  "verifiedFunctionalScope": [
+    "读取本人会员身份",
+    "读取积分流水条数",
+    "读取官方连续签到天数"
+  ],
+  "manualMigration": [
+    "每日实际签到与官方请求的验证由本人在沪上阿姨小程序完成。三项只读成功后，原签到调度仍显示待本人处理和非零退出。"
+  ],
+  "schedulePreserved": true,
+  "validationBoundary": "offline-only"
+}

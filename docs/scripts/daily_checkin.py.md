@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/daily_checkin.py`
 - 青龙命令：`python3 scripts/daily_checkin.py`
 - 建议 Cron：`21 8 * * *`
-- 发布哈希：`fd05627161f041136678adc91089fa95461dbfc60c1d7ac8b2a383f91542de3a`
+- 发布哈希：`1b13116f12c9125ce032a24f536826926db98fb892d73adfb006277535344add`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -15,6 +15,7 @@
 - 多账号按行处理；规范变量 PSY_ACCOUNTS，兼容 PSY_TOKEN
 - 完全断网预演 PSY_DRY_RUN、HTTPS 超时、账号间隔与业务成功判定
 - 脱敏时间轴日志、账号与任务统计、单行 TASK_SUMMARY 与青龙通知
+- 账号进度、最终汇总、通知与结构化记录只使用脱敏账号身份，保留原账号选择和接口参数。
 
 ## 环境变量与参数
 
@@ -90,7 +91,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `fd05627161f041136678adc91089fa95461dbfc60c1d7ac8b2a383f91542de3a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/76ac41287db3688b`。
+SHA-256 `1b13116f12c9125ce032a24f536826926db98fb892d73adfb006277535344add`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/76ac41287db3688b`。
 
 ## 副作用与风险
 

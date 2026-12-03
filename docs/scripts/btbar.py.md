@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/btbar.py`
 - 青龙命令：`python3 scripts/btbar.py`
 - 建议 Cron：`46 8 * * *`
-- 发布哈希：`6810ff295f1f9069cd882236ab1424966e2dc931566f5136b5edd72f471fe924`
+- 发布哈希：`99463ec7d6fa928d6eda5edb5bcc43e35e21ba3a8827686b0080ab030c786a63`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -98,7 +98,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `6810ff295f1f9069cd882236ab1424966e2dc931566f5136b5edd72f471fe924`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c774ef56607cd4e3`。
+SHA-256 `99463ec7d6fa928d6eda5edb5bcc43e35e21ba3a8827686b0080ab030c786a63`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c774ef56607cd4e3`。
 
 ## 副作用与风险
 

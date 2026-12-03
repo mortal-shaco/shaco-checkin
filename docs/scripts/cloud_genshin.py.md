@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/cloud_genshin.py`
 - 青龙命令：`python3 scripts/cloud_genshin.py`
 - 建议 Cron：`30 9 * * *`
-- 发布哈希：`88e22550f9e04c388d4e9d5f9f546a7e30b35ce5227a19d87f54e5c736b21aad`
+- 发布哈希：`b71faf09c6b94f361d11b326b3efeb5ccc556f8319de66b957d620f41c964a4c`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -90,7 +90,7 @@ CLOUD_GENSHIN_TOKEN 中每个非空行是一个独立账号的 combo_token；逐
 
 ## 验证与兼容性
 
-SHA-256 `88e22550f9e04c388d4e9d5f9f546a7e30b35ce5227a19d87f54e5c736b21aad`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0b3d91e14d17bbc2`。
+SHA-256 `b71faf09c6b94f361d11b326b3efeb5ccc556f8319de66b957d620f41c964a4c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0b3d91e14d17bbc2`。
 
 ## 副作用与风险
 

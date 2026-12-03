@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/scf_eat.py`
 - 青龙命令：`python3 scripts/scf_eat.py`
 - 建议 Cron：`37 8 * * *`
-- 发布哈希：`14d2f0c1ed33b40d8cc04c69fc194439f67c15f044b5b195329a912d1632e65c`
+- 发布哈希：`a5e7e676725e737e0b72c10e554c20fb8a5081a7d7037734ffdc1864d789cef8`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -14,6 +14,7 @@
 - 公开昵称展示以便核对账号
 - 多账号独立处理与脱敏汇总通知
 - 断网预演配置验证
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -89,7 +90,7 @@ EATASMR_COOKIE 中每个非空行是一个独立账号；可选 备注|Cookie；
 
 ## 验证与兼容性
 
-SHA-256 `14d2f0c1ed33b40d8cc04c69fc194439f67c15f044b5b195329a912d1632e65c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e2ef382ec73c4e6d`。
+SHA-256 `a5e7e676725e737e0b72c10e554c20fb8a5081a7d7037734ffdc1864d789cef8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e2ef382ec73c4e6d`。
 
 ## 副作用与风险
 

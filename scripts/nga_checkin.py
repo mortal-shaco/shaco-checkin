@@ -1,543 +1,490 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # name: NGA 论坛签到
 # cron: 49 0 * * *
 # SPDX-License-Identifier: MIT
-# Additional compatible source: yongyeym/AutoSign_QingLong, nga_sign.py
-# commit f13a88e488c2d396e24cce8e9b6e27eefcbccad6 (MIT).
-# Upstream alternative schedule: 3 0 * * *; canonical default retained below.
-# Maintained from nga_checkin.py in agluo/ql-script-hub (commit
-# a8d39b97cb22c3ac657089014df754342b456ff6). Original and modifications MIT.
-"""NGA daily check-in and optional mission actions for Qinglong.
-
-Accounts are configured as ``access_uid|access_token`` lines in NGA_ACCOUNT.
-The script never logs either value. Optional mission actions
-are off by default because they mutate reward/task state beyond check-in.
-
-参数获取：登录自己的 NGA 客户端，从授权抓包取得 access_uid、access_token。
-iOS 账号同时获取签到请求的 __ngaClientChecksum，使用 NGA_ACCOUNT 单行 JSON：
-字段 access_uid、access_token、client_checksum 均为字符串；不填写真实凭据示例。
-每个非空行一个账号。旧版 nga_uid、nga_cookie、nga_client_checksum 在未设置
-NGA_ACCOUNT 时兼容，需逐行对应。CLIENT ERROR 时更新当前 iOS 客户端校验码。
-NGA_DRY_RUN=1 完全断网；正式通知遵循 QINGLONG_NOTIFY，预演只生成本地摘要。
-默认定时 17:01 保持不变，原 iOS 来源的 00:03 可在青龙中按需修改。
-
-"""
-
-from __future__ import annotations
+"""独立维护的 NGA 个人会话签到和只读资产查询。"""
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
-import importlib
-import hashlib
-import uuid
+from dataclasses import dataclass
 from datetime import datetime
-import importlib.util
+import fnmatch
+from importlib.util import find_spec
 import json
 import os
+from pathlib import Path
 import random
-import ssl
+import re
+from secrets import token_hex
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any, Callable, Optional
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
 
 
-TITLE = "NGA论坛签到"
-API_URL = "https://ngabbs.com/nuke.php"
-APP_ID = "1010"
-MAX_RESPONSE_BYTES = 65536
-DISABLED_VALUES = {"0", "false", "no", "off"}
-TRUE_VALUES = {"1", "true", "yes", "on"}
-FALSE_VALUES = DISABLED_VALUES
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
 
 
-class ConfigError(ValueError):
-    """A safe-to-display configuration error."""
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
 
 
-class ApiError(RuntimeError):
-    """A redacted transport or response error."""
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+TITLE = 'NGA 论坛签到'
+ORIGIN = 'https://ngabbs.com'
+TRUE, FALSE = {'1', 'true', 'yes', 'on'}, {'0', 'false', 'no', 'off'}
+OPTIONS = (
+    ('NGA_ENABLE_DAILY_MISSIONS', '日常任务'),
+    ('NGA_ENABLE_VIDEO_MISSIONS', '视频任务'),
+    ('NGA_ENABLE_SHARE_MISSIONS', '分享任务'),
+)
+COUNTS = ('total', 'success', 'already', 'skipped', 'failure')
+
+
+class Failure(Exception):
+    pass
+
+
+class ServiceStop(Failure):
+    pass
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ServiceStop('NGA 要求跳转，请在官方客户端检查会话')
 
 
 @dataclass(frozen=True)
-class Config:
-    uids: list[str]
-    tokens: list[str]
-    checksums: list[str]
-    user_agent: str
-    dry_run: bool
-    daily_missions: bool
-    video_missions: bool
-    share_missions: bool
-    query_stats: bool
-    random_delay_max: int
-    action_delay: float
-    video_delay: float
-    timeout: float
+class Account:
+    uid: str
+    token: str
+    checksum: str = ''
+    device: str = ''
+    cookie: str = ''
+    ua: str = ''
 
 
-@dataclass
-class AccountResult:
-    index: int
-    success: bool = True
-    outcomes: list[str] = field(default_factory=list)
-    counts: dict[str, int] = field(default_factory=lambda: {"success": 0, "already": 0, "skipped": 0, "failure": 0})
-    started: float = field(default_factory=time.monotonic)
-    stage_started: float = field(default_factory=time.monotonic)
-
-    def add(self, action: str, ok: bool, detail: str) -> None:
-        state = "already" if ok and "已签到" in detail else "success" if ok else "failure"
-        self.counts[state] += 1
-        self.outcomes.append(f"{action}: {detail}")
-        log(f"账号{self.index} 阶段 {len(self.outcomes)} [{action}] {'☑️' if state == 'already' else '✅' if ok else '❌'} {detail}；耗时 {time.monotonic() - self.stage_started:.2f} 秒")
-        self.stage_started = time.monotonic()
-        if not ok:
-            self.success = False
+def log(message):
+    print(f'[{datetime.now():%H:%M:%S}] {message}', flush=True)
 
 
-def env_bool(name: str, default: bool) -> bool:
-    raw = os.getenv(name)
-    if raw is None or not raw.strip():
+def timestamp():
+    return datetime.now().astimezone().isoformat(timespec='seconds')
+
+
+def option(name, default=False):
+    raw = os.getenv(name, '').strip().lower()
+    if not raw:
         return default
-    value = raw.strip().lower()
-    if value in TRUE_VALUES:
-        return True
-    if value in FALSE_VALUES:
-        return False
-    raise ConfigError(f"{name} 必须是 1/0、true/false、yes/no 或 on/off")
+    if raw not in TRUE | FALSE:
+        raise Failure(f'{name} 开关值无效')
+    return raw in TRUE
 
 
-def env_number(name: str, default: float, minimum: float, maximum: float) -> float:
-    raw = os.getenv(name)
-    if raw is None or not raw.strip():
-        return default
+def number_option(name, default, low, high):
     try:
-        value = float(raw.strip())
-    except ValueError as exc:
-        raise ConfigError(f"{name} 必须是数字") from exc
-    if not minimum <= value <= maximum:
-        raise ConfigError(f"{name} 必须在 {minimum:g} 到 {maximum:g} 之间")
+        value = float(os.getenv(name, str(default)).strip())
+    except ValueError:
+        raise Failure(f'{name} 需要有效数字') from None
+    if not low <= value <= high:
+        raise Failure(f'{name} 需要 {low} 到 {high} 内的数值')
     return value
 
 
-def account_lines(name: str) -> dict[int, str]:
-    value = os.getenv(name, "").replace("\r\n", "\n").replace("\r", "\n")
-    if not value.strip():
-        raise ConfigError(f"缺少必填环境变量 {name}")
-    return {index: line.strip() for index, line in enumerate(value.split("\n"), 1) if line.strip()}
+def per_line(name):
+    return {index: line.strip() for index, line in enumerate(os.getenv(name, '').splitlines(), 1) if line.strip()}
 
 
-def load_config() -> Config:
-    # JSON lines permit all same-account credentials without ambiguous delimiters.
-    uids, tokens, checksums = [], [], []
-    if os.getenv("NGA_ACCOUNT", "").strip():
-        account_values = account_lines("NGA_ACCOUNT")
-        for index, value in account_values.items():
-            if value.startswith("{"):
-                try:
-                    item = json.loads(value)
-                    uid, token = item["access_uid"], item["access_token"]
-                    checksum = item.get("client_checksum", "")
-                except (ValueError, TypeError, KeyError):
-                    raise ConfigError(f"NGA_ACCOUNT 第 {index} 行 JSON 凭据格式无效") from None
-            elif "|" in value:
-                uid, token = (part.strip() for part in value.split("|", 1))
-                checksum = ""
-            else:
-                raise ConfigError(f"NGA_ACCOUNT 第 {index} 行必须是 UID|Token 或 JSON 对象")
-            if not all(isinstance(v, str) for v in (uid, token, checksum)):
-                raise ConfigError(f"NGA_ACCOUNT 第 {index} 行凭据必须是文本")
-            uids.append(uid.strip()); tokens.append(token.strip()); checksums.append(checksum.strip())
-    else:
-        # Legacy source variables remain optional compatibility inputs.
-        if not any(os.getenv(name, "").strip() for name in ("nga_uid", "nga_cookie", "nga_client_checksum")):
-            raise ConfigError("缺少必填环境变量 NGA_ACCOUNT")
-        legacy = [account_lines(name) for name in ("nga_uid", "nga_cookie", "nga_client_checksum")]
-        if not (list(legacy[0]) == list(legacy[1]) == list(legacy[2])):
-            raise ConfigError("旧版凭据必须每行对应同一账号，且行数一致")
-        uids, tokens, checksums = [list(values.values()) for values in legacy]
-    for index, (uid, token, checksum) in enumerate(zip(uids, tokens, checksums), 1):
-        if not uid or not token or any(c in uid + token + checksum for c in "\r\n\x00"):
-            raise ConfigError(f"账号 {index} 凭据为空或包含控制字符")
-        if checksum and any(c in uid + token for c in ";"):
-            raise ConfigError(f"账号 {index} iOS 凭据包含非法 Cookie 分隔符")
-    user_agent = os.getenv("NGA_UA", "Nga_Official/90409").strip()
-    if not user_agent or "\r" in user_agent or "\n" in user_agent:
-        raise ConfigError("NGA_UA 不能为空或包含换行")
-    return Config(
-        uids=uids,
-        tokens=tokens,
-        checksums=checksums,
-        user_agent=user_agent,
-        dry_run=env_bool("NGA_DRY_RUN", False),
-        daily_missions=env_bool("NGA_ENABLE_DAILY_MISSIONS", False),
-        video_missions=env_bool("NGA_ENABLE_VIDEO_MISSIONS", False),
-        share_missions=env_bool("NGA_ENABLE_SHARE_MISSIONS", False),
-        query_stats=env_bool("NGA_QUERY_STATS", True),
-        random_delay_max=int(env_number("NGA_RANDOM_DELAY_MAX", 0, 0, 21600)),
-        action_delay=env_number("NGA_ACTION_DELAY_SECONDS", 1, 0, 30),
-        video_delay=env_number("NGA_VIDEO_DELAY_SECONDS", 30, 0, 120),
-        timeout=env_number("NGA_HTTP_TIMEOUT", 20, 3, 60),
-    )
+def structured(row):
+    if row.startswith('{'):
+        try:
+            raw = json.loads(row)
+            values = [raw[key] for key in ('access_uid', 'access_token')]
+            values.extend(raw.get(key, '') for key in ('client_checksum', 'device', 'cookie', 'user_agent'))
+        except (ValueError, KeyError, TypeError, RecursionError):
+            return None
+        if not all(isinstance(item, str) for item in values):
+            return None
+        return Account(*(item.strip() for item in values))
+    uid, delimiter, token = row.partition('|')
+    return Account(uid.strip(), token.strip()) if delimiter else None
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise ApiError("拒绝接口重定向，避免凭据发送至其他地址")
+def accounts_from_environment():
+    primary = [structured(row) for row in per_line('NGA_ACCOUNT').values()]
+    uid, token, checksum = (per_line(name) for name in ('nga_uid', 'nga_cookie', 'nga_client_checksum'))
+    if uid or token or checksum:
+        if not uid or set(uid) != set(token) or set(uid) != set(checksum):
+            raise Failure('兼容的 nga_uid、nga_cookie 和 nga_client_checksum 必须逐行配套')
+        devices, cookies = per_line('NGA_IOS_DEVICE'), per_line('NGA_IOS_COOKIE')
+        primary.extend(Account(uid[i], token[i], checksum[i], devices.get(i,''), cookies.get(i,'')) for i in uid)
+    if not primary:
+        raise Failure('缺少本人 NGA_ACCOUNT')
+    accounts, index_by_uid = [], {}
+    for account in primary:
+        if account and account.uid:
+            previous_index = index_by_uid.get(account.uid)
+            if previous_index is not None:
+                previous = accounts[previous_index]
+                if previous.token == account.token and previous.checksum == account.checksum and not previous.device and account.device and account.cookie:
+                    accounts[previous_index] = account
+                continue
+            index_by_uid[account.uid] = len(accounts)
+        accounts.append(account)
+    return accounts
 
 
-class NgaClient:
-    def __init__(self, uid: str, token: str, user_agent: str, timeout: float, checksum: str = ""):
-        self.uid = uid
-        self.token = token
-        self.user_agent = user_agent
+def validate(account, user_agent):
+    if not account or not account.uid or not account.token:
+        raise Failure('账号需填写本人 UID 及 Token')
+    values = (account.uid, account.token, account.checksum, account.device, account.cookie, account.ua or user_agent)
+    if any(re.search(r'[\x00-\x1f\x7f]', item) for item in values):
+        raise Failure('会话字段格式无效')
+    if not account.checksum:
+        if account.device or account.cookie:
+            raise Failure('iOS 设备或 Cookie 应与同次官方签到会话的校验码一起提供')
+        return
+    if not account.device or not account.cookie:
+        raise Failure('iOS 校验码需要同时提供本人官方请求的 device 与 Cookie')
+    if not account.ua and not os.getenv('NGA_UA', '').strip():
+        raise Failure('iOS 会话需要同一官方请求的 User-Agent（user_agent 或 NGA_UA）')
+    cookies = {}
+    for field in account.cookie.split(';'):
+        key, delimiter, value = field.strip().partition('=')
+        if delimiter:
+            cookies[key] = value
+    if not cookies or any(not key or not value for key, value in cookies.items()):
+        raise Failure('iOS Cookie 的会话字段格式无效')
+    for key, expected in (('access_uid', account.uid), ('access_token', account.token)):
+        if key in cookies and cookies[key] != expected:
+            raise Failure('iOS Cookie 与账号 UID 或 Token 不对应')
+
+
+def enforce(code, message=''):
+    if str(code) in {'401', '403', '429'} or re.search(
+        r'CLIENT ERROR|验证码|安全验证|验证失败|限流|风控|(?:请求|操作|访问)(?:过于)?频繁|必须先登录|请(?:先)?登录|未登录|登录过期|captcha|challenge|rate[ _-]?limit|too many requests',
+        message, re.I,
+    ):
+        raise ServiceStop('NGA 要求重新登录、验证或暂缓请求，请在本人官方客户端确认')
+
+
+class Client:
+    def __init__(self, account, user_agent, timeout):
+        self.account = account
+        self.user_agent = account.ua or user_agent
         self.timeout = timeout
-        self.checksum = checksum
-        self.opener = urllib.request.build_opener(
-            urllib.request.HTTPSHandler(context=ssl.create_default_context()), NoRedirect()
-        )
+        self.opener = build_opener(NoRedirect())
 
-    def request(self, lib: str, act: str, extra: Optional[dict[str, str]] = None) -> dict[str, Any]:
-        form = {
-            "access_uid": self.uid,
-            "access_token": self.token,
-            "app_id": APP_ID,
-            "__act": act,
-            "__lib": lib,
-            "__output": "11",
-        }
-        if extra:
-            form.update(extra)
-        headers = {
-            "User-Agent": self.user_agent,
-            "Content-Type": "application/x-www-form-urlencoded",
-            "Accept": "application/json",
-            "Cache-Control": "no-cache",
-        }
-        if self.checksum:
-            ios_ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 NGA_skull/10.1.36"
-            user_info = "%25" + uuid.uuid4().hex
-            form.update({"app_id": "1100", "device": "iOS;" + hashlib.sha256(uuid.uuid4().bytes).hexdigest(),
-                         "__ngaClientChecksum": self.checksum, "__inchst": "UTF-8"})
-            headers.update({"User-Agent": ios_ua, "X-USER-AGENT": ios_ua,
-                            "Origin": "https://ngabbs.com", "Referer": "https://ngabbs.com/misc/mission/mission.php",
-                            "Cookie": f"ngacn0comInfoCheckTime={int(time.time())}; ngacn0comUserInfo={user_info}; ngacn0comUserInfoCheck={hashlib.md5(user_info.encode()).hexdigest()}; bbsmisccookies=%7B%7D; access_token={self.token}; access_uid={self.uid}"})
-            # Match the upstream iOS multipart contract with correct CRLF and computed length.
-            boundary = "----WebKitFormBoundary" + uuid.uuid4().hex
-            body_data = "".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n' for key, value in form.items())
-            body_data = (body_data + f"--{boundary}--\r\n").encode("utf-8")
-            headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+    def query(self, action):
+        account = self.account
+        form = {'access_uid': account.uid, 'access_token': account.token,
+                'app_id': '1100' if account.checksum else '1010',
+                '__lib': 'check_in', '__act': action, '__output': '11'}
+        headers = {'Accept': 'application/json', 'User-Agent': self.user_agent}
+        if account.checksum:
+            form.update(device=account.device, __ngaClientChecksum=account.checksum, __inchst='UTF-8')
+            boundary = 'ql-form-' + token_hex(12)
+            parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
+                     for name, value in form.items()]
+            body = (''.join(parts) + f'--{boundary}--\r\n').encode()
+            headers.update({'X-USER-AGENT': self.user_agent, 'Cookie': account.cookie,
+                            'Origin': ORIGIN, 'Referer': ORIGIN + '/misc/mission/mission.php',
+                            'Content-Type': f'multipart/form-data; boundary={boundary}'})
         else:
-            body_data = urllib.parse.urlencode(form).encode("utf-8")
-        request = urllib.request.Request(
-            API_URL,
-            data=body_data,
-            headers=headers,
-            method="POST",
-        )
+            body = urlencode(form).encode()
+            headers['Content-Type'] = 'application/x-www-form-urlencoded'
+        req = Request(ORIGIN + '/nuke.php', headers=headers, data=body)
         try:
-            with self.opener.open(request, timeout=self.timeout) as response:
-                status = getattr(response, "status", 200)
-                body = response.read(MAX_RESPONSE_BYTES + 1)
-        except urllib.error.HTTPError as exc:
-            raise ApiError(f"HTTP 状态异常 ({exc.code})") from None
-        except (urllib.error.URLError, TimeoutError, OSError):
-            raise ApiError("网络请求失败或超时") from None
-        if status < 200 or status >= 300:
-            raise ApiError(f"HTTP 状态异常 ({status})")
-        if len(body) > MAX_RESPONSE_BYTES:
-            raise ApiError("响应超过安全大小限制")
+            with self.opener.open(req, timeout=self.timeout) as response:
+                enforce(response.status)
+                if response.status != 200:
+                    raise Failure(f'接口 HTTP {response.status}')
+                raw = response.read(65_537)
+        except HTTPError as error:
+            enforce(error.code)
+            raise Failure(f'接口 HTTP {error.code}，未确认业务结果') from None
+        except (URLError, OSError):
+            raise Failure('连接失败或超时，未确认业务结果') from None
+        if len(raw) > 65_536:
+            raise Failure('接口响应超过安全上限')
+        if raw.lstrip().startswith(b'<'):
+            raise ServiceStop('接口返回网页，请在 NGA 官方客户端检查验证')
         try:
-            payload = json.loads(body.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            raise ApiError("响应不是有效 JSON") from None
+            payload = json.loads(raw)
+        except (ValueError, UnicodeError, RecursionError):
+            enforce(None, raw[:180].decode(errors='replace'))
+            raise Failure('未收到有效业务回执') from None
         if not isinstance(payload, dict):
-            raise ApiError("响应结构无效")
+            raise Failure('接口回执结构无效')
+        error, _, text = receipt(payload)
+        enforce(payload.get('code'), ' '.join((error, text, str(payload.get('msg') or payload.get('message') or ''))))
         return payload
 
 
-def error_text(payload: dict[str, Any]) -> str:
-    error = payload.get("error")
-    if isinstance(error, list) and error:
-        return str(error[0])
-    if isinstance(error, str):
-        return error
-    return ""
+def receipt(payload):
+    data = payload.get('data')
+    rows = data if isinstance(data, list) else []
+    error = payload.get('error')
+    if isinstance(error, list):
+        error = next((item for item in error if isinstance(item, str) and item.strip()), '')
+    return error if isinstance(error, str) else '', rows, rows[0] if rows and isinstance(rows[0], str) else ''
 
 
-def explicit_success(payload: dict[str, Any]) -> bool:
-    if error_text(payload):
-        return False
-    if "data" in payload and payload["data"] not in (None, False, ""):
-        return True
-    if payload.get("code") in (0, "0"):
-        return True
-    return bool(payload.get("time"))
-
-
-def pause(seconds: float, dry_run: bool) -> None:
-    if not dry_run and seconds > 0:
-        time.sleep(seconds)
-
-
-def run_live_account(index: int, config: Config) -> AccountResult:
-    result = AccountResult(index=index)
-    client = NgaClient(config.uids[index - 1], config.tokens[index - 1], config.user_agent, config.timeout, config.checksums[index - 1])
-    log(f"账号{index}: 开始执行（凭据已隐藏）")
-    try:
-        checkin = client.request("check_in", "check_in")
-    except ApiError as exc:
-        result.add("签到", False, str(exc))
-        return result
-
-    show_identity(checkin, index, config)
-    message = error_text(checkin)
-    already_done = "已经签到" in message or "今天已经签到了" in message
-    data = checkin.get("data")
-    data_message = str(data[0]) if isinstance(data, list) and data else ""
-    already_done = already_done or "已经签到" in data_message or "今天已经签到了" in data_message
-    checked_in = not message and "签到成功" in data_message
-    if checked_in:
-        detail = "成功"
-        if len(data) > 1 and isinstance(data[1], dict):
-            days = {key: data[1].get(key) for key in ("sum", "continued")}
-            if all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in days.values()):
-                detail += f"；连续 {days['continued']} 天，累计 {days['sum']} 天"
-        result.add("签到", True, detail)
-    elif already_done:
-        result.add("签到", True, "今日已签到")
-    else:
-        detail = "登录凭据失效，请更新 NGA_ACCOUNT" if "你必须先登录论坛" in message else "iOS 客户端校验码失效或不适配，请从当前 iOS 客户端抓包更新 client_checksum" if "CLIENT ERROR" in message else "服务端未确认成功"
-        result.add("签到", False, detail)
-        return result
-
-    def perform(action: str, lib: str, act: str, extra: Optional[dict[str, str]] = None) -> bool:
-        try:
-            payload = client.request(lib, act, extra)
-            ok = explicit_success(payload)
-            result.add(action, ok, "成功" if ok else "服务端未确认成功")
-            return ok
-        except ApiError as exc:
-            result.add(action, False, str(exc))
-            return False
-
-    if config.daily_missions:
-        for mission_id in ("2", "131", "30"):
-            perform(
-                f"日常任务{mission_id}",
-                "mission",
-                "checkin_count_add",
-                {"mid": mission_id, "get_success_repeat": "1", "no_compatible_fix": "1"},
-            )
-            pause(config.action_delay, False)
-
-    if config.video_missions:
-        perform("免广告任务初始化", "mission", "video_view_task_counter_add_v2_for_adfree_sp1")
-        for number in range(1, 5):
-            pause(config.video_delay, False)
-            perform(f"免广告任务{number}/4", "mission", "video_view_task_counter_add_v2_for_adfree")
-        for number in range(1, 6):
-            pause(config.video_delay, False)
-            perform(f"N币视频任务{number}/5", "mission", "video_view_task_counter_add_v2")
-
-    if config.share_missions:
-        topic_id = str(random.SystemRandom().randint(12345678, 24692245))
-        for number in range(1, 6):
-            perform(
-                f"分享记录{number}/5",
-                "data_query",
-                "topic_share_log_v2",
-                {"event": "4", "tid": topic_id},
-            )
-            pause(config.action_delay, False)
-        perform(
-            "分享奖励",
-            "mission",
-            "check_mission",
-            {"mid": "149", "get_success_repeat": "1", "no_compatible_fix": "1"},
-        )
-
-    if config.query_stats:
-        try:
-            stats = client.request("check_in", "get_stat")
-            show_identity(stats, index, config)
-            data = stats.get("data")
-            ok = not error_text(stats) and isinstance(data, list) and len(data) >= 3 and all(isinstance(item, dict) for item in data[:3])
-            result.add("资产查询", ok, "成功" if ok else "响应结构未确认")
-        except ApiError as exc:
-            result.add("资产查询", False, str(exc))
-    return result
-
-
-def dry_run_account(index: int, config: Config) -> AccountResult:
-    actions = ["签到"]
-    if config.daily_missions:
-        actions.extend(["日常任务2", "日常任务131", "日常任务30"])
-    if config.video_missions:
-        actions.extend(["免广告任务初始化", "免广告任务×4", "N币视频任务×5"])
-    if config.share_missions:
-        actions.extend(["分享记录×5", "分享奖励"])
-    if config.query_stats:
-        actions.append("资产查询")
-    log(f"账号{index}: DRY-RUN，凭据格式已验证，未发起网络请求")
-    log(f"账号{index}: 计划动作: {', '.join(actions)}")
-    result = AccountResult(index=index)
-    result.add("预演", True, "配置有效且无网络请求")
-    return result
-
-
-def notification_enabled() -> bool:
-    return os.getenv("QINGLONG_NOTIFY", "1").strip().lower() not in DISABLED_VALUES
-
-
-def load_notify_send() -> Optional[Callable[[str, str], Any]]:
-    try:
-        module = importlib.import_module("notify")
-        candidate = getattr(module, "send", None)
-        if callable(candidate):
-            return candidate
-    except Exception:
-        pass
-    paths: list[Path] = []
-    configured = os.getenv("QINGLONG_NOTIFY_DIR", "").strip()
-    if configured:
-        paths.append(Path(configured) / "notify.py")
-    paths.extend([Path("/ql/data/scripts/notify.py"), Path("/ql/scripts/notify.py")])
-    for path in paths:
-        try:
-            if not path.is_file():
-                continue
-            spec = importlib.util.spec_from_file_location("qinglong_notify", path)
-            if spec is None or spec.loader is None:
-                continue
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            candidate = getattr(module, "send", None)
-            if callable(candidate):
-                return candidate
-        except Exception:
-            continue
+def count(value):
+    if type(value) is int and 0 <= value < 10 ** 16:
+        return value
+    if isinstance(value, str) and re.fullmatch(r'[0-9]{1,16}', value):
+        return int(value)
     return None
 
 
-def notify(summary: str, dry_run: bool = False) -> str:
-    if not notification_enabled():
-        log("通知: 已由 QINGLONG_NOTIFY 关闭")
-        return "关闭"
-    if dry_run:
-        log("通知: DRY-RUN 汇总已生成，禁止调用可能联网的通知模块")
-        return "预演，仅本地汇总"
-    sender = load_notify_send()
-    if sender is None:
-        paths = [Path("/ql/data/scripts/sendNotify.js"), Path("/ql/scripts/sendNotify.js")]
-        if os.getenv("QINGLONG_NOTIFY_DIR", "").strip():
-            paths.insert(0, Path(os.environ["QINGLONG_NOTIFY_DIR"]) / "sendNotify.js")
-        for path in paths:
-            if path.is_file():
-                try:
-                    program = "const m=require(process.argv[1]); Promise.resolve(m.sendNotify(process.argv[2],process.argv[3])).catch(()=>process.exit(1));"
-                    delivery = subprocess.run(["node", "-e", program, str(path.resolve()), TITLE, summary],
-                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
-                    if delivery.returncode == 0:
-                        log("通知: 已通过 sendNotify.js 提交脱敏汇总")
-                        return "已提交"
-                except (OSError, subprocess.TimeoutExpired):
-                    pass
-        log("通知: 未找到可用通知器或发送失败，业务退出码不变")
-        return "不可用"
+def numbers(items):
+    pieces = []
+    for label, value in items:
+        quantity = count(value)
+        if quantity is not None:
+            pieces.append(f'{label} {quantity}')
+    return '，'.join(pieces)
+
+
+def sign(client):
+    error, rows, message = receipt(client.query('check_in'))
+    if '你今天已经签到了' in error or re.fullmatch(r'你?(?:今日|今天)?(?:已经|已)签到(?:了)?[！!。]?', message.strip()):
+        return 'already', '今日已签到'
+    if not error and message.strip().startswith('签到成功'):
+        days = rows[1] if len(rows) > 1 and isinstance(rows[1], dict) else {}
+        return 'success', '签到成功 ' + numbers((('连签天数',days.get('continued')),('累计天数',days.get('sum'))))
+    raise Failure('签到回执缺少明确成功或今日已签结果')
+
+
+def assets(client):
+    error, rows, _ = receipt(client.query('get_stat'))
+    if error or len(rows) < 2 or not all(isinstance(item,dict) for item in rows[:2]):
+        raise Failure('接口未确认本人资产查询结果')
+    days, coins = rows[:2]
+    found = numbers((('连签天数',days.get('continued')),('累计天数',days.get('sum')),
+                     ('N币',coins.get('money_n')),('铜币',coins.get('money'))))
+    if not found:
+        raise Failure('资产回执缺少可核验数值')
+    return 'success', found
+
+
+def run_account(index, account, ua, dry, timeout, with_assets, manual):
+    start = time.monotonic()
+    counts = dict.fromkeys(COUNTS,0)
+    client = None
+    stopped = False
+
+    def report(name, action):
+        nonlocal stopped
+        before = time.monotonic()
+        step = counts['total']+1
+        counts['total'] = step
+        label = f'账号 {index} · 阶段 {step} {name}'
+        log(f'🔹 {label} 开始')
+        try:
+            state, message = action()
+        except ServiceStop as error:
+            state, message, stopped = 'failure', str(error), True
+        except Failure as error:
+            state, message = 'failure', str(error)
+        counts[state] += 1
+        icon = {'success':'✅','already':'☑️','skipped':'⏭️','failure':'❌'}[state]
+        log(f'{icon} {label} {message}，耗时 {time.monotonic()-before:.2f} 秒')
+        return state
+
+    def session():
+        nonlocal client
+        validate(account,ua)
+        if not dry:
+            client = Client(account,ua,timeout)
+        return 'success', '本人会话字段齐备，凭据已隐藏'
+
+    log(f'👤 账号 {index} 开始')
+    configured = report('会话参数', session)=='success'
+    can_act = configured and not dry
+    initial = report('每日签到', lambda: sign(client) if can_act else ('skipped','断网预演或会话未通过本地核验'))
+    if with_assets:
+        report('资产查询', lambda: assets(client) if initial in ('success','already') and not stopped else
+               ('skipped','签到未确认或本轮已停止'))
+    for title in manual:
+        report(title, lambda: ('skipped','请从 NGA 官方 App 正常操作并领取'))
+    log(f'账号 {index} 统计：总任务 {counts["total"]}、成功 {counts["success"]}、已完成 {counts["already"]}、'
+        f'跳过 {counts["skipped"]}、失败 {counts["failure"]}，耗时 {time.monotonic()-start:.2f} 秒')
+    return counts, stopped
+
+
+def send_notice(body, dry):
+    switch=os.getenv('QINGLONG_NOTIFY','').strip().lower()
+    configured=os.getenv('QINGLONG_NOTIFY_SCRIPTS')
+    names=('4e0cf5e129fb12a4','nga_checkin.py','scripts/nga_checkin.py',
+           'nga_sign.py','scripts/nga_sign.py','candidate.py',Path(__file__).name)
+    selected=any(fnmatch.fnmatchcase(name,pattern) for name in names for pattern in re.split(r'[;,\s]+',configured or ''))
+    if switch in FALSE or switch in ('','auto') and configured is not None and not selected:
+        return '未选择通知'
+    if dry:
+        return '预演已模拟通知'
+    paths=[Path(p) for p in (os.getenv('QINGLONG_NOTIFY_DIR'),'/ql/data/scripts','/ql/scripts') if p]
+    py=[folder/'notify.py' for folder in paths]
+    spec=find_spec('notify')
+    if spec and spec.origin and Path(spec.origin).is_file():
+        py.insert(0,Path(spec.origin))
+    script=next((path for path in py if path.is_file()),None)
+    if script:
+        code=('from pathlib import Path; import runpy, sys; p=Path(sys.argv[1]); '
+              'sys.path.insert(0, str(p.parent)); runpy.run_path(str(p))["send"](sys.argv[2], sys.argv[3])')
+        command=[sys.executable,'-c',code,str(script.resolve()),TITLE,body]
+    else:
+        script=next((folder/'sendNotify.js' for folder in paths if (folder/'sendNotify.js').is_file()),None)
+        if not script:
+            return '通知模块不可用'
+        code=('Promise.resolve().then(() => require(process.argv[1]).sendNotify(process.argv[2], process.argv[3]))'
+              '.catch(() => {process.exitCode=1})')
+        command=['node','-e',code,str(script.resolve()),TITLE,body]
     try:
-        sender(TITLE, summary)
-        log("通知: 已提交脱敏汇总")
-        return "已提交"
-    except Exception:
-        log("通知: 发送失败，业务退出码不变")
-        return "失败"
+        result=subprocess.run(command,timeout=20,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    except (OSError,subprocess.TimeoutExpired):
+        return '通知发送失败'
+    return '已发送' if result.returncode==0 else '通知发送失败'
 
 
-def make_summary(results: list[AccountResult], dry_run: bool) -> str:
-    total = len(results)
-    succeeded = sum(item.success for item in results)
-    failed = total - succeeded
-    state = "预演" if dry_run else ("成功" if failed == 0 else "部分失败" if succeeded else "失败")
-    lines = [f"NGA论坛签到{state}", f"账号总数: {total}", f"成功数: {succeeded}", f"失败数: {failed}"]
-    for item in results:
-        status = "成功" if item.success else "失败"
-        lines.append(f"账号{item.index}: {status}；" + "；".join(item.outcomes))
-    return "\n".join(lines)
-
-
-def log(message: str) -> None:
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] {message}")
-
-
-def show_identity(payload: dict[str, Any], index: int, config: Config) -> None:
-    # Only official, explicitly public identity fields. Never print arbitrary responses.
-    secrets = config.tokens + config.checksums
-    def walk(value: Any) -> None:
-        if isinstance(value, dict):
-            for key, item in value.items():
-                if key in {"nickname", "username", "display_name", "public_uid"} and isinstance(item, (str, int)):
-                    text = str(item)
-                    if not any(secret and secret in text for secret in secrets) and not any(c in text for c in "\r\n"):
-                        log(f"账号{index} 官方身份 {key}: {text}")
-                elif isinstance(item, (dict, list)):
-                    walk(item)
-        elif isinstance(value, list):
-            for item in value:
-                walk(item)
-    walk(payload)
-
-
-def main() -> int:
-    started = time.monotonic()
-    log(f"========== {TITLE} ==========")
-    log(f"开始时间: {datetime.now().isoformat(timespec='seconds')}")
-    results = []
-    dry_run = os.getenv("NGA_DRY_RUN", "").strip().lower() in TRUE_VALUES
-    error = ""
+def main():
+    begun = time.monotonic()
+    started = timestamp()
+    dry = os.getenv('NGA_DRY_RUN', '').strip().lower() in TRUE
+    log(f'💬 {TITLE} 开始时间 {started}，运行模式 {"断网预演" if dry else "正式执行"}')
+    accounts, results = [], []
+    stopped = False
+    config_error = False
+    skipped_accounts = 0
     try:
-        config = load_config()
-        dry_run = config.dry_run
-        log(f"阶段 1 配置检查；模式: {'DRY-RUN' if dry_run else '正式运行'}；账号数: {len(config.uids)}；耗时 {time.monotonic() - started:.2f} 秒")
-        if config.random_delay_max and not dry_run:
-            delay = random.SystemRandom().randint(0, config.random_delay_max)
-            log(f"执行前随机延迟: {delay} 秒")
-            pause(delay, False)
-        for index in range(1, len(config.uids) + 1):
-            try:
-                result = dry_run_account(index, config) if dry_run else run_live_account(index, config)
-            except Exception:
-                result = AccountResult(index=index)
-                result.add("执行", False, "执行异常，详细内容已隐藏")
+        dry = option('NGA_DRY_RUN')
+        accounts = accounts_from_environment()
+        timeout = number_option('NGA_HTTP_TIMEOUT',20,3,60)
+        stagger = number_option('NGA_RANDOM_DELAY_MAX',0,0,21600)
+        ua = os.getenv('NGA_UA','Nga_Official/90409').strip()
+        with_assets = option('NGA_QUERY_STATS', default=True)
+        manual = [title for name,title in OPTIONS if option(name)]
+        if not ua or re.search(r'[\x00-\x1f\x7f]', ua):
+            raise Failure('NGA_UA 格式无效')
+    except Failure as error:
+        config_error = True
+        log(f'❌ 配置错误：{error}')
+    else:
+        if not dry and stagger:
+            lag = random.SystemRandom().uniform(0, stagger)
+            log(f'⏳ 错峰等待 {lag:.1f} 秒')
+            time.sleep(lag)
+        for index, account in enumerate(accounts,1):
+            if stopped:
+                skipped_accounts += 1
+                log(f'⏭️ 账号 {index} 服务要求验证或限流，停止后续请求')
+                continue
+            result, stopped = run_account(index,account,ua,dry,timeout,with_assets,manual)
             results.append(result)
-            log(f"账号{index} 统计: 总任务 {len(result.outcomes)}，成功 {result.counts['success']}，已完成 {result.counts['already']}，跳过 {result.counts['skipped']}，失败 {result.counts['failure']}，耗时 {time.monotonic() - result.started:.2f} 秒")
-        code = 0 if all(item.success for item in results) else 1
-        summary = make_summary(results, dry_run)
-    except ConfigError as exc:
-        error = str(exc)
-        code = 2
-        log(f"阶段 1 配置检查失败；模式: {'DRY-RUN' if dry_run else '正式运行'}；账号数: 0；耗时 {time.monotonic() - started:.2f} 秒")
-        summary = f"NGA论坛签到配置错误\n账号总数: 0\n成功数: 0\n失败数: 0\n原因: {error}"
-    log("----------------------------------------")
-    print(summary)
-    notification = notify(summary, dry_run)
-    counts = {key: sum(r.counts[key] for r in results) for key in ("success", "already", "skipped", "failure")}
-    log(f"子任务统计: {json.dumps(counts, ensure_ascii=False)}")
-    status = "configuration-error" if code == 2 else ("partial-failure" if any(r.success for r in results) else "failure") if code else "dry-run" if dry_run else "success"
-    log(f"完成时间: {datetime.now().isoformat(timespec='seconds')}；总耗时: {time.monotonic() - started:.2f} 秒；通知: {notification}；最终状态: {status}")
-    print("TASK_SUMMARY=" + json.dumps({"task": TITLE, "mode": "dry-run" if dry_run else "live", "status": status,
-          "accounts": len(results), "success": sum(r.success for r in results), "failure": sum(not r.success for r in results),
-          "tasks": counts, "notification": notification, "exitCode": code}, ensure_ascii=False, separators=(",", ":")))
+    tasks = {key:sum(item[key] for item in results) for key in COUNTS}
+    failed = sum(bool(row['failure']) for row in results)
+    done = len(results) - failed
+    status = ('configuration-error' if config_error else 'partial-failure' if failed and done else
+              'failure' if failed else 'dry-run' if dry else 'success')
+    code = 2 if config_error else int(bool(failed))
+    footer, _ = random_text(dry_run=dry or stopped)
+    body = (f'状态 {status}\n账号总数: {len(accounts)}，成功 {0 if dry else done}，失败 {failed}，预演 {done if dry else 0}，跳过 {skipped_accounts}\n'
+            f'任务 {tasks["total"]}，成功 {tasks["success"]}，已完成 {tasks["already"]}，跳过 {tasks["skipped"]}，失败 {tasks["failure"]}')
+    try:
+        notice = send_notice(f'{body}\n{footer}',dry)
+    except (OSError,ValueError,RuntimeError):
+        notice = '通知发送失败'
+    finished = timestamp()
+    elapsed = round(time.monotonic()-begun,3)
+    for line in body.splitlines():
+        log(line)
+    log(f'⏱️ 完成时间 {finished}，总耗时 {elapsed:.2f} 秒，通知 {notice}')
+    summary = dict(status=status,mode='dry-run' if dry else 'live',task=TITLE,accounts=len(accounts),
+                   success=0 if dry else done,failed=failed,failure=failed,dryRunPassed=done if dry else 0,
+                   skippedAccounts=skipped_accounts,steps=tasks,tasks={key:value for key,value in tasks.items() if key!='total'},
+                   notification=notice,startedAt=started,finishedAt=finished,elapsedSeconds=elapsed,exitCode=code)
+    print('TASK_SUMMARY=' + json.dumps(summary,ensure_ascii=False,separators=(',',':')))
+    print(footer)
     return code
 
 
-if __name__ == "__main__":
+if __name__=='__main__':
     sys.exit(main())

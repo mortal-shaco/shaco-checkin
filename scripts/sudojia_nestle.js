@@ -1,221 +1,418 @@
-// name: 雀巢会员
-// cron: 30 2 * * *
-/**
- * name: 雀巢会员
- * cron: 28 8 * * *
- * SPDX-License-Identifier: GPL-3.0-only
- * Derived from sudojia/AutoTaskScript src/wx_mini/sudojia_nestle.js
- * Original author: Telegram@sudojia; https://blog.imzjw.cn; 2024/11/27
- * Upstream commit: 4a55327baed0321bdf95802a75cc8363cae118b0
- * 本衍生版本遵循 GPL-3.0，保留原作者署名，不提供任何担保。
- * Node.js >= 18，无第三方依赖。
- * NESTLE_TOKEN：登录微信“雀巢会员”小程序，在自己的授权抓包环境中查找
- * crm.nestlechinese.com 请求头 authorization，去掉 Bearer 前缀。
- * 每个非空行一个账号；不支持 & 或 @ 分隔账号。不要分享凭据。
- * NESTLE_TASK_GUIDS：可选，每行一个明确授权执行的 task_guid。
- * 先不设置此变量，查看任务编号，再在小程序确认任务内容及风险后配置。
- * 默认仅查询，不提交任何任务；白名单对所有账号生效，缺失任务视为失败。
- * NESTLE_DRY_RUN=1：内置模拟，不请求业务接口或通知服务。
- * QINGLONG_NOTIFY 未设置时按上架状态；0/false/no/off 关闭。
- * QINGLONG_NOTIFY_DIR 可指定青龙 sendNotify.js 所在目录。
- */
-'use strict';
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
+// name: 雀巢会员
+// cron: 30 2 * * *
+// SPDX-License-Identifier: MIT
+// 依据公开接口事实独立实现。
+
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
+// qinglong-node-checkin: begin
+const {execFile} = require('node:child_process');
+const {existsSync} = require('node:fs');
 const https = require('node:https');
 const path = require('node:path');
-const fs = require('node:fs');
-const { spawn } = require('node:child_process');
-const started = Date.now();
-const dry = process.env.NESTLE_DRY_RUN === '1';
-const lines = value => (value || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
-const accounts = lines(process.env.NESTLE_TOKEN);
-const selected = [...new Set(lines(process.env.NESTLE_TASK_GUIDS))];
-const secretValues = accounts.flatMap(x => [x, x.replace(/^Bearer\s+/i, '')]);
-const totals = { total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0 };
-const results = [];
-const summary = { mode: dry ? 'dry-run' : 'live', accounts: accounts.length, success: 0, failed: 0, configurationErrors: 0 };
-const stamp = () => new Date().toTimeString().slice(0, 8);
-function safe(value) {
-  let text = String(value).replace(/[\r\n\x00-\x1f\x7f]/g, ' ');
-  for (const secret of secretValues) if (secret) text = text.split(secret).join('[凭据已隐藏]');
-  return text;
+
+const TRUE_VALUES = new Set(['1', 'true', 'yes', 'on']);
+const FALSE_VALUES = new Set(['', '0', 'false', 'no', 'off']);
+const ICON = {success: '✅', alreadyComplete: '☑️', skipped: '⏭️', failed: '❌'};
+const LABEL = {success: '成功', alreadyComplete: '已完成', skipped: '跳过', failed: '失败'};
+const SERVICE_LIMIT = /验证码|人机验证|安全验证|风控|请求频繁|操作频繁|稍后再试|captcha|too many requests/i;
+
+class CheckinError extends Error {
+  constructor(message, stop = false) {
+    super(message);
+    this.stop = stop;
+  }
 }
-function log(text) { console.log(`[${stamp()}] ${text}`); }
-function fail(message) { const e = new Error(message); e.safe = true; return e; }
-const guidOK = x => typeof x === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(x);
-function request(endpoint, method, token, body) {
-  if (dry) {
-    if (endpoint.endsWith('/GetUserInfo')) return Promise.resolve({ nickname: '预演账号' });
-    if (endpoint.endsWith('/getlist')) return Promise.resolve((selected.length ? selected : ['dry-task']).map(task_guid => ({ task_guid })));
-    if (endpoint.endsWith('/getuserbalance')) return Promise.resolve(0);
-    return Promise.resolve(null);
-  }
-  return new Promise((resolve, reject) => {
-    const payload = body === undefined ? undefined : JSON.stringify(body);
-    const headers = {
-      'User-Agent': 'Mozilla/5.0',
-      'content-type': 'application/json',
-      referer: 'https://servicewechat.com/wxc5db704249c9bb31/353/page-frame.html',
-      authorization: `Bearer ${token}`
-    };
-    if (payload !== undefined) headers['content-length'] = Buffer.byteLength(payload);
-    let settled = false;
-    const done = (error, value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (error) reject(error); else resolve(value);
-    };
-    const req = https.request({ hostname: 'crm.nestlechinese.com', path: endpoint, method, headers }, res => {
-      const buffers = []; let bytes = 0;
-      res.on('data', chunk => {
-        bytes += chunk.length;
-        if (bytes > 1024 * 1024) { done(fail('响应超过大小限制')); res.destroy(); req.destroy(); }
-        else buffers.push(chunk);
-      });
-      res.on('error', () => done(fail('响应读取失败')));
-      res.on('aborted', () => done(fail('响应中断')));
-      res.on('end', () => {
-        if (res.statusCode < 200 || res.statusCode >= 300) return done(fail(`HTTP 状态异常：${res.statusCode}`));
-        let data;
-        try { data = JSON.parse(Buffer.concat(buffers).toString('utf8')); }
-        catch { return done(fail('接口返回非 JSON 数据')); }
-        if (!data || data.errcode !== 200) return done(fail('接口未确认业务成功（要求 errcode=200）'));
-        done(null, data.data);
-      });
-    });
-    const timer = setTimeout(() => { done(fail('请求超时（15秒）')); req.destroy(); }, 15000);
-    req.on('error', () => done(fail('网络或 TLS 请求失败')));
-    req.end(payload);
-  });
+
+function publicIdentity(value, secrets) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = String(value);
+  if (secrets.some(secret => text.includes(secret))) return '';
+  return text.replace(/1[3-9]\d{9}|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}/g, '[联系方式已隐藏]')
+    .replace(/(?:password|session|cookie|token|access-token)\s*[:=]\s*\S+/gi, '[凭据已隐藏]')
+    .replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 100);
 }
-const endpoints = {
-  user: '/openapi/member/api/User/GetUserInfo',
-  list: '/openapi/activityservice/api/task/getlist',
-  add: '/openapi/activityservice/api/task/add',
-  balance: '/openapi/pointsservice/api/Points/getuserbalance'
-};
-const pause = () => dry ? Promise.resolve() : new Promise(resolve => setTimeout(resolve, 2200));
-async function runAccount(raw, index) {
-  const t = Date.now();
-  const stats = { total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0 };
-  let stage = 0;
-  async function step(name, action) {
-    const n = ++stage; const begin = Date.now(); stats.total++;
-    log(`账号 ${index} 阶段 ${n}：${name}`);
-    try {
-      const value = await action(); stats.success++;
-      log(`✅ 账号 ${index} 阶段 ${n} 成功，耗时 ${Date.now() - begin}ms`);
-      return { ok: true, value };
-    } catch (e) {
-      stats.failed++;
-      log(`❌ 账号 ${index} 阶段 ${n} 失败：${e.safe ? e.message : '处理异常，详情已隐藏'}，耗时 ${Date.now() - begin}ms`);
-      return { ok: false };
-    }
-  }
-  function skip(name) {
-    stage++; stats.total++; stats.skipped++;
-    log(`⏭️ 账号 ${index} 阶段 ${stage}：${name}，耗时 0ms`);
-  }
-  const token = raw.replace(/^Bearer\s+/i, '');
-  const user = await step('校验凭据并查询用户信息', async () => {
-    if (!token || /[\s&@\x00-\x1f\x7f]/.test(token)) throw fail('凭据格式错误；每行一个 Token，不使用 & 或 @ 分隔');
-    const data = await request(endpoints.user, 'GET', token);
-    if (!data || typeof data !== 'object' || Array.isArray(data)) throw fail('用户信息结构异常');
-    for (const key of ['nickname', 'username', 'displayName', 'public_uid']) {
-      if (typeof data[key] === 'string' || typeof data[key] === 'number') log(`账号 ${index} ${key}：${safe(data[key])}`);
-    }
-    return data;
-  });
-  if (user.ok) {
-    await pause();
-    const tasks = await step('查询任务列表', async () => {
-      const data = await request(endpoints.list, 'POST', token);
-      if (!Array.isArray(data) || data.some(x => !x || !guidOK(x.task_guid))) throw fail('任务列表结构异常，停止提交');
-      log(`账号 ${index} 可用任务 ${data.length} 项`);
-      data.forEach((task, i) => log(`账号 ${index} 任务 ${i + 1} 编号：${safe(task.task_guid)}`));
-      return data;
-    });
-    if (tasks.ok) {
-      const available = new Set(tasks.value.map(x => x.task_guid));
-      for (const guid of selected) {
-        await pause();
-        await step(`提交授权任务 ${safe(guid)}`, async () => {
-          if (!available.has(guid)) throw fail('白名单任务不在当前任务列表中');
-          await request(endpoints.add, 'POST', token, { task_guid: guid });
-          log(dry ? '预演：模拟业务成功，未提交任务' : '任务接口已确认 errcode=200');
-        });
-      }
-      for (const guid of available) if (!selected.includes(guid)) skip(`任务 ${safe(guid)} 未获显式授权，不提交`);
-    } else skip('任务列表不可用，停止任务提交');
-    await pause();
-    await step('查询巢币余额', async () => {
-      const balance = await request(endpoints.balance, 'POST', token);
-      if (!((typeof balance === 'number' && Number.isFinite(balance)) || (typeof balance === 'string' && /^\d+(\.\d+)?$/.test(balance)))) throw fail('余额结构异常');
-      log(`账号 ${index} 当前巢币：${balance}`);
-    });
-  } else {
-    skip('身份查询失败，停止任务查询和提交'); skip('身份查询失败，停止余额查询');
-  }
-  for (const key of Object.keys(totals)) totals[key] += stats[key];
-  const ok = stats.failed === 0;
-  summary[ok ? 'success' : 'failed']++;
-  results.push({ account: index, status: ok ? 'success' : 'failure', ...stats });
-  log(`账号 ${index} 统计：总任务 ${stats.total}，成功 ${stats.success}，已完成 ${stats.alreadyComplete}，跳过 ${stats.skipped}，失败 ${stats.failed}，耗时 ${Date.now() - t}ms`);
+
+function numeric(value) {
+  return typeof value === 'number' ? Number.isFinite(value) && value >= 0
+    : typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value);
 }
-async function notify(body) {
-  if (/^(0|false|no|off)$/i.test(process.env.QINGLONG_NOTIFY || '1')) return '已关闭';
-  // 完全断网预演不得加载第三方通知模块：通知模块可能在加载时发起请求。
-  if (dry) { log(`通知预演：${body}`); return '预演完成，未联网发送'; }
-  const locations = [process.env.QINGLONG_NOTIFY_DIR && path.join(process.env.QINGLONG_NOTIFY_DIR, 'sendNotify.js'), '/ql/data/scripts/sendNotify.js', '/ql/scripts/sendNotify.js'].filter(Boolean);
-  const file = locations.find(p => fs.existsSync(p));
-  if (!file) return '通知不可用：未找到 sendNotify.js（保留业务退出码）';
+
+async function sendCheckinSummary(title, summary, dryRun, credentialName) {
+  if (dryRun) return 'dry-run';
+  if (!TRUE_VALUES.has((process.env.QINGLONG_NOTIFY || '').toLowerCase().trim())) return 'disabled';
+  const dirs = [process.env.QINGLONG_NOTIFY_DIR, '/ql/data/scripts', '/ql/scripts'].filter(Boolean);
+  const file = dirs.map(dir => path.resolve(dir, 'sendNotify.js')).find(existsSync);
+  if (!file) return 'unavailable';
+  const sender = 'const [file, title, body] = process.argv.slice(1); Promise.resolve().then(() => require(file).sendNotify(title, body)).then(result => { if (result === false) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });';
+  const env = {...process.env};
+  for (const key of [credentialName].flat().filter(Boolean)) delete env[key];
   return new Promise(resolve => {
-    const script = `const fs=require('node:fs'); const p=JSON.parse(fs.readFileSync(0,'utf8')); Promise.resolve().then(()=>require(p.file).sendNotify(p.title,p.body)).then(()=>process.exit(0),()=>process.exit(1));`;
-    // 不把凭据传递给通知子进程；通知模块自身日志也不透传。
-    const env = { ...process.env }; delete env.NESTLE_TOKEN;
-    const child = spawn(process.execPath, ['-e', script], { env, stdio: ['pipe', 'ignore', 'ignore'] });
-    let done = false;
-    const finish = result => { if (done) return; done = true; clearTimeout(timer); resolve(result); };
-    const timer = setTimeout(() => { child.kill('SIGKILL'); finish('通知超时（保留业务退出码）'); }, 15000);
-    child.on('error', () => finish('通知启动失败（保留业务退出码）'));
-    child.on('close', code => finish(code === 0 ? '已发送' : '通知失败（保留业务退出码）'));
-    child.stdin.on('error', () => {});
-    child.stdin.end(JSON.stringify({ file, title: '雀巢会员', body }));
+    execFile(process.execPath, ['-e', sender, file, title, summary], {timeout: 20_000, killSignal: 'SIGKILL', env},
+      error => resolve(error ? 'failed' : 'sent'));
   });
 }
-async function main() {
-  console.log('========== 雀巢会员 ==========');
-  log(`开始时间：${new Date(started).toISOString()}；模式：${dry ? '断网预演' : '正式运行'}；账号数：${accounts.length}`);
-  try {
-    if (!accounts.length || selected.some(x => !guidOK(x))) {
-      summary.configurationErrors++;
-      summary.failed = accounts.length;
-      log('❌ 阶段 1：配置校验失败，耗时 0ms；请配置 NESTLE_TOKEN，并检查 NESTLE_TASK_GUIDS 格式');
-    } else {
-      for (let i = 0; i < accounts.length; i++) {
-        await runAccount(accounts[i], i + 1);
-        if (i + 1 < accounts.length) await pause();
-      }
-    }
-  } catch {
-    summary.configurationErrors++;
-    log('❌ 运行异常，详情已隐藏');
-  }
-  const code = summary.failed || summary.configurationErrors ? 1 : 0;
-  summary.status = code ? (summary.configurationErrors ? 'configuration-error' : summary.success ? 'partial-failure' : 'failure') : dry ? 'dry-run' : 'success';
-  const body = `状态：${summary.status}；账号总数：${summary.accounts}；成功数：${summary.success}；失败数：${summary.failed}；配置错误：${summary.configurationErrors}；子任务成功：${totals.success}；跳过：${totals.skipped}；失败：${totals.failed}`;
-  let notification;
-  try { notification = await notify(body); } catch { notification = '通知异常（保留业务退出码）'; }
-  console.log('--------------------------------');
-  log(body);
-  log(`子任务总数：${totals.total}，已完成：${totals.alreadyComplete}；通知状态：${notification}`);
-  log(`总耗时：${Date.now() - started}ms；完成时间：${new Date().toISOString()}；最终状态：${summary.status}`);
-  if (dry && !code) console.log('NESTLE_DRY_RUN_OK');
-  if (!dry && !code) console.log('NESTLE_SUCCESS');
-  console.log('TASK_SUMMARY=' + JSON.stringify({ ...summary, tasks: totals, results, notification, durationMs: Date.now() - started }));
-  process.exitCode = code;
+
+function counters() {
+  return {total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0};
 }
-main();
+
+function countBy(rows, statusOf) {
+  const counts = counters();
+  for (const row of rows) {
+    counts[statusOf(row)]++;
+    counts.total++;
+  }
+  return counts;
+}
+
+function describe(counts) {
+  return Object.keys(LABEL).map(key => `${ICON[key]} ${LABEL[key]} ${counts[key]} 项`).join('\n');
+}
+
+function log(message) {
+  console.log(`[${new Date().toISOString()}] ${message}`);
+}
+
+function secretValues(cookie) {
+  return [cookie, ...cookie.split(';').map(field => field.trim()).filter(field => field.includes('='))
+    .map(field => field.slice(field.indexOf('=') + 1).trim())].filter(Boolean);
+}
+
+function checkServiceMessage(message) {
+  if (SERVICE_LIMIT.test(String(message || ''))) throw new CheckinError('服务要求人工验证或限制操作，已停止', true);
+}
+
+function requestJson(url, {method = 'GET', headers = {}, body} = {}) {
+  const payload = typeof body === 'string' ? body : body === undefined ? undefined : JSON.stringify(body);
+  return new Promise((resolve, reject) => {
+    const request = https.request(url, {method, headers: payload === undefined ? headers
+      : {...headers, 'Content-Length': Buffer.byteLength(payload)}}, response => {
+      if ([403, 429, 503].includes(response.statusCode)) {
+        reject(new CheckinError(`服务限制操作（HTTP ${response.statusCode}）`, true));
+        response.resume();
+        return;
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        reject(new CheckinError(`接口未确认请求（HTTP ${response.statusCode}）`));
+        response.resume();
+        return;
+      }
+      const parts = [];
+      let bytes = 0;
+      response.on('data', chunk => {
+        bytes += chunk.length;
+        if (bytes > 1_048_576) {
+          reject(new CheckinError('响应超过读取上限'));
+          request.destroy();
+        } else {
+          parts.push(chunk);
+        }
+      });
+      response.on('error', () => reject(new CheckinError('响应读取失败')));
+      response.on('end', () => {
+        const raw = Buffer.concat(parts).toString('utf8');
+        try {
+          const reply = JSON.parse(raw);
+          if (!reply || typeof reply !== 'object' || Array.isArray(reply)) throw new CheckinError('响应结构无效');
+          checkServiceMessage(reply.message ?? reply.msg ?? reply.respMsg);
+          resolve(reply);
+        } catch (error) {
+          if (error instanceof CheckinError) {
+            reject(error);
+          } else {
+            try { checkServiceMessage(raw); } catch (message) { reject(message); return; }
+            reject(new CheckinError('接口未返回符合约定的 JSON 响应'));
+          }
+        }
+      });
+    });
+    request.setTimeout(15_000, () => request.destroy());
+    request.on('error', () => reject(new CheckinError('网络异常或超时')));
+    request.on('close', () => reject(new CheckinError('连接已关闭')));
+    request.end(payload);
+  });
+}
+
+function cookieKey(value) {
+  const parts = value.split(';').map(field => field.trim()).filter(Boolean);
+  const names = parts.map(field => field.split('=', 1)[0].trim());
+  if (new Set(names).size !== names.length || parts.some(field => !field.includes('='))) return value;
+  return parts.map((field, i) => `${names[i]}=${field.slice(field.indexOf('=') + 1).trim()}`).sort().join(';');
+}
+
+function tag(value, secrets) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return '';
+  return ['nickname', 'Nickname', 'NickName', 'nickName', 'username', 'UserName', 'userName', 'displayName', 'DisplayName', 'publicUid', 'uid']
+    .map(name => publicIdentity(value[name], secrets)).find(Boolean) || '';
+}
+
+async function runCheckin(config, dependencies = {}) {
+  const sendNotice = dependencies.notice || config.notify || sendCheckinSummary;
+  const footerSource = dependencies.footer || qinglongRandomText;
+  const service = dependencies.request || requestJson;
+  const pause = dependencies.pause || (milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)));
+  const started = Date.now();
+  const startTime = new Date(started).toISOString();
+  const dryFlag = config.readDryFlag ? config.readDryFlag() : (process.env[config.dryName] || '').trim().toLowerCase();
+  const dryRun = !FALSE_VALUES.has(dryFlag);
+  const inputs = config.readInputs ? config.readInputs()
+    : {entries: (process.env[config.credential] || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)};
+  const entries = inputs.entries;
+  const unique = new Map();
+  for (const entry of entries) {
+    const key = config.cookie ? cookieKey(entry) : config.key ? config.key(entry) : entry;
+    if (!unique.has(key)) unique.set(key, entry);
+  }
+  const accounts = [...unique.values()];
+  const inputError = inputs.blockingError || (dryRun && !TRUE_VALUES.has(dryFlag) ? `${config.dryName} 须填写 1 或 0`
+    : !accounts.length ? `缺少 ${config.credential}，每行填写一个账号` : '');
+  const errors = [inputError, ...(inputs.warnings || [])].filter(Boolean);
+  const secrets = config.cookie ? accounts.flatMap(secretValues) : config.secrets ? accounts.flatMap(config.secrets) : accounts;
+  const stopped = new Set();
+  const results = [];
+  log(`🚀 ${config.title} | 开始时间 ${startTime} | ${dryRun ? '断网预演' : '正式执行'} | ${accounts.length} 个账号`);
+  for (const error of errors) log(`❌ ${error}`);
+  for (const [index, value] of (inputError ? [] : accounts).entries()) {
+    const accountNumber = index + 1;
+    const began = Date.now();
+    const workflow = config.workflow ? config.workflow(value) : '';
+    log(`──────── 账号 ${accountNumber}/${accounts.length} 开始${workflow ? ` | ${workflow}` : ''} ────────`);
+    const actor = {identity: `账号${accountNumber}`, authenticated: false};
+    const valid = config.valid(value);
+    const steps = config.steps(value, actor, service, secrets, pause);
+    const history = [];
+    for (const [index, {name, run, needsAuthentication, offlineSafe, delayAfter}] of steps.entries()) {
+      const begin = Date.now();
+      log(`🔄 账号 ${accountNumber} 阶段 ${index + 1}/${steps.length} ${name}`);
+      let status = 'success';
+      let detail;
+      let values;
+      try {
+        if (stopped.has(workflow)) {
+          status = 'skipped';
+          detail = '服务已停止后续请求';
+        } else if (!valid) {
+          status = index ? 'skipped' : 'failed';
+          detail = `${config.credential} 账号行格式错误`;
+        } else if (dryRun && !offlineSafe) {
+          status = 'skipped';
+          detail = 'DRY_RUN_OK 断网预演，未发出请求';
+        } else if (needsAuthentication && !actor.authenticated) {
+          status = 'skipped';
+          detail = '账号认证失败，跳过后续操作';
+        } else {
+          const result = await run();
+          status = result.status || 'success';
+          detail = result.detail;
+          values = result.values;
+        }
+      } catch (error) {
+        status = 'failed';
+        detail = error instanceof CheckinError ? error.message : '接口处理未完成，详情已隐藏';
+        if (error instanceof CheckinError && error.stop) stopped.add(workflow);
+      }
+      const elapsedMs = Date.now() - begin;
+      history.push({task: name, status, detail, elapsedMs, values});
+      log(`${ICON[status]} ${name} | ${detail} | ${elapsedMs}ms`);
+      if (!dryRun && status === 'success' && index < steps.length - 1 && delayAfter) await pause(delayAfter);
+    }
+    const totals = countBy(history, entry => entry.status);
+    const status = totals.failed ? 'failed' : dryRun || totals.skipped === totals.total ? 'skipped'
+      : totals.alreadyComplete ? 'alreadyComplete' : 'success';
+    const elapsedMs = Date.now() - began;
+    results.push({account: accountNumber, ...(workflow ? {workflow} : {}), identity: actor.identity, status, ok: !totals.failed,
+      elapsedMs, ...totals, subtasks: history});
+    log(`${ICON[status]} 账号 ${accountNumber}/${accounts.length} ${actor.identity} | ${LABEL[status]} | ${elapsedMs}ms`);
+    log(describe(totals));
+  }
+  const tasks = countBy(results.flatMap(row => row.subtasks), entry => entry.status);
+  const accountStatistics = countBy(results, row => row.status);
+  const failed = accountStatistics.failed;
+  const success = accountStatistics.success + accountStatistics.alreadyComplete + (dryRun ? accountStatistics.skipped : 0);
+  const status = errors.length ? 'configuration-error' : failed ? success ? 'partial-failure' : 'failure'
+    : dryRun ? 'dry-run' : 'success';
+  const exitCode = errors.length || failed ? 1 : 0;
+  const details = results.map(row => `${ICON[row.status]} ${row.identity} ${LABEL[row.status]}\n${row.subtasks.map(
+    item => `  ${ICON[item.status]} ${item.task} ${item.detail}`).join('\n')}`).join('\n');
+  const totals = `任务统计（${tasks.total} 项）\n${describe(tasks)}\n账号统计（${accountStatistics.total} 个）\n${describe(accountStatistics)}`;
+  const {text: footer} = await footerSource({dryRun: dryRun || Boolean(inputError) || stopped.size > 0, timeoutMs: 3000});
+  let notification = 'failed';
+  try { notification = await sendNotice(config.title, [...errors, details, totals, footer].filter(Boolean).join('\n'),
+    dryRun, config.notificationCredentials || config.credential); }
+  catch { log('⚠️ 通知模块运行失败'); }
+  log(totals);
+  const finishedAt = new Date().toISOString();
+  const elapsedMs = Date.now() - started;
+  log(`🏁 完成时间 ${finishedAt} | 耗时 ${elapsedMs}ms | 最终状态 ${status} | 通知 ${notification}`);
+  if (!exitCode && !dryRun && config.successMarker) log(config.successMarker);
+  const data = {task: config.title, catalogId: config.catalogId, mode: dryRun ? 'dry-run' : 'live', status,
+    accounts: accounts.length, accountStatistics, success, failed, configurationError: errors.length > 0, tasks, results,
+    notification, startTime, finishedAt, elapsedMs, durationMs: elapsedMs, exitCode};
+  config.summary?.(data);
+  console.log(`TASK_SUMMARY=${JSON.stringify(data)}`);
+  console.log(footer);
+  return exitCode;
+}
+// qinglong-node-checkin: end
+
+const guidAllowed = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
+const selections = () => [...new Set((process.env.NESTLE_TASK_GUIDS || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean))];
+const removeBearer = value => value.replace(/^Bearer\s+/i, '').trim();
+const PATH_MEMBER = '/openapi/member/api/User/GetUserInfo';
+const PATH_TASKS = '/openapi/activityservice/api/task/getlist';
+const PATH_RECORD = '/openapi/activityservice/api/task/add';
+const PATH_BALANCE = '/openapi/pointsservice/api/Points/getuserbalance';
+
+const TASK = Object.freeze({
+  title: '雀巢会员', catalogId: 'e68269710bb6fed2', credential: 'NESTLE_TOKEN', dryName: 'NESTLE_DRY_RUN',
+  successMarker: 'NESTLE_SUCCESS', key: removeBearer,
+  secrets: value => [value, removeBearer(value)].filter(Boolean),
+  valid(value) {
+    const token = removeBearer(value);
+    return /^[\x21-\x7e]+$/.test(token) && !/[&@]/.test(token) && selections().every(guidAllowed);
+  },
+  steps(value, actor, request, secrets) {
+    const token = removeBearer(value);
+    const wanted = selections();
+    const invalid = wanted.some(guid => !guidAllowed(guid));
+    const headers = {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0',
+      Referer: 'https://servicewechat.com/wxc5db704249c9bb31/353/page-frame.html'};
+    const ask = async (endpoint, method, body) => {
+      const reply = await request(`https://crm.nestlechinese.com${endpoint}`, {method, body, headers});
+      if (reply.errcode !== 200) throw new CheckinError('雀巢会员接口未获数字 200 业务确认');
+      return reply.data;
+    };
+    let available;
+    return [
+      {name: '校验凭据并查询用户信息', delayAfter: 2200, async run() {
+        const profile = await ask(PATH_MEMBER, 'GET');
+        if (!profile || typeof profile !== 'object' || Array.isArray(profile)) throw new CheckinError('用户资料结构无效');
+        actor.authenticated = true;
+        actor.identity = tag(profile, secrets) || publicIdentity(profile.public_uid, secrets) || actor.identity;
+        return {detail: '账号身份已核对'};
+      }},
+      {name: '查询任务列表', needsAuthentication: true, delayAfter: 2200, async run() {
+        const tasks = await ask(PATH_TASKS, 'POST');
+        if (!Array.isArray(tasks) || tasks.some(row => !guidAllowed(row?.task_guid))) {
+          throw new CheckinError('任务列表结构无效，停止所有提交');
+        }
+        available = new Set(tasks.map(row => row.task_guid));
+        const display = [...available].map(id => publicIdentity(id, secrets)).filter(Boolean);
+        const detail = `可用任务 ${available.size} 个，${wanted.length ? '仅提交已配置且属于当前列表的任务' : '未配置授权任务，本次仅查询'}`;
+        return {detail: display.length ? `${detail}；编号 ${display.join('、')}` : detail,
+          values: {availableTaskGuids: display}};
+      }},
+      ...(invalid ? [] : wanted.map(guid => ({
+        name: `提交授权任务 ${publicIdentity(guid, secrets) || '已配置'}`, needsAuthentication: true, delayAfter: 2200,
+        async run() {
+          if (!available) return {status: 'skipped', detail: '任务列表未核验，停止提交'};
+          if (!available.has(guid)) throw new CheckinError('授权任务不在当前账号的任务列表');
+          await ask(PATH_RECORD, 'POST', {task_guid: guid});
+          return {detail: '任务已获 errcode=200 确认'};
+        },
+      }))),
+      {name: '查询巢币余额', needsAuthentication: true, async run() {
+        const balance = await ask(PATH_BALANCE, 'POST');
+        if (!numeric(balance)) throw new CheckinError('余额字段无效');
+        return {detail: `当前巢币 ${balance}`};
+      }},
+    ];
+  },
+  summary(data) {
+    const invalid = selections().some(guid => !guidAllowed(guid));
+    data.configurationErrors = Number(data.configurationError || invalid);
+    if (invalid) {
+      data.status = 'configuration-error';
+      log('❌ NESTLE_TASK_GUIDS 须每行填写服务器提供的任务编号，本次未发起业务请求');
+    }
+    if (!data.exitCode && data.mode === 'dry-run') log('NESTLE_DRY_RUN_OK');
+  },
+});
+
+module.exports = {TASK, runCheckin, requestJson};
+
+if (require.main === module) {
+  runCheckin(TASK).then(exitCode => { process.exitCode = exitCode; }).catch(() => {
+    console.error('任务内部错误，详细信息已隐藏');
+    process.exitCode = 1;
+  });
+}

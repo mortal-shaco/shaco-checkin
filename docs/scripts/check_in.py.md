@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/check_in.py`
 - 青龙命令：`python3 scripts/check_in.py`
 - 建议 Cron：`23 8 * * *`
-- 发布哈希：`45fecc18561dd7d96638ce2a829da5e754b318f4828795c5aa0e3bff55cf34ba`
+- 发布哈希：`2120e8a2784d2a5757fd10864fc37b8f279d55ad261e842c8f2a3036a43db220`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -13,6 +13,7 @@
 - 请求头随机化（User-Agent、语言与 Chromium Client Hints）
 - 支持逐行多账号轮询，账号间随机延迟
 - 断网预演、时间轴日志、脱敏通知与 TASK_SUMMARY
+- 日志按账号序号显示；账号备注、令牌声明、服务返回的身份和原始回执仅用于配置或业务判断。
 
 ## 环境变量与参数
 
@@ -25,7 +26,7 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：打开 https://donate.avman.ai 并登录；按 F12 打开开发者工具 → Network；手动执行一次签到，选中 check_in 请求，在 Request Headers 中复制 Authorization 字段的完整 token 值（不要包含 Authorization: 或 Bearer 前缀）。每个非空行填写一个账号的 token；可选 备注|token，仅在第一个竖线处分割。
-- 填写格式：每行一个 JWT Token；可选 备注|token
+- 填写格式：每行一个 JWT Token；可选 备注|token，日志按账号序号显示。
 
 ### 可选参数
 
@@ -74,7 +75,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `45fecc18561dd7d96638ce2a829da5e754b318f4828795c5aa0e3bff55cf34ba`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/bb9220b13809926a`。
+SHA-256 `2120e8a2784d2a5757fd10864fc37b8f279d55ad261e842c8f2a3036a43db220`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/bb9220b13809926a`。
 
 ## 副作用与风险
 

@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/kxdao.py`
 - 青龙命令：`python3 scripts/kxdao.py`
 - 建议 Cron：`55 6 * * *`
-- 发布哈希：`0ab551f1ca98eca1d3a14bf8410bd56e0c27ff3cc69d2b6de47dcc603d2745f7`
-- 许可证：`Apache-2.0`
+- 发布哈希：`d8f9afa61362b46232063612e431289ac76940fdb5e1c7f65468bc361c2b2721`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -14,6 +14,8 @@
 - 多账号逐行配置、独立处理，失败闭合并汇总进程退出状态。
 - 完全断网预演、带时间和阶段耗时的脱敏日志、账号统计与唯一 TASK_SUMMARY JSON。
 - 官方返回非敏感用户名时原样显示；支持青龙通知开关与脚本选择、失败不改变业务退出码。
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
 
 ## 环境变量与参数
 
@@ -68,7 +70,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `0ab551f1ca98eca1d3a14bf8410bd56e0c27ff3cc69d2b6de47dcc603d2745f7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0ad17018f1f68b77`。
+SHA-256 `d8f9afa61362b46232063612e431289ac76940fdb5e1c7f65468bc361c2b2721`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0ad17018f1f68b77`。
 
 ## 副作用与风险
 
@@ -77,4 +79,4 @@ SHA-256 `0ab551f1ca98eca1d3a14bf8410bd56e0c27ff3cc69d2b6de47dcc603d2745f7`；基
 
 ## 许可证与来源
 
-上游 `HeiDaotu/WFRobertQL` / `kxdao.py` / `ea26c01212613710e7bfd92ca3cf0b6ee13695c7`。
+作者自有来源 `candidates/0ad17018f1f68b77/kxdao.py`。

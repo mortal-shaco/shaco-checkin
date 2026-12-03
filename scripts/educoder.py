@@ -18,8 +18,8 @@
 """头歌（Educoder）课堂签到 - 青龙维护版。
 
 功能清点（相对上游 src/sign.py）：
-- POST /api/accounts/login.json 使用账号密码登录，读取 name / school / login / user_id
-- 按配置的课程 ID 查询课堂考勤列表，对进行中的考勤提交签到码
+- 使用本人账号正常登录，核验会话证据，不输出任何个人身份字段
+- 隐藏课程 ID，只读查询官方考勤历史与当前开放状态
 - 支持查询考勤历史（只读）；可选短时轮询等待考勤开始（替代上游无限交互等待）
 - 移除交互式 input()、硬编码示例凭据、无超时请求与无限阻塞轮询
 - 增加逐行多账号、EDUCODER_DRY_RUN 断网预演、请求超时、时间轴日志、青龙通知与 TASK_SUMMARY
@@ -54,6 +54,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -61,7 +62,6 @@ TITLE = "头歌平台课堂签到"
 CATALOG_ID = "56a92f26b6487e35"
 BASE = "https://data.educoder.net"
 LOGIN_API = BASE + "/api/accounts/login.json"
-SIGN_API = BASE + "/api/weapps/course_member_attendances.json"
 DEFAULT_TIMEOUT = 20
 MAX_BYTES = 1048576
 TRUE_VALUES = {"1", "true", "yes", "on"}
@@ -81,6 +81,89 @@ UA = (
 )
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 class SafeError(Exception):
     """只允许固定的脱敏说明进入日志。"""
 
@@ -95,11 +178,6 @@ def log(text: str) -> None:
 
 def env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
-
-
-def compact(value: Any, limit: int = 160) -> str:
-    text = re.sub(r"\s+", " ", str(value or "")).strip()
-    return text[:limit]
 
 
 def resolve_timeout() -> float:
@@ -207,15 +285,14 @@ def load_accounts() -> Tuple[List[Dict[str, str]], str]:
 
 
 class AccountRunner:
-    def __init__(self, number: int, login: str) -> None:
+    def __init__(self, number: int) -> None:
         self.number = number
         self.started = time.monotonic()
         self.stats = dict.fromkeys(STATES, 0)
         self.status = "failure"
-        self.identity = compact(login, 64)
 
     def display(self) -> str:
-        return self.identity or "账号{}".format(self.number)
+        return str(self.number)
 
     def stage(self, number: int, name: str, operation):
         started = time.monotonic()
@@ -261,6 +338,39 @@ class AccountRunner:
         )
 
 
+class ServiceStop(SafeError):
+    """The service requires user action or rate-limit backoff."""
+
+
+class RejectRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def verify_protection(status, text):
+    if status in {403, 412, 418, 423, 429, 503}:
+        raise ServiceStop(f"平台拒绝请求或限制访问（HTTP {status}），请在官方入口处理")
+    if 300 <= status < 400:
+        raise ServiceStop("平台要求跳转或重新验证，请在官方入口处理")
+    try:
+        payload = json.loads(text)
+    except ValueError:
+        payload = text
+    if isinstance(payload, dict):
+        response_code = str(payload.get("code") or payload.get("status") or "")
+        messages = (payload.get("message"), payload.get("msg"), payload.get("error"))
+        flag = any(payload.get(name) is True for name in ("captcha_required", "needCaptcha", "requireVerification"))
+        if response_code in {"403", "412", "418", "423", "429", "503"} or flag:
+            raise ServiceStop("平台要求人工验证或限制访问，请在官方入口处理")
+        check = " ".join(value for value in messages if isinstance(value, str))
+    elif isinstance(payload, str):
+        check = payload[:32_768]
+    else:
+        check = ""
+    if re.search(r"验证码|人机验证|风控|请求频繁|设备验证|定位权限|验证手机号|captcha|too many requests", check, re.I):
+        raise ServiceStop("平台要求人工验证或限制访问，请在官方入口处理")
+
+
 class EducoderClient:
     def __init__(self, timeout: float) -> None:
         self.timeout = timeout
@@ -268,6 +378,7 @@ class EducoderClient:
         self.opener = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(self.jar),
             urllib.request.ProxyHandler({}),
+            RejectRedirects(),
         )
 
     def request(
@@ -313,6 +424,7 @@ class EducoderClient:
             text = raw.decode("utf-8", errors="replace")
         except Exception as exc:
             raise SafeError("响应解码失败") from exc
+        verify_protection(status, text)
         return status, text, response_headers
 
     def has_session_cookie(self) -> bool:
@@ -350,47 +462,17 @@ def do_login(
             "Referer": "https://www.educoder.net/",
         },
     )
-    if status in (401, 403):
-        raise SafeError("登录凭据无效")
+    if status == 401:
+        raise SafeError("登录未获授权，请在官方入口核对")
     if status != 200:
         raise SafeError("登录请求失败（HTTP {}）".format(status))
-    if "user_id" not in text:
-        message = "登录未确认业务成功"
-        try:
-            payload = parse_json_object(text)
-            msg = compact(payload.get("message"), 80)
-            if msg:
-                message = "登录失败：{}".format(msg)
-        except SafeError:
-            pass
-        raise SafeError(message)
     payload = parse_json_object(text)
-    if "user_id" not in payload:
-        raise SafeError("登录响应缺少 user_id")
+    user_id = payload.get("user_id")
+    if isinstance(user_id, bool) or not isinstance(user_id, (str, int)) or str(user_id).strip() in {"", "0"}:
+        raise SafeError("登录未获有效本人身份，请在官方入口核对")
     if not client.has_session_cookie():
         raise SafeError("登录未获得有效会话 Cookie")
-    name = compact(payload.get("name"), 64)
-    school = compact(payload.get("school"), 64)
-    login_name = compact(payload.get("login") or login, 64)
-    user_id = compact(payload.get("user_id"), 32)
-    identity = name or login_name
-    detail_parts = ["登录成功"]
-    if identity:
-        detail_parts.append("公开身份：{}".format(identity))
-    if school:
-        detail_parts.append("学校：{}".format(school))
-    if user_id:
-        detail_parts.append("UID：{}".format(user_id))
-    return (
-        "success",
-        "；".join(detail_parts),
-        {
-            "identity": identity,
-            "login": login_name,
-            "school": school,
-            "user_id": user_id,
-        },
-    )
+    return "success", "平台已确认本人登录会话", {}
 
 
 def fetch_attendances(
@@ -421,6 +503,25 @@ def fetch_attendances(
     return payload
 
 
+def calendar_date(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+    match = re.fullmatch(
+        r"([0-9]{4})([-/])([0-9]{1,2})\2([0-9]{1,2})"
+        r"([T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,6})?)?(?:Z|[+-][0-9]{2}:[0-9]{2})?)?",
+        value.strip(),
+    )
+    if match is None:
+        return ""
+    year, _, month, day, clock = match.groups()
+    date = f"{year}-{int(month):02d}-{int(day):02d}"
+    try:
+        timestamp = datetime.fromisoformat(date + (clock or "").replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    return timestamp.date().isoformat()
+
+
 def do_history(
     client: EducoderClient, course_id: str
 ) -> Tuple[str, str, Dict[str, Any]]:
@@ -429,82 +530,27 @@ def do_history(
     count = len(attendances)
     if count == 0:
         return "alreadyComplete", "考勤历史为空", {"count": 0}
-    latest = attendances[0] if isinstance(attendances[0], dict) else {}
-    date = compact(latest.get("attendance_date"), 32)
-    detail = "已读取考勤历史 {} 条".format(count)
+    latest = attendances[0]
+    date = calendar_date(latest.get("attendance_date")) if isinstance(latest, dict) else ""
+    detail = f"已读取考勤历史 {count} 条"
     if date:
-        detail += "；最近日期 {}".format(date)
+        detail += f"；最近日期 {date}"
     return "success", detail, {"count": count}
 
 
-def pick_active_attendance(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    attendances = payload.get("attendances") or []
-    if not attendances:
-        return None
-    first = attendances[0]
-    if not isinstance(first, dict):
-        return None
-    if compact(first.get("status")).lower() == "history":
-        return None
-    return first
-
-
-def do_sign_once(
-    client: EducoderClient, course_id: str
-) -> Tuple[str, str, Dict[str, Any]]:
-    payload = fetch_attendances(client, course_id)
-    active = pick_active_attendance(payload)
-    if active is None:
-        return "alreadyComplete", "当前没有进行中的课堂签到", {"active": False}
-
-    attendance_id = active.get("id")
-    attendance_mode = active.get("mode")
-    code = active.get("attendance_code")
-    if attendance_id is None or attendance_mode is None or code is None:
-        raise SafeError("进行中考勤缺少必要字段")
-
-    form = urllib.parse.urlencode(
-        {
-            "attendance_id": str(attendance_id),
-            "attendance_mode": str(attendance_mode),
-            "code": str(code),
-        }
-    ).encode("utf-8")
-    status, text, _headers = client.request(
-        SIGN_API,
-        "POST",
-        form,
-        {
-            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-            "Origin": "https://www.educoder.net",
-            "Referer": "https://www.educoder.net/",
-        },
-    )
-    if status in (401, 403):
-        raise SafeError("签到凭据无效或会话已过期")
-    if status != 200:
-        raise SafeError("签到请求失败（HTTP {}）".format(status))
-    if "success" not in text:
-        raise SafeError("签到未确认业务成功")
-    return "success", "课堂签到成功", {"active": True, "attendance_id": attendance_id}
-
-
-def do_sign_with_wait(
-    client: EducoderClient, course_id: str, wait_seconds: int
-) -> Tuple[str, str, Dict[str, Any]]:
+def read_open_attendance(client, course_id, wait_seconds):
     deadline = time.monotonic() + wait_seconds
-    attempt = 0
     while True:
-        attempt += 1
-        state, detail, result = do_sign_once(client, course_id)
-        if state == "success":
-            if attempt > 1:
-                detail = "{}（轮询 {} 次后）".format(detail, attempt)
-            return state, detail, result
+        payload = fetch_attendances(client, course_id)
+        attendances = payload["attendances"]
+        if attendances:
+            latest = attendances[0]
+            if not isinstance(latest, dict) or not isinstance(latest.get("status"), str):
+                raise SafeError("当前考勤状态无法核对，请在官方入口查询")
+            if latest["status"].strip().lower() != "history":
+                return "skipped", "平台返回考勤记录；请在头歌官方课堂查看与签到", {}
         if wait_seconds <= 0 or time.monotonic() >= deadline:
-            if wait_seconds > 0:
-                detail = "{}；已等待 {} 秒仍未开始".format(detail, wait_seconds)
-            return state, detail, result
+            return "skipped", "未发现开放考勤；实际签到请在头歌官方课堂完成", {}
         time.sleep(1)
 
 
@@ -521,12 +567,7 @@ def run_account(
             raise SafeError("登录名或密码为空")
         if not account.get("course_id"):
             raise SafeError("课程 ID 为空")
-        course = compact(account["course_id"], 32)
-        return (
-            "success",
-            "账号本地格式检查通过；课程 ID {}；动作 {}".format(course, action),
-            None,
-        )
+        return "success", "账号和课程参数格式已核对", None
 
     runner.stage(1, "参数检查", parameter_check)
 
@@ -535,7 +576,7 @@ def run_account(
         if action == "history":
             runner.skip(3, "查询考勤历史", "断网预演：不请求考勤接口")
         else:
-            runner.skip(3, "执行课堂签到", "断网预演：不请求签到接口")
+            runner.skip(3, "读取当前考勤状态", "断网预演：不请求考勤接口")
         runner.status = "dry-run"
         log(
             "账号 {}：无网络预演通过；未验证真实凭据或业务结果".format(
@@ -548,14 +589,7 @@ def run_account(
     business_state = {"state": "failure"}
 
     def login_stage():
-        state, detail, result = do_login(
-            client, account["login"], account["password"]
-        )
-        if isinstance(result, dict):
-            identity = str(result.get("identity") or "")
-            if identity:
-                runner.identity = identity
-        return state, detail, result
+        return do_login(client, account["login"], account["password"])
 
     runner.stage(2, "登录", login_stage)
 
@@ -569,19 +603,19 @@ def run_account(
         runner.stage(3, "查询考勤历史", history_stage)
     else:
 
-        def sign_stage():
-            state, detail, result = do_sign_with_wait(
-                client, account["course_id"], wait_seconds
-            )
+        def state_stage():
+            state, detail, result = read_open_attendance(client, account["course_id"], wait_seconds)
             business_state["state"] = state
             return state, detail, result
 
-        runner.stage(3, "执行课堂签到", sign_stage)
+        runner.stage(3, "读取当前考勤状态", state_stage)
 
     if runner.stats["failure"] or business_state["state"] == "failure":
         runner.status = "failure"
     elif business_state["state"] == "alreadyComplete":
         runner.status = "alreadyComplete"
+    elif business_state["state"] == "skipped":
+        runner.status = "manual-required"
     else:
         runner.status = "success"
 
@@ -747,7 +781,7 @@ def main() -> int:
     action = "sign"
     config_error: Optional[str] = None
 
-    log("========== {} ==========".format(TITLE))
+    log("🚀 {} · 状态查询".format(TITLE))
     log(
         "开始时间：{}；运行模式：{}；账号数：待解析".format(
             started_at, "断网预演" if dry_run else "真实执行"
@@ -775,13 +809,19 @@ def main() -> int:
 
     accounts: List[AccountRunner] = []
     if config_error is None:
+        stopped = False
         for number, account in enumerate(accounts_data, 1):
-            runner = AccountRunner(number, account["login"])
+            runner = AccountRunner(number)
             accounts.append(runner)
             try:
-                run_account(
-                    runner, account, timeout, wait_seconds, action, dry_run
-                )
+                if stopped:
+                    runner.skip(1, "访问保护", "平台已要求人工验证或暂缓访问")
+                    runner.status = "skipped"
+                else:
+                    run_account(runner, account, timeout, wait_seconds, action, dry_run)
+            except ServiceStop:
+                stopped = True
+                runner.status = "failure"
             except SafeError:
                 runner.status = "failure"
             except Exception:
@@ -789,17 +829,18 @@ def main() -> int:
                 log("账号 {}：❌ 未预期的本地错误，详情已抑制".format(number))
             finally:
                 runner.finish()
-            if not dry_run and number != len(accounts_data):
+            if not dry_run and not stopped and number != len(accounts_data):
                 time.sleep(1)
 
     account_total = len(accounts_data)
     counts = {
         state: sum(a.status == state for a in accounts)
-        for state in ("success", "alreadyComplete", "failure", "dry-run")
+        for state in ("success", "alreadyComplete", "failure", "dry-run", "manual-required", "skipped")
     }
     succeeded = counts["success"] + counts["alreadyComplete"]
     failed = account_total if config_error else counts["failure"]
-    exit_code = 1 if config_error or failed else 0
+    manual = counts["manual-required"]
+    exit_code = 1 if config_error or failed or manual else 0
     if config_error:
         status = "configuration-error"
         final_label = "配置错误"
@@ -809,6 +850,9 @@ def main() -> int:
     elif failed:
         status = "failure"
         final_label = "失败"
+    elif manual:
+        status = "manual-action-required"
+        final_label = "签到需在头歌官方课堂完成"
     elif dry_run:
         status = "dry-run"
         final_label = "预演完成"
@@ -826,10 +870,13 @@ def main() -> int:
             "是" if config_error else "否",
         )
     )
+    if manual or counts["skipped"]:
+        body += f" 需在官方课堂完成：{manual}；服务保护后跳过账号：{counts['skipped']}。"
     log("阶段 通知：开始")
     notification_started = time.monotonic()
+    _ql_run_footer, _ = random_text(dry_run=dry_run or bool(failed), timeout=3.0)
     try:
-        notification = notify(body, dry_run)
+        notification = notify((body + "\n" + _ql_run_footer), dry_run)
     except Exception:
         notification = "unavailable-or-failed"
         log("通知：⚠️ 适配器发现或调用失败；保留业务退出码")
@@ -877,6 +924,14 @@ def main() -> int:
                 "configurationError": bool(config_error),
                 "action": action,
                 "tasks": tasks,
+                "accountStatistics": {"total": account_total, "success": counts["success"],
+                                      "alreadyComplete": counts["alreadyComplete"], "failed": failed,
+                                      "dryRunPassed": counts["dry-run"], "skipped": counts["skipped"],
+                                      "manualRequired": manual},
+                "taskStatistics": {"total": sum(tasks.values()), "success": 0 if dry_run else tasks["success"],
+                                   "dryRunChecks": tasks["success"] if dry_run else 0,
+                                   "alreadyComplete": tasks["alreadyComplete"], "skipped": tasks["skipped"],
+                                   "failed": tasks["failure"]},
                 "notification": notification,
                 "startTime": started_at,
                 "finishTime": finished_at,
@@ -888,6 +943,7 @@ def main() -> int:
         ),
         flush=True,
     )
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 

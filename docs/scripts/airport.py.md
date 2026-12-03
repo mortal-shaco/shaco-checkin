@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/airport.py`
 - 青龙命令：`python3 scripts/airport.py`
 - 建议 Cron：`27 1 * * *`
-- 发布哈希：`be0f937c6ab3a8f87a8c9f321bdcb9ba5c40bc32cf3b063e94431004aa203702`
+- 发布哈希：`cebb4da7e7db16c8ff54ee2583620613c7df0d0dc502325a3b325a29f57ae633`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -15,6 +15,7 @@
 - 逐行多账号及旧版单账号参数兼容，失败账号不阻止后续账号执行。
 - 脱敏的逐账号报告、统计、单行 TASK_SUMMARY 和青龙通知。
 - 完全断网预演验证参数与执行计划，预演不代表真实账号业务成功。
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -83,7 +84,7 @@ SUYING_ACCOUNTS 每个非空行一个账号，以第一个 | 分隔同一账号�
 
 ## 验证与兼容性
 
-SHA-256 `be0f937c6ab3a8f87a8c9f321bdcb9ba5c40bc32cf3b063e94431004aa203702`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8cd72e9849a3c893`。
+SHA-256 `cebb4da7e7db16c8ff54ee2583620613c7df0d0dc502325a3b325a29f57ae633`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8cd72e9849a3c893`。
 
 ## 副作用与风险
 

@@ -1,446 +1,730 @@
 #!/usr/bin/env python3
 # name: 艾特校园圈
 # cron: 21 10,23 * * *
-# author: 清风
-# Upstream: Rookie-wb-WH/ql_scripts, atxyq.py
-# License: MIT (effectiveLicense supplied by source catalog).
-"""艾特校园圈独立维护版（Python 3.9+，仅标准库）。
+# SPDX-License-Identifier: MIT
 
-在微信小程序内登录，抓取自己发往 api.atxz.cool 的请求头 Authorization 与
-Uid，原样填写 atxyqs，每个非空行 Authorization#Uid；只在第一个 # 拆分。
-旧版 @ 多账号分隔已迁移为换行，勿填他人凭据。凭据失效后重新登录抓取。
-每天 10:09、23:09 运行。默认查询信息、签到、领取普通任务奖励、查询积分。
-ATXYQ_LIKE=1 开启最多两篇文章各点赞后取消点赞（原上游连续动作）。
-ATXYQ_POST=1 开启发布一篇动态；一言优先，失败回退本地文本，可用
-ATXYQ_LOCAL_TEXT 覆盖本地正文。附图可选：ATXYQ_IMAGE_NAME 填自己的已上传
-图片文件名，ATXYQ_IMAGE_DIR 填该图片的服务目录；不会伪造或上传图片。
-atxyqDel 默认 0；整数非零开启删除自己最近十篇列表内的帖子，谨慎开启。
-ATXYQ_ASSIST 可填自己确认的目标 JSON，字段 topicId、text、userId、schoolId；
-开启 ATXYQ_HELP_LIKE=1 或 ATXYQ_INVITE=1 才执行助力或邀请绑定。
-不读取上游远程助力配置或广告，不默认删除、公开互动或绑定邀请。
-ATXYQ_DRY_RUN=1 完全断网，仅验证配置和动作计划（含通知模拟），不是业务成功。
-QINGLONG_NOTIFY 未设置时按上架状态；置 0/false/no/off 禁用；可指定 QINGLONG_NOTIFY_DIR。
-所有账号独立处理，任一失败退出非零；未知响应失败闭合，不输出原始响应。
-"""
+# qinglong-http-checkin: begin
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
-import datetime
-import importlib.util
+from dataclasses import dataclass
+from datetime import datetime
+from importlib import import_module, util
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 import os
 from pathlib import Path
-import random
+import re
 import subprocess
-import sys
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
-
-TITLE = '艾特校园圈'
-BASE = 'https://api.atxz.cool/api/'
-OFF = {'0', 'false', 'no', 'off'}
-LOCAL = '珍惜校园时光，每一天都是新的开始。'
-
-class TaskError(Exception):
-    pass
+from typing import Callable, Optional
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-def log(text):
-    print('[%s] %s' % (datetime.datetime.now().strftime('%H:%M:%S'), text), flush=True)
+class CheckinError(Exception):
+    """A fixed diagnostic that is safe to show in logs."""
 
 
-def flag(name):
-    value = os.getenv(name, '0').strip().lower()
-    if value not in OFF | {'1', 'true', 'yes', 'on'}:
-        raise TaskError('%s 必须填写 0 或 1' % name)
-    return value not in OFF
+class ServiceStop(CheckinError):
+    """The service sent a verification, throttling, or risk-control response."""
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise TaskError('拒绝重定向，避免凭据跨站发送')
+class AuthorizationStop(CheckinError):
+    """The current account needs a fresh authorized login."""
 
 
-def http(url, method='GET', headers=None, query=None, data=None, form=False,
-         limit=1048576, timeout=15):
-    if query:
-        url += '?' + urllib.parse.urlencode(query)
-    hdr = dict(headers or {})
-    body = None
-    if data is not None:
-        body = (urllib.parse.urlencode(data).encode() if form else
-                json.dumps(data, ensure_ascii=False).encode())
-        hdr['Content-Type'] = ('application/x-www-form-urlencoded' if form else 'application/json')
-    req = urllib.request.Request(url, data=body, headers=hdr, method=method)
+class RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, msg, headers, new_url):
+        return None
+
+
+@dataclass(frozen=True)
+class Result:
+    status: str
+    detail: str
+    identity: str = ""
+    values: dict = None
+
+
+@dataclass(frozen=True)
+class Checkin:
+    title: str
+    catalog_id: str
+    credential_name: str
+    dry_run_name: str
+    phases: tuple
+    timeout: float = 15
+    timeout_name: str = ""
+    maximum_timeout: int = 60
+    credential_alias: str = ""
+    cookie: bool = False
+    fail_invalid_configuration: bool = False
+    account_labels_name: str = ""
+    normalize_account: Optional[Callable] = None
+    continue_after_failure: bool = False
+
+
+@dataclass(frozen=True)
+class Credential:
+    value: str
+    label: str = ""
+    error: str = ""
+
+
+ICONS = {"success": "✅", "already": "☑️", "skipped": "⏭️", "failed": "❌"}
+STATUS_LABELS = {"success": "成功", "already": "已完成", "skipped": "跳过", "failed": "失败"}
+ENABLED = {"1", "true", "on", "yes"}
+DISABLED = {"", "0", "false", "off", "no"}
+BLOCKED = re.compile(r"验证码|人机验证|安全验证|风险控制|操作频繁|请求频繁|请求过多|稍后再试|captcha|too many requests", re.I)
+
+
+def safe_text(value, credential):
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        return ""
+    value = str(value)
+    secrets = {credential}
+    secrets.update(part.partition("=")[2].strip() for part in credential.split(";") if "=" in part)
+    for secret in sorted(secrets - {""}, key=len, reverse=True):
+        value = value.replace(secret, "[凭据已隐藏]")
+    value = re.sub(r"(?<!\d)1[3-9]\d{9}(?!\d)|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", "[联系方式已隐藏]", value)
+    value = re.sub(r"(?:cookie|token|password|authorization|session|deviceid)\s*[:=]\s*\S+", "[凭据已隐藏]", value, flags=re.I)
+    return " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())[:100]
+
+
+def check_service_message(message):
+    if BLOCKED.search(message):
+        raise ServiceStop("服务要求验证、限流或限制操作，已停止，请在浏览器检查账号状态")
+
+
+def read_reply(url, timeout, *, headers, method="GET", max_bytes=65_536, post_data=None):
+    body = post_data if isinstance(post_data, bytes) else (b"" if method == "POST" else None)
+    request = Request(url, data=body, headers=headers, method=method)
     try:
-        with urllib.request.build_opener(NoRedirect()).open(req, timeout=timeout) as response:
-            if response.status != 200:
-                raise TaskError('HTTP 状态未成功')
-            raw = response.read(limit + 1)
-            if len(raw) > limit:
-                raise TaskError('响应超过大小限制')
-        return json.loads(raw.decode('utf-8')) if raw.strip() else None
-    except TaskError:
-        raise
-    except urllib.error.HTTPError as exc:
-        raise TaskError('HTTP 请求失败（状态 %d）' % exc.code) from None
-    except Exception:
-        raise TaskError('网络、超时或响应解析失败') from None
-
-
-def normalized(value):
-    return ' '.join(value.split()) if isinstance(value, str) else ''
-
-
-def public_text():
-    fallback = normalized(os.getenv('ATXYQ_LOCAL_TEXT', LOCAL))
-    if not fallback or len(fallback) > 280:
-        raise TaskError('ATXYQ_LOCAL_TEXT 必须为 1 至 280 字')
+        with build_opener(RejectRedirects()).open(request, timeout=timeout) as reply:
+            raw = reply.read(max_bytes + 1)
+            encoding = reply.headers.get_content_charset() or "utf-8"
+    except HTTPError as error:
+        if error.code in {403, 429, 503}:
+            raise ServiceStop(f"服务拒绝访问或要求稍后重试（HTTP {error.code}）") from None
+        if 300 <= error.code < 400 or error.code == 401:
+            raise AuthorizationStop("会话未获授权，请在浏览器重新登录") from None
+        raise CheckinError(f"请求失败（HTTP {error.code}）") from None
+    except (URLError, TimeoutError, OSError, ValueError):
+        raise CheckinError("网络请求失败或超时") from None
+    if len(raw) > max_bytes:
+        raise CheckinError("响应过大，已停止读取")
     try:
-        # 单独创建请求，不向文本提供方传递账号请求头或凭据。
-        d = http('https://v1.hitokoto.cn/?encode=json', limit=16384, timeout=8)
-        text = normalized(d.get('hitokoto'))
-        author, source = normalized(d.get('from_who')), normalized(d.get('from'))
-        if not text:
-            raise TaskError('缺少正文')
-        if author and source:
-            text += ' —— %s《%s》' % (author, source)
-        elif source:
-            text += ' ——《%s》' % source
-        elif author:
-            text += ' —— %s' % author
-        if len(text) > 280:
-            raise TaskError('正文过长')
-        log('一言正文与署名获取成功')
-        return text
-    except Exception:
-        log('⚠️ 一言不可用或内容不合格，使用本地正文')
-        return fallback
+        return raw.decode(encoding).strip()
+    except (LookupError, UnicodeError):
+        raise CheckinError("响应编码无法识别") from None
 
 
-def explicit_success(d):
-    # 用于上游只检查 HTTP 200、未给出业务契约的动作；未知结果必须失败。
-    return d is True or (isinstance(d, dict) and d.get('success') is True)
-
-
-def number(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0
-
-
-class Account:
-    def __init__(self, idx, line, cfg, dry):
-        self.idx, self.line, self.cfg, self.dry = idx, line, cfg, dry
-        self.stats = dict(total=0, success=0, alreadyComplete=0, skipped=0, failed=0)
-        self.school = None
-        self.tasks = None
-        self.identity = False
-        self.headers = {}
-        self.uid = ''
-
-    def api(self, path, method='GET', query=None, data=None, form=False):
-        if self.dry:
-            raise TaskError('预演禁止 HTTP')
-        return http(BASE + path, method, self.headers, query, data, form)
-
-    def step(self, title, action=None, enabled=True, ready=True):
-        self.stats['total'] += 1
-        start = time.monotonic()
-        prefix = '账号 %d · 阶段 %d %s' % (self.idx, self.stats['total'], title)
-        log(prefix + ' 开始')
-        try:
-            if not enabled:
-                outcome, detail = 'skipped', '未开启可选动作'
-            elif not ready:
-                outcome, detail = 'failed', '前置阶段失败，未发送请求'
-            elif self.dry:
-                outcome, detail = 'skipped', 'DRY_RUN：配置有效，模拟动作，不发送请求'
-            else:
-                detail = action() or '已验证成功'
-                outcome = 'success'
-        except TaskError as exc:
-            outcome, detail = 'failed', str(exc)
-        except Exception:
-            outcome, detail = 'failed', '响应字段或业务契约不符合预期'
-        self.stats[outcome] += 1
-        log('%s %s %s（%.2f 秒）' % (prefix, {'success':'✅','skipped':'⏭️','failed':'❌'}[outcome], detail, time.monotonic()-start))
-        return outcome != 'failed'
-
-    def user(self):
-        d = self.api('atUserInfoDetails/getUserInfo', query={'userId':self.uid})
-        if not isinstance(d, dict) or not isinstance(d.get('nickName'), str) or not isinstance(d.get('userInfo'), dict):
-            raise TaskError('账号信息无法验证')
-        # 仅打印官方昵称，不打印 UID 请求头、手机号、设备或会话字段。
-        nickname = d['nickName'].replace('\n',' ').replace('\r',' ')
-        if self.headers['Authorization'] in nickname:
-            raise TaskError('身份字段包含凭据，拒绝输出')
-        self.identity = True
-        return '官方昵称：' + nickname
-
-    def schools(self):
-        d = self.api('integralSignSch/self')
-        if not isinstance(d, list) or not d or not d[0].get('enabled') or not d[0].get('schId'):
-            raise TaskError('学校签到未启用或学校信息无效')
-        self.school = d[0]['schId']
-        return '学校信息验证成功'
-
-    def task_list(self):
-        d = self.api('integralTask/self', query={'schoolId':self.school,'sort':'sort'})
-        if not isinstance(d, list):
-            raise TaskError('任务列表格式不符')
-        tasks = {}
-        for item in d:
-            t = item['integralTask']
-            if not t.get('id') or not isinstance(t.get('name'), str) or not number(t.get('value')):
-                raise TaskError('任务字段无效')
-            tasks[t['name']] = t
-        self.tasks = tasks
-        return '已验证 %d 项任务' % len(tasks)
-
-    def sign(self):
-        d = self.api('integralSignUser/sign')
-        if not isinstance(d, dict) or 'message' in d or not number(d.get('running')) or not number(d.get('points')):
-            raise TaskError('签到未返回可验证的连续天数与积分')
-        return '签到成功：连续 %s 天，获得 %s 分' % (d['running'], d['points'])
-
-    def articles(self, own=False):
-        d = self.api('atReleaseInfo/userPage' if own else 'atReleaseInfo/queryMiniIndex', query=(
-            {'createBy':self.uid,'size':'10','page':'0','releaseType':'1'} if own else
-            {'schoolId':self.school,'sort':'createTime,desc','size':'10','page':str(random.randint(1,3)), 'releaseType':'0','status':'0'}))
-        if not isinstance(d, dict) or not isinstance(d.get('content'), list):
-            raise TaskError('文章列表格式无效')
-        return d['content']
-
-    def like(self):
-        articles = self.articles()[:2]
-        for article in articles:
-            payload = {'releaseId':article['id'],'user':{'id':self.uid},'text':article['text'],'toUser':article['user']['id']}
-            # 原接口为切换状态，保留上游成对操作；结果顺序不符即停止。
-            if self.api('atReleaseInfoLike','POST',data=payload) is not True:
-                raise TaskError('点赞未返回 true；停止切换，避免额外变更')
-            log('✅ 点赞业务返回 true')
-            time.sleep(random.uniform(2,4))
-            if self.api('atReleaseInfoLike','POST',data=payload) is not False:
-                raise TaskError('取消点赞未返回 false')
-            log('✅ 取消点赞业务返回 false')
-        return '已验证 %d 篇文章的成对点赞操作' % len(articles)
-
-    def post(self):
-        images = []
-        if self.cfg['image_name']:
-            d = self.api('ossImg/add', query={'url':self.cfg['image_name'],'dir':self.cfg['image_dir'],'userId':self.uid})
-            if not isinstance(d,dict) or not d.get('url') or not d.get('dir'):
-                raise TaskError('图片登记未返回有效路径')
-            images = [{'url':d['url'],'dir':d['dir']}]
-            log('✅ 已有图片登记成功')
-        text = public_text()
-        d = self.api('atReleaseInfo','POST',data={'releaseType':1,'text':text,'tab':'珍惜校园时光',
-            'releaseInfoImgs':images,'schoolId':self.school,'luck':False,'luckDrawInfo':None,'anonymous':False})
-        if not isinstance(d,dict) or type(d.get('status')) is not int or d['status'] != 1 or d.get('text') != text:
-            raise TaskError('发帖未返回 status=1 与相同正文')
-        return '发布文章成功，正文与业务状态已核对'
-
-    def balance(self):
-        d = self.api('points/self')
-        if not number(d):
-            raise TaskError('积分不是有效非负数')
-        return d
-
-    def reward(self):
-        eligible = [t for name,t in self.tasks.items() if name not in ('新用户奖励','集赞有奖','发布任务','邀请有奖')]
-        failures = 0
-        for t in eligible:
-            try:
-                before = self.balance()
-                d = self.api('integralTask/receiveReward','POST', data={'taskId':t['id']}, form=True)
-                after = self.balance()
-                if not explicit_success(d) and not (after - before >= t['value'] > 0):
-                    raise TaskError('奖励缺少明确成功标记且积分未验证增加')
-                log('✅ 普通任务奖励已验证，积分 %s → %s' % (before,after))
-            except Exception:
-                failures += 1
-                log('❌ 普通任务奖励未能核验；不输出原始响应')
-            time.sleep(random.uniform(2,4))
-        if failures:
-            raise TaskError('%d 项普通奖励失败或无法核验' % failures)
-        return '已核验 %d 项普通任务奖励' % len(eligible)
-
-    def delete(self):
-        articles = self.articles(own=True)
-        failures, count = 0, 0
-        for a in articles:
-            if str(a.get('user',{}).get('id')) != self.uid:
-                continue
-            count += 1
-            try:
-                self.api('atReleaseTaskRider/delete','DELETE',data={'id':a['id'],'text':a['text']})
-                if any(str(p.get('id')) == str(a['id']) for p in self.articles(own=True)):
-                    raise TaskError('删除后帖子仍在列表')
-                log('✅ 删除后已重新查询，确认帖子不在本人列表')
-            except Exception:
-                failures += 1
-                log('❌ 删除失败或未能核验')
-            time.sleep(random.uniform(2,4))
-        if failures:
-            raise TaskError('%d 篇删除未确认' % failures)
-        return '已核验删除 %d 篇本人帖子' % count
-
-    def help_like(self):
-        a = self.cfg['assist']
-        d = self.api('atReleaseInfoLike','POST',data={'releaseId':a['topicId'],'user':{'id':self.uid},'text':a['text'],'toUser':a['userId']})
-        if d is not True:
-            raise TaskError('助力点赞未返回 true，未重复尝试')
-        return '显式目标助力点赞成功'
-
-    def invite(self):
-        a = self.cfg['assist']
-        d = self.api('atWebInviteRecord/createInvitation', query={'schoolId':a['schoolId'],'userId':a['userId']})
-        if not explicit_success(d):
-            raise TaskError('邀请绑定未返回明确成功，未知结果失败闭合')
-        return '显式邀请绑定已验证成功'
-
-    def run(self):
-        start = time.monotonic()
-        try:
-            token, uid = self.line.split('#',1)
-            if not token.strip() or not uid.isdecimal() or '@' in uid or '\r' in token:
-                raise ValueError()
-            self.uid = uid
-            self.headers = {'Uid':uid,'Authorization':token,'Business':'at_xyq','Packagename':'wx8f5901dc7878cbb8',
-                'User-Agent':'Mozilla/5.0 MicroMessenger/8.0.43',
-                'Referer':'https://servicewechat.com/wx8f5901dc7878cbb8/374/page-frame.html'}
-        except Exception:
-            self.step('凭据校验', lambda: (_ for _ in ()).throw(TaskError('atxyqs 格式应为每行 Authorization#数字 Uid')), ready=False)
-            # 配置错误在 dry-run 下也必须失败。
-            return self.finish(start)
-        self.step('凭据校验', lambda:'账号参数格式验证成功')
-        ok = self.step('账号信息',self.user)
-        school_ok = self.step('学校信息',self.schools, ready=ok)
-        tasks_ok = self.step('任务列表',self.task_list, ready=ok and school_ok)
-        self.step('签到',self.sign,ready=ok)
-        self.step('文章点赞与取消点赞',self.like,enabled=self.cfg['like'],ready=ok and school_ok)
-        self.step('发布动态',self.post,enabled=self.cfg['post'],ready=ok and school_ok)
-        self.step('助力点赞',self.help_like,enabled=self.cfg['help_like'],ready=ok)
-        self.step('邀请绑定',self.invite,enabled=self.cfg['invite'],ready=ok)
-        self.step('领取普通任务奖励',self.reward,ready=ok and tasks_ok)
-        self.step('清理本人最近帖子',self.delete,enabled=self.cfg['delete'],ready=ok)
-        self.step('当前积分',lambda:'当前可用积分 %s 分' % self.balance(),ready=ok)
-        return self.finish(start)
-
-    def finish(self,start):
-        s = dict(self.stats, account=self.idx, elapsedSeconds=round(time.monotonic()-start,2))
-        log('账号 %d 统计：总任务 %d，成功 %d，已完成 %d，跳过 %d，失败 %d，耗时 %.2f 秒' %
-            (self.idx,s['total'],s['success'],s['alreadyComplete'],s['skipped'],s['failed'],s['elapsedSeconds']))
-        return s
-
-
-def notify(body,dry):
-    if os.getenv('QINGLONG_NOTIFY','1').strip().lower() in OFF:
-        return '已禁用'
-    if dry:
-        return '预演模拟通知（断网）'
-    # 使用独立进程隔离通知输出；任何异常不打印通知模块的错误正文。
-    dirs = [Path(__file__).resolve().parent]
-    if os.getenv('QINGLONG_NOTIFY_DIR'):
-        dirs.append(Path(os.environ['QINGLONG_NOTIFY_DIR']))
-    dirs.extend([Path('/ql/data/scripts'),Path('/ql/scripts')])
+def json_reply(url, timeout, **request):
+    raw = read_reply(url, timeout, **request)
     try:
-        spec = importlib.util.find_spec('notify')
-        if spec and spec.origin:
-            dirs.append(Path(spec.origin).parent)
-    except Exception:
-        pass
-    pycode = "import importlib.util,sys; s=importlib.util.spec_from_file_location('ql_notify',sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); m.send(sys.argv[2],sys.argv[3])"
-    for directory in dirs:
-        for filename in ('notify.py','sendNotify.js'):
-            p = directory / filename
-            if not p.is_file():
-                continue
-            try:
-                if filename == 'notify.py':
-                    cmd = [sys.executable,'-c',pycode,str(p),TITLE,body]
-                else:
-                    cmd = ['node','-e',"Promise.resolve(require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).catch(()=>process.exit(1))",str(p),TITLE,body]
-                r = subprocess.run(cmd,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30,check=False)
-                if r.returncode == 0:
-                    return '已发送'
-            except Exception:
-                pass
-    return '通知不可用或失败（保留业务退出码）'
-
-
-def config():
-    cfg = {k:flag(n) for k,n in [('like','ATXYQ_LIKE'),('post','ATXYQ_POST'),('help_like','ATXYQ_HELP_LIKE'),('invite','ATXYQ_INVITE')]}
-    try:
-        cfg['delete'] = int(os.getenv('atxyqDel','0')) != 0
+        payload = json.loads(raw.lstrip("\ufeff"))
     except ValueError:
-        raise TaskError('atxyqDel 必须为整数') from None
-    cfg['image_name'] = os.getenv('ATXYQ_IMAGE_NAME','').strip()
-    cfg['image_dir'] = os.getenv('ATXYQ_IMAGE_DIR','').strip()
-    if bool(cfg['image_name']) != bool(cfg['image_dir']):
-        raise TaskError('图片文件名与目录必须配套填写')
-    if cfg['post']:
-        text = normalized(os.getenv('ATXYQ_LOCAL_TEXT',LOCAL))
-        if not text or len(text)>280:
-            raise TaskError('本地正文必须为 1 至 280 字')
-    cfg['assist'] = None
-    if cfg['help_like'] or cfg['invite']:
+        check_service_message(raw)
+        raise CheckinError("服务未返回预期的 JSON，请检查会话状态") from None
+    if not isinstance(payload, dict):
+        raise CheckinError("服务返回了未知响应结构")
+    return payload
+
+
+def notify_checkin(title, body, dry_run):
+    if dry_run:
+        return "dry-run"
+    if os.getenv("QINGLONG_NOTIFY", "0").strip().lower() not in ENABLED:
+        return "disabled"
+    roots = []
+    if directory := os.getenv("QINGLONG_NOTIFY_DIR"):
+        roots.append(Path(directory))
+    roots.extend(Path(path) for path in ("/ql/data/scripts", "/ql/scripts", "/ql/data/config"))
+    installed = False
+    for root in roots:
+        path = root / "notify.py"
+        if not path.is_file():
+            continue
+        installed = True
         try:
-            a = json.loads(os.getenv('ATXYQ_ASSIST',''))
-            if not isinstance(a,dict) or not all(a.get(k) for k in ('topicId','text','userId','schoolId')):
-                raise ValueError()
-            if not all(str(a[k]).isdecimal() for k in ('topicId','userId','schoolId')) or not isinstance(a['text'],str):
-                raise ValueError()
-            cfg['assist'] = a
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                spec = util.spec_from_file_location("_checkin_local_notify", path)
+                notifier = util.module_from_spec(spec)
+                spec.loader.exec_module(notifier)
+                if notifier.send(title, body) is not False:
+                    return "sent"
         except Exception:
-            raise TaskError('助力动作需要完整的 ATXYQ_ASSIST 目标配置') from None
-    return cfg
+            continue
+    try:
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            notifier = import_module("notify")
+            installed = True
+            if notifier.send(title, body) is not False:
+                return "sent"
+    except ModuleNotFoundError:
+        pass
+    except Exception:
+        installed = True
+    for root in roots:
+        path = root / "sendNotify.js"
+        if not path.is_file():
+            continue
+        installed = True
+        code = "async function send() { const [module, title, body] = process.argv.slice(1); return await require(module).sendNotify(title, body); } send().then(x => { if (x === false) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });"
+        try:
+            result = subprocess.run(["node", "-e", code, str(path.resolve()), title, body], timeout=30,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            if result.returncode == 0:
+                return "sent"
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return "failed" if installed else "unavailable"
+
+
+def stamp():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def log(message):
+    print(f"[{stamp()}] {message}", flush=True)
+
+
+def counts(results):
+    return {status: sum(item["status"] == status for item in results) for status in ICONS}
+
+
+def describe(statistics):
+    return "\n".join(f"{ICONS[status]} {label} {statistics[status]} 项" for status, label in STATUS_LABELS.items())
+
+
+def credentials(task):
+    primary = [line.strip() for line in os.getenv(task.credential_name, "").splitlines() if line.strip()]
+    alias = []
+    if task.credential_alias:
+        alias = [line.strip() for line in os.getenv(task.credential_alias, "").splitlines() if line.strip()]
+    labels = os.getenv(task.account_labels_name, "").splitlines() if task.account_labels_name else []
+    values = {}
+    for index, raw in enumerate(primary + alias):
+        key = raw
+        label = safe_text(labels[index], raw) if index < len(labels) else ""
+        problem = ""
+        try:
+            if task.normalize_account:
+                key, raw = task.normalize_account(raw)
+            elif task.cookie:
+                raw = re.sub(r"^cookie\s*:\s*", "", raw, flags=re.I)
+                pairs = [part.strip().partition("=") for part in raw.split(";") if part.strip()]
+                if not pairs or any(not re.fullmatch(r"[!#$%&'*+.^_`|~a-zA-Z0-9-]+", name.strip()) or not sep
+                                    for name, sep, _ in pairs):
+                    raise CheckinError(f"{task.credential_name} 需要每行一个完整 Cookie")
+                names = [name.strip() for name, _, _ in pairs]
+                normalized = tuple((name.strip(), value.strip()) for name, _, value in pairs)
+                key = tuple(sorted(normalized)) if len(names) == len(set(names)) else normalized
+            if any(ord(char) < 32 or ord(char) == 127 or (task.cookie and ord(char) > 255) for char in raw):
+                raise CheckinError(f"{task.credential_name} 含有无效字符")
+        except CheckinError as error:
+            if task.fail_invalid_configuration:
+                raise
+            problem = str(error)
+        values.setdefault(key, Credential(raw, label, problem))
+    if not values:
+        raise CheckinError(f"缺少 {task.credential_name}，每个非空行填写一个账号")
+    return list(values.values())
+
+
+def run_checkin(task, legacy_summary, *, send_notice=None, prepare=None, stagger=None, configuration_exit=1):
+    start_time, started = stamp(), time.monotonic()
+    dry_run_value = os.getenv(task.dry_run_name, "0").strip().lower()
+    dry_run = dry_run_value not in DISABLED
+    log(f"🚀 {task.title} | 开始时间 {start_time} | {'断网预演' if dry_run else '正式执行'}")
+    config_error = ""
+    planned_accounts = 0
+    try:
+        log("🔄 阶段 1 检查账号配置")
+        phase_start = time.monotonic()
+        if dry_run_value not in ENABLED | DISABLED:
+            raise CheckinError(f"{task.dry_run_name} 须填写 1 或 0")
+        accounts = credentials(task)
+        planned_accounts = len(accounts)
+        if prepare:
+            prepare()
+        timeout = task.timeout
+        if task.timeout_name and (raw_timeout := os.getenv(task.timeout_name)):
+            try:
+                timeout = float(raw_timeout)
+            except ValueError:
+                raise CheckinError(f"{task.timeout_name} 须填写秒数") from None
+            if not 5 <= timeout <= task.maximum_timeout:
+                raise CheckinError(f"{task.timeout_name} 须在 5 至 {task.maximum_timeout} 秒之间")
+        log(f"✅ 阶段 1 共 {len(accounts)} 个账号 | {time.monotonic() - phase_start:.2f} 秒")
+    except CheckinError as error:
+        accounts, config_error = [], str(error)
+        log(f"❌ 阶段 1 {config_error} | {time.monotonic() - phase_start:.2f} 秒")
+
+    schedule = [(0, index, credential) for index, credential in enumerate(accounts, 1)]
+    if stagger and not dry_run:
+        schedule = sorted(((stagger(), index, credential) for _, index, credential in schedule), key=lambda row: row[0])
+    history = []
+    service_stopped = False
+    for delay, number, credential in schedule:
+        alias = f" | {credential.label}" if credential.label else ""
+        log(f"──────── 账号 {number}/{len(accounts)} 开始{alias} ────────")
+        account_start = time.monotonic()
+        outcomes = []
+        blocked = "服务已停止后续请求" if service_stopped else ""
+        identity = credential.label or f"账号{number}"
+        waiting = delay - (time.monotonic() - started)
+        if not blocked and waiting > 0:
+            log(f"⏳ 账号 {number} 按错峰配置等待约 {waiting:.1f} 秒")
+            time.sleep(waiting)
+        for phase, (label, action) in enumerate(task.phases, 2):
+            phase_start = time.monotonic()
+            log(f"🔄 阶段 {phase} {label}")
+            try:
+                if blocked:
+                    result = Result("skipped", blocked)
+                elif credential.error:
+                    raise CheckinError(credential.error)
+                elif dry_run:
+                    result = Result("skipped", "DRY_RUN_OK 断网预演，未发出请求")
+                else:
+                    result = action(credential.value, timeout)
+            except CheckinError as error:
+                result = Result("failed", str(error))
+                service_stopped |= isinstance(error, ServiceStop)
+                if credential.error or service_stopped or isinstance(error, AuthorizationStop) or not task.continue_after_failure:
+                    blocked = "服务已停止后续请求" if service_stopped else "前置阶段未完成"
+            except Exception:
+                result = Result("failed", "执行异常，详情已隐藏")
+                blocked = "前置阶段未完成"
+            if result.identity:
+                identity = result.identity
+            elapsed = round(time.monotonic() - phase_start, 3)
+            phase_data = {"task": label, "status": result.status, "detail": result.detail, "elapsedSeconds": elapsed}
+            if result.values is not None:
+                phase_data["values"] = result.values
+            outcomes.append(phase_data)
+            log(f"{ICONS[result.status]} 阶段 {phase} {label} | {result.detail} | {elapsed:.3f} 秒")
+        statistics = counts(outcomes)
+        if statistics["failed"]:
+            status = "failed"
+        elif statistics["skipped"] == len(outcomes):
+            status = "skipped"
+        elif any(outcome["status"] == "already" for outcome in outcomes):
+            status = "already"
+        else:
+            status = "success"
+        elapsed = round(time.monotonic() - account_start, 3)
+        history.append({"account": number, "identity": identity, "status": status, "subtasks": outcomes,
+                        "elapsedSeconds": elapsed})
+        log(f"{ICONS[status]} 账号 {number}/{len(accounts)} {identity} | {STATUS_LABELS[status]} | {elapsed:.3f} 秒")
+        log(describe(statistics))
+
+    task_counts = counts([outcome for row in history for outcome in row["subtasks"]])
+    account_counts = counts(history)
+    failed = account_counts["failed"]
+    passed = account_counts["success"] + account_counts["already"] + (account_counts["skipped"] if dry_run else 0)
+    status = ("configuration-error" if config_error else "partial-failure" if failed and passed
+              else "failure" if failed else "dry-run" if dry_run else "success")
+    exit_code = configuration_exit if config_error else int(bool(failed))
+    elapsed = round(time.monotonic() - started, 3)
+    finished = stamp()
+    details = "\n".join(f"{ICONS[row['status']]} {row['identity']} {STATUS_LABELS[row['status']]}\n" + "\n".join(
+        f"  {ICONS[item['status']]} {item['task']} {item['detail']}" for item in row["subtasks"]) for row in history)
+    totals = f"任务统计（{sum(task_counts.values())} 项）\n{describe(task_counts)}\n账号统计（{len(history)} 个）\n{describe(account_counts)}"
+    footer, _ = random_text(dry_run=dry_run or bool(config_error) or service_stopped, timeout=3.0)
+    log(totals)
+    sender = send_notice or notify_checkin
+    notice = sender(task.title, "\n".join(filter(None, [config_error, details, totals, footer])), dry_run)
+    log(f"🏁 完成时间 {finished} | 总耗时 {elapsed:.3f} 秒 | 最终状态：{status} | 通知 {notice}")
+    data = {"catalogId": task.catalog_id, "status": status, "dryRun": dry_run, "exitCode": exit_code,
+            "configurationError": bool(config_error), "accountStatistics": account_counts,
+            "taskStatistics": {"tasks": sum(task_counts.values()), **task_counts}, "notification": notice,
+            "startTime": start_time, "finishTime": finished, "elapsedSeconds": elapsed,
+            "accountsPlanned": planned_accounts, "accounts": history}
+    data.update(legacy_summary(data))
+    print("TASK_SUMMARY=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(footer, flush=True)
+    return exit_code
+# qinglong-http-checkin: end
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+from contextlib import contextmanager
+import sys
+from urllib.parse import urlencode
+
+
+TITLE = "艾特校园圈"
+CATALOG = "6b6ae91490051bce"
+API = "https://api.atxz.cool/api/"
+MINI = "wx8f5901dc7878cbb8"
+HOME = f"https://servicewechat.com/{MINI}/374/page-frame.html"
+
+
+def credential(row):
+    token, sep, uid = row.partition("#")
+    token, uid = token.strip(), uid.strip()
+    if not sep or not re.fullmatch(r"[ -~]{1,8192}",token) or not digits(uid):
+        raise CheckinError("使用本人 Authorization#数字 Uid，每行一组")
+    return token,uid
+
+
+def digits(value):
+    return str(value) if type(value) in (str,int) and re.fullmatch(r"[0-9]{1,24}",str(value)) else ""
+
+
+def points(value):
+    if type(value) in (int,float,str) and re.fullmatch(r"[0-9]{1,12}(?:\.[0-9]{1,4})?",str(value)):
+        return float(value)
+    raise CheckinError("官方没有返回有效积分数字")
+
+
+def option(name):
+    raw=os.getenv(name,"0").strip().lower()
+    if raw not in ENABLED|DISABLED:
+        raise CheckinError(f"{name} 须填写 1 或 0")
+    return raw in ENABLED
+
+
+class Campus:
+    def __init__(self):
+        self.schools={}
+        self.tasks={}
+        self.positions={}
+        self.opts={}
+        self.assist=None
+        self.text=""
+        self.img=("","")
+
+    def prepare(self):
+        for name in ("ATXYQ_POST","ATXYQ_LIKE","ATXYQ_HELP_LIKE","ATXYQ_INVITE"):
+            self.opts[name]=option(name)
+        remove=os.getenv("atxyqDel","0").strip()
+        if not re.fullmatch(r"[+-]?[0-9]{1,8}",remove):
+            raise CheckinError("atxyqDel 需填写原整数开关")
+        self.opts["remove"]=int(remove)!=0
+        self.img=tuple(os.getenv(name,"").strip() for name in ("ATXYQ_IMAGE_NAME","ATXYQ_IMAGE_DIR"))
+        if bool(self.img[0])!=bool(self.img[1]) or any(len(value)>350 for value in self.img):
+            raise CheckinError("图片文件名和目录必须提供合法的原本属本人配置")
+        self.text=os.getenv("ATXYQ_LOCAL_TEXT","")
+        if self.text and (not self.text.strip() or len(self.text)>280 or any(ord(x)<32 and x not in "\n\t" for x in self.text)):
+            raise CheckinError("本人正文须为 1 至 280 字")
+        if self.opts["ATXYQ_HELP_LIKE"] or self.opts["ATXYQ_INVITE"] or self.opts["ATXYQ_LIKE"]:
+            raw=os.getenv("ATXYQ_ASSIST","")
+            if not raw and self.opts["ATXYQ_LIKE"] and not (self.opts["ATXYQ_HELP_LIKE"] or self.opts["ATXYQ_INVITE"]):
+                return
+            try:
+                target=json.loads(raw)
+            except ValueError:
+                raise CheckinError("需要本人选定的 ATXYQ_ASSIST 目标配置") from None
+            if (not isinstance(target,dict) or not all(digits(target.get(key)) for key in ("topicId","userId","schoolId"))
+                    or not isinstance(target.get("text"),str) or not target["text"]):
+                raise CheckinError("需要完整的 ATXYQ_ASSIST 目标配置")
+            self.assist=target
+
+    def normalize(self,row):
+        _,uid=credential(row)
+        return uid,row
+
+    def api(self,row,timeout,endpoint,*,query=None,data=None,method="GET",form=False):
+        token,uid=credential(row)
+        headers={"Uid":uid,"Authorization":token,"Business":"at_xyq","Packagename":MINI,"Referer":HOME,
+                 "Accept":"application/json"}
+        if data is not None:
+            headers["Content-Type"]="application/x-www-form-urlencoded" if form else "application/json"
+        url=API+endpoint+("?" + urlencode(query) if query else "")
+        if data is not None:
+            data=urlencode(data).encode() if form else json.dumps(data,ensure_ascii=False).encode()
+        raw=read_reply(url,timeout,headers=headers,method=method,post_data=data,max_bytes=350_000)
+        try:
+            response=json.loads(raw)
+        except ValueError:
+            check_service_message(raw)
+            raise CheckinError("校园圈未返回有效回执") from None
+        if isinstance(response,dict):
+            for key in ("message","msg","error"):
+                message=response.get(key)
+                if isinstance(message,str):
+                    check_service_message(message)
+            if str(response.get("status",response.get("code"))) in {"403","412","418","429","503"}:
+                raise ServiceStop("校园圈要求验证或限制访问")
+        return response
+
+    def profile(self,row,timeout):
+        _,uid=credential(row)
+        response=self.api(row,timeout,"atUserInfoDetails/getUserInfo",query={"userId":uid})
+        if not isinstance(response,dict) or not isinstance(response.get("userInfo"),dict) or not isinstance(response.get("nickName"),str):
+            raise CheckinError("校园圈未返回可核对的账号资料")
+        identity=response["userInfo"]
+        official=digits(identity.get("id") or identity.get("userId"))
+        if official and official!=uid:
+            raise AuthorizationStop("本人会话与配置 Uid 不匹配，已暂停当前账号")
+        self.positions[row]=official==uid and (response.get("isSelf") is True or identity.get("isSelf") is True)
+        display=uid[:2]+"***"+uid[-2:] if len(uid)>=6 else "校园账号"
+        return Result("success","已读取脱敏账号资料",display)
+
+    def school(self,row,timeout):
+        items=self.api(row,timeout,"integralSignSch/self")
+        found=next((item for item in items if isinstance(item,dict) and item.get("enabled") in (True, 1, "1")
+                    and digits(item.get("schId"))),None) if isinstance(items,list) else None
+        if found is None:
+            raise CheckinError("未确认本人学校的可用活动")
+        self.schools[row]=found["schId"]
+        _,uid=credential(row)
+        if digits(found.get("userId") or found.get("uid"))==uid:
+            self.positions[row]=True
+        return Result("success","已核实本人学校签到活动")
+
+    def task_status(self,row,timeout):
+        entries=self.api(row,timeout,"integralTask/self",query={"schoolId":self.schools[row],"sort":"sort"})
+        if not isinstance(entries,list):
+            raise CheckinError("校园圈未提供有效任务列表")
+        self.tasks[row]=[item for item in entries if isinstance(item,dict) and isinstance(item.get("integralTask"),dict)]
+        return Result("success",f"读取学校活动 {len(self.tasks[row])} 项",values={"tasks":len(self.tasks[row])})
+
+    def sign(self,row,timeout):
+        receipt=self.api(row,timeout,"integralSignUser/sign")
+        if not isinstance(receipt,dict) or receipt.get("message"):
+            raise CheckinError("校园圈没有确认签到回执")
+        running, bonus=points(receipt.get("running")),points(receipt.get("points"))
+        return Result("success",f"连续签到 {running:g} 天 · 获得 {bonus:g} 分",values={"points":bonus,"days":running})
+
+    def balance(self,row,timeout):
+        return points(self.api(row,timeout,"points/self"))
+
+    def rewards(self,row,timeout):
+        confirmed=[item["integralTask"] for item in self.tasks[row] if item.get("canReceive") is True
+                  and digits(item["integralTask"].get("id"))
+                  and item["integralTask"].get("name") not in {"新用户奖励","发布任务","邀请有奖","集赞有奖"}]
+        if not confirmed:
+            return Result("skipped","没有可明确认领的已完成任务，请在小程序核对")
+        done=0
+        for task in confirmed:
+            before=self.balance(row,timeout)
+            if points(task.get("value"))<=0:
+                continue
+            self.api(row,timeout,"integralTask/receiveReward",method="POST",data={"taskId":task["id"]},form=True)
+            after=self.balance(row,timeout)
+            if after-before<points(task["value"]):
+                raise CheckinError(f"已确认 {done} 项奖励，后续一个领取缺少积分增加回执")
+            done+=1
+        return Result("success",f"已确认 {done} 项可领任务奖励",values={"confirmed":done})
+
+    def post(self,row,timeout):
+        if not self.opts["ATXYQ_POST"]:
+            return Result("skipped","未开启发布动态")
+        if not self.positions.get(row):
+            return Result("skipped","校园圈未明确确认本人 Uid，未提交动态")
+        images=[]
+        if self.img[0]:
+            _,uid=credential(row)
+            item=self.api(row,timeout,"ossImg/add",query={"url":self.img[0],"dir":self.img[1],"userId":uid})
+            if not isinstance(item,dict) or not all(isinstance(item.get(key),str) and item[key] for key in ("url","dir")):
+                raise CheckinError("已有图片未取得官方登记回执")
+            images=[{"url":item["url"],"dir":item["dir"]}]
+        body=self.text or random_text(timeout=3.0)[0]
+        response=self.api(row,timeout,"atReleaseInfo",method="POST",data={"releaseType":1,"text":body,
+            "tab":"珍惜校园时光","releaseInfoImgs":images,"schoolId":self.schools[row],"luck":False,
+            "luckDrawInfo":None,"anonymous":False})
+        if not isinstance(response,dict) or type(response.get("status")) is not int or response["status"]!=1 or response.get("text")!=body:
+            raise CheckinError("动态发布没有明确的正文和状态回执，请在小程序核对")
+        return Result("success","已发布本人选择的动态，官方回执与正文一致")
+
+    def own_posts(self,row,timeout):
+        _,uid=credential(row)
+        response=self.api(row,timeout,"atReleaseInfo/userPage",query={"createBy":uid,"size":"10","page":"0","releaseType":"1"})
+        if not isinstance(response,dict) or not isinstance(response.get("content"),list):
+            raise CheckinError("本人帖子列表未获确认")
+        return response["content"]
+
+    def delete(self,row,timeout):
+        if not self.opts["remove"]:
+            return Result("skipped","未开启本人旧帖清理")
+        if not self.positions.get(row):
+            return Result("skipped","校园圈未明确确认本人 Uid，未删除帖子")
+        _,uid=credential(row)
+        count=0
+        for item in self.own_posts(row,timeout)[:10]:
+            author=item.get("user") if isinstance(item,dict) else None
+            if not isinstance(author,dict) or digits(author.get("id"))!=uid or not digits(item.get("id")) or not isinstance(item.get("text"),str):
+                continue
+            self.api(row,timeout,"atReleaseTaskRider/delete",method="DELETE",data={"id":item["id"],"text":item["text"]})
+            if any(isinstance(new,dict) and digits(new.get("id"))==digits(item["id"])
+                   for new in self.own_posts(row,timeout)):
+                raise CheckinError(f"已确认删除 {count} 篇，后续删除回执不足")
+            count+=1
+        return Result("success",f"已通过本人列表复核清理 {count} 篇")
+
+    def like(self,row,timeout):
+        active=self.opts["ATXYQ_LIKE"] or self.opts["ATXYQ_HELP_LIKE"]
+        if not active or not self.assist:
+            return Result("skipped","点赞须开启并配置本人指定的实际帖子，跳过批量往返")
+        if not self.positions.get(row):
+            return Result("skipped","校园圈未明确确认本人 Uid，未提交互动")
+        _,uid=credential(row)
+        feed=self.api(row,timeout,"atReleaseInfo/queryMiniIndex",query={
+            "schoolId":self.schools[row],"sort":"createTime,desc","size":"10","page":"1","releaseType":"0","status":"0"})
+        rows=feed.get("content") if isinstance(feed,dict) else None
+        item=next((article for article in rows if isinstance(article,dict)
+                   and digits(article.get("id"))==digits(self.assist["topicId"])),None) if isinstance(rows,list) else None
+        if not item:
+            return Result("skipped","在真实学校列表中未确认本人指定帖子")
+        author=item.get("user")
+        if not isinstance(author,dict) or digits(author.get("id"))!=digits(self.assist["userId"]) or item.get("text")!=self.assist["text"]:
+            return Result("skipped","帖子作者或正文与明确目标不一致")
+        state=item.get("isLike", item.get("liked"))
+        if state is True:
+            return Result("already","官方确认本人已给该帖点赞")
+        if state is not False:
+            return Result("skipped","官方未确认现有状态，已暂停切换")
+        answer=self.api(row,timeout,"atReleaseInfoLike",method="POST",data={"releaseId":item["id"],
+                        "user":{"id":uid},"text":item["text"],"toUser":author["id"]})
+        if answer is not True:
+            raise CheckinError("本次显式互动未获点赞回执，请在小程序核对")
+        return Result("success","本人显式指定的互动获确认")
+
+    def invite(self,row,timeout):
+        if not self.opts["ATXYQ_INVITE"] or not self.assist:
+            return Result("skipped","未开启本人邀请绑定")
+        _,uid=credential(row)
+        if (not self.positions.get(row) or str(self.assist["schoolId"])!=str(self.schools[row])
+                or str(self.assist["userId"])==uid):
+            return Result("skipped","本人或学校关系未获核对，未提交邀请绑定")
+        receipt=self.api(row,timeout,"atWebInviteRecord/createInvitation",
+                         query={key:self.assist[key] for key in ("schoolId","userId")})
+        if not (receipt is True or isinstance(receipt,dict) and receipt.get("success") is True):
+            raise CheckinError("没有获得明确邀请绑定回执")
+        return Result("success","本人指定的邀请绑定已获确认")
+
+    def final(self,row,timeout):
+        value=self.balance(row,timeout)
+        return Result("success",f"最新积分 {value:g}",values={"balance":value})
+
+
+@contextmanager
+def compatibility_env():
+    previous={key:os.environ.get(key) for key in ("ATXYQ_ACCOUNTS","QINGLONG_NOTIFY")}
+    old=os.getenv("atxyqs","").splitlines()
+    current=(previous["ATXYQ_ACCOUNTS"] or "").splitlines()
+    os.environ["ATXYQ_ACCOUNTS"]="\n".join(current+old)
+    os.environ["QINGLONG_NOTIFY"]="0" if (previous["QINGLONG_NOTIFY"] or "1").strip().lower() in DISABLED else "1"
+    try:
+        yield
+    finally:
+        for key,value in previous.items():
+            if value is None:
+                os.environ.pop(key,None)
+            else:
+                os.environ[key]=value
+
+
+def compatible(data):
+    snapshots=[]
+    for account in data["accounts"]:
+        states=counts(account["subtasks"])
+        snapshots.append({"account":account["account"],"total":len(account["subtasks"]),
+                          "success":states["success"],"alreadyComplete":states["already"],
+                          "skipped":states["skipped"],"failed":states["failed"],"seconds":account["elapsedSeconds"]})
+    tallies=data["accountStatistics"]
+    return {"task":TITLE,"mode":"dry-run" if data["dryRun"] else "live","accounts":data["accountsPlanned"],
+            "accountRecords":data["accounts"],"results":snapshots,"success":tallies["success"]+tallies["already"],
+            "failed":tallies["failed"],"durationSeconds":data["elapsedSeconds"]}
 
 
 def main():
-    started = time.monotonic()
-    start_time = datetime.datetime.now().isoformat(timespec='seconds')
-    lines = [line.strip() for line in os.getenv('atxyqs','').splitlines() if line.strip()]
-    dry = os.getenv('ATXYQ_DRY_RUN','0').strip().lower() not in OFF
-    results, error = [], None
-    log('========== %s ==========' % TITLE)
-    log('开始时间：%s；模式：%s；账号数：%d' % (start_time,'断网预演' if dry else '正式运行',len(lines)))
-    try:
-        dry = flag('ATXYQ_DRY_RUN')
-        cfg = config()
-        if not lines:
-            raise TaskError('未配置 atxyqs；请抓取本人 Authorization 与 Uid，每行一个账号')
-        for i,line in enumerate(lines,1):
-            results.append(Account(i,line,cfg,dry).run())
-    except TaskError as exc:
-        error = str(exc)
-        log('❌ 配置错误：' + error)
-    except Exception:
-        error = '运行异常（详情已脱敏）'
-        log('❌ ' + error)
-    failed = sum(s['failed'] > 0 for s in results)
-    passed = len(results)-failed
-    status = ('configuration-error' if error else 'partial-failure' if failed and passed else
-              'failure' if failed else 'dry-run' if dry else 'success')
-    code = 1 if error or failed else 0
-    body = '状态：%s；账号总数：%d；成功：%d；失败：%d；预演账号：%d' % (
-        status,len(lines),0 if dry else passed,failed,len(results) if dry else 0)
-    if error:
-        body += '；配置错误：' + error
-    notification = notify(body,dry)
-    finish = datetime.datetime.now().isoformat(timespec='seconds')
-    totals = {k:sum(s[k] for s in results) for k in ('total','success','alreadyComplete','skipped','failed')}
-    log('----------------------------------------')
-    log(body)
-    log('子任务统计：总数 %d；成功 %d；已完成 %d；跳过 %d；失败 %d' % tuple(totals.values()))
-    log('完成时间：%s；总耗时：%.2f 秒；通知：%s；最终状态：%s' % (finish,time.monotonic()-started,notification,status))
-    print('TASK_SUMMARY=' + json.dumps({'task':TITLE,'mode':'dry-run' if dry else 'live','status':status,
-        'accounts':len(lines),'successAccounts':0 if dry else passed,'failedAccounts':failed,'dryRunAccounts':len(results) if dry else 0,
-        'configurationError':bool(error),'statistics':totals,'accountResults':results,'notification':notification,
-        'startTime':start_time,'finishTime':finish,'elapsedSeconds':round(time.monotonic()-started,2),'exitCode':code},ensure_ascii=False,separators=(',',':')))
-    return code
+    campus=Campus()
+    task=Checkin(TITLE,CATALOG,"ATXYQ_ACCOUNTS","ATXYQ_DRY_RUN",(
+        ("读取本人资料",campus.profile),("核验学校活动",campus.school),("读取任务状态",campus.task_status),
+        ("每日签到",campus.sign),("核验并领取明确已完成的任务",campus.rewards),
+        ("清理本人旧帖",campus.delete),("发布本人动态",campus.post),("处理本人选定点赞",campus.like),
+        ("办理本人邀请",campus.invite),("最新积分",campus.final)),normalize_account=campus.normalize)
+    with compatibility_env():
+        return run_checkin(task,compatible,prepare=campus.prepare)
 
-if __name__ == '__main__':
+
+if __name__=="__main__":
     sys.exit(main())

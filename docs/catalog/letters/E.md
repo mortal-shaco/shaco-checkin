@@ -1,6 +1,6 @@
 # 字母索引 · E
 
-共 **10** 个脚本。返回 [`目录首页`](../README.md)。
+共 **8** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -47,14 +47,6 @@
 <td><a href="../../scripts/emos_sign.py.md">emos_sign.py.md</a>（<code>docs/scripts/emos_sign.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>终末地签到</td>
-<td><code>scripts/endfield_auto_signin.py</code></td>
-<td><code>python3 scripts/endfield_auto_signin.py</code></td>
-<td nowrap>35 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/endfield_auto_signin.py.md">endfield_auto_signin.py.md</a>（<code>docs/scripts/endfield_auto_signin.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>恩山论坛签到</td>
 <td><code>scripts/enshan_checkin.py</code></td>
 <td><code>python3 scripts/enshan_checkin.py</code></td>
@@ -79,18 +71,10 @@
 <td><a href="../../scripts/epicfreegames.py.md">epicfreegames.py.md</a>（<code>docs/scripts/epicfreegames.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>鸿星尔克签到</td>
-<td><code>scripts/erke.py</code></td>
-<td><code>python3 scripts/erke.py</code></td>
-<td nowrap>12 1 1 1 1</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/erke.py.md">erke.py.md</a>（<code>docs/scripts/erke.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>M-SEC 每日签到与积分查询</td>
 <td><code>scripts/ez.py</code></td>
 <td><code>python3 scripts/ez.py</code></td>
-<td nowrap>44 9 * * *</td>
+<td nowrap>6,44 8,9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/ez.py.md">ez.py.md</a>（<code>docs/scripts/ez.py.md</code>）</td>
 </tr>

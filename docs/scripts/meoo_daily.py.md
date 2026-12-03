@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/meoo_daily.py`
 - 青龙命令：`python3 scripts/meoo_daily.py`
 - 建议 Cron：`9 11 * * *`
-- 发布哈希：`01e73ec4e0c10aaa43da4d26424e663bae08b3ce959e3826a7b57545b1d7ed05`
+- 发布哈希：`f48cb9c8b562cc40d95f8d9fc9c2baee5bd8d755f8ff38118f53d3ba8cdd0e62`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -89,7 +89,7 @@ MEOO_COOKIES 每个非空行填写一个账号，按第一个竖线分隔备注�
 
 ## 验证与兼容性
 
-SHA-256 `01e73ec4e0c10aaa43da4d26424e663bae08b3ce959e3826a7b57545b1d7ed05`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1c4d5a1a1eabafaa`。
+SHA-256 `f48cb9c8b562cc40d95f8d9fc9c2baee5bd8d755f8ff38118f53d3ba8cdd0e62`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1c4d5a1a1eabafaa`。
 
 ## 副作用与风险
 

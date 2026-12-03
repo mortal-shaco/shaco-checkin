@@ -43,7 +43,7 @@ VMAN_AUTHORIZATION：每个非空行一个 Authorization Token（JWT）。
 VMAN_TIMEOUT：单次 HTTPS 请求超时秒数，默认 30，范围 5..120。
 VMAN_DRY_RUN=1：完全断网预演，只校验配置，不发起网络请求，不声明业务成功。
 建议 Cron：0 8 * * *（与上游 GitHub Actions 北京时间 08:00 一致）。
-不打印 Token、原始响应或设备标识；JWT 载荷中的公开 userId 可直接显示。
+日志仅用账号序号，保留备注格式；原始会话凭据和服务回执仅用于业务判断。
 """
 from __future__ import annotations
 
@@ -52,7 +52,6 @@ import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
-import base64
 import fnmatch
 import json
 import os
@@ -92,20 +91,6 @@ ALREADY_HINTS = (
     "already checked in",
     "already signed in",
     "already signed",
-)
-IDENTITY_KEYS = (
-    "nickname",
-    "nickName",
-    "display_name",
-    "displayName",
-    "username",
-    "userName",
-    "name",
-    "nick",
-    "uid",
-    "userId",
-    "user_id",
-    "id",
 )
 ACCEPT_LANGUAGES = (
     "zh-CN,zh;q=0.9,en;q=0.8",
@@ -158,6 +143,89 @@ OS_CONFIGS = (
 )
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 class SafeError(Exception):
     """只允许固定的脱敏说明进入日志。"""
 
@@ -208,63 +276,30 @@ def normalize_token(raw: str) -> str:
     return text
 
 
-def decode_jwt_payload(token: str) -> Dict[str, Any]:
-    parts = token.split(".")
-    if len(parts) < 2:
-        return {}
-    payload = parts[1]
-    padding = "=" * (-len(payload) % 4)
-    try:
-        raw = base64.urlsafe_b64decode(payload + padding)
-        data = json.loads(raw.decode("utf-8"))
-    except Exception:
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def identity_from_token(token: str) -> str:
-    payload = decode_jwt_payload(token)
-    for key in IDENTITY_KEYS:
-        value = payload.get(key)
-        if value is None or isinstance(value, bool):
-            continue
-        text = compact(value, 64)
-        if text:
-            return text
-    return ""
-
-
-def parse_account_line(line: str, index: int) -> Dict[str, str]:
+def parse_account_line(line: str) -> str:
     text = line.strip()
-    label = ""
     token_raw = text
     if "|" in text:
-        label, token_raw = text.split("|", 1)
-        label = label.strip()
+        _, token_raw = text.split("|", 1)
     elif ":" in text and not text.startswith("eyJ"):
-        # 兼容上游 name:token；JWT 通常以 eyJ 开头，避免误拆载荷
-        left, right = text.split(":", 1)
+        # 兼容上游 name:token；JWT 通常以 eyJ 开头，避免误拆载荷。
+        _, right = text.split(":", 1)
         if right.strip().startswith("eyJ") or len(right.strip()) > 20:
-            label, token_raw = left.strip(), right
-    token = normalize_token(token_raw)
-    return {
-        "label": label or "账号{}".format(index),
-        "token": token,
-        "identity_hint": identity_from_token(token),
-    }
+            token_raw = right.strip()
+    return normalize_token(token_raw)
 
 
-def parse_accounts(raw: str) -> List[Dict[str, str]]:
-    accounts: List[Dict[str, str]] = []
+def parse_accounts(raw: str) -> List[str]:
+    accounts: List[str] = []
     for line in raw.splitlines():
         text = line.strip()
         if not text or text.startswith("#"):
             continue
-        accounts.append(parse_account_line(text, len(accounts) + 1))
+        accounts.append(parse_account_line(text))
     return accounts
 
 
-def load_accounts() -> List[Dict[str, str]]:
+def load_accounts() -> List[str]:
     raw = env("VMAN_AUTHORIZATION")
     if not raw:
         raise SafeError(
@@ -286,41 +321,6 @@ def business_message(payload: Any) -> str:
     data = payload.get("data")
     if isinstance(data, str) and data.strip():
         return compact(data)
-    return ""
-
-
-def extract_identity(payload: Any) -> str:
-    if not isinstance(payload, dict):
-        return ""
-    stack: List[Any] = [payload]
-    seen = 0
-    while stack and seen < 40:
-        current = stack.pop(0)
-        seen += 1
-        if not isinstance(current, dict):
-            continue
-        for key in IDENTITY_KEYS:
-            if key not in current:
-                continue
-            value = current.get(key)
-            if value is None or isinstance(value, bool):
-                continue
-            text = compact(value, 64)
-            if not text:
-                continue
-            lowered = key.lower()
-            if lowered in {"token", "authorization", "cookie", "session", "password"}:
-                continue
-            if re.search(r"(?<!\d)1[3-9]\d{9}(?!\d)", text):
-                continue
-            if len(text) > 80 and re.fullmatch(r"[A-Za-z0-9._\-]+", text):
-                continue
-            return text
-        for value in current.values():
-            if isinstance(value, dict):
-                stack.append(value)
-            elif isinstance(value, list):
-                stack.extend(item for item in value if isinstance(item, dict))
     return ""
 
 
@@ -367,12 +367,6 @@ def classify_check_in(status: int, payload: Any) -> Tuple[str, str]:
                 if message:
                     raise SafeError("签到业务失败")
                 raise SafeError("签到业务失败")
-        detail = "签到成功"
-        message = business_message(payload)
-        if message and not any(hint.lower() in message.lower() for hint in ALREADY_HINTS):
-            if "成功" in message or "签到" in message:
-                detail = compact(message, 120)
-        return "success", detail
     return "success", "签到成功"
 
 
@@ -428,20 +422,15 @@ def generate_headers(authorization: str) -> Dict[str, str]:
 
 
 class AccountRunner:
-    def __init__(self, number: int, label: str = "") -> None:
+    def __init__(self, number: int) -> None:
         self.number = number
-        self.label = label
         self.started = time.monotonic()
         self.stats = dict.fromkeys(STATES, 0)
         self.status = "failure"
-        self.identity = ""
-
-    def display(self) -> str:
-        return self.identity or self.label or "账号{}".format(self.number)
 
     def stage(self, number: int, name: str, operation):
         started = time.monotonic()
-        log("账号 {} · 阶段 {} {}：开始".format(self.display(), number, name))
+        log("账号 {} · 阶段 {} {}：开始".format(self.number, number, name))
         state, detail = "failure", "操作未完成"
         try:
             state, detail, result = operation()
@@ -456,7 +445,7 @@ class AccountRunner:
             self.stats[state] += 1
             log(
                 "账号 {} · 阶段 {} {}：{} {}（{:.2f}秒）".format(
-                    self.display(),
+                    self.number,
                     number,
                     name,
                     ICONS.get(state, ICONS["failure"]),
@@ -471,7 +460,7 @@ class AccountRunner:
     def finish(self) -> None:
         log(
             "账号 {} 统计：总任务 {}，成功 {}，已完成 {}，跳过 {}，失败 {}，耗时 {:.2f}秒；状态 {}".format(
-                self.display(),
+                self.number,
                 sum(self.stats.values()),
                 self.stats["success"],
                 self.stats["alreadyComplete"],
@@ -518,64 +507,29 @@ def http_post_json(url: str, headers: Dict[str, str], timeout: float) -> Tuple[i
         raise SafeError("响应不是合法 JSON") from exc
 
 
-def do_check_in(token: str, timeout: float) -> Tuple[str, str, Any]:
+def do_check_in(token: str, timeout: float) -> Tuple[str, str, None]:
     headers = generate_headers(token)
     status, payload = http_post_json(CHECK_IN_URL, headers, timeout)
     state, detail = classify_check_in(status, payload)
-    identity = extract_identity(payload)
-    if identity:
-        detail = "{}；公开身份：{}".format(detail, identity)
-    return state, detail, {"payload": payload, "identity": identity}
+    return state, detail, None
 
 
-def run_account(
-    runner: AccountRunner,
-    account: Dict[str, str],
-    timeout: float,
-    dry_run: bool,
-) -> None:
-    if account.get("identity_hint"):
-        runner.identity = account["identity_hint"]
-
+def run_account(runner: AccountRunner, token: str, timeout: float, dry_run: bool) -> None:
     def parameter_check():
-        token = account["token"]
         if len(token) < 8:
             raise SafeError("Authorization Token 过短，疑似无效")
-        hint = account.get("identity_hint") or ""
-        if hint:
-            runner.identity = hint
-            return (
-                "success",
-                "Token 本地格式检查通过；JWT 公开标识：{}".format(hint),
-                None,
-            )
-        return "success", "Token 本地格式检查通过，内容不输出", None
+        return "success", "Token 本地格式检查通过", None
 
     runner.stage(1, "参数检查", parameter_check)
 
     if dry_run:
         runner.skip(2, "提交每日签到", "断网预演：不请求签到接口")
         runner.status = "dry-run"
-        log(
-            "账号 {}：断网预演通过；未验证真实凭据或业务结果".format(runner.display())
-        )
+        log("账号 {}：断网预演通过；未验证真实凭据或业务结果".format(runner.number))
         return
 
-    def check_in_stage():
-        state, detail, result = do_check_in(account["token"], timeout)
-        identity = ""
-        if isinstance(result, dict):
-            identity = str(result.get("identity") or "")
-        if identity:
-            runner.identity = identity
-        elif account.get("identity_hint"):
-            runner.identity = account["identity_hint"]
-        return state, detail, result
-
-    runner.stage(2, "提交每日签到", check_in_stage)
-    runner.status = (
-        "alreadyComplete" if runner.stats["alreadyComplete"] else "success"
-    )
+    runner.stage(2, "提交每日签到", lambda: do_check_in(token, timeout))
+    runner.status = "alreadyComplete" if runner.stats["alreadyComplete"] else "success"
 
 
 PY_NOTIFY_RUNNER = r'''
@@ -738,7 +692,7 @@ def main() -> int:
     started_at = clock()
     dry_setting = env("VMAN_DRY_RUN", "0").lower()
     dry_run = dry_setting in TRUE_VALUES
-    accounts_data: List[Dict[str, str]] = []
+    accounts_data: List[str] = []
     timeout = float(DEFAULT_TIMEOUT)
     config_error: Optional[str] = None
 
@@ -767,11 +721,11 @@ def main() -> int:
 
     accounts: List[AccountRunner] = []
     if config_error is None:
-        for number, item in enumerate(accounts_data, 1):
-            runner = AccountRunner(number, item.get("label", ""))
+        for number, token in enumerate(accounts_data, 1):
+            runner = AccountRunner(number)
             accounts.append(runner)
             try:
-                run_account(runner, item, timeout, dry_run)
+                run_account(runner, token, timeout, dry_run)
             except SafeError:
                 runner.status = "failure"
             except Exception:
@@ -815,8 +769,9 @@ def main() -> int:
     )
     log("阶段 通知：开始")
     notification_started = time.monotonic()
+    _ql_run_footer, _ = random_text(dry_run=dry_run, timeout=3.0)
     try:
-        notification = notify(body, dry_run)
+        notification = notify((body + "\n" + _ql_run_footer), dry_run)
     except Exception:
         notification = "unavailable-or-failed"
         log("通知：⚠️ 适配器发现或调用失败；保留业务退出码")
@@ -874,6 +829,7 @@ def main() -> int:
         ),
         flush=True,
     )
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 

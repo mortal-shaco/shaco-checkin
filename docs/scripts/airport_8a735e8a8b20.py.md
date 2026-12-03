@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/airport_8a735e8a8b20.py`
 - 青龙命令：`python3 scripts/airport_8a735e8a8b20.py`
 - 建议 Cron：`22 2 * * *`
-- 发布哈希：`6fcf525f7a293640b0df1b20f67048108e9cbdd49fae08b7ba42365c7980e003`
+- 发布哈希：`f4ec3135b8376664afabf0e0168ac8d786e9414731e2a62779f54a0d762c3e5d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -17,6 +17,7 @@
 - 官方响应提供安全的非凭据昵称或公开身份时显示以便核对账号
 - 完全断网预演，青龙通知开关与清单选择、脱敏统计和单行 TASK_SUMMARY 输出
 - 保留每日计划及产品专属发布路径 scripts/airport_sg_checkin.py
+- 启动时间加图标，方便查看青龙的每次运行。
 
 ## 环境变量与参数
 
@@ -92,7 +93,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `6fcf525f7a293640b0df1b20f67048108e9cbdd49fae08b7ba42365c7980e003`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8a735e8a8b20c238`。
+SHA-256 `f4ec3135b8376664afabf0e0168ac8d786e9414731e2a62779f54a0d762c3e5d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8a735e8a8b20c238`。
 
 ## 副作用与风险
 

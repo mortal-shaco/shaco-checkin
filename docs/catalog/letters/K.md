@@ -1,6 +1,6 @@
 # 字母索引 · K
 
-共 **13** 个脚本。返回 [`目录首页`](../README.md)。
+共 **11** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -75,7 +75,7 @@
 <td><code>scripts/kuaishou_reward_status.py</code></td>
 <td><code>python3 scripts/kuaishou_reward_status.py</code></td>
 <td nowrap>22 8,14,20 * * *</td>
-<td nowrap>上架</td>
+<td nowrap>待检查</td>
 <td><a href="../../scripts/kuaishou_reward_status.py.md">kuaishou_reward_status.py.md</a>（<code>docs/scripts/kuaishou_reward_status.py.md</code>）</td>
 </tr>
 <tr>
@@ -88,22 +88,6 @@
 </tr>
 <tr>
 <td nowrap>库街区社区与游戏签到</td>
-<td><code>scripts/kurobbs.py</code></td>
-<td><code>python3 scripts/kurobbs.py</code></td>
-<td nowrap>43 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kurobbs.py.md">kurobbs.py.md</a>（<code>docs/scripts/kurobbs.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>库街区自动签到</td>
-<td><code>scripts/kurobbs_c0f8e834c99a.py</code></td>
-<td><code>python3 scripts/kurobbs_c0f8e834c99a.py</code></td>
-<td nowrap>55 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kurobbs_c0f8e834c99a.py.md">kurobbs_c0f8e834c99a.py.md</a>（<code>docs/scripts/kurobbs_c0f8e834c99a.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>鸣潮·库街区 每日签到</td>
 <td><code>scripts/kurobbs_sign.py</code></td>
 <td><code>python3 scripts/kurobbs_sign.py</code></td>
 <td nowrap>16 1 * * *</td>

@@ -4,9 +4,9 @@
 
 | 管理状态 | 数量 |
 | --- | --- |
-| 上架 | 3 |
+| 上架 | 0 |
 | 已检查 | 0 |
-| 待检查 | 458 |
+| 待检查 | 362 |
 
 ## 字母索引
 
@@ -14,12 +14,12 @@
 
 ## 分类索引
 
-- [云盘](categories/cloud.md)（9）
-- [签到](categories/checkin.md)（394）
+- [云盘](categories/cloud.md)（7）
+- [签到](categories/checkin.md)（312）
 - [社区](categories/community.md)（2）
-- [AI服务](categories/ai.md)（21）
-- [影音](categories/video.md)（3）
-- [其他](categories/other.md)（32）
+- [AI服务](categories/ai.md)（16）
+- [影音](categories/video.md)（2）
+- [其他](categories/other.md)（23）
 
 ## 其他入口
 

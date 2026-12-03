@@ -4,17 +4,16 @@
 - 脚本路径：`scripts/cdrail.py`
 - 青龙命令：`python3 scripts/cdrail.py`
 - 建议 Cron：`3 1 * * *`
-- 发布哈希：`f16f9bb0aa7572a54f07524b3dd313f8aef307e86eab83fd6d3a7ef878ee13f6`
+- 发布哈希：`3176ce7b4e952f3841b3d4d43f111cb6a87cd32392defbd7846ad7fbf36a2560`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 每日签到与积分增量展示
-- 基于明确业务码确认签到成功或今日已签到
-- 每行一个账号，支持 JSON、查询字符串及自定义请求头
-- 签到前随机等待、账号间间隔及超时控制
-- 完全断网预演、青龙脱敏通知及单行结构化汇总
-- 展示接口返回的非敏感昵称、用户名、显示名或公开账号标识
+- 保留本人官方成都地铁 App 会话的单次每日签到、已完成回执和签到积分。
+- 沿用 01:03 以及 TIMEOUT、RANDOM_SIGNIN、MAX_RANDOM_DELAY，旧 JSON 与查询格式都可读取。
+- 接受配套的 token 与 app-token，兼容旧请求头别名，按照本人会话 token 去重。
+- 同源 HTTPS，使用本人会话原有设备数据，遇验证、限流或不明写入回执立即停止。
+- 保留原通知开关、旧汇总字段、逐阶段耗时与唯一 TASK_SUMMARY，终端与通知最后一句相同。
 
 ## 环境变量与参数
 
@@ -27,7 +26,7 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：在本人已登录的成都地铁 App 中抓取签到请求 https://app.cdmetro.chengdurail.cn/platform/users/user/sign-in-integral，从请求头获取 token、app-token、Cookie 和实际 deviceId；凭据失效后重新登录获取。不得分享抓包内容。
-- 填写格式：每个非空行一个 JSON 对象或 URL 编码查询字符串；必填 token、app-token，Cookie 和设备请求头按本人抓包提供。支持 appToken/app_token 及 device-id/device_id 别名和其他自定义请求头；传输控制头忽略。查询字符串用 & 分字段，各字段仅在第一个 = 处分割，值中的 & 编码为 %26；推荐 JSON 保留复杂凭据。不得以 @ 或 & 分账号。
+- 填写格式：每个非空行一个 JSON 对象或 URL 编码查询字符串；必填 token、app-token，Cookie 和设备请求头按本人抓包提供。支持 appToken/app_token 及 device-id/device_id 别名和其他自定义请求头；传输控制头忽略。查询字符串用 & 分字段，各字段仅在第一个 = 处分割，值中的 & 编码为 %26；推荐 JSON 保留复杂凭据。不得以 @ 或 & 分账号。 使用本人真实 App 会话，保留实际设备请求头，不自动生成设备资料。
 
 ### 可选参数
 
@@ -86,17 +85,17 @@
 
 ## 多账号
 
-每个非空行一个账号，同一账号的配套凭据集中在该行；各账号独立处理，任一账号失败整体非零退出。
+每行一个本人官方会话，原请求头格式不变，按同一会话 token 去重。
 
 ## 验证与兼容性
 
-SHA-256 `f16f9bb0aa7572a54f07524b3dd313f8aef307e86eab83fd6d3a7ef878ee13f6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7389d13167df31b6`。
+SHA-256 `3176ce7b4e952f3841b3d4d43f111cb6a87cd32392defbd7846ad7fbf36a2560`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7389d13167df31b6`。
 
 ## 副作用与风险
 
-- 调用签到接口，完成每日签到并可能增加积分
-- 正式模式通过青龙通知模块发送脱敏结果摘要
+- 本人有效授权下发送一次明确选用的官方签到请求。
+- 按原通知开关发送脱敏汇总。
 
 ## 许可证与来源
 
-上游 `agluo/ql-script-hub` / `CDRail.py` / `a8d39b97cb22c3ac657089014df754342b456ff6`。
+作者自有来源 `candidates/7389d13167df31b6/cdrail.py`。

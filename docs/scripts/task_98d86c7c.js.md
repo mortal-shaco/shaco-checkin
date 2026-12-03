@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_98d86c7c.js`
 - 青龙命令：`node scripts/task_98d86c7c.js`
 - 建议 Cron：`48 10 * * *`
-- 发布哈希：`b9e4ddedf4ed67af0d4c6ee04bd2fd77b844ab60ba80ba6fb59c402d6c879160`
+- 发布哈希：`899efca54699221fce2029141cb3ce277a56285aa1bc5a1995e387cd705dc56d`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -30,7 +30,7 @@
 - 兼容完整浏览器 Cookie、BDUSS 原值别名、可选详细日志和可关闭的名称日志。
 - 开启指定关注后，按明确提供的吧名关注，再按现有范围读取关注列表和签到。
 - 开启后执行成长中心每日签到并显示接口返回的成长值、贴吧币、当前等级与下一级门槛。
-- 支持飞书、Lark 与企业微信群机器人，仍由全局开关和脚本选择器决定是否发送。
+- 支持飞书、Lark 与企业微信群机器人，通知总开关显式设置时覆盖选择器。
 - 迁移时旧 Cookie 与已有账号均可参加签到，相同 BDUSS 只运行一次，并保留规范配置的凭据和通知分组。
 - 从 scripts/tieba_checkin.py 的 09:52 旧任务迁到 scripts/task_98d86c7c.js 的 10:48 任务。若同账号还配置在每日任务聚合的 TIEBA 行中，迁移后移除该行，以免重复执行。
 - 支持迁移原脚本的单行 Cookie 缓存 JSON，可与已配置的账号同时运行，并以完整 BDUSS 匹配同一账号。
@@ -42,6 +42,7 @@
 - 显式启用桌面网页关注分页后，使用同一账号已验证的网页会话补读官方关注列表，按完整吧名合并并保留已签到标记。官方页面提供等级称号时在逐吧日志中显示。
 - 关注任务仅处理配置在 TIEBA_FOLLOW_FORUMS 中的明确吧名；旧聚合账号仅执行签到。
 - 每处理十个贴吧和当前账号停止时显示已处理数量、总数、百分比；按实际结果分行列出汇总。
+- 使用 --auth-check 核对本人登录状态；本人账号提供 CUID 时核对成长状态。
 
 ## 环境变量与参数
 
@@ -51,10 +52,14 @@
 
 ### `BDUSS`
 
-- 必填：是（也可设置 `TIEBA_COOKIE`、`TIE_BA_COOKIE`、`TIEBA_BDUSS`、`TIEBA_CONFIG`、`DAILY_ACCOUNTS`）
+- 必填：是（也可设置 `TIEBA_CONFIG`、`DAILY_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：在浏览器打开百度贴吧官方页面，可使用百度贴吧或百度客户端扫描官方登录二维码。登录后打开开发者工具，在应用或存储面板的 tieba.baidu.com Cookie 中复制 BDUSS 字段的值，保存到青龙环境变量。凭据失效时在官方页面重新登录并更新对应账号。仅填写自己的登录凭据，勿公开或写入日志。
-- 填写格式：每个非空行一个账号，填写 BDUSS 原值或 BDUSS原值|STOKEN原值，只在第一个竖线处分割。BDUSS 为空时读取 TIEBA_BDUSS。可与 TIEBA_COOKIE 或 TIE_BA_COOKIE 一起使用。完整 BDUSS 相同时只运行一次，保留已有 STOKEN、CUID 和通知分组，仅从同账号补缺失字段。BDUSS 或 TIEBA_BDUSS 与 TIEBA_CONFIG 任选一种。命令行 --bduss 显式覆盖原值和 Cookie 环境来源，并兼容 --stoken。 如复制的是完整 Cookie，也可直接按每账号一行填写。
+- 填写格式：每个非空行一个账号，填写 BDUSS 原值、BDUSS原值|STOKEN原值或完整 Cookie。命令行 --bduss 可指定单个账号。新旧变量中的相同 BDUSS 合并为同一账号，优先采用本项配置，同账号的旧配置可补充缺失字段。旧账号 JSON 单独使用。
+- 迁移别名
+  - `TIEBA_COOKIE`：在浏览器登录贴吧，从开发者工具的同一账号请求复制 Cookie 或其中的 BDUSS 值。也可将 hui-shao/tieba_sign 为自己账号保存的旧 Cookie 缓存中的 JSON 对象压成单行后复制到青龙环境变量。凭据失效时在百度贴吧官方页面重新登录后更新。勿公开凭据或写入日志。 格式：保留已配置的旧值，每个非空行一个账号。
+  - `TIE_BA_COOKIE`：在浏览器登录贴吧后，从开发者工具复制自己账号的完整 Cookie。 格式：保留已配置的旧值，每个非空行一个账号。
+  - `TIEBA_BDUSS`：从自己已登录的贴吧 Cookie 存储复制 BDUSS 字段的值。 格式：保留已配置的旧值，每个非空行一个账号。
 
 ### 可选参数
 
@@ -133,7 +138,7 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：旧配置迁移：将自己原 config.json 的完整 JSON 内容保存到此环境变量，勿公开。BDUSS/STOKEN 从登录后的贴吧开发者工具 Cookie 存储获取。
-- 填写格式：对象含 accounts 与 push 数组，账号字段 enable（布尔）、bduss、可选 stoken、cuid、push（通知分组名数组），通知字段 name、type（serverchan 或 pushdeer）、key。可与 TIEBA_COOKIE 或 TIE_BA_COOKIE 一起使用。合并同一 BDUSS 时保留 JSON 账号的设置和通知分组，已禁用且无其他启用条目的 JSON 账号不由 Cookie 重新启用。勿与 BDUSS、TIEBA_BDUSS 或 --bduss 同时配置。
+- 填写格式：旧 accounts/push 对象。账号字段 enable、bduss、stoken、cuid、push；通知分组字段 name、type、key。旧 JSON 与新账号行须择一，原完整 Cookie 变量迁移期间仍可补充同账号字段。已禁用账号保留原状态。
 
 ### `TIEBA_SERVERCHAN_KEY`
 
@@ -169,27 +174,6 @@
 - 敏感：否
 - 获取或设置：从贴吧关注列表复制不想签到的完整吧名，以官方显示的名称为准，末尾不额外添加“吧”。
 - 填写格式：仅 blocklist 模式填写，至少一项，每个非空行一个吧名，按完整名称匹配后排除。
-
-### `TIEBA_COOKIE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：在浏览器登录贴吧，从开发者工具的同一账号请求复制 Cookie 或其中的 BDUSS 值。也可将 hui-shao/tieba_sign 为自己账号保存的旧 Cookie 缓存中的 JSON 对象压成单行后复制到青龙环境变量。凭据失效时在百度贴吧官方页面重新登录后更新。勿公开凭据或写入日志。
-- 填写格式：每个非空行填写一个本人的完整贴吧 Cookie、旧 Cookie JSON 或 BDUSS 原值。完整 Cookie 只用于贴吧官方网页的关注列表与签到。 可包含 Cookie: 前缀。不可安全发送的附带字段会被忽略，核心凭据仍独立校验。
-
-### `TIE_BA_COOKIE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：在浏览器登录贴吧后，从开发者工具复制自己账号的完整 Cookie。
-- 填写格式：每个非空行填写一个本人的完整贴吧 Cookie、旧 Cookie JSON 或 BDUSS 原值。完整 Cookie 只用于贴吧官方网页的关注列表与签到。 可包含 Cookie: 前缀。不可安全发送的附带字段会被忽略，核心凭据仍独立校验。
-
-### `TIEBA_BDUSS`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：从自己已登录的贴吧 Cookie 存储复制 BDUSS 字段的值。
-- 填写格式：BDUSS 为空时读取此变量。每个非空行填写 BDUSS 原值、BDUSS原值|STOKEN原值或 BDUSS=值。可和 Cookie 来源一起使用，与 TIEBA_CONFIG 互斥。
 
 ### `TIEBA_CUID`
 
@@ -320,7 +304,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b9e4ddedf4ed67af0d4c6ee04bd2fd77b844ab60ba80ba6fb59c402d6c879160`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/98d86c7c8da22e52`。
+SHA-256 `899efca54699221fce2029141cb3ce277a56285aa1bc5a1995e387cd705dc56d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/98d86c7c8da22e52`。
 
 ## 副作用与风险
 

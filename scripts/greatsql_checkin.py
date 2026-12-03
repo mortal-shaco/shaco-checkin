@@ -1,439 +1,675 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # name: GreatSQL论坛签到
 # cron: 13 10 * * *
-# 上游: redgreat/autosign / greatsql_checkin.py
-# https://github.com/redgreat/autosign (MIT)
-# 上游输入未附版权行；保留上游作者及许可归属。
 # SPDX-License-Identifier: MIT
-"""GreatSQL 论坛自动签到脚本，适用于青龙面板定时任务。
 
-GREATSQL_ACCOUNTS 必填：每个非空行一个「登录账号|密码」，仅在首个 | 分割。
-账号和密码来自本人在 https://greatsql.cn/ 注册的论坛账号；先在浏览器确认可登录。
-兼容 GREATSQL_USER / GREATSQL_PWD：两变量逐行对应，也兼容原来的 # 分隔格式；
-推荐迁移到合并变量，以支持密码中的 #。不能混合两套配置，账号数必须相等。
-依赖（仅正式模式加载）：requests、ddddocr、Pillow，均来自公开 PyPI。
-GREATSQL_DRY_RUN=1 完全离线，既不加载 OCR，也不发送任何通知。
-PUSH_PLUS_TOKEN 为可选旧版通知参数，从 PushPlus 官网个人中心获取。
-QINGLONG_NOTIFY=auto 默认仅通知 QINGLONG_NOTIFY_SCRIPTS 所选脚本；可用 1/0 强制开关。
-通知选择支持目录路径、文件名、catalogId、通配符，以逗号/分号/空白分隔。
-QINGLONG_NOTIFY_DIR 可指定青龙 notify.py/sendNotify.js 目录。
-仅签到会改变积分和签到记录，不发帖、不评论、不修改资料、不保存凭据或验证码。
-上游未声明调度；提供每日 08:17 的可调整调度，不启用上游已注释的随机延迟。
-"""
+# qinglong-http-checkin: begin
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
-import contextlib
-import fnmatch
-import html
-import io
+from dataclasses import dataclass
+from datetime import datetime
+from importlib import import_module, util
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import time
-from collections import Counter
-from datetime import datetime, timezone, timedelta
-from html.parser import HTMLParser
-from urllib.parse import urljoin, urlparse, parse_qs
-
-TITLE = 'GreatSQL论坛签到'
-CATALOG = '29830e363680c655'
-BASE = 'https://greatsql.cn/'
-LOGIN = BASE + 'member.php?mod=logging&action=login&referer='
-TRUE = {'1', 'true', 'yes', 'on'}
-FALSE = {'0', 'false', 'no', 'off'}
+from typing import Callable, Optional
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-def now():
-    return datetime.now(timezone(timedelta(hours=8)))
+class CheckinError(Exception):
+    """A fixed diagnostic that is safe to show in logs."""
+
+
+class ServiceStop(CheckinError):
+    """The service sent a verification, throttling, or risk-control response."""
+
+
+class AuthorizationStop(CheckinError):
+    """The current account needs a fresh authorized login."""
+
+
+class RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, msg, headers, new_url):
+        return None
+
+
+@dataclass(frozen=True)
+class Result:
+    status: str
+    detail: str
+    identity: str = ""
+    values: dict = None
+
+
+@dataclass(frozen=True)
+class Checkin:
+    title: str
+    catalog_id: str
+    credential_name: str
+    dry_run_name: str
+    phases: tuple
+    timeout: float = 15
+    timeout_name: str = ""
+    maximum_timeout: int = 60
+    credential_alias: str = ""
+    cookie: bool = False
+    fail_invalid_configuration: bool = False
+    account_labels_name: str = ""
+    normalize_account: Optional[Callable] = None
+    continue_after_failure: bool = False
+
+
+@dataclass(frozen=True)
+class Credential:
+    value: str
+    label: str = ""
+    error: str = ""
+
+
+ICONS = {"success": "✅", "already": "☑️", "skipped": "⏭️", "failed": "❌"}
+STATUS_LABELS = {"success": "成功", "already": "已完成", "skipped": "跳过", "failed": "失败"}
+ENABLED = {"1", "true", "on", "yes"}
+DISABLED = {"", "0", "false", "off", "no"}
+BLOCKED = re.compile(r"验证码|人机验证|安全验证|风险控制|操作频繁|请求频繁|请求过多|稍后再试|captcha|too many requests", re.I)
+
+
+def safe_text(value, credential):
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        return ""
+    value = str(value)
+    secrets = {credential}
+    secrets.update(part.partition("=")[2].strip() for part in credential.split(";") if "=" in part)
+    for secret in sorted(secrets - {""}, key=len, reverse=True):
+        value = value.replace(secret, "[凭据已隐藏]")
+    value = re.sub(r"(?<!\d)1[3-9]\d{9}(?!\d)|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", "[联系方式已隐藏]", value)
+    value = re.sub(r"(?:cookie|token|password|authorization|session|deviceid)\s*[:=]\s*\S+", "[凭据已隐藏]", value, flags=re.I)
+    return " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())[:100]
+
+
+def check_service_message(message):
+    if BLOCKED.search(message):
+        raise ServiceStop("服务要求验证、限流或限制操作，已停止，请在浏览器检查账号状态")
+
+
+def read_reply(url, timeout, *, headers, method="GET", max_bytes=65_536, post_data=None):
+    body = (b"" if post_data is None else json.dumps(post_data, ensure_ascii=False).encode("utf-8")) if method == "POST" else None
+    request = Request(url, data=body, headers=headers, method=method)
+    try:
+        with build_opener(RejectRedirects()).open(request, timeout=timeout) as reply:
+            raw = reply.read(max_bytes + 1)
+            encoding = reply.headers.get_content_charset() or "utf-8"
+    except HTTPError as error:
+        if error.code in {403, 429, 503}:
+            raise ServiceStop(f"服务拒绝访问或要求稍后重试（HTTP {error.code}）") from None
+        if 300 <= error.code < 400 or error.code == 401:
+            raise AuthorizationStop("会话未获授权，请在浏览器重新登录") from None
+        raise CheckinError(f"请求失败（HTTP {error.code}）") from None
+    except (URLError, TimeoutError, OSError, ValueError):
+        raise CheckinError("网络请求失败或超时") from None
+    if len(raw) > max_bytes:
+        raise CheckinError("响应过大，已停止读取")
+    try:
+        return raw.decode(encoding).strip()
+    except (LookupError, UnicodeError):
+        raise CheckinError("响应编码无法识别") from None
+
+
+def json_reply(url, timeout, **request):
+    raw = read_reply(url, timeout, **request)
+    try:
+        payload = json.loads(raw.lstrip("\ufeff"))
+    except ValueError:
+        check_service_message(raw)
+        raise CheckinError("服务未返回预期的 JSON，请检查会话状态") from None
+    if not isinstance(payload, dict):
+        raise CheckinError("服务返回了未知响应结构")
+    return payload
+
+
+def notify_checkin(title, body, dry_run):
+    if dry_run:
+        return "dry-run"
+    if os.getenv("QINGLONG_NOTIFY", "0").strip().lower() not in ENABLED:
+        return "disabled"
+    roots = []
+    if directory := os.getenv("QINGLONG_NOTIFY_DIR"):
+        roots.append(Path(directory))
+    roots.extend(Path(path) for path in ("/ql/data/scripts", "/ql/scripts", "/ql/data/config"))
+    installed = False
+    for root in roots:
+        path = root / "notify.py"
+        if not path.is_file():
+            continue
+        installed = True
+        try:
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                spec = util.spec_from_file_location("_checkin_local_notify", path)
+                notifier = util.module_from_spec(spec)
+                spec.loader.exec_module(notifier)
+                if notifier.send(title, body) is not False:
+                    return "sent"
+        except Exception:
+            continue
+    try:
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            notifier = import_module("notify")
+            installed = True
+            if notifier.send(title, body) is not False:
+                return "sent"
+    except ModuleNotFoundError:
+        pass
+    except Exception:
+        installed = True
+    for root in roots:
+        path = root / "sendNotify.js"
+        if not path.is_file():
+            continue
+        installed = True
+        code = "async function send() { const [module, title, body] = process.argv.slice(1); return await require(module).sendNotify(title, body); } send().then(x => { if (x === false) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });"
+        try:
+            result = subprocess.run(["node", "-e", code, str(path.resolve()), title, body], timeout=30,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            if result.returncode == 0:
+                return "sent"
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return "failed" if installed else "unavailable"
+
+
+def stamp():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 def log(message):
-    print(f'[{now():%H:%M:%S}] {message}', flush=True)
+    print(f"[{stamp()}] {message}", flush=True)
 
 
-class TaskError(Exception):
-    """仅允许固定、无凭据的错误消息。"""
+def counts(results):
+    return {status: sum(item["status"] == status for item in results) for status in ICONS}
 
 
-class Page(HTMLParser):
-    def __init__(self, text):
-        super().__init__()
-        self.inputs = {}
-        self.actions = []
-        self.feed(text)
-
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        if tag == 'input' and attrs.get('name'):
-            self.inputs[attrs['name']] = attrs.get('value', '')
-        if tag == 'form' and attrs.get('action'):
-            self.actions.append(html.unescape(attrs['action']))
+def describe(statistics):
+    return "\n".join(f"{ICONS[status]} {label} {statistics[status]} 项" for status, label in STATUS_LABELS.items())
 
 
-def lines(value):
-    return [line.strip() for line in value.splitlines() if line.strip()]
-
-
-def accounts_from_env():
-    combined = os.getenv('GREATSQL_ACCOUNTS', '')
-    old_user, old_pwd = os.getenv('GREATSQL_USER', ''), os.getenv('GREATSQL_PWD', '')
-    if combined.strip():
-        if old_user.strip() or old_pwd.strip():
-            raise TaskError('合并变量和旧版变量不能同时配置')
-        result = []
-        for line in lines(combined):
-            if '|' not in line:
-                result.append(None)
-                continue
-            username, password = line.split('|', 1)
-            result.append((username.strip(), password) if username.strip() and password else None)
-        return result
-    if old_user.strip() or old_pwd.strip():
-        # 原 # 格式仅在单行兼容；新配置始终使用换行分隔账号。
-        users = lines(old_user) if '\n' in old_user else old_user.split('#')
-        passwords = lines(old_pwd) if '\n' in old_pwd else old_pwd.split('#')
-        if len(users) != len(passwords):
-            raise TaskError('旧版账号与密码数量不一致，禁止截断处理')
-        return [(u.strip(), p) if u.strip() and p else None for u, p in zip(users, passwords)]
-    raise TaskError('缺少 GREATSQL_ACCOUNTS；请填写每行一个登录账号|密码')
-
-
-def sign_result(text):
-    plain = html.unescape(re.sub(r'<[^>]*>', ' ', text.replace('<![CDATA[', '').replace(']]>', '')))
-    # 失败标志优先，绝不将通用“签到”按钮或失败页当作成功。
-    if re.search(r'未登录|请先登录|签到失败|签到未成功|签到不成功|签到异常|无权|拒绝|错误|error|failed', plain, re.I):
-        raise TaskError('签到响应报告失败或未登录')
-    if re.search(r'已经签到|今日已签到|今天已签到|今日已经签到|今天已经签到|重复签到', plain):
-        return 'alreadyComplete', '今日已签到'
-    if re.search(r'签到成功|成功签到', plain):
-        days = re.search(r'(?:连续签到|签到)\s*(\d+)\s*天', plain)
-        return 'success', '签到成功' + (f'，连续 {int(days.group(1))} 天' if days else '')
-    raise TaskError('签到响应缺少明确成功标志，未确认成功')
-
-
-class GreatSQLClient:
-    def __init__(self, username, password):
-        # 延迟导入，离线预演无需安装业务依赖，也不会初始化模型。
+def credentials(task):
+    primary = [line.strip() for line in os.getenv(task.credential_name, "").splitlines() if line.strip()]
+    alias = []
+    if task.credential_alias:
+        alias = [line.strip() for line in os.getenv(task.credential_alias, "").splitlines() if line.strip()]
+    labels = os.getenv(task.account_labels_name, "").splitlines() if task.account_labels_name else []
+    values = {}
+    for index, raw in enumerate(primary + alias):
+        key = raw
+        label = safe_text(labels[index], raw) if index < len(labels) else ""
+        problem = ""
         try:
-            import requests
-            import ddddocr
-            from PIL import Image, ImageEnhance, ImageFilter
-        except ImportError:
-            raise TaskError('缺少运行依赖，请从公开 PyPI 安装 requests、ddddocr、Pillow') from None
-        self.requests, self.ddddocr = requests, ddddocr
-        self.Image, self.ImageEnhance, self.ImageFilter = Image, ImageEnhance, ImageFilter
-        self.username, self.password = username, password
-        self.session = requests.Session()
-        self.session.trust_env = False
-        self.session.headers.update({'User-Agent': 'Mozilla/5.0 GreatSQL-checkin/1.0',
-                                     'Accept-Language': 'zh-CN,zh;q=0.9'})
-        self.models = []
-        for config in ({'beta': True}, {'old': True}, {}, {'det': False}):
+            if task.normalize_account:
+                key, raw = task.normalize_account(raw)
+            elif task.cookie:
+                raw = re.sub(r"^cookie\s*:\s*", "", raw, flags=re.I)
+                pairs = [part.strip().partition("=") for part in raw.split(";") if part.strip()]
+                if not pairs or any(not re.fullmatch(r"[!#$%&'*+.^_`|~a-zA-Z0-9-]+", name.strip()) or not sep
+                                    for name, sep, _ in pairs):
+                    raise CheckinError(f"{task.credential_name} 需要每行一个完整 Cookie")
+                names = [name.strip() for name, _, _ in pairs]
+                normalized = tuple((name.strip(), value.strip()) for name, _, value in pairs)
+                key = tuple(sorted(normalized)) if len(names) == len(set(names)) else normalized
+            if any(ord(char) < 32 or ord(char) == 127 or (task.cookie and ord(char) > 255) for char in raw):
+                raise CheckinError(f"{task.credential_name} 含有无效字符")
+        except CheckinError as error:
+            if task.fail_invalid_configuration:
+                raise
+            problem = str(error)
+        values.setdefault(key, Credential(raw, label, problem))
+    if not values:
+        raise CheckinError(f"缺少 {task.credential_name}，每个非空行填写一个账号")
+    return list(values.values())
+
+
+def run_checkin(task, legacy_summary, *, send_notice=None, prepare=None, stagger=None, configuration_exit=1):
+    start_time, started = stamp(), time.monotonic()
+    dry_run_value = os.getenv(task.dry_run_name, "0").strip().lower()
+    dry_run = dry_run_value not in DISABLED
+    log(f"🚀 {task.title} | 开始时间 {start_time} | {'断网预演' if dry_run else '正式执行'}")
+    config_error = ""
+    planned_accounts = 0
+    try:
+        log("🔄 阶段 1 检查账号配置")
+        phase_start = time.monotonic()
+        if dry_run_value not in ENABLED | DISABLED:
+            raise CheckinError(f"{task.dry_run_name} 须填写 1 或 0")
+        accounts = credentials(task)
+        planned_accounts = len(accounts)
+        if prepare:
+            prepare()
+        timeout = task.timeout
+        if task.timeout_name and (raw_timeout := os.getenv(task.timeout_name)):
             try:
-                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                    self.models.append(ddddocr.DdddOcr(show_ad=False, **config))
+                timeout = float(raw_timeout)
+            except ValueError:
+                raise CheckinError(f"{task.timeout_name} 须填写秒数") from None
+            if not 5 <= timeout <= task.maximum_timeout:
+                raise CheckinError(f"{task.timeout_name} 须在 5 至 {task.maximum_timeout} 秒之间")
+        log(f"✅ 阶段 1 共 {len(accounts)} 个账号 | {time.monotonic() - phase_start:.2f} 秒")
+    except CheckinError as error:
+        accounts, config_error = [], str(error)
+        log(f"❌ 阶段 1 {config_error} | {time.monotonic() - phase_start:.2f} 秒")
+
+    schedule = [(0, index, credential) for index, credential in enumerate(accounts, 1)]
+    if stagger and not dry_run:
+        schedule = sorted(((stagger(), index, credential) for _, index, credential in schedule), key=lambda row: row[0])
+    history = []
+    service_stopped = False
+    for delay, number, credential in schedule:
+        alias = f" | {credential.label}" if credential.label else ""
+        log(f"──────── 账号 {number}/{len(accounts)} 开始{alias} ────────")
+        account_start = time.monotonic()
+        outcomes = []
+        blocked = "服务已停止后续请求" if service_stopped else ""
+        identity = credential.label or f"账号{number}"
+        waiting = delay - (time.monotonic() - started)
+        if not blocked and waiting > 0:
+            log(f"⏳ 账号 {number} 按错峰配置等待约 {waiting:.1f} 秒")
+            time.sleep(waiting)
+        for phase, (label, action) in enumerate(task.phases, 2):
+            phase_start = time.monotonic()
+            log(f"🔄 阶段 {phase} {label}")
+            try:
+                if blocked:
+                    result = Result("skipped", blocked)
+                elif credential.error:
+                    raise CheckinError(credential.error)
+                elif dry_run:
+                    result = Result("skipped", "DRY_RUN_OK 断网预演，未发出请求")
+                else:
+                    result = action(credential.value, timeout)
+            except CheckinError as error:
+                result = Result("failed", str(error))
+                service_stopped |= isinstance(error, ServiceStop)
+                if credential.error or service_stopped or isinstance(error, AuthorizationStop) or not task.continue_after_failure:
+                    blocked = "服务已停止后续请求" if service_stopped else "前置阶段未完成"
             except Exception:
-                continue
-        if not self.models:
-            self.session.close()
-            raise TaskError('OCR 模型初始化失败，请检查公开包版本及内置模型')
-
-    def request(self, method, url, **kwargs):
-        if os.getenv('GREATSQL_DRY_RUN', '').lower() in TRUE:
-            raise TaskError('离线模式禁止网络请求')
-        if not url.startswith(BASE) or urlparse(url).netloc != 'greatsql.cn':
-            raise TaskError('拒绝非论坛地址')
-        try:
-            # 不将账号密码或会话经重定向传给其他主机。
-            for _ in range(5):
-                response = self.session.request(method, url, timeout=(10, 25),
-                                                allow_redirects=False, **kwargs)
-                if response.is_redirect:
-                    location = urljoin(url, response.headers.get('Location', ''))
-                    response.close()
-                    if method != 'GET' or not location.startswith(BASE) or urlparse(location).netloc != 'greatsql.cn':
-                        raise TaskError('拒绝异常重定向')
-                    url = location
-                    kwargs.pop('params', None)
-                    continue
-                response.raise_for_status()
-                if len(response.content) > 4 * 1024 * 1024:
-                    raise TaskError('论坛响应过大')
-                return response
-            raise TaskError('论坛重定向次数过多')
-        except self.requests.RequestException:
-            raise TaskError('论坛请求失败或超时，请检查服务和网络') from None
-
-    def captcha(self, page):
-        match = re.search(r'seccode_([A-Za-z0-9]+)', page)
-        if not match:
-            raise TaskError('登录页缺少验证码标识，接口需复核')
-        code_hash = match.group(1)
-        headers = {'X-Requested-With': 'XMLHttpRequest', 'Referer': LOGIN}
-        update = self.request('GET', BASE + 'misc.php', params={
-            'mod': 'seccode', 'action': 'update', 'idhash': code_hash}, headers=headers).text
-        match = re.search(r'misc\.php\?mod=seccode&update=(\d+)&idhash=' + re.escape(code_hash), html.unescape(update))
-        if not match:
-            raise TaskError('验证码图片地址缺失')
-        image = self.request('GET', BASE + 'misc.php', params={
-            'mod': 'seccode', 'update': match.group(1), 'idhash': code_hash}, headers=headers)
-        if 'image/' not in image.headers.get('Content-Type', '').lower():
-            raise TaskError('验证码响应不是图片')
-        images = [image.content]
-        try:
-            with self.Image.open(io.BytesIO(image.content)) as original:
-                for transform in (
-                    lambda x: x.copy(), lambda x: x.convert('L'), lambda x: x.convert('RGB'),
-                    lambda x: self.ImageEnhance.Contrast(x.convert('RGB')).enhance(2),
-                    lambda x: self.ImageEnhance.Contrast(x.convert('L')).enhance(3),
-                    lambda x: x.convert('L').filter(self.ImageFilter.MedianFilter()),
-                ):
-                    data = io.BytesIO()
-                    transform(original).save(data, format='PNG')
-                    images.append(data.getvalue())
-        except Exception:
-            log('⚠️ 图片预处理失败，继续原图 OCR')
-        results = []
-        for data in images:
-            for model in self.models:
-                try:
-                    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                        value = model.classification(data).strip()
-                    if re.fullmatch(r'[A-Za-z0-9]{4}', value):
-                        results.append(value)
-                except Exception:
-                    continue
-        if not results:
-            raise TaskError('验证码识别失败')
-        log('验证码图片及 OCR 处理完成（不输出验证码）')
-        return code_hash, Counter(results).most_common(1)[0][0]
-
-    def security_question(self, text, inputs):
-        qhash = inputs.get('secqaahash')
-        match = re.search(r'secqaa_([A-Za-z0-9]+)', text)
-        if not qhash and match:
-            qhash = match.group(1)
-        if not qhash:
-            return {}
-        text = html.unescape(self.request('GET', BASE + 'misc.php', params={
-            'mod': 'secqaa', 'action': 'update', 'idhash': qhash},
-            headers={'Referer': LOGIN, 'X-Requested-With': 'XMLHttpRequest'}).text)
-        answer = None
-        for pattern, value in (
-            (r'冗余索引.*?sys\.schema_redundant_indexes', 'sys.schema_redundant_indexes'),
-            (r'DML操作统计.*?sys\.schema_table_statistics', 'sys.schema_table_statistics'),
-            (r'默认字符集.*?utf8mb4', 'utf8mb4'),
-        ):
-            if re.search(pattern, text, re.S):
-                answer = value
-                break
-        if not answer:
-            hint = re.search(r'提示[：:]\s*([^<）)\r\n]+)', text)
-            schema = re.search(r'\bsys\.(\w+)', text)
-            if hint:
-                answer = hint.group(1).strip()
-            elif schema:
-                answer = 'sys.' + schema.group(1)
-        if not answer or len(answer) > 200:
-            raise TaskError('安全问答无法识别，停止猜测，请先人工检查论坛登录')
-        return {'secqaahash': qhash, 'secanswer': answer}
-
-    def identity(self):
-        text = self.request('GET', BASE + 'home.php?mod=space').text
-        if not re.search(r'(?:action=logout|mod=logging[^\s<>]*logout)', html.unescape(text)):
-            raise TaskError('用户中心未确认有效登录状态')
-        # Discuz 登录导航中的官方非敏感用户名；手机或输入凭据始终不回显。
-        match = re.search(r'class=[\"\'][^\"\']*\bvwmy\b[^\"\']*[\"\'][^>]*>\s*(?:<a\b[^>]*>)?([^<]+)', text)
-        if match:
-            name = html.unescape(match.group(1)).strip()
-            if name and name != self.password and not re.search(r'\d{7,}', name) and not any(c in name for c in '\r\n'):
-                log('官方账号名称：' + name)
-        uid = re.search(r'\bdiscuz_uid\s*=\s*[\"\']?(\d+)', text)
-        if uid and uid.group(1) != '0':
-            log('官方公开 UID：' + uid.group(1))
-
-    def login(self):
-        for attempt in range(3):
-            page = self.request('GET', LOGIN).text
-            form = Page(page)
-            if not form.inputs.get('formhash'):
-                raise TaskError('登录表单缺少 formhash')
-            code_hash, code = self.captcha(page)
-            data = {'formhash': form.inputs['formhash'], 'referer': BASE,
-                    'fastloginfield': 'username', 'logintype': 'l0', 'cookietime': '2592000',
-                    'phone': self.username, 'password': self.password,
-                    'seccodehash': code_hash, 'seccodemodid': 'member::logging', 'seccodeverify': code}
-            data.update(self.security_question(page, form.inputs))
-            # 优先使用页面中的 loginhash；无该字段时保持上游已知接口参数。
-            loginhash = 'LyTqt'
-            for action in form.actions:
-                parsed = parse_qs(urlparse(action).query)
-                if 'loginhash' in parsed:
-                    loginhash = parsed['loginhash'][0]
-                    break
-            text = self.request('POST', BASE + 'member.php', params={
-                'mod': 'logging', 'action': 'login', 'loginsubmit': 'yes',
-                'loginhash': loginhash, 'inajax': '1'}, data=data,
-                headers={'Referer': LOGIN, 'Origin': BASE.rstrip('/'),
-                         'X-Requested-With': 'XMLHttpRequest'}).text
-            if re.search(r'密码错误次数过多|分钟后重新登录|用户名或密码错误|密码错误|问答错误|验证问答错误', text):
-                raise TaskError('登录被拒绝：请检查凭据、安全问答或账号锁定状态')
-            if re.search(r'验证码错误|验证码填写错误', text):
-                log(f'⚠️ 验证码未通过，第 {attempt + 1}/3 次')
-                continue
-            # 无论登录响应文本如何，都通过独立用户中心确认会话。
-            self.identity()
-            log('✅ 用户中心已确认登录')
-            return
-        raise TaskError('验证码连续验证失败，停止登录')
-
-    def checkin(self):
-        response = self.request('GET', BASE + 'plugin.php', params={
-            'id': 'smx_sign:do', 'inajax': '1', 'ajaxtarget': 'do_sign'}, headers={
-            'Accept': '*/*', 'X-Requested-With': 'XMLHttpRequest',
-            'Referer': BASE + 'home.php?mod=spacecp&ac=credit&op=base'})
-        return sign_result(response.text)
-
-
-def notification_selected():
-    switch = os.getenv('QINGLONG_NOTIFY', 'auto').strip().lower()
-    if switch in FALSE:
-        return False
-    if switch in TRUE:
-        return True
-    selectors = re.split(r'[,;\s]+', os.getenv('QINGLONG_NOTIFY_SCRIPTS', '').strip())
-    names = (CATALOG, 'greatsql_checkin.py', 'candidate.py', 'scripts/greatsql_checkin.py',
-             'output/candidate.py', Path(__file__).name)
-    return any(pattern and any(fnmatch.fnmatchcase(name, pattern) for name in names) for pattern in selectors)
-
-
-def notify_summary(body, dry):
-    # dry-run 不导入宿主通知脚本、不启动子进程，避免通知模块暗中联网。
-    if dry:
-        log('⏭️ 通知：离线预演，仅生成脱敏摘要，未调用任何通知通道')
-        return '离线预演'
-    if os.getenv('QINGLONG_NOTIFY', 'auto').strip().lower() in FALSE:
-        return '全局关闭'
-    states = []
-    if notification_selected():
-        dirs = [os.getenv('QINGLONG_NOTIFY_DIR', ''), '/ql/data/scripts', '/ql/scripts']
-        helper = next((Path(d) / 'notify.py' for d in dirs if d and (Path(d) / 'notify.py').is_file()), None)
-        js = next((Path(d) / 'sendNotify.js' for d in dirs if d and (Path(d) / 'sendNotify.js').is_file()), None)
-        code = ('import importlib.util,sys; p=sys.argv[1]; '
-                's=importlib.util.spec_from_file_location("notify",p); '
-                'm=importlib.util.module_from_spec(s); s.loader.exec_module(m); '
-                'm.send(sys.argv[2],sys.argv[3])')
-        if helper:
-            command = [sys.executable, '-c', code, str(helper), TITLE, body]
-        elif js:
-            command = ['node', '-e', 'Promise.resolve(require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).catch(()=>process.exit(1))', str(js), TITLE, body]
+                result = Result("failed", "执行异常，详情已隐藏")
+                blocked = "前置阶段未完成"
+            if result.identity:
+                identity = result.identity
+            elapsed = round(time.monotonic() - phase_start, 3)
+            phase_data = {"task": label, "status": result.status, "detail": result.detail, "elapsedSeconds": elapsed}
+            if result.values is not None:
+                phase_data["values"] = result.values
+            outcomes.append(phase_data)
+            log(f"{ICONS[result.status]} 阶段 {phase} {label} | {result.detail} | {elapsed:.3f} 秒")
+        statistics = counts(outcomes)
+        if statistics["failed"]:
+            status = "failed"
+        elif statistics["skipped"] == len(outcomes):
+            status = "skipped"
+        elif any(outcome["status"] == "already" for outcome in outcomes):
+            status = "already"
         else:
-            command = [sys.executable, '-c', 'import notify,sys; notify.send(sys.argv[1],sys.argv[2])', TITLE, body]
-        try:
-            completed = subprocess.run(command, capture_output=True, timeout=30, check=False)
-            states.append('青龙通知已调用' if completed.returncode == 0 else '青龙通知不可用或失败')
-        except Exception:
-            states.append('青龙通知不可用或超时')
+            status = "success"
+        elapsed = round(time.monotonic() - account_start, 3)
+        history.append({"account": number, "identity": identity, "status": status, "subtasks": outcomes,
+                        "elapsedSeconds": elapsed})
+        log(f"{ICONS[status]} 账号 {number}/{len(accounts)} {identity} | {STATUS_LABELS[status]} | {elapsed:.3f} 秒")
+        log(describe(statistics))
+
+    task_counts = counts([outcome for row in history for outcome in row["subtasks"]])
+    account_counts = counts(history)
+    failed = account_counts["failed"]
+    passed = account_counts["success"] + account_counts["already"] + (account_counts["skipped"] if dry_run else 0)
+    status = ("configuration-error" if config_error else "partial-failure" if failed and passed
+              else "failure" if failed else "dry-run" if dry_run else "success")
+    exit_code = configuration_exit if config_error else int(bool(failed))
+    elapsed = round(time.monotonic() - started, 3)
+    finished = stamp()
+    details = "\n".join(f"{ICONS[row['status']]} {row['identity']} {STATUS_LABELS[row['status']]}\n" + "\n".join(
+        f"  {ICONS[item['status']]} {item['task']} {item['detail']}" for item in row["subtasks"]) for row in history)
+    totals = f"任务统计（{sum(task_counts.values())} 项）\n{describe(task_counts)}\n账号统计（{len(history)} 个）\n{describe(account_counts)}"
+    footer, _ = random_text(dry_run=dry_run or bool(config_error) or service_stopped, timeout=3.0)
+    log(totals)
+    sender = send_notice or notify_checkin
+    notice = sender(task.title, "\n".join(filter(None, [config_error, details, totals, footer])), dry_run)
+    log(f"🏁 完成时间 {finished} | 总耗时 {elapsed:.3f} 秒 | 最终状态：{status} | 通知 {notice}")
+    data = {"catalogId": task.catalog_id, "status": status, "dryRun": dry_run, "exitCode": exit_code,
+            "configurationError": bool(config_error), "accountStatistics": account_counts,
+            "taskStatistics": {"tasks": sum(task_counts.values()), **task_counts}, "notification": notice,
+            "startTime": start_time, "finishTime": finished, "elapsedSeconds": elapsed,
+            "accountsPlanned": planned_accounts, "accounts": history}
+    data.update(legacy_summary(data))
+    print("TASK_SUMMARY=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(footer, flush=True)
+    return exit_code
+# qinglong-http-checkin: end
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
     else:
-        states.append('青龙通知未被列表选中')
-    token = os.getenv('PUSH_PLUS_TOKEN', '').strip()
-    if token:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+from urllib.parse import urlencode
+
+
+def shared_counts(data):
+    totals = data['accountStatistics']
+    summary = data['taskStatistics']
+    return (totals['success']+totals['already']+(totals['skipped'] if data['dryRun'] else 0),
+            totals['failed'],{'total':summary['tasks'],'success':summary['success'],'already':summary['already'],
+                             'skipped':summary['skipped'],'failed':summary['failed']})
+
+from html import unescape
+from html.parser import HTMLParser
+from http.cookiejar import CookieJar
+from urllib.parse import urljoin, urlsplit
+from urllib.request import HTTPCookieProcessor
+
+
+class AuthForm(HTMLParser):
+    def __init__(self, markup):
+        super().__init__(convert_charrefs=True)
+        self.forms=[]
+        self.current=None
+        self.feed(markup)
+
+    def handle_starttag(self,tag,attrs):
+        entry=dict(attrs)
+        if tag=='form':
+            self.current={'method':(entry.get('method') or 'get').lower(),'action':entry.get('action',''),'fields':{}}
+            self.forms.append(self.current)
+        elif tag in ('input','select') and self.current is not None and entry.get('name'):
+            self.current['fields'][entry['name']]=entry.get('value','')
+
+    def handle_endtag(self,tag):
+        if tag=='form':
+            self.current=None
+
+
+class SiteClient:
+    def __init__(self,base,agent,timeout,cookie=''):
+        self.base=base
+        self.agent=agent
+        self.timeout=timeout
+        self.cookie=cookie
+        self.opener=build_opener(RejectRedirects(),HTTPCookieProcessor(CookieJar()))
+        self.codec='utf-8'
+        self.site=urlsplit(base).netloc
+        self.credential_hint=cookie
+
+    def request(self,target,form=None,*,ajax=False,login=False,referer=''):
+        url=urljoin(self.base+'/',target)
+        dest=urlsplit(url)
+        if dest.scheme!='https' or dest.netloc!=self.site or dest.fragment or dest.username or dest.password:
+            raise AuthorizationStop('网站返回了非原站 HTTPS 地址')
+        headers={'User-Agent':self.agent,'Accept':'text/html, application/json, */*','Referer':self.base+(referer or '/')}
+        if self.cookie:
+            headers['Cookie']=self.cookie
+        if ajax:
+            headers['X-Requested-With']='XMLHttpRequest'
+        body=None
+        if form is not None:
+            body=urlencode(form,encoding=self.codec).encode('ascii')
+            headers.update({'Origin':self.base,'Content-Type':'application/x-www-form-urlencoded'})
         try:
-            import requests
-            with requests.Session() as session:
-                session.trust_env = False
-                response = session.post('https://www.pushplus.plus/send', json={
-                    'token': token, 'title': TITLE, 'content': body}, timeout=(10, 15), allow_redirects=False)
-                ok = response.status_code == 200 and response.json().get('code') == 200
-                states.append('PushPlus通知成功' if ok else 'PushPlus通知失败')
-        except Exception:
-            states.append('PushPlus通知失败')
-    return '；'.join(states)
+            with self.opener.open(Request(url,data=body,headers=headers),timeout=self.timeout) as response:
+                blob=response.read(2_097_153)
+                charset=response.headers.get_content_charset()
+        except HTTPError as error:
+            with error:
+                if error.code in (403,412,429,503):
+                    raise ServiceStop(f'官方要求验证或限制访问（HTTP {error.code}）') from None
+                if login and error.code in (302,303):
+                    location=urlsplit(urljoin(url,error.headers.get('Location','')))
+                    if location.scheme=='https' and location.netloc==self.site:
+                        return ''
+                if 300<=error.code<400 or error.code==401:
+                    raise AuthorizationStop('登录未确认，请先在官方站点完成浏览器登录') from None
+                raise CheckinError(f'服务返回 HTTP {error.code}') from None
+        except (URLError,TimeoutError,OSError,ValueError):
+            raise CheckinError('网络失败或超时，未自动重复提交') from None
+        if len(blob)>2_097_152:
+            raise CheckinError('网站响应超过 2 MiB')
+        if not charset:
+            tag=re.search(br'charset\s*=\s*[\x22\x27]?([\w-]+)',blob[:8192],re.I)
+            charset=tag[1].decode('ascii') if tag else 'utf-8'
+        try:
+            markup=blob.decode(charset)
+            self.codec=charset
+        except (LookupError,UnicodeError):
+            raise CheckinError('官方页面编码无法核对') from None
+        if re.search(r'cf-turnstile-response|cf-challenge|Performing security verification|<title[^>]*>\s*(?:Just a moment|安全验证|人机验证)',markup,re.I):
+            raise ServiceStop('请在官方站点完成浏览器安全验证')
+        return markup
+
+    def login(self,target,user,password,userfield,passfield,identity_target):
+        markup=self.request(target)
+        if re.search(r'\bseccode_\w+|\b(?:seccodeverify|captcha|verifycode|gdcode|geetest|turnstile)\b',markup,re.I):
+            raise AuthorizationStop('官方登录要求人工验证，请登录站点后配置本人 Cookie')
+        forms=AuthForm(markup).forms
+        matching=[form for form in forms if userfield in form['fields'] and passfield in form['fields']]
+        if len(matching)!=1 or matching[0]['method']!='post' or not matching[0]['action']:
+            raise AuthorizationStop('请在官网完成登录，复制本人会话 Cookie')
+        chosen=matching[0]
+        if any(re.search(r'(?:seccode|captcha|verifycode|gdcode|question|answer)',key,re.I) for key in chosen['fields']):
+            raise AuthorizationStop('登录表单要求人工验证，请先在官方站点完成')
+        inputs={**chosen['fields'],userfield:user,passfield:password}
+        target=urljoin(self.base+target,chosen['action'])
+        result=self.request(target,inputs,login=True,ajax=True,referer=identity_target)
+        plain=' '.join(unescape(re.sub(r'<[^>]*>',' ',result)).split())
+        check_service_message(plain)
+        if re.search(r'账号|密码',plain) and re.search(r'错误|不存在|拒绝|无效',plain):
+            raise AuthorizationStop('官方未确认账号密码登录，请核对或使用 Cookie')
+
+
+def clean_cookie(raw):
+    if raw.startswith('['):
+        try:
+            rows=json.loads(raw)
+        except (ValueError,RecursionError):
+            raise CheckinError('浏览器 Cookie JSON 无效') from None
+        if not isinstance(rows,list) or not all(isinstance(item,dict) and isinstance(item.get('name'),str) and
+                isinstance(item.get('value'),str) and not re.search(r'[;\x00-\x1f\x7f]',item['value']) for item in rows):
+            raise CheckinError('浏览器 Cookie JSON 需包含 name 和 value')
+        raw='; '.join(f"{entry['name']}={entry['value']}" for entry in rows)
+    raw=re.sub(r'^cookie\s*:\s*','',raw,flags=re.I)
+    fields=[part.strip().partition('=') for part in raw.split(';') if part.strip()]
+    if not fields or any(not eq or not re.fullmatch(r"[a-zA-Z0-9!#$%&'*+.^_`|~-]+",key) or not value.isascii() or
+                         re.search(r'[\x00-\x1f\x7f]',value) for key,eq,value in fields):
+        raise CheckinError('本人 Cookie 请求头格式无效')
+    key=tuple(sorted((name,value) for name,_,value in fields))
+    return key,'; '.join(f'{name}={value}' for name,_,value in fields)
+
+
+def credentials_for(cookie_names,combined,username,password,*,hash_legacy=False):
+    rows=[]
+    for name in cookie_names:
+        rows.extend('cookie '+line.strip() for line in os.getenv(name,'').splitlines() if line.strip())
+    rows.extend('password '+line for line in os.getenv(combined,'').splitlines() if line.strip())
+    user,pwd=os.getenv(username,''),os.getenv(password,'')
+    if user or pwd:
+        left=user.splitlines() if '\n' in user else user.split('#') if hash_legacy else [user]
+        right=pwd.splitlines() if '\n' in pwd else pwd.split('#') if hash_legacy else [pwd]
+        if len(left)!=len(right):
+            raise CheckinError('旧账号和密码行数不一致')
+        rows.extend('password '+u+'|'+p for u,p in zip(left,right))
+    if not rows:
+        raise CheckinError('请配置本人浏览器 Cookie 或兼容网页登录凭据')
+    return '\n'.join(rows)
+
+
+def credential_key(raw):
+    mode,_,value=raw.partition(' ')
+    if mode=='cookie':
+        key,cookie=clean_cookie(value)
+        return ('cookie',key),'cookie '+cookie
+    name,sep,secret=value.partition('|')
+    if not sep or not name.strip() or not secret or re.search(r'[\x00-\x1f\x7f]',name+secret):
+        raise CheckinError('账号输入须使用 登录名|密码')
+    return ('password',name.strip().lower()),'password '+name.strip()+'|'+secret
+
+
+def site_client(raw,base,agent,timeout,login_page,fields,identity_page):
+    mode,_,credential=raw.partition(' ')
+    client=SiteClient(base,agent,timeout,credential if mode=='cookie' else '')
+    if mode=='password':
+        user,_,password=credential.partition('|')
+        client.login(login_page,user,password,*fields,identity_page)
+    return client
+
+TITLE='GreatSQL论坛签到'
+BASE='https://greatsql.cn'
+FRONT='/home.php?mod=space'
+LOGIN='/member.php?mod=logging&action=login'
+CREDIT='/home.php?mod=spacecp&ac=credit&op=base'
+
+
+def push_notice(title,body,dry):
+    issued=notify_checkin(title,body,dry)
+    token=os.getenv('PUSH_PLUS_TOKEN','').strip()
+    if issued not in ('unavailable','failed') or not token:
+        return issued
+    try:
+        result=json_reply('https://www.pushplus.plus/send',10,method='POST',headers={'Content-Type':'application/json'},
+                          post_data={'token':token,'title':title,'content':body,'template':'txt'})
+        return 'sent' if str(result.get('code'))=='200' else 'failed'
+    except CheckinError:
+        return 'failed'
 
 
 def main():
-    started = time.monotonic()
-    dry = os.getenv('GREATSQL_DRY_RUN', '').strip().lower() in TRUE
-    log('========== GreatSQL论坛签到 ==========')
-    log(f'开始时间：{now():%Y-%m-%d %H:%M:%S %z}；模式：' + ('离线预演' if dry else '正式执行'))
-    results, config_error = [], False
+    clients={}
+    runtime_name='GREATSQL_CHECKIN_INPUT'
+    existing=os.environ.get(runtime_name)
+    problem=''
+    def prepare():
+        if problem:
+            raise CheckinError(problem)
+    def profile(raw,timeout):
+        connection=site_client(raw,BASE,'Mozilla/5.0 GreatSQL-checkin/1.0',timeout,LOGIN,('phone','password'),FRONT)
+        html=connection.request(FRONT)
+        if not re.search(r'(?i)action=logout|mod=logging[^\s<>]*logout',unescape(html)):
+            check_service_message(unescape(html)[:8000])
+            raise AuthorizationStop('用户中心未确认登录，请在官网更新本人 Cookie')
+        uid=re.search(r'\bdiscuz_uid\s*=\s*[\x22\x27]?(\d+)',html)
+        clients[raw]=connection
+        return Result('success','官方用户中心已确认登录',identity='账号尾号 '+uid[1][-4:] if uid and int(uid[1]) else '')
+    def sign(raw,timeout):
+        connection=clients[raw]
+        path='/plugin.php?'+urlencode({'id':'smx_sign:do','inajax':'1','ajaxtarget':'do_sign'})
+        raw_reply=connection.request(path,ajax=True,referer=CREDIT)
+        text=unescape(re.sub(r'<[^>]*>',' ',raw_reply.replace('<![CDATA[','').replace(']]>','')))
+        check_service_message(text)
+        if re.search(r'登录|失败|错误|未成功|无权|拒绝',text):
+            raise CheckinError('论坛未确认签到成功')
+        if re.search(r'已签到|已经签到|重复签到',text):
+            return Result('already','官方确认今日已签到')
+        if re.search(r'签到成功|成功签到',text):
+            days=re.search(r'(?:连续签到|签到)\s*(\d+)\s*天',text)
+            return Result('success','签到成功'+(f' · 连续 {days[1]} 天' if days else ''))
+        raise CheckinError('签到回执未知，未自动重复提交')
+    def pack(data):
+        passed,failed,tasks=shared_counts(data)
+        return {'accounts':data['accountsPlanned'],'success':passed,'failed':failed,'tasks':tasks,'accountResults':data['accounts']}
     try:
-        accounts = accounts_from_env()
-    except TaskError as exc:
-        log('❌ 配置错误：' + str(exc))
-        accounts, config_error = [], True
-    log(f'账号数量：{len(accounts)}')
-    for index, account in enumerate(accounts, 1):
-        begin = time.monotonic()
-        stats = dict(total=2, success=0, alreadyComplete=0, skipped=0, failure=0)
-        client = None
-        log(f'--- 账号 {index} ---')
-        stage = time.monotonic()
         try:
-            if account is None:
-                raise TaskError('账号行格式错误，应为登录账号|密码，且两字段非空')
-            log('阶段 1/2：登录与安全验证')
-            if dry:
-                log('⏭️ 已验证账号格式；模拟验证码、安全问答及登录，不加载依赖、不联网')
-                stats['skipped'] += 1
-            else:
-                client = GreatSQLClient(*account)
-                client.login()
-                stats['success'] += 1
-            log(f'阶段 1/2 耗时 {time.monotonic() - stage:.2f} 秒')
-            stage = time.monotonic()
-            log('阶段 2/2：每日签到')
-            if dry:
-                log('⏭️ DRY_RUN_OK：模拟签到，未修改论坛状态')
-                stats['skipped'] += 1
-                state = 'dry-run'
-            else:
-                state, message = client.checkin()
-                stats[state] += 1
-                log(('☑️ ' if state == 'alreadyComplete' else '✅ ') + message)
-            log(f'阶段 2/2 耗时 {time.monotonic() - stage:.2f} 秒')
-        except TaskError as exc:
-            state = 'failure'
-            log('❌ ' + str(exc))
-        except Exception:
-            state = 'failure'
-            log('❌ 运行异常，已隐藏异常详情以防泄漏凭据')
-        finally:
-            if client is not None:
-                client.session.close()
-        if state == 'failure':
-            stats['failure'] = 1
-            stats['skipped'] = stats['total'] - stats['success'] - stats['alreadyComplete'] - 1
-            log(f'失败阶段耗时 {time.monotonic() - stage:.2f} 秒；后续阶段已跳过')
-        elapsed = round(time.monotonic() - begin, 2)
-        results.append(dict(account=index, status=state, tasks=stats, seconds=elapsed))
-        log(f'账号 {index} 统计：总任务 {stats["total"]}，成功 {stats["success"]}，已完成 {stats["alreadyComplete"]}，跳过 {stats["skipped"]}，失败 {stats["failure"]}，耗时 {elapsed:.2f} 秒')
-    failed = sum(item['status'] == 'failure' for item in results)
-    good = len(results) - failed
-    status = ('configuration-error' if config_error else 'partial-failure' if failed and good else
-              'failure' if failed else 'dry-run' if dry else 'success')
-    exit_code = 1 if config_error or failed else 0
-    body = f'状态：{status}；账号总数 {len(results)}，成功 {0 if dry else good}，预演 {good if dry else 0}，失败 {failed}；配置错误 {int(config_error)}。'
-    log('----------------------------------------')
-    log(body)
-    notification = notify_summary(body, dry)
-    totals = {key: sum(r['tasks'][key] for r in results) for key in ('total', 'success', 'alreadyComplete', 'skipped', 'failure')}
-    log('子任务统计：' + '，'.join(f'{key}={value}' for key, value in totals.items()))
-    log('通知状态：' + notification)
-    elapsed = round(time.monotonic() - started, 2)
-    log(f'完成时间：{now():%Y-%m-%d %H:%M:%S %z}；总耗时 {elapsed:.2f} 秒；最终状态：{status}')
-    print('TASK_SUMMARY=' + json.dumps(dict(task=TITLE, status=status, mode='dry-run' if dry else 'live',
-          accounts=len(results), success=0 if dry else good, dryRun=good if dry else 0,
-          failure=failed, configurationError=config_error, results=results, tasks=totals,
-          notification=notification, seconds=elapsed, exitCode=exit_code), ensure_ascii=False, separators=(',', ':')))
-    return exit_code
+            os.environ[runtime_name]=credentials_for(('GREATSQL_COOKIE',),'GREATSQL_ACCOUNTS','GREATSQL_USER','GREATSQL_PWD',hash_legacy=True)
+        except CheckinError as error:
+            problem=str(error)
+            os.environ[runtime_name]='password fixture|invalid'  # Only allows the shared runtime to display the captured config error.
+        checked=Checkin(TITLE,'29830e363680c655',runtime_name,'GREATSQL_DRY_RUN',(('验证官方用户中心',profile),('论坛签到',sign)),
+                       normalize_account=credential_key)
+        return run_checkin(checked,pack,prepare=prepare,send_notice=push_notice)
+    finally:
+        if existing is None:
+            os.environ.pop(runtime_name,None)
+        else:
+            os.environ[runtime_name]=existing
 
 
-if __name__ == '__main__':
-    sys.exit(main())
+if __name__=='__main__':
+    raise SystemExit(main())

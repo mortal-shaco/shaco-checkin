@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/lobsterai_checkin.py`
 - 青龙命令：`python3 scripts/lobsterai_checkin.py`
 - 建议 Cron：`27 0 * * *`
-- 发布哈希：`2a57d438693f252b2cc51456e83df54273eb1c5b323b6b15bf953e0dc0d0117b`
+- 发布哈希：`a8f03cb5ff3276bc821fc66a7dbee92bb217f8e8b40b3a03835b8ef722714851`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -18,6 +18,7 @@
 - 完全离线预演，不访问业务、版本、推送接口，不读写续期缓存。
 - 青龙通知和可选 PushPlus 微信推送；所有结果生成脱敏总结，通知失败不影响业务退出码。
 - 输出时间轴、编号阶段、账号及任务统计，并输出一个 TASK_SUMMARY JSON 汇总。
+- 单行汇总分别报告账号与任务，预演通过与线上完成独立计数。
 
 ## 环境变量与参数
 
@@ -86,7 +87,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2a57d438693f252b2cc51456e83df54273eb1c5b323b6b15bf953e0dc0d0117b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3328423575cf7143`。
+SHA-256 `a8f03cb5ff3276bc821fc66a7dbee92bb217f8e8b40b3a03835b8ef722714851`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3328423575cf7143`。
 
 ## 副作用与风险
 

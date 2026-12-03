@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/t00ls_sign.py`
 - 青龙命令：`python3 scripts/t00ls_sign.py`
 - 建议 Cron：`21 1 * * *`
-- 发布哈希：`e29d7bfe28804d5e301cccda126811beed487c5c4e4692cd0a5296e5dbcc5ba3`
+- 发布哈希：`75ce63447502de0f762c27b3080448f78ed636e22b36415ceefe581598ea4f10`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -15,6 +15,8 @@
 - 可选自动/强制补签（默认关闭，避免消耗 TuBi）。
 - 支持逐行多账号、完全断网预演、超时控制、时间轴日志与单行 TASK_SUMMARY。
 - 通过青龙 notify.py 或 sendNotify.js 发送脱敏任务汇总，遵守全局开关与脚本清单。
+- 账号进度、最终汇总、通知与结构化记录只使用脱敏账号身份，保留原账号选择和接口参数。
+- 终端和单行汇总分别报告账号、任务与预演参数核验数量。
 
 ## 环境变量与参数
 
@@ -167,7 +169,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e29d7bfe28804d5e301cccda126811beed487c5c4e4692cd0a5296e5dbcc5ba3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/06364e72aec0863e`。
+SHA-256 `75ce63447502de0f762c27b3080448f78ed636e22b36415ceefe581598ea4f10`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/06364e72aec0863e`。
 
 ## 副作用与风险
 

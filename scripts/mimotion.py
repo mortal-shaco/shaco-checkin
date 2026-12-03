@@ -39,6 +39,7 @@ _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 import contextlib
 import datetime
+from fnmatch import fnmatchcase
 import importlib.util
 import io
 import json
@@ -64,6 +65,89 @@ TIMEOUT = 15
 MAX_BYTES = 1048576
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 class TaskError(Exception):
     pass
 
@@ -86,7 +170,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def request_json(url, fields=None, headers=None):
+def request_json(url, fields=None, headers=None, *, auth_callback=False):
     if enabled('MIMOTION_DRY_RUN'):
         raise TaskError('预演禁止网络请求')
     data = None if fields is None else urllib.parse.urlencode(fields).encode('utf-8')
@@ -104,6 +188,18 @@ def request_json(url, fields=None, headers=None):
             raise TaskError('接口响应结构异常')
         return result
     except urllib.error.HTTPError as exc:
+        if auth_callback and exc.code in (301, 302, 303, 307, 308):
+            destination = exc.headers.get('Location', '')
+            exc.close()
+            parsed = urllib.parse.urlsplit(destination)
+            if (parsed.scheme == 'https' and parsed.netloc == 's3-us-west-2.amazonaws.com'
+                    and parsed.path == '/hm-registration/successsignin.html'):
+                arguments = urllib.parse.parse_qs(parsed.query)
+                arguments.update(urllib.parse.parse_qs(parsed.fragment))
+                if access := arguments.get('access', [''])[0]:
+                    return {'access': access}
+            raise TaskError('旧登录回执缺少可信的访问凭据') from None
+        exc.close()
         if exc.code == 429:
             raise TaskError('请求限流，请稍后重试') from None
         raise TaskError(f'HTTP 请求失败（状态 {exc.code}）') from None
@@ -137,8 +233,10 @@ def identity(result, secrets):
 
 def login(account):
     phone = account['phone']
-    user = '+86' + phone if re.fullmatch(r'1\d{10}', phone) else phone
-    third = 'huami_phone' if user != phone else 'huami'
+    mobile = phone.removeprefix('+86')
+    is_mobile = re.fullmatch(r'1\d{10}', mobile) is not None
+    user = '+86' + mobile if is_mobile else phone
+    third = 'huami_phone' if is_mobile else 'huami'
     first = request_json('https://api-user.zepp.com/registrations/' +
                          urllib.parse.quote(user, safe='') + '/tokens', {
         'client_id': 'HuaMi', 'country_code': 'CN', 'json_response': 'true',
@@ -166,6 +264,42 @@ def login(account):
     identity(second, [phone, account['password'], access,
                       str(token['login_token']), token['app_token']])
     return token
+
+
+def login_huami(account):
+    """Translate a legacy HuaMi mobile login into the maintained session shape."""
+    mobile = account['phone'].removeprefix('+86')
+    agent = {'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+             'User-Agent': 'MiFit/4.6.0 (iPhone; iOS 14.0.1; Scale/2.00)'}
+    callback = 'https://s3-us-west-2.amazonaws.com/hm-registration/successsignin.html'
+    result = request_json(f'https://api-user.huami.com/registrations/+86{mobile}/tokens',
+                          {'client_id': 'HuaMi', 'password': account['password'], 'redirect_uri': callback, 'token': 'access'},
+                          headers=agent, auth_callback=True)
+    ensure_no_error(result)
+    access = result.get('access')
+    if not isinstance(access, str) or not access:
+        raise TaskError('旧登录回执缺少访问凭据')
+    device = account.get('device_id') or str(uuid.uuid4()).upper()
+    package = 'com.xiaomi.hm.health'
+    session = request_json('https://account.huami.com/v2/client/login', {
+        'app_name': package, 'app_version': '5.0.2', 'code': access, 'country_code': 'CN', 'device_id': device,
+        'device_model': 'phone', 'grant_type': 'access_token', 'third_name': 'huami_phone',
+    }, headers=agent)
+    ensure_no_error(session)
+    token_info = session.get('token_info')
+    if not isinstance(token_info, dict) or not token_info.get('user_id') or not isinstance(token_info.get('login_token'), str) or not token_info['login_token']:
+        raise TaskError('旧登录未获有效用户编号和登录令牌')
+    login_token = token_info['login_token']
+    target = 'https://account-cn.huami.com/v1/client/app_tokens?' + urllib.parse.urlencode({
+        'app_name': package, 'dn': 'api-user.huami.com,api-mifit.huami.com,app-analytics.huami.com', 'login_token': login_token,
+    })
+    response = request_json(target, headers={'User-Agent': 'Dalvik/2.1.0 (Linux; U; Android 9; MI 6 MIUI/20.6.18)'})
+    ensure_no_error(response)
+    app = response.get('token_info')
+    if not isinstance(app, dict) or not isinstance(app.get('app_token'), str) or not app['app_token']:
+        raise TaskError('旧登录未获有效应用令牌')
+    identity(session, [mobile, account['password'], access, login_token, app['app_token']])
+    return {'user_id': token_info['user_id'], 'app_token': app['app_token'], 'provider': 'huami'}
 
 
 def get_time():
@@ -197,6 +331,14 @@ def parse_account(raw):
                                           or not account[k].strip()
                                           for k in ('phone', 'password')):
         raise TaskError('缺少有效 phone/password 凭据')
+    provider = account.get('provider') or os.getenv('MIMOTION_PROVIDER') or ('huami' if 'band_data' in account else 'zepp')
+    if provider not in ('zepp', 'huami'):
+        raise TaskError('provider 或 MIMOTION_PROVIDER 只能设置 zepp 或 huami')
+    if provider == 'huami' and not re.fullmatch(r'(?:\+86)?1\d{10}', account['phone']):
+        raise TaskError('旧 Huami 入口使用中国大陆手机号，请核对账号格式')
+    if account.get('device_id') is not None and not isinstance(account['device_id'], str):
+        raise TaskError('device_id 须为字符串')
+    account['provider'] = provider
     return account
 
 
@@ -209,7 +351,8 @@ def prepare_upload(account):
     except (ValueError, TypeError, OverflowError):
         raise TaskError('步数范围无效，应满足 0≤最小值≤最大值≤100000') from None
     device = account.get('last_deviceid')
-    payload = account.get('data_json')
+    legacy = account['provider'] == 'huami'
+    payload = account.get('data_json') if account.get('data_json') is not None else account.get('band_data')
     if not isinstance(device, str) or not device.strip():
         raise TaskError('上传须提供本人 last_deviceid，禁止使用上游固定设备标识')
     try:
@@ -222,13 +365,13 @@ def prepare_upload(account):
         record = payload[0]
         if record['date'] != time.strftime('%Y-%m-%d'):
             raise ValueError()
-        if not isinstance(record.get('data'), list) or not record['data']:
+        if not legacy and (not isinstance(record.get('data'), list) or not record['data']):
             raise ValueError()
         summary = record['summary']
         was_string = isinstance(summary, str)
         if was_string:
             summary = json.loads(summary)
-        if not isinstance(summary['stp']['ttl'], int):
+        if type(summary['stp']['ttl']) not in ((int, float) if legacy else (int,)):
             raise ValueError()
         step = random.randint(low, high)
         summary['stp']['ttl'] = step
@@ -238,18 +381,28 @@ def prepare_upload(account):
             raise ValueError()
     except (ValueError, KeyError, TypeError):
         raise TaskError('data_json 须为本人当天的一条完整运动记录，含 data 和 summary.stp.ttl') from None
-    return encoded, device, step
+    sync_time = account.get('last_sync_data_time', '0') if legacy else '1628256960'
+    if type(sync_time) not in (str, int) or not re.fullmatch(r'[0-9]{1,20}', str(sync_time)):
+        raise TaskError('last_sync_data_time 须为非负整数')
+    return encoded, device, step, sync_time
 
 
 def upload(token, prepared):
-    payload, device, step = prepared
-    result = request_json('https://api-mifit-cn.huami.com/v1/data/band_data.json?&t=' + get_time(), {
-        'userid': token['user_id'], 'last_sync_data_time': '1628256960',
+    payload, device, step, sync_time = prepared
+    legacy = token.get('provider') == 'huami'
+    timestamp = str(time.time_ns() // 1_000_000) if legacy else get_time()
+    result = request_json('https://api-mifit-cn.huami.com/v1/data/band_data.json?&t=' + timestamp, {
+        'userid': token['user_id'], 'last_sync_data_time': sync_time,
         'device_type': '0', 'last_deviceid': device, 'data_json': payload},
         {'apptoken': token['app_token'], 'Content-Type': 'application/x-www-form-urlencoded'})
     # HTTP 成功不代表业务成功；绝不直接打印接口 message。
-    if type(result.get('code')) not in (int, str) or result['code'] not in (0, '0') or result.get('message') != 'success':
-        raise TaskError('运动上传未返回 code=0 且 message=success，未确认成功')
+    actual = result.get('code')
+    if legacy:
+        confirmed = result.get('message') == 'ok' and ('code' not in result or type(actual) in (int, str) and str(actual) == '0')
+    else:
+        confirmed = result.get('message') == 'success' and type(actual) in (int, str) and str(actual) == '0'
+    if not confirmed:
+        raise TaskError('运动上传未获该登录入口的明确业务回执，请到应用内核对')
     log(f'✅ 服务端确认上传成功，提交步数 {step}（不代表真实运动核验）')
 
 
@@ -285,17 +438,25 @@ def notify_worker(dry):
 def send_notification(body, dry):
     if not enabled('QINGLONG_NOTIFY', '1'):
         return '已关闭'
+    if os.getenv('QINGLONG_NOTIFY', 'auto').strip().lower() in ('auto', '') and 'QINGLONG_NOTIFY_SCRIPTS' in os.environ:
+        selectors = re.split(r'[,;\s]+', os.environ['QINGLONG_NOTIFY_SCRIPTS'])
+        names = ('4b7d4969e07369fa', '04e92730d2cbeb73', TITLE, 'mimotion.py', 'ck_mimotion.py',
+                 'scripts/mimotion.py', 'scripts/ck_mimotion.py')
+        if not any(fnmatchcase(name, item) for name in names for item in selectors if item):
+            return '未选中'
+    if dry:
+        return '断网预演'
     child_env = {k: v for k, v in os.environ.items() if k != 'MIMOTION' and not k.startswith('MIMOTION_')}
     try:
         result = subprocess.run([sys.executable, str(Path(__file__).resolve()),
-                                 '--notify-worker', 'dry' if dry else 'live'],
+                                 '--notify-worker', 'live'],
                                 input=body, text=True, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, timeout=20, env=child_env)
         if result.returncode == 0:
-            return '已调用通知模块（预演网络已禁用）' if dry else '已调用通知模块'
+            return '已调用通知模块'
         if result.returncode == 3:
             return '通知模块不可用，已保留业务退出码'
-        return '预演通知网络受限或发送失败，已保留业务退出码' if dry else '通知发送失败，已保留业务退出码'
+        return '通知发送失败，已保留业务退出码'
     except (OSError, subprocess.TimeoutExpired):
         return '通知不可用或超时，已保留业务退出码'
 
@@ -325,6 +486,7 @@ def main():
     log(f'账号总数：{len(rows)}')
     for error in errors:
         log(f'❌ 配置错误：{error}')
+    seen = set()
     for index, row in enumerate(rows, 1):
         begin = time.monotonic()
         stages = []
@@ -332,22 +494,31 @@ def main():
         log(f'----- 账号 {index} -----')
         account, token, prepared = None, None, None
         failed = False
+        duplicate = False
         for number, name in enumerate(names, 1):
             stage_start = time.monotonic()
             status = 'skipped'
-            if failed or errors:
-                log(f'阶段 {number}/{len(names)} {name}：⏭️ 前置条件失败，跳过；耗时 0.00秒')
+            if failed or errors or duplicate:
+                reason = '该账号已配置' if duplicate else '前置条件失败'
+                log(f'阶段 {number}/{len(names)} {name}：⏭️ {reason}，跳过；耗时 0.00秒')
             else:
                 log(f'阶段 {number}/{len(names)} {name}：开始')
                 try:
                     if number == 1:
                         account = parse_account(row)
+                        login_key = account['phone'].strip().casefold().removeprefix('+86')
+                        if login_key in seen:
+                            duplicate = True
+                            log('⏭️ 同一个账号本轮只处理一次')
+                            stages.append('skipped')
+                            continue
                         if action == 'upload':
                             prepared = prepare_upload(account)
+                        seen.add(login_key)
                     elif dry:
                         log('断网预演：仅验证执行计划，不调用业务接口')
                     elif name == '登录验证':
-                        token = login(account)
+                        token = login_huami(account) if account['provider'] == 'huami' else login(account)
                     else:
                         upload(token, prepared)
                     status = 'success'
@@ -360,19 +531,22 @@ def main():
                     log(f'阶段 {number} {name}：❌ 未预期的处理错误（详情已脱敏）；耗时 {time.monotonic()-stage_start:.2f}秒')
             stages.append(status)
         counts = {key: stages.count(key) for key in ('success', 'failure', 'skipped')}
-        result = {'account': index, 'status': 'failure' if failed or errors else 'success',
+        result = {'account': index, 'status': 'failure' if failed or errors else 'skipped' if duplicate else 'success',
                   'tasks': len(stages), **counts, 'alreadyComplete': 0,
                   'durationSeconds': round(time.monotonic()-begin, 3)}
         results.append(result)
         log(f'账号 {index} 统计：总任务 {len(stages)}，成功 {counts["success"]}，已完成 0，跳过 {counts["skipped"]}，失败 {counts["failure"]}，耗时 {result["durationSeconds"]}秒')
+        log(f'📊 账号进度 {index}/{len(rows)} ({index / len(rows):.1%})')
     success = sum(item['status'] == 'success' for item in results)
-    failure = len(results) - success
+    failure = sum(item['status'] == 'failure' for item in results)
+    skipped = len(results) - success - failure
     code = 1 if errors or failure else 0
     status = 'configuration-error' if errors else ('partial-failure' if failure and success else 'failure' if failure else 'dry-run' if dry else 'success')
-    body = f'状态：{status}；账号总数 {len(rows)}；成功 {success}；失败 {failure}；配置错误 {len(errors)}。'
+    body = f'状态：{status}；账号总数 {len(rows)}；成功 {success}；失败 {failure}；重复跳过 {skipped}；配置错误 {len(errors)}。'
     if dry:
         body += '断网预演通过不代表业务成功。'
-    notification = send_notification(body, dry)
+    _ql_run_footer, _ = random_text(dry_run=dry or bool(errors), timeout=3.0)
+    notification = send_notification((body + "\n" + _ql_run_footer), dry)
     finish = stamp()
     log('----------------------------------------')
     log(body)
@@ -381,11 +555,12 @@ def main():
     log(f'通知状态：{notification}')
     log(f'完成时间：{finish}；总耗时 {time.monotonic()-started:.2f}秒；最终状态：{status}')
     summary = {'task': TITLE, 'mode': 'dry-run' if dry else 'live', 'status': status,
-               'accounts': len(rows), 'success': success, 'failure': failure,
+               'accounts': len(rows), 'success': success, 'failure': failure, 'duplicatesSkipped': skipped,
                'configurationErrors': len(errors), 'accountResults': results,
                'taskStatistics': totals, 'startTime': start_text, 'finishTime': finish,
                'notification': notification, 'exitCode': code}
     print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+    print(_ql_run_footer, flush=True)
     return code
 
 

@@ -6,7 +6,7 @@
 # 原路径 xhcyv_checkin/xhcyv_checkin.py
 # 上游提交 faba139086e3fc0c3f86b0cc9281b126947353e3
 # SPDX-License-Identifier: MIT
-"""芯幻每日签到。Python 3，青龙 Python 依赖 requests，验证码可选 ddddocr。
+"""芯幻每日签到。Python 3，青龙 Python 依赖 requests。站点需要验证时，先在官网登录并更新 x_bbs_token。
 
 XHCYV_ACCOUNTS 必填，每个非空行一个账号。账号#密码，也兼容账号:密码、
 账号&密码，按最早出现的字段分隔符只切一次，后续密码原样保留。
@@ -74,6 +74,89 @@ requests = None  # 延迟导入，断网预演仅用标准库
 SECRETS = []
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 def enabled(name, default=False):
     value = os.getenv(name, '').strip().lower()
     return default if not value else value in ('1', 'true', 'yes', 'on', 'y')
@@ -96,6 +179,10 @@ class TaskError(Exception):
     def __init__(self, message, code=None):
         super().__init__(message)
         self.code = code
+
+
+class VerificationStop(TaskError):
+    pass
 
 
 def parse_accounts():
@@ -133,7 +220,12 @@ def parse_accounts():
             SECRETS.append(token)
             tokens.append({'token': token} if '&' not in token else
                           {'error': 'XHCYV_TOKEN 必须每行一个凭据，不能用 & 分账号'})
-    return tokens + entries
+    unique = {}
+    for index,entry in enumerate(tokens + entries):
+        key = ('token', entry['token']) if 'token' in entry else (
+            ('account',entry['account']) if 'account' in entry else ('invalid',index))
+        unique.setdefault(key,entry)
+    return list(unique.values())
 
 
 def token_exp(token):
@@ -223,6 +315,8 @@ class Client:
                     if response.status_code == 401:
                         raise TaskError('凭据失效，请更新本站 x_bbs_token', 10002)
                     http_status = response.status_code
+                    if http_status in {403,412,418,429,503}:
+                        raise VerificationStop('服务要求验证或限制请求，请在官网核对 x_bbs_token', http_status)
                     if http_status >= 500 or 300 <= http_status < 400:
                         raise TaskError(f'HTTP 请求失败（{http_status}）')
                     raw = bytearray()
@@ -245,6 +339,10 @@ class Client:
         if not isinstance(payload, dict) or type(payload.get('code')) is not int:
             raise TaskError('接口缺少有效业务码')
         code = payload['code']
+        message = str(payload.get('message') or payload.get('msg') or '')
+        if code in {10006,10007,10008} or re.search(
+                r'captcha|验证码|人机验证|安全验证|风控|请求频繁|限流',message,re.I):
+            raise VerificationStop('服务要求验证或限制请求，请在官网核对 x_bbs_token',code)
         if code != 0:
             messages = {10002: '凭据失效', 10006: '请求频繁，请稍后重试',
                         10007: '需要图形验证码', 10008: '图形验证码错误',
@@ -261,42 +359,17 @@ class Client:
         return data
 
     def login(self, account, password):
-        captcha = {}
-        for attempt in range(2):
-            try:
-                data = self.call('POST', SITE + '/api/session/login',
-                                 body={'account': account, 'password': password, **captcha})
-            except TaskError as error:
-                if error.code not in (10007, 10008) or attempt:
-                    raise
-                log('站点要求验证码，尝试 ddddocr 识别')
-                captcha = self.captcha()
-                continue
-            if data.get('two_factor_required'):
-                raise TaskError('账号要求两步验证，请改用登录后的 x_bbs_token')
-            tokens = [c.value for c in self.session.cookies if c.name == 'x_bbs_token']
-            if len(set(tokens)) != 1 or not tokens[0]:
-                raise TaskError('登录未返回唯一的 x_bbs_token Cookie')
-            token = tokens[0]
-            SECRETS.append(token)
-            return token, data.get('user') or {}
-        raise TaskError('验证码登录失败')
-
-    def captcha(self):
-        data = self.call('GET', API + '/captcha')
-        if not isinstance(data.get('id'), (str, int)) or not isinstance(data.get('image'), str):
-            raise TaskError('验证码接口缺少 id/image')
-        try:
-            import ddddocr
-            image = data['image'].split(',', 1)[-1]
-            answer = ddddocr.DdddOcr(show_ad=False).classification(base64.b64decode(image))
-            if not answer or not answer.strip():
-                raise ValueError()
-        except ImportError:
-            raise TaskError('需要验证码，请安装公开依赖 ddddocr 或改用 x_bbs_token') from None
-        except Exception:
-            raise TaskError('验证码识别失败，请改用 x_bbs_token') from None
-        return {'captcha_id': data['id'], 'captcha_code': answer.strip()}
+        data = self.call('POST', SITE + '/api/session/login',
+                         body={'account': account, 'password': password})
+        if data.get('two_factor_required'):
+            raise VerificationStop('需要两步验证，请在官网登录后提供 x_bbs_token')
+        tokens = [cookie.value for cookie in self.session.cookies
+                  if cookie.name == 'x_bbs_token' and cookie.value]
+        if len(set(tokens)) != 1:
+            raise TaskError('登录未返回唯一的 x_bbs_token Cookie')
+        token = tokens[0]
+        SECRETS.append(token)
+        return token, data.get('user') or {}
 
 
 def show_identity(user):
@@ -348,7 +421,7 @@ def run_account(entry, cache, timeout, dry, check, stats):
         if 'error' in entry:
             raise TaskError(entry['error'])
     if dry:
-        for number, title in ((2, '认证与验证码'), (3, '签到状态查询'), (4, '签到提交与积分查询')):
+        for number, title in ((2, '正常认证'), (3, '签到状态查询'), (4, '签到提交与积分查询')):
             log(f'⏭️ 阶段 {number} {title} 断网预演跳过，耗时 0.00 秒')
             stats['total'] += 1
             stats['skipped'] += 1
@@ -409,6 +482,8 @@ def run_account(entry, cache, timeout, dry, check, stats):
             try:
                 user = client.call('GET', API + '/users/me', token)
                 show_identity(user)
+            except VerificationStop:
+                raise
             except TaskError:
                 stats['skipped'] += 1
                 log('⚠️ 附加身份与积分查询失败，已验证的签到或自检结果保留')
@@ -506,6 +581,7 @@ def main():
     except ValueError:
         error = 'XHCYV_TIMEOUT 必须为整数秒'
     results = []
+    stopped = False
     if error:
         log(f'❌ 配置错误 {error}')
     else:
@@ -515,7 +591,16 @@ def main():
             stats = dict(total=0, success=0, alreadyComplete=0, skipped=0, failed=0)
             log(f'账号 {index}/{len(entries)} 开始')
             try:
-                result = run_account(entry, cache, timeout, dry, check, stats)
+                if stopped:
+                    result = 'skipped'
+                    stats.update(total=4,skipped=4)
+                    log('⏭️ 已有服务验证或限流提示，停止后续账号请求，耗时 0 秒')
+                else:
+                    result = run_account(entry, cache, timeout, dry, check, stats)
+            except VerificationStop as exc:
+                stopped = True
+                result = 'failure'
+                log(f'🛑 账号 {index} {exc}')
             except TaskError as exc:
                 result = 'failure'
                 log(f'❌ 账号 {index} {exc}')
@@ -527,16 +612,18 @@ def main():
                 f'已完成 {stats["alreadyComplete"]}，跳过 {stats["skipped"]}，'
                 f'失败 {stats["failed"]}，耗时 {elapsed} 秒，状态 {result}')
             results.append({'account': index, 'status': result, 'tasks': stats, 'seconds': elapsed})
-            if not dry and index < len(entries):
+            if not dry and not stopped and index < len(entries):
                 time.sleep(1)
     success = sum(r['status'] == 'success' for r in results)
     simulated = sum(r['status'] == 'dry-run' for r in results)
-    failed = len(entries) - success - simulated
+    skipped = sum(row['status']=='skipped' for row in results)
+    failed = len(entries) - success - simulated - skipped
     code = 1 if error or failed else 0
     status = ('configuration-error' if error else 'partial-failure' if failed and (success or simulated)
               else 'failure' if failed else 'dry-run' if dry else 'success')
     body = f'{TITLE}，状态 {status}，账号总数 {len(entries)}，成功 {success}，失败 {failed}，预演通过 {simulated}'
-    notify_status = notification(clean(body), dry, bool(code))
+    _ql_run_footer, _ = random_text(dry_run=dry or stopped or bool(error), timeout=3.0)
+    notify_status = notification((clean(body) + "\n" + _ql_run_footer), dry, bool(code))
     totals = {key: sum(r['tasks'][key] for r in results)
               for key in ('total', 'success', 'alreadyComplete', 'skipped', 'failed')}
     log('-' * 60)
@@ -545,9 +632,10 @@ def main():
     log(f'通知状态 {notify_status}，总耗时 {time.monotonic() - start:.2f} 秒')
     log(f'完成时间 {datetime.now():%Y-%m-%d %H:%M:%S}，最终状态 {status}')
     summary = dict(status=status, accounts=len(entries), success=success, failed=failed,
-                   dryRunPassed=simulated, tasks=totals, results=results,
+                   dryRunPassed=simulated, skipped=skipped, tasks=totals, results=results,
                    notification=notify_status, exitCode=code)
     print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+    print(_ql_run_footer, flush=True)
     return code
 
 

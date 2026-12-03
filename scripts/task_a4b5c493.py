@@ -39,7 +39,9 @@ https://github.com/StarHeartHunt/ff14risingstone_sign_task
    仅在首个竖线处拆分，后续 UA 原文保留；不要用 & 或 @ 分隔账号。
 
 兼容别名（与规范变量二选一）：
-- FF14_RS_COOKIE 与 FF14_RS_USER_AGENT 按行一一对应
+- FF14_RS_COOKIE 与 FF14_RS_USER_AGENT、INPUT_COOKIE 与 INPUT_USER_AGENT 各自逐行配对。
+- 三组允许同时配置，先采用 FF14_RS_ACCOUNT 再读取两组旧变量；同一 ff14risingstones 会话保留
+  首次出现的配置，不因附加 Cookie 的顺序、值或 User-Agent 而重复执行。不同会话继续处理。
 - 上游风格 INPUT_COOKIE / INPUT_USER_AGENT 同样按行配对
 
 可选开关（默认与上游正式入口一致）：
@@ -48,7 +50,7 @@ https://github.com/StarHeartHunt/ff14risingstone_sign_task
 - FF14_RS_DO_LIKE=0 / FF14_RS_DO_COMMENT=0 点赞/评论（上游正式入口已注释，默认关闭）
 - FF14_RS_DO_SEAL=0 完成对应活跃印记（默认关闭）
 - FF14_RS_LIKE_POST_ID / FF14_RS_COMMENT_POST_ID 目标帖子 ID（默认 8）
-- FF14_RS_LOCAL_TEXT 评论本地回退文案；正式评论优先一言 HTTPS 文案
+- FF14_RS_LOCAL_TEXT 指定评论的原始纯文本；留空才使用共享随机文案
 - FF14_RS_BASE_URL / FF14_RS_IMPERSONATE / FF14_RS_TIMEOUT
 - FF14_RS_DRY_RUN=1 完全断网预演
 
@@ -71,6 +73,7 @@ import time
 import uuid
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from html import escape
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
@@ -80,7 +83,6 @@ TASK_NAME = "FF14石之家签到"
 DEFAULT_BASE_URL = "https://apiff14risingstones.web.sdo.com"
 DEFAULT_REFERER = "https://ff14risingstones.web.sdo.com/"
 DEFAULT_IMPERSONATE = "chrome124"
-HITOKOTO_URL = "https://v1.hitokoto.cn/?encode=json"
 LOCAL_FALLBACK_TEXTS = (
     "今日签到打卡",
     "石之家日常报到",
@@ -94,13 +96,100 @@ ICONS = {
     "alreadyComplete": "☑️",
     "skipped": "⏭️",
     "warning": "⚠️",
-    "failure": "❌",
+    "failed": "❌",
 }
 SECRETS: List[str] = []
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 class SafeError(Exception):
     """脱敏业务错误，可安全写入日志。"""
+
+
+class ServiceStop(SafeError):
+    """服务限制请求，停止同一运行的业务访问。"""
 
 
 def now_text() -> str:
@@ -190,6 +279,19 @@ def parse_positive_int(name: str, default: str) -> int:
     return value
 
 
+def cookie_session(cookie: str) -> str:
+    values = set()
+    for part in cookie.split(";"):
+        name, separator, value = part.strip().partition("=")
+        if separator and name.strip().lower() == "ff14risingstones":
+            values.add(value.strip())
+    if not values or values == {""}:
+        raise SafeError("Cookie 需包含非空的 ff14risingstones 会话值")
+    if len(values) != 1:
+        raise SafeError("Cookie 中存在互相冲突的 ff14risingstones 会话值")
+    return next(iter(values))
+
+
 def normalize_cookie(raw: str) -> str:
     cookie = raw.strip()
     if cookie.lower().startswith("cookie:"):
@@ -198,12 +300,10 @@ def normalize_cookie(raw: str) -> str:
         raise SafeError("Cookie 含控制字符，请重新复制")
     if not cookie:
         raise SafeError("Cookie 为空")
-    lowered = cookie.lower()
-    if "ff14risingstones=" in lowered:
-        return cookie
     if "=" not in cookie and ";" not in cookie:
-        return "ff14risingstones=" + cookie
-    raise SafeError("Cookie 需包含 ff14risingstones 键；可只填 ff14risingstones=编码值")
+        cookie = "ff14risingstones=" + cookie
+    cookie_session(cookie)
+    return cookie
 
 
 def normalize_user_agent(raw: str) -> str:
@@ -219,58 +319,51 @@ def credential_lines(name: str) -> List[str]:
     return [line.strip() for line in os.getenv(name, "").splitlines() if line.strip()]
 
 
-def load_accounts() -> List[Dict[str, str]]:
+def load_accounts() -> Tuple[List[Dict[str, str]], int]:
     accounts: List[Dict[str, str]] = []
-    combined = credential_lines("FF14_RS_ACCOUNT")
-    if combined:
-        for line in combined:
-            cookie, sep, user_agent = line.partition("|")
-            if not sep or not cookie.strip() or not user_agent.strip():
-                raise SafeError(
-                    "FF14_RS_ACCOUNT 每行格式为 Cookie|User-Agent，仅在首个竖线处拆分"
-                )
-            accounts.append(
-                {
-                    "cookie": normalize_cookie(cookie),
-                    "user_agent": normalize_user_agent(user_agent),
-                }
-            )
-    else:
-        cookie_names = ("FF14_RS_COOKIE", "INPUT_COOKIE")
-        ua_names = ("FF14_RS_USER_AGENT", "INPUT_USER_AGENT")
-        cookies: List[str] = []
-        agents: List[str] = []
-        for cname, uname in zip(cookie_names, ua_names):
-            cookies = credential_lines(cname)
-            agents = credential_lines(uname)
-            if cookies or agents:
-                if not cookies or not agents or len(cookies) != len(agents):
-                    raise SafeError(
-                        "{} 与 {} 必须逐行配对且数量相同；建议改用 FF14_RS_ACCOUNT".format(
-                            cname, uname
-                        )
-                    )
-                accounts = [
-                    {
-                        "cookie": normalize_cookie(cookie),
-                        "user_agent": normalize_user_agent(ua),
-                    }
-                    for cookie, ua in zip(cookies, agents)
-                ]
-                break
+    seen = set()
+    duplicates = 0
+    pairing_errors = []
+
+    def add(raw_cookie: str, raw_user_agent: str) -> None:
+        nonlocal duplicates
+        cookie = normalize_cookie(raw_cookie)
+        session = cookie_session(cookie)
+        remember_secret(cookie)
+        for part in cookie.split(";"):
+            _name, separator, value = part.strip().partition("=")
+            if separator and value.strip():
+                remember_secret(value.strip())
+        if session in seen:
+            duplicates += 1
+            return
+        accounts.append({"cookie": cookie, "user_agent": normalize_user_agent(raw_user_agent)})
+        seen.add(session)
+
+    for line in credential_lines("FF14_RS_ACCOUNT"):
+        cookie, separator, user_agent = line.partition("|")
+        if not separator or not cookie.strip() or not user_agent.strip():
+            raise SafeError("FF14_RS_ACCOUNT 每行格式为 Cookie|User-Agent，仅在首个竖线处拆分")
+        add(cookie, user_agent)
+
+    for cookie_name, agent_name in (("FF14_RS_COOKIE", "FF14_RS_USER_AGENT"),
+                                    ("INPUT_COOKIE", "INPUT_USER_AGENT")):
+        cookies, agents = credential_lines(cookie_name), credential_lines(agent_name)
+        if len(cookies) != len(agents):
+            pairing_errors.append(f"{cookie_name} 与 {agent_name} 必须逐行配对且数量相同")
+            continue
+        for cookie, user_agent in zip(cookies, agents):
+            add(cookie, user_agent)
     if not accounts:
+        if pairing_errors:
+            raise SafeError("；".join(pairing_errors))
         raise SafeError(
             "未配置账号：请设置 FF14_RS_ACCOUNT（每行 Cookie|User-Agent），"
             "或配对填写 FF14_RS_COOKIE 与 FF14_RS_USER_AGENT"
         )
-    for item in accounts:
-        remember_secret(item["cookie"])
-        for part in item["cookie"].split(";"):
-            _key, sep, value = part.strip().partition("=")
-            if sep and value.strip():
-                remember_secret(value.strip())
-        # UA 本身不是密钥，但不作为身份输出即可
-    return accounts
+    for error in pairing_errors:
+        log("⏭️ 已跳过未配对的旧配置：{}".format(error))
+    return accounts, duplicates
 
 
 def api_ok(code: Any) -> bool:
@@ -345,6 +438,7 @@ class HttpClient:
         self.impersonate = impersonate
         self.dry_run = dry_run
         self._session = None
+        self.stop_reason = ""
 
     def _ensure_session(self):
         if self._session is not None:
@@ -379,6 +473,8 @@ class HttpClient:
         timeout: Optional[float] = None,
         limit: int = 1024 * 1024,
     ) -> Tuple[int, Dict[str, Any], str]:
+        if self.stop_reason:
+            raise ServiceStop(self.stop_reason)
         if self.dry_run:
             raise SafeError("断网预演禁止 HTTP 请求")
         url = absolute_url or (self.base_url + path)
@@ -413,7 +509,12 @@ class HttpClient:
             raise
         except Exception as exc:
             raise SafeError("网络、超时或 TLS 校验失败") from exc
+        status = int(getattr(response, "status_code", 0) or 0)
         raw = response.content or b""
+        if (300 <= status < 400 or status in {401, 403, 423, 429, 451}
+                or raw.lstrip().lower().startswith((b"<!doctype html", b"<html"))):
+            self.stop_reason = "服务要求登录、验证或限流，停止后续业务请求"
+            raise ServiceStop(self.stop_reason)
         if len(raw) > limit:
             raise SafeError("响应超过大小限制")
         text = ""
@@ -427,52 +528,32 @@ class HttpClient:
             payload = loaded if isinstance(loaded, dict) else {"data": loaded}
         except Exception:
             payload = {}
-        return int(getattr(response, "status_code", 0) or 0), payload, text
+        code = str(payload.get("code"))
+        message = str(payload.get("msg") or payload.get("message") or "").lower()
+        if code in {"401", "403", "423", "429", "451"} or any(marker in message for marker in (
+            "请先验证", "安全验证", "请完成验证", "请求过于频繁", "限流", "风控",
+            "verification required", "too many requests", "challenge required",
+        )):
+            self.stop_reason = "服务要求验证或限流，停止后续业务请求"
+            raise ServiceStop(self.stop_reason)
+        return status, payload, text
+
+
+def explicit_comment_text() -> str:
+    text = os.getenv("FF14_RS_LOCAL_TEXT", "")
+    if text and (not text.strip() or len(text) > 280):
+        raise SafeError("FF14_RS_LOCAL_TEXT 需要有正文且最多 280 字")
+    return text
 
 
 def fetch_public_comment_text(dry_run: bool) -> Tuple[str, str]:
-    fallback = " ".join(os.getenv("FF14_RS_LOCAL_TEXT", "").split())
-    if not fallback or len(fallback) > 280:
-        fallback = random.choice(LOCAL_FALLBACK_TEXTS)
+    if text := explicit_comment_text():
+        return text, "保留显式提供的评论原文"
+    text, error = random_text(LOCAL_FALLBACK_TEXTS, dry_run=dry_run)
     if dry_run:
-        return fallback, "断网预演使用本地评论文案，未访问一言"
-    try:
-        request = urllib.request.Request(
-            HITOKOTO_URL,
-            headers={
-                "Accept": "application/json, text/plain, */*",
-                "User-Agent": "Qinglong-FF14RisingStone/1.0",
-            },
-            method="GET",
-        )
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open(request, timeout=8) as response:
-            raw = response.read(16385)
-            status = getattr(response, "status", 200)
-        if status != 200 or len(raw) > 16384:
-            raise SafeError("一言 HTTP 失败或响应过大")
-        payload = json.loads(raw.decode("utf-8"))
-        if not isinstance(payload, dict):
-            raise SafeError("一言 JSON 无效")
-        text = payload.get("hitokoto")
-        if not isinstance(text, str) or not text.strip():
-            raise SafeError("一言缺少正文")
-        text = " ".join(text.split()).strip()
-        author = payload.get("from_who")
-        source = payload.get("from")
-        author = " ".join(author.split()).strip() if isinstance(author, str) else ""
-        source = " ".join(source.split()).strip() if isinstance(source, str) else ""
-        if author and source:
-            text = "{} —— {}《{}》".format(text, author, source)
-        elif source:
-            text = "{} ——《{}》".format(text, source)
-        elif author:
-            text = "{} —— {}".format(text, author)
-        if len(text) > 280:
-            raise SafeError("一言文案过长")
-        return text, "使用一言文案并保留署名"
-    except Exception:
-        return fallback, "一言不可用，已回退本地文案"
+        return text, "断网预演使用本地评论文案，未访问一言"
+    return text, "一言不可用，已回退本地文案" if error else "使用一言文案并保留署名"
+
 
 
 def notification_selected() -> bool:
@@ -606,6 +687,7 @@ class AccountRun:
         }
         self.ok = False
         self.errors: List[str] = []
+        self.service_stopped = False
 
     def mark(self, state: str) -> None:
         self.stats["total"] += 1
@@ -614,19 +696,23 @@ class AccountRun:
     def stage(self, number: int, name: str, fn):
         started = time.monotonic()
         log("账号 {} · 阶段 {} {}：开始".format(self.index, number, name))
-        state = "failure"
+        state = "failed"
         detail = "操作未完成"
         try:
-            state, detail = fn()
+            if self.service_stopped:
+                state, detail = "skipped", "服务保护已触发，未发起请求"
+            else:
+                state, detail = fn()
             if state not in self.stats:
-                state = "failure"
+                state = "failed"
             return state, detail
         except SafeError as exc:
-            state, detail = "failure", str(exc)
+            self.service_stopped = isinstance(exc, ServiceStop)
+            state, detail = "failed", str(exc)
             self.errors.append(detail)
             raise
         except Exception:
-            state, detail = "failure", "内部处理失败，已抑制异常详情"
+            state, detail = "failed", "内部处理失败，已抑制异常详情"
             self.errors.append(detail)
             raise SafeError(detail) from None
         finally:
@@ -636,7 +722,7 @@ class AccountRun:
                     self.index,
                     number,
                     name,
-                    ICONS.get(state, ICONS["failure"]),
+                    ICONS.get(state, ICONS["failed"]),
                     redact(detail),
                     time.monotonic() - started,
                 )
@@ -916,10 +1002,11 @@ def run_account(
         stage_no += 1
 
     if do_comment:
-        comment_text, comment_source = fetch_public_comment_text(dry_run=False)
-
         def stage_comment():
-            content = "<p>{}</p>".format(comment_text)
+            if client.stop_reason:
+                raise ServiceStop(client.stop_reason)
+            comment_text, comment_source = fetch_public_comment_text(dry_run=False)
+            content = "<p>{}</p>".format(escape(comment_text))
             status, payload, _text = client.request(
                 "POST",
                 "/api/home/posts/comment",
@@ -1007,6 +1094,7 @@ def run_account(
         "stats": run.stats,
         "elapsed": elapsed,
         "errors": run.errors,
+        "serviceStop": bool(client.stop_reason),
     }
 
 
@@ -1042,10 +1130,12 @@ def main() -> int:
         check_house = env_flag("FF14_RS_CHECK_HOUSE", "0")
         do_like = env_flag("FF14_RS_DO_LIKE", "0")
         do_comment = env_flag("FF14_RS_DO_COMMENT", "0")
+        if do_comment:
+            explicit_comment_text()
         do_seal = env_flag("FF14_RS_DO_SEAL", "0")
         like_post_id = parse_positive_int("FF14_RS_LIKE_POST_ID", "8")
         comment_post_id = parse_positive_int("FF14_RS_COMMENT_POST_ID", "8")
-        accounts = load_accounts()
+        accounts, duplicate_accounts = load_accounts()
     except SafeError as exc:
         if not mode_printed:
             print("运行模式：配置检查失败")
@@ -1053,7 +1143,8 @@ def main() -> int:
         log("账号数量：0")
         log("[0/0] ❌ 配置错误：{}".format(redact(exc)))
         body = "账号总数：0；成功：0；失败：1；状态：配置错误"
-        notify_state = send_notification(TASK_NAME, body, dry_run)
+        footer, _ = random_text(dry_run=True)
+        notify_state = send_notification(TASK_NAME, f"{body}\n{footer}", dry_run)
         finished_at = now_text()
         print("-" * 56)
         print("账号结果：总数 0，成功 0，失败 1")
@@ -1085,11 +1176,14 @@ def main() -> int:
             ),
             flush=True,
         )
+        print(footer, flush=True)
         return 2
 
-    log("账号数量：{}".format(len(accounts)))
-    results = [
-        run_account(
+    configured_accounts = len(accounts) + duplicate_accounts
+    log("账号数量：{}；相同会话跳过 {}；待处理 {}".format(configured_accounts, duplicate_accounts, len(accounts)))
+    results = []
+    for index, account in enumerate(accounts, 1):
+        results.append(run_account(
             index,
             account,
             base_url=base_url,
@@ -1103,12 +1197,14 @@ def main() -> int:
             do_seal=do_seal,
             like_post_id=like_post_id,
             comment_post_id=comment_post_id,
-        )
-        for index, account in enumerate(accounts, 1)
-    ]
+        ))
+        if results[-1].get("serviceStop"):
+            log("⏭️ 服务保护已触发，跳过剩余 {} 个账号".format(len(accounts) - index))
+            break
 
     account_success = sum(1 for item in results if item["ok"])
     account_failed = len(results) - account_success
+    accounts_skipped = configured_accounts - len(results)
     task_stats = {
         key: sum(item["stats"][key] for item in results)
         for key in ("total", "success", "alreadyComplete", "skipped", "failed")
@@ -1126,16 +1222,17 @@ def main() -> int:
         status = "failure"
         exit_code = 1
 
-    body = "账号总数：{}；成功：{}；失败：{}；状态：{}".format(
-        len(results), account_success, account_failed, status
+    body = "账号总数：{}；成功：{}；失败：{}；跳过：{}；状态：{}".format(
+        configured_accounts, account_success, account_failed, accounts_skipped, status
     )
-    notify_state = send_notification(TASK_NAME, body, dry_run)
+    footer, _ = random_text(dry_run=dry_run or bool(results and results[-1].get("serviceStop")), timeout=3.0)
+    notify_state = send_notification(TASK_NAME, f"{body}\n{footer}", dry_run)
     finished_at = now_text()
     elapsed = time.monotonic() - overall_started
     print("\n" + "-" * 56)
     print(
-        "账号结果：总数 {}，成功 {}，失败 {}".format(
-            len(results), account_success, account_failed
+        "账号结果：总数 {}，成功 {}，失败 {}，跳过 {}".format(
+            configured_accounts, account_success, account_failed, accounts_skipped
         )
     )
     print(
@@ -1154,9 +1251,11 @@ def main() -> int:
                 "status": status,
                 "mode": "dry-run" if dry_run else "live",
                 "accounts": {
-                    "total": len(results),
+                    "total": configured_accounts,
                     "success": account_success,
                     "failed": account_failed,
+                    "skipped": accounts_skipped,
+                    "duplicateSessions": duplicate_accounts,
                 },
                 "tasks": task_stats,
                 "notification": notify_state,
@@ -1169,6 +1268,7 @@ def main() -> int:
         ),
         flush=True,
     )
+    print(footer, flush=True)
     return exit_code
 
 

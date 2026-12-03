@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/tabbit_cn_daily.py`
 - 青龙命令：`python3 scripts/tabbit_cn_daily.py`
 - 建议 Cron：`18 9 * * *`
-- 发布哈希：`18281bb718fb07025c6e8e5d7f8d3a91028dd350f2d9cb1d20a63910d3f2cf09`
+- 发布哈希：`dfbe91a0fb2adc05de7f81ed7beee3fd2df4b694647d13c96e4081cc8d2f2829`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -112,7 +112,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `18281bb718fb07025c6e8e5d7f8d3a91028dd350f2d9cb1d20a63910d3f2cf09`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/138727873cd50b7e`。
+SHA-256 `dfbe91a0fb2adc05de7f81ed7beee3fd2df4b694647d13c96e4081cc8d2f2829`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/138727873cd50b7e`。
 
 ## 副作用与风险
 

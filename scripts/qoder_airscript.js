@@ -53,9 +53,8 @@ QODER_ONLY 或 --only 指定从 1 开始的账号序号；--no-notify 关闭全�
 功能清单与覆盖核对：原维护能力全部保留；强制刷新列表、仅刷新令牌、
 指定账号、混合区域、通知链及幂等识别不变，仍逐项领取全部 CLAIM_BENEFIT。
 本次来源核对：AirScript/core 使用同一活动及领取接口、设备头和刷新接口；
-当前 qoder_daily.py 新增 403/业务码 105、10019901001 续期，中国区成功空表
-用四个最小鉴权头复取一次，Pro /reward 只读查面值及 /api/v2/quota/usage
-额度前后回读。本脚本保留既有 forceRefresh=true，合并这些兼容改进；
+当前 qoder_daily.py 提供业务码 105、10019901001 的鉴权失效续期，Pro /reward
+只读查面值及 /api/v2/quota/usage 额度前后回读。保留既有 forceRefresh=true；
 奖励面值和额度差额仅辅助核验，不能代替明确 CLAIMED 领取结果。
 QODER_PRO_VERIFY=1 默认启用只读核验，可设 0 关闭；不减少既有领取能力。
 QODER_PRO_UPGRADE=1 才额外领取列表中非 CLAIM_BENEFIT 的明确 Pro 活动，
@@ -160,8 +159,8 @@ Copyright holders: original upstream contributors.
 device/jobToken 刷新与 PAT 兑换协议不变，没有修改接口地址或成功码的证据。
 规范版原双区、设备、PAT、只读/刷新、Pro 前后额度、重试及所有通知链保留。
 补入：领取后只读奖励回查（不将奖励面值当到账）；data 数组列表包装；
-官方 user.name；显式 QODER_FORCE=1 / --force 重放有效窗口内 Credits，默认关闭。
-重放不会绕过窗口、账号 enabled/qiandao 或额外 Pro 开关，不猜测活动 ID。
+官方 user.name；显式 QODER_FORCE=1 / --force 用于强制读取当前活动列表，默认关闭。
+已领取活动以官方状态报告，缺少活动编号或窗口状态异常时停止领取。
 QODER_ACCOUNTS 继续推荐 JSON 行。中国区纯访问令牌可用
 { "authMode":"credits", "token":"本人访问令牌", "enabled":true }，无需 device，
 只运行 Credits 活动，不续期、不换 PAT、不运行 Pro 额度探测；status 可只读。
@@ -181,15 +180,15 @@ QODER_CHECKIN_LOG_DIR 显式追加脱敏统计日志，默认均不写，记录�
 AirScript 来源建议每日避开整点，取号工具无计划。保留本任务原 cron。
 接口比对：当前源与相关脚本沿用 GET campaigns、POST {id}/claim、
 GET {id}/reward 和设备令牌刷新；主来源额外支持任务令牌续期及额度回读，
-维护版已有对应 URL、鉴权头、字段及成功判定。保留 forceRefresh=true
-与中国区四头补查。新差异为额度错误 112 / pricingUrl、110 / 每日计费上限，
+维护版已有对应 URL、鉴权头、字段及成功判定，保留 forceRefresh=true。
+新差异为额度错误 112 / pricingUrl、110 / 每日计费上限，
 以及延长未下发重查至 11:00。识别额度错误后结束该账号本轮操作，提示
 何时可再次运行，继续其他账号。重查维持默认关闭，可用
 QODER_WINDOW_RETRY=1 配合 QODER_WINDOW_RETRY_PROFILE=upstream 启用
 10:00–11:00 的来源窗口，默认最多重查6次，间隔600秒。
 QODER_USE_LEGACY_ACCOUNTS=1 可在规范账号后追加独立的旧双区账号。
 旧账号的领取授权只取 QODER_ENABLED，规范账号仍用各自开关。
-旧账号追加模式不继承重放或额外 Pro 领取开关，也不会写入规范账号文件。
+旧账号追加模式不继承额外 Pro 领取开关，也不会写入规范账号文件。
 旧双区变量也支持 备注|access，带分隔符的凭据推荐使用 JSON 行。
 设备信息由本人提供，不自动生成，不读取桌面凭据或下载安装设备组件。
 省去主来源的隐式令牌落盘，轮换后可通过原显式私有账号文件安全保存。
@@ -206,11 +205,20 @@ gettoken 仅供取参且会输出凭据。独立脚本只接受本人授权请�
 QODER_TOKEN 兼容当前来源，每非空行填一个中国区访问令牌，不带 Bearer 前缀，
 原账号入口均未配置时使用；也可用 QODER_USE_LEGACY_ACCOUNTS=1 追加。
 QODER_ENABLED=1 授权该入口的 Credits 领取，使用来源的 Qoder/claim 客户端头。
-仅此入口的活动查询在传输故障、HTTP 429 或 5xx 时按 5/15/30 秒有界重试，
-遵守服务端 Retry-After；超出重查预算时结束本轮查询。
+仅此入口的活动查询在传输故障或 5xx 时按 5/15/30 秒有界重试。
+遇 HTTP 403、429、服务验证或设备限制时停止该账号；请在官方客户端处理。
 --once 禁用，领取请求不重试。原账号协议及默认查询次数保留。
 auto、status、doctor 兼容来源命令，doctor 只校验显式账号参数及已知有效期，
 不联网、不通知、不写文件。silent 可配合已支持的 QODER_LOG_FILE 指定脱敏日志。
+
+统一入口：QODER_ACCOUNTS 为规范名，默认 QODER_MODE=all 按同区域同凭据去重。
+保留 17 8 * * * 时使用 QODER_MODE=native，原 AI IDE 0 11 * * * 或 54 10 * * *
+迁移为 QODER_MODE=ai-ide，原 AI 打卡机的 Qoder 31 10 * * * 迁移为 QODER_MODE=aidaka。
+所有计划运行本文件；同一账号的相同操作只保留一个计划。
+沿用 AI_IDE_ACCOUNTS、AI_CHECKIN_ACCOUNTS 的 Qoder 行、停领、筛选和私有缓存。
+沿用 AIDAKA_ACCOUNTS、WPS_AIRSCRIPT_ACCOUNTS、AIDAKA_CHECKIN_ACCOUNTS 中的 Qoder 行；
+AIDAKA_ACCOUNTS_FILE 设置后只写回已续期的 Qoder 行，保留其他 App 及注释原文。
+遇服务验证或限流结束本轮账号任务；--force 强制刷新读取活动状态，已领取活动仅回报状态。
 */
 'use strict';
 // qinglong-notification-policy: begin
@@ -221,14 +229,95 @@ const path = require('node:path');
 const https = require('node:https');
 const crypto = require('node:crypto');
 const {spawn} = require('node:child_process');
-const dry = process.argv.includes('--dry-run') || /^(1|true|yes|on)$/i.test(process.env.QODER_DRY_RUN || '');
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
 const enabled = x => /^(1|true|yes|on)$/i.test(x || '');
 const disabled = x => /^(0|false|no|off)$/i.test(x || '');
+const scheduleMode=process.env.QODER_MODE || 'all';
+const dry=process.argv.includes('--dry-run') || enabled(process.env.QODER_DRY_RUN) ||
+  (['all','ai-ide'].includes(scheduleMode) && ['CHECKIN_DRY_RUN','AI_CHECKIN_DRY_RUN'].some(k=>enabled(process.env[k]))) ||
+  (['all','aidaka'].includes(scheduleMode) && enabled(process.env.AIDAKA_DRY_RUN));
 function notificationSelected() {
   if (process.argv.includes('--no-notify') || disabled(process.env.QINGLONG_NOTIFY)) return false;
   if (process.env.QINGLONG_NOTIFY_SCRIPTS === undefined) return true;
   const names=['914f52282cf5f911','claim.js','scripts/claim.js','9cceef808f4e3500','scripts/qoder_checkin.py','qoder_checkin.py','2303ec2803cf2832','e034e75509550071','7dae37fb02629e65','d94f5f76e5dd357b','scripts/qoder_airscript.js','qoder_airscript.js',path.basename(__filename),
     'a8ea8e2e1bae9397','scripts/qoder.js','qoder.js'];
+  if (['all','ai-ide'].includes(scheduleMode)) names.push('81e41cede93b9ced','scripts/ai_ide.py','ai_ide.py','89bf4d992b4beaa3','scripts/ai.py','ai.py');
+  if (['all','aidaka'].includes(scheduleMode)) names.push('ea3ec6764f1fef21','scripts/wps_airscript.js','wps_airscript.js');
   return process.env.QINGLONG_NOTIFY_SCRIPTS.split(/[,;\s]+/).filter(Boolean).some(s=>{
     const pattern='^'+s.split('*').map(p=>p.split('?').map(t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('.')).join('.*')+'$';
     return names.some(n=>new RegExp(pattern).test(n));
@@ -246,13 +335,16 @@ let importedConfig={}, accountFileShape='lines';
 let force=enabled(process.env.QODER_FORCE), checkinDir=process.env.QODER_CHECKIN_DIR || '', help=false;
 const appendedLegacyAccounts = new WeakSet();
 const sourceTokenAccounts = new WeakSet();
+const migratedAccounts = new WeakMap();
+const suppressedAccounts = new WeakMap();
+const renewedAccounts = new WeakSet();
+const verifiedAccountKeys = new WeakMap();
 const legacyRegionalPat = Symbol('legacyRegionalPat');
 const claimAttempts = new Set();
 const restrictedCredentials = new Set();
-const requestTimeout = 30000;
+let requestTimeout = 30000;
 const sourceQueryRetryDelays = [5000,15000,30000];
 const sourceQueryBudget = 240000;
-const eligibilityHint = '请核对 Qoder 中国区活动资格；当前来源列明试用期、个人付费订阅及有效会员卡账号可领，免费体验版不适用';
 const taskNames = ['参数校验','刷新令牌','PAT兑换','查询活动','领取活动','奖励核验','额度核验'];
 const taskDetails = Object.fromEntries(taskNames.map(name=>
   [name,{success:0,already_complete:0,skipped:0,failed:0}]));
@@ -270,7 +362,7 @@ class TransientRequestError extends Error {
     this.retryAfter=retryAfter;
   }
 }
-const transientStatus = status => status===429 || status>=500 && status<600;
+const transientStatus = status => status>=500 && status<600;
 function retryAfterDelay(value) {
   if (typeof value!=='string') return 0;
   const delay=/^\d+$/.test(value) ? Number(value)*1000 : Date.parse(value)-Date.now();
@@ -285,6 +377,12 @@ function request(url, method, headers, body, allowSchemaError=false) {
     let retryAfter=0;
     const req = https.request(url, {method, headers: {...headers, ...(bytes ? {'Content-Length':bytes.length} : {})}}, res => {
       const status=res.statusCode;
+      if (official && [403,412,418,423,429].includes(status)) {
+        reject(new ProviderRestrictionError(status===429 ? '触发服务限流（HTTP 429），结束本轮账号任务' :
+          `服务拒绝或要求验证（HTTP ${status}），请在官方客户端处理`));
+        res.resume();
+        return;
+      }
       retryAfter=transientStatus(status) ? retryAfterDelay(res.headers['retry-after']) : 0;
       let size=0, chunks=[];
       res.on('data', chunk => {
@@ -300,7 +398,7 @@ function request(url, method, headers, body, allowSchemaError=false) {
         catch {
           const restriction = official && providerRestriction(raw);
           if (restriction) { reject(restriction); return; }
-          if ([401,403].includes(status) || allowSchemaError && [400,422].includes(status)) {
+          if (status===401 || allowSchemaError && [400,422].includes(status)) {
             resolve({status,data:null}); return;
           }
           const message=`HTTP ${status}：响应不是有效 JSON`;
@@ -323,7 +421,7 @@ function headers(a, token) {
   if (patOf(a) || creditsOnly(a)) return {'Accept':'application/json','Cosy-ClientType':'10',
     'User-Agent':sourceTokenAccounts.has(a) ? 'Qoder/claim' : 'Qoder',...(token ? {Authorization:`Bearer ${token}`} : {})};
   const h = {'Accept':'application/json','Content-Type':'application/json','User-Agent':'Qoder/claim'};
-  for (const f of fields) h[`Cosy-${f[0].toUpperCase()}${f.slice(1)}`] = a.device[f];
+  for (const f of fields) if (nonempty(a.device[f])) h[`Cosy-${f[0].toUpperCase()}${f.slice(1)}`] = a.device[f];
   if (token) h.Authorization = `Bearer ${token}`;
   return h;
 }
@@ -342,6 +440,11 @@ function identity(d, a, priorCredentials=[]) {
   const protectedValues=secrets.filter(nonempty);
   for (const obj of objects) {
     if (!obj || typeof obj !== 'object') continue;
+    const uid=obj.uid ?? obj.publicUid;
+    if (['string','number'].includes(typeof uid) && /^[\w.-]{1,100}$/.test(String(uid))) {
+      const key=crypto.createHash('sha256').update(accountBase(a)).update('\0uid\0').update(String(uid)).digest('hex');
+      verifiedAccountKeys.set(a,key);
+    }
     for (const key of ['nickname','name','username','userName','displayName','display_name','uid','publicUid']) {
       if (!['string','number'].includes(typeof obj[key])) continue;
       const v=String(obj[key]);
@@ -440,6 +543,92 @@ function normalizeAccount(a) {
     refreshToken:a.refreshToken || a.refresh_token,expiresAt:a.expiresAt ?? a.expires_at,
     device:{...legacyDevice(),...(a.device || {})}};
 }
+function readPrivate(filePath, missingAllowed=false) {
+  let fd;
+  try {
+    fd=fs.openSync(filePath,fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const info=fs.fstatSync(fd);
+    if (!info.isFile() || (info.mode & 0o077) || info.uid!==process.getuid() || info.size>1048576) throw new Error();
+    return fs.readFileSync(fd,'utf8');
+  } catch (error) {
+    if (missingAllowed && error.code==='ENOENT') return null;
+    throw new Error('无法安全读取本人私有文件；请检查文件类型、所有者和 0600 权限');
+  } finally {if (fd!==undefined) fs.closeSync(fd);}
+}
+function legacyFileLocation(value) {
+  if (typeof value!=='string' || !value.trim()) return '';
+  return value.startsWith('~/') ? path.join(require('node:os').homedir(),value.slice(2)) : value;
+}
+function sourceLines(raw) {
+  return (raw || '').replace(/^\uFEFF/,'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+}
+function legacyIdeRows(cliServices) {
+  const outputs=[];
+  for (const variable of ['AI_IDE_ACCOUNTS','AI_CHECKIN_ACCOUNTS']) {
+    const incoming=variable==='AI_CHECKIN_ACCOUNTS';
+    const selected=cliServices ?? process.env[incoming ? 'AI_CHECKIN_SERVICES' : 'AI_IDE_SERVICES'];
+    if (selected!==undefined && !selected.toLowerCase().split(',').map(x=>x.trim()).includes('qoder')) continue;
+    const stateFile=legacyFileLocation(process.env[incoming ? 'CHECKIN_REFRESH_STATE' : 'CHECKIN_STATE_FILE']);
+    const state={stage:'ai-ide',stateFile,allowRefresh:incoming ? Boolean(stateFile) : enabled(process.env.CHECKIN_REFRESH)};
+    for (const line of sourceLines(process.env[variable])) {
+      const row=JSON.parse(line);
+      if (row?.service!=='qoder') continue;
+      if (row.excluded!==undefined && typeof row.excluded!=='boolean') throw new Error('excluded 必须为布尔值');
+      const a=normalizeAccount({...row, region:'cn', enabled:row.excluded!==true,
+        device:{...row.device,machineId:row.machine_id || row.device?.machineId || ''}});
+      const key=crypto.createHash('sha256').update(incoming ? `qoder:${a.refreshToken || a.accessToken || ''}` : `qoder\0${a.accessToken || ''}`).digest('hex');
+      migratedAccounts.set(a,{...state,key});
+      outputs.push(a);
+    }
+  }
+  return outputs;
+}
+function aidakaRow(line) {
+  const normalized=line.trim();
+  if (!normalized || normalized[0]==='#') return null;
+  const prefixed=/^(ima|workbuddy|qoder|traework)\s*\|\s*(.*)$/i.exec(normalized);
+  const row=JSON.parse(prefixed ? prefixed[2] : normalized);
+  return (prefixed?.[1] || row?.platform || row?.app)?.toLowerCase()==='qoder' ? row : null;
+}
+function legacyAidakaRows() {
+  const filePath=legacyFileLocation(process.env.AIDAKA_ACCOUNTS_FILE);
+  const raw=filePath ? readPrivate(filePath) :
+    ['AIDAKA_ACCOUNTS','WPS_AIRSCRIPT_ACCOUNTS','AIDAKA_CHECKIN_ACCOUNTS'].map(k=>process.env[k]).find(value=>value?.trim());
+  return (raw || '').replace(/^\uFEFF/,'').split(/\r?\n/).flatMap((original,index)=>{
+    const row=aidakaRow(original);
+    if (!row) return [];
+    if (row.base && row.base.replace(/\/+$/,'')!=='https://openapi.qoder.com.cn') throw new Error('AI 打卡机 Qoder 仅支持中国区官方接口');
+    const a=normalizeAccount({...row, region:'cn', enabled:true,
+      serverchan:row.serverchan || row.sct, pushplus:row.pushplus || row.pp, qywx:row.qywx || row.wx});
+    migratedAccounts.set(a,{stage:'aidaka',stateFile:filePath,index,original,allowRefresh:true});
+    return [a];
+  });
+}
+function mayRefresh(a) {
+  return !patOf(a) && !creditsOnly(a) && (migratedAccounts.get(a)?.allowRefresh ?? true);
+}
+function mergeEquivalentAccounts() {
+  const groups=[];
+  for (const a of accounts) {
+    if (!a || typeof a!=='object') continue;
+    const keys=accountCredentialKeys(a);
+    if (!keys.length) continue;
+    const overlap=groups.filter(group=>keys.some(key=>group.keys.has(key)));
+    const members=[...overlap.flatMap(group=>group.members),a];
+    for (const group of overlap) groups.splice(groups.indexOf(group),1);
+    groups.push({keys:new Set([...keys,...overlap.flatMap(group=>[...group.keys])]),members});
+  }
+  for (const {members} of groups) {
+    if (action==='checkin' && members.some(a=>a.excluded===true)) {
+      for (const a of members) suppressedAccounts.set(a,'同一账号已显式停领');
+      continue;
+    }
+    if (only) continue;
+    const runnable=members.filter(a=>action==='doctor' || action==='status' || a.enabled===true || a.qiandao==='是');
+    const first=runnable.find(a=>!migratedAccounts.has(a)) || runnable.find(a=>migratedAccounts.get(a)?.stateFile) || runnable[0];
+    for (const a of runnable) if (a!==first) suppressedAccounts.set(a,'同一区域相同凭据已选用配置优先的账号');
+  }
+}
 function retryInteger(name,fallback,min) {
   const raw=process.env[name];
   return Math.max(min,/^[+-]?\d+$/.test(raw || '') && Number.isSafeInteger(Number(raw)) ? Number(raw) : fallback);
@@ -452,7 +641,81 @@ function normalizePatCampaign(c) {
   return {...c, startAt:start, endAt:end,
     claimStatus:!active || invalid ? 'EXPIRED' : c.claimStatus || (c.actionType==='CLAIM_BENEFIT' ? 'CLAIMABLE' : 'UNKNOWN')};
 }
+function migratedState(a) {
+  const settings=migratedAccounts.get(a);
+  if (!settings?.stateFile) return null;
+  const raw=readPrivate(settings.stateFile,settings.stage==='ai-ide');
+  if (settings.stage==='aidaka') {
+    const original=raw.replace(/^\uFEFF/,'').split(/\r?\n/);
+    const row=aidakaRow(original[settings.index] || '');
+    if (!row) throw new Error('旧 AI 打卡机账号文件已改动，请重新启动本轮任务');
+    const previous=aidakaRow(settings.original);
+    const readIdentity=value=>JSON.stringify([value.uid,value.device?.machineToken,value.device?.machineId]);
+    if (readIdentity(previous)!==readIdentity(row) || !previous.uid && !previous.device?.machineId &&
+        original[settings.index]!==settings.original) throw new Error('旧 AI 打卡机账号文件对应行已改动');
+    const {refreshToken,accessToken,expiresAt}=normalizeAccount(row);
+    return {refreshToken,accessToken,expiresAt, render:()=>{
+      const updated={...row, accessToken:a.accessToken, refreshToken:a.refreshToken};
+      delete updated.access_token; delete updated.refresh_token;
+      const prefix=/^\s*qoder\s*\|\s*/i.exec(original[settings.index])?.[0] || '';
+      original[settings.index]=prefix+JSON.stringify(updated);
+      return (raw.startsWith('\uFEFF')?'\uFEFF':'')+original.join(raw.includes('\r\n')?'\r\n':'\n');
+    }};
+  }
+  const cache=raw===null ? {} : JSON.parse(raw);
+  if (!cache || typeof cache!=='object' || Array.isArray(cache)) throw new Error('旧 AI 签到凭据缓存格式错误');
+  const old=cache[settings.key] || {};
+  if (cache[settings.key] && (!nonempty(old.token) || old.refresh_token!==undefined && !nonempty(old.refresh_token))) {
+    throw new Error('旧 AI 签到本人缓存中的凭据格式错误');
+  }
+  return {accessToken:old.token,refreshToken:old.refresh_token,expiresAt:old.expires_at,render:()=>{
+    cache[settings.key]={token:a.accessToken,refresh_token:a.refreshToken,
+      expires_at:a.expiresAt ? new Date(a.expiresAt*1000).toISOString() : ''};
+    return JSON.stringify(cache)+'\n';
+  }};
+}
+function applyMigratedState(a,state) {
+  if (!state) return false;
+  const changed=Boolean(nonempty(state.accessToken) && state.accessToken!==a.accessToken ||
+    nonempty(state.refreshToken) && state.refreshToken!==a.refreshToken);
+  if (nonempty(state.accessToken)) a.accessToken=state.accessToken;
+  if (nonempty(state.refreshToken)) a.refreshToken=state.refreshToken;
+  if (state.expiresAt) a.expiresAt=state.expiresAt;
+  return changed;
+}
 async function refresh(a,index) {
+  if (!mayRefresh(a)) throw new Error('续期未启用，请在本人客户端更新访问令牌');
+  if (renewedAccounts.has(a)) throw new Error('本轮已尝试续期，请在本人客户端更新访问令牌');
+  renewedAccounts.add(a);
+  const settings=migratedAccounts.get(a);
+  if (!settings) return refreshToken(a,index);
+  if (!settings.stateFile) {
+    if (settings.stage==='ai-ide') throw new Error('AI IDE 续期需要指定旧私有凭据缓存');
+    return refreshToken(a,index);
+  }
+  const lock=settings.stateFile+'.lock';
+  const temporary=settings.stateFile+'.'+process.pid+'.tmp';
+  let locked, fd;
+  try {
+    locked=fs.openSync(lock,'wx',0o600);
+    const state=migratedState(a);
+    if (applyMigratedState(a,state) && nonempty(a.accessToken)) return a.accessToken;
+    fd=fs.openSync(temporary,'wx',0o600);
+    const token=await refreshToken(a,index);
+    fs.writeFileSync(fd,state.render());
+    fs.fsyncSync(fd);
+    fs.renameSync(temporary,settings.stateFile);
+    log('轮换令牌已写回原私有文件');
+    return token;
+  } catch (error) {
+    if (error.code) throw new Error('旧凭据文件锁定或写回失败，请检查原私有文件权限');
+    throw error;
+  } finally {
+    if (fd!==undefined) {fs.closeSync(fd); fs.rmSync(temporary,{force:true});}
+    if (locked!==undefined) {fs.closeSync(locked); fs.rmSync(lock,{force:true});}
+  }
+}
+async function refreshToken(a,index) {
   const rt=a.refreshToken || a.refresh_token;
   if (!rt) throw new Error('缺少刷新令牌，请重新登录取得参数');
   const ep=rt.startsWith('jrt-') ? '/api/v1/jobToken/refresh' : '/api/v1/deviceToken/refresh';
@@ -468,9 +731,18 @@ async function refresh(a,index) {
   a.expiresAt=epochSeconds(d.expiresAt ?? d.expires_at) || tokenExpiry(token);
   a.accessToken=token; a.refreshToken=rtNew; delete a.access_token; delete a.refresh_token;
   identity(q.data,a,previous); if (d!==q.data) identity(d,a,previous);
-  persist(index,a); return token;
+  if (!migratedAccounts.has(a)) persist(index,a);
+  else if (!migratedAccounts.get(a).stateFile) log('⚠️ 轮换令牌仅在内存中使用；旧账号未配置文件写回');
+  return token;
 }
 const campaignId = c => c.campaignId || c.id || c.campaignKey;
+const validCampaignId = id => typeof id==='number' ? Number.isSafeInteger(id) && id>0 :
+  typeof id==='string' && nonempty(id) && !['.','..'].includes(id);
+function activeWindow(c) {
+  const start=epochSeconds(c.startAt), end=epochSeconds(c.endAt), current=Date.now()/1000;
+  return ![c.startAt,c.endAt].some(v=>v!=null && v!=='' && epochSeconds(v)===null) &&
+    (start===null || start<=current) && (end===null || current<end);
+}
 function campaignBody(q) {
   if (q.status!==200 || !businessOK(q.data) || !businessOK(payload(q.data))) return null;
   // 已有标准及 data 包装均兼容；不把未知响应形状当作成功空表。
@@ -508,6 +780,12 @@ function quotaLimit(body) {
 const riskRestrictions = {
   RISK_BLOCKED: '设备风控未通过，请检查本人设备设置',
   RISK_DEPENDENCY_UNAVAILABLE: '设备风控依赖暂不可用',
+  VERIFY_REQUIRED: '服务要求在官方客户端完成验证',
+  CAPTCHA_REQUIRED: '服务要求在官方客户端完成验证',
+  RATE_LIMITED: '触发服务限流，结束本轮账号任务',
+  TOO_MANY_REQUESTS: '触发服务限流，结束本轮账号任务',
+  DEVICE_LIMIT: '服务限制设备，请在官方客户端处理',
+  DEVICE_LIMIT_EXCEEDED: '服务限制设备，请在官方客户端处理',
 };
 class ProviderRestrictionError extends Error {}
 class QuotaLimitError extends ProviderRestrictionError {
@@ -527,9 +805,12 @@ function providerRestriction(body) {
   while (pending.length) {
     const value = pending.pop();
     if (typeof value === 'string') {
-      const code = /"(?:failureCode|errorCode|code)"\s*:\s*"(RISK_BLOCKED|RISK_DEPENDENCY_UNAVAILABLE)"/i
+      const code = /"(?:failureCode|errorCode|code)"\s*:\s*"([A-Z_]+)"/i
         .exec(value.replace(/\\+"/g, '"'))?.[1]?.toUpperCase();
-      if (code) return new ProviderRestrictionError(riskRestrictions[code]);
+      if (Object.hasOwn(riskRestrictions,code)) return new ProviderRestrictionError(riskRestrictions[code]);
+      if (/captcha|challenge required|verify you are human|安全验证|设备上限|请求过于频繁/i.test(value)) {
+        return new ProviderRestrictionError('服务要求验证或限制账号请求，请在官方客户端处理');
+      }
     } else if (value && typeof value === 'object') {
       for (const [key, field] of Object.entries(value)) {
         if (typeof field === 'string' && /^(?:failureCode|errorCode|code)$/i.test(key)
@@ -543,7 +824,7 @@ function providerRestriction(body) {
   return null;
 }
 function authDead(q) {
-  return [401,403].includes(q.status) || [q.data,payload(q.data)].some(d=>
+  return q.status===401 || [q.data,payload(q.data)].some(d=>
     d && [d.code,d.Code].some(code=>['105','10019901001'].includes(String(code))));
 }
 function minimalHeaders(a,token) {
@@ -551,7 +832,7 @@ function minimalHeaders(a,token) {
   return {'Authorization':`Bearer ${token}`,'Cosy-ClientType':a.device.clientType,'User-Agent':'Qoder','Content-Type':'application/json'};
 }
 async function campaignList(a,token,r) {
-  const url=accountBase(a)+'/sash/api/v1/me/campaigns'+(patOf(a) || creditsOnly(a)?'':'?forceRefresh=true');
+  const url=accountBase(a)+'/sash/api/v1/me/campaigns'+(!force && (migratedAccounts.has(a) || patOf(a) || creditsOnly(a))?'':'?forceRefresh=true');
   const get=()=>request(url,'GET',headers(a,token));
   if (onceOnly || !sourceTokenAccounts.has(a)) return get();
   for (let attempt=0;;attempt++) {
@@ -577,24 +858,14 @@ async function queryCampaigns(a,index,r,allowRefresh=true) {
   const once=async()=>{
     const q=await campaignList(a,token,r);
     log(`账号${r.account} 活动查询 HTTP ${q.status}`);
-    const d=campaignBody(q);
-    if (!patOf(a) && !creditsOnly(a) && accountBase(a)==='https://openapi.qoder.com.cn' && d && !d.campaigns.length) {
-      log(`账号${r.account} 中国区明确空列表，按上游四头协议只读重查一次`);
-      // 原强制刷新请求保留，补取沿用当前主来源不带 forceRefresh 的四头请求。
-      const retry=await request(accountBase(a)+'/sash/api/v1/me/campaigns','GET',minimalHeaders(a,token));
-      log(`账号${r.account} 中国区补取 HTTP ${retry.status}`);
-      if (campaignBody(retry)?.campaigns.length===0) return q;
-      return retry;
-    }
     return q;
   };
   let q=await once();
-  if (allowRefresh && !patOf(a) && !creditsOnly(a) && authDead(q) && (a.refreshToken || a.refresh_token)) {
+  if (allowRefresh && mayRefresh(a) && authDead(q) && (a.refreshToken || a.refresh_token)) {
     log(`账号${r.account} HTTP 或已知业务码表示鉴权失效，续期后仅重试一次`);
     token=await stage(r,'鉴权失效续期',()=>refresh(a,index),'刷新令牌'); q=await once();
   }
   const d=campaignBody(q);
-  if (!d && sourceTokenAccounts.has(a) && q.status===403) throw new Error(`活动查询被拒绝（HTTP 403）。${eligibilityHint}`);
   if (!d) throw new Error(`活动查询失败或响应契约不符（HTTP ${q.status}）`);
   identity(q.data,a); if(d!==q.data) identity(d,a);
   log(`账号${r.account} 返回活动${d.campaigns.length}项`);
@@ -628,7 +899,7 @@ async function diagnostic(r,title,fn,task) {
 }
 async function rewardOf(a,c,token,statusOnly=false) {
   const id=campaignId(c);
-  if (!['string','number'].includes(typeof id) || !String(id)) throw new Error('缺少活动标识');
+  if (!validCampaignId(id)) throw new Error('缺少有效活动标识');
   // 奖励页只读接口按来源仅用鉴权及客户端头，不发送设备身份。
   const q=await request(accountBase(a)+'/sash/api/v1/me/campaigns/'+encodeURIComponent(String(id))+'/reward','GET',
     {...minimalHeaders(a,token),Accept:'application/json','Accept-Language':'zh-CN',Origin:accountBase(a)});
@@ -659,6 +930,7 @@ function claimVerdict(q, patMode=false) {
   const d=payload(q.data);
   const bodies=[d,q.data].filter(x=>x && typeof x==='object');
   const replay=bodies.some(b=>b.replayed===true || ['ALREADY_CLAIMED','REPLAYED'].includes(b.result) ||
+    ['ALREADY_CLAIMED','REPLAYED'].includes(b.status) ||
     ['ALREADY_CLAIMED','REPLAYED'].includes(b.failureCode) || ['ALREADY_CLAIMED','REPLAYED'].includes(b.errorCode));
   if ([200,201,409].includes(q.status) && replay && (q.status===409 || businessOK(q.data) && businessOK(d))) return 'already';
   const failure=bodies.some(b=>b.failureCode || b.errorCode);
@@ -711,10 +983,13 @@ function sameAccountSettings(a,b) {
 }
 function accountCredentialKeys(a) {
   const origin = accountBase(a);
-  return [['pat',patOf(a)],['access',a.accessToken || a.access_token],['refresh',a.refreshToken || a.refresh_token]]
+  const keys=[['pat',patOf(a)],['access',a.accessToken || a.access_token],['refresh',a.refreshToken || a.refresh_token]]
     .filter(([,value]) => nonempty(value))
     .map(([kind,value]) => crypto.createHash('sha256').update(origin).update('\0')
       .update(kind).update('\0').update(value).digest('hex'));
+  const verified=verifiedAccountKeys.get(a);
+  if (verified) keys.push(verified);
+  return keys;
 }
 async function claimRegionalPat(a, index, r, credentialKeys) {
   const token=await stage(r,'按账号区域兑换任务令牌',()=>exchangePat(a),'PAT兑换');
@@ -726,14 +1001,14 @@ async function claimRegionalPat(a, index, r, credentialKeys) {
     if (!first) throw new Error('当前没有有效的每日签到活动');
     return first;
   },'查询活动');
+  for (const key of accountCredentialKeys(a)) credentialKeys.add(key);
   if (activity.claimStatus==='CLAIMED') {
     await stage(r,'确认每日积分状态',async()=> 'already','领取活动');
     r.status='already-complete';
     return;
   }
   const id=campaignId(activity);
-  const validId=typeof id==='number' ? Number.isSafeInteger(id) && id>0
-    : typeof id==='string' && id.trim() && !/[\x00-\x1f\x7f]/.test(id) && !['.','..'].includes(id);
+  const validId=validCampaignId(id);
   const markers=validId ? [...credentialKeys].map(key=>`${key}:${id}`) : [];
   if (markers.some(marker=>claimAttempts.has(marker))) {
     r.total++;
@@ -765,6 +1040,11 @@ async function claimRegionalPat(a, index, r, credentialKeys) {
 }
 async function one(a,index) {
   const t=Date.now(); const r={account:index+1,total:0,success:0,alreadyComplete:0,skipped:0,failed:0,status:'failure',credits:0}; results.push(r);
+  const migration=migratedAccounts.get(a);
+  const timeout=Number.parseInt(process.env.AIDAKA_TIMEOUT_MS || '',10);
+  const aiTimeout=Number.parseInt(process.env.CHECKIN_HTTP_TIMEOUT || '',10)*1000;
+  if (migration?.stage==='aidaka' && Number.isFinite(timeout)) requestTimeout=Math.min(120000,Math.max(1000,timeout));
+  if (migration?.stage==='ai-ide' && Number.isFinite(aiTimeout)) requestTimeout=Math.min(120000,Math.max(1000,aiTimeout));
   log(`==== 账号 ${r.account}/${accounts.length} 开始处理 ====`);
   const primaryTask=action==='doctor' ? '参数校验' : action==='refresh' ? '刷新令牌' : action==='status' ? '查询活动' : '领取活动';
   const skipPrimary=()=>{r.total++; outcome(r,primaryTask,'skipped');};
@@ -772,6 +1052,7 @@ async function one(a,index) {
   try {
     await stage(r,'参数校验',async()=>{
       if (!a || typeof a!=='object' || Array.isArray(a)) throw new Error('账号行必须是 JSON 对象');
+      if (suppressedAccounts.has(a)) return;
       if (a.region!==undefined && !['cn','global'].includes(a.region)) throw new Error('账号区域必须为 cn 或 global');
       if (a.authMode!==undefined && !creditsOnly(a)) throw new Error('authMode 仅支持 credits；设备账号请省略此字段');
       if (creditsOnly(a)) {
@@ -781,7 +1062,10 @@ async function one(a,index) {
       }
       if (a[legacyRegionalPat] && !/^[\x21-\x7e]+$/.test(patOf(a)||'')) throw new Error('地区 PAT 需要单行可打印授权值');
       if (patOf(a) && !a[legacyRegionalPat] && accountBase(a)!=='https://openapi.qoder.com.cn') throw new Error('规范 PAT 来源仅支持中国区');
-      if (!patOf(a) && !creditsOnly(a) && (!a.device || fields.some(f=>!nonempty(a.device[f])))) throw new Error('device 八项参数必须为非空单行字符串');
+      const legacy=migratedAccounts.get(a);
+      const required=legacy?.stage==='ai-ide' ? ['machineId','machineToken','machineCode','machineType'] :
+        legacy?.stage==='aidaka' ? ['machineToken'] : fields;
+      if (!a.excluded && !patOf(a) && !creditsOnly(a) && (!a.device || required.some(f=>!nonempty(a.device[f])))) throw new Error('缺少本人账号配套的 Cosy 设备请求头');
       if (!nonempty(patOf(a)) && !nonempty(a.accessToken || a.access_token) && !nonempty(a.refreshToken || a.refresh_token)) throw new Error('至少提供一项有效访问或刷新令牌');
       for (const k of ['personalToken','pat','personal_token','accessToken','access_token','refreshToken','refresh_token','serverchan','pushplus','qywx']) if (a[k]!==undefined && a[k]!=='' && !nonempty(a[k])) throw new Error('凭据必须为单行字符串');
       if (action==='doctor' && !patOf(a)) {
@@ -791,10 +1075,13 @@ async function one(a,index) {
         log(expiry===null ? '本地参数通过，有效期未知' : '本地参数通过，访问令牌在已知有效期内');
       }
     },'参数校验');
+    if (a.excluded===true || suppressedAccounts.has(a)) {skipPrimary(); r.status='skipped';
+      log(`⏭️ 账号${r.account} ${suppressedAccounts.get(a) || '已配置停领'}`); return;}
     if (only && index+1!==only) {skipPrimary(); r.status='skipped'; log(`⏭️ 账号${index+1} 不在指定执行范围`); return;}
     if (action==='doctor') {r.status=dry?'dry-run':'success'; return;}
     if (action!=='status' && a.enabled!==true && a.qiandao!=='是') {skipPrimary(); r.status='skipped'; log(`⏭️ 账号${index+1} 签到未启用`); return;}
     if (patOf(a) && action!=='checkin') await stage(r,'PAT 动作校验',async()=>{throw new Error('PAT 仅支持签到；只读或仅刷新请使用访问或刷新令牌账号');},'参数校验');
+    if (migration?.stateFile && !dry && action!=='doctor') await stage(r,'读取本人旧凭据文件',async()=>applyMigratedState(a,migratedState(a)));
     if (action==='refresh' && !nonempty(a.refreshToken || a.refresh_token)) {await stage(r,'刷新参数校验',async()=>{throw new Error('仅刷新模式必须提供刷新令牌');},'参数校验');}
     if (action==='status' && !nonempty(a.accessToken || a.access_token)) {await stage(r,'只读参数校验',async()=>{throw new Error('只读模式必须提供有效访问令牌，不执行刷新');},'参数校验');}
     if (creditsOnly(a) && action==='refresh') await stage(r,'动作校验',async()=>{throw new Error('纯访问令牌不支持续期，请配置完整设备账号');},'参数校验');
@@ -843,9 +1130,9 @@ async function one(a,index) {
     let token=a.accessToken || a.access_token;
     if (patOf(a)) token=await stage(r,'PAT 兑换任务令牌',()=>exchangePat(a),'PAT兑换');
     else if (!token) token=await stage(r,'获取访问令牌',()=>refresh(a,index),'刷新令牌');
-    else if (refreshMargin!==null && (a.refreshToken || a.refresh_token)) {
+    else if ((refreshMargin!==null || migration?.stage==='ai-ide') && mayRefresh(a) && (a.refreshToken || a.refresh_token)) {
       const expires=epochSeconds(a.expiresAt) || tokenExpiry(token);
-      if (expires && expires-Date.now()/1000<=refreshMargin*3600) {
+      if (expires && expires-Date.now()/1000<=(refreshMargin ?? 72)*3600) {
         const refreshed=await diagnostic(r,'临期续期',()=>refresh(a,index),'刷新令牌');
         if (refreshed) token=refreshed;
         else if (expires<=Date.now()/1000) await stage(r,'过期令牌检查',async()=>{throw new Error('访问令牌过期且刷新失败，请重新获取本人凭据');});
@@ -853,15 +1140,15 @@ async function one(a,index) {
       }
     }
     let q=await stage(r,'查询活动',()=>queryCampaigns(a,index,r),'查询活动');
-    for (let attempt=1; !onceOnly && attempt<emptyTimes && !q.data.campaigns.some(c=>c?.actionType==='CLAIM_BENEFIT'); attempt++) {
+    for (let attempt=1; !migration && !onceOnly && attempt<emptyTimes && !q.data.campaigns.some(c=>c?.actionType==='CLAIM_BENEFIT'); attempt++) {
       await stage(r,'空活动等待',async()=>{log(`账号${r.account} 无普通活动，第${attempt+1}/${emptyTimes}轮，等待${emptyWait}秒`); await sleep(emptyWait*1000);});
       q=await stage(r,'空活动重新查询',()=>queryCampaigns(a,index,r),'查询活动');
     }
-    const independentLegacy=appendedLegacyAccounts.has(a) || sourceTokenAccounts.has(a);
-    const replay=force && !independentLegacy;
+    const independentLegacy=migration || appendedLegacyAccounts.has(a) || sourceTokenAccounts.has(a);
     const extraPro=!independentLegacy && accountBase(a)==='https://openapi.qoder.com.cn' && enabled(process.env.QODER_PRO_UPGRADE);
-    const eligible=c=>c && (!creditsOnly(a) || c.actionType==='CLAIM_BENEFIT' && c.benefit?.kind==='CREDITS') && (c.actionType==='CLAIM_BENEFIT' || extraPro && looksPro(c));
-    for (let attempt=0; !onceOnly && enabled(process.env.QODER_WINDOW_RETRY) && attempt<retryMax && windowRemaining()>0 &&
+    const eligible=c=>c && (!(migration || creditsOnly(a)) || c.benefit?.kind==='CREDITS') &&
+      (c.actionType==='CLAIM_BENEFIT' || migration?.stage==='aidaka' && !c.actionType || extraPro && looksPro(c));
+    for (let attempt=0; !migration && !onceOnly && enabled(process.env.QODER_WINDOW_RETRY) && attempt<retryMax && windowRemaining()>0 &&
       !q.data.campaigns.some(c=>eligible(c) && ['CLAIMABLE','CLAIMED'].includes(c.claimStatus)); attempt++) {
       await stage(r,'等待活动开窗',async()=>{
         const delay=Math.min(retryGap*1000,windowRemaining());
@@ -872,15 +1159,16 @@ async function one(a,index) {
     }
     token=a.accessToken || a.access_token;
     const benefits=q.data.campaigns.filter(eligible);
-    const claimable=benefits.filter(c=>c.claimStatus==='CLAIMABLE' || replay && c.benefit?.kind==='CREDITS' && c.claimStatus==='CLAIMED');
+    const claimable=benefits.filter(c=>c.claimStatus==='CLAIMABLE' || migration?.stage==='aidaka' &&
+      ['', 'UNCLAIMED','NOT_CLAIMED','PENDING','AVAILABLE'].includes(c.claimStatus || ''));
     r.activityCount=q.data.campaigns.length;
-    const verify=!creditsOnly(a) && !disabled(process.env.QODER_PRO_VERIFY) && accountBase(a)==='https://openapi.qoder.com.cn';
+    const verify=!migration && !creditsOnly(a) && !disabled(process.env.QODER_PRO_VERIFY) && accountBase(a)==='https://openapi.qoder.com.cn';
     for (const key of accountCredentialKeys(a)) credentialKeys.add(key);
     let probes=0;
     let duplicateClaims=0;
     for (const c of claimable) {
       const cid=campaignId(c);
-      const validId=['string','number'].includes(typeof cid) && Boolean(String(cid));
+      const validId=validCampaignId(cid);
       const attemptKeys=validId ? [...credentialKeys].map(key => `${key}:${String(cid)}`) : [];
       if (attemptKeys.some(key => claimAttempts.has(key))) {
         duplicateClaims++;
@@ -889,10 +1177,7 @@ async function one(a,index) {
         continue;
       }
       try {await stage(r,'领取活动',async()=>{
-        if (creditsOnly(a) || replay && c.claimStatus==='CLAIMED') {
-          const start=epochSeconds(c.startAt), end=epochSeconds(c.endAt), seconds=Date.now()/1000;
-          if ([c.startAt,c.endAt].some(v=>v!=null && epochSeconds(v)===null) || start!==null && start>seconds || end!==null && seconds>=end) throw new Error('活动窗口无效或未开放，已阻止领取/重放');
-        }
+        if (!activeWindow(c)) throw new Error('活动窗口无效或未开放，已停止领取');
         if (!validId) throw new Error('活动缺少标识');
         let pro=looksPro(c);
         if (verify && (pro || probes<5)) {
@@ -904,12 +1189,18 @@ async function one(a,index) {
         for (const key of attemptKeys) claimAttempts.add(key);
         const cr=await request(accountBase(a)+'/sash/api/v1/me/campaigns/'+encodeURIComponent(String(cid))+'/claim','POST',{...headers(a,token),Origin:accountBase(a)},patOf(a) || sourceTokenAccounts.has(a) ? undefined : {});
         log(`账号${r.account} 领取 HTTP ${cr.status}`);
-        if (sourceTokenAccounts.has(a) && cr.status===403) throw new ProviderRestrictionError(`领取被拒绝（HTTP 403）。${eligibilityHint}`);
-        if (sourceTokenAccounts.has(a) && cr.status===401) throw new ProviderRestrictionError('领取时访问令牌被拒绝（HTTP 401），请重新取得本人令牌');
-        const verdict=claimVerdict(cr,!!patOf(a));
+        if (cr.status===401) throw new ProviderRestrictionError('领取时访问令牌被拒绝（HTTP 401），请重新取得本人令牌');
+        let verdict;
+        try {verdict=claimVerdict(cr,!!patOf(a));}
+        catch (error) {
+          if (!migration || cr.status!==200 && !transientStatus(cr.status)) throw error;
+          const checked=await queryCampaigns(a,index,r,false);
+          if (!checked.data.campaigns.some(row=>validCampaignId(campaignId(row)) && String(campaignId(row))===String(cid) && row.claimStatus==='CLAIMED')) throw error;
+          verdict='already';
+        }
         const d=payload(cr.data);
-        identity(cr.data,a,[d.redemptionCode]); if(d!==cr.data) identity(d,a,[cr.data.redemptionCode]);
-        const checked=await diagnostic(r,'领取后回查奖励',()=>rewardOf(a,c,token,true),'奖励核验');
+        identity(cr.data,a,[d?.redemptionCode]); if(d!==cr.data) identity(d,a,[cr.data?.redemptionCode]);
+        const checked=migration ? null : await diagnostic(r,'领取后回查奖励',()=>rewardOf(a,c,token,true),'奖励核验');
         if (checked?.status==='CLAIMED') r.rewardConfirmed=(r.rewardConfirmed || 0)+1;
         log(checked?.status==='CLAIMED' ? `账号${r.account} 奖励回查：官方返回 CLAIMED` : `账号${r.account} 领取已确认，奖励到账状态待核验`);
         if (verdict==='already') {if(patOf(a)) log('OK already-claimed'); log('☑️ 服务端确认活动已领取，未重复计入 Credits'); return verdict;}
@@ -937,8 +1228,7 @@ async function one(a,index) {
     else if (claimable.length && duplicateClaims===claimable.length) r.status='skipped';
     else if (claimable.length) r.status=r.alreadyComplete===claimable.length-duplicateClaims ? 'already-complete' : 'success';
     else {
-      const seconds=Date.now()/1000;
-      if (benefits.some(b=>b.claimStatus==='CLAIMED' && (epochSeconds(b.startAt) ?? 0)<=seconds && ((patOf(a) || creditsOnly(a)) && b.endAt==null || seconds<(epochSeconds(b.endAt) ?? 0)))) {r.total++; outcome(r,'领取活动','already_complete'); r.status='already-complete'; if(patOf(a)) log('OK already-claimed'); log('☑️ 今日已领取');}
+      if (benefits.some(b=>b.claimStatus==='CLAIMED' && activeWindow(b))) {r.total++; outcome(r,'领取活动','already_complete'); r.status='already-complete'; if(patOf(a)) log('OK already-claimed'); log('☑️ 今日已领取');}
       else {skipPrimary(); r.status='unavailable'; if ((a.region || process.env.QODER_REGION)==='global') log('国际区活动窗口北京时间 10:00 开启，暂未下发不视为领取成功'); log(benefits.length ? '⏭️ 活动待下发，等下轮' : '⏭️ 活动未开放');}
     }
   } catch (error) {
@@ -949,6 +1239,7 @@ async function one(a,index) {
     r.status='failure';
   }
   finally {
+    requestTimeout=30000;
     r.elapsedMs=Date.now()-t;
     saveCheckinRecord(r);
     logAccountCounts(`账号 ${r.account}/${accounts.length} 统计汇总`,r);
@@ -1042,12 +1333,13 @@ function reportLines(summary) {
       `${name}：成功 ${counts.success}，已完成 ${counts.already_complete}，跳过 ${counts.skipped}，失败 ${counts.failed}`)
   ];
 }
-async function notifications(summary) {
+async function notifications(summary,footer) {
   const title='Qoder每日签到';
   const overview=reportLines(summary);
-  const body=[...overview,...results.map(accountReport)].join('\n');
+  const lines=[...overview,...results.map(accountReport)];
+  const body=[...lines,footer].join('\n');
   log('脱敏汇总');
-  for (const line of body.split('\n')) log(line);
+  for (const line of lines) log(line);
   if (action==='doctor') {log('⏭️ 本地诊断不投递通知'); return 'disabled';}
   if (!notifyEnabled) {log('⏭️ 通知已关闭'); return 'disabled';}
   if (dry) {log('⏭️ 断网预演：青龙及账号通知仅模拟'); return 'dry-run';}
@@ -1100,7 +1392,7 @@ async function notifications(summary) {
     } catch {failure=true; log('⚠️ 钉钉通知地址配置无效');}
   }
   const routes=new Map([...accountChannels].map(([key,{name,url,bodyFor,ok,rows}])=>
-    [key,[name,url,bodyFor([...overview,...rows].join('\n')),ok]]));
+    [key,[name,url,bodyFor([...overview,...rows,footer].join('\n')),ok]]));
   for (const channel of globalChannels) routes.set(channelKey(channel[1],channel[2]),channel);
   for (const [name,url,data,ok] of routes.values()) {
     try {const target=new URL(url); if (target.protocol!=='https:' || target.username || target.password) throw new Error();
@@ -1111,13 +1403,14 @@ async function notifications(summary) {
   return failure ? 'unavailable-or-failed' : 'sent';
 }
 async function main() {
-  log('========== Qoder每日签到 =========='); log(`开始时间 ${stamp()}`);
+  log('========== 🐉 Qoder每日签到 =========='); log(`开始时间 ${stamp()}`);
   const configStarted=Date.now();
   log('阶段1 加载任务配置 开始');
   try {
     const args=process.argv.slice(2);
     const actionArgs={auto:'checkin',status:'status','--status':'status',doctor:'doctor','--refresh-only':'refresh'};
-    let cliAction;
+    let cliAction, cliServices;
+    if (!['all','native','ai-ide','aidaka'].includes(scheduleMode)) throw new Error();
     for(let j=0;j<args.length;j++) {
       if(Object.hasOwn(actionArgs,args[j])) {
         const requested=actionArgs[args[j]];
@@ -1128,6 +1421,9 @@ async function main() {
       else if(args[j]==='--force') force=true;
       else if(args[j]==='--help' || args[j]==='-h') help=true;
       else if(args[j]==='--verbose') {}
+      else if(args[j]==='--no-qoder') cliServices='';
+      else if(args[j]==='--no-trae') {}
+      else if(args[j].startsWith('--services=')) cliServices=args[j].slice('--services='.length);
       else if(args[j]==='--checkin-dir') {checkinDir=args[++j];if(!nonempty(checkinDir)) throw new Error();}
       else if(args[j]==='--data-dir') {log('已移除桌面凭据读取，请配置 QODER_ACCOUNTS');throw new Error();}
       else if(args[j]==='--only') {if(!args[j+1] || !/^[1-9]\d*$/.test(args[j+1])) throw new Error(); only=Number(args[++j]);}
@@ -1176,7 +1472,7 @@ async function main() {
         device:imported.device || legacyDevice(),region:regionArg || imported.region || region,
         enabled:imported.enabled===true || enabled(process.env.QODER_ENABLED)}];
       file='';
-    } else if (file || process.env.QODER_ACCOUNTS!==undefined) {
+    } else if (['all','native'].includes(scheduleMode) && (file || process.env.QODER_ACCOUNTS!==undefined)) {
       const raw=file ? fs.readFileSync(file,'utf8') : process.env.QODER_ACCOUNTS;
       accounts=parseAccounts(raw); lines=accounts.map(a=>JSON.stringify(a));
     } else {
@@ -1199,6 +1495,10 @@ async function main() {
       }
     }
     if (extendLegacy || !accounts.length && !hasCanonical && tokenArg===undefined && !inputFile) appendSourceTokenInputs();
+    if (!['all','native'].includes(scheduleMode)) {accounts=[]; file='';}
+    if (tokenArg===undefined && !inputFile && ['all','ai-ide'].includes(scheduleMode)) accounts.push(...legacyIdeRows(cliServices));
+    if (tokenArg===undefined && !inputFile && ['all','aidaka'].includes(scheduleMode)) accounts.push(...legacyAidakaRows());
+    mergeEquivalentAccounts();
     const configuredBases=process.env.QODER_BASE_URL ? process.env.QODER_BASE_URL.split(',') : importedConfig.baseUrls;
     if (configuredBases!==undefined) {
       if (!Array.isArray(configuredBases) || !configuredBases.length || configuredBases.some(u=>typeof u!=='string' || u.trim().replace(/\/+$/,'')!==base)) throw new Error();
@@ -1212,9 +1512,16 @@ async function main() {
     taskDetails['参数校验'].failed++;
     log(`❌ 阶段1 配置错误：请检查账号变量、私有文件及运行设置，耗时${Date.now()-configStarted}毫秒`);
   }
-  log(`模式 ${dry?'断网预演':action==='doctor'?'本地诊断':'正式运行'}；账号数量 ${accounts.length}`);
+  log(`运行模式 ${dry?'断网预演':action==='doctor'?'本地诊断':'正式运行'}；来源 ${scheduleMode}；账号数量 ${accounts.length}`);
   log(`任务动作 ${action==='doctor'?'本地参数校验':action==='status'?'只读活动查询':action==='refresh'?'仅刷新令牌':'签到'}；范围 ${only ? '账号'+only : '全部账号'}`);
-  if(!configFailure && !help) for(let i=0;i<accounts.length;i++) await one(accounts[i],i);
+  if(!configFailure && !help) {
+    const oldGap=Number.parseInt(process.env.AIDAKA_ACCOUNT_GAP_MS || '',10);
+    const gap=Number.isFinite(oldGap) ? Math.min(60000,Math.max(0,oldGap)) : 1500;
+    for(let i=0;i<accounts.length;i++) {
+      await one(accounts[i],i);
+      if(!dry && action!=='doctor' && i+1<accounts.length && migratedAccounts.get(accounts[i])?.stage==='aidaka') await sleep(gap);
+    }
+  }
   await finish();
 }
 async function finish() {
@@ -1226,7 +1533,8 @@ async function finish() {
   const unverified=results.filter(r=>r.status==='unavailable').length;
   const exitCode=configFailure || failed || unverified || !succeeded && !help ? 1 : 0;
   const summary={task:'Qoder每日签到',mode:dry?'dry-run':action==='doctor'?'doctor':'live',action,accounts:accounts.length,succeeded,failed,skipped,unverified,status:configFailure?'configuration-error':failed || unverified?(succeeded?'partial-failure':'failure'):exitCode?'no-verified-success':dry?'dry-run':'success',exitCode,results,task_details:taskDetails};
-  try {summary.notification=await notifications(summary);} catch {summary.notification='unavailable-or-failed'; log('⚠️ 通知处理失败，保留业务退出码');}
+  const {text:footer}=await qinglongRandomText({dryRun:dry || action==='doctor' || help || configFailure});
+  try {summary.notification=await notifications(summary,footer);} catch {summary.notification='unavailable-or-failed'; log('⚠️ 通知处理失败，保留业务退出码');}
   if (!dry && action!=='doctor' && process.env.QODER_LOG_FILE) {
     try {
       const rec={time:stamp(),script:'qoder_checkin',trigger:process.argv.some(x=>x==='poll' || x==='silent-poll')?'poll':'checkin',
@@ -1248,6 +1556,7 @@ async function finish() {
     if (configFailure) console.log(JSON.stringify({verdict:'error',detail:'配置错误',date:new Date(Date.now()+8*3600000).toISOString().slice(0,10),endpoint:null}));
   }
   console.log('TASK_SUMMARY='+JSON.stringify(summary));
+  console.log(footer);
   process.exitCode=exitCode;
 }
 main().catch(async()=>{

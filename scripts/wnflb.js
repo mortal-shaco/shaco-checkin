@@ -392,6 +392,83 @@ function aggregate(results) {
   }, { totalTasks: 0, succeededTasks: 0, alreadyCompletedTasks: 0, skippedTasks: 0, failedTasks: 0 });
 }
 
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
 async function main() {
   const taskStartedAt = Date.now();
   const dryRun = isEnabled(process.env[DRY_RUN_ENV]);
@@ -439,7 +516,8 @@ async function main() {
     `失败账号：${failedAccounts}`,
     `最终状态：${status}`,
   ].join('\n');
-  const notification = await sendNotification(notificationBody, dryRun);
+  const {text: footer} = await qinglongRandomText({dryRun: dryRun || configurationError, timeoutMs: 3000});
+  const notification = await sendNotification(notificationBody + '\n' + footer, dryRun);
   const finishTime = nowText();
   const durationMs = Date.now() - taskStartedAt;
   const statusLabel = {
@@ -452,8 +530,8 @@ async function main() {
 
   console.log('='.repeat(64));
   console.log('任务统计');
-  console.log(`账号结果：总数 ${accounts.length}，成功 ${successAccounts}，失败 ${failedAccounts}`);
-  console.log(`子任务结果：总数 ${taskStats.totalTasks}，成功 ${taskStats.succeededTasks}，已完成 ${taskStats.alreadyCompletedTasks}，跳过 ${taskStats.skippedTasks}，失败 ${taskStats.failedTasks}`);
+  console.log(`账号结果：总数 ${accounts.length}，${dryRun ? '预演通过' : '成功'} ${successAccounts}，失败 ${failedAccounts}`);
+  console.log(`子任务结果：总数 ${taskStats.totalTasks}，${dryRun ? '预演校验' : '成功'} ${taskStats.succeededTasks}，已完成 ${taskStats.alreadyCompletedTasks}，跳过 ${taskStats.skippedTasks}，失败 ${taskStats.failedTasks}`);
   console.log(`总耗时：${(durationMs / 1000).toFixed(2)} 秒`);
   console.log(`完成时间：${finishTime}`);
   console.log(`通知状态：${notification}`);
@@ -467,15 +545,21 @@ async function main() {
     successAccounts,
     failedAccounts,
     ...taskStats,
+    accountStatistics: {total: accounts.length, success: dryRun ? 0 : successAccounts,
+      dryRunPassed: dryRun ? successAccounts : 0, failed: failedAccounts},
+    taskStatistics: {total: taskStats.totalTasks, success: dryRun ? 0 : taskStats.succeededTasks,
+      dryRunChecks: dryRun ? taskStats.succeededTasks : 0, alreadyComplete: taskStats.alreadyCompletedTasks,
+      skipped: taskStats.skippedTasks, failed: taskStats.failedTasks},
     durationMs,
     notification,
     finishedAt: finishTime,
   };
   console.log(`TASK_SUMMARY=${JSON.stringify(summary)}`);
   process.exitCode = status === 'success' || status === 'dry-run-success' ? 0 : 1;
+  console.log(footer);
 }
 
-main().catch((error) => {
+main().catch(async () => {
   const finishTime = nowText();
   console.error(`[${timeText()}] ❌ 未预期的内部错误，凭据与原始响应已隐藏`);
   console.log(`完成时间：${finishTime}`);
@@ -491,8 +575,11 @@ main().catch((error) => {
     alreadyCompletedTasks: 0,
     skippedTasks: 0,
     failedTasks: 1,
+    accountStatistics: {total: 0, success: 0, dryRunPassed: 0, failed: 0},
+    taskStatistics: {total: 1, success: 0, dryRunChecks: 0, alreadyComplete: 0, skipped: 0, failed: 1},
     notification: 'not-attempted',
     finishedAt: finishTime,
   })}`);
   process.exitCode = 1;
+  console.log((await qinglongRandomText({dryRun: true})).text);
 });

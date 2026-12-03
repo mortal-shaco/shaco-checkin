@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/hifiti_checkin.py`
 - 青龙命令：`python3 scripts/hifiti_checkin.py`
 - 建议 Cron：`14 1 * * *`
-- 发布哈希：`d792c2991ce78208a159e6fd8cdbbc04f4533802f057084cca71bac965621446`
+- 发布哈希：`a6a58764a53e5f2207271bed516e7f3a2182b7d564fc33d475d5dd082b600f53`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -17,19 +17,22 @@
 - 读取官方非敏感昵称、用户名或公开身份字段并显示，禁止凭据片段充当身份
 - 完全断网预演、配置检查、按账号阶段日志与单行结构化任务汇总
 - 成功、部分失败、失败、配置错误和预演均生成脱敏通知摘要，真实模式通过可用青龙通知模块发送，预演仅模拟发送
+- 同一登录账号归一化后只执行一次，日志和已上架通知汇总使用相同尾句。
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
-### `HiFiTi_COOKIE`
+### `HIFITI_COOKIE`
 
 - 必填：是
 - 敏感：是
-- 获取或设置：在浏览器登录 https://www.hifiti.com/，打开开发者工具的网络面板，复制该站点已登录请求的完整 Cookie 请求头，不含 Cookie: 前缀。凭据至少配置 HiFiTi_COOKIE 或 HIFIHI_COOKIE 一项；仅运行 HiFiHi 时由 HIFIHI_COOKIE 满足此必需凭据要求。
+- 获取或设置：仅 HiFiTi 模式。登录本人 https://www.hifiti.com/ 账号后复制该域授权请求 Cookie。旧 HiFiTi_COOKIE 仍可使用，两个变量中同一凭据只执行一次。
 - 填写格式：每个非空行一个账号；填写完整 Cookie（字段之间使用分号），兼容旧版仅填写 cloudmusic.net 的值；字段值中的等号完整保留。
+- 迁移别名
+  - `HiFiTi_COOKIE`：HiFiTi 入口旧参数，保留原行格式。 格式：每个非空行一个账号；填写完整 Cookie（字段之间使用分号），兼容旧版仅填写 cloudmusic.net 的值；字段值中的等号完整保留。
 
 ### 可选参数
 
@@ -88,11 +91,11 @@
 
 ## 多账号
 
-HiFiTi_COOKIE 和 HIFIHI_COOKIE 各自每个非空行一个账号，账号独立会话并顺序处理。两者至少一项非空；单个账号失败不阻止其他账号，任一失败整体非零退出。
+HiFiTi 使用 HIFITI_COOKIE，兼容 HiFiTi_COOKIE。HiFiHi 使用独立的 HIFIHI_COOKIE。两个站点均一行一个账号，同站内相同 Cookie 只执行一次。
 
 ## 验证与兼容性
 
-SHA-256 `d792c2991ce78208a159e6fd8cdbbc04f4533802f057084cca71bac965621446`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7e9bef2404a0d5b3`。
+SHA-256 `a6a58764a53e5f2207271bed516e7f3a2182b7d564fc33d475d5dd082b600f53`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7e9bef2404a0d5b3`。
 
 ## 副作用与风险
 
@@ -102,4 +105,4 @@ SHA-256 `d792c2991ce78208a159e6fd8cdbbc04f4533802f057084cca71bac965621446`；基
 
 ## 许可证与来源
 
-上游 `agluo/ql-script-hub` / `HiFiti_checkin.py` / `a8d39b97cb22c3ac657089014df754342b456ff6`。
+作者自有来源 `candidates/7e9bef2404a0d5b3/hifiti_checkin.py`。

@@ -1,6 +1,6 @@
 # 字母索引 · L
 
-共 **11** 个脚本。返回 [`目录首页`](../README.md)。
+共 **10** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -53,14 +53,6 @@
 <td nowrap>10 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/liangjie.py.md">liangjie.py.md</a>（<code>docs/scripts/liangjie.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>咔叽网单每日签到</td>
-<td><code>scripts/littlewuh_qinglongbox_dailycheckin_scripts.py</code></td>
-<td><code>python3 scripts/littlewuh_qinglongbox_dailycheckin_scripts.py</code></td>
-<td nowrap>16 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/littlewuh_qinglongbox_dailycheckin_scripts.py.md">littlewuh_qinglongbox_dailycheckin_scripts.py.md</a>（<code>docs/scripts/littlewuh_qinglongbox_dailycheckin_scripts.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>LobsterAI 每日签到</td>

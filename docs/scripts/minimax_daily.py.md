@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/minimax_daily.py`
 - 青龙命令：`python3 scripts/minimax_daily.py`
 - 建议 Cron：`45 10 * * *`
-- 发布哈希：`92ee6676166f98b18f024a11aeae56e4c8a77f522c0ad6ddb7ee56ab89bc7e11`
+- 发布哈希：`038693f466eed5590c74d6c3c63f36f512e8eb85ac73ffa9611565a13d374d90`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -184,7 +184,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `92ee6676166f98b18f024a11aeae56e4c8a77f522c0ad6ddb7ee56ab89bc7e11`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9edd1c7fd0a8f1fa`。
+SHA-256 `038693f466eed5590c74d6c3c63f36f512e8eb85ac73ffa9611565a13d374d90`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9edd1c7fd0a8f1fa`。
 
 ## 副作用与风险
 

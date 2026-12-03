@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/emos_sign.py`
 - 青龙命令：`python3 scripts/emos_sign.py`
 - 建议 Cron：`30 8 * * *`
-- 发布哈希：`b3baae4cf0933dca18c2d4fe66b1f82a448b36324425ff258b4297ff805a599f`
+- 发布哈希：`49da05a577966c1e505c5f58e9b2a44b06921e9ef59a8f63b93080b84b8ddbda`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -91,7 +91,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b3baae4cf0933dca18c2d4fe66b1f82a448b36324425ff258b4297ff805a599f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8aba65e222e7eb74`。
+SHA-256 `49da05a577966c1e505c5f58e9b2a44b06921e9ef59a8f63b93080b84b8ddbda`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8aba65e222e7eb74`。
 
 ## 副作用与风险
 

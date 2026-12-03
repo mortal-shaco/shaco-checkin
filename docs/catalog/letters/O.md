@@ -1,6 +1,6 @@
 # 字母索引 · O
 
-共 **6** 个脚本。返回 [`目录首页`](../README.md)。
+共 **5** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -29,14 +29,6 @@
 <td nowrap>57 0 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/officeace_daily.py.md">officeace_daily.py.md</a>（<code>docs/scripts/officeace_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>华润通Ole签到</td>
-<td><code>scripts/ole.py</code></td>
-<td><code>python3 scripts/ole.py</code></td>
-<td nowrap>6 1 1 1 1</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ole.py.md">ole.py.md</a>（<code>docs/scripts/ole.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>Oopz每日签到与星辉任务</td>

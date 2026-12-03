@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/telegram_daily_checkin.py`
 - 青龙命令：`python3 scripts/telegram_daily_checkin.py`
 - 建议 Cron：`33 8 * * *`
-- 发布哈希：`b341ed363918c497771754b6bf17ec66db02813233d0430ce257c9a0cbeb2702`
+- 发布哈希：`81b2250146ba9028e2f0e28f96daf3e0fc936626acae13ae1fbfae8786c6ecf5`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -15,6 +15,7 @@
 - 每行一个账号，Bot 失败隔离；可选 SOCKS5 与显式随机间隔
 - 完全断网预演、时间轴日志、账号与任务统计、单行 TASK_SUMMARY
 - 青龙脱敏通知及全局开关，通知失败保留业务退出码
+- 按序号显示用户和机器人，不输出配置原文。保留显式动作，收到限流即停止后续请求，并从实际结果汇总任务及账号。
 
 ## 环境变量与参数
 
@@ -174,7 +175,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b341ed363918c497771754b6bf17ec66db02813233d0430ce257c9a0cbeb2702`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2422813024d0fddc`。
+SHA-256 `81b2250146ba9028e2f0e28f96daf3e0fc936626acae13ae1fbfae8786c6ecf5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2422813024d0fddc`。
 
 ## 副作用与风险
 

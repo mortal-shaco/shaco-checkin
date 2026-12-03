@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/bilibili.py`
 - 青龙命令：`python3 scripts/bilibili.py`
 - 建议 Cron：`6 2 * * *`
-- 发布哈希：`6e4cc8a96322346cfda1d96cc5c4a948623ad2ee6933a4f2dd691be37bd7ff1f`
+- 发布哈希：`81ffc2a1e4b182d3d039f3e96331a15cccc0458f7ddc450b237a30d47a7e6b01`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -21,6 +21,7 @@
 - 查询今日与当前经验并估算达到六级所需天数
 - 逐账号独立执行与整体失败退出
 - 完全断网预演、分阶段日志、结构化汇总和青龙脱敏通知
+- 兼容旧聚合 BILIBILI 行，保留直播与漫画签到、余额、经验、关注与分区视频、显式开启的互动和会员权益。
 
 ## 环境变量与参数
 
@@ -107,6 +108,41 @@
 - 获取或设置：可选，填写青龙公共 notify.py 所在目录；优先 import notify，再尝试本目录及 /ql/data/scripts、/ql/scripts。不需要项目私有模块。
 - 填写格式：本地目录路径，不含凭据
 
+### `DAILY_ACCOUNTS`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：保留旧聚合任务中的 BILIBILI 行，专用脚本可直接读取。
+- 填写格式：每个非空行 BILIBILI|Cookie 或 BILIBILI|单行 JSON；同一凭据与原独立变量同时配置时只运行一次。
+
+### `DAILY_OPTIONS`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留旧聚合任务的 BILIBILI 选项，账号 JSON 同名设置优先。
+- 填写格式：JSON 顶层对象的 BILIBILI 字段，沿用 watch、share、vip_reward、silver2coin、coin_num、coin_type。原互动默认关闭。
+
+### `DAILY_DRY_RUN`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：未设置独立预演开关时，兼容聚合任务的断网预演开关。
+- 填写格式：设置为 1 启用。
+
+### `BILIBILI_LIVE_SIGN`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：独立账号可显式开启直播签到。旧聚合账号沿用原有直播签到。
+- 填写格式：默认 0，设为 1 开启。
+
+### `BILIBILI_VIP_REWARD`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：确认权益规则后显式开启，只领取官方已标记可领取且与账号类型匹配的权益。
+- 填写格式：默认 0，设为 1 开启。
+
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
@@ -124,7 +160,7 @@ BILIBILI_COOKIE 每个非空行一个账号，同一账号的 SESSDATA、bili_jc
 
 ## 验证与兼容性
 
-SHA-256 `6e4cc8a96322346cfda1d96cc5c4a948623ad2ee6933a4f2dd691be37bd7ff1f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ca4e1c75a27952c1`。
+SHA-256 `81ffc2a1e4b182d3d039f3e96331a15cccc0458f7ddc450b237a30d47a7e6b01`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ca4e1c75a27952c1`。
 
 ## 副作用与风险
 
@@ -134,6 +170,7 @@ SHA-256 `6e4cc8a96322346cfda1d96cc5c4a948623ad2ee6933a4f2dd691be37bd7ff1f`；基
 - 显式启用投币后消耗硬币并改变视频投币记录
 - 显式启用附带点赞后改变视频点赞状态
 - 显式启用兑换后消耗银瓜子并增加硬币
+- 旧聚合或启用直播签到的账号会提交直播签到；明确开启后领取可用会员权益。
 
 ## 许可证与来源
 

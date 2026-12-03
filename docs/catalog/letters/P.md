@@ -1,6 +1,6 @@
 # 字母索引 · P
 
-共 **12** 个脚本。返回 [`目录首页`](../README.md)。
+共 **11** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -63,14 +63,6 @@
 <td><a href="../../scripts/plugin.py.md">plugin.py.md</a>（<code>docs/scripts/plugin.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>每日任务聚合</td>
-<td><code>scripts/polymerization.js</code></td>
-<td><code>node scripts/polymerization.js</code></td>
-<td nowrap>41 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/polymerization.js.md">polymerization.js.md</a>（<code>docs/scripts/polymerization.js.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>PSNINE 每日祈祷</td>
 <td><code>scripts/psnine.py</code></td>
 <td><code>python3 scripts/psnine.py</code></td>
@@ -79,7 +71,7 @@
 <td><a href="../../scripts/psnine.py.md">psnine.py.md</a>（<code>docs/scripts/psnine.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>PT 多站签到（SafeLine 兼容维护版）</td>
+<td nowrap>PT 多站签到</td>
 <td><code>scripts/pt_sign_v5.js</code></td>
 <td><code>node scripts/pt_sign_v5.js</code></td>
 <td nowrap>46 2 * * *</td>

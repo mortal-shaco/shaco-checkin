@@ -675,7 +675,90 @@ class AppSession:
         return f'（{amount}{unit}）' if amount else ''
 
 
-def push_feishu(webhook, sections, overall_ok):
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
+def push_feishu(webhook, sections, overall_ok, footer=''):
     parsed = urllib.parse.urlsplit(webhook)
     if (parsed.scheme != 'https' or parsed.hostname != 'open.feishu.cn'
             or parsed.username or parsed.password or parsed.port not in (None, 443)
@@ -683,6 +766,8 @@ def push_feishu(webhook, sections, overall_ok):
         return False
     lines = ['**%s**\n%s' % (name, line.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;'))
              for name, line in sections]
+    if footer:
+        lines.append(footer.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;'))
     payload = {'msg_type': 'interactive', 'card': {
         'config': {'wide_screen_mode': True},
         'header': {'template': 'green' if overall_ok else 'red',
@@ -1099,13 +1184,13 @@ def account_statistics(summary):
     return '账号统计：总数 %(accounts)d，成功 %(succeeded)d，失败 %(failed)d，跳过 %(account_skipped)d' % summary
 
 
-def finish_run(summary, reports, errors, dry_run):
+def finish_run(summary, reports, errors, dry_run, footer):
     sections = [('配置检查', message) for message in errors]
     sections.extend((report.label, '；'.join(message for _, _, message in report.events)) for report in reports)
     lines = [account_statistics(summary)]
     for name, totals in summary['task_details'].items():
         lines.append(f'{name}：{count_text(totals)}')
-    body = '\n'.join([*lines, *(f'{label}：{message}' for label, message in sections)])
+    body = '\n'.join([*lines, *(f'{label}：{message}' for label, message in sections), footer])
     result_file = os.environ.get('RESULT_FILE', '').strip()
     if result_file and not dry_run:
         try:
@@ -1129,7 +1214,7 @@ def finish_run(summary, reports, errors, dry_run):
         if webhook:
             try:
                 card_sections = [('任务统计', '\n'.join(lines)), *sections]
-                feishu = '发送成功' if push_feishu(webhook, card_sections, summary['exitCode'] == 0) else '发送失败'
+                feishu = '发送成功' if push_feishu(webhook, card_sections, summary['exitCode'] == 0, footer) else '发送失败'
             except Exception:
                 feishu = '发送失败'
     return notification, feishu
@@ -1194,11 +1279,13 @@ def main(argv=None):
             time.sleep(wait)
             delay = 0
         reports.append(run_account(index, campaign, credential, secrets, dry_run, options))
+        log(f'📊 账号进度 {index}/{len(accounts)} ({index / len(accounts):.1%})')
     log(f'阶段 2/3 逐账号执行结束；耗时 {time.monotonic() - stage:.2f} 秒')
     stage = time.monotonic()
     log('阶段 3/3 汇总及通知')
     summary = collect_summary(reports, errors, dry_run)
-    notification, feishu = finish_run(summary, reports, errors, dry_run)
+    footer, _ = random_text(dry_run=dry_run or not accounts, timeout=3.0)
+    notification, feishu = finish_run(summary, reports, errors, dry_run, footer)
     summary.update(notification=notification, feishu=feishu, durationSeconds=round(time.monotonic() - started, 2),
                    finishTime=stamp())
     log(f'阶段 3/3 汇总及通知结束；耗时 {time.monotonic() - stage:.2f} 秒')
@@ -1211,6 +1298,7 @@ def main(argv=None):
     log(f'青龙通知：{notification}；飞书通知：{feishu}')
     log('结束时间：%(finishTime)s；总耗时 %(durationSeconds).2f 秒；最终状态：%(status)s；退出码 %(exitCode)d' % summary)
     print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')), flush=True)
+    print(footer, flush=True)
     return summary['exitCode']
 
 

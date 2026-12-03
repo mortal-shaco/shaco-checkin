@@ -15,10 +15,87 @@
  * 上游未提供定时配置，本版本建议每天 08:00 执行。
  */
 'use strict';
-
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
+
 const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -211,7 +288,8 @@ async function main() {
   const body = `状态：${status}；模式：${dryRun ? '断网预演（未验证业务成功）' : '实际签到'}；账号总数 ${credentials.length}，成功数 ${dryRun ? 0 : successful}，失败数 ${failed}；预演通过数 ${dryRun ? successful : 0}；子任务成功 ${stats.success}，跳过 ${stats.skipped}，失败 ${stats.failed}`;
   log(body);
   let notification;
-  try { notification = await notify(body); }
+  const {text: _qlRunFooter} = await qinglongRandomText({dryRun: dryRun, timeoutMs: 3000});
+  try { notification = await notify((body + '\n' + _qlRunFooter)); }
   catch { notification = 'failed'; log('⚠️ 通知异常，业务退出码保持不变'); }
   const finishTime = new Date().toISOString();
   log(`完成时间：${finishTime}；总耗时 ${Date.now() - started} 毫秒；最终状态 ${status}；通知 ${notification}`);
@@ -220,6 +298,7 @@ async function main() {
     dryRunPassedAccounts: dryRun ? successful : 0, failedAccounts: failed,
     configurationError, tasks: stats, accounts: accountsResult, notification,
     elapsedMs: Date.now() - started, finishTime, exitCode: process.exitCode }));
+  console.log(_qlRunFooter);
 }
 
 main().catch(() => { process.exitCode = 1; console.error('❌ 任务执行器异常，未确认业务成功'); });

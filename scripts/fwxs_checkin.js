@@ -35,6 +35,83 @@
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
@@ -109,7 +186,7 @@ async function notify(body) {
 }
 async function main() {
   log('========== 废文网签到 ==========');
-  log(`开始时间：${new Date(started).toISOString()}；模式：${dry ? '断网预演' : '正式执行'}`);
+  log(`🚀 开始时间：${new Date(started).toISOString()}；模式：${dry ? '断网预演' : '正式执行'}`);
   const accounts = (process.env.fwxs || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   log(`账号总数：${accounts.length}`);
   const results = [];
@@ -138,7 +215,9 @@ async function main() {
           if (!m) throw new Error('未确认登录，请更新 Cookie');
           return m[1];
         });
-        item.uid = uid; log(`账号${i + 1} 官方公开 UID：${uid}`);
+        const tailLength = Math.min(4, Math.floor(uid.length / 2));
+        item.uid = tailLength ? `***${uid.slice(-tailLength)}` : '***';
+        log(`账号${i + 1} 脱敏 UID：${item.uid}`);
         const route = `/users/${uid}/usercenter`;
         const before = await stage(2, '查询签到状态', async () => {
           const s = parseState(await reqText(route, cookie));
@@ -169,14 +248,17 @@ async function main() {
   const status = !accounts.length ? 'configuration-error' : failed ? (failed === accounts.length ? 'failure' : 'partial-failure') : dry ? 'dry-run' : 'success';
   if (!accounts.length) log('❌ 配置错误：缺少必填变量 fwxs');
   const summary = { task: '废文网签到', mode: dry ? 'dry-run' : 'live', status, accounts: accounts.length, success: succeeded, failure: failed, dryRun: results.filter(r => r.status === 'dry-run').length, results };
-  summary.notification = await notify(`状态：${status}；账号总数：${accounts.length}；成功：${succeeded}；失败：${failed}；预演：${summary.dryRun}`);
+  const {text: _qlRunFooter} = await qinglongRandomText({dryRun: dry, timeoutMs: 3000});
+  summary.notification = await notify((`状态：${status}；账号总数：${accounts.length}；成功：${succeeded}；失败：${failed}；预演：${summary.dryRun}` + '\n' + _qlRunFooter));
   summary.durationMs = Date.now() - started;
   log('----------------------------------------');
   log(`账号统计：总数${accounts.length}，成功${succeeded}，失败${failed}，预演${summary.dryRun}`);
   const totals = results.reduce((a, r) => { for (const key of Object.keys(a)) a[key] += r.tasks[key]; return a; }, { total: 0, success: 0, alreadyComplete: 0, skipped: 0, failure: 0 });
+  summary.taskStatistics = totals;
   log(`子任务统计：总数${totals.total}，成功${totals.success}，已完成${totals.alreadyComplete}，跳过${totals.skipped}，失败${totals.failure}`);
   log(`总耗时：${summary.durationMs}毫秒；完成时间：${new Date().toISOString()}；通知状态：${summary.notification}；最终状态：${status}`);
   console.log('TASK_SUMMARY=' + JSON.stringify(summary));
   process.exitCode = !accounts.length || failed ? 1 : 0;
+  console.log(_qlRunFooter);
 }
 main();

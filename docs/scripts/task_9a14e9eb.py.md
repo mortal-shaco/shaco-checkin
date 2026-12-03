@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_9a14e9eb.py`
 - 青龙命令：`python3 scripts/task_9a14e9eb.py`
 - 建议 Cron：`39 0 * * *`
-- 发布哈希：`008808e1a6bbd4c1edc72c49045e932536c49569f20ab9ed710d6ecf7a49f552`
+- 发布哈希：`79921faf7bca5419e1dde0d4d9945c23778e256e36e3461cd3a4ca9f7009ef72`
 - 许可证：`Apache-2.0`
 
 ## 脚本功能
@@ -13,6 +13,7 @@
 - 执行每日签到（k_misign 插件）
 - 支持多账号（每行一个）与断网预演
 - 输出登录身份（用户组与昵称）及脱敏任务汇总通知
+- 账号用序号，隐藏身份与原始异常，预演通过单列。
 
 ## 环境变量与参数
 
@@ -67,7 +68,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `008808e1a6bbd4c1edc72c49045e932536c49569f20ab9ed710d6ecf7a49f552`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9a14e9eb7997f1a3`。
+SHA-256 `79921faf7bca5419e1dde0d4d9945c23778e256e36e3461cd3a4ca9f7009ef72`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9a14e9eb7997f1a3`。
 
 ## 副作用与风险
 

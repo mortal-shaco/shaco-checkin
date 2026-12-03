@@ -19,6 +19,83 @@
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
 const https = require('node:https');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -124,14 +201,14 @@ function selectedForNotification(env) {
     return names.some(name => re.test(name));
   });
 }
-async function notify(env, summary, dryRun) {
+async function notify(env, summary, dryRun, _qlFooter = '') {
   if (dryRun) { log('⏭️ 离线预演：已生成脱敏通知摘要，不加载通知渠道'); return '预演'; }
   if (!selectedForNotification(env)) { log('⏭️ 通知未启用或本任务未被清单选中'); return '未启用'; }
   const dirs = [...new Set([env.QINGLONG_NOTIFY_DIR, '/ql/data/scripts', '/ql/scripts'].filter(Boolean))];
   const notifier = dirs.map(dir => path.join(dir, 'sendNotify.js')).find(file => fs.existsSync(file));
   if (!notifier) { log('⚠️ 未发现 sendNotify.js，保留业务退出码'); return '不可用'; }
   // 通知置于独立进程：限制耗时、丢弃模块输出，仅传递脱敏摘要。
-  const body = `账号总数 ${summary.accounts}，成功 ${summary.success}，失败 ${summary.failed}，预演 ${summary.skipped}；状态：${summary.status}`;
+  const body = (`账号总数 ${summary.accounts}，成功 ${summary.success}，失败 ${summary.failed}，预演 ${summary.skipped}；状态：${summary.status}` + (_qlFooter ? '\n' + _qlFooter : ''));
   return new Promise(resolve => {
     let settled = false;
     let timer;
@@ -195,7 +272,8 @@ async function main(env = process.env) {
   const exitCode = summary.failed || !accounts.length ? 1 : 0;
   log('阶段 3 汇总通知');
   const notificationStart = Date.now();
-  try { summary.notification = await notify(env, summary, dryRun); }
+  const {text: _qlRunFooter} = await qinglongRandomText({dryRun: dryRun, timeoutMs: 3000});
+  try { summary.notification = await notify(env, summary, dryRun, _qlRunFooter); }
   catch { summary.notification = '失败'; log('⚠️ 通知异常，保留业务退出码'); }
   log(`阶段 3 结束；耗时 ${Date.now() - notificationStart}ms`);
   summary.durationMs = Date.now() - start;
@@ -204,7 +282,12 @@ async function main(env = process.env) {
   log(`账号统计：总数 ${summary.accounts}，成功 ${summary.success}，失败 ${summary.failed}，预演 ${summary.skipped}`);
   log(`子任务统计：总数 ${summary.accounts}，成功 ${summary.success}，已完成 0，跳过 ${summary.skipped}，失败 ${summary.failed}`);
   log(`总耗时 ${summary.durationMs}ms；完成时间 ${summary.finishedAt}；通知 ${summary.notification}；最终状态 ${summary.status}`);
+  summary.accountStatistics = {total: summary.accounts, success: summary.success, failed: summary.failed,
+    dryRunPassed: dryRun ? summary.skipped : 0};
+  summary.taskStatistics = {total: summary.accounts, success: summary.success, alreadyComplete: summary.alreadyComplete,
+    skipped: summary.skipped, failed: summary.failed};
   console.log('TASK_SUMMARY=' + JSON.stringify(summary));
+  console.log(_qlRunFooter);
   return exitCode;
 }
 module.exports = { main, parseAccounts, claim, identities, selectedForNotification };

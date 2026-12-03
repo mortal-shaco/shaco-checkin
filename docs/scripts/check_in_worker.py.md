@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/check_in_worker.py`
 - 青龙命令：`python3 scripts/check_in_worker.py`
 - 建议 Cron：`37 9 * * *`
-- 发布哈希：`9bec4f593befa15092bd5b1b48bdc2dfc6410c1d014c081cbdb9e507cd065f11`
+- 发布哈希：`c78712b2796bee6ee4fd99758bd2b02048adf07f08c82e546a51642cfbd7719d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -74,7 +74,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `9bec4f593befa15092bd5b1b48bdc2dfc6410c1d014c081cbdb9e507cd065f11`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7b58807b884d24c3`。
+SHA-256 `c78712b2796bee6ee4fd99758bd2b02048adf07f08c82e546a51642cfbd7719d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7b58807b884d24c3`。
 
 ## 副作用与风险
 

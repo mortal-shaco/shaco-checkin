@@ -1,0 +1,53 @@
+{
+  "catalogId": "298cb5cdd1a60602",
+  "oldCatalogId": "89d9992e56504271",
+  "oldCron": "6 1 1 1 1",
+  "migrationCommand": "OLE_ACCOUNT_SOURCE=legacy python3 scripts/comeonbabyy1_qiandao_jiaob_ole.py",
+  "oldPublicReleaseSha256": "2d6761da9eea845deafa161d60d423855120a7bc11a7d0b5ab4cd542db0c4078",
+  "canonicalCron": "53 9 * * *",
+  "candidateSha256": "d1bc326402b8dcddb8e7a019fa250bee15e0593f547fcce836e46b17f71221b7",
+  "releaseSha256": "db69df3ae1ead8e34b42db9840d7f9de1e3334972e57a90fbbab815db431467e",
+  "syntheticBusinessModes": {
+    "default": {
+      "syntheticStartedAt": "2029-01-01T01:06:00+08:00",
+      "mode": "default",
+      "requestAccounts": [
+        "canonical",
+        "legacy"
+      ],
+      "accounts": 2,
+      "success": 2,
+      "exitCode": 0
+    },
+    "legacy": {
+      "syntheticStartedAt": "2029-01-01T01:06:00+08:00",
+      "mode": "legacy",
+      "requestAccounts": [
+        "legacy"
+      ],
+      "accounts": 1,
+      "success": 1,
+      "exitCode": 0
+    },
+    "canonical": {
+      "syntheticStartedAt": "2029-01-01T01:06:00+08:00",
+      "mode": "canonical",
+      "requestAccounts": [
+        "canonical"
+      ],
+      "accounts": 1,
+      "success": 1,
+      "exitCode": 0
+    }
+  },
+  "dryCli": {
+    "status": "dry-run",
+    "verifiedAccountCount": 1,
+    "exitCode": 0,
+    "logSha256": "944efe6bef9cc1f53ad1eeeb91f9ce3e80fba92bd1eb0b0e4b10d5b67ecc22dc",
+    "log": ".cache/concentrated-release-20261202/ole-exact-schedule/packaged-legacy-dry-run.log"
+  },
+  "networkAndWritesDenied": true,
+  "realAccountRequests": false,
+  "businessResult": "not-verified"
+}

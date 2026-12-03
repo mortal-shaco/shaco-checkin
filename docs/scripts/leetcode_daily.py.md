@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/leetcode_daily.py`
 - 青龙命令：`python3 scripts/leetcode_daily.py`
 - 建议 Cron：`30 0 * * *`
-- 发布哈希：`1adfc37acc15bd9e9d582a445ea6a59768f82e1336d17c2760249aaba65bf46c`
+- 发布哈希：`67481f341b47365a45d6d9f529aa3455dbcfb8b909ba3c1c6501a9ac690cf42d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -120,7 +120,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `1adfc37acc15bd9e9d582a445ea6a59768f82e1336d17c2760249aaba65bf46c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/afb968077b55cdf8`。
+SHA-256 `67481f341b47365a45d6d9f529aa3455dbcfb8b909ba3c1c6501a9ac690cf42d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/afb968077b55cdf8`。
 
 ## 副作用与风险
 

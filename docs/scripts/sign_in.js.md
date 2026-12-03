@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sign_in.js`
 - 青龙命令：`node scripts/sign_in.js`
 - 建议 Cron：`24 8 * * *`
-- 发布哈希：`88325ad35635f24690c8dea908d83d5187966c09431332aac93df4fab8b9a9c3`
+- 发布哈希：`d3bf60a988d47ef5e00ca18db7b09d8947aba9bf6e0e571b526fde6b810bb087`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -91,7 +91,7 @@ SHANGMA_ACCOUNT 每个非空行一个账号，格式为「用户名|密码」，
 
 ## 验证与兼容性
 
-SHA-256 `88325ad35635f24690c8dea908d83d5187966c09431332aac93df4fab8b9a9c3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/398c67c56c038d25`。
+SHA-256 `d3bf60a988d47ef5e00ca18db7b09d8947aba9bf6e0e571b526fde6b810bb087`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/398c67c56c038d25`。
 
 ## 副作用与风险
 

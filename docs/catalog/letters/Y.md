@@ -1,6 +1,6 @@
 # 字母索引 · Y
 
-共 **8** 个脚本。返回 [`目录首页`](../README.md)。
+共 **6** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -47,14 +47,6 @@
 <td><a href="../../scripts/youdao.py.md">youdao.py.md</a>（<code>docs/scripts/youdao.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>有道云笔记签到</td>
-<td><code>scripts/youdaonote.py</code></td>
-<td><code>python3 scripts/youdaonote.py</code></td>
-<td nowrap>50 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/youdaonote.py.md">youdaonote.py.md</a>（<code>docs/scripts/youdaonote.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>Yurifans 每日签到</td>
 <td><code>scripts/yurifans.py</code></td>
 <td><code>python3 scripts/yurifans.py</code></td>
@@ -69,14 +61,6 @@
 <td nowrap>28 2 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/yuxian158_check_duokan.py.md">yuxian158_check_duokan.py.md</a>（<code>docs/scripts/yuxian158_check_duokan.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>阴阳师绘卷时间获取</td>
-<td><code>scripts/yyshuijuantime.py</code></td>
-<td><code>python3 scripts/yyshuijuantime.py</code></td>
-<td nowrap>39 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/yyshuijuantime.py.md">yyshuijuantime.py.md</a>（<code>docs/scripts/yyshuijuantime.py.md</code>）</td>
 </tr>
 </tbody>
 </table>

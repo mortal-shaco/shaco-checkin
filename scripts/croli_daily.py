@@ -49,6 +49,89 @@ IDENTITY_FIELDS = ("nickname", "nickName", "username", "userName", "displayName"
                    "display_name", "publicUid", "publicUID", "public_uid")
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 class CroliError(Exception):
     """A safe, locally generated business or transport error."""
 
@@ -410,7 +493,7 @@ sys.exit(4 if network_blocked else 1 if result is False else 0)
 """
 
 
-def notify(args: argparse.Namespace, status: str, counts: dict[str, int], dry_run: bool) -> str:
+def notify(args: argparse.Namespace, status: str, counts: dict[str, int], dry_run: bool, *, _ql_footer="") -> str:
     switch = os.getenv("QINGLONG_NOTIFY", "auto").strip().lower()
     local = os.getenv("CROLI_NOTIFY", "").strip().lower()
     if args.no_notify or switch in DISABLED or local in DISABLED | {"none"}:
@@ -422,8 +505,8 @@ def notify(args: argparse.Namespace, status: str, counts: dict[str, int], dry_ru
     }:
         return "仅失败时通知"
     body = (
-        f"{STATUS_TEXT[status]}\n账号总数 {counts['total']}，成功 {counts['success']}，"
-        f"失败 {counts['failed']}，预演跳过 {counts['skipped']}"
+        (f"{STATUS_TEXT[status]}\n账号总数 {counts['total']}，成功 {counts['success']}，"
+        f"失败 {counts['failed']}，预演跳过 {counts['skipped']}" + ("\n" + _ql_footer if _ql_footer else ""))
     )
     env = {key: value for key, value in os.environ.items() if key not in {"CROLI_TOKENS", "CROLI_TOKEN"}}
     command = [sys.executable, "-B"]
@@ -556,8 +639,9 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if config_error:
         counts["total"] = len(accounts)
+    _ql_run_footer, _ = random_text(dry_run=dry_run, timeout=3.0)
     try:
-        notification = notify(args, status, counts, dry_run)
+        notification = notify(args, status, counts, dry_run, _ql_footer=_ql_run_footer)
     except Exception:
         notification = "通知执行失败"
     finish = datetime.now().astimezone()
@@ -580,6 +664,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         "startedAt": start.isoformat(timespec="seconds"), "finishedAt": finish.isoformat(timespec="seconds"),
     }
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 

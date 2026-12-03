@@ -1,6 +1,6 @@
 # 字母索引 · B
 
-共 **13** 个脚本。返回 [`目录首页`](../README.md)。
+共 **11** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -95,28 +95,12 @@
 <td><a href="../../scripts/btbar.py.md">btbar.py.md</a>（<code>docs/scripts/btbar.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>Buddy 加油站积分助手</td>
-<td><code>scripts/buddy_credits.py</code></td>
-<td><code>python3 scripts/buddy_credits.py</code></td>
-<td nowrap>21 8,12,16,20 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/buddy_credits.py.md">buddy_credits.py.md</a>（<code>docs/scripts/buddy_credits.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>布谷TV每日签到</td>
 <td><code>scripts/bugutv.py</code></td>
 <td><code>python3 scripts/bugutv.py</code></td>
 <td nowrap>12 1 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/bugutv.py.md">bugutv.py.md</a>（<code>docs/scripts/bugutv.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>霸王茶姬签到</td>
-<td><code>scripts/bwcj.py</code></td>
-<td><code>python3 scripts/bwcj.py</code></td>
-<td nowrap>31 9,18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/bwcj.py.md">bwcj.py.md</a>（<code>docs/scripts/bwcj.py.md</code>）</td>
 </tr>
 </tbody>
 </table>

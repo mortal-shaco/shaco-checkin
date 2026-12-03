@@ -1,8 +1,84 @@
 // name: 橙光每日任务
 // cron: 20 10 * * *
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
 /*
 name: 橙光每日任务
-cron: 20 10 * * *
+cron: 15 8 * * *
 来源：Wenmoux/checkbox scripts/rpg66.js
 上游版本：a22d8650ae69224c18c4856afdf9fbdf8622c54f
 许可：MIT（上游输入未附额外版权或许可声明，保留其来源署名）。
@@ -16,6 +92,7 @@ confessionGameId/confession_gameid、allowSendFlowers/allow_send_flowers/sendFlo
 默认 tasks=balance,sign,claim-tree,claim-old，只执行查询、签到与已完成奖励领取。
 RPG66_TASKS 为逗号分隔的任务开关（见 contract.json），不用于分隔账号。
 互动、公开回帖/收藏夹、消费和时长上报均须主动开启；不再内置目标作品。
+RPG66_LOCAL_TEXT：填写回帖正文时优先原样提交；留空才使用共享随机文案。
 RPG66_DRY_RUN=1：完全断网，模拟配置与执行计划，不代表真实业务成功。
 */
 'use strict';
@@ -87,20 +164,15 @@ async function request(method,url,body,options={}) {
   return {data};
 }
 const axios={get:(url,options)=>request('GET',url,'',options),post:(url,body,options)=>request('POST',url,body,options)};
-const normalizeText=value=> typeof value==='string'?value.replace(/\s+/g,' ').trim():'';
 async function publicText() {
-  const local=normalizeText(process.env.RPG66_LOCAL_TEXT||'感谢分享，祝创作顺利。');
-  const fallback=local && Array.from(local).length<=280?local:'感谢分享，祝创作顺利。';
-  if(DRY)return fallback;
-  try {
-    const data=await http('https://v1.hitokoto.cn/?encode=json',{timeout:8000,maxBytes:16384});
-    const text=normalizeText(data.hitokoto),author=normalizeText(data.from_who),source=normalizeText(data.from);
-    if(!text)throw new Error('缺少文本');
-    const result=text+(author&&source?` —— ${author}《${source}》`:source?` ——《${source}》`:author?` —— ${author}`:'');
-    if(Array.from(result).length>280)throw new Error('文本过长');
-    log('公开回帖文本：已取得一言内容及署名（不输出正文）');
-    return result;
-  } catch { log('一言获取失败，使用本地回帖文本'); return fallback; }
+  const explicit = process.env.RPG66_LOCAL_TEXT;
+  if (explicit?.trim()) {
+    if (Array.from(explicit).length > 280) throw new Error('回帖正文须不超过 280 字');
+    return explicit;
+  }
+  const {text, error} = await qinglongRandomText({fallbacks:['感谢分享，祝创作顺利。'], dryRun:DRY});
+  if (!DRY) log(error ? '一言获取失败，使用内置回帖文本' : '公开回帖文本：已取得一言内容及署名（不输出正文）');
+  return text;
 }
 const WWW = "https://www.66rpg.com";
 const IAPI = "https://iapi.66rpg.com";
@@ -891,13 +963,13 @@ function notificationSelected() {
   }
   return ['1','true','yes','on'].includes(toggle); // listed-only：未列入且 auto 时不发送。
 }
-async function notify(summary) {
+async function notify(summary, footer) {
   if(!notificationSelected())return '未选中或已关闭';
   if(DRY){log('断网预演：模拟通知投递，不加载可能联网的通知模块');return '预演模拟';}
   const dirs=[process.env.QINGLONG_NOTIFY_DIR,'/ql/data/scripts','/ql/scripts'].filter(Boolean);
   const filename=dirs.map(dir=>path.join(dir,'sendNotify.js')).find(file=>fs.existsSync(file));
   if(!filename){log('⚠️ 未找到 sendNotify.js，保留业务退出码');return '不可用';}
-  const body=`账号总数 ${summary.accounts}，成功 ${summary.success}，失败 ${summary.failed}；状态 ${summary.status}`;
+  const body=`账号总数 ${summary.accounts}，成功 ${summary.success}，失败 ${summary.failed}；状态 ${summary.status}\n${footer}`;
   return new Promise(resolve=>{
     // 子进程隔离通知错误和日志，父进程保持业务退出码；标题正文不含账号凭据。
     const code='const n=require(process.argv[1]); Promise.resolve(n.sendNotify(process.argv[2],process.argv[3])).catch(()=>process.exitCode=1)';
@@ -933,7 +1005,7 @@ async function main() {
     if(valid && !configError) {
       if(DRY) {
         for(const name of enabled)await stage(`执行计划 ${name}`,async()=>{validateActionConfig(account,name);});
-        await stage('公开内容预演',async()=>{await publicText();});
+        if(enabled.has('reply'))await stage('公开内容预演',async()=>{await publicText();});
       } else {
         if(enabled.has('balance'))await stage('鲜橙余额查询',async()=>{const res=await get(account,'/ActiveSystem/PtreeShop/get_user_account_money');if(!['string','number'].includes(typeof res.data?.fov_value)||!Number.isFinite(Number(res.data.fov_value)))throw new Error('缺少有效余额');log(`鲜橙余额：${res.data.fov_value}`);});
         if(enabled.has('sign'))await stage('每日签到',()=>signIn(account));
@@ -978,11 +1050,13 @@ async function main() {
   const exitCode=configError||stats.failed?1:0;
   const status=configError?'configuration-error':stats.failed?(stats.success?'partial-failure':'failure'):DRY?'dry-run':'success';
   const summary={...stats,status,mode:DRY?'dry-run':'live',exitCode};
-  let notification='失败';try{notification=await notify(summary);}catch{log('⚠️ 通知失败，保留业务退出码');}
+  const {text: footer} = await qinglongRandomText({dryRun:DRY || configError, timeoutMs:3000});
+  let notification='失败';try{notification=await notify(summary, footer);}catch{log('⚠️ 通知失败，保留业务退出码');}
   log('----------------------------------------');
   log(`最终统计：账号 ${stats.accounts}，成功 ${stats.success}，失败 ${stats.failed}；子任务 ${JSON.stringify(stats.steps)}；总耗时 ${Date.now()-started}ms`);
   log(`完成时间：${new Date().toISOString()}；最终状态：${status}；通知：${notification}`);
   console.log('TASK_SUMMARY='+JSON.stringify({...summary,notification,durationMs:Date.now()-started}));
+  console.log(footer);
   process.exitCode=exitCode;
   return summary;
 }

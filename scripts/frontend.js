@@ -76,6 +76,7 @@ const elapsed = (start) => `${((Date.now() - start) / 1000).toFixed(2)} 秒`;
 const log = (message) => console.log(`[${clock.format(new Date())}] ${message}`);
 
 class TaskError extends Error {}
+class RpcProtection extends TaskError {}
 
 function switchOn(name) {
   const value = (process.env[name] || '').trim();
@@ -109,6 +110,8 @@ function readQuantity(value) {
 }
 
 async function boundedJson(response) {
+  if ([403, 412, 418, 429, 451, 503].includes(response.status))
+    throw new RpcProtection('RPC 限制访问，停止后续链上请求（HTTP ' + response.status + '）');
   if (!response.ok || !response.body) throw new TaskError('RPC HTTP 请求失败');
   const reader = response.body.getReader();
   const chunks = [];
@@ -145,6 +148,8 @@ class RpcPool {
       signal: AbortSignal.timeout(remaining),
     });
     const body = await boundedJson(response);
+    if (body?.error && /rate limit|too many requests|captcha|verification required/i.test(String(body.error.message || '')))
+      throw new RpcProtection('RPC 要求验证或限制访问，停止后续链上请求');
     if (!body || body.jsonrpc !== '2.0' || body.id !== id || body.error ||
         !Object.hasOwn(body, 'result')) {
       throw new TaskError('RPC 拒绝请求或响应格式无效');
@@ -164,7 +169,8 @@ class RpcPool {
         const result = await this.request(index, method, params, deadline);
         this.index = index;
         return result;
-      } catch {
+      } catch (error) {
+        if (error instanceof RpcProtection) throw error;
         if (Date.now() >= deadline) break;
       }
     }
@@ -177,7 +183,8 @@ class RpcPool {
       const hash = await this.request(this.index, 'eth_sendRawTransaction',
         [signedTransaction], Date.now() + RPC_TIMEOUT);
       if (typeof hash === 'string' && hash.toLowerCase() === expectedHash) return;
-    } catch {
+    } catch (error) {
+      if (error instanceof RpcProtection) throw error;
       // Check for the receipt using the locally computed hash even if the RPC reply was lost.
     }
     log('⚠️ 广播回执未核对，继续按本地交易标识查询链上结果');
@@ -202,7 +209,8 @@ async function checkIn(rpc, iface, signer, address, ethers, gasCap) {
   let estimate;
   try {
     estimate = readQuantity(await rpc.read('eth_estimateGas', [{ from: address, to: CONTRACT, data, value: '0x0' }]));
-  } catch {
+  } catch (error) {
+    if (error instanceof RpcProtection) throw error;
     if (await already()) return ['already_complete', '链上确认当日已签到'];
     throw new TaskError('合约预检或 Gas 估算失败');
   }
@@ -229,7 +237,8 @@ async function checkIn(rpc, iface, signer, address, ethers, gasCap) {
     let receipt;
     try {
       receipt = await rpc.read('eth_getTransactionReceipt', [hash], deadline);
-    } catch {
+    } catch (error) {
+      if (error instanceof RpcProtection) throw error;
       // A failed read is not a broadcast failure and does not justify resending.
     }
     if (receipt != null) {
@@ -337,10 +346,99 @@ const countText = (entry) =>
 const skip = (text) => ['skipped', text];
 const ok = (text) => ['success', text];
 
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
 async function run() {
   const runStart = Date.now();
   // Remove wallet configuration before invoking any optional panel notification helper.
-  const lines = (process.env.AGENTSTREAK_WALLETS || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const inputs = (process.env.AGENTSTREAK_WALLETS || '').split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+  const byWallet = new Map();
+  const ambiguous = new Set();
+  for (const item of inputs) {
+    const separator = item.indexOf('|');
+    const identifier = (separator < 0 ? item : item.slice(0,separator)).trim().toLowerCase();
+    const key = separator < 0 ? '' : item.slice(separator+1).trim().toLowerCase().replace(/^0x/,'');
+    if (!byWallet.has(identifier) || (!byWallet.get(identifier).key && key))
+      byWallet.set(identifier,{item,key});
+    else if (key && key !== byWallet.get(identifier).key)
+      ambiguous.add(identifier);
+  }
+  const lines = [...byWallet.values()].map(({item})=>item);
   delete process.env.AGENTSTREAK_WALLETS;
 
   const outcomes = TASKS.map(() => counts());
@@ -355,11 +453,13 @@ async function run() {
   let iface;
   let agentIface;
   let configError;
+  let serviceStopped = false;
   try {
     dryRun = switchOn('AGENTSTREAK_DRY_RUN');
     write = switchOn('AGENTSTREAK_ENABLE_CHECKIN');
     board = switchOn('AGENTSTREAK_LEADERBOARD');
     if (!lines.length) throw new TaskError('请配置 AGENTSTREAK_WALLETS，每个非空行一个钱包');
+    if (ambiguous.size) throw new TaskError('同一个钱包的签名密钥配置存在冲突');
     if (write) {
       const cap = (process.env.AGENTSTREAK_MAX_GAS_BNB || '').trim();
       const parts = /^(0|[1-9]\d{0,2})(?:\.(\d{1,18}))?$/.exec(cap);
@@ -377,7 +477,7 @@ async function run() {
   }
 
   console.log(`========== ${TITLE} ==========`);
-  log(`开始时间 ${when()} ｜运行模式 ${dryRun ? '断网预演' : '正式执行'} ｜账号数 ${lines.length}`);
+  log(`🚀 开始时间 ${when()} ｜运行模式 ${dryRun ? '断网预演' : '正式执行'} ｜账号数 ${lines.length}`);
   if (configError) log(`❌ 配置错误，${configError}`);
 
   async function stage(index, scope, results, perform) {
@@ -385,8 +485,9 @@ async function run() {
     log(`${scope}｜阶段 ${index + 1}/${TASKS.length} ${TASKS[index]} 开始`);
     let outcome;
     try {
-      outcome = await perform();
+      outcome = serviceStopped ? skip('RPC 已限制访问，跳过链上操作') : await perform();
     } catch (error) {
+      if (error instanceof RpcProtection) serviceStopped = true;
       outcome = ['failed', error instanceof TaskError ? error.message : '请求或业务校验失败'];
     }
     const [status, result] = outcome;
@@ -423,7 +524,7 @@ async function run() {
       }
       duplicate = seen.has(address);
       if (duplicate) return skip('重复钱包，保留查询且最多提交一次签到');
-      log(`🔹 ${scope} 公共钱包地址 ${address}`);
+      log(`🔹 ${scope} 钱包地址 ${address.slice(0,6)}…${address.slice(-4)}`);
       const balance = await view(rpc, agentIface, AGENT_ID, 'balanceOf', [address]);
       holder = balance > 0n;
       return ok(`Agent ID 余额 ${balance}，${holder ? '符合签到资格' : '无签到资格'}`);
@@ -486,7 +587,8 @@ async function run() {
   const detailLines = details.map(({ scope, task, status, result }) => `${scope}｜${task} ${ICONS[status]} ${result}`);
   const body = [accountLine, ...taskLines, ...(configError ? [`配置错误，${configError}`] : []), ...detailLines].join('\n');
   process.exitCode = exitCode;
-  const notification = await notify(body, dryRun);
+  const {text: footer} = await qinglongRandomText({dryRun: dryRun || serviceStopped || Boolean(configError), timeoutMs:3000});
+  const notification = await notify(body + '\n' + footer,dryRun);
   process.exitCode = exitCode;
   console.log('────────────────────────');
   log(accountLine);
@@ -499,6 +601,7 @@ async function run() {
     status, dry_run: dryRun, accounts: lines.length, account_results: accountResults,
     task_details: taskDetails, results: details, notification, finished_at: end,
   })}`);
+  console.log(footer);
 }
 
 run();

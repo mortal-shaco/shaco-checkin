@@ -1,11 +1,11 @@
 # 摩托范每日签到
 
-- 管理状态：`上架`（与本地脚本管理一致：待检查 / 已检查 / 上架）
+- 管理状态：`待检查`（与本地脚本管理一致：待检查 / 已检查 / 上架）
 - 脚本路径：`scripts/sudojia_moto.js`
 - 青龙命令：`node scripts/sudojia_moto.js`
 - 建议 Cron：`26 0 * * *`
-- 发布哈希：`9c857549753c20a80ba938f51f01cfe5c403aedf7408e8cce07b40efd3399c66`
-- 许可证：`GPL-3.0`
+- 发布哈希：`aaf99f3e835266da92287ac5a532c22bc747f738c170cca4fe8fbab24a706089`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -16,6 +16,9 @@
 - 完全无网络预演，检查参数并展示流程
 - 青龙脱敏通知、分阶段日志和单行 TASK_SUMMARY 统计
 - 输出请求路径、HTTP 状态及脱敏业务码分类，区分网络、格式、凭据、重复签到提示和业务失败
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
+- 可使用 --auth-check 只读核验本人账号，跳过签到、抽奖和其他业务写入。
 
 ## 环境变量与参数
 
@@ -70,7 +73,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `9c857549753c20a80ba938f51f01cfe5c403aedf7408e8cce07b40efd3399c66`；基础核验通过，尚未验证真实账号业务；基础证据位于 `evidence/basic/2e1e25aaedb9b2c3/05b8947df3b151e5f757c81cc61df445c79409f446cf56f3d90e647e96ebc5c8`。
+SHA-256 `aaf99f3e835266da92287ac5a532c22bc747f738c170cca4fe8fbab24a706089`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2e1e25aaedb9b2c3`。
 
 ## 副作用与风险
 
@@ -79,4 +82,4 @@ SHA-256 `9c857549753c20a80ba938f51f01cfe5c403aedf7408e8cce07b40efd3399c66`；基
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/client/sudojia_moto.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/2e1e25aaedb9b2c3/sudojia_moto.js`。

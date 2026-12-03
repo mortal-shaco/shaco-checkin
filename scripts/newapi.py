@@ -10,7 +10,7 @@
 来源：Night-Days/Newapi-checkin，checkin.py；MIT License。
 来源：L0NE-6/NewAPI-Daily，newapi_daily.py；MIT License。
 参考 Ginkgoooo/newapi-auto-checkin，chrome-extension - backup/background.js 的逐站开关；MIT License。
-参考同仓库 cf_bypass.py 的挑战检测、config_helper.py 的认证字段说明。
+参考同仓库 config_helper.py 的认证字段说明。
 来源：Tamichyan/tamichyan.github.io，checkin.py，提交 9beb7aa27d5342e035776dd912562055169859c6；MIT License。
 原文说明：NewAPI 自动签到脚本，支持多账号签到，通过 GitHub Actions 定时执行。
 原文通知补丁：DINGTALK NOTIFICATION PATCH — added to send DingTalk notifications.
@@ -21,7 +21,7 @@ Supports one URL per line, username/password aligned by line number.
 
 NEWAPI_ACCOUNTS：每个非空行一个 JSON 对象，url 为 HTTPS 站点根地址；
 session、access_token 至少一个，或同时配置 login_username、login_password。
-可选 user_id、cf_clearance、name。旧 JSON 数组仍兼容，但不使用逗号分隔账号。
+可选 user_id、name。旧 cf_clearance 字段兼容读取，无需配置。旧 JSON 数组仍兼容，但不使用逗号分隔账号。
 本地 JSON 账号可设布尔字段 enabled，默认 true；false 保留账号位置，跳过目标站点请求。
 --only 仍按原始序号筛选，遵循停用设置。所选账号全部停用时，正式运行非零退出。
 也接受 URL#SESSION 或旧的 URL#SESSION#ACCESS_TOKEN；使用 JSON 可无歧义保存 #。
@@ -32,14 +32,14 @@ NEWAPI_SHORTHAND_FORMAT=session；默认 legacy 保留旧三字段格式。
 仅在其余账号来源均未提供配置时读取。两种登录简写均先核对今日状态再提交签到。
 在浏览器登录目标站点，从开发者工具 Application/Cookies 取得 session 值，
 从个人设置生成系统访问令牌；user_id 从本人 /api/user/self 的 data.id 或
-该请求的 new-api-user 头取得，不能从用户名猜测。cf_clearance 从本站 Cookie
-读取，必须与获取它时的出口及 User-Agent 相符，不能保证绕过浏览器指纹验证。
-NEWAPI_USER_AGENT 可设置获取 Cookie 时的 User-Agent。
+该请求的 new-api-user 头取得，不能从用户名猜测。旧 cf_clearance 字段不会发送。
+遇交互验证、服务限制或限流时立即停止该站点，随后由本人在官方页面办理。
+NEWAPI_USER_AGENT 仍可设置自定义 HTTP 客户端标识。
 CONFIG_URL/CONFIG_AUTH 兼容 HTTPS WebDAV 配置：数组或含 accounts 的对象；
 认证为 token:令牌 或 用户名:密码。云端不可用时回退本地 NEWAPI_ACCOUNTS。
 NEWAPI_TASKS 可选 checkin、history 或两项。未设置时，原账号格式同时执行两项，
 竖线登录简写和三项旧登录变量仅执行签到。
-NEWAPI_VERIFY_CHECKIN=1 启用签到前状态检查及领奖后回读；可用
+签到前核对今日状态。NEWAPI_VERIFY_CHECKIN=1 再启用领奖后回读；可用
 NEWAPI_WAIT_SECONDS 设置回读等待秒数（默认 0.5，最多 30 秒）。
 --query / --status 仅查询当前签到状态；--month YYYY-MM 只查指定月份的签到统计。
 --only 1,3-4 只执行指定账号。
@@ -95,7 +95,6 @@ import builtins
 import contextlib
 from decimal import Decimal, InvalidOperation
 import fnmatch
-import hashlib
 import hmac
 import http.cookiejar
 import importlib
@@ -138,11 +137,106 @@ const message = require('fs').readFileSync(0, 'utf8');
     if (await sendNotify(title, message) === false) process.exitCode = 1;
 })().catch(() => { process.exitCode = 1; });
 """
-CHALLENGE_MARKERS = ('turnstile', 'captcha', '验证码', '驗證碼', '人机验证', '人機驗證',
-                     'cf-challenge', '__cf_chl_', 'challenge-platform', 'just a moment')
+CHALLENGE_MARKERS = (
+    'turnstile', 'captcha', '验证码', '驗證碼', '人机验证', '人機驗證', '人工验证',
+    '身份验证', '安全验证', '二次验证', '双重验证', 'cf-challenge', '__cf_chl_',
+    'challenge-platform', 'just a moment', 'challenge_required', 'verification_required',
+    'verification required', '2fa_required', 'mfa_required', 'proof of work',
+    '工作量证明', '工作量證明',
+)
+RATE_MARKERS = (
+    'rate_limit', 'rate limit', 'too many requests', 'retry later', 'auth_session_limit',
+    'auth_session_issuance_limit', '限流', '请求过多', '请求频繁', '操作频繁', '稍后再试',
+    '會話數已滿', '会话数已满',
+)
+STOP_CODES = {'MANUAL_REQUIRED', 'RATE_LIMITED'}
+SESSION_COOKIES = ('session', 'session_id')
+DISABLED_MARKERS = ('check-in feature is not enabled', '签到功能未启用', '签到功能未开启')
 ALREADY_MARKERS = ('已签到', '已经签到', '重复签到', '已簽到', 'already checked in', 'already signed in')
-POW_MARKERS = ('pow', 'proof of work', '工作量证明', '工作量證明')
 PHONE = re.compile(r'(?<!\w)\+?[0-9](?:[ .()\-]*[0-9]){6,14}(?!\w)')
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 
 class TaskError(Exception):
@@ -182,10 +276,15 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None  # 不向其他地址转发认证头或 Cookie。
 
 
+class SessionCookiePolicy(http.cookiejar.DefaultCookiePolicy):
+    def set_ok(self, cookie, request):
+        return cookie.name in SESSION_COOKIES and super().set_ok(cookie, request)
+
+
 class HTTP:
     def __init__(self, dry=False, use_env_proxy=True):
         self.dry = dry
-        self.cookies = http.cookiejar.CookieJar()
+        self.cookies = http.cookiejar.CookieJar(policy=SessionCookiePolicy())
         handlers = [NoRedirect(), urllib.request.HTTPCookieProcessor(self.cookies)]
         if not use_env_proxy:
             handlers.append(urllib.request.ProxyHandler({}))
@@ -204,9 +303,7 @@ class HTTP:
                 response = error
             with response:
                 status = response.code
-                mitigated = response.headers.get('cf-mitigated', '').lower()
-                if mitigated == 'challenge':
-                    raise TaskError('Cloudflare 要求人机验证，请通过站点正常验证', status, 'MANUAL_REQUIRED')
+                check_service_stop(status, headers=response.headers)
                 if 300 <= status < 400:
                     raise TaskError(f'接口 HTTP {status} 重定向已停止，未转发认证信息', status)
                 raw = response.read(1048577)
@@ -216,11 +313,11 @@ class HTTP:
                 data = json.loads(raw)
             except (ValueError, RecursionError):
                 lower = raw.decode('utf-8', errors='replace').lower()
-                if has_marker(lower, CHALLENGE_MARKERS) or (status in (403, 503) and 'cloudflare' in lower):
-                    raise TaskError('站点要求人机验证，请通过站点正常验证', status, 'MANUAL_REQUIRED') from None
+                check_service_stop(status, text=lower)
                 if status == 401:
                     return status, None
                 raise TaskError(f'HTTP {status} 返回非 JSON', status, 'UNCONFIRMED') from None
+            check_service_stop(status, data)
             return status, data
         except TaskError:
             raise
@@ -230,6 +327,40 @@ class HTTP:
 
 def has_marker(text, markers):
     return any(marker in text for marker in markers)
+
+
+def check_service_stop(status, data=None, *, headers=None, text=''):
+    if status == 429 or (status in (423, 503) and headers and headers.get('Retry-After')):
+        raise TaskError('服务已限制请求；已停止该站点，请按站方提示处理', status, 'RATE_LIMITED')
+    if (status in (403, 423) or
+            (headers and headers.get('cf-mitigated', '').lower() == 'challenge')):
+        raise TaskError('站点拒绝访问或要求验证；请在站点按正常流程处理', status, 'MANUAL_REQUIRED')
+
+    fields = []
+    if isinstance(data, dict):
+        fields = [data, data.get('error'), data.get('data')]
+    verification_required = False
+    for value in fields:
+        if isinstance(value, str):
+            text += ' ' + value.lower()
+        elif isinstance(value, dict):
+            text += ' ' + ' '.join(str(value[k]).lower() for k in
+                                  ('message', 'msg', 'detail', 'reason', 'code', 'error_code')
+                                  if isinstance(value.get(k), (str, int)))
+            if any(value.get(k) is True for k in
+                   ('require_2fa', 'require_mfa', 'require_verification', 'captcha_required',
+                    'require_captcha', 'require_turnstile', 'pow_required', 'require_pow')):
+                verification_required = True
+    if has_marker(text, RATE_MARKERS):
+        raise TaskError('服务已限制请求；已停止该站点，请按站方提示处理', status, 'RATE_LIMITED')
+    if (verification_required or has_marker(text, CHALLENGE_MARKERS) or
+            re.search(r'(?<![a-z])pow(?![a-z])', text)):
+        raise TaskError('站点要求额外验证；已停止该站点，请按站方提示处理', status, 'MANUAL_REQUIRED')
+
+
+def site_key(url):
+    site = urllib.parse.urlsplit(url)
+    return site.hostname, site.port or 443
 
 
 def business_message(data):
@@ -341,7 +472,7 @@ def validate_account(account):
     if not (result['session'] or result['access_token'] or result['login_username']):
         raise TaskError('账号缺少 session、access_token 或配套登录凭据')
     uid = result.get('user_id')
-    if uid is not None and not re.fullmatch(r'[0-9]+', str(uid)):
+    if uid is not None and not re.fullmatch(r'0*[1-9][0-9]{0,17}', str(uid)):
         raise TaskError('user_id 必须为本人公开数字 UID，不可从用户名推测')
     return result
 
@@ -399,6 +530,8 @@ def load_accounts(dry, accounts_file, shorthand='legacy'):
             return [{key: value for key, value in account.items() if key != 'enabled'}
                     if isinstance(account, dict) else account for account in data]
         except TaskError as error:
+            if error.code in STOP_CODES:
+                raise
             log(f'云端配置失败：{error}；尝试本地账号')
     if local.strip():
         return parse_accounts(local, shorthand)
@@ -478,33 +611,29 @@ class NewAPICheckin:
         self.http = HTTP(use_env_proxy=not self.password_checkin)
         self.headers = {
             'Accept': 'application/json', 'Content-Type': 'application/json',
-            'User-Agent': os.environ.get('NEWAPI_USER_AGENT') or
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'User-Agent': os.environ.get('NEWAPI_USER_AGENT') or 'Qinglong-NewAPI-Checkin/1',
             'Cache-Control': 'no-store',
         }
         if account['access_token']:
             self.headers['Authorization'] = account['access_token']  # 保留令牌原始格式。
         if account.get('user_id') is not None:
             self.headers['new-api-user'] = str(account['user_id'])
-        for name in ('session', 'cf_clearance'):
-            if account[name]:
-                host = urllib.parse.urlsplit(self.base_url).hostname
-                self.http.cookies.set_cookie(http.cookiejar.Cookie(
-                    0, name, account[name], None, False, host, False, False,
-                    '/', True, True, None, True, None, None, {}, False))
+        if account['session']:
+            host = urllib.parse.urlsplit(self.base_url).hostname
+            self.http.cookies.set_cookie(http.cookiejar.Cookie(
+                0, 'session', account['session'], None, False, host, False, False,
+                '/', True, True, None, True, None, None, {}, False))
         self.logged_in = False
         self.login_identity = None
         self.last_status = 0
-        self.pow_used = False
+        self.claim_attempted = False
 
     def send(self, path, method='GET', body=None):
         self.last_status = 0
         status, data = self.http.request(self.base_url + path, method, self.headers, body)
         self.last_status = status
         SECRETS.update(c.value for c in self.http.cookies if c.value)
-        if isinstance(data, dict) and data.get('success') is not True:
-            if has_marker(business_message(data), CHALLENGE_MARKERS):
-                raise TaskError('站点要求人机验证，请通过站点正常验证', status, 'MANUAL_REQUIRED')
+        check_service_stop(status, data)
         return status, data
 
     def login(self):
@@ -523,8 +652,8 @@ class NewAPICheckin:
         if not payload_ok(status, data) or not any(
                 c.name in ('session', 'session_id') and c.value for c in self.http.cookies):
             raise TaskError('登录未获业务成功及有效会话；可能需要人工验证', status, 'AUTH_EXPIRED')
-        if isinstance(info, dict) and str(info.get('id', '')).isdigit():
-            self.headers['new-api-user'] = str(info['id'])
+        if isinstance(info, dict) and re.fullmatch(r'0*[1-9][0-9]{0,17}', str(info.get('id', ''))):
+            self.set_identity(info['id'], status)
         if self.password_checkin and not re.fullmatch(r'0*[1-9][0-9]*', self.headers.get('new-api-user', '')):
             raise TaskError('登录响应缺少有效的公开账号编号', status, 'UNCONFIRMED')
         self.login_identity = info if isinstance(info, dict) else {}
@@ -534,15 +663,20 @@ class NewAPICheckin:
 
     def request(self, path, method='GET'):
         status, data = self.send(path, method)
-        if status == 401:
+        if status == 401 and method == 'GET':
             self.login()
             status, data = self.send(path, method)
-        if status == 429:
-            raise TaskError('接口请求受限（HTTP 429）；本轮不重试该请求', status)
         if status != 200 or not isinstance(data, dict):
             code = 'AUTH_EXPIRED' if status in (401, 403) else 'UNCONFIRMED' if status == 200 else 'API_ERROR'
             raise TaskError(f'接口 HTTP {status} 或响应结构错误', status, code)
         return data
+
+    def set_identity(self, user_id, status):
+        uid = str(user_id)
+        configured = self.headers.get('new-api-user')
+        if configured and int(configured) != int(uid):
+            raise TaskError('服务端身份与配置不一致，已停止操作', status, 'AUTH_EXPIRED')
+        self.headers['new-api-user'] = uid
 
     def get_user_info(self):
         if not self.account['session'] and not self.account['access_token']:
@@ -551,8 +685,10 @@ class NewAPICheckin:
         if data.get('success') is not True or not isinstance(data.get('data'), dict):
             raise TaskError('用户信息业务校验失败；请核对凭据与 user_id')
         user = data['data']
-        if str(user.get('id', '')).isdigit():
-            self.headers['new-api-user'] = str(user['id'])
+        if re.fullmatch(r'0*[1-9][0-9]{0,17}', str(user.get('id', ''))):
+            self.set_identity(user['id'], self.last_status)
+        elif not self.headers.get('new-api-user'):
+            raise TaskError('用户信息未确认本人数字 UID；暂停该账号', self.last_status, 'UNCONFIRMED')
         return user
 
     def get_checkin_history(self, month=None):
@@ -564,34 +700,12 @@ class NewAPICheckin:
             raise TaskError('月度签到记录业务校验失败')
         return data['data']
 
-    @staticmethod
-    def solve_pow(prefix, difficulty, expires_at=None):
-        if isinstance(difficulty, str) and re.fullmatch(r'[0-9]{1,2}', difficulty):
-            difficulty = int(difficulty)
-        if (not isinstance(prefix, str) or len(prefix) > 4096
-                or type(difficulty) is not int or not 0 <= difficulty <= 24):
-            raise TaskError('PoW 挑战参数无效或超过安全计算上限 24 位')
-        deadline = time.monotonic() + 20
-        expiration = numeric_text(expires_at)
-        if expiration is not None and float(expiration) > 0:
-            expires = float(expiration)
-            if expires > 1e12:
-                expires /= 1000
-            deadline = min(deadline, time.monotonic() + expires - time.time() - 3)
-        for counter in range(0x100000000):
-            if counter % 1024 == 0 and time.monotonic() >= deadline:
-                raise TaskError('PoW 挑战已接近过期或解算达到 20 秒安全预算')
-            nonce = f'{counter:08x}'
-            digest = hashlib.sha256((prefix + nonce).encode()).digest()
-            if int.from_bytes(digest, 'big') >> (256 - difficulty) == 0:
-                if time.monotonic() >= deadline:
-                    raise TaskError('PoW 挑战已接近过期或解算达到 20 秒安全预算')
-                return nonce
-        raise TaskError('PoW 解算未完成')
 
     def read_checkin_status(self, allow_legacy=False):
         data = self.request('/api/user/checkin')
         info = data.get('data')
+        if data.get('success') is False and has_marker(business_message(data), DISABLED_MARKERS):
+            return False, False, {}
         if data.get('success') is not True or not isinstance(info, dict):
             raise TaskError('签到状态业务校验失败', self.last_status, 'UNCONFIRMED')
         stats = info.get('stats')
@@ -607,30 +721,16 @@ class NewAPICheckin:
         return enabled, checked is True, stats
 
     def claim(self):
-        data = self.request('/api/user/checkin', 'POST')
-        if data.get('success') is not True and has_marker(business_message(data), POW_MARKERS):
-            challenge = self.request('/api/user/pow/challenge?action=checkin')
-            ch = challenge.get('data')
-            if challenge.get('success') is not True or not isinstance(ch, dict):
-                raise TaskError('PoW 挑战业务校验失败')
-            if not isinstance(ch.get('challenge_id'), str) or not ch['challenge_id']:
-                raise TaskError('PoW 挑战缺少有效标识')
-            nonce = self.solve_pow(ch.get('prefix'), ch.get('difficulty'), ch.get('expires_at'))
-            SECRETS.update((ch['challenge_id'], nonce))
-            log('PoW 解算完成；不输出挑战、签名或 nonce')
-            query = urllib.parse.urlencode({'pow_challenge': ch['challenge_id'], 'pow_nonce': nonce})
-            self.pow_used = True
-            data = self.request('/api/user/checkin?' + query, 'POST')
-        return data
+        self.claim_attempted = True
+        return self.request('/api/user/checkin', 'POST')
 
     def checkin(self, verify, wait_seconds):
-        if verify or self.password_checkin:
-            enabled, checked, stats = self.read_checkin_status(allow_legacy=self.password_checkin and not verify)
-            if not enabled:
-                return 'skipped', {}, stats
-            if checked:
-                return 'alreadyComplete', {}, stats
-            log('签到状态读取成功；站点已启用签到且今日未签')
+        enabled, checked, stats = self.read_checkin_status(allow_legacy=self.password_checkin and not verify)
+        if not enabled:
+            return 'skipped', {}, stats
+        if checked:
+            return 'alreadyComplete', {}, stats
+        log('签到状态读取成功；站点已启用签到且今日未签')
         data = self.claim()
         if data.get('success') is True:
             info = data.get('data') if isinstance(data.get('data'), dict) else {}
@@ -646,6 +746,8 @@ class NewAPICheckin:
                 try:
                     _, checked, stats = self.read_checkin_status()
                 except TaskError as error:
+                    if error.code in STOP_CODES:
+                        raise
                     raise TaskError('签到响应成功，状态回读失败；' + str(error),
                                     error.status, 'UNCONFIRMED') from None
                 if not checked:
@@ -788,7 +890,7 @@ def send_dingtalk_notification(webhook, body):
     return '已发送钉钉通知'
 
 
-def notify(summary, dry, disabled, tasks):
+def notify(summary, dry, disabled, tasks, *, _ql_footer=""):
     lines = [f"账号总数 {summary['accounts']}，成功 {summary['success']}，"
              f"跳过 {summary['skippedAccounts']}，失败 {summary['failed']}，"
              f"预演通过 {summary['dryRunAccounts']}。状态 {summary['status']}。"]
@@ -802,7 +904,7 @@ def notify(summary, dry, disabled, tasks):
             outcome = result['outcomes'].get(task)
             if outcome and outcome['detail']:
                 lines.append(f"账号 {result['account']} {outcome['detail']}")
-    body = '\n'.join(lines)
+    body = ('\n'.join(lines) + ("\n" + _ql_footer if _ql_footer else ""))
     if not (dry or disabled or not notify_enabled()):
         return deliver_notification(body)
     if dry:
@@ -919,7 +1021,12 @@ def history_detail(stats):
     return parts
 
 
-def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_seconds, month=None):
+def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_seconds,
+                month=None, *, stopped_sites=None, completed_accounts=None):
+    if stopped_sites is None:
+        stopped_sites = set()
+    if completed_accounts is None:
+        completed_accounts = {}
     begin = time.monotonic()
     counts = {'total': len(tasks), 'success': 0, 'alreadyComplete': 0, 'skipped': 0, 'failure': 0}
     outcomes = {}
@@ -940,12 +1047,18 @@ def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_
         log(f'[1/{stages}] ⏭️ {message}；耗时 {time.monotonic()-stage:.2f}s')
         outcomes = {task: {'state': 'skipped', 'detail': message} for task in tasks}
         record.update(status='DISABLED', message=message)
+    elif not dry and site_key(account['url']) in stopped_sites:
+        message = '服务已要求验证或限制，本轮同一站点不再请求'
+        log(f'[1/{stages}] ⏭️ {message}；耗时 {time.monotonic()-stage:.2f}s')
+        outcomes = {task: {'state': 'skipped', 'detail': message} for task in tasks}
+        record.update(status='SERVICE_STOPPED', message=message)
     else:
         log(f'[1/{stages}] ✅ 参数核对通过；耗时 {time.monotonic()-stage:.2f}s')
         stage = time.monotonic()
         log(f'[2/{stages}] 阶段 核对官方账号身份 开始')
         client = None
         identity_error = None
+        completed_tasks = set()
         if dry:
             log('⏭️ 预演跳过用户信息请求')
         else:
@@ -955,16 +1068,23 @@ def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_
                 identity = dict(client.login_identity or {})
                 identity.update((key, value) for key, value in user.items() if value not in (None, ''))
                 print_identity(identity)
+                uid = client.headers.get('new-api-user')
+                if uid:
+                    key = (site_key(account['url']), urllib.parse.urlsplit(account['url']).path, str(int(uid)))
+                    completed_tasks = completed_accounts.setdefault(key, set())
                 log('✅ 官方账号身份请求成功')
             except TaskError as error:
                 identity_error = error
                 if client.login_identity:
                     print_identity(client.login_identity)
-                log(f'⚠️ 用户信息读取失败：{error}；继续独立校验签到')
+                if error.code in STOP_CODES:
+                    stopped_sites.add(site_key(account['url']))
+                log(f'⚠️ 用户信息读取失败：{error}；已停止该账号')
         log(f'[2/{stages}] 阶段 核对官方账号身份 结束；耗时 {time.monotonic()-stage:.2f}s')
         for number, task in enumerate(tasks, 3):
             stage = time.monotonic()
             detail = []
+            stats = {}
             plan = f'{task} {month}' if task == 'history' and month is not None else task
             log(f'[{number}/{stages}] 阶段 {plan} 开始')
             try:
@@ -972,9 +1092,18 @@ def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_
                     state = 'skipped'
                     log(f'⏭️ DRY_RUN_OK：已核对 {plan} 执行计划；未发送请求')
                     detail.append('断网预演，未执行业务请求')
-                elif (identity_error and client.logged_in and client.login_identity is None
-                      and (client.password_checkin or identity_error.code == 'MANUAL_REQUIRED')):
-                    raise identity_error  # 登录未完成时不发送签到或历史请求。
+                elif identity_error:
+                    raise identity_error
+                elif site_key(account['url']) in stopped_sites:
+                    state = 'skipped'
+                    message = '服务已要求验证或限制，本轮不再请求'
+                    detail.append(message)
+                    log('⏭️ ' + message)
+                elif task in completed_tasks:
+                    state = 'skipped'
+                    message = '同一站点同一账号的本项任务已确认或已发送写请求'
+                    detail.append(message)
+                    log('⏭️ ' + message)
                 elif task == 'checkin':
                     state, data, stats = client.checkin(verify, wait_seconds)
                     state_code, message = {
@@ -1031,6 +1160,8 @@ def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_
             except TaskError as error:
                 state = 'failure'
                 detail = [str(error)]
+                if client and error.code in STOP_CODES:
+                    stopped_sites.add(site_key(account['url']))
                 record.update(status=error.code, message=str(error),
                               http_status=error.status or (client.last_status if client else 0))
                 log(f'❌ {error}')
@@ -1040,10 +1171,10 @@ def run_account(index, ordinal, total, account, tasks, dry, query, verify, wait_
                 detail = [message]
                 record.update(status='API_ERROR', message=message, http_status=0)
                 log(f'❌ {message}')
+            if state in ('success', 'alreadyComplete') or (task == 'checkin' and client and client.claim_attempted):
+                completed_tasks.add(task)
             outcomes[task] = {'state': state, 'detail': '，'.join(detail)}
             log(f'[{number}/{stages}] 阶段 {task} 结束；耗时 {time.monotonic()-stage:.2f}s')
-        if client:
-            record['pow_used'] = client.pow_used
     elapsed = round(time.monotonic() - begin, 2)
     for outcome in outcomes.values():
         counts[outcome['state']] += 1
@@ -1079,6 +1210,7 @@ def main():
     results = []
     statuses = {}
     config_error = False
+    service_stopped = False
     no_notify = False
     accounts = []
     tasks = []
@@ -1122,12 +1254,16 @@ def main():
             accounts.append((index, account, account_tasks))
     except TaskError as error:
         log('❌ 配置错误：' + str(error))
+        service_stopped = error.code in STOP_CODES
         config_error = True
     log(f'账号数量：{len(accounts)}')
     log(f'[1/1] 全局配置阶段结束；耗时 {time.monotonic()-configuration_start:.2f}s')
+    stopped_sites = set()
+    completed_accounts = {}
     for ordinal, (index, account, account_tasks) in enumerate(accounts, 1):
         result, state = run_account(index, ordinal, len(accounts), account, account_tasks, dry,
-                                    args.query, verify, wait_seconds, args.month)
+                                    args.query, verify, wait_seconds, args.month,
+                                    stopped_sites=stopped_sites, completed_accounts=completed_accounts)
         results.append(result)
         statuses[state] = statuses.get(state, 0) + 1
 
@@ -1153,7 +1289,8 @@ def main():
                'dryRunAccounts': len(results) - failed - disabled_count if dry else 0,
                'configurationError': config_error, 'tasks': aggregate, 'task_details': task_details,
                'results': results, 'exitCode': code}
-    summary['notification'] = notify(summary, dry, no_notify or not valid_mode, tasks)
+    _ql_run_footer, _ = random_text(dry_run=dry or service_stopped or bool(stopped_sites), timeout=3.0)
+    summary['notification'] = notify(summary, dry, no_notify or not valid_mode, tasks, _ql_footer=_ql_run_footer)
     legacy = {'type': 'SUMMARY', 'provider': 'newapi', 'ok': code == 0, 'accounts': len(results),
               'failed': failed, 'status_counts': statuses}
     for key in ('claimed', 'already', 'query', 'inactive', 'manual_required'):
@@ -1173,6 +1310,7 @@ def main():
     log(f"通知状态：{summary['notification']}")
     log(f"总耗时 {summary['seconds']}s；完成时间 {summary['finishTime']}；最终状态 {status}")
     print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')), flush=True)
+    print(_ql_run_footer, flush=True)
     return code
 
 

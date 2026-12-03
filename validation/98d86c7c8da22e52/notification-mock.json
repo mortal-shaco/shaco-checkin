@@ -1,0 +1,367 @@
+{
+  "status": "offline-verified",
+  "catalogId": "98d86c7c8da22e52",
+  "publicCommit": "05262d34db2285c3a4ae08a973d6b0c263253ecc",
+  "publicReleaseSha256": "b9e4ddedf4ed67af0d4c6ee04bd2fd77b844ab60ba80ba6fb59c402d6c879160",
+  "privatePreviouslyListedReleaseSha256": "18c0235720e815a650f575538312958dcb00f038023ce531c9399088b3edc746",
+  "candidateSha256": "a08a036fbc1434f3c0bfec44d64c2d9adb2bd55fc67b62825571d164319ac622",
+  "releaseSha256": "899efca54699221fce2029141cb3ce277a56285aa1bc5a1995e387cd705dc56d",
+  "mockListedSha256": "669eed982be5bff0c47e9a61f1a9f7cebbd80af936238535bba9672032ea2a74",
+  "canonicalCron": "48 10 * * *",
+  "effectiveNotificationCases": {
+    "explicit-on": {
+      "public05262": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "privateListedPreviously": {
+        "gate": "1",
+        "notices": 1,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "exactStaged": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "mockListed": {
+        "gate": "1",
+        "notices": 1,
+        "summaryCount": 1,
+        "exitCode": 1
+      }
+    },
+    "explicit-on-selection-miss": {
+      "public05262": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "privateListedPreviously": {
+        "gate": "1",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "exactStaged": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "mockListed": {
+        "gate": "1",
+        "notices": 1,
+        "summaryCount": 1,
+        "exitCode": 1
+      }
+    },
+    "explicit-on-selection-empty": {
+      "public05262": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "privateListedPreviously": {
+        "gate": "1",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "exactStaged": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "mockListed": {
+        "gate": "1",
+        "notices": 1,
+        "summaryCount": 1,
+        "exitCode": 1
+      }
+    },
+    "global-off-all": {
+      "public05262": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "privateListedPreviously": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "exactStaged": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "mockListed": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      }
+    },
+    "auto-all": {
+      "public05262": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "privateListedPreviously": {
+        "gate": "1",
+        "notices": 1,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "exactStaged": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "mockListed": {
+        "gate": "1",
+        "notices": 1,
+        "summaryCount": 1,
+        "exitCode": 1
+      }
+    },
+    "auto-current-path": {
+      "public05262": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "privateListedPreviously": {
+        "gate": "1",
+        "notices": 1,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "exactStaged": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "mockListed": {
+        "gate": "1",
+        "notices": 1,
+        "summaryCount": 1,
+        "exitCode": 1
+      }
+    },
+    "auto-title": {
+      "public05262": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "privateListedPreviously": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "exactStaged": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "mockListed": {
+        "gate": "1",
+        "notices": 1,
+        "summaryCount": 1,
+        "exitCode": 1
+      }
+    },
+    "auto-old-title": {
+      "public05262": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "privateListedPreviously": {
+        "gate": "1",
+        "notices": 1,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "exactStaged": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "mockListed": {
+        "gate": "1",
+        "notices": 1,
+        "summaryCount": 1,
+        "exitCode": 1
+      }
+    },
+    "auto-old-path": {
+      "public05262": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "privateListedPreviously": {
+        "gate": "1",
+        "notices": 1,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "exactStaged": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "mockListed": {
+        "gate": "1",
+        "notices": 1,
+        "summaryCount": 1,
+        "exitCode": 1
+      }
+    },
+    "auto-old-catalog": {
+      "public05262": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "privateListedPreviously": {
+        "gate": "1",
+        "notices": 1,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "exactStaged": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "mockListed": {
+        "gate": "1",
+        "notices": 1,
+        "summaryCount": 1,
+        "exitCode": 1
+      }
+    },
+    "auto-literal-any": {
+      "public05262": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "privateListedPreviously": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "exactStaged": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "mockListed": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      }
+    },
+    "auto-selection-empty": {
+      "public05262": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "privateListedPreviously": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "exactStaged": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      },
+      "mockListed": {
+        "gate": "0",
+        "notices": 0,
+        "summaryCount": 1,
+        "exitCode": 1
+      }
+    }
+  },
+  "workflowBusinessMocks": {
+    "raw": {
+      "pass": 39,
+      "testSourceSha256": "a08a036fbc1434f3c0bfec44d64c2d9adb2bd55fc67b62825571d164319ac622"
+    },
+    "mockListed": {
+      "pass": 39,
+      "testSourceSha256": "669eed982be5bff0c47e9a61f1a9f7cebbd80af936238535bba9672032ea2a74"
+    }
+  },
+  "wrapperMigration": {
+    "log": ".cache/concentrated-release-20261202/notification-log-proof/tieba-migration-first.log",
+    "logSha256": "507acecff8076d3ebbd03fddff1fd1602f6094cfdd3b01af0a587616027bd57f",
+    "exitCode": 0,
+    "summaryStatus": "dry-run",
+    "verifiedAccountCount": 1,
+    "catalogId": "98d86c7c8da22e52",
+    "mode": "TIEBA 旧聚合",
+    "command": "node scripts/task_98d86c7c.js",
+    "fixtureKeys": [
+      "DAILY_ACCOUNTS",
+      "DAILY_DRY_RUN",
+      "DAILY_OPTIONS",
+      "QINGLONG_NOTIFY",
+      "PYTHONDONTWRITEBYTECODE"
+    ],
+    "candidateSha256": "a08a036fbc1434f3c0bfec44d64c2d9adb2bd55fc67b62825571d164319ac622",
+    "releaseSha256": "899efca54699221fce2029141cb3ce277a56285aa1bc5a1995e387cd705dc56d",
+    "explicitForumVerification": {
+      "log": ".cache/concentrated-release-20261202/notification-log-proof/tieba-explicit-follow.log",
+      "logSha256": "8831d243fb8768fde367a1a87091dd4b190c3b8ec8464d40f0dc587eab6901ec",
+      "exitCode": 0,
+      "summaryStatus": "dry-run",
+      "verifiedAccountCount": 1,
+      "syntheticSetting": "TIEBA_FOLLOW_FORUMS=明确选择的贴吧",
+      "mockReference": ".cache/concentrated-release-20261202/notification-log-proof/tieba-vm-mockListed.log"
+    }
+  },
+  "networkAndWritesDenied": true,
+  "realAccountRequests": false,
+  "externalNotifications": false,
+  "businessResult": "not-verified"
+}

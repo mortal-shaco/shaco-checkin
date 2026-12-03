@@ -1,392 +1,408 @@
 #!/usr/bin/env python3
 # name: 益禾堂手机点单
 # cron: 27 2 * * *
-# 原作者: 清风；来源: Rookie-wb-WH/ql_scripts/yht.py
-# 原始更新: 2024.09.03 更新种植活动；2024.10.12 添加领取功能、增加活动互助。
-# 上游参数说明: vx小程序 -- 益禾堂手机点单；抓包 webapi.qmai.cn 下的 qm-user-token。
-# 上游多账号曾使用 # 分隔；维护版本保留 Yht_token 名称，改为每行一个账号。
-# License: MIT (effectiveLicense supplied by source catalog).
-# Permission is hereby granted, free of charge, to any person obtaining a copy
-# of this software and associated documentation files (the "Software"), to deal
-# in the Software without restriction, including without limitation the rights
-# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-# copies of the Software, and to permit persons to whom the Software is
-# furnished to do so, subject to the following conditions:
-# The above copyright notice and this permission notice shall be included in all
-# copies or substantial portions of the Software.
-# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-# SOFTWARE.
-"""Python 3.9+，仅使用标准库。Yht_token 每个非空行填写一个完整 token。
-在微信益禾堂手机点单小程序登录，使用自己的授权抓包工具查看 webapi.qmai.cn
-请求头 qm-user-token。不要填写手机号、Cookie 或整段请求头。
-默认每日种植流程；YHT_SIGN=1 启用原有未调用的签到，YHT_HELP=1 启用本次
-配置账号之间的互助。不会访问作者远端名单，不向第三方助力。
-YHT_DRY_RUN=1 完全断网预演，通知适配器也在禁网子进程中调用。
-历史活动 ID 仅为上游证据，并不保证活动目前开放；失败请在小程序核实后更新 ID。
-"""
+# SPDX-License-Identifier: MIT
+"""独立维护。使用本人正常登录的益禾堂小程序会话查询活动和自愿签到。"""
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
-import datetime
-import importlib.util
+
+from datetime import datetime
+import fnmatch
+from importlib.util import find_spec
 import json
+import math
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-TITLE = '益禾堂手机点单'
-APP = 'wx4080846d0cec2fd5'
-BASE = 'https://webapi.qmai.cn/web/'
-UA = 'Mozilla/5.0 (Linux; Android 13; Xiaomi Mi 11 Build/PROS03P8SML4CNCIMP4; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 Mobile Safari/537.36 XWEB/1220133 MMWEBSDK/20230306 MMWEBID/1419 MicroMessenger/8.0.40.2420(0x28002939) WeChat/arm64 Weixin NetType/5G Language/zh_CN ABI/arm64'
-FALSE = {'0', 'false', 'no', 'off'}
-SECRETS = []
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+NAME='益禾堂手机点单'
+APP='wx4080846d0cec2fd5'
+ORIGIN='https://webapi.qmai.cn/web/'
+TRUE,FALSE={'1','true','yes','on'},{'0','false','no','off'}
+COUNTS=('total','success','alreadyComplete','skipped','failed')
 
 
 class TaskError(Exception):
     pass
 
 
-def now():
-    return datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+class ServiceStop(TaskError):
+    pass
 
 
-def safe(value):
-    text = str(value)
-    for token in SECRETS:
-        text = text.replace(token, '[凭据已隐藏]')
-    return re.sub(r'(?<!\d)1[3-9]\d{9}(?!\d)', '[手机号已隐藏]', text).replace('\r', ' ').replace('\n', ' ')
-
-
-def log(text):
-    print('[{}] {}'.format(time.strftime('%H:%M:%S'), safe(text)), flush=True)
-
-
-def flag(name, default='0'):
-    value = os.getenv(name, default).strip().lower()
-    if value in FALSE:
-        return False
-    if value in {'1', 'true', 'yes', 'on'}:
-        return True
-    raise TaskError(name + ' 只能为 1 或 0（也支持 true/false、yes/no、on/off）')
-
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
+class BlockRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise TaskError('接口重定向已拒绝，未转发凭据')
+        raise ServiceStop('接口要求跳转，请从本人益禾堂小程序登录')
 
 
-class Client:
-    def __init__(self, token, dry, timeout):
-        self.token, self.dry, self.timeout = token, dry, timeout
-        self.opener = urllib.request.build_opener(NoRedirect())
+def log(message):
+    print(f'[{datetime.now():%H:%M:%S}] {message}',flush=True)
 
-    def request(self, path, data, method='POST', activity=False):
-        if self.dry:
-            raise TaskError('预演禁止 HTTP 请求')
-        headers = {'Content-Type': 'application/json', 'qm-from': 'wechat',
-                   'qm-from-type': 'catering', 'qm-user-token': self.token,
-                   'Referer': 'https://servicewechat.com/' + APP + '/327/page-frame.html',
-                   'User-Agent': UA}
-        url = BASE + path
-        body = None
-        if method == 'GET':
-            url += '?' + urllib.parse.urlencode(data)
+
+def stamp():
+    return datetime.now().astimezone().isoformat(timespec='seconds')
+
+
+def flag(key):
+    value=os.getenv(key,'0').strip().lower()
+    if value not in TRUE | FALSE:
+        raise TaskError(f'{key} 开关值无效')
+    return value in TRUE
+
+
+def load():
+    tokens=list(dict.fromkeys(row.strip() for row in os.getenv('Yht_token','').splitlines() if row.strip()))
+    if not tokens:
+        raise TaskError('请配置本人益禾堂小程序的 Yht_token')
+    plant=os.getenv('YHT_PLANT_ACTIVITY_ID','1025694534292430849').strip()
+    sign=os.getenv('YHT_SIGN_ACTIVITY_ID','992065397145317377').strip()
+    if not all(re.fullmatch(r'[0-9]{1,24}',item) for item in (plant,sign)):
+        raise TaskError('活动编号须为原小程序显示的数字标识')
+    try:
+        timeout=float(os.getenv('YHT_TIMEOUT','15'))
+    except ValueError:
+        raise TaskError('YHT_TIMEOUT 需要有效秒数') from None
+    if not 1<=timeout<=60:
+        raise TaskError('YHT_TIMEOUT 范围 1 至 60 秒')
+    return tokens,plant,sign,flag('YHT_SIGN'),flag('YHT_HELP'),timeout
+
+
+def guard(code,message=''):
+    if str(code) in {'401','403','429'} or re.search(
+        r'验证码|安全验证|验证失败|(?:请求|访问|操作)(?:过于)?频繁|风控|限流|未登录|请(?:先)?登录|会话失效|captcha|challenge|rate[ _-]?limit|too many requests',
+        message,re.I,
+    ):
+        raise ServiceStop('服务要求重新登录、验证或暂停访问，请在本人益禾堂小程序确认')
+
+
+def count(value):
+    return type(value) in (int,float) and 0<=value<10**20 and math.isfinite(value)
+
+
+def today_checked(response):
+    message=response.get('message') or response.get('msg')
+    return isinstance(message,str) and re.fullmatch(r'(?:今天|今日)?(?:已|已经)签到(?:过)?[！!。]*',message.strip()) is not None
+
+
+class Member:
+    def __init__(self,token,timeout):
+        self.token=token
+        self.timeout=timeout
+        self.transport=build_opener(BlockRedirect())
+
+    def invoke(self,route,params,*,query=False,activity=False):
+        address=ORIGIN+route
+        headers={'Accept':'application/json','qm-from':'wechat','qm-from-type':'catering',
+                 'qm-user-token':self.token,'Referer':f'https://servicewechat.com/{APP}/327/page-frame.html'}
+        if query:
+            address+='?'+urlencode(params)
+            body=None
         else:
-            body = json.dumps(data).encode('utf-8')
-        req = urllib.request.Request(url, data=body, headers=headers, method=method)
+            headers['Content-Type']='application/json'
+            body=json.dumps(params,separators=(',',':')).encode()
+        request=Request(address,data=body,headers=headers)
         try:
-            with self.opener.open(req, timeout=self.timeout) as response:
-                if response.status != 200:
-                    raise TaskError('HTTP 状态非 200')
-                raw = response.read(1048577)
-            if len(raw) > 1048576:
-                raise TaskError('响应过大')
-            result = json.loads(raw)
-        except TaskError:
-            raise
-        except urllib.error.HTTPError as exc:
-            raise TaskError('HTTP 请求失败，状态 {}'.format(exc.code)) from None
-        except (urllib.error.URLError, TimeoutError, OSError):
-            raise TaskError('网络请求失败或超时；未自动重试写入') from None
-        except (ValueError, UnicodeError):
-            raise TaskError('接口未返回合法 JSON') from None
-        if not isinstance(result, dict):
-            raise TaskError('响应结构不符合契约')
-        # activityInfo 上游使用 code == 0；其他接口使用布尔 status。
-        ok = type(result.get('code')) is int and result['code'] == 0 if activity else result.get('status') is True
-        if activity and result.get('status') is False:
-            ok = False
-        return result, ok
+            with self.transport.open(request,timeout=self.timeout) as reply:
+                guard(reply.status)
+                if reply.status!=200:
+                    raise TaskError(f'接口 HTTP {reply.status}')
+                raw=reply.read(1_048_577)
+        except HTTPError as error:
+            guard(error.code)
+            raise TaskError(f'接口 HTTP {error.code}，未确认业务') from None
+        except (URLError,OSError):
+            raise TaskError('连接失败或超时，未确认业务') from None
+        if len(raw)>1_048_576:
+            raise TaskError('响应超过安全上限')
+        if raw.lstrip().startswith(b'<'):
+            raise ServiceStop('接口返回网页，请在益禾堂小程序检查会话和验证')
+        try:
+            response=json.loads(raw)
+        except (ValueError,UnicodeError,RecursionError):
+            guard(None,raw[:180].decode(errors='replace'))
+            raise TaskError('接口未返回可解析的 JSON') from None
+        if not isinstance(response,dict):
+            raise TaskError('业务回执缺少可核对的对象格式')
+        for item in (response,response.get('data')):
+            if isinstance(item,dict):
+                guard(item.get('code'),str(item.get('message') or item.get('msg') or ''))
+                if item.get('requires_verification') is True:
+                    raise ServiceStop('服务要求验证，请使用本人益禾堂小程序')
+        if route.endswith('takePartInSign') and today_checked(response):
+            return 'alreadyComplete',None
+        valid=(type(response.get('code')) is int and response['code']==0 and response.get('status') is not False
+               if activity else response.get('status') is True)
+        if not valid:
+            raise TaskError('服务没有明确确认业务成功，请在益禾堂核对')
+        return 'success',response.get('data')
 
-    def verified(self, path, data, method='POST', activity=False):
-        result, ok = self.request(path, data, method, activity)
-        if not ok:
-            raise TaskError('业务未确认成功（原始响应已隐藏）')
-        return result.get('data')
+    def profile(self):
+        _,user=self.invoke('catering/crm/personal-info',{'appid':APP},query=True)
+        if not isinstance(user,dict):
+            raise TaskError('未取得可确认的本人资料回执')
+        name=next((user[field].strip() for field in ('name','nickname','displayName','username')
+                   if isinstance(user.get(field),str) and user[field].strip()),'')
+        identity=name[0]+'***' if name and name[0].isalpha() and self.token not in name else '本人会话已确认'
+        return 'success',identity
 
+    def activity(self, ident):
+        _, item=self.invoke('cmk-center/nurture/activityInfo',{'activityId':ident,'appid':APP},activity=True)
+        if not isinstance(item,dict) or not isinstance(item.get('activityTitle'),str) or not item['activityTitle'].strip():
+            raise TaskError('活动回执缺少当前种植项目')
+        return 'success','已读取本人小程序显示的种植活动'
 
-class Account:
-    def __init__(self, number, client):
-        self.number, self.client = number, client
-        self.uid = None
-        self.stats = dict(success=0, alreadyComplete=0, skipped=0, failed=0)
-        self.steps = 0
-        self.started = time.monotonic()
+    def progress(self, ident):
+        _, value=self.invoke('cmk-center/nurture/stageInfo',{'activityId':ident,'appid':APP})
+        labels={'level':'当前等级','upgradeThreshold':'下一阶段目标','nutrientUsed':'已记录营养值'}
+        if not isinstance(value,dict) or not all(count(value.get(key)) for key in labels):
+            raise TaskError('未取得可核对的种植阶段及进度')
+        return 'success','，'.join(f'{label} {value[key]}' for key,label in labels.items())
 
-    def step(self, name, fn=None, enabled=True):
-        self.steps += 1
-        start = time.monotonic()
-        log('账号 {} 阶段 {}：{}'.format(self.number, self.steps, name))
-        result = None
-        if not enabled:
-            state, detail = 'skipped', '开关关闭或前置阶段未通过'
-        elif self.client.dry:
-            state, detail = 'skipped', 'DRY_RUN：已检查请求计划，不调用接口，不确认业务成功'
-        else:
-            try:
-                result = fn()
-                state, detail = 'success', '业务成功已核验'
-            except TaskError as exc:
-                state, detail = 'failed', str(exc)
-            except Exception:
-                state, detail = 'failed', '返回字段或执行契约异常（详情已隐藏）'
-        self.stats[state] += 1
-        log('{} 账号 {} {}：{}；耗时 {:.2f}s'.format(
-            {'success': '✅', 'failed': '❌', 'skipped': '⏭️'}[state],
-            self.number, name, detail, time.monotonic() - start))
-        return state == 'success', result
-
-
-def data_object(data, fields):
-    if not isinstance(data, dict) or any(field not in data for field in fields):
-        raise TaskError('成功响应缺少必要业务字段')
-    return data
-
-
-def profile(account):
-    data = data_object(account.client.verified('catering/crm/personal-info', {'appid': APP}, 'GET'), ())
-    # 只输出官方非敏感身份字段，绝不输出 mobilePhone。
-    for field in ('name', 'nickname', 'username', 'displayName', 'uid'):
-        if data.get(field) is not None and str(data[field]).strip():
-            log('账号 {} 官方身份：{}'.format(account.number, data[field]))
-            break
+    def sign(self, ident):
+        state,result=self.invoke('cmk-center/sign/takePartInSign',{'activityId':ident,'appid':APP})
+        if state=='alreadyComplete':
+            return state,'今日已签到'
+        awards=result.get('rewardDetailList') if isinstance(result,dict) else None
+        if not isinstance(awards,list) or not awards or not all(
+            isinstance(item,dict) and isinstance(item.get('rewardName'),str) and count(item.get('sendNum'))
+            and item['sendNum']>0 for item in awards
+        ):
+            raise TaskError('签到未取得明确奖励回执，请在小程序人工核对')
+        return 'success',f'签到回执已确认，记录 {len(awards)} 项奖励'
 
 
-def discover_uid(account):
-    data = data_object(account.client.verified('catering/crm/customer/card/level/benefits', {'appid': APP}, 'GET'), ('upgradeInfoResponse',))
-    info = data_object(data['upgradeInfoResponse'], ('customerId',))
-    uid = str(info['customerId'])
-    if not uid or uid == 'None':
-        raise TaskError('未返回互助用户标识')
-    account.uid = uid
-    log('账号 {} 互助用户标识已取得'.format(account.number))
+def run_account(index, token, plant, sign, sign_enabled, help_enabled, timeout, dry):
+    began=time.monotonic()
+    counts=dict.fromkeys(COUNTS,0)
+    valid=re.fullmatch(r'[!-~]+',token) is not None and not any(char in token for char in '#&@')
+    member=Member(token,timeout) if valid and not dry else None
+    stopped=False
+    allowed=False
+    existing=False
+    manual_count=0
+    log(f'👤 账号 {index} 开始')
+
+    def manual(message):
+        nonlocal manual_count
+        manual_count+=1
+        return 'skipped',message
+
+    stages=[
+        ('登录会话',lambda: member.profile(),True),
+        ('每日签到',lambda: member.sign(sign),sign_enabled),
+        ('种植活动',lambda: member.activity(plant),True),
+        ('种植进度',lambda: member.progress(plant),True),
+        ('种植与奖励提醒',lambda: manual('请在小程序核对并办理种植、施肥及领取'),True),
+        ('互助提醒',lambda: manual('请在小程序按活动规则完成本人授权互助'),help_enabled),
+    ]
+    counts['total']=len(stages)
+    for step,(name,perform,enabled) in enumerate(stages,1):
+        started=time.monotonic()
+        prefix=f'账号 {index} · 阶段 {step}/{len(stages)} {name}'
+        log(f'🔹 {prefix} 开始')
+        try:
+            if not valid and step==1:
+                raise TaskError('Yht_token 格式无效')
+            if stopped or (step>1 and not allowed and not dry):
+                state,message='skipped','本账号未获登录确认或服务要求停止'
+            elif not enabled or dry:
+                state,message='skipped','断网预演' if dry else '旧可选动作未开启'
+            elif step==4 and not existing:
+                state,message='skipped','未取得当前活动回执，请在小程序核对'
+            else:
+                state,message=perform()
+                if step==1:
+                    allowed=state=='success'
+                elif step==3:
+                    existing=state=='success'
+        except ServiceStop as error:
+            stopped=True
+            state,message='failed',str(error)
+        except TaskError as error:
+            state,message='failed',str(error)
+        counts[state]+=1
+        icon={'success':'✅','alreadyComplete':'☑️','skipped':'⏭️','failed':'❌'}[state]
+        log(f'{icon} {prefix} {message}，耗时 {time.monotonic()-started:.2f} 秒')
+    elapsed=round(time.monotonic()-began,2)
+    log(f'账号 {index} 统计：总任务 {counts["total"]}，成功 {counts["success"]}，已完成 {counts["alreadyComplete"]}，'
+        f'跳过 {counts["skipped"]}，失败 {counts["failed"]}，耗时 {elapsed:.2f} 秒')
+    return dict(account=index,**counts,elapsedSeconds=elapsed),stopped,manual_count
 
 
-def activity(account, payload):
-    data = data_object(account.client.verified('cmk-center/nurture/activityInfo', payload, activity=True), ('activityTitle',))
-    log('活动：{}'.format(data['activityTitle']))
-
-
-def reward(account, payload):
-    data = account.client.verified('cmk-center/nurture/sendReward', payload)
-    if not isinstance(data, list) or not data:
-        raise TaskError('奖励响应缺少领取结果')
-    for item in data:
-        item = data_object(item, ('rewardName', 'sendNum'))
-        if not isinstance(item['sendNum'], (int, float)) or isinstance(item['sendNum'], bool) or item['sendNum'] <= 0:
-            raise TaskError('奖励数量未确认')
-        log('领取奖励：{} x{}'.format(item['rewardName'], item['sendNum']))
-
-
-def fertilize(account, payload, limit):
-    for index in range(limit):
-        result, ok = account.client.request('cmk-center/nurture/add/nutrient', payload)
-        if ok:
-            log('施肥第 {} 次：成功'.format(index + 1))
-            if index + 1 < limit:
-                time.sleep(1)
-            continue
-        if result.get('message') == '当前不存在进行中的活动':
-            claimed, _ = account.step('种植完成后领取奖励', lambda: reward(account, payload))
-            if claimed:
-                log('种植结束且奖励领取已核验；结束施肥')
-                return
-            raise TaskError('当前无进行中的种植且奖励未确认领取成功')
-        raise TaskError('施肥第 {} 次业务失败；已停止，未推定为肥料耗尽'.format(index + 1))
-    log('施肥达到配置上限 {} 次，全部返回成功'.format(limit))
-
-
-def stage(account, payload):
-    data = data_object(account.client.verified('cmk-center/nurture/stageInfo', payload), ('level', 'nextName', 'upgradeThreshold', 'nutrientUsed'))
-    remaining = data['upgradeThreshold'] - data['nutrientUsed']
-    log('当前等级：{}级；距离 {} 还差 {} 次施肥'.format(data['level'], data['nextName'], remaining))
-
-
-def signin(account, sign_id):
-    data = data_object(account.client.verified('cmk-center/sign/takePartInSign', {'activityId': sign_id, 'appid': APP}), ('rewardDetailList',))
-    items = data['rewardDetailList']
-    if not isinstance(items, list) or not items:
-        raise TaskError('签到响应缺少奖励详情；不推定重复签到成功')
-    for item in items:
-        item = data_object(item, ('rewardName', 'sendNum'))
-        log('签到奖励：{} x{}'.format(item['rewardName'], item['sendNum']))
-
-
-# 通知在独立进程执行，超时及异常不改变业务退出码。预演禁止套接字及派生进程。
-NOTIFY_RUNNER = r'''
-import sys, json, os, importlib.util, socket, subprocess
-payload = json.loads(sys.stdin.read())
-if payload['dry']:
-    def deny(*args, **kwargs):
-        raise RuntimeError('dry-run notification network disabled')
-    socket.socket = deny
-    socket.create_connection = deny
-    subprocess.Popen = deny
-    os.system = deny
-    os.fork = deny
-    os.posix_spawn = deny
-    os.posix_spawnp = deny
-    def audit(event, args):
-        if event.startswith(('socket.', 'subprocess.', 'os.exec', 'os.spawn', 'os.system', 'os.fork', 'ctypes.')):
-            deny()
-    sys.addaudithook(audit)
-sys.path.insert(0, payload['scriptDir'])
-paths = []
-if os.getenv('QINGLONG_NOTIFY_DIR'):
-    paths.append(os.path.join(os.getenv('QINGLONG_NOTIFY_DIR'), 'notify.py'))
-paths += ['/ql/data/scripts/notify.py', '/ql/scripts/notify.py']
-try:
+def send_notice(body, dry):
+    switch=os.getenv('QINGLONG_NOTIFY','').strip().lower()
+    configured=os.getenv('QINGLONG_NOTIFY_SCRIPTS')
+    names=('e4af0e04fafedbd8','yht.py','scripts/yht.py','candidate.py',Path(__file__).name)
+    selected=any(fnmatch.fnmatchcase(name,pattern) for name in names for pattern in re.split(r'[;,\s]+',configured or ''))
+    if switch in FALSE or switch in ('','auto') and configured is not None and not selected:
+        return '未选择通知'
+    if dry:
+        return '预演已模拟通知'
+    paths=[Path(p) for p in (os.getenv('QINGLONG_NOTIFY_DIR'),'/ql/data/scripts','/ql/scripts') if p]
+    py=[folder/'notify.py' for folder in paths]
+    spec=find_spec('notify')
+    if spec and spec.origin and Path(spec.origin).is_file():
+        py.insert(0,Path(spec.origin))
+    script=next((path for path in py if path.is_file()),None)
+    if script:
+        code=('from pathlib import Path; import runpy, sys; p=Path(sys.argv[1]); '
+              'sys.path.insert(0, str(p.parent)); runpy.run_path(str(p))["send"](sys.argv[2], sys.argv[3])')
+        command=[sys.executable,'-c',code,str(script.resolve()),TITLE,body]
+    else:
+        script=next((folder/'sendNotify.js' for folder in paths if (folder/'sendNotify.js').is_file()),None)
+        if not script:
+            return '通知模块不可用'
+        code=('Promise.resolve().then(() => require(process.argv[1]).sendNotify(process.argv[2], process.argv[3]))'
+              '.catch(() => {process.exitCode=1})')
+        command=['node','-e',code,str(script.resolve()),TITLE,body]
     try:
-        import notify
-    except ImportError:
-        notify = None
-        for path in paths:
-            if os.path.isfile(path):
-                spec = importlib.util.spec_from_file_location('qinglong_notify', path)
-                notify = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(notify)
-                break
-    if notify is None or not callable(getattr(notify, 'send', None)):
-        sys.exit(2)
-    notify.send(payload['title'], payload['body'])
-except Exception:
-    sys.exit(3)
-'''
-
-
-def notification(body, dry):
-    if os.getenv('QINGLONG_NOTIFY', '1').strip().lower() in FALSE:
-        log('通知：全局开关已关闭')
-        return 'disabled'
-    try:
-        # 子进程只接收通知所需变量，不继承账号凭据。
-        env = {key: value for key, value in os.environ.items()
-               if key not in {'Yht_token'} and not key.startswith('YHT_')}
-        result = subprocess.run([sys.executable, '-c', NOTIFY_RUNNER], input=json.dumps(
-            {'title': TITLE, 'body': body, 'dry': dry, 'scriptDir': os.path.dirname(os.path.abspath(__file__))}, ensure_ascii=False), text=True,
-            capture_output=True, timeout=20, env=env)
-        if result.returncode == 0:
-            log('通知：适配器已调用' + ('（禁网预演）' if dry else ''))
-            return 'sent'
-        log('通知：适配器不可用或发送失败' + ('（预演禁止联网）' if dry else '') + '；保留业务退出码')
-    except Exception:
-        log('通知：发送异常或超时；保留业务退出码')
-    return 'unavailable'
+        result=subprocess.run(command,timeout=20,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    except (OSError,subprocess.TimeoutExpired):
+        return '通知发送失败'
+    return '已发送' if result.returncode==0 else '通知发送失败'
 
 
 def main():
-    started, start_time = time.monotonic(), now()
-    raw_accounts = [line.strip() for line in os.getenv('Yht_token', '').splitlines() if line.strip()]
-    SECRETS.extend(raw_accounts)
-    accounts, error = [], None
-    dry = os.getenv('YHT_DRY_RUN', '0').strip().lower() not in FALSE
-    log('========== ' + TITLE + ' ==========')
-    log('开始时间：{}；模式：{}；账号数：{}'.format(start_time, '断网预演' if dry else '实跑', len(raw_accounts)))
+    started=stamp()
+    begin=time.monotonic()
+    dry=os.getenv('YHT_DRY_RUN','0').strip().lower() in TRUE
+    log(f'🧋 {NAME} 开始时间 {started}，运行模式 {"断网预演" if dry else "正常会话"}')
+    tokens,results=[],[]
+    configuration_error=stopped=False
+    skipped=manual=manual_accounts=0
     try:
-        dry = flag('YHT_DRY_RUN')
-        help_enabled, sign_enabled = flag('YHT_HELP'), flag('YHT_SIGN')
-        timeout = float(os.getenv('YHT_TIMEOUT', '15'))
-        limit = int(os.getenv('YHT_FERTILIZE_LIMIT', '100'))
-        if not 1 <= timeout <= 60 or not 1 <= limit <= 100:
-            raise TaskError('超时须为 1～60 秒；施肥上限须为 1～100')
-        if not raw_accounts:
-            raise TaskError('缺少 Yht_token，请填写每行一个账号的 qm-user-token')
-        for token in raw_accounts:
-            if any(char in token for char in ('#', '&', '@')) or any(char.isspace() or ord(char) < 32 or ord(char) > 126 for char in token):
-                raise TaskError('Yht_token 格式错误：每行一个完整令牌，不支持旧的 # 等账号分隔符')
-        plant_id = os.getenv('YHT_PLANT_ACTIVITY_ID', '1025694534292430849')
-        sign_id = os.getenv('YHT_SIGN_ACTIVITY_ID', '992065397145317377')
-        if not plant_id.isdecimal() or not sign_id.isdecimal():
-            raise TaskError('活动 ID 必须为数字')
-        payload = {'activityId': plant_id, 'appid': APP}
-        accounts = [Account(i, Client(token, dry, timeout)) for i, token in enumerate(raw_accounts, 1)]
-        for account in accounts:
-            profile_ok, _ = account.step('账号身份查询', lambda a=account: profile(a))
-            account.authorized = profile_ok or dry
-            account.step('互助身份查询', lambda a=account: discover_uid(a), help_enabled and account.authorized)
-        for account in accounts:
-            if help_enabled:
-                targets = [a for a in accounts if a is not account and (a.uid or dry)]
-                for target in targets:
-                    account.step('助力配置账号 {}'.format(target.number), lambda t=target: account.client.verified(
-                        'cmk-center/task/userHelp', dict(payload, inviteUserId=t.uid)), account.authorized)
-                if not targets:
-                    account.step('配置账号互助', enabled=False)
-            else:
-                account.step('配置账号互助', enabled=False)
-            account.step('每日签到', lambda: signin(account, sign_id), sign_enabled and account.authorized)
-            entry_ok, _ = account.step('种植活动查询', lambda: activity(account, payload), account.authorized)
-            # 查询失败时不盲目写入；种植失败可能是重复参与，不推定成功，仍可独立施肥查询进度。
-            account.step('参与种植', lambda: account.client.verified('cmk-center/nurture/takePartInNurture', payload), entry_ok or dry)
-            account.step('施肥（上限 {} 次）'.format(limit), lambda: fertilize(account, payload, limit), entry_ok or dry)
-            account.step('种植进度查询', lambda: stage(account, payload), entry_ok or dry)
-            if dry:
-                account.step('种植完成后领取奖励（条件分支）')
-            log('账号 {} 统计：总任务 {}，成功 {}，已完成 {}，跳过 {}，失败 {}，耗时 {:.2f}s'.format(
-                account.number, account.steps, account.stats['success'], account.stats['alreadyComplete'],
-                account.stats['skipped'], account.stats['failed'], time.monotonic() - account.started))
-    except TaskError as exc:
-        error = str(exc)
-    except Exception:
-        error = '参数或执行异常（详情已隐藏）'
-    if error:
-        log('❌ 配置错误：' + error)
-    failed = sum(a.stats['failed'] > 0 for a in accounts)
-    if error:
-        failed = len(raw_accounts)
-    succeeded = 0 if dry or error else len(accounts) - failed
-    exit_code = 1 if error or failed else 0
-    status = 'configuration-error' if error else 'dry-run' if dry else 'partial-failure' if failed and succeeded else 'failure' if failed else 'success'
-    totals = {key: sum(a.stats[key] for a in accounts) for key in ('success', 'alreadyComplete', 'skipped', 'failed')}
-    body = '{}；模式 {}；账号总数 {}，成功 {}，失败 {}，预演 {}；子任务成功 {}，跳过 {}，失败 {}'.format(
-        TITLE, '断网预演' if dry else '实跑', len(raw_accounts), succeeded, failed,
-        len(accounts) if dry else 0, totals['success'], totals['skipped'], totals['failed'])
-    log('------------------------------')
-    log(body)
-    notify_status = notification(body + '；最终状态 ' + status, dry)
-    summary = {'task': TITLE, 'mode': 'dry-run' if dry else 'live', 'status': status,
-               'accounts': len(raw_accounts), 'success': succeeded, 'failed': failed,
-               'dryRunAccounts': len(accounts) if dry else 0, 'stages': totals,
-               'accountResults': [{'account': a.number, 'total': a.steps, **a.stats,
-                                   'elapsedSeconds': round(time.monotonic() - a.started, 2)} for a in accounts],
-               'notification': notify_status, 'startTime': start_time, 'finishTime': now(),
-               'elapsedSeconds': round(time.monotonic() - started, 2), 'exitCode': exit_code}
-    log('完成时间：{}；总耗时 {:.2f}s；最终状态：{}；退出码 {}'.format(
-        summary['finishTime'], summary['elapsedSeconds'], status, exit_code))
-    print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
-    return exit_code
+        dry=flag('YHT_DRY_RUN')
+        tokens,plant,sign,sign_enabled,help_enabled,timeout=load()
+    except TaskError as error:
+        configuration_error=True
+        log(f'❌ 配置错误：{error}')
+    else:
+        for index,token in enumerate(tokens,1):
+            if stopped:
+                skipped+=1
+                log(f'⏭️ 账号 {index} 服务已触发验证或限流，停止后续请求')
+                continue
+            result,stopped,current_manual=run_account(index,token,plant,sign,sign_enabled,help_enabled,timeout,dry)
+            results.append(result)
+            manual+=current_manual
+            manual_accounts+=bool(current_manual and not result['failed'])
+    stats={key:sum(item[key] for item in results) for key in COUNTS}
+    failed=sum(bool(item['failed']) for item in results)
+    valid=len(results)-failed
+    success=0 if dry else valid-manual_accounts
+    status=('configuration-error' if configuration_error else 'partial-failure' if failed and success else
+            'failure' if failed else 'dry-run' if dry else 'manual-action-required' if manual else 'success')
+    code=2 if configuration_error else int(bool(failed or manual))
+    body=(f'状态 {status}\n账号 {len(tokens)}，成功 {success}，失败 {failed}，预演 {valid if dry else 0}，跳过 {skipped}，待小程序 {manual_accounts}\n'
+          f'任务 {stats["total"]}，成功 {stats["success"]}，已完成 {stats["alreadyComplete"]}，跳过 {stats["skipped"]}，失败 {stats["failed"]}，人工待办 {manual}')
+    footer,_=random_text(dry_run=dry or stopped)
+    try:
+        delivery=send_notice(f'{body}\n{footer}',dry)
+    except (OSError,ValueError,RuntimeError):
+        delivery='通知发送失败'
+    finished=stamp()
+    elapsed=round(time.monotonic()-begin,3)
+    for line in body.splitlines():
+        log(line)
+    log(f'⏱️ 完成时间 {finished}，总耗时 {elapsed:.2f} 秒，最终状态 {status}，通知 {delivery}')
+    summary=dict(task=NAME,status=status,mode='dry-run' if dry else 'live',accounts=len(tokens),success=success,
+        failed=failed,skippedAccounts=skipped,dryRunAccounts=valid if dry else 0,manualActions=manual,manualAccounts=manual_accounts,
+        stages=stats,accountResults=results,startTime=started,finishTime=finished,elapsedSeconds=elapsed,
+        notification=delivery,exitCode=code)
+    print('TASK_SUMMARY='+json.dumps(summary,ensure_ascii=False,separators=(',',':')))
+    print(footer)
+    return code
 
 
-if __name__ == '__main__':
+if __name__=='__main__':
     sys.exit(main())

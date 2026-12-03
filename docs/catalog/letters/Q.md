@@ -1,6 +1,6 @@
 # 字母索引 · Q
 
-共 **6** 个脚本。返回 [`目录首页`](../README.md)。
+共 **4** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -21,22 +21,6 @@
 <td nowrap>53 * * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/qc_sign.js.md">qc_sign.js.md</a>（<code>docs/scripts/qc_sign.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>微微免费电话签到</td>
-<td><code>scripts/qiandao.py</code></td>
-<td><code>python3 scripts/qiandao.py</code></td>
-<td nowrap>33 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/qiandao.py.md">qiandao.py.md</a>（<code>docs/scripts/qiandao.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>领克签到与账户任务</td>
-<td><code>scripts/ql_lynk.py</code></td>
-<td><code>python3 scripts/ql_lynk.py</code></td>
-<td nowrap>56 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ql_lynk.py.md">ql_lynk.py.md</a>（<code>docs/scripts/ql_lynk.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>Qoder每日签到</td>

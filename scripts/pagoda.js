@@ -24,6 +24,83 @@
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
 const https = require('node:https');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -37,6 +114,9 @@ const clock = () => new Date().toTimeString().slice(0, 8);
 const log = s => console.log(`[${clock()}] ${s}`);
 const duration = start => `${((Date.now() - start) / 1000).toFixed(2)}秒`;
 class TaskError extends Error {}
+class ServiceStop extends TaskError {}
+const RESTRICTED_STATUS = new Set([401, 403, 412, 418, 423, 429, 451, 503]);
+const RESTRICTED_NOTICE = /验证码|人机验证|安全验证|风控|访问受限|限流|请求频繁|请先登录|captcha|risk.control|rate.limit|too many requests|verify.{0,16}human/i;
 
 function parseAccount(line) {
   let account;
@@ -83,6 +163,11 @@ function requestSign(account) {
       error ? reject(error) : resolve(value);
     };
     const req = https.request(account.url, { method: 'GET', headers: account.headers }, res => {
+      if (RESTRICTED_STATUS.has(res.statusCode)) {
+        finish(new ServiceStop(`百果园要求验证或限制访问（HTTP ${res.statusCode}），请在官方小程序核对`));
+        res.destroy();
+        return;
+      }
       if (res.statusCode < 200 || res.statusCode >= 300) {
         finish(new TaskError(`签到 HTTP 状态异常（${res.statusCode}），未跟随重定向`));
         res.destroy();
@@ -101,11 +186,24 @@ function requestSign(account) {
       res.on('aborted', () => finish(new TaskError('签到响应中断')));
       res.on('end', () => {
         if (finished) return;
+        const text = Buffer.concat(chunks).toString('utf8');
         let value;
-        try { value = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-        catch { finish(new TaskError('签到响应不是有效 JSON')); return; }
+        try { value = JSON.parse(text); }
+        catch {
+          const error = RESTRICTED_NOTICE.test(text.slice(0, 4096))
+            ? new ServiceStop('百果园要求验证或限制访问，请在官方小程序核对')
+            : new TaskError('签到响应不是有效 JSON');
+          finish(error);
+          return;
+        }
         if (!value || typeof value !== 'object' || Array.isArray(value)) {
           finish(new TaskError('签到响应结构不符合约定')); return;
+        }
+        if (RESTRICTED_STATUS.has(Number(value.errorCode)) ||
+            [value.msg, value.message, value.errorMessage].some(item =>
+              typeof item === 'string' && RESTRICTED_NOTICE.test(item.slice(0, 1024)))) {
+          finish(new ServiceStop('百果园要求验证或限制访问，请在官方小程序核对'));
+          return;
         }
         finish(null, value);
       });
@@ -147,7 +245,7 @@ function notificationSelected() {
   return ['1', 'true', 'yes', 'on'].includes(setting);
 }
 
-async function notify(summary) {
+async function notify(summary, _qlFooter = '') {
   if (dryRun) return '预演跳过，未调用通知模块';
   if (!notificationSelected()) return '未选中或已关闭';
   const files = [
@@ -156,7 +254,7 @@ async function notify(summary) {
   ].filter(Boolean);
   const file = files.find(f => fs.existsSync(f));
   if (!file) return '通知模块不可用，保留业务退出码';
-  const body = `状态：${summary.status}\n账号总数：${summary.accounts}，成功：${summary.success}，失败：${summary.failed}\n已签到：${summary.alreadyComplete}，跳过：${summary.skipped}`;
+  const body = (`状态：${summary.status}\n账号总数：${summary.accounts}，成功：${summary.success}，失败：${summary.failed}\n已签到：${summary.alreadyComplete}，跳过：${summary.skipped}` + (_qlFooter ? '\n' + _qlFooter : ''));
   return new Promise(resolve => {
     let settled = false;
     let timer;
@@ -174,8 +272,9 @@ async function main() {
   const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   const summary = { task: TITLE, mode: dryRun ? 'dry-run' : 'live', accounts: lines.length,
     success: 0, failed: 0, alreadyComplete: 0, skipped: 0, configurationErrors: 0, results: [] };
+  let stopped = false;
   log(`========== ${TITLE} ==========`);
-  log(`开始时间：${new Date(START).toISOString()}；模式：${dryRun ? '断网预演' : '正式签到'}；账号数：${lines.length}`);
+  log(`🕒 开始时间：${new Date(START).toISOString()}；模式：${dryRun ? '断网预演' : '正式签到'}；账号数：${lines.length}`);
   log('阶段 1 配置检查：每个非空行独立处理，不输出请求或凭据');
   if (!lines.length) {
     summary.configurationErrors++;
@@ -201,6 +300,9 @@ async function main() {
         if (dryRun) {
           result.skipped++;
           log(`账号 ${i + 1} / 阶段 2 ⏭️ DRY_RUN_OK：配置有效，未发送签到请求；耗时 ${duration(stageStart)}`);
+        } else if (stopped) {
+          result.skipped++;
+          log(`账号 ${i + 1} / 阶段 2 ⏭️ 同一服务已要求验证或限制访问，本账号未发送请求；耗时 ${duration(stageStart)}`);
         } else {
           const response = await requestSign(account);
           showIdentity(response);
@@ -213,12 +315,13 @@ async function main() {
           } else throw new TaskError('签到未通过业务成功检查，请更新会话或人工核对');
         }
       } catch (e) {
+        if (e instanceof ServiceStop) stopped = true;
         result.failed++;
         log(`账号 ${i + 1} / 阶段 2 ❌ ${e instanceof TaskError ? e.message : '签到处理失败'}；耗时 ${duration(stageStart)}`);
       }
     }
     if (result.failed) summary.failed++;
-    else if (dryRun) summary.skipped++;
+    else if (result.skipped) summary.skipped++;
     else summary.success++;
     summary.alreadyComplete += result.alreadyComplete;
     result.durationMs = Date.now() - start;
@@ -226,20 +329,37 @@ async function main() {
     log(`账号 ${i + 1} 统计：总任务 ${result.total}，成功 ${result.success}，已完成 ${result.alreadyComplete}，跳过 ${result.skipped}，失败 ${result.failed}；耗时 ${duration(start)}`);
   }
   const exitCode = summary.configurationErrors || summary.failed ? 1 : 0;
-  summary.status = summary.configurationErrors ? 'configuration-error' : summary.failed ? (summary.success || summary.skipped ? 'partial-failure' : 'failure') : dryRun ? 'dry-run' : 'success';
+  const partialSuccess = summary.success || (dryRun && summary.skipped);
+  summary.status = summary.configurationErrors ? 'configuration-error' : summary.failed ? (partialSuccess ? 'partial-failure' : 'failure') : dryRun ? 'dry-run' : 'success';
+  summary.accountStatistics = {
+    total: summary.accounts,
+    success: summary.success - summary.alreadyComplete,
+    alreadyComplete: summary.alreadyComplete,
+    skipped: dryRun ? 0 : summary.skipped,
+    dryRunPassed: dryRun ? summary.skipped : 0,
+    failed: summary.failed,
+  };
+  summary.taskStatistics = summary.results.reduce((total, account) => {
+    for (const key of Object.keys(total)) total[key] += account[key];
+    return total;
+  }, {total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0});
   process.exitCode = exitCode;
   const notifyStart = Date.now();
   log('阶段 3 脱敏总结通知开始');
-  try { summary.notification = await notify(summary); }
+  const {text: _qlRunFooter} = await qinglongRandomText({dryRun: dryRun || stopped, timeoutMs: 3000});
+  try { summary.notification = await notify(summary, _qlRunFooter); }
   catch { summary.notification = '通知失败，保留业务退出码'; }
   log(`阶段 3 ${summary.notification}；耗时 ${duration(notifyStart)}`);
   summary.durationMs = Date.now() - START;
   summary.finishedAt = new Date().toISOString();
   log('----------------------------------------');
-  log(`账号统计：总数 ${summary.accounts}，成功 ${summary.success}（含已签到 ${summary.alreadyComplete}），失败 ${summary.failed}，预演跳过 ${summary.skipped}；配置错误 ${summary.configurationErrors}`);
-  log(`子任务统计：总数 ${summary.results.length}，成功 ${summary.results.reduce((n, r) => n + r.success, 0)}，已完成 ${summary.alreadyComplete}，跳过 ${summary.skipped}，失败 ${summary.failed}`);
+  const accounts = summary.accountStatistics;
+  const tasks = summary.taskStatistics;
+  log(`账号统计：总数 ${accounts.total}，成功 ${accounts.success}，已签到 ${accounts.alreadyComplete}，失败 ${accounts.failed}，跳过 ${accounts.skipped}，预演通过 ${accounts.dryRunPassed}；配置错误 ${summary.configurationErrors}`);
+  log(`子任务统计：总数 ${tasks.total}，成功 ${tasks.success}，已完成 ${tasks.alreadyComplete}，跳过 ${tasks.skipped}，失败 ${tasks.failed}`);
   log(`完成时间：${summary.finishedAt}；总耗时：${duration(START)}；最终状态：${summary.status}；退出码：${exitCode}`);
   console.log(`TASK_SUMMARY=${JSON.stringify(summary)}`);
+  console.log(_qlRunFooter);
 }
 
 main().catch(() => {

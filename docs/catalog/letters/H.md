@@ -1,6 +1,6 @@
 # 字母索引 · H
 
-共 **11** 个脚本。返回 [`目录首页`](../README.md)。
+共 **9** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -55,14 +55,6 @@
 <td><a href="../../scripts/hlyl.py.md">hlyl.py.md</a>（<code>docs/scripts/hlyl.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>我在校园日检日报</td>
-<td><code>scripts/hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py</code></td>
-<td><code>python3 scripts/hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py</code></td>
-<td nowrap>3 8,12,18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py.md">hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py.md</a>（<code>docs/scripts/hotococoaco_wozaixiaoyuanpuncher_actions_wzxy.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>HoYoLAB 多游戏每日签到</td>
 <td><code>scripts/hoyolab_checkin.py</code></td>
 <td><code>python3 scripts/hoyolab_checkin.py</code></td>
@@ -77,14 +69,6 @@
 <td nowrap>21 9,18 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/hsay.py.md">hsay.py.md</a>（<code>docs/scripts/hsay.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>华润通微信版签到</td>
-<td><code>scripts/huaruntong_wx.py</code></td>
-<td><code>python3 scripts/huaruntong_wx.py</code></td>
-<td nowrap>18 1 1 1 1</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/huaruntong_wx.py.md">huaruntong_wx.py.md</a>（<code>docs/scripts/huaruntong_wx.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>华住会签到</td>

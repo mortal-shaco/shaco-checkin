@@ -1,6 +1,6 @@
 # 字母索引 · F
 
-共 **13** 个脚本。返回 [`目录首页`](../README.md)。
+共 **10** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -15,36 +15,12 @@
 </thead>
 <tbody>
 <tr>
-<td nowrap>电子科大晚安成电打卡</td>
-<td><code>scripts/faq_daily_checkin.py</code></td>
-<td><code>python3 scripts/faq_daily_checkin.py</code></td>
-<td nowrap>25 21 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/faq_daily_checkin.py.md">faq_daily_checkin.py.md</a>（<code>docs/scripts/faq_daily_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>今日校园广东海洋大学签到</td>
-<td><code>scripts/fcpdaily_2_0.py</code></td>
-<td><code>python3 scripts/fcpdaily_2_0.py</code></td>
-<td nowrap>58 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/fcpdaily_2_0.py.md">fcpdaily_2_0.py.md</a>（<code>docs/scripts/fcpdaily_2_0.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>威锋网签到</td>
 <td><code>scripts/feng.js</code></td>
 <td><code>node scripts/feng.js</code></td>
 <td nowrap>16 10 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/feng.js.md">feng.js.md</a>（<code>docs/scripts/feng.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>今日校园同学列表</td>
-<td><code>scripts/find_student.py</code></td>
-<td><code>python3 scripts/find_student.py</code></td>
-<td nowrap>59 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/find_student.py.md">find_student.py.md</a>（<code>docs/scripts/find_student.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>FL 自动登录签到</td>

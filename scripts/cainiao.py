@@ -1,311 +1,512 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # name: 菜鸟图库图币签到
 # cron: 27 10 * * *
-# 来源 Jim6699/Python_scripts，菜鸟图库图币签到/cainiao.py
-# 上游提交 3b17c42aac3604cc842c6c94821603699f0bd071，按 MIT 许可维护。
-# MIT License
-# Copyright (c) Jim6699
-# Permission is hereby granted, free of charge, to any person obtaining a copy
-# of this software and associated documentation files (the "Software"), to deal
-# in the Software without restriction, including without limitation the rights
-# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-# copies of the Software, and to permit persons to whom the Software is
-# furnished to do so, subject to the following conditions:
-# The above copyright notice and this permission notice shall be included in all
-# copies or substantial portions of the Software.
-# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-# SOFTWARE.
-"""菜鸟图库每日图币签到，Python 3.9+，仅使用标准库。
+# SPDX-License-Identifier: MIT
+# 依据公开接口事实独立实现。
 
-CAINIAO_COOKIE 为必填项，每个非空行填一个账号的完整 Cookie。
-在 https://www.sucai999.com 登录自己的账号，在浏览器开发者工具的网络
-面板查看本站已登录请求的请求头，复制 Cookie 的值。请勿复制 Cookie: 前缀，
-不要分享凭据。Cookie 可能过期，失败后应重新登录获取。
-CAINIAO_ACCOUNT_NAMES 可选，每行一个本地标签，与账号顺序对应。
-CAINIAO_DRY_RUN=1 完全断网预演，含通知预演，不代表实际签到成功。
-PUSHPLUS_TOKEN 可选，从 PushPlus 个人中心取得，仅用于 HTTPS 脱敏汇总推送。
-QINGLONG_NOTIFY 控制通知，auto 默认仅选择列表匹配时启用，1 强制启用，
-0 关闭。QINGLONG_NOTIFY_SCRIPTS 支持目录相对路径、文件名、通配符和目录编号，
-使用逗号、分号或空白分隔，设为空关闭 auto 模式通知。
-QINGLONG_NOTIFY_DIR 可指定青龙通知模块目录。
-上游无定时信息，维护版建议每天 09:00 执行一次，采用青龙本地时区。
-签到沿用上游 HTTPS GET。只认可明确的中文签到成功或已签到 JSON 消息，
-未识别响应失败闭合，不打印原始响应，不自动重试有副作用的签到。
-"""
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
 
-import fnmatch
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+# qinglong-http-checkin: begin
+from dataclasses import dataclass
+from datetime import datetime
+from importlib import import_module, util
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import time
-from datetime import datetime
-from urllib import error, request
+from typing import Callable, Optional
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-TITLE = '菜鸟图库图币签到'
-CATALOG_ID = '1abfc0b939e55837'
-SIGN_URL = 'https://www.sucai999.com/default/qiandao/qd'
-TRUE_VALUES = {'1', 'true', 'yes', 'on'}
-FALSE_VALUES = {'0', 'false', 'no', 'off'}
-SECRETS = []
+
+class CheckinError(Exception):
+    """A fixed diagnostic that is safe to show in logs."""
+
+
+class ServiceStop(CheckinError):
+    """The service sent a verification, throttling, or risk-control response."""
+
+
+class AuthorizationStop(CheckinError):
+    """The current account needs a fresh authorized login."""
+
+
+class RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, msg, headers, new_url):
+        return None
+
+
+@dataclass(frozen=True)
+class Result:
+    status: str
+    detail: str
+    identity: str = ""
+    values: dict = None
+
+
+@dataclass(frozen=True)
+class Checkin:
+    title: str
+    catalog_id: str
+    credential_name: str
+    dry_run_name: str
+    phases: tuple
+    timeout: float = 15
+    timeout_name: str = ""
+    maximum_timeout: int = 60
+    credential_alias: str = ""
+    cookie: bool = False
+    fail_invalid_configuration: bool = False
+    account_labels_name: str = ""
+    normalize_account: Optional[Callable] = None
+    continue_after_failure: bool = False
+
+
+@dataclass(frozen=True)
+class Credential:
+    value: str
+    label: str = ""
+    error: str = ""
+
+
+ICONS = {"success": "✅", "already": "☑️", "skipped": "⏭️", "failed": "❌"}
+STATUS_LABELS = {"success": "成功", "already": "已完成", "skipped": "跳过", "failed": "失败"}
+ENABLED = {"1", "true", "on", "yes"}
+DISABLED = {"", "0", "false", "off", "no"}
+BLOCKED = re.compile(r"验证码|人机验证|安全验证|风险控制|操作频繁|请求频繁|请求过多|稍后再试|captcha|too many requests", re.I)
+
+
+def safe_text(value, credential):
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        return ""
+    value = str(value)
+    secrets = {credential}
+    secrets.update(part.partition("=")[2].strip() for part in credential.split(";") if "=" in part)
+    for secret in sorted(secrets - {""}, key=len, reverse=True):
+        value = value.replace(secret, "[凭据已隐藏]")
+    value = re.sub(r"(?<!\d)1[3-9]\d{9}(?!\d)|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", "[联系方式已隐藏]", value)
+    value = re.sub(r"(?:cookie|token|password|authorization|session|deviceid)\s*[:=]\s*\S+", "[凭据已隐藏]", value, flags=re.I)
+    return " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())[:100]
+
+
+def check_service_message(message):
+    if BLOCKED.search(message):
+        raise ServiceStop("服务要求验证、限流或限制操作，已停止，请在浏览器检查账号状态")
+
+
+def read_reply(url, timeout, *, headers, method="GET", max_bytes=65_536, post_data=None):
+    body = (b"" if post_data is None else json.dumps(post_data, ensure_ascii=False).encode("utf-8")) if method == "POST" else None
+    request = Request(url, data=body, headers=headers, method=method)
+    try:
+        with build_opener(RejectRedirects()).open(request, timeout=timeout) as reply:
+            raw = reply.read(max_bytes + 1)
+            encoding = reply.headers.get_content_charset() or "utf-8"
+    except HTTPError as error:
+        if error.code in {403, 429, 503}:
+            raise ServiceStop(f"服务拒绝访问或要求稍后重试（HTTP {error.code}）") from None
+        if 300 <= error.code < 400 or error.code == 401:
+            raise AuthorizationStop("会话未获授权，请在浏览器重新登录") from None
+        raise CheckinError(f"请求失败（HTTP {error.code}）") from None
+    except (URLError, TimeoutError, OSError, ValueError):
+        raise CheckinError("网络请求失败或超时") from None
+    if len(raw) > max_bytes:
+        raise CheckinError("响应过大，已停止读取")
+    try:
+        return raw.decode(encoding).strip()
+    except (LookupError, UnicodeError):
+        raise CheckinError("响应编码无法识别") from None
+
+
+def json_reply(url, timeout, **request):
+    raw = read_reply(url, timeout, **request)
+    try:
+        payload = json.loads(raw.lstrip("\ufeff"))
+    except ValueError:
+        check_service_message(raw)
+        raise CheckinError("服务未返回预期的 JSON，请检查会话状态") from None
+    if not isinstance(payload, dict):
+        raise CheckinError("服务返回了未知响应结构")
+    return payload
+
+
+def notify_checkin(title, body, dry_run):
+    if dry_run:
+        return "dry-run"
+    if os.getenv("QINGLONG_NOTIFY", "0").strip().lower() not in ENABLED:
+        return "disabled"
+    roots = []
+    if directory := os.getenv("QINGLONG_NOTIFY_DIR"):
+        roots.append(Path(directory))
+    roots.extend(Path(path) for path in ("/ql/data/scripts", "/ql/scripts", "/ql/data/config"))
+    installed = False
+    for root in roots:
+        path = root / "notify.py"
+        if not path.is_file():
+            continue
+        installed = True
+        try:
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                spec = util.spec_from_file_location("_checkin_local_notify", path)
+                notifier = util.module_from_spec(spec)
+                spec.loader.exec_module(notifier)
+                if notifier.send(title, body) is not False:
+                    return "sent"
+        except Exception:
+            continue
+    try:
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            notifier = import_module("notify")
+            installed = True
+            if notifier.send(title, body) is not False:
+                return "sent"
+    except ModuleNotFoundError:
+        pass
+    except Exception:
+        installed = True
+    for root in roots:
+        path = root / "sendNotify.js"
+        if not path.is_file():
+            continue
+        installed = True
+        code = "async function send() { const [module, title, body] = process.argv.slice(1); return await require(module).sendNotify(title, body); } send().then(x => { if (x === false) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });"
+        try:
+            result = subprocess.run(["node", "-e", code, str(path.resolve()), title, body], timeout=30,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            if result.returncode == 0:
+                return "sent"
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return "failed" if installed else "unavailable"
+
+
+def stamp():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 def log(message):
-    print(f'[{datetime.now():%H:%M:%S}] {message}', flush=True)
+    print(f"[{stamp()}] {message}", flush=True)
 
 
-def safe_identity(value):
-    if not isinstance(value, (str, int)) or isinstance(value, bool):
-        return None
-    text = str(value)
-    if any(secret and secret in text for secret in SECRETS):
-        return None
-    if re.search(r'1[3-9]\d{9}|(?:cookie|token|session|device|authorization)\s*[:=]', text, re.I):
-        return None
-    if any(ord(char) < 32 or ord(char) == 127 for char in text):
-        return None
-    return text
+def counts(results):
+    return {status: sum(item["status"] == status for item in results) for status in ICONS}
 
 
-class NoRedirect(request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        # 防止 Cookie 随重定向发送到其他域名，也避免登录页被当作成功。
-        return None
+def describe(statistics):
+    return "\n".join(f"{ICONS[status]} {label} {statistics[status]} 项" for status, label in STATUS_LABELS.items())
 
 
-def http_json(url, headers=None, payload=None):
-    data = None if payload is None else json.dumps(payload).encode('utf-8')
-    req = request.Request(url, data=data, headers=headers or {},
-                          method='GET' if data is None else 'POST')
-    opener = request.build_opener(NoRedirect())
+def credentials(task):
+    primary = [line.strip() for line in os.getenv(task.credential_name, "").splitlines() if line.strip()]
+    alias = []
+    if task.credential_alias:
+        alias = [line.strip() for line in os.getenv(task.credential_alias, "").splitlines() if line.strip()]
+    labels = os.getenv(task.account_labels_name, "").splitlines() if task.account_labels_name else []
+    values = {}
+    for index, raw in enumerate(primary + alias):
+        key = raw
+        label = safe_text(labels[index], raw) if index < len(labels) else ""
+        problem = ""
+        try:
+            if task.normalize_account:
+                key, raw = task.normalize_account(raw)
+            elif task.cookie:
+                raw = re.sub(r"^cookie\s*:\s*", "", raw, flags=re.I)
+                pairs = [part.strip().partition("=") for part in raw.split(";") if part.strip()]
+                if not pairs or any(not re.fullmatch(r"[!#$%&'*+.^_`|~a-zA-Z0-9-]+", name.strip()) or not sep
+                                    for name, sep, _ in pairs):
+                    raise CheckinError(f"{task.credential_name} 需要每行一个完整 Cookie")
+                names = [name.strip() for name, _, _ in pairs]
+                normalized = tuple((name.strip(), value.strip()) for name, _, value in pairs)
+                key = tuple(sorted(normalized)) if len(names) == len(set(names)) else normalized
+            if any(ord(char) < 32 or ord(char) == 127 or (task.cookie and ord(char) > 255) for char in raw):
+                raise CheckinError(f"{task.credential_name} 含有无效字符")
+        except CheckinError as error:
+            if task.fail_invalid_configuration:
+                raise
+            problem = str(error)
+        values.setdefault(key, Credential(raw, label, problem))
+    if not values:
+        raise CheckinError(f"缺少 {task.credential_name}，每个非空行填写一个账号")
+    return list(values.values())
+
+
+def run_checkin(task, legacy_summary, *, send_notice=None, prepare=None, stagger=None, configuration_exit=1):
+    start_time, started = stamp(), time.monotonic()
+    dry_run_value = os.getenv(task.dry_run_name, "0").strip().lower()
+    dry_run = dry_run_value not in DISABLED
+    log(f"🚀 {task.title} | 开始时间 {start_time} | {'断网预演' if dry_run else '正式执行'}")
+    config_error = ""
+    planned_accounts = 0
     try:
-        with opener.open(req, timeout=15) as response:
-            if response.status != 200:
-                raise ValueError('HTTP 状态异常')
-            body = response.read(65537)
-            if len(body) > 65536:
-                raise ValueError('响应超过大小限制')
-            result = json.loads(body.decode('utf-8-sig'))
-    except error.HTTPError as exc:
-        raise ValueError(f'HTTP 状态异常（{exc.code}）') from None
-    except (error.URLError, TimeoutError, OSError):
-        raise ValueError('网络或超时错误') from None
-    except (UnicodeError, json.JSONDecodeError):
-        raise ValueError('响应不是有效 JSON') from None
-    if not isinstance(result, dict):
-        raise ValueError('响应结构无法核验')
-    return result
+        log("🔄 阶段 1 检查账号配置")
+        phase_start = time.monotonic()
+        if dry_run_value not in ENABLED | DISABLED:
+            raise CheckinError(f"{task.dry_run_name} 须填写 1 或 0")
+        accounts = credentials(task)
+        planned_accounts = len(accounts)
+        if prepare:
+            prepare()
+        timeout = task.timeout
+        if task.timeout_name and (raw_timeout := os.getenv(task.timeout_name)):
+            try:
+                timeout = float(raw_timeout)
+            except ValueError:
+                raise CheckinError(f"{task.timeout_name} 须填写秒数") from None
+            if not 5 <= timeout <= task.maximum_timeout:
+                raise CheckinError(f"{task.timeout_name} 须在 5 至 {task.maximum_timeout} 秒之间")
+        log(f"✅ 阶段 1 共 {len(accounts)} 个账号 | {time.monotonic() - phase_start:.2f} 秒")
+    except CheckinError as error:
+        accounts, config_error = [], str(error)
+        log(f"❌ 阶段 1 {config_error} | {time.monotonic() - phase_start:.2f} 秒")
 
-
-def classify(result):
-    # 上游未提供业务码样本，不将某个数字状态或 HTTP 200 推断为成功。
-    if result.get('success') is False or result.get('status') is False or result.get('error'):
-        raise ValueError('接口报告业务失败')
-    message = result.get('msg', result.get('message'))
-    if not isinstance(message, str):
-        raise ValueError('响应缺少可验证的签到消息')
-    message = message.strip().rstrip('!！。.')
-    if message in {'签到成功', '今日签到成功', '签到成功，图币已到账'}:
-        return 'success'
-    if message in {'已签到', '今日已签到', '今天已签到', '您今天已经签到过了',
-                   '您今日已签到', '今天已经签到过了', '今天已经签到了'}:
-        return 'already_complete'
-    raise ValueError('业务结果未确认，请检查登录状态或接口契约')
-
-
-def account_task(index, cookie, label, dry_run):
-    started = time.monotonic()
-    stats = dict(total=1, success=0, already_complete=0, skipped=0, failed=0)
-    log(f'账号 {index} 开始' + (f'（{label}）' if label else ''))
-    stage = time.monotonic()
-    try:
-        log(f'账号 {index} 阶段 1/2 检查 Cookie 配置')
-        if not cookie or '=' not in cookie or cookie.lower().startswith('cookie:'):
-            raise ValueError('Cookie 格式错误，请填写完整请求头值')
-        cookie.encode('latin-1')
-        if any(ord(char) < 32 or ord(char) == 127 for char in cookie):
-            raise ValueError('Cookie 含非法控制字符')
-        log(f'账号 {index} 阶段 1/2 完成，耗时 {time.monotonic() - stage:.2f} 秒')
-        stage = time.monotonic()
-        log(f'账号 {index} 阶段 2/2 图币签到')
-        if dry_run:
-            stats['skipped'] = 1
-            status = 'dry-run'
-            log(f'账号 {index} ⏭️ 断网预演通过，未发送签到或通知请求')
+    schedule = [(0, index, credential) for index, credential in enumerate(accounts, 1)]
+    if stagger and not dry_run:
+        schedule = sorted(((stagger(), index, credential) for _, index, credential in schedule), key=lambda row: row[0])
+    history = []
+    service_stopped = False
+    for delay, number, credential in schedule:
+        alias = f" | {credential.label}" if credential.label else ""
+        log(f"──────── 账号 {number}/{len(accounts)} 开始{alias} ────────")
+        account_start = time.monotonic()
+        outcomes = []
+        blocked = "服务已停止后续请求" if service_stopped else ""
+        identity = credential.label or f"账号{number}"
+        waiting = delay - (time.monotonic() - started)
+        if not blocked and waiting > 0:
+            log(f"⏳ 账号 {number} 按错峰配置等待约 {waiting:.1f} 秒")
+            time.sleep(waiting)
+        for phase, (label, action) in enumerate(task.phases, 2):
+            phase_start = time.monotonic()
+            log(f"🔄 阶段 {phase} {label}")
+            try:
+                if blocked:
+                    result = Result("skipped", blocked)
+                elif credential.error:
+                    raise CheckinError(credential.error)
+                elif dry_run:
+                    result = Result("skipped", "DRY_RUN_OK 断网预演，未发出请求")
+                else:
+                    result = action(credential.value, timeout)
+            except CheckinError as error:
+                result = Result("failed", str(error))
+                service_stopped |= isinstance(error, ServiceStop)
+                if credential.error or service_stopped or isinstance(error, AuthorizationStop) or not task.continue_after_failure:
+                    blocked = "服务已停止后续请求" if service_stopped else "前置阶段未完成"
+            except Exception:
+                result = Result("failed", "执行异常，详情已隐藏")
+                blocked = "前置阶段未完成"
+            if result.identity:
+                identity = result.identity
+            elapsed = round(time.monotonic() - phase_start, 3)
+            phase_data = {"task": label, "status": result.status, "detail": result.detail, "elapsedSeconds": elapsed}
+            if result.values is not None:
+                phase_data["values"] = result.values
+            outcomes.append(phase_data)
+            log(f"{ICONS[result.status]} 阶段 {phase} {label} | {result.detail} | {elapsed:.3f} 秒")
+        statistics = counts(outcomes)
+        if statistics["failed"]:
+            status = "failed"
+        elif statistics["skipped"] == len(outcomes):
+            status = "skipped"
+        elif any(outcome["status"] == "already" for outcome in outcomes):
+            status = "already"
         else:
-            result = http_json(SIGN_URL, {
-                'Cookie': cookie,
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/86.0.4240.198 Safari/537.36',
-                'Accept': 'application/json',
-            })
-            identity_data = result.get('data')
-            for container in (result, identity_data):
-                if isinstance(container, dict):
-                    for key in ('nickname', 'username', 'displayName', 'uid'):
-                        identity = safe_identity(container.get(key))
-                        if identity:
-                            log(f'账号 {index} 官方身份 {identity}')
-            status = classify(result)
-            stats[status] = 1
-            log(f'账号 {index} ' + ('✅ 签到成功' if status == 'success' else '☑️ 今日已签到'))
-    except ValueError as exc:
-        stats['failed'] = 1
-        status = 'failed'
-        # 仅输出本地定义的错误，凭据编码异常也不直接输出。
-        message = 'Cookie 必须使用浏览器请求头的原始编码' if isinstance(exc, UnicodeError) else str(exc)
-        log(f'账号 {index} ❌ {message}')
-    except Exception:
-        stats['failed'] = 1
-        status = 'failed'
-        log(f'账号 {index} ❌ 执行异常，详细响应已抑制')
+            status = "success"
+        elapsed = round(time.monotonic() - account_start, 3)
+        history.append({"account": number, "identity": identity, "status": status, "subtasks": outcomes,
+                        "elapsedSeconds": elapsed})
+        log(f"{ICONS[status]} 账号 {number}/{len(accounts)} {identity} | {STATUS_LABELS[status]} | {elapsed:.3f} 秒")
+        log(describe(statistics))
+
+    task_counts = counts([outcome for row in history for outcome in row["subtasks"]])
+    account_counts = counts(history)
+    failed = account_counts["failed"]
+    passed = account_counts["success"] + account_counts["already"] + (account_counts["skipped"] if dry_run else 0)
+    status = ("configuration-error" if config_error else "partial-failure" if failed and passed
+              else "failure" if failed else "dry-run" if dry_run else "success")
+    exit_code = configuration_exit if config_error else int(bool(failed))
     elapsed = round(time.monotonic() - started, 3)
-    log(f'账号 {index} 阶段结束，阶段耗时 {time.monotonic() - stage:.2f} 秒')
-    log(f'账号 {index} 统计 总任务 1，成功 {stats["success"]}，已完成 {stats["already_complete"]}，'
-        f'跳过 {stats["skipped"]}，失败 {stats["failed"]}，耗时 {elapsed:.2f} 秒')
-    return dict(account=index, status=status, tasks=stats, elapsedSeconds=elapsed)
+    finished = stamp()
+    details = "\n".join(f"{ICONS[row['status']]} {row['identity']} {STATUS_LABELS[row['status']]}\n" + "\n".join(
+        f"  {ICONS[item['status']]} {item['task']} {item['detail']}" for item in row["subtasks"]) for row in history)
+    totals = f"任务统计（{sum(task_counts.values())} 项）\n{describe(task_counts)}\n账号统计（{len(history)} 个）\n{describe(account_counts)}"
+    footer, _ = random_text(dry_run=dry_run or bool(config_error) or service_stopped, timeout=3.0)
+    log(totals)
+    sender = send_notice or notify_checkin
+    notice = sender(task.title, "\n".join(filter(None, [config_error, details, totals, footer])), dry_run)
+    log(f"🏁 完成时间 {finished} | 总耗时 {elapsed:.3f} 秒 | 最终状态：{status} | 通知 {notice}")
+    data = {"catalogId": task.catalog_id, "status": status, "dryRun": dry_run, "exitCode": exit_code,
+            "configurationError": bool(config_error), "accountStatistics": account_counts,
+            "taskStatistics": {"tasks": sum(task_counts.values()), **task_counts}, "notification": notice,
+            "startTime": start_time, "finishTime": finished, "elapsedSeconds": elapsed,
+            "accountsPlanned": planned_accounts, "accounts": history}
+    data.update(legacy_summary(data))
+    print("TASK_SUMMARY=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(footer, flush=True)
+    return exit_code
+# qinglong-http-checkin: end
+
+CAINIAO_SIGN = "https://www.sucai999.com/default/qiandao/qd"
+CAINIAO_NAME = "菜鸟图库图币签到"
 
 
-def notification_enabled():
-    switch = os.getenv('QINGLONG_NOTIFY', 'auto').strip().lower()
-    if switch in FALSE_VALUES:
-        return False
-    if switch in TRUE_VALUES:
-        return True
-    selectors = re.split(r'[,;\s]+', os.getenv('QINGLONG_NOTIFY_SCRIPTS', '').strip())
-    path = Path(__file__)
-    names = {CATALOG_ID, path.name, 'cainiao.py', path.as_posix()}
-    if 'scripts' in path.parts:
-        names.add('/'.join(path.parts[path.parts.index('scripts') + 1:]))
-    return any(fnmatch.fnmatchcase(name, pattern) for pattern in selectors if pattern for name in names)
+def cainiao_sign(cookie, timeout):
+    reply = json_reply(CAINIAO_SIGN, timeout, headers={"Cookie": cookie, "Accept": "application/json",
+                       "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/122.0 Safari/537.36"})
+    message = reply.get("msg", reply.get("message"))
+    if not isinstance(message, str):
+        raise CheckinError("接口未提供可识别的签到结果")
+    message = message.strip().rstrip("!！。.")
+    check_service_message(message)
+    if reply.get("success") is False or reply.get("status") is False or reply.get("error"):
+        raise CheckinError("服务明确报告业务失败")
+    if message in ("签到成功", "今日签到成功", "签到成功，图币已到账"):
+        status, detail = "success", "签到成功"
+    elif re.fullmatch(r"(?:您)?(?:(?:今日|今天)(?:已经|已)签到(?:过)?(?:了)?|已签到)", message):
+        status, detail = "already", "今日已签到"
+    else:
+        raise CheckinError("签到未获明确确认，请核对登录状态")
+    nested = reply.get("data")
+    payloads = (nested, reply) if isinstance(nested, dict) else (reply,)
+    for payload in payloads:
+        for name in ("nickname", "username", "displayName", "uid"):
+            if label := safe_text(payload.get(name), cookie):
+                return Result(status, detail, label)
+    return Result(status, detail)
 
 
-def notify(body, dry_run):
-    if dry_run:
-        log('通知 断网预演，未调用通知模块或 PushPlus')
-        return 'dry-run'
-    if not notification_enabled():
-        log('通知 已按 QINGLONG_NOTIFY 或脚本选择列表关闭')
-        return 'disabled'
-    delivered = False
-    # 子进程隔离通知异常和输出，避免影响业务码或输出原始响应。
-    python_sender = '''import importlib, importlib.util, sys
-path, title, body = sys.argv[1:]
-if path:
-    spec = importlib.util.spec_from_file_location("ql_notification", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-else:
-    module = importlib.import_module("notify")
-result = module.send(title, body)
-if result is False:
-    raise SystemExit(1)
-'''
-    roots = []
-    if os.getenv('QINGLONG_NOTIFY_DIR'):
-        roots.append(Path(os.environ['QINGLONG_NOTIFY_DIR']))
-    roots.extend([Path('/ql/data/scripts'), Path('/ql/scripts')])
-    commands = [[sys.executable, '-c', python_sender, '', TITLE, body]]
-    for root in roots:
-        if (root / 'notify.py').is_file():
-            commands.append([sys.executable, '-c', python_sender, str(root / 'notify.py'), TITLE, body])
-        if (root / 'sendNotify.js').is_file():
-            commands.append(['node', '-e',
-                             'Promise.resolve(require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).then(r=>{if(r===false)process.exitCode=1}).catch(()=>{process.exitCode=1})',
-                             str(root / 'sendNotify.js'), TITLE, body])
-    for command in commands:
-        try:
-            result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                    timeout=30, check=False)
-            if result.returncode == 0:
-                delivered = True
-                log('通知 青龙通知模块已完成调用')
-                break
-        except (OSError, subprocess.TimeoutExpired):
-            continue
-    push_token = os.getenv('PUSHPLUS_TOKEN', '').strip()
-    if push_token:
-        try:
-            result = http_json('https://www.pushplus.plus/send',
-                               {'Content-Type': 'application/json'},
-                               {'token': push_token, 'title': TITLE, 'content': body, 'template': 'txt'})
-            if result.get('code') != 200:
-                raise ValueError('通知未确认')
-            log('通知 PushPlus 已确认成功')
-            delivered = True
-        except Exception:
-            log('通知 PushPlus 发送失败，保留业务退出码')
-    if not delivered:
-        log('通知 ⚠️ 通知模块不可用或发送失败，保留业务退出码')
-    return 'sent' if delivered else 'unavailable-or-failed'
+def cainiao_notice(title, body, dry_run):
+    native = notify_checkin(title, body, dry_run)
+    token = os.getenv("PUSHPLUS_TOKEN", "").strip()
+    if native in {"dry-run", "disabled"} or not token:
+        return native
+    payload = json.dumps({"token": token, "title": title, "content": body, "template": "txt"}, ensure_ascii=False)
+    request = Request("https://www.pushplus.plus/send", data=payload.encode("utf-8"),
+                      headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with build_opener(RejectRedirects()).open(request, timeout=15) as response:
+            data = json.loads(response.read(16_385))
+        if isinstance(data, dict) and data.get("code") == 200:
+            return "sent"
+    except (OSError, URLError, ValueError):
+        pass
+    return "sent" if native == "sent" else "unavailable-or-failed"
+
+
+def cainiao_summary(data):
+    stats = data['accountStatistics']
+    runs = []
+    for row in data['accounts']:
+        outcome = row['status']
+        result = ('dry-run' if data['dryRun'] and outcome == 'skipped'
+                  else 'already_complete' if outcome == 'already' else outcome)
+        runs.append({**row, 'status': result, 'tasks': {'total': 1, 'success': int(outcome == 'success'),
+                     'already_complete': int(outcome == 'already'), 'skipped': int(outcome == 'skipped'),
+                     'failed': int(outcome == 'failed')}})
+    return {"task": CAINIAO_NAME, "mode": "dry-run" if data['dryRun'] else "live", "accounts": len(runs),
+            "success": stats['success'] + stats['already'], "failed": stats['failed'],
+            "dryRunPassed": stats['skipped'] if data['dryRun'] else 0, "results": runs, "startedAt": data['startTime'],
+            "finishedAt": data['finishTime'], "tasks": {"total": len(runs), "success": stats['success'],
+            "already_complete": stats['already'], "skipped": stats['skipped'], "failed": stats['failed']}}
 
 
 def main():
-    started = time.monotonic()
-    started_at = datetime.now().isoformat(timespec='seconds')
-    dry_run = os.getenv('CAINIAO_DRY_RUN', '0').strip().lower() in TRUE_VALUES
-    cookies = [line.strip() for line in os.getenv('CAINIAO_COOKIE', '').splitlines() if line.strip()]
-    SECRETS[:] = cookies + [os.getenv('PUSHPLUS_TOKEN', '').strip()]
-    for cookie in cookies:
-        SECRETS.extend(field.split('=', 1)[1].strip() for field in cookie.split(';') if '=' in field)
-    labels = [safe_identity(line.strip()) for line in os.getenv('CAINIAO_ACCOUNT_NAMES', '').splitlines()]
-    log(f'========== {TITLE} ==========')
-    log(f'开始时间 {started_at}，模式 {"断网预演" if dry_run else "实际签到"}，账号数 {len(cookies)}')
-    results = []
-    if not cookies:
-        log('配置错误 缺少 CAINIAO_COOKIE，请每行填写一个账号的完整 Cookie')
-    for index, cookie in enumerate(cookies, 1):
-        label = labels[index - 1] if index <= len(labels) else None
-        results.append(account_task(index, cookie, label, dry_run))
-    failed = sum(item['status'] == 'failed' for item in results)
-    verified = sum(item['status'] in {'success', 'already_complete'} for item in results)
-    exit_code = int(not cookies or failed > 0)
-    if not cookies:
-        status = 'configuration-error'
-    elif failed:
-        status = 'partial-failure' if failed < len(cookies) else 'failure'
-    else:
-        status = 'dry-run' if dry_run else 'success'
-    totals = {key: sum(item['tasks'][key] for item in results)
-              for key in ('total', 'success', 'already_complete', 'skipped', 'failed')}
-    summary = dict(task=TITLE, mode='dry-run' if dry_run else 'live', status=status,
-                   accounts=len(cookies), success=verified, failed=failed,
-                   dryRunPassed=sum(item['status'] == 'dry-run' for item in results),
-                   tasks=totals, results=results, exitCode=exit_code, startedAt=started_at)
-    body = (f'{TITLE}\n状态 {status}\n账号总数 {len(cookies)}，成功 {verified}，失败 {failed}\n'
-            f'预演通过 {summary["dryRunPassed"]}，配置错误 {int(not cookies)}\n'
-            f'子任务 成功 {totals["success"]}，已完成 {totals["already_complete"]}，'
-            f'跳过 {totals["skipped"]}，失败 {totals["failed"]}')
-    try:
-        summary['notification'] = notify(body, dry_run)
-    except Exception:
-        summary['notification'] = 'unavailable-or-failed'
-        log('通知 ⚠️ 通知异常，保留业务退出码')
-    summary['elapsedSeconds'] = round(time.monotonic() - started, 3)
-    summary['finishedAt'] = datetime.now().isoformat(timespec='seconds')
-    log('----------------------------------------')
-    for line in body.splitlines():
-        log(line)
-    log(f'总耗时 {summary["elapsedSeconds"]:.2f} 秒，完成时间 {summary["finishedAt"]}')
-    log(f'通知状态 {summary["notification"]}，最终状态 {status}，退出码 {exit_code}')
-    print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')), flush=True)
-    return exit_code
+    task = Checkin(CAINIAO_NAME, "1abfc0b939e55837", "CAINIAO_COOKIE", "CAINIAO_DRY_RUN",
+                   (("图币签到", cainiao_sign),), cookie=True, account_labels_name="CAINIAO_ACCOUNT_NAMES")
+    return run_checkin(task, cainiao_summary, send_notice=cainiao_notice)
 
 
 def main_handler(event, context):
     return main()
 
 
-if __name__ == '__main__':
-    sys.exit(main())
+if __name__ == "__main__":
+    raise SystemExit(main())

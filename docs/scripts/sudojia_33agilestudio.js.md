@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/sudojia_33agilestudio.js`
 - 青龙命令：`node scripts/sudojia_33agilestudio.js`
 - 建议 Cron：`24 0 * * *`
-- 发布哈希：`bee7357d9201236d0c1fc3f4de939e0b35e77636cfcdd9a9d0dce9cc692d6c8b`
-- 许可证：`GPL-3.0`
+- 发布哈希：`69065b68d3af9993f23c3d13aa1891849220a8bd973e5955916a19d0bf1db3fd`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -70,7 +70,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `bee7357d9201236d0c1fc3f4de939e0b35e77636cfcdd9a9d0dce9cc692d6c8b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/28da2f8c0aec7716`。
+SHA-256 `69065b68d3af9993f23c3d13aa1891849220a8bd973e5955916a19d0bf1db3fd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/28da2f8c0aec7716`。
 
 ## 副作用与风险
 
@@ -80,4 +80,4 @@ SHA-256 `bee7357d9201236d0c1fc3f4de939e0b35e77636cfcdd9a9d0dce9cc692d6c8b`；基
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/web/sudojia_33agilestudio.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/28da2f8c0aec7716/sudojia_33agilestudio.js`。

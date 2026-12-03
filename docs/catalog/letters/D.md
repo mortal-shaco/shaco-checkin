@@ -1,6 +1,6 @@
 # 字母索引 · D
 
-共 **22** 个脚本。返回 [`目录首页`](../README.md)。
+共 **16** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -14,14 +14,6 @@
 </tr>
 </thead>
 <tbody>
-<tr>
-<td nowrap>大潮App签到阅读</td>
-<td><code>scripts/dachao.py</code></td>
-<td><code>python3 scripts/dachao.py</code></td>
-<td nowrap>22 10,14,18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/dachao.py.md">dachao.py.md</a>（<code>docs/scripts/dachao.py.md</code>）</td>
-</tr>
 <tr>
 <td nowrap>大海资源站每日签到</td>
 <td><code>scripts/dahai.js</code></td>
@@ -39,14 +31,6 @@
 <td><a href="../../scripts/daily_benefits.py.md">daily_benefits.py.md</a>（<code>docs/scripts/daily_benefits.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>每日积分签到</td>
-<td><code>scripts/daily_checkin.js</code></td>
-<td><code>node scripts/daily_checkin.js</code></td>
-<td nowrap>30 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/daily_checkin.js.md">daily_checkin.js.md</a>（<code>docs/scripts/daily_checkin.js.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>PSY 每日签到</td>
 <td><code>scripts/daily_checkin.py</code></td>
 <td><code>python3 scripts/daily_checkin.py</code></td>
@@ -61,30 +45,6 @@
 <td nowrap>40 8 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/daily_sign.py.md">daily_sign.py.md</a>（<code>docs/scripts/daily_sign.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>二重螺旋皎皎角每日任务</td>
-<td><code>scripts/daily_tasks.py</code></td>
-<td><code>python3 scripts/daily_tasks.py</code></td>
-<td nowrap>3 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/daily_tasks.py.md">daily_tasks.py.md</a>（<code>docs/scripts/daily_tasks.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>电子科大返校疫情健康打卡</td>
-<td><code>scripts/dailycheck.py</code></td>
-<td><code>python3 scripts/dailycheck.py</code></td>
-<td nowrap>33 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/dailycheck.py.md">dailycheck.py.md</a>（<code>docs/scripts/dailycheck.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>今日校园信息收集</td>
-<td><code>scripts/dailycp.py</code></td>
-<td><code>python3 scripts/dailycp.py</code></td>
-<td nowrap>57 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/dailycp.py.md">dailycp.py.md</a>（<code>docs/scripts/dailycp.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>中国日报</td>
@@ -149,14 +109,6 @@
 <td nowrap>0 0 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/deepflood_checkin.py.md">deepflood_checkin.py.md</a>（<code>docs/scripts/deepflood_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>豆包天天领额度签到</td>
-<td><code>scripts/doubao_daily.py</code></td>
-<td><code>python3 scripts/doubao_daily.py</code></td>
-<td nowrap>23 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/doubao_daily.py.md">doubao_daily.py.md</a>（<code>docs/scripts/doubao_daily.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>豆包工作每日奖励</td>

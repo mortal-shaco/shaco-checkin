@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/l.py`
 - 青龙命令：`python3 scripts/l.py`
 - 建议 Cron：`37 */5 * * *`
-- 发布哈希：`6bfe490545ffb3969e50a05b79dfebd93cc943900db4b26069e8c8dd6a07b70c`
+- 发布哈希：`7215910d63941362a365e1368a9692a5b7a7ba15ea27ca768bfedea4d59352ad`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -91,7 +91,7 @@ LINUXDO_COOKIES 每个非空行一个账号；逐个独立校验和处理，任�
 
 ## 验证与兼容性
 
-SHA-256 `6bfe490545ffb3969e50a05b79dfebd93cc943900db4b26069e8c8dd6a07b70c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f1ad78537129604d`。
+SHA-256 `7215910d63941362a365e1368a9692a5b7a7ba15ea27ca768bfedea4d59352ad`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f1ad78537129604d`。
 
 ## 副作用与风险
 

@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/sudojia_tebu.js`
 - 青龙命令：`node scripts/sudojia_tebu.js`
 - 建议 Cron：`37 1 * * *`
-- 发布哈希：`bdf5135330be05a0596febdb41641601578dd18786db65fb64dc78688078ac69`
-- 许可证：`GPL-3.0`
+- 发布哈希：`48dd653ccb1d2a45e1daa1eeedc0da8d0aab788f3a26c4201f2d1d4b93ad7469`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -16,6 +16,9 @@
 - 支持换行多账号、独立失败处理和非零失败退出码
 - 支持完全断网预演、分阶段日志与单行结构化汇总
 - 通过青龙发送脱敏汇总，通知不可用时保留业务退出码
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
+- 使用 TEBU_JSON 核验特步小程序旧会员会话，每行填写本人官方登录返回的六项驿氪授权字段 JSON。新的商城 Token 和全部原定时任务继续使用 TEBU_TOKEN。
 
 ## 环境变量与参数
 
@@ -53,6 +56,13 @@
 - 获取或设置：可填写已有青龙 sendNotify.js 所在目录；未设置时依次检查 /ql/data/scripts、/ql/scripts。
 - 填写格式：本机通知模块所在目录的绝对路径，仅通知使用，业务不依赖此文件。
 
+### `TEBU_JSON`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：本人从特步小程序正常登录后返回的驿氪认证字段。
+- 填写格式：每行一个 JSON，包含 ezr-cop-id、ezr-vuid、ezr-userid、ezr-sv、ezr-st、ezr-ss 六项原值。
+
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
@@ -70,7 +80,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `bdf5135330be05a0596febdb41641601578dd18786db65fb64dc78688078ac69`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a2b79c7df4dc31e7`。
+SHA-256 `48dd653ccb1d2a45e1daa1eeedc0da8d0aab788f3a26c4201f2d1d4b93ad7469`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a2b79c7df4dc31e7`。
 
 ## 副作用与风险
 
@@ -79,4 +89,4 @@ SHA-256 `bdf5135330be05a0596febdb41641601578dd18786db65fb64dc78688078ac69`；基
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/wx_mini/sudojia_tebu.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/a2b79c7df4dc31e7/sudojia_tebu.js`。

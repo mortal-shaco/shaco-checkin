@@ -4,46 +4,18 @@
 - 脚本路径：`scripts/sudojia_authcheck.js`
 - 青龙命令：`node scripts/sudojia_authcheck.js`
 - 建议 Cron：`32 12,21 * * *`
-- 发布哈希：`13034668dd321d486ccc3b0b1d24625add373c8f9ab329bed34f8d971187abce`
-- 许可证：`GPL-3.0`
+- 发布哈希：`f5998c479adf60c164cc8d6ec25bdcbdee234c34901f9eecda746bccef1dcccc`
+- 许可证：`MIT`
 
 ## 脚本功能
 
-- 所有女生账号凭据有效性检查（兼容 ALL_GIRLS_TOKEN）
-- 安慕希账号凭据有效性检查（兼容 AMX_TOKEN）
-- 霸王茶姬账号凭据有效性检查（兼容 BW_TEA_TOKEN）
-- 飞牛私有云账号凭据有效性检查（兼容 FN_NAS_COOKIE）
-- 国乐酱酒账号凭据有效性检查（兼容 GYJ_TOKEN）
-- 厚工坊账号凭据有效性检查（兼容 HGF_COOKIE）
-- 海澜之家-游戏账号凭据有效性检查（兼容 HLZJ_UNID）
-- 媓钻护肤品账号凭据有效性检查（兼容 HZHFP_TOKEN）
-- 玩拍由我俱乐部账号凭据有效性检查（兼容 INSTAX_TOKEN）
-- 金典有机生活+账号凭据有效性检查（兼容 JINDIAN_TOKEN）
-- 嘉立创账号凭据有效性检查（兼容 JLC_TOKEN）
-- 植白说官方商城账号凭据有效性检查（兼容 KOZBS_TOKEN）
-- 开天工作室账号凭据有效性检查（兼容 KTGZS_TOKEN）
-- 库街区账号凭据有效性检查（兼容 KURO_TOKEN）
-- 老板电器服务微商城账号凭据有效性检查（兼容 LAOBAN_OPENID）
-- 龙湖天街账号凭据有效性检查（兼容 LONG_FOR_TOKEN）
-- 欣都龙城账号凭据有效性检查（兼容 MALLCOO_TOKEN）
-- 馬伍旺饮料厂账号凭据有效性检查（兼容 MAWUW_TOKEN）
-- 美的会员账号凭据有效性检查（兼容 MIDEA_COOKIE）
-- 摩托范账号凭据有效性检查（兼容 MOTO_TOKEN）
-- 南方航空账号凭据有效性检查（兼容 NFHK_COOKIE）
-- 胖哥俩肉蟹煲账号凭据有效性检查（兼容 PANG_GE_TOKEN）
-- 皮皮世界账号凭据有效性检查（兼容 PPX_COOKIE）
-- 水费易签到账号凭据有效性检查（兼容 SHUI_FEI_COOKIE）
-- 特步会员中心账号凭据有效性检查（兼容 TEBU_JSON）
-- 贴吧签到账号凭据有效性检查（兼容 TIE_BA_COOKIE）
-- 贴吧任务签到账号凭据有效性检查（兼容 TIE_BA_COOKIE）
-- V2EX每日签到账号凭据有效性检查（兼容 V2EX_COOKIE）
-- 心喜账号凭据有效性检查（兼容 XINXI_TOKEN）
-- 兴攀农场账号凭据有效性检查（兼容 XPFARM_TOKEN）
-- 智能电视账号凭据有效性检查（兼容 ZNDS_COOKIE）
-- 甄稀冰淇淋账号凭据有效性检查（兼容 ZX_ICE_TOKEN）
-- 完全断网参数预演
-- 逐账号独立处理、失败及未验证非零退出
-- 脱敏时间轴日志与青龙通知
+- 保留 12:32 与 21:32 原计划。ENABLE_CHECK_TOKEN=true 后使用本人有效会话，按服务运行只读账号核验。
+- 按已有的规范脚本统一执行同 App 核验。没有独立入口的原生本人查询在本脚本内保留，贴吧分别统计本人登录与成长账号。
+- 统一 AUTH_CHECK_ACCOUNTS 用每行一个账号 JSON。旧单独变量仍可按换行给出本人会话。原配置值内含 & 时按字面保留。
+- 厚工坊、海澜之家游戏、老板电器和兴攀农场保留旧配置。设置这些账号时显示未迁移并跳过，断网预演亦明确标出。
+- 只读编排复用 25 个规范脚本并保留国乐酱酒和皮皮世界的 2 项独有查询。
+- 使用原 QINGLONG_NOTIFY 方式发送脱敏任务和账号统计。终端与通知使用同一句随机尾句。
+- 规范只读脚本须与已核验候选或其发布包的 SHA-256 完全一致。脚本版本不匹配时停止，凭据仅传给校验通过的临时副本。
 
 ## 环境变量与参数
 
@@ -99,14 +71,14 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：兼容输入：登录厚工坊，在本人 https://api.hgf1862.com/YUN//Game/2021/QianDao/QianDaoAjax_By28.aspx?op=now&vers= 请求中获取Cookie 中 user=SessionID= 后的会话值；使用本人授权抓包或开发者工具查看，不分享凭据。
+- 获取或设置：旧兼容变量保留。该服务显示未迁移，不会读取线上状态或提交业务操作。
 - 填写格式：每行一个账号的完整凭据，不使用 & 或 @ 分隔账号
 
 ### `HLZJ_UNID`
 
 - 必填：否
 - 敏感：是
-- 获取或设置：兼容输入：登录海澜之家-游戏，在本人 https://gmdevpro.hlzjppgl.cn/server/api/authorized-login 请求中获取请求体 union_id；通过授权抓包或浏览器开发者工具查看，勿分享凭据。
+- 获取或设置：旧兼容变量保留。该服务显示未迁移，不会读取线上状态或提交业务操作。
 - 填写格式：每行一个账号的完整凭据，不使用 & 或 @ 分隔账号
 
 ### `HZHFP_TOKEN`
@@ -162,7 +134,7 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：兼容输入：登录老板电器服务微商城，在本人 https://vip.foxech.com/index.php/api/member/get_member_info 请求中获取请求体 openid；通过授权抓包或浏览器开发者工具查看，勿分享凭据。
+- 获取或设置：旧兼容变量保留。该服务显示未迁移，不会读取线上状态或提交业务操作。
 - 填写格式：每行一个账号的完整凭据，不使用 & 或 @ 分隔账号
 
 ### `LONG_FOR_TOKEN`
@@ -197,14 +169,14 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：兼容输入：登录摩托范，在本人 https://api.58moto.com/user/center/info/v2/principal 请求中获取请求头 token 与请求体 uid；通过授权抓包或浏览器开发者工具查看，勿分享凭据。
+- 获取或设置：本人摩托范 APP 正常登录、能量账户使用的 Token#UID。
 - 填写格式：token#uid，只在首个 # 分割
 
 ### `NFHK_COOKIE`
 
 - 必填：否
 - 敏感：是
-- 获取或设置：兼容输入：登录南方航空，在本人 https://wxapi.csair.com/marketing-tools/activity/join?type=APPTYPE&chanel=ss&lang=zh 请求中获取Cookie 中 sign_user_token 的值（须与 TOKEN、cs1246643sso 同属该账号）；使用本人授权抓包或开发者工具查看，不分享凭据。
+- 获取或设置：本人南航 APP 正常登录、原有里程会话内的 Token。
 - 填写格式：每行一个账号的完整凭据，不使用 & 或 @ 分隔账号
 
 ### `PANG_GE_TOKEN`
@@ -232,8 +204,8 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：兼容输入：登录特步会员中心，在本人 https://servicewechat.com/wx12e1cb3b09a0e6f0/121/page-frame.html 请求中获取完整认证请求头（JSON 对象）；通过授权抓包或浏览器开发者工具查看，勿分享凭据。
-- 填写格式：一行一个认证请求头 JSON 对象
+- 获取或设置：本人特步小程序旧会员模式正常登录取得的原驿氪六项授权字段。
+- 填写格式：每行一个 JSON，含 ezr-cop-id、ezr-vuid、ezr-userid、ezr-sv、ezr-st、ezr-ss。
 
 ### `TIE_BA_COOKIE`
 
@@ -260,7 +232,7 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：兼容输入：登录兴攀农场，在本人 https://p.xpfarm.cn/treemp/user.PersonalCenter/getInfo 请求中获取authorization 请求头完整值；使用本人授权抓包或开发者工具查看，不分享凭据。
+- 获取或设置：旧兼容变量保留。该服务显示未迁移，不会读取线上状态或提交业务操作。
 - 填写格式：每行一个账号的完整凭据，不使用 & 或 @ 分隔账号
 
 ### `ZNDS_COOKIE`
@@ -295,8 +267,8 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：仅在理解登录、刷新、同步和活动参与风险后开启；缺少成功证据的三项检查仍拒绝执行
-- 填写格式：true 显式允许；默认关闭
+- 获取或设置：旧兼容配置可留存，调整为只读后此开关不再触发写入。
+- 填写格式：忽略旧值，所有检查均仅走只读接口。
 
 ### `QINGLONG_NOTIFY`
 
@@ -311,6 +283,27 @@
 - 敏感：否
 - 获取或设置：可选，使用青龙已有通知模块所在目录，不安装或下载模块
 - 填写格式：含 sendNotify.js 的本地目录
+
+### `AMX_LEGACY_TOKEN`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：本人从安慕希旧会员中心正常登录后的会话。
+- 填写格式：每行一个旧 Token，优先于用于原组合的 AMX_TOKEN。
+
+### `LONGHU_RYH_TOKEN`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：本人从龙湖日月湖小程序正常登录后的会话。
+- 填写格式：每行一个日月湖 Token，优先于用于原组合的 LONG_FOR_TOKEN。
+
+### `LONGHU_RYH_CLIENT_KEY`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：本人正常日月湖会话需要客户端字段时填官方请求头原值。
+- 填写格式：X-Gaia-Api-Key 的完整值，可留空；只交给日月湖模式。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
@@ -329,14 +322,14 @@
 
 ## 验证与兼容性
 
-SHA-256 `13034668dd321d486ccc3b0b1d24625add373c8f9ab329bed34f8d971187abce`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/505cfecf6964c372`。
+SHA-256 `f5998c479adf60c164cc8d6ec25bdcbdee234c34901f9eecda746bccef1dcccc`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/505cfecf6964c372`。
 
 ## 副作用与风险
 
-- 显式允许时，海澜之家游戏登录可能创建会话；已移除默认邀请人绑定
-- 显式允许时，老板电器用户接口可能同步账号；请求已设置不需要同步
-- 通过青龙通知模块发送脱敏汇总；断网预演仅生成通知摘要
+- 只读访问配置账号的本人身份、资料或已授权余额，不执行签到、会话刷新、同步或活动参与。
+- 已有的账号验证或风控应在官方入口处理。旧 AUTH_CHECK_ALLOW_MUTATIONS 不再触发有副作用的操作。
+- 按原通知开关发送一次脱敏汇总。断网预演禁用网络访问和通知发送。
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/other/sudojia_authCheck.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/505cfecf6964c372/sudojia_authcheck.js`。

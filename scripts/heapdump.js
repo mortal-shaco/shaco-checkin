@@ -34,6 +34,83 @@
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
@@ -62,7 +139,7 @@ function validAccount(a) {
   return !a.invalid && typeof a.account === 'string' && a.account.trim().length > 0 &&
     typeof a.passwd === 'string' && a.passwd.length > 0 && !/[\r\n\x00]/.test(a.account + a.passwd);
 }
-// 仅输出官方返回的身份字段，过滤控制字符以避免伪造日志；不输出登录账号或响应正文。
+// 使用账号序号与脱敏的官方身份供用户核对。
 function showIdentity(result, credentials) {
   const objects = [result, result?.data, result?.data?.user, result?.data?.userInfo, result?.user, result?.userInfo];
   for (const object of objects) {
@@ -71,9 +148,11 @@ function showIdentity(result, credentials) {
       const val = object[key];
       if (typeof val !== 'string' && typeof val !== 'number') continue;
       const identity = String(val);
-      if (!identity || /[\x00-\x1f\x7f]/.test(identity) || /\+?\d[\d -]{9,}\d/.test(identity) ||
-          identity.includes(credentials.passwd) || (identity === credentials.account && /@/.test(identity))) continue;
-      log(`官方账号身份（${key}）：${identity}`);
+      if (!identity || /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(identity) ||
+          /\+?\d[\d -]{9,}\d/.test(identity) || identity.includes(credentials.passwd)) continue;
+      const characters = Array.from(identity);
+      const masked = characters.length > 2 ? `${characters[0]}***${characters.at(-1)}` : '';
+      log(`官方账号身份（${key}）：${masked && masked !== identity ? masked : '已脱敏'}`);
       return;
     }
   }
@@ -203,7 +282,7 @@ async function notify(body) {
 }
 async function main() {
   log(`========== ${TITLE} ==========`);
-  log(`开始时间：${new Date(started).toISOString()}；模式：${dry ? '离线预演' : '正式执行'}`);
+  log(`🚀 开始时间：${new Date(started).toISOString()}；模式：${dry ? '离线预演' : '正式执行'}`);
   const accounts = accountsFromEnv();
   summary.accounts = accounts.length;
   log(`账号数量：${accounts.length}`);
@@ -222,7 +301,8 @@ async function main() {
   const body = `账号总数 ${summary.accounts}，成功 ${summary.success}，失败 ${summary.failed}，预演 ${summary.simulated}，配置错误 ${summary.configurationErrors}；最终状态 ${summary.status}`;
   log('任务统计：' + body);
   log(`子任务：总数 ${summary.steps.total}，成功 ${summary.steps.success}，已完成 ${summary.steps.alreadyComplete}，跳过 ${summary.steps.skipped}，失败 ${summary.steps.failed}`);
-  try { summary.notification = await notify(body); } catch { summary.notification = '通知异常，业务退出码保持不变'; }
+  const {text: _qlRunFooter} = await qinglongRandomText({dryRun: dry, timeoutMs: 3000});
+  try { summary.notification = await notify((body + '\n' + _qlRunFooter)); } catch { summary.notification = '通知异常，业务退出码保持不变'; }
   summary.elapsedMs = Date.now() - started;
   summary.finishedAt = new Date().toISOString();
   log(`通知状态：${summary.notification}`);
@@ -231,4 +311,5 @@ async function main() {
   if (!failed && !dry) log('HEAPDUMP_SUCCESS：全部账号签到成功');
   console.log('TASK_SUMMARY=' + JSON.stringify(summary));
   process.exitCode = exitCode;
+  console.log(_qlRunFooter);
 })();

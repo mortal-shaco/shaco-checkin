@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/checkin_baiduwp.py`
 - 青龙命令：`python3 scripts/checkin_baiduwp.py`
 - 建议 Cron：`1 11 * * *`
-- 发布哈希：`60dd44835ec413d9687fb0949e6c68fcf54cae25b2b36cbed7d5f914554f4503`
+- 发布哈希：`471db67d4766a27eae49803e51f7bc6499cad2a9be300f0061322259195cecb8`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -27,6 +27,7 @@
 - 签到和答题接口以无冲突的明确回执识别已完成；读取题目确认已回答时无需再次提交。
 - 对不明确的接口回执保留失败，并记录请求阶段和固定格式业务码。
 - 同一 BDUSS 的专用账号仅含 BDUSS 时，正式迁移行可以提供包含唯一 STOKEN 的完整 Cookie，继续沿用专用账号的任务设置；已有完整专用 Cookie 或迁移仅预演时使用原专用 Cookie。
+- 在既有开始时间行显示启动图标，保留旧运行模式、统计字段和退出码。
 
 ## 环境变量与参数
 
@@ -137,7 +138,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `60dd44835ec413d9687fb0949e6c68fcf54cae25b2b36cbed7d5f914554f4503`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/39580db6919e11a5`。
+SHA-256 `471db67d4766a27eae49803e51f7bc6499cad2a9be300f0061322259195cecb8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/39580db6919e11a5`。
 
 ## 副作用与风险
 

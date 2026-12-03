@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_fbfb17a0.py`
 - 青龙命令：`python3 scripts/task_fbfb17a0.py`
 - 建议 Cron：`4 1 * * *`
-- 发布哈希：`a4b8534ef473d3ea012903bb26892ee1a6bdeb1712168342abae00095ab5663c`
+- 发布哈希：`9b59c7cc1a0d908041c60c1acca46eb592d9ccf7e93dad2548bd4d27ca13cb75`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -14,6 +14,7 @@
 - 官方响应若含昵称、用户名或公开 UID 则直接展示以便核对账号
 - 支持每行一个账号的多账号独立处理，任一账号失败时非零退出
 - 支持完全断网预演、请求超时、时间轴日志、脱敏青龙通知与单行 TASK_SUMMARY
+- 启动时间加图标，方便查看青龙的每次运行。
 
 ## 环境变量与参数
 
@@ -89,7 +90,7 @@ QIDIAN_ACCOUNTS 中每个非空行代表一个账号，格式为 QDSign|Cookie�
 
 ## 验证与兼容性
 
-SHA-256 `a4b8534ef473d3ea012903bb26892ee1a6bdeb1712168342abae00095ab5663c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fbfb17a0c5ba2e60`。
+SHA-256 `9b59c7cc1a0d908041c60c1acca46eb592d9ccf7e93dad2548bd4d27ca13cb75`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fbfb17a0c5ba2e60`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/daily_sign.py`
 - 青龙命令：`python3 scripts/daily_sign.py`
 - 建议 Cron：`40 8 * * *`
-- 发布哈希：`08517a6246431f1d3c7bafe1aff4b66b8eb13a54c1006da89a39d2917befa78c`
+- 发布哈希：`2fcccbc741e1f60e4d68febe5eed832226f3845c9d937ad08bf50fec093c9b8d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -14,6 +14,7 @@
 - 显示接口返回的非敏感昵称、用户名、显示名称或公开 UID。
 - 完全断网预演、分阶段脱敏日志、账号与任务统计及单行 TASK_SUMMARY。
 - 正式运行通过青龙通知助手发送成功、部分失败、失败、配置错误或预演摘要；预演只输出摘要。
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -68,7 +69,7 @@ JD_COOKIE 每个非空行一个账号 Cookie，逐个独立签到；任一账号
 
 ## 验证与兼容性
 
-SHA-256 `08517a6246431f1d3c7bafe1aff4b66b8eb13a54c1006da89a39d2917befa78c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e0697a36d583ab53`。
+SHA-256 `2fcccbc741e1f60e4d68febe5eed832226f3845c9d937ad08bf50fec093c9b8d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e0697a36d583ab53`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/iqiyi_checkin.py`
 - 青龙命令：`python3 scripts/iqiyi_checkin.py`
 - 建议 Cron：`8 1 * * *`
-- 发布哈希：`d6d60b7e163a7d30fb6f4939eb9a66ebf20ca218cd22cb1cc82f39b4ea9041e7`
+- 发布哈希：`5cbc79fb13755903c9013648f3b019b5c974f869dc193a63e1490208d4c99d55`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -22,6 +22,7 @@
 - 显式启用 VIP 自动签到并展示当月成长值，不误报为本次新增成长
 - 显式启用每日成长任务查询、任务参与、完成通知和奖励领取，逐项检查业务代码并刷新状态，最多六轮
 - 兼容上游 dfp Cookie 字段，保留 __dfp 优先级及字段值中的等号
+- 兼容旧聚合中的爱奇艺行及奖励选项。原仅查询配置继续只查 VIP；启用的旧奖励及刷新限额按账号保留。
 
 ## 环境变量与参数
 
@@ -150,6 +151,27 @@
 - 获取或设置：从自己配置的 Server酱账号取得 SendKey，作为青龙和 PushPlus 均不可用时的后备渠道。
 - 填写格式：单个推送密钥，不按账号拆分。
 
+### `DAILY_ACCOUNTS`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：保留旧每日任务聚合中的 IQIYI 行即可。独立运行爱奇艺脚本时会自动读取这些行。
+- 填写格式：按行填写 IQIYI|完整 Cookie 或 IQIYI|单行 JSON。默认只查询 VIP；旧奖励显式启用时继续执行。同一 Cookie 与独立账号一并配置时只处理一次。
+
+### `DAILY_OPTIONS`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：沿用旧每日任务聚合中 IQIYI 的奖励选项。账号 JSON 的同名设置优先。
+- 填写格式：顶层 JSON 对象的 IQIYI 字段。rewards 控制奖励，shake_limit 为 1 至 10；本配置不得包含 Cookie。
+
+### `DAILY_DRY_RUN`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：旧聚合预演开关，仅在存在 IQIYI 行且未设置 IQIYI_DRY_RUN 时生效。
+- 填写格式：设置为 1，以断网方式预演。
+
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
@@ -167,7 +189,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `d6d60b7e163a7d30fb6f4939eb9a66ebf20ca218cd22cb1cc82f39b4ea9041e7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7701c083c0ca06d5`。
+SHA-256 `5cbc79fb13755903c9013648f3b019b5c974f869dc193a63e1490208d4c99d55`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7701c083c0ca06d5`。
 
 ## 副作用与风险
 
@@ -184,4 +206,4 @@ SHA-256 `d6d60b7e163a7d30fb6f4939eb9a66ebf20ca218cd22cb1cc82f39b4ea9041e7`；基
 
 ## 许可证与来源
 
-上游 `deeplee/personal-scripts` / `iqiyi_checkin.py` / `c8c7c0f4fd1802df86c32a86c26b5c26cfef5023`。
+作者自有来源 `candidates/7701c083c0ca06d5/iqiyi_checkin.py`。

@@ -1,15 +1,29 @@
 {
   "catalogId": "1e2ace06c33b3dec",
-  "candidateSha256": "e9929e337a1a0282a3798686df6edbf666cafb0f6b6bec7e138835a8f244424b",
+  "candidateSha256": "f6068f28ff2a9a9be50ae3fa92e544aa00a05a3149a89589de072a663359541a",
   "mode": "basic",
   "exitCode": 0,
   "businessResult": "not-verified",
-  "testedAt": "2026-11-04T16:14:58.617592+00:00",
+  "testedAt": "2026-12-02T11:51:00.458963+00:00",
   "checks": [
     "exact-hash",
     "syntax",
     "provenance",
     "license",
     "usage-documentation"
-  ]
+  ],
+  "offlineMock": {
+    "mockPassed": 17,
+    "candidateSha256": "f6068f28ff2a9a9be50ae3fa92e544aa00a05a3149a89589de072a663359541a",
+    "publicSha256": "b24de9cc184f16078f068038ccb2eeeeb0d76b192a5583be40b7079d7438d36f",
+    "packaged": {
+      "sha256": "e32ec301a87ab8de7b81d3ed1daad693c2b65355227b1ea902a905a305b13c96",
+      "path": "scripts/activity_checkin.py",
+      "cron": "22 8 * * *",
+      "isolatedDryRunPassed": 4,
+      "isolatedMockPassed": 17
+    },
+    "realAccountRequests": 0,
+    "realWrites": 0
+  }
 }

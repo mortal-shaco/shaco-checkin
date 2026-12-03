@@ -1,0 +1,41 @@
+{
+  "catalogId": "d0c1751256314943",
+  "publicPath": "scripts/wangchao.py",
+  "publicCron": "11 2 * * *",
+  "previousPublicSha256": "f608841bdab9ce19c8c87d969592b72a0f4a9d019b788214c901b8fa1f435abc",
+  "candidateSha256": "f5b4f9c671889ccc6d4a765830d7beba7cbb0c6961454551786835e0ba92b9fd",
+  "releaseSha256": "4c16b713183c9562ad43845d2b8e84f326e4c8bfe4e2e3a1cd91d5e4a4b82a22",
+  "offlineMockCount": 5,
+  "applicationMocks": {
+    "existing-app-suite": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/d0c1751256314943/scripts/mock.log",
+      "logSha256": "1615ae6bfdab1ac34f3c65fc32d0581ad46d46543aeea81a35406048f22f71c5",
+      "case": "application",
+      "passed": 5
+    }
+  },
+  "packagedCli": {
+    "read-status": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/d0c1751256314943/scripts/cli-read-status.log",
+      "logSha256": "f2d798f14ed127b7db7609e3d5418a040c3f8b9dff6956d093a3b1754f7f84ef",
+      "case": "read-status"
+    },
+    "draw-status": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/d0c1751256314943/scripts/cli-draw-status.log",
+      "logSha256": "45ab329adf7154bcdbcf0d7ab9b8ab14d15bc3f77b374cd8e21fdb97ff7dcbc2",
+      "case": "draw-status"
+    }
+  },
+  "networkAndWritesDenied": true,
+  "realAccountRequests": false,
+  "businessResult": "not-verified",
+  "verifiedFunctionalScope": [
+    "读取当天阅读完成数量及抽奖资格",
+    "使用独立官方会话查询最近十条本人抽奖记录"
+  ],
+  "manualMigration": [
+    "原手机号密码登录改由本人在望潮官方页面完成后配置对应会话。阅读活动、阅读完成上报与实际抽奖由本人在望潮官方入口完成。"
+  ],
+  "schedulePreserved": true,
+  "validationBoundary": "offline-only"
+}

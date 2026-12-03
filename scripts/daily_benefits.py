@@ -1,912 +1,940 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # name: WPS天天领福利（可选任务中心）
 # cron: 47 1 1 1 1
-"""
-WPS 天天领福利；可选合并任务中心（同账号、同排期）。
-上游：Cat-zaizai/ZaiZaiCat-Checkin，script/wps/daily_benefits.py、api.py、main.py、task_center.py
-Original Author: Assistant; Date: 2026-03-11. Effective license: MIT.
-
-功能盘点：双渠道福利入口发现、页面信息、免费会员打卡、断签重开、试用申请、
-天天抽奖、七日领奖；相关任务中心提供加密签到、积分/过期积分/抽奖机会查询和抽奖。
-logging_utils 为展示辅助；main 为相同排期的两页入口，不独立发布。
-maintainedFeatureCoverage 为空；没有 optimizationTarget 或 previousRepairFailure。
-所有功能保留在一个脚本，试用、抽奖、重开和任务中心显式启用，避免默认消耗机会
-或改变签到系列。默认仅免费会员签到和符合条件时领奖。原 cron 原样保留。
-
-参数获取：浏览器登录 WPS，打开 personal-act.wps.cn 的福利中心；开发者工具
-Network 查看 page_info/component_action 请求，复制 Cookie（含登录会话和
-act_csrf_token 或 csrf）。任务中心 user_id 从本人官方账号响应或签到请求获得，
-不要使用别人的数据。Cookie 与 user_id 是同账号配套参数。
-WPS_ACCOUNTS：每个非空行一个账号，格式 Cookie 或 user_id|Cookie，仅分割首个 |。
-也支持每行 JSON 对象，保留 cookies、user_id、user_agent、account_name、
-max_lottery_limit 字段；不读取私有 token.json。JSON 对象中的账号名仅为本地备注。
-WPS_TASKS 默认 checkin,reward，可选 trial,lottery,task_center,task_center_lottery。
-WPS_RESTART_SERIES=1 才允许断签后重开；WPS_USER_AGENT 可选公共请求头。
-WPS_DRY_RUN=1 完全断网；QINGLONG_NOTIFY=0 关闭通知。
-任务中心加密需要公共包 pycryptodome；其他功能仅使用 Python 标准库。
-通知可选 Qinglong notify.py 或 sendNotify.js，失败不改变业务退出码；断网模式
-仅生成并展示脱敏通知正文，禁止调用会联网的通知发送器。
-
-MIT License
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-"""
+# SPDX-License-Identifier: MIT
+"""普通 WPS 会员会话和当前官网活动，保留旧打卡信息的只读模式。"""
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
-import base64
-import importlib.util
+
+
+# qinglong-http-checkin: begin
+from dataclasses import dataclass
+from datetime import datetime
+from importlib import import_module, util
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
-import logging
 import os
-import re
-import secrets
-import subprocess
-import sys
-import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
-from urllib.parse import parse_qs, urlparse, urlencode
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+import re
+import subprocess
+import time
+from typing import Callable, Optional
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-class SafeFailure(Exception):
-    pass
+class CheckinError(Exception):
+    """A fixed diagnostic that is safe to show in logs."""
 
 
-def enabled(name):
-    return os.environ.get(name, '0').strip().lower() in {'1', 'true', 'yes', 'on'}
+class ServiceStop(CheckinError):
+    """The service sent a verification, throttling, or risk-control response."""
 
 
-def parse_cookie(value):
-    cookies = {}
-    for part in value.split(';'):
-        if not part.strip():
-            continue
-        key, sep, val = part.strip().partition('=')
-        if not sep or not key or not val or any(c in part for c in '\r\n'):
-            raise SafeFailure('Cookie 格式错误')
-        cookies[key] = val
-    if not cookies:
-        raise SafeFailure('Cookie 为空')
-    return cookies
+class AuthorizationStop(CheckinError):
+    """The current account needs a fresh authorized login."""
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise SafeFailure('禁止重定向，防止凭据跨域')
-
-
-def http_json(method, url, headers, params=None, data=None):
-    if enabled('WPS_DRY_RUN'):
-        raise SafeFailure('断网预演禁止 HTTP')
-    if urlparse(url).scheme != 'https' or urlparse(url).netloc not in {
-        'tiance.wps.cn', 'personal-act.wps.cn', 'personal-bus.wps.cn'
-    }:
-        raise SafeFailure('拒绝非官方 HTTPS 接口')
-    if params:
-        url += '?' + urlencode(params)
-    raw = None if data is None else json.dumps(data, ensure_ascii=False).encode('utf-8')
-    endpoint = urlparse(url).netloc + urlparse(url).path
-    started = time.monotonic()
-    log('请求开始：' + method + ' ' + endpoint)
-    try:
-        with build_opener(NoRedirect()).open(Request(url, data=raw, headers=headers, method=method), timeout=30) as response:
-            if response.status != 200:
-                raise SafeFailure('HTTP 状态异常')
-            body = response.read(2 * 1024 * 1024 + 1)
-        if len(body) > 2 * 1024 * 1024:
-            raise SafeFailure('响应过大')
-        result = json.loads(body)
-        if not isinstance(result, dict):
-            raise SafeFailure('响应结构错误')
-        log('请求结果：HTTP 200，JSON 结构通过，外层业务状态 ' + ('ok' if result.get('result') == 'ok' else '未确认成功') + '；耗时 %.3f 秒' % (time.monotonic() - started))
-        show_identity(result)
-        return result
-    except SafeFailure:
-        log('请求结果：❌ HTTP 或安全校验失败；耗时 %.3f 秒' % (time.monotonic() - started))
-        raise
-    except Exception:
-        log('请求结果：❌ 网络请求或响应解析失败；耗时 %.3f 秒' % (time.monotonic() - started))
-        raise SafeFailure('网络请求或响应解析失败') from None
-
-
-IDENTITIES = set()
-CLAIMED_SERIES = set()
-SECRET_VALUES = set()
-
-def business_label(value):
-    if not isinstance(value, str):
-        return '未提供名称'
-    text = value
-    for secret in sorted(SECRET_VALUES, key=len, reverse=True):
-        if secret:
-            text = text.replace(secret, '[已脱敏]')
-    text = re.sub(r'(?i)(cookie|token|session|csrf|device)[\w-]*\s*[:=]\s*[^\s;,]+', '[敏感字段已隐藏]', text)
-    text = re.sub(r'(?<!\d)1[3-9]\d{9}(?!\d)', '[手机号已隐藏]', text)
-    return ' '.join(text.split())[:160] or '未提供名称'
-
-def show_identity(node):
-    # Only explicit official public identity fields; never cookie/device/session fields.
-    if isinstance(node, dict):
-        for key, value in node.items():
-            if key in {'nickname', 'nick_name', 'username', 'user_name', 'display_name', 'displayName', 'public_uid', 'uid', 'user_id'} and isinstance(value, (str, int)) and not isinstance(value, bool) and str(value):
-                identity = (key, str(value))
-                if identity not in IDENTITIES:
-                    IDENTITIES.add(identity)
-                    log('官方账号身份 ' + key + ': ' + str(value))
-            elif isinstance(value, (dict, list)):
-                show_identity(value)
-    elif isinstance(node, list):
-        for value in node:
-            show_identity(value)
-
-
-# Upstream API has two benign progress logs; no raw diagnostics are emitted.
-def configure_logging():
-    pass
-
-def get_logger(name):
-    logger = logging.getLogger(name)
-    logger.addHandler(logging.NullHandler())
-    logger.propagate = False
-    return logger
-
-def bind_logger(logger, **context):
-    return logger
-
-
-class DailyBenefitsTasks:
-    page_name = '天天领福利'
-
-
-class DailyBenefitsAPI:
-    """WPS 天天领福利活动接口封装"""
-    MARKET_ACTIVITY_URL = 'https://tiance.wps.cn/dce/exec/api/market/activity'
-    PAGE_INFO_URL = 'https://personal-act.wps.cn/activity-rubik/activity/page_info'
-    COMPONENT_ACTION_URL = 'https://personal-act.wps.cn/activity-rubik/activity/component_action'
-    MARKET_ACTIVITY_CHANNELS = [{'channel_code': 'AUTOPCHYZXYYHD3737', 'platform': 8, 'version': '0.0.0.0'}, {'channel_code': 'HYGW5004,GWHD5002', 'version': '', 'platform': 8, 'device': 1, 'hdid': '', 'filter_info': {}}]
-    TARGET_POSITIONS = ('pc_nvc_activity_fuli',)
-    TARGET_TITLES = {'福利中心', '天天领福利'}
-
-    def __init__(self, cookies: str, user_agent: Optional[str]=None):
-        self.cookies = self._parse_cookies(cookies)
-        self.user_agent = user_agent or 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36'
-        self.base_headers = {'User-Agent': self.user_agent, 'Accept': 'application/json, text/plain, */*', 'Accept-Encoding': 'gzip, deflate, br, zstd', 'Content-Type': 'application/json; charset=UTF-8', 'sec-ch-ua-platform': '"macOS"', 'sec-ch-ua': '"Not:A-Brand";v="99", "Brave";v="145", "Chromium";v="145"', 'sec-ch-ua-mobile': '?0', 'sec-gpc': '1', 'accept-language': 'zh-CN,zh;q=0.7', 'origin': 'https://personal-act.wps.cn', 'referer': 'https://personal-act.wps.cn/', 'priority': 'u=1, i'}
-        configure_logging()
-        self.logger = bind_logger(get_logger('daily_benefits.api'), page=DailyBenefitsTasks.page_name)
-
-    @staticmethod
-    def _parse_cookies(cookie_str: str) -> Dict[str, str]:
-        return parse_cookie(cookie_str)
-
-    @staticmethod
-    def _extract_error_message(result: Dict[str, Any]) -> str:
-        """从返回结果中提取错误消息"""
-        return result.get('msg') or result.get('message') or result.get('error') or '未知错误'
-
-    @staticmethod
-    def _normalize_server_time(server_time: Any) -> int:
-        """兼容秒和毫秒时间戳。"""
-        try:
-            timestamp = int(server_time)
-        except (TypeError, ValueError):
-            return 0
-        if timestamp > 10 ** 12:
-            timestamp //= 1000
-        return timestamp
-
-    @classmethod
-    def _resolve_sign_date(cls, item: Dict[str, Any], sign_records: List[Dict[str, Any]]) -> str:
-        """优先使用服务端时间推导签到日期，缺失时回退到记录中的最新日期。"""
-        server_time = cls._normalize_server_time(item.get('server_time', 0))
-        if server_time:
-            return time.strftime('%Y-%m-%d', time.localtime(server_time))
-        today = time.strftime('%Y-%m-%d')
-        if any((record.get('sign_date') == today for record in sign_records)):
-            return today
-        if sign_records:
-            return sign_records[0].get('sign_date', today)
-        return today
-
-    @staticmethod
-    def _count_signed_days(sign_records: List[Dict[str, Any]]) -> int:
-        """统计当前系列已签到天数。"""
-        return sum((1 for record in sign_records if record.get('sign_status') == 'signed'))
-
-    @staticmethod
-    def _safe_int(value: Any, default: int=0) -> int:
-        """将接口返回的数字字段安全转为 int。"""
-        try:
-            return int(value)
-        except (TypeError, ValueError):
-            return default
-
-    @staticmethod
-    def _is_auth_expired_message(message: str) -> bool:
-        keywords = ('Token已过期', 'ErrNotLogin', 'userNotLogin', '未登录', '请重新登录')
-        return any((keyword in str(message) for keyword in keywords))
-
-    def _build_failure_result(self, payload: Dict[str, Any], default_error: str='未知错误') -> Dict[str, Any]:
-        error_message = self._extract_error_message(payload) or default_error
-        result = {'success': False, 'error': error_message}
-        if payload.get('code') == 2000000 or payload.get('ext_msg') == 'userNotLogin' or self._is_auth_expired_message(error_message):
-            result['error_type'] = 'token_expired'
-        return result
-
-    def get_market_activity(self, payload: Optional[Dict[str, Any]]=None) -> Dict[str, Any]:
-        """获取单个渠道的市场活动数据"""
-        request_payload = payload if payload is not None else self.MARKET_ACTIVITY_CHANNELS[0]
-        result = self._request('POST', self.MARKET_ACTIVITY_URL, headers={'sec-fetch-site': 'same-site', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty'}, json_data=request_payload)
-        if not result['success']:
-            return result
-        payload_data = result['data']
-        if payload_data.get('result') != 'ok':
-            return self._build_failure_result(payload_data)
-        return {'success': True, 'data': payload_data}
-
-    def get_benefit_portal(self) -> Dict[str, Any]:
-        """跨多个营销渠道发现并选中「天天领福利」活动入口"""
-        raw_candidates: List[Dict[str, str]] = []
-        channel_errors: List[str] = []
-        auth_expired = False
-        for channel_payload in self.MARKET_ACTIVITY_CHANNELS:
-            channel_code = channel_payload.get('channel_code', '')
-            market_result = self.get_market_activity(channel_payload)
-            if not market_result['success']:
-                channel_errors.append(f"{channel_code}: {market_result.get('error', '未知错误')}")
-                if market_result.get('error_type') == 'token_expired':
-                    auth_expired = True
-                continue
-            self._collect_portal_candidates(market_result['data'], raw_candidates)
-        parsed_candidates = self._parse_portal_candidates(raw_candidates)
-        self.logger.info('入口发现：收集到 %s 个链接，去重后 %s 个入口', len(raw_candidates), len(parsed_candidates), extra={'step': '入口发现'})
-        if not parsed_candidates:
-            failure = {'success': False, 'error': '未找到福利中心活动入口'}
-            if auth_expired:
-                failure['error_type'] = 'token_expired'
-            elif channel_errors:
-                failure['error'] = f"未找到福利中心活动入口（渠道请求失败: {'; '.join(channel_errors)}）"
-            return failure
-        selected = self._select_benefit_portal(parsed_candidates)
-        if selected is None:
-            found_positions = sorted({candidate.get('position', '') for candidate in parsed_candidates if candidate.get('position')})
-            return {'success': False, 'error': f"未匹配到福利中心入口（期望 position=pc_nvc_activity_fuli），实际发现: {', '.join(found_positions) or '无 position'}"}
-        return selected
-
-    def _parse_portal_candidates(self, raw_candidates: List[Dict[str, str]]) -> List[Dict[str, Any]]:
-        """解析候选链接并按 activity/page 去重，附带 position/title。"""
-        parsed: List[Dict[str, Any]] = []
-        seen: set = set()
-        for candidate in raw_candidates:
-            portal_info = self._parse_portal_link(candidate['link'])
-            if not portal_info['success']:
-                continue
-            dedup_key = (portal_info['activity_number'], portal_info['page_number'])
-            if dedup_key in seen:
-                continue
-            seen.add(dedup_key)
-            portal_info['title'] = candidate.get('title', '')
-            portal_info['pic'] = candidate.get('pic', '')
-            portal_info['position'] = portal_info.get('filter_params', {}).get('position', '')
-            parsed.append(portal_info)
-        return parsed
-
-    def _select_benefit_portal(self, parsed_candidates: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-        """按 position 精确命中 > position 含 fuli > 标题命中 的顺序选中福利入口。"""
-        for candidate in parsed_candidates:
-            if candidate.get('position') in self.TARGET_POSITIONS:
-                return candidate
-        for candidate in parsed_candidates:
-            if 'fuli' in (candidate.get('position') or ''):
-                return candidate
-        for candidate in parsed_candidates:
-            if candidate.get('title') in self.TARGET_TITLES:
-                return candidate
+class RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, msg, headers, new_url):
         return None
 
-    def _collect_portal_candidates(self, node: Any, candidates: List[Dict[str, str]]) -> None:
-        """递归收集包含 portal 链接的活动入口（不再要求节点带 title）"""
-        if isinstance(node, dict):
-            link = node.get('link')
-            if isinstance(link, str) and '/rubik2/portal/' in link:
-                title = node.get('title')
-                candidates.append({'title': title if isinstance(title, str) else '', 'link': link, 'pic': node.get('pic') or node.get('img') or ''})
-            for value in node.values():
-                self._collect_portal_candidates(value, candidates)
-        elif isinstance(node, list):
-            for item in node:
-                self._collect_portal_candidates(item, candidates)
 
-    def _parse_portal_link(self, link: str) -> Dict[str, Any]:
-        if urlparse(link).scheme != 'https' or urlparse(link).netloc != 'personal-act.wps.cn':
-            return {'success': False, 'error': '活动链接域名不受信任'}
-        '解析活动 portal 链接'
+@dataclass(frozen=True)
+class Result:
+    status: str
+    detail: str
+    identity: str = ""
+    values: dict = None
+
+
+@dataclass(frozen=True)
+class Checkin:
+    title: str
+    catalog_id: str
+    credential_name: str
+    dry_run_name: str
+    phases: tuple
+    timeout: float = 15
+    timeout_name: str = ""
+    maximum_timeout: int = 60
+    credential_alias: str = ""
+    cookie: bool = False
+    fail_invalid_configuration: bool = False
+    account_labels_name: str = ""
+    normalize_account: Optional[Callable] = None
+    continue_after_failure: bool = False
+
+
+@dataclass(frozen=True)
+class Credential:
+    value: str
+    label: str = ""
+    error: str = ""
+
+
+ICONS = {"success": "✅", "already": "☑️", "skipped": "⏭️", "failed": "❌"}
+STATUS_LABELS = {"success": "成功", "already": "已完成", "skipped": "跳过", "failed": "失败"}
+ENABLED = {"1", "true", "on", "yes"}
+DISABLED = {"", "0", "false", "off", "no"}
+BLOCKED = re.compile(r"验证码|人机验证|安全验证|风险控制|操作频繁|请求频繁|请求过多|稍后再试|captcha|too many requests", re.I)
+
+
+def safe_text(value, credential):
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        return ""
+    value = str(value)
+    secrets = {credential}
+    secrets.update(part.partition("=")[2].strip() for part in credential.split(";") if "=" in part)
+    for secret in sorted(secrets - {""}, key=len, reverse=True):
+        value = value.replace(secret, "[凭据已隐藏]")
+    value = re.sub(r"(?<!\d)1[3-9]\d{9}(?!\d)|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", "[联系方式已隐藏]", value)
+    value = re.sub(r"(?:cookie|token|password|authorization|session|deviceid)\s*[:=]\s*\S+", "[凭据已隐藏]", value, flags=re.I)
+    return " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())[:100]
+
+
+def check_service_message(message):
+    if BLOCKED.search(message):
+        raise ServiceStop("服务要求验证、限流或限制操作，已停止，请在浏览器检查账号状态")
+
+
+def read_reply(url, timeout, *, headers, method="GET", max_bytes=65_536, post_data=None):
+    body = (b"" if post_data is None else json.dumps(post_data, ensure_ascii=False).encode("utf-8")) if method == "POST" else None
+    request = Request(url, data=body, headers=headers, method=method)
+    try:
+        with build_opener(RejectRedirects()).open(request, timeout=timeout) as reply:
+            raw = reply.read(max_bytes + 1)
+            encoding = reply.headers.get_content_charset() or "utf-8"
+    except HTTPError as error:
+        if error.code in {403,412,418,429,451,503}:
+            raise ServiceStop(f"服务拒绝访问或要求稍后重试（HTTP {error.code}）") from None
+        if 300 <= error.code < 400 or error.code == 401:
+            raise AuthorizationStop("会话未获授权，请在浏览器重新登录") from None
+        raise CheckinError(f"请求失败（HTTP {error.code}）") from None
+    except (URLError, TimeoutError, OSError, ValueError):
+        raise CheckinError("网络请求失败或超时") from None
+    if len(raw) > max_bytes:
+        raise CheckinError("响应过大，已停止读取")
+    try:
+        return raw.decode(encoding).strip()
+    except (LookupError, UnicodeError):
+        raise CheckinError("响应编码无法识别") from None
+
+
+def json_reply(url, timeout, **request):
+    raw = read_reply(url, timeout, **request)
+    try:
+        payload = json.loads(raw.lstrip("\ufeff"))
+    except ValueError:
+        check_service_message(raw)
+        raise CheckinError("服务未返回预期的 JSON，请检查会话状态") from None
+    if not isinstance(payload, dict):
+        raise CheckinError("服务返回了未知响应结构")
+    return payload
+
+
+def notify_checkin(title, body, dry_run):
+    if dry_run:
+        return "dry-run"
+    if os.getenv("QINGLONG_NOTIFY", "0").strip().lower() not in ENABLED:
+        return "disabled"
+    roots = []
+    if directory := os.getenv("QINGLONG_NOTIFY_DIR"):
+        roots.append(Path(directory))
+    roots.extend(Path(path) for path in ("/ql/data/scripts", "/ql/scripts", "/ql/data/config"))
+    installed = False
+    for root in roots:
+        path = root / "notify.py"
+        if not path.is_file():
+            continue
+        installed = True
         try:
-            parsed = urlparse(link)
-            path_parts = [part for part in parsed.path.split('/') if part]
-            portal_index = path_parts.index('portal')
-            activity_number = path_parts[portal_index + 1]
-            page_number = path_parts[portal_index + 2]
-            query_params = parse_qs(parsed.query)
-            filter_params = {key: values[0] for (key, values) in query_params.items() if values}
-            return {'success': True, 'link': link, 'activity_number': activity_number, 'page_number': page_number, 'filter_params': filter_params}
-        except (ValueError, IndexError) as exc:
-            return {'success': False, 'error': f'活动链接解析失败: {exc}'}
-
-    def get_page_info(self, portal_info: Dict[str, Any]) -> Dict[str, Any]:
-        """获取页面全部活动信息"""
-        self.logger.info('获取页面活动信息', extra={'step': '页面信息'})
-        activity_number = portal_info['activity_number']
-        page_number = portal_info['page_number']
-        filter_params = portal_info.get('filter_params', {})
-        result = self._request('GET', self.PAGE_INFO_URL, headers={'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty', 'referer': portal_info['link']}, params={'activity_number': activity_number, 'page_number': page_number, 'filter_params': json.dumps(filter_params, ensure_ascii=False, separators=(',', ':'))})
-        if not result['success']:
-            return result
-        payload = result['data']
-        if payload.get('result') != 'ok':
-            return self._build_failure_result(payload)
-        return {'success': True, 'data': payload}
-
-    def get_member_trial_info(self, page_info: Dict[str, Any]) -> Dict[str, Any]:
-        """从总活动返回数据中提取会员免费试用模块"""
-        data_list = page_info.get('data', [])
-        fallback_item: Optional[Dict[str, Any]] = None
-        for item in data_list:
-            if not isinstance(item, dict):
-                continue
-            divide_prize = item.get('divide_prize')
-            if not isinstance(divide_prize, dict):
-                continue
-            details = divide_prize.get('divide_prize_details') or []
-            if not details:
-                continue
-            if fallback_item is None:
-                fallback_item = item
-            if any(('会员' in str(detail.get('title', '')) for detail in details)):
-                return {'success': True, 'component_number': item.get('number', ''), 'component_node_id': item.get('component_node_id', ''), 'remain_times': divide_prize.get('remain_times', 0), 'latest_result': divide_prize.get('latest_result', ''), 'join_reach_limit': divide_prize.get('join_reach_limit', False), 'details': details, 'raw_data': divide_prize}
-        if fallback_item is not None:
-            divide_prize = fallback_item.get('divide_prize', {})
-            return {'success': True, 'component_number': fallback_item.get('number', ''), 'component_node_id': fallback_item.get('component_node_id', ''), 'remain_times': divide_prize.get('remain_times', 0), 'latest_result': divide_prize.get('latest_result', ''), 'join_reach_limit': divide_prize.get('join_reach_limit', False), 'details': divide_prize.get('divide_prize_details') or [], 'raw_data': divide_prize}
-        return {'success': False, 'error': '未找到会员免费试用模块'}
-
-    def sign_up_member_trial(self, portal_info: Dict[str, Any], component_number: str, component_node_id: str, cycle_id: str, session_id: str) -> Dict[str, Any]:
-        """执行会员免费试用申请"""
-        csrf_token = self.cookies.get('act_csrf_token') or self.cookies.get('csrf')
-        if not csrf_token:
-            return {'success': False, 'error': 'Cookie 中缺少 act_csrf_token/csrf，无法提交试用申请'}
-        payload = {'component_uniq_number': {'activity_number': portal_info['activity_number'], 'page_number': portal_info['page_number'], 'component_number': component_number, 'component_node_id': component_node_id, 'filter_params': {}}, 'component_type': 32, 'component_action': 'divide_prize.sign_up', 'divide_prize': {'cycle_id': cycle_id, 'session_id': session_id}}
-        result = self._request('POST', self.COMPONENT_ACTION_URL, headers={'Content-Type': 'application/json', 'x-act-csrf-token': csrf_token, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty', 'referer': f"https://personal-act.wps.cn/rubik2/portal/{portal_info['activity_number']}/{portal_info['page_number']}"}, json_data=payload)
-        if not result['success']:
-            return result
-        payload_data = result['data']
-        if payload_data.get('result') != 'ok':
-            return self._build_failure_result(payload_data)
-        divide_prize = payload_data.get('data', {}).get('divide_prize', {})
-        if divide_prize.get('success') is True:
-            return {'success': True, 'reason': divide_prize.get('reason', ''), 'data': divide_prize}
-        failure_result = {'success': False, 'error': divide_prize.get('reason') or '试用申请失败', 'data': divide_prize}
-        if self._is_auth_expired_message(failure_result['error']):
-            failure_result['error_type'] = 'token_expired'
-        return failure_result
-
-    def get_fragment_collect_info(self, page_info: Dict[str, Any]) -> Dict[str, Any]:
-        """从总活动返回数据中提取打卡免费领会员模块"""
-        data_list = page_info.get('data', [])
-        fallback_item: Optional[Dict[str, Any]] = None
-        for item in data_list:
-            if not isinstance(item, dict):
-                continue
-            fragment_collect = item.get('fragment_collect')
-            if not isinstance(fragment_collect, dict):
-                continue
-            sign_records = fragment_collect.get('sign_records') or []
-            if not sign_records:
-                continue
-            if fallback_item is None:
-                fallback_item = item
-            sign_date = self._resolve_sign_date(item, sign_records)
-            today_record = next((record for record in sign_records if record.get('sign_date') == sign_date), None)
-            sign_series_id = fragment_collect.get('sign_series_id', '')
-            if item.get('type') == 42 or today_record is not None:
-                return {'success': True, 'component_number': item.get('number', ''), 'component_node_id': item.get('component_node_id', ''), 'sign_date': sign_date, 'sign_series_id': sign_series_id, 'is_new_sign_series': not bool(sign_series_id), 'is_signed': (today_record or {}).get('sign_status') == 'signed', 'today_record': today_record or {}, 'signed_days': self._count_signed_days(sign_records), 'sign_records': sign_records, 'raw_data': fragment_collect}
-        if fallback_item is not None:
-            fragment_collect = fallback_item.get('fragment_collect', {})
-            sign_records = fragment_collect.get('sign_records') or []
-            sign_date = self._resolve_sign_date(fallback_item, sign_records)
-            today_record = next((record for record in sign_records if record.get('sign_date') == sign_date), None)
-            sign_series_id = fragment_collect.get('sign_series_id', '')
-            return {'success': True, 'component_number': fallback_item.get('number', ''), 'component_node_id': fallback_item.get('component_node_id', ''), 'sign_date': sign_date, 'sign_series_id': sign_series_id, 'is_new_sign_series': not bool(sign_series_id), 'is_signed': (today_record or {}).get('sign_status') == 'signed', 'today_record': today_record or {}, 'signed_days': self._count_signed_days(sign_records), 'sign_records': sign_records, 'raw_data': fragment_collect}
-        return {'success': False, 'error': '未找到打卡免费领会员模块'}
-
-    def sign_in_fragment_collect(self, portal_info: Dict[str, Any], component_number: str, component_node_id: str, sign_date: str, sign_series_id: str, is_new_sign_series: bool) -> Dict[str, Any]:
-        """执行打卡免费领会员签到"""
-        csrf_token = self.cookies.get('act_csrf_token') or self.cookies.get('csrf')
-        if not csrf_token:
-            return {'success': False, 'error': 'Cookie 中缺少 act_csrf_token/csrf，无法执行打卡签到'}
-        payload = {'component_uniq_number': {'activity_number': portal_info['activity_number'], 'page_number': portal_info['page_number'], 'component_number': component_number, 'component_node_id': component_node_id, 'filter_params': portal_info.get('filter_params', {})}, 'component_type': 42, 'component_action': 'fragment_collect.sign_in', 'fragment_collect': {'sign_date': sign_date, 'series_id': sign_series_id, 'is_new_sign_series': is_new_sign_series}}
-        result = self._request('POST', self.COMPONENT_ACTION_URL, headers={'Content-Type': 'application/json', 'x-act-csrf-token': csrf_token, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty', 'referer': portal_info['link']}, json_data=payload)
-        if not result['success']:
-            return result
-        payload_data = result['data']
-        if payload_data.get('result') != 'ok':
-            return self._build_failure_result(payload_data)
-        fragment_collect = payload_data.get('data', {}).get('fragment_collect', {})
-        if fragment_collect.get('success') is True:
-            return {'success': True, 'reason': fragment_collect.get('reason', ''), 'data': fragment_collect}
-        failure_result = {'success': False, 'error': fragment_collect.get('reason') or '打卡签到失败', 'data': fragment_collect}
-        if self._is_auth_expired_message(failure_result['error']):
-            failure_result['error_type'] = 'token_expired'
-        return failure_result
-
-    @staticmethod
-    def _pick_lottery_session(lottery_list: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-        """优先挑选进行中的抽奖场次"""
-        for session in lottery_list:
-            if session.get('session_status') == 'IN_PROGRESS' and session.get('stock_status') in {'IN_STOCK', '', None}:
-                return session
-        for session in lottery_list:
-            if session.get('session_status') == 'IN_PROGRESS':
-                return session
-        return lottery_list[0] if lottery_list else None
-
-    def get_daily_lottery_info(self, page_info: Dict[str, Any]) -> Dict[str, Any]:
-        """从总活动返回数据中提取天天抽奖模块"""
-        data_list = page_info.get('data', [])
-        fallback_item: Optional[Dict[str, Any]] = None
-        fallback_session: Optional[Dict[str, Any]] = None
-        for item in data_list:
-            if not isinstance(item, dict):
-                continue
-            lottery_v2 = item.get('lottery_v2')
-            if not isinstance(lottery_v2, dict):
-                continue
-            lottery_list = lottery_v2.get('lottery_list') or []
-            if not lottery_list:
-                continue
-            selected_session = self._pick_lottery_session(lottery_list)
-            if selected_session is None:
-                continue
-            if fallback_item is None:
-                fallback_item = item
-                fallback_session = selected_session
-            if selected_session.get('session_status') == 'IN_PROGRESS':
-                sign_day = self._safe_int(selected_session.get('times', 0))
-                return {'success': True, 'component_number': item.get('number', ''), 'component_node_id': item.get('component_node_id', ''), 'session_id': selected_session.get('session_id'), 'session_name': selected_session.get('session_name', ''), 'remain_times': sign_day, 'sign_day': sign_day, 'stock_status': selected_session.get('stock_status', ''), 'share_times': lottery_v2.get('share_times', False), 'share_times_count': lottery_v2.get('share_times_count', 0), 'lottery_reward_list': selected_session.get('lottery_reward_list', []), 'raw_data': lottery_v2}
-        if fallback_item is not None and fallback_session is not None:
-            lottery_v2 = fallback_item.get('lottery_v2', {})
-            sign_day = self._safe_int(fallback_session.get('times', 0))
-            return {'success': True, 'component_number': fallback_item.get('number', ''), 'component_node_id': fallback_item.get('component_node_id', ''), 'session_id': fallback_session.get('session_id'), 'session_name': fallback_session.get('session_name', ''), 'remain_times': 0, 'sign_day': sign_day, 'stock_status': fallback_session.get('stock_status', ''), 'share_times': lottery_v2.get('share_times', False), 'share_times_count': lottery_v2.get('share_times_count', 0), 'lottery_reward_list': fallback_session.get('lottery_reward_list', []), 'raw_data': lottery_v2}
-        return {'success': False, 'error': '未找到天天抽奖模块'}
-
-    def exec_daily_lottery(self, portal_info: Dict[str, Any], component_number: str, component_node_id: str, session_id: Any) -> Dict[str, Any]:
-        """执行天天抽奖"""
-        csrf_token = self.cookies.get('act_csrf_token') or self.cookies.get('csrf')
-        if not csrf_token:
-            return {'success': False, 'error': 'Cookie 中缺少 act_csrf_token/csrf，无法执行抽奖'}
-        payload = {'component_uniq_number': {'activity_number': portal_info['activity_number'], 'page_number': portal_info['page_number'], 'component_number': component_number, 'component_node_id': component_node_id, 'filter_params': portal_info.get('filter_params', {})}, 'component_type': 45, 'component_action': 'lottery_v2.exec', 'lottery_v2': {'session_id': session_id}}
-        result = self._request('POST', self.COMPONENT_ACTION_URL, headers={'Content-Type': 'application/json', 'x-act-csrf-token': csrf_token, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty', 'referer': portal_info['link']}, json_data=payload)
-        if not result['success']:
-            return result
-        payload_data = result['data']
-        if payload_data.get('result') != 'ok':
-            return self._build_failure_result(payload_data)
-        lottery_v2 = payload_data.get('data', {}).get('lottery_v2', {})
-        if lottery_v2.get('success') is True:
-            return {'success': True, 'reward_name': lottery_v2.get('reward_name', '未知奖品'), 'reward_type': lottery_v2.get('reward_type', ''), 'reward_id': lottery_v2.get('reward_id', 0), 'order_id': lottery_v2.get('order_id', ''), 'img': lottery_v2.get('img', ''), 'data': lottery_v2}
-        failure_result = {'success': False, 'error': lottery_v2.get('send_msg') or '抽奖失败', 'error_code': lottery_v2.get('error_code', 0), 'data': lottery_v2}
-        if self._is_auth_expired_message(failure_result['error']):
-            failure_result['error_type'] = 'token_expired'
-        return failure_result
-
-    def receive_daily_lottery_reward(self, portal_info: Dict[str, Any], component_number: str, component_node_id: str, sign_series_id: str) -> Dict[str, Any]:
-        """领取天天福利第 7 天奖励"""
-        csrf_token = self.cookies.get('act_csrf_token') or self.cookies.get('csrf')
-        if not csrf_token:
-            return {'success': False, 'error': 'Cookie 中缺少 act_csrf_token/csrf，无法领取第7天奖励'}
-        payload = {'component_uniq_number': {'activity_number': portal_info['activity_number'], 'page_number': portal_info['page_number'], 'component_number': component_number, 'component_node_id': component_node_id, 'filter_params': portal_info.get('filter_params', {})}, 'component_type': 42, 'component_action': 'fragment_collect.receive', 'fragment_collect': {'series_id': sign_series_id}}
-        result = self._request('POST', self.COMPONENT_ACTION_URL, headers={'Content-Type': 'application/json', 'x-act-csrf-token': csrf_token, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty', 'referer': portal_info['link']}, json_data=payload)
-        if not result['success']:
-            return result
-        payload_data = result['data']
-        if payload_data.get('result') != 'ok':
-            return self._build_failure_result(payload_data)
-        action_data = payload_data.get('data', {}).get('fragment_collect', {})
-        if not action_data:
-            action_data = payload_data.get('data', {}).get('lottery_v2', {})
-        if action_data.get('success') is True:
-            return {'success': True, 'reason': action_data.get('reason', ''), 'reward_name': action_data.get('reward_name', ''), 'data': action_data}
-        error_message = action_data.get('reason') or action_data.get('send_msg') or action_data.get('message') or '领取第7天奖励失败'
-        failure_result = {'success': False, 'error': error_message, 'data': action_data, 'payload_summary': {'component_type': payload['component_type'], 'component_action': payload['component_action'], 'component_number': component_number, 'component_node_id': component_node_id, 'sign_series_id': sign_series_id}}
-        if self._is_auth_expired_message(failure_result['error']):
-            failure_result['error_type'] = 'token_expired'
-        return failure_result
-
-    def _request(self, method, url, *, headers=None, params=None, json_data=None):
-        request_headers = dict(self.base_headers)
-        request_headers['Accept-Encoding'] = 'identity'
-        if headers:
-            request_headers.update(headers)
-        request_headers['Cookie'] = '; '.join((k + '=' + v for (k, v) in self.cookies.items()))
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                spec = util.spec_from_file_location("_checkin_local_notify", path)
+                notifier = util.module_from_spec(spec)
+                spec.loader.exec_module(notifier)
+                if notifier.send(title, body) is not False:
+                    return "sent"
+        except Exception:
+            continue
+    try:
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            notifier = import_module("notify")
+            installed = True
+            if notifier.send(title, body) is not False:
+                return "sent"
+    except ModuleNotFoundError:
+        pass
+    except Exception:
+        installed = True
+    for root in roots:
+        path = root / "sendNotify.js"
+        if not path.is_file():
+            continue
+        installed = True
+        code = "async function send() { const [module, title, body] = process.argv.slice(1); return await require(module).sendNotify(title, body); } send().then(x => { if (x === false) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });"
         try:
-            data = http_json(method, url, request_headers, params, json_data)
-            return {'success': True, 'data': data}
-        except SafeFailure as exc:
-            return {'success': False, 'error': str(exc)}
+            result = subprocess.run(["node", "-e", code, str(path.resolve()), title, body], timeout=30,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            if result.returncode == 0:
+                return "sent"
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return "failed" if installed else "unavailable"
+
+
+def stamp():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
 
 def log(message):
-    print(time.strftime('[%H:%M:%S] ') + message, flush=True)
+    print(f"[{stamp()}] {message}", flush=True)
 
 
-def checked(result):
-    if result.get('success') is not True:
-        message = str(result.get('error', ''))
-        if result.get('error_type') == 'token_expired' or any(t in message for t in ('未登录', 'userNotLogin', 'ErrNotLogin', 'Token已过期')):
-            raise SafeFailure('登录状态失效，请重新获取 Cookie')
-        raise SafeFailure('接口未确认业务成功；请检查活动状态和凭据')
-    return result
+def counts(results):
+    return {status: sum(item["status"] == status for item in results) for status in ICONS}
 
 
-def page(api, portal):
-    result = checked(api.get_page_info(portal))['data']
-    if not isinstance(result.get('data'), list):
-        raise SafeFailure('页面组件结构异常')
-    return result
+def describe(statistics):
+    return "\n".join(f"{ICONS[status]} {label} {statistics[status]} 项" for status, label in STATUS_LABELS.items())
 
 
-def claim_ready(api, portal, state):
-    fragment = checked(api.get_fragment_collect_info(state))
-    if fragment.get('sign_series_id') in CLAIMED_SERIES:
-        return 'already', '本轮该签到系列的七天奖励已领取'
-    if fragment['signed_days'] < 7:
-        return 'skipped', '未满足七天签到条件'
-    if not fragment.get('sign_series_id'):
-        raise SafeFailure('领奖系列缺失，禁止猜测参数')
-    received = checked(api.receive_daily_lottery_reward(portal, fragment['component_number'], fragment['component_node_id'], fragment['sign_series_id']))
-    if received.get('reward_name'):
-        log('第七天奖励：' + business_label(received['reward_name']))
-    CLAIMED_SERIES.add(fragment['sign_series_id'])
-    return 'success', '第7天奖励领取成功'
+def credentials(task):
+    primary = [line.strip() for line in os.getenv(task.credential_name, "").splitlines() if line.strip()]
+    alias = []
+    if task.credential_alias:
+        alias = [line.strip() for line in os.getenv(task.credential_alias, "").splitlines() if line.strip()]
+    labels = os.getenv(task.account_labels_name, "").splitlines() if task.account_labels_name else []
+    values = {}
+    for index, raw in enumerate(primary + alias):
+        key = raw
+        label = safe_text(labels[index], raw) if index < len(labels) else ""
+        problem = ""
+        try:
+            if task.normalize_account:
+                key, raw = task.normalize_account(raw)
+            elif task.cookie:
+                raw = re.sub(r"^cookie\s*:\s*", "", raw, flags=re.I)
+                pairs = [part.strip().partition("=") for part in raw.split(";") if part.strip()]
+                if not pairs or any(not re.fullmatch(r"[!#$%&'*+.^_`|~a-zA-Z0-9-]+", name.strip()) or not sep
+                                    for name, sep, _ in pairs):
+                    raise CheckinError(f"{task.credential_name} 需要每行一个完整 Cookie")
+                names = [name.strip() for name, _, _ in pairs]
+                normalized = tuple((name.strip(), value.strip()) for name, _, value in pairs)
+                key = tuple(sorted(normalized)) if len(names) == len(set(names)) else normalized
+            if any(ord(char) < 32 or ord(char) == 127 or (task.cookie and ord(char) > 255) for char in raw):
+                raise CheckinError(f"{task.credential_name} 含有无效字符")
+        except CheckinError as error:
+            if task.fail_invalid_configuration:
+                raise
+            problem = str(error)
+        values.setdefault(key, Credential(raw, label, problem))
+    if not values:
+        raise CheckinError(f"缺少 {task.credential_name}，每个非空行填写一个账号")
+    return list(values.values())
 
 
-def perform_checkin(api, portal, state):
-    fragment = checked(api.get_fragment_collect_info(state))
-    if fragment['is_signed']:
-        return 'already', '今日已签到，累计签到 %s 天' % fragment['signed_days']
-    result = api.sign_in_fragment_collect(portal, fragment['component_number'], fragment['component_node_id'], fragment['sign_date'], fragment['sign_series_id'], fragment['is_new_sign_series'])
-    msg = str(result.get('error', '')).lower()
-    if result.get('success') is not True and ('not in series' in msg or 'series records' in msg):
-        if not enabled('WPS_RESTART_SERIES'):
-            raise SafeFailure('签到系列失效；重开需设置 WPS_RESTART_SERIES=1')
-        log('检测到旧签到系列失效，按显式设置重开一次')
-        result = api.sign_in_fragment_collect(portal, fragment['component_number'], fragment['component_node_id'], '', fragment['sign_series_id'], True)
-    checked(result)
-    refreshed = checked(api.get_fragment_collect_info(page(api, portal)))
-    if refreshed['is_signed'] is not True:
-        raise SafeFailure('提交后未核验到今日已签到')
-    reward = refreshed.get('today_record', {}).get('reward_title')
-    if reward:
-        log('签到奖励：' + business_label(reward))
-    return 'success', '打卡签到成功，累计签到 %s 天' % refreshed['signed_days']
-
-
-def perform_trial(api, portal, state):
-    trial = checked(api.get_member_trial_info(state))
-    remain = int(trial['remain_times'])
-    candidates = [d for d in trial['details'] if not d.get('has_join')]
-    if trial['join_reach_limit'] or remain <= 0 or not candidates:
-        return 'skipped', '试用已申请或无可用申请机会'
-    failures = 0
-    for i, item in enumerate(candidates[:remain], 1):
-        result = api.sign_up_member_trial(portal, trial['component_number'], trial['component_node_id'], item['cycle_id'], item['session_id'])
-        ok = result.get('success') is True
-        log('试用申请 %s（%s）: %s' % (i, business_label(item.get('title')), '✅ 业务成功' if ok else '❌ 业务未成功'))
-        failures += not ok
-        if result.get('error_type') == 'token_expired':
-            break
-        if i < min(remain, len(candidates)):
-            time.sleep(1)
-    if failures:
-        raise SafeFailure('会员试用存在失败申请')
-    return 'success', '会员试用申请成功 %s 项' % min(remain, len(candidates))
-
-
-def perform_lottery(api, portal, state):
-    info = checked(api.get_daily_lottery_info(state))
-    count = int(info['remain_times'])
-    if count <= 0:
-        return 'skipped', '天天抽奖无可用次数'
-    if info.get('session_id') is None:
-        raise SafeFailure('缺少抽奖场次，禁止猜测参数')
-    for i in range(count):
-        result = checked(api.exec_daily_lottery(portal, info['component_number'], info['component_node_id'], info['session_id']))
-        log('天天抽奖第 %s 次: ✅ 业务成功；奖品 %s' % (i + 1, business_label(result.get('reward_name'))))
-        if i + 1 < count:
-            time.sleep(1)
-    return 'success', '天天抽奖成功 %s 次' % count
-
-
-CENTER_ACTIVITY = 'HD2025031821201822'
-CENTER_PAGE = 'YM2025041617143388'
-
-def center_request(api, method, url, data=None, params=None, extra_headers=None):
-    result = checked(api._request(method, url, json_data=data, params=params, headers=extra_headers))['data']
-    if result.get('result') != 'ok':
-        if result.get('msg') == 'has sign' and url.endswith('/sign_in'):
-            return {'already_signed': True}
-        checked(api._build_failure_result(result))
-    return result
-
-
-def center_info(api):
-    result = center_request(api, 'GET', api.PAGE_INFO_URL, params={'activity_number': CENTER_ACTIVITY, 'page_number': CENTER_PAGE})
-    data = result.get('data')
-    if not isinstance(data, list):
-        raise SafeFailure('任务中心页面结构异常')
-    points = next((d.get('task_center_user_info') for d in data if isinstance(d, dict) and d.get('type') == 36 and isinstance(d.get('task_center_user_info'), dict)), None)
-    if points is None or 'integral' not in points or 'advent_integral' not in points:
-        raise SafeFailure('任务中心缺少积分字段')
-    log('任务中心积分 %s；即将过期积分 %s' % (int(points['integral']), int(points['advent_integral'])))
-    lotteries = [d for d in data if isinstance(d, dict) and d.get('type') == 45 and isinstance(d.get('lottery_v2'), dict)]
-    return lotteries
-
-
-def center_sign(api, account):
-    uid = account.get('user_id')
-    if not uid or not str(uid).isdigit():
-        raise SafeFailure('任务中心需要同账号的数字 user_id')
+def run_checkin(task, legacy_summary, *, send_notice=None, prepare=None, stagger=None, configuration_exit=1):
+    start_time, started = stamp(), time.monotonic()
+    dry_run_value = os.getenv(task.dry_run_name, "0").strip().lower()
+    dry_run = dry_run_value not in DISABLED
+    log(f"🚀 {task.title} | 开始时间 {start_time} | {'断网预演' if dry_run else '正式执行'}")
+    config_error = ""
+    planned_accounts = 0
     try:
-        from Crypto.Cipher import AES, PKCS1_v1_5
-        from Crypto.PublicKey import RSA
-        from Crypto.Util.Padding import pad
-    except ImportError:
-        raise SafeFailure('任务中心需要公共依赖 pycryptodome') from None
-    key = center_request(api, 'GET', 'https://personal-bus.wps.cn/sign_in/v1/encrypt/key').get('data')
-    if not isinstance(key, str) or not key:
-        raise SafeFailure('任务中心公钥响应结构异常')
-    aes_key = ''.join(secrets.choice('abcdefghijklmnopqrstuvwxyz0123456789') for _ in range(22)) + str(int(time.time()))
-    raw = json.dumps({'user_id': int(uid), 'platform': 64}, separators=(',', ':')).encode()
-    extra = base64.b64encode(AES.new(aes_key.encode(), AES.MODE_CBC, aes_key[:16].encode()).encrypt(pad(raw, AES.block_size))).decode()
-    token = base64.b64encode(PKCS1_v1_5.new(RSA.import_key(base64.b64decode(key))).encrypt(aes_key.encode())).decode()
-    result = center_request(api, 'POST', 'https://personal-bus.wps.cn/sign_in/v1/sign_in', data={'encrypt': True, 'extra': extra, 'pay_origin': 'pc_ucs_rwzx_sign'}, extra_headers={'token': token})
-    rewards = result.get('data', {}).get('rewards', []) if isinstance(result.get('data'), dict) else []
-    for reward in rewards:
-        if isinstance(reward, dict) and reward.get('reward_name'):
-            log('任务中心签到奖励：' + business_label(reward['reward_name']))
-    center_info(api)
-    return ('already', '任务中心今日已签到') if result.get('already_signed') else ('success', '任务中心签到成功，积分查询成功')
+        log("🔄 阶段 1 检查账号配置")
+        phase_start = time.monotonic()
+        if dry_run_value not in ENABLED | DISABLED:
+            raise CheckinError(f"{task.dry_run_name} 须填写 1 或 0")
+        accounts = credentials(task)
+        planned_accounts = len(accounts)
+        if prepare:
+            prepare()
+        timeout = task.timeout
+        if task.timeout_name and (raw_timeout := os.getenv(task.timeout_name)):
+            try:
+                timeout = float(raw_timeout)
+            except ValueError:
+                raise CheckinError(f"{task.timeout_name} 须填写秒数") from None
+            if not 5 <= timeout <= task.maximum_timeout:
+                raise CheckinError(f"{task.timeout_name} 须在 5 至 {task.maximum_timeout} 秒之间")
+        log(f"✅ 阶段 1 共 {len(accounts)} 个账号 | {time.monotonic() - phase_start:.2f} 秒")
+    except CheckinError as error:
+        accounts, config_error = [], str(error)
+        log(f"❌ 阶段 1 {config_error} | {time.monotonic() - phase_start:.2f} 秒")
 
-
-def center_lottery(api, account):
-    components = center_info(api)
-    limit = account.get('max_lottery_limit', 5)
-    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
-        raise SafeFailure('max_lottery_limit 必须为非负整数')
-    chosen = None
-    for component in components:
-        for session in component['lottery_v2'].get('lottery_list', []):
-            if session.get('session_status') == 'IN_PROGRESS':
-                chosen = (component, session)
-                break
-        if chosen:
-            break
-    if not chosen:
-        raise SafeFailure('任务中心未提供有效抽奖场次')
-    component, session = chosen
-    count = min(int(session.get('times', 0)), limit)
-    if count <= 0:
-        return 'skipped', '任务中心无可用抽奖次数或限制为零'
-    portal = {'activity_number': CENTER_ACTIVITY, 'page_number': CENTER_PAGE,
-              'link': 'https://personal-act.wps.cn/rubik2/portal/' + CENTER_ACTIVITY + '/' + CENTER_PAGE,
-              'filter_params': {'cs_from': '', 'mk_key': 'JkVKsOtv4aCLMdNdAKwUGoz9tfKeFZVKyjEe', 'position': 'mac_grzx_sign'}}
-    if not component.get('number') or not component.get('component_node_id') or session.get('session_id') is None:
-        raise SafeFailure('任务中心抽奖组件参数缺失')
-    for i in range(count):
-        result = center_request(api, 'POST', api.COMPONENT_ACTION_URL, data={
-            'component_uniq_number': {'activity_number': CENTER_ACTIVITY, 'page_number': CENTER_PAGE,
-                'component_number': component['number'], 'component_node_id': component['component_node_id'],
-                'filter_params': portal['filter_params']},
-            'component_type': 45, 'component_action': 'lottery_v2.exec',
-            'lottery_v2': {'session_id': session['session_id']}
-        }, extra_headers={'referer': portal['link'] + '?' + urlencode(portal['filter_params']),
-                          'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty'})
-        action = result.get('data', {}).get('lottery_v2', {})
-        if action.get('success') is not True:
-            raise SafeFailure('任务中心抽奖未确认业务成功')
-        log('任务中心第 %s 次抽奖: ✅ 业务成功；奖品 %s' % (i + 1, business_label(action.get('reward_name'))))
-        if i + 1 < count:
-            time.sleep(1)
-    center_info(api)
-    return 'success', '任务中心抽奖成功 %s 次，积分已刷新' % count
-
-
-def parse_account(line):
-    if line.startswith('{'):
-        try:
-            account = json.loads(line)
-        except Exception:
-            raise SafeFailure('账号 JSON 格式错误') from None
-        if not isinstance(account, dict) or not isinstance(account.get('cookies'), str):
-            raise SafeFailure('账号 JSON 必须包含 cookies 字符串')
-    else:
-        uid, delimiter, cookie = line.partition('|')
-        account = {'user_id': uid.strip(), 'cookies': cookie.strip()} if delimiter else {'cookies': line}
-    parse_cookie(account['cookies'])
-    if account.get('user_agent') is not None and not isinstance(account['user_agent'], str):
-        raise SafeFailure('user_agent 必须为字符串')
-    if any(c in (account.get('user_agent') or '') for c in '\r\n'):
-        raise SafeFailure('user_agent 格式错误')
-    return account
-
-
-TASK_NAMES = {'checkin': '免费会员签到', 'reward': '七天领奖', 'trial': '会员试用申请',
-              'lottery': '天天抽奖', 'task_center': '任务中心签到与积分',
-              'task_center_lottery': '任务中心抽奖与积分刷新'}
-
-
-def run_account(index, line, tasks, dry):
-    start = time.monotonic()
-    IDENTITIES.clear()
-    CLAIMED_SERIES.clear()
-    SECRET_VALUES.clear()
-    records = []
-    stage_number = 0
-    def stage(name, action):
-        nonlocal stage_number
-        stage_number += 1
-        started = time.monotonic()
-        log('账号 %s 阶段 %s：%s 开始' % (index, stage_number, name))
-        try:
-            status, detail = action()
-        except SafeFailure as exc:
-            status, detail = 'failure', str(exc)
-        except Exception:
-            status, detail = 'failure', '内部处理或服务结构异常（已隐藏敏感信息）'
-        elapsed = round(time.monotonic() - started, 3)
-        records.append({'stage': name, 'status': status, 'seconds': elapsed})
-        log('账号 %s 阶段 %s：%s %s；耗时 %.3f 秒' % (index, stage_number, {'success':'✅', 'already':'☑️', 'skipped':'⏭️', 'failure':'❌'}[status], detail, elapsed))
-        return status != 'failure'
-    account = None
-    def config():
-        nonlocal account
-        account = parse_account(line)
-        SECRET_VALUES.add(account['cookies'])
-        SECRET_VALUES.update(parse_cookie(account['cookies']).values())
-        if {'task_center', 'task_center_lottery'} & tasks and (not str(account.get('user_id', '')).isdigit()):
-            raise SafeFailure('已启用任务中心，需要数字 user_id|Cookie')
-        if 'task_center_lottery' in tasks:
-            limit = account.get('max_lottery_limit', 5)
-            if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
-                raise SafeFailure('max_lottery_limit 必须为非负整数')
-        return 'success', '账号参数格式通过（不代表凭据有效）'
-    valid = stage('参数校验', config)
-    if valid:
-        if dry:
-            for key in TASK_NAMES:
-                if key in tasks:
-                    stage(TASK_NAMES[key], lambda: ('skipped', 'DRY_RUN_OK：已预演任务计划，未发送请求或修改账号'))
+    schedule = [(0, index, credential) for index, credential in enumerate(accounts, 1)]
+    if stagger and not dry_run:
+        schedule = sorted(((stagger(), index, credential) for _, index, credential in schedule), key=lambda row: row[0])
+    history = []
+    service_stopped = False
+    for delay, number, credential in schedule:
+        alias = f" | {credential.label}" if credential.label else ""
+        log(f"──────── 账号 {number}/{len(accounts)} 开始{alias} ────────")
+        account_start = time.monotonic()
+        outcomes = []
+        blocked = "服务已停止后续请求" if service_stopped else ""
+        identity = credential.label or f"账号{number}"
+        waiting = delay - (time.monotonic() - started)
+        if not blocked and waiting > 0:
+            log(f"⏳ 账号 {number} 按错峰配置等待约 {waiting:.1f} 秒")
+            time.sleep(waiting)
+        for phase, (label, action) in enumerate(task.phases, 2):
+            phase_start = time.monotonic()
+            log(f"🔄 阶段 {phase} {label}")
+            try:
+                if blocked:
+                    result = Result("skipped", blocked)
+                elif credential.error:
+                    raise CheckinError(credential.error)
+                elif dry_run:
+                    result = Result("skipped", "DRY_RUN_OK 断网预演，未发出请求")
+                else:
+                    result = action(credential.value, timeout)
+            except CheckinError as error:
+                result = Result("failed", str(error))
+                service_stopped |= isinstance(error, ServiceStop)
+                if credential.error or service_stopped or isinstance(error, AuthorizationStop) or not task.continue_after_failure:
+                    blocked = "服务已停止后续请求" if service_stopped else "前置阶段未完成"
+            except Exception:
+                result = Result("failed", "执行异常，详情已隐藏")
+                blocked = "前置阶段未完成"
+            if result.identity:
+                identity = result.identity
+            elapsed = round(time.monotonic() - phase_start, 3)
+            phase_data = {"task": label, "status": result.status, "detail": result.detail, "elapsedSeconds": elapsed}
+            if result.values is not None:
+                phase_data["values"] = result.values
+            outcomes.append(phase_data)
+            log(f"{ICONS[result.status]} 阶段 {phase} {label} | {result.detail} | {elapsed:.3f} 秒")
+        statistics = counts(outcomes)
+        if statistics["failed"]:
+            status = "failed"
+        elif statistics["skipped"] == len(outcomes):
+            status = "skipped"
+        elif any(outcome["status"] == "already" for outcome in outcomes):
+            status = "already"
         else:
-            api = DailyBenefitsAPI(account['cookies'], account.get('user_agent') or os.environ.get('WPS_USER_AGENT'))
-            if 'task_center' in tasks:
-                stage(TASK_NAMES['task_center'], lambda: center_sign(api, account))
-            if 'task_center_lottery' in tasks:
-                stage(TASK_NAMES['task_center_lottery'], lambda: center_lottery(api, account))
-            if {'checkin', 'reward', 'trial', 'lottery'} & tasks:
-                portal = None
-                def discover():
-                    nonlocal portal
-                    portal = checked(api.get_benefit_portal())
-                    page(api, portal)
-                    return 'success', '福利中心入口与页面业务状态已确认'
-                if stage('双渠道入口发现与页面查询', discover):
-                    # Claim an old completed series before check-in can start a new one.
-                    if 'reward' in tasks:
-                        stage('检查历史七天领奖', lambda: claim_ready(api, portal, page(api, portal)))
-                    for key, action in (('checkin', perform_checkin), ('trial', perform_trial), ('lottery', perform_lottery)):
-                        if key in tasks:
-                            stage(TASK_NAMES[key], lambda action=action: action(api, portal, page(api, portal)))
-                    if 'reward' in tasks and {'checkin', 'lottery'} & tasks:
-                        stage('刷新后七天领奖', lambda: claim_ready(api, portal, page(api, portal)))
-    stats = {k: sum(r['status'] == k for r in records) for k in ('success', 'already', 'skipped', 'failure')}
-    ok = valid and stats['failure'] == 0
-    duration = round(time.monotonic() - start, 3)
-    log('账号 %s 统计：任务 %s，成功 %s，已完成 %s，跳过 %s，失败 %s；耗时 %.3f 秒；%s' % (index, len(records), stats['success'], stats['already'], stats['skipped'], stats['failure'], duration, '预演通过' if dry and ok else '成功' if ok else '失败'))
-    return {'account': index, 'success': ok, 'statistics': stats, 'stages': records, 'seconds': duration}
+            status = "success"
+        elapsed = round(time.monotonic() - account_start, 3)
+        history.append({"account": number, "identity": identity, "status": status, "subtasks": outcomes,
+                        "elapsedSeconds": elapsed})
+        log(f"{ICONS[status]} 账号 {number}/{len(accounts)} {identity} | {STATUS_LABELS[status]} | {elapsed:.3f} 秒")
+        log(describe(statistics))
+
+    task_counts = counts([outcome for row in history for outcome in row["subtasks"]])
+    account_counts = counts(history)
+    failed = account_counts["failed"]
+    passed = account_counts["success"] + account_counts["already"] + (account_counts["skipped"] if dry_run else 0)
+    status = ("configuration-error" if config_error else "partial-failure" if failed and passed
+              else "failure" if failed else "dry-run" if dry_run else "success")
+    exit_code = configuration_exit if config_error else int(bool(failed))
+    elapsed = round(time.monotonic() - started, 3)
+    finished = stamp()
+    details = "\n".join(f"{ICONS[row['status']]} {row['identity']} {STATUS_LABELS[row['status']]}\n" + "\n".join(
+        f"  {ICONS[item['status']]} {item['task']} {item['detail']}" for item in row["subtasks"]) for row in history)
+    totals = f"任务统计（{sum(task_counts.values())} 项）\n{describe(task_counts)}\n账号统计（{len(history)} 个）\n{describe(account_counts)}"
+    footer, _ = random_text(dry_run=dry_run or bool(config_error) or service_stopped, timeout=3.0)
+    log(totals)
+    sender = send_notice or notify_checkin
+    notice = sender(task.title, "\n".join(filter(None, [config_error, details, totals, footer])), dry_run)
+    log(f"🏁 完成时间 {finished} | 总耗时 {elapsed:.3f} 秒 | 最终状态：{status} | 通知 {notice}")
+    data = {"catalogId": task.catalog_id, "status": status, "dryRun": dry_run, "exitCode": exit_code,
+            "configurationError": bool(config_error), "accountStatistics": account_counts,
+            "taskStatistics": {"tasks": sum(task_counts.values()), **task_counts}, "notification": notice,
+            "startTime": start_time, "finishTime": finished, "elapsedSeconds": elapsed,
+            "accountsPlanned": planned_accounts, "accounts": history}
+    data.update(legacy_summary(data))
+    print("TASK_SUMMARY=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(footer, flush=True)
+    return exit_code
+# qinglong-http-checkin: end
 
 
-def notify_summary(body, dry):
-    if os.environ.get('QINGLONG_NOTIFY', '1').strip().lower() in {'0', 'false', 'no', 'off'}:
-        return '已关闭'
-    if dry:
-        log('断网预演通知正文：' + body.replace('\n', '；'))
-        return '断网预演已生成通知，未发送'
-    title = 'WPS天天领福利'
-    # Run every notifier in a bounded child; never print notifier output or exceptions.
-    child = """import importlib.util, sys
-if sys.argv[1]:
-    spec = importlib.util.spec_from_file_location('qinglong_notification', sys.argv[1])
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-else:
-    import notify as module
-module.send(sys.argv[2], sys.argv[3])
-"""
-    def run(command):
-        try:
-            completed = subprocess.run(command, timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return completed.returncode == 0
-        except Exception:
-            return False
-    if run([sys.executable, '-c', child, '', title, body]):
-        return '已调用 notify.py'
-    directories = [os.environ.get('QINGLONG_NOTIFY_DIR', ''), '/ql/data/scripts', '/ql/scripts']
-    for directory in filter(None, directories):
-        py = Path(directory) / 'notify.py'
-        if py.is_file():
-            return '已调用 notify.py' if run([sys.executable, '-c', child, str(py), title, body]) else '通知调用失败，业务退出码保持不变'
-        js = Path(directory) / 'sendNotify.js'
-        if js.is_file():
-            command = ['node', '-e', 'Promise.resolve(require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).catch(()=>process.exit(1))', str(js), title, body]
-            return '已调用 sendNotify.js' if run(command) else '通知调用失败，业务退出码保持不变'
-    return '通知模块不可用，业务退出码保持不变'
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
 
 
-def main():
-    started = time.monotonic()
-    dry = enabled('WPS_DRY_RUN')
-    lines = [s.strip() for s in os.environ.get('WPS_ACCOUNTS', '').splitlines() if s.strip()]
-    log('========== WPS天天领福利 ==========')
-    log('开始时间：' + time.strftime('%Y-%m-%d %H:%M:%S'))
-    log('模式：' + ('断网预演' if dry else '正式执行') + '；账号数量：' + str(len(lines)))
-    results = []
-    config_error = None
-    tasks = set(s.strip() for s in os.environ.get('WPS_TASKS', 'checkin,reward').split(',') if s.strip())
-    if not lines:
-        config_error = '未配置 WPS_ACCOUNTS'
-    elif not tasks or tasks - TASK_NAMES.keys():
-        config_error = 'WPS_TASKS 为空或包含未知任务'
-    elif any(c in os.environ.get('WPS_USER_AGENT', '') for c in '\r\n'):
-        config_error = 'WPS_USER_AGENT 格式错误'
-    if config_error:
-        log('阶段 1 参数校验：❌ ' + config_error + '；耗时 0 秒')
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
     else:
-        for index, line in enumerate(lines, 1):
-            results.append(run_account(index, line, tasks, dry))
-    success = sum(r['success'] for r in results)
-    failed = len(lines) - success
-    status = 'configuration-error' if config_error else 'failure' if failed and not success else 'partial-failure' if failed else 'dry-run' if dry else 'success'
-    code = 1 if config_error or failed else 0
-    body = '模式：%s\n账号总数：%s\n成功数：%s\n失败数：%s\n最终状态：%s' % ('断网预演' if dry else '正式执行', len(lines), success, failed, status)
-    for result in results:
-        body += '\n账号 %s：%s；阶段失败 %s' % (result['account'], '预演通过' if dry and result['success'] else '成功' if result['success'] else '失败', result['statistics']['failure'])
-    notification = notify_summary(body, dry)
-    totals = {k: sum(r['statistics'][k] for r in results) for k in ('success', 'already', 'skipped', 'failure')}
-    finish = time.strftime('%Y-%m-%d %H:%M:%S')
-    duration = round(time.monotonic() - started, 3)
-    log('----------------------------------------')
-    log('任务统计：账号总数 %s，成功 %s，失败 %s；子任务成功 %s，已完成 %s，跳过 %s，失败 %s；总耗时 %.3f 秒' % (len(lines), success, failed, totals['success'], totals['already'], totals['skipped'], totals['failure'], duration))
-    log('通知状态：' + notification)
-    log('完成时间：' + finish + '；最终状态：' + status)
-    if not code:
-        log('DRY_RUN_OK：断网预演通过' if dry else 'WPS_TASK_SUCCESS：全部账号业务已核验成功')
-    print('TASK_SUMMARY=' + json.dumps({'task': 'WPS天天领福利', 'mode': 'dry-run' if dry else 'live', 'status': status, 'accounts': len(lines), 'success': success, 'failed': failed, 'statistics': totals, 'results': results, 'notification': notification, 'seconds': duration, 'finishedAt': finish, 'exitCode': code}, ensure_ascii=False, separators=(',', ':')))
-    return code
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 
-if __name__ == '__main__':
+import base64
+import contextlib
+from datetime import timedelta,timezone
+import secrets
+import sys
+from urllib.parse import parse_qsl,urlencode,urlsplit
+
+
+CATALOG="35a9f7fe38bde305"
+TITLE="WPS 天天领福利"
+BEIJING=timezone(timedelta(hours=8))
+ACT="https://personal-act.wps.cn"
+BUS="https://personal-bus.wps.cn"
+IDENTITY="https://account.wps.cn/p/auth/check"
+MARKET="https://tiance.wps.cn/dce/exec/api/market/activity"
+PAGE=ACT+"/activity-rubik/activity/page_info"
+ACTION=ACT+"/activity-rubik/activity/component_action"
+CLOCK=BUS+"/activity/clock_in/v1/info"
+CENTER_PORTAL=ACT+"/rubik2/portal/HD2025031821201822/YM2025041617143388"
+CHANNELS=(
+    {"channel_code":"AUTOPCHYZXYYHD3737","platform":8,"version":"0.0.0.0"},
+    {"channel_code":"HYGW5004,GWHD5002","platform":8,"version":"","device":1,"hdid":"","filter_info":{}},
+)
+TASKS={"checkin","reward","trial","lottery","task_center","task_center_lottery"}
+
+
+def objects(value):
+    if isinstance(value,dict):
+        yield value
+        for item in value.values():
+            yield from objects(item)
+    elif isinstance(value,list):
+        for item in value:
+            yield from objects(item)
+
+
+def integer(value, label):
+    if isinstance(value,bool) or not re.fullmatch(r"\d{1,16}",str(value)):
+        raise CheckinError(f"{label} 未获官方确认")
+    return int(value)
+
+
+def exact_field(value,field):
+    result=value.get(field)
+    if not isinstance(result,(str,int)) or isinstance(result,bool) or not re.fullmatch(r"[A-Za-z0-9_\-.:]{1,160}",str(result)):
+        raise CheckinError(f"活动 {field} 缺失或无效")
+    return result
+
+
+@dataclass(frozen=True)
+class Account:
+    cookie: str
+    fields: dict
+    uid: str
+    agent: str
+    draw_limit: int
+    center_url: str
+
+
+@dataclass(frozen=True)
+class Portal:
+    activity: str
+    page: str
+    url: str
+    params: dict
+
+    @classmethod
+    def from_url(cls,value):
+        if not isinstance(value,str) or len(value)>2048:
+            raise CheckinError("WPS 活动地址格式无效")
+        parts=urlsplit(value)
+        matched=re.fullmatch(r"/rubik2/portal/([A-Za-z0-9_-]+)/([A-Za-z0-9_-]+)/?",parts.path)
+        if parts.scheme!="https" or parts.netloc!="personal-act.wps.cn" or not matched or parts.fragment:
+            raise CheckinError("活动地址必须是 WPS 官网的活动页面")
+        return cls(*matched.groups(),value,dict(parse_qsl(parts.query,keep_blank_values=True)))
+
+
+def account_fields(row, clock, requirements):
+    raw=row.strip()
+    if raw.startswith("{"):
+        try:
+            data=json.loads(raw)
+        except json.JSONDecodeError:
+            raise CheckinError("WPS 账号 JSON 格式无效") from None
+        if not isinstance(data,dict):
+            raise CheckinError("WPS 账号 JSON 须为对象")
+    elif "|" in raw:
+        uid,_,cookie=raw.partition("|")
+        data={"user_id":uid,"cookies":cookie}
+    else:
+        data={"cookies":raw}
+    cookie=data.get("cookies") or data.get("cookie")
+    if not isinstance(cookie,str) or not cookie.strip() or any(ord(char)<32 or ord(char)>255 for char in cookie):
+        raise CheckinError("账号配置缺少本人 WPS 完整 Cookie")
+    if clock and "=" not in cookie:
+        cookie="wps_sid="+cookie
+    parts=[part.strip().partition("=") for part in cookie.split(";") if part.strip()]
+    if not parts or any(not sep or not re.fullmatch(r"[A-Za-z0-9_.-]+",name.strip()) or not value.strip()
+                        for name,sep,value in parts):
+        raise CheckinError("WPS Cookie 字段格式异常")
+    fields={name.strip():value.strip() for name,_,value in parts}
+    uid=str(data.get("user_id") or "")
+    if "task_center" in requirements and not re.fullmatch(r"\d{1,24}",uid):
+        raise CheckinError("任务中心需要本人同会话用户数字 ID")
+    agent=data.get("user_agent") or os.getenv("WPS_USER_AGENT","Qinglong/WPS")
+    if not isinstance(agent,str) or any(ord(char)<32 or ord(char)>255 for char in agent):
+        raise CheckinError("WPS User-Agent 格式无效")
+    max_draw=integer(data.get("max_lottery_limit",5),"任务中心抽奖限制")
+    center=data.get("task_center_url","")
+    if center:
+        center=Portal.from_url(center).url
+    return Account(cookie,fields,uid,agent,max_draw,center)
+
+
+def check_payload(payload):
+    if not isinstance(payload,dict):
+        raise CheckinError("WPS 响应结构异常")
+    for key in ("msg","message","error","ext_msg"):
+        text=str(payload.get(key) or "")
+        check_service_message(text)
+        if re.search(r"未登录|重新登录|Token已过期|userNotLogin|ErrNotLogin",text,re.I):
+            raise AuthorizationStop("WPS 会员会话已失效，请在官网重新登录")
+    if payload.get("code") in (401,2000000):
+        raise AuthorizationStop("WPS 登录会话未确认")
+    if payload.get("code") in (403,429):
+        raise ServiceStop("WPS 限制请求，请在官网处理")
+    return payload
+
+
+class Benefits:
+    def __init__(self, clock):
+        self.clock=clock
+        self.tasks=set()
+        self.restart=False
+        self.portal={}
+        self.pages={}
+        self.claimed=set()
+
+    def configure(self):
+        raw=os.getenv("WPS_TASKS","checkin,reward")
+        self.tasks={name.strip() for name in raw.split(",") if name.strip()}
+        if not self.clock and (not self.tasks or self.tasks-TASKS):
+            raise CheckinError("WPS_TASKS 需填写原活动中的任务名称")
+        restart=os.getenv("WPS_RESTART_SERIES","0").strip().lower()
+        if not self.clock and restart not in DISABLED | ENABLED:
+            raise CheckinError("WPS_RESTART_SERIES 需填写 1 或 0")
+        self.restart=restart in ENABLED
+
+    def normalize(self,row):
+        tasks={item.strip() for item in os.getenv("WPS_TASKS","checkin,reward").split(",")}
+        account=account_fields(row,self.clock,() if self.clock else tasks)
+        sid=account.fields.get("wps_sid")
+        return ("session",sid) if sid else ("cookie",tuple(sorted(account.fields.items()))),row
+
+    def request(self, account, endpoint, timeout, *, method="GET", params=None, body=None, headers=None):
+        host=urlsplit(endpoint).netloc
+        if not endpoint.startswith("https://") or host not in ("account.wps.cn","tiance.wps.cn","personal-act.wps.cn","personal-bus.wps.cn"):
+            raise CheckinError("请求超出 WPS 官网会话范围")
+        csrf=account.fields.get("act_csrf_token") or account.fields.get("csrf")
+        common={"Cookie":account.cookie,"User-Agent":account.agent,"Accept":"application/json",
+                "Content-Type":"application/json","Origin":ACT,"Referer":ACT+"/"}
+        if csrf:
+            common.update({"X-Act-Csrf-Token":csrf,"X-CSRFToken":csrf})
+        if params:
+            endpoint+="?"+urlencode(params)
+        return check_payload(json_reply(endpoint,timeout,headers={**common,**(headers or {})},
+                            method=method,post_data=body,max_bytes=2_097_152))
+
+    def proven(self, reply):
+        if not (reply.get("result")=="ok" or type(reply.get("code")) is int and reply["code"]==0):
+            raise CheckinError("WPS 未返回明确的正常业务状态")
+        return reply
+
+    def identity(self,row,timeout,require_uid=False):
+        account=account_fields(row,self.clock,self.tasks)
+        result=self.proven(self.request(account,IDENTITY,timeout,method="POST"))
+        user=result.get("data") if isinstance(result.get("data"),dict) else result
+        name=safe_text(user.get("nickname") or user.get("user_name"),account.cookie)
+        if self.clock and not name:
+            raise CheckinError("WPS 账号身份响应缺少可靠记录")
+        safe_name=name[:1]+"***" if re.fullmatch(r"[A-Za-z\u3400-\u9fff][A-Za-z0-9 _\u3400-\u9fff]{1,30}",name) else ""
+        observed=user.get("userid") or user.get("user_id") or user.get("uid")
+        if account.uid and observed is not None and str(observed)!=account.uid:
+            raise AuthorizationStop("本人用户 ID 与官网会话不一致")
+        if require_uid and (not account.uid or str(observed)!=account.uid):
+            raise AuthorizationStop("官网当前会话未明确证实任务中心用户 ID")
+        return Result("success","WPS 会员会话已确认",safe_name)
+
+    def clock_info(self,row,timeout):
+        account=account_fields(row,True,[])
+        reply=self.proven(self.request(account,CLOCK,timeout,
+                    params={"client_type":1,"page_index":0,"page_size":2}))
+        data=reply.get("data")
+        if not isinstance(data,dict):
+            raise CheckinError("WPS 打卡活动结构异常")
+        days=integer(data.get("continuous_days"),"连续打卡天数")
+        rewards=data.get("reward_list")
+        rewards=rewards.get("list") if isinstance(rewards,dict) else None
+        if not isinstance(rewards,list):
+            raise CheckinError("WPS 打卡活动奖励字段缺失")
+        details=f"当前连续打卡 {days} 天"
+        if rewards:
+            first=rewards[0]
+            if not isinstance(first,dict) or not (name:=safe_text(first.get("sku_name") or first.get("mb_name"),account.cookie)):
+                raise CheckinError("奖励名称未获确认")
+            details+=f" · 奖励 {name}"
+        return Result("success",details+" · 仅查询活动信息")
+
+    def discover(self,row,timeout):
+        if not self.tasks & {"checkin","reward","trial","lottery"}:
+            return Result("skipped","当前只配置任务中心")
+        account=account_fields(row,False,self.tasks)
+        candidates=[]
+        for channel_index,channel in enumerate(CHANNELS):
+            try:
+                result=self.proven(self.request(account,MARKET,timeout,method="POST",body=channel))
+            except (AuthorizationStop,ServiceStop):
+                raise
+            except CheckinError:
+                continue
+            for item in objects(result):
+                link=item.get("link")
+                if not isinstance(link,str) or not link.startswith(ACT+"/rubik2/portal/"):
+                    continue
+                try:
+                    portal=Portal.from_url(link)
+                except CheckinError:
+                    continue
+                position=portal.params.get("position","")
+                title=item.get("title")
+                if position=="pc_nvc_activity_fuli":
+                    priority=0
+                elif "fuli" in position:
+                    priority=1
+                elif title in ("福利中心","天天领福利"):
+                    priority=2
+                else:
+                    continue
+                candidates.append((priority,channel_index,portal))
+        if not candidates:
+            raise CheckinError("官网未确认当前福利中心入口")
+        portal=min(candidates,key=lambda item:item[:2])[2]
+        self.portal[row]=portal
+        self.pages[row]=self.page(account,portal,timeout)
+        return Result("success","从官方渠道确认福利中心与活动状态")
+
+    def page(self,account,portal,timeout):
+        query={"activity_number":portal.activity,"page_number":portal.page,
+               "filter_params":json.dumps(portal.params,ensure_ascii=False,separators=(",",":"))}
+        reply=self.proven(self.request(account,PAGE,timeout,params=query,headers={"Referer":portal.url}))
+        components=reply.get("data")
+        if not isinstance(components,list):
+            raise CheckinError("福利页面未提供活动结构")
+        return [item for item in components if isinstance(item,dict)]
+
+    def component(self,row,name):
+        found=next((item for item in self.pages.get(row,[]) if isinstance(item.get(name),dict)),None)
+        if found is None:
+            raise CheckinError(f"官网缺少 {name} 当前活动组件")
+        return found
+
+    def submit(self,account,portal,timeout,component,module,code,action,data,*,allow_rejection=False):
+        csrf=account.fields.get("act_csrf_token") or account.fields.get("csrf")
+        if not csrf:
+            raise AuthorizationStop("操作需要本人 WPS 会话随附的 CSRF 字段")
+        body={"component_uniq_number":{"activity_number":portal.activity,"page_number":portal.page,
+                   "component_number":exact_field(component,"number"),"component_node_id":exact_field(component,"component_node_id"),
+                   "filter_params":portal.params},
+              "component_type":code,"component_action":module+"."+action,module:data}
+        response=self.request(account,ACTION,timeout,method="POST",body=body,headers={"Referer":portal.url})
+        message=str(response.get("msg") or response.get("message") or "")
+        if allow_rejection and response.get("result")!="ok" and re.search(r"not in series|series records|已领取|already received",message,re.I):
+            return {"success":False,"reason":message}
+        result=self.proven(response)
+        states=result.get("data")
+        state=states.get(module) if isinstance(states,dict) else None
+        if state is None and action=="receive" and isinstance(states,dict):
+            state=states.get("lottery_v2")
+        if not isinstance(state,dict):
+            raise CheckinError("活动操作未返回业务回执")
+        check_payload(state)
+        if state.get("success") is not True and not allow_rejection:
+            raise CheckinError("活动未确认成功，请在官网核对")
+        return state
+
+    def calendar(self,row):
+        component=self.component(row,"fragment_collect")
+        module=component["fragment_collect"]
+        rows=module.get("sign_records")
+        if not isinstance(rows,list):
+            raise CheckinError("未取得签到日历")
+        raw=component.get("server_time")
+        if raw is not None:
+            stamp=integer(raw,"活动服务时间")
+            if stamp>10**12:
+                stamp/=1000
+            try:
+                day=datetime.fromtimestamp(stamp,BEIJING).date().isoformat()
+            except (ValueError,OverflowError,OSError):
+                raise CheckinError("活动服务时间无效") from None
+        else:
+            day=datetime.now(BEIJING).date().isoformat()
+        records=[item for item in rows if isinstance(item,dict)]
+        today=next((item for item in records if item.get("sign_date")==day),None)
+        days=sum(item.get("sign_status")=="signed" for item in records)
+        return component,module,day,today,days
+
+    def check_in(self,row,timeout):
+        if "checkin" not in self.tasks:
+            return Result("skipped","签到未启用")
+        account=account_fields(row,False,self.tasks)
+        portal=self.portal[row]
+        component,state,day,record,days=self.calendar(row)
+        if record and record.get("sign_status")=="signed":
+            return Result("already",f"官网确认今日已签到 · 连续 {days} 天")
+        if record is None:
+            raise CheckinError("官网未提供今天可核对的签到状态")
+        series=state.get("sign_series_id") or ""
+        details={"sign_date":day,"series_id":series,"is_new_sign_series":not series}
+        result=self.submit(account,portal,timeout,component,"fragment_collect",42,"sign_in",details,allow_rejection=True)
+        if result.get("success") is not True:
+            reason=str(result.get("reason") or "")
+            check_service_message(reason)
+            if not self.restart or not re.search(r"not in series|series records",reason,re.I):
+                raise CheckinError("签到未获确认或系列已失效，请在官网核对")
+            self.submit(account,portal,timeout,component,"fragment_collect",42,"sign_in",
+                        {**details,"sign_date":"","is_new_sign_series":True})
+        self.pages[row]=self.page(account,portal,timeout)
+        _,_,_,refreshed,days=self.calendar(row)
+        if not refreshed or refreshed.get("sign_status")!="signed":
+            raise CheckinError("签到日历尚未确认本次提交")
+        return Result("success",f"官网日历确认签到 · 连续 {days} 天")
+
+    def reward(self,row,timeout):
+        if "reward" not in self.tasks:
+            return Result("skipped","七天奖励未启用")
+        account=account_fields(row,False,self.tasks)
+        portal=self.portal[row]
+        component,state,_,_,days=self.calendar(row)
+        if days<7:
+            return Result("skipped","尚未达到七天签到")
+        series=exact_field(state,"sign_series_id")
+        key=(account.fields.get("wps_sid",account.cookie),portal.activity,series)
+        if key in self.claimed or any(state.get(k) is True for k in ("received","has_received","reward_received")):
+            return Result("already","当前签到系列的奖励已处理")
+        data=self.submit(account,portal,timeout,component,"fragment_collect",42,"receive",
+                         {"series_id":series},allow_rejection=True)
+        msg=str(data.get("reason") or data.get("send_msg") or "")
+        if data.get("success") is True:
+            self.claimed.add(key)
+            return Result("success","WPS 确认七天奖励领取")
+        if re.search(r"已领取|already received",msg,re.I):
+            self.claimed.add(key)
+            return Result("already","WPS 确认当前奖励已领取")
+        raise CheckinError("七天奖励未获确认")
+
+    def trial(self,row,timeout):
+        if "trial" not in self.tasks:
+            return Result("skipped","未启用会员试用")
+        account=account_fields(row,False,self.tasks)
+        portal=self.portal[row]
+        component=self.component(row,"divide_prize")
+        state=component["divide_prize"]
+        remaining=integer(state.get("remain_times"),"可用试用次数")
+        if not remaining or state.get("join_reach_limit"):
+            return Result("skipped","官网没有可用会员试用机会")
+        offers=state.get("divide_prize_details")
+        if not isinstance(offers,list):
+            raise CheckinError("会员试用场次未获确认")
+        eligible=[item for item in offers if isinstance(item,dict) and item.get("has_join") is False
+                  and "会员" in str(item.get("title") or "")]
+        for item in eligible[:remaining]:
+            self.submit(account,portal,timeout,component,"divide_prize",32,"sign_up",
+                        {key:exact_field(item,key) for key in ("cycle_id","session_id")})
+        if not eligible:
+            return Result("skipped","没有明确未参加的试用活动")
+        return Result("success",f"官网确认试用申请 {min(len(eligible),remaining)} 项")
+
+    def lottery(self,account,portal,timeout,components,limit=None):
+        for component in components:
+            state=component.get("lottery_v2")
+            sessions=state.get("lottery_list") if isinstance(state,dict) else None
+            if not isinstance(sessions,list):
+                continue
+            for session in sessions:
+                if not isinstance(session,dict) or session.get("session_status")!="IN_PROGRESS":
+                    continue
+                if session.get("stock_status") not in ("IN_STOCK","",None):
+                    continue
+                chances=integer(session.get("times"),"当前抽奖次数")
+                if limit is not None:
+                    chances=min(chances,limit)
+                if not chances:
+                    continue
+                for _draw in range(chances):
+                    self.submit(account,portal,timeout,component,"lottery_v2",45,"exec",
+                                {"session_id":exact_field(session,"session_id")})
+                return Result("success",f"官网确认 {chances} 次活动抽奖")
+        return Result("skipped","没有明确有效并有名额的抽奖机会")
+
+    def daily_draw(self,row,timeout):
+        if "lottery" not in self.tasks:
+            return Result("skipped","未启用天天抽奖")
+        return self.lottery(account_fields(row,False,self.tasks),self.portal[row],timeout,self.pages[row])
+
+    def center(self,row,timeout):
+        if not self.tasks & {"task_center","task_center_lottery"}:
+            return Result("skipped","任务中心未启用")
+        account=account_fields(row,False,self.tasks)
+        portal=Portal.from_url(account.center_url or CENTER_PORTAL)
+        parts=self.page(account,portal,timeout)
+        member=next((item.get("task_center_user_info") for item in parts if item.get("type")==36),None)
+        if not isinstance(member,dict):
+            raise CheckinError("未确认任务中心账户积分")
+        points=integer(member.get("integral"),"任务中心积分")
+        expiring=integer(member.get("advent_integral"),"即将过期积分")
+        self.pages[(row,"center")]=(portal,parts)
+        return Result("success",f"任务中心积分 {points} · 即将过期 {expiring}",values={"points":points,"expiring":expiring})
+
+    def center_sign(self,row,timeout):
+        if "task_center" not in self.tasks:
+            return Result("skipped","任务中心签到未启用")
+        account=account_fields(row,False,self.tasks)
+        self.identity(row,timeout,require_uid=True)
+        try:
+            from Crypto.Cipher import AES,PKCS1_v1_5
+            from Crypto.PublicKey import RSA
+            from Crypto.Util.Padding import pad
+        except ImportError:
+            raise CheckinError("任务中心正常加密需要 pycryptodome") from None
+        result=self.proven(self.request(account,BUS+"/sign_in/v1/encrypt/key",timeout))
+        key=result.get("data")
+        if not isinstance(key,str) or len(key)>8192:
+            raise CheckinError("未取得 WPS 官网提供的 public key")
+        try:
+            public=RSA.import_key(base64.b64decode(key,validate=True)).public_key()
+            chars="abcdefghijklmnopqrstuvwxyz0123456789"
+            session_key=("".join(secrets.choice(chars) for _ in range(22))+str(int(time.time()))).encode()
+            content=json.dumps({"user_id":int(account.uid),"platform":64},separators=(",",":")).encode()
+            extra=base64.b64encode(AES.new(session_key,AES.MODE_CBC,session_key[:16]).encrypt(pad(content,16))).decode()
+            token=base64.b64encode(PKCS1_v1_5.new(public).encrypt(session_key)).decode()
+        except (TypeError,ValueError):
+            raise CheckinError("WPS 官方加密回执无法校验") from None
+        receipt=self.proven(self.request(account,BUS+"/sign_in/v1/sign_in",timeout,method="POST",
+                           body={"encrypt":True,"extra":extra,"pay_origin":"pc_ucs_rwzx_sign"},headers={"token":token}))
+        refreshed=self.center(row,timeout)
+        return Result("already" if receipt.get("already_signed") is True else "success",
+                      "取得 WPS 任务中心签到回执，已刷新积分",values=refreshed.values)
+
+    def center_draw(self,row,timeout):
+        if "task_center_lottery" not in self.tasks:
+            return Result("skipped","任务中心抽奖未启用")
+        account=account_fields(row,False,self.tasks)
+        portal,components=self.pages[(row,"center")]
+        if not account.center_url:
+            return Result("skipped","任务中心抽奖需配置本人官网当前活动链接")
+        status=self.lottery(account,portal,timeout,components,account.draw_limit)
+        if status.status=="success":
+            self.center(row,timeout)
+        return status
+
+
+@contextlib.contextmanager
+def combined(clock):
+    old=os.environ.get("WPS_ACCOUNTS")
+    value=os.getenv("wps_ck","")
+    if clock and value:
+        os.environ["WPS_ACCOUNTS"]="\n".join([old or "",value])
+    try:
+        yield
+    finally:
+        if old is None:
+            os.environ.pop("WPS_ACCOUNTS",None)
+        else:
+            os.environ["WPS_ACCOUNTS"]=old
+
+
+def compatible(data):
+    totals=data["accountStatistics"]
+    return {"succeeded":totals["success"]+totals["already"]+(totals["skipped"] if data["dryRun"] else 0),
+            "failed":totals["failed"],"accountCount":data["accountsPlanned"],"results":data["accounts"]}
+
+
+def main(argv=None):
+    argv=sys.argv[1:] if argv is None else argv
+    clock="--clock-info" in argv
+    adapter=Benefits(clock)
+    if clock:
+        phases=(("本人 WPS 身份检查",adapter.identity),("只读打卡活动",adapter.clock_info))
+    else:
+        phases=(("确认官网福利入口",adapter.discover),("签到前七天领奖",adapter.reward),("免费会员签到",adapter.check_in),
+                ("会员试用",adapter.trial),("天天抽奖",adapter.daily_draw),("签到后七天领奖",adapter.reward),
+                ("任务中心积分查询",adapter.center),("任务中心签到",adapter.center_sign),("任务中心抽奖",adapter.center_draw))
+    config=Checkin("WPS 打卡活动信息" if clock else TITLE,CATALOG,"WPS_ACCOUNTS","WPS_DRY_RUN",
+                   phases,timeout=30,normalize_account=adapter.normalize)
+    with combined(clock):
+        return run_checkin(config,compatible,prepare=adapter.configure)
+
+
+if __name__=="__main__":
     sys.exit(main())

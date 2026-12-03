@@ -31,7 +31,7 @@
 """PSY（psy.xyz）会员每日签到 - 青龙维护版。
 
 功能清点（相对上游 daily_checkin.py）：
-- GET /users/me：校验 Bearer Token 并读取公开身份（用户名/地址/UID）
+- GET /users/me：校验 Bearer Token 并读取脱敏身份（用户名/地址/UID）
 - POST /tasks/check-in：提交每日签到；业务 code=0 为成功
 - 「已签到」类业务文案视为今日已完成
 - 移除 successful_accounts.txt 本地读写与自动删除无效账号（不安全默认副作用）
@@ -40,7 +40,7 @@
 
 PSY_ACCOUNTS：每个非空行一个账号。
 - 推荐格式：钱包地址|访问令牌（仅在第一个 | 处分割，令牌可含 |）
-- 亦可整行只填访问令牌；公开身份以 /users/me 返回为准
+- 亦可整行只填访问令牌；脱敏身份以 /users/me 返回为准
 兼容单账号别名：PSY_TOKEN（仅当 PSY_ACCOUNTS 为空）。
 PSY_DRY_RUN=1：完全断网预演，只校验配置，不发起网络请求，不声明业务成功。
 建议 Cron：20 8 * * *。不打印 Token、Cookie、私钥或原始响应；公开用户名/钱包地址可直接显示。
@@ -116,6 +116,101 @@ UA = (
     "AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/141.0.0.0 Safari/537.36"
 )
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+def mask_account_identity(value):
+    """Only expose a short recognizable label from an account identifier."""
+    text = "".join(ch for ch in str(value or "").strip() if ch.isprintable())
+    if not text:
+        return ""
+    if "@" in text:
+        return text[:1] + "***@***"
+    if len(text) < 7:
+        return text[:1] + "***"
+    return text[:2] + "***" + text[-2:]
+
 
 
 class SafeError(Exception):
@@ -247,9 +342,9 @@ def extract_identity(payload: Any, fallback_address: str = "") -> str:
                 continue
             text = compact(value, 80)
             if text:
-                return text
+                return mask_account_identity(text)
     if fallback_address:
-        return compact(fallback_address, 80)
+        return mask_account_identity(fallback_address)
     return ""
 
 
@@ -264,7 +359,7 @@ class AccountRunner:
         self.started = time.monotonic()
         self.stats = dict.fromkeys(STATES, 0)
         self.status = "failure"
-        self.identity = address.strip()
+        self.identity = mask_account_identity(address)
 
     def display(self) -> str:
         return self.identity or "账号{}".format(self.number)
@@ -379,7 +474,7 @@ def do_get_user(client: PsyClient) -> Tuple[str, str, Any]:
     identity = extract_identity(result)
     detail = "用户信息已读取"
     if identity:
-        detail = "用户信息已读取；公开身份 {}".format(identity)
+        detail = "用户信息已读取；脱敏身份 {}".format(identity)
     return "success", detail, result
 
 
@@ -423,7 +518,7 @@ def run_account(
         detail = "访问令牌本地格式检查通过，内容不输出"
         if address:
             detail = "钱包地址与访问令牌本地格式检查通过，令牌不输出"
-            runner.identity = address
+            runner.identity = mask_account_identity(address)
         return "success", detail, None
 
     runner.stage(1, "参数检查", parameter_check)
@@ -444,7 +539,7 @@ def run_account(
         identity = extract_identity(result, address)
         if identity:
             runner.identity = identity
-            detail = "用户信息已读取；公开身份 {}".format(identity)
+            detail = "用户信息已读取；脱敏身份 {}".format(identity)
         return state, detail, result
 
     runner.stage(2, "读取用户", user_stage)
@@ -699,8 +794,9 @@ def main() -> int:
     )
     log("阶段 通知：开始")
     notification_started = time.monotonic()
+    _ql_run_footer, _ = random_text(dry_run=dry_run, timeout=3.0)
     try:
-        notification = notify(body, dry_run)
+        notification = notify((body + "\n" + _ql_run_footer), dry_run)
     except Exception:
         notification = "unavailable-or-failed"
         log("通知：⚠️ 适配器发现或调用失败；保留业务退出码")
@@ -758,6 +854,7 @@ def main() -> int:
         ),
         flush=True,
     )
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 

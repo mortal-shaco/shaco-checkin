@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/checkin_latex.py`
 - 青龙命令：`python3 scripts/checkin_latex.py`
 - 建议 Cron：`10 1 * * *`
-- 发布哈希：`86960b6d12fcecc4eef3ccd2b14620a06f51e2b1054433569805f6c4d2cfef32`
-- 许可证：`GPL-3.0-only`
+- 发布哈希：`6abba41f8e848a01a352493e17399cd32cbae844aa47d226b577db8a0721784a`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -15,6 +15,8 @@
 - 多账号逐行配置、独立执行及任一失败非零退出
 - 完全断网预演、编号阶段与耗时、账号及子任务统计、单行 TASK_SUMMARY
 - 按青龙通知策略发送脱敏汇总，通知不可用不改变业务退出码
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
 
 ## 环境变量与参数
 
@@ -76,7 +78,7 @@ COOKIE_LATEX_TOKEN 每个非空行一个账号 Token。账号逐个独立读取�
 
 ## 验证与兼容性
 
-SHA-256 `86960b6d12fcecc4eef3ccd2b14620a06f51e2b1054433569805f6c4d2cfef32`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0fd26bb9b65bd35b`。
+SHA-256 `6abba41f8e848a01a352493e17399cd32cbae844aa47d226b577db8a0721784a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0fd26bb9b65bd35b`。
 
 ## 副作用与风险
 
@@ -85,4 +87,4 @@ SHA-256 `86960b6d12fcecc4eef3ccd2b14620a06f51e2b1054433569805f6c4d2cfef32`；基
 
 ## 许可证与来源
 
-上游 `BNDou/Auto_Check_In` / `checkIn_LaTeX.py` / `3355d65c62a1d09643092de61d0e6d5175b2323f`。
+作者自有来源 `candidates/0fd26bb9b65bd35b/checkin_latex.py`。

@@ -43,6 +43,89 @@ MAX_PAGE = 2 * 1024 * 1024
 MAX_ATTACHMENT = 20 * 1024 * 1024
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 def enabled(name, default='0'):
     return os.getenv(name, default).lower() not in ('0', 'false', 'no', 'off', '')
 
@@ -364,7 +447,7 @@ def main():
     lines = [s for s in os.getenv('FORUM_ACCOUNTS', '').splitlines() if s.strip()]
     tasks = list(dict.fromkeys(s.strip() for s in os.getenv('FORUM_TASKS', 'visit,credits').split(',') if s.strip()))
     log(f'=== {TITLE} ===')
-    log(f'开始时间：{datetime.now():%Y-%m-%d %H:%M:%S}；模式：{"断网预演" if dry else "真实运行"}；账号数：{len(lines)}')
+    log(f'🚀 开始时间：{datetime.now():%Y-%m-%d %H:%M:%S}；模式：{"断网预演" if dry else "真实运行"}；账号数：{len(lines)}')
     results = []
     config_error = None
     if not lines:
@@ -420,11 +503,13 @@ def main():
     status = 'configuration-error' if config_error else ('partial-failure' if failed and succeeded else 'failure' if failed else 'dry-run' if dry else 'success')
     exit_code = 1 if config_error or failed else 0
     body = f'状态：{status}；账号总数 {len(lines)}，成功 {succeeded}，失败 {failed}；子任务成功 {totals["success"]}，已完成 {totals["alreadyComplete"]}，跳过 {totals["skipped"]}，失败 {totals["failure"]}。' + ('预演成功仅表示参数与流程有效。' if dry else '')
-    delivery = notify(body, dry)
+    _ql_run_footer, _ = random_text(dry_run=dry, timeout=3.0)
+    delivery = notify((body + "\n" + _ql_run_footer), dry)
     log('----------------------------------------')
     log(body)
     log(f'完成时间：{datetime.now():%Y-%m-%d %H:%M:%S}；总耗时 {time.monotonic() - started:.2f} 秒；通知：{delivery}；最终状态：{status}')
     print('TASK_SUMMARY=' + json.dumps({'status': status, 'dryRun': dry, 'accounts': len(lines), 'succeeded': succeeded, 'failed': failed, 'statistics': totals, 'results': results, 'notification': delivery, 'exitCode': exit_code}, ensure_ascii=False, separators=(',', ':')))
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 

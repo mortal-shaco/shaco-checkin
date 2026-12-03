@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/nodeseek_checkin.py`
 - 青龙命令：`python3 scripts/nodeseek_checkin.py`
 - 建议 Cron：`41 0 * * *`
-- 发布哈希：`f14ca62f075b9a750f594755fa76812dc2bdf9efdc4fde06fbe43a12d98d122d`
+- 发布哈希：`109057ec3a1ac117c5719b33686842275634cbfccd37296fe9333e594ca6792a`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -15,6 +15,8 @@
 - 可选随机奖励模式与多账号错峰执行
 - 多账号独立处理与脱敏汇总通知
 - 断网预演配置验证
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
 
 ## 环境变量与参数
 
@@ -97,7 +99,7 @@ NODESEEK_COOKIE 中每个非空行是一个独立账号；逐账号执行，任�
 
 ## 验证与兼容性
 
-SHA-256 `f14ca62f075b9a750f594755fa76812dc2bdf9efdc4fde06fbe43a12d98d122d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4196e654f2a752f8`。
+SHA-256 `109057ec3a1ac117c5719b33686842275634cbfccd37296fe9333e594ca6792a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4196e654f2a752f8`。
 
 ## 副作用与风险
 
@@ -106,4 +108,4 @@ SHA-256 `f14ca62f075b9a750f594755fa76812dc2bdf9efdc4fde06fbe43a12d98d122d`；基
 
 ## 许可证与来源
 
-上游 `agluo/ql-script-hub` / `nodeseek_checkin.py` / `a8d39b97cb22c3ac657089014df754342b456ff6`。
+作者自有来源 `candidates/4196e654f2a752f8/nodeseek_checkin.py`。

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/baidu.py`
 - 青龙命令：`python3 scripts/baidu.py`
 - 建议 Cron：`36 2 * * *`
-- 发布哈希：`d4d96faab4332c28b5f6124e4f0a8509c93536e31e7dc4d428a1bc7144a85901`
+- 发布哈希：`8f02b494ba5a96a233cd113b7ec965d4b35da8cccce64ffa8f080a4a7f9fba6f`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -123,7 +123,7 @@ BAIDU 每个非空行对应一个站点账号 JSON 对象，同一站点的清�
 
 ## 验证与兼容性
 
-SHA-256 `d4d96faab4332c28b5f6124e4f0a8509c93536e31e7dc4d428a1bc7144a85901`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ed0673d8c02fc410`。
+SHA-256 `8f02b494ba5a96a233cd113b7ec965d4b35da8cccce64ffa8f080a4a7f9fba6f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ed0673d8c02fc410`。
 
 ## 副作用与风险
 

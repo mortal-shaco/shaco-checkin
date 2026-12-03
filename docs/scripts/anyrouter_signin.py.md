@@ -3,22 +3,19 @@
 - 管理状态：`待检查`（与本地脚本管理一致：待检查 / 已检查 / 上架）
 - 脚本路径：`scripts/anyrouter_signin.py`
 - 青龙命令：`python3 scripts/anyrouter_signin.py`
-- 建议 Cron：`6 9 * * *`
-- 发布哈希：`8318dc3db2fbc8157b65dc33875896eedf0102f36db66b4fd6022364774d6710`
+- 建议 Cron：`6,42 9 * * *`
+- 发布哈希：`8096a6fe09c48be84673c5c33090bc0af63159a3c27d724c4ef513b38e197b0c`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 保留用户名和密码登录官方接口并在内存获取会话
-- 新增 Cookie 或 session 值认证签到，兼容旧 COOKIES 变量并统一为换行账号
-- 保留 acw_sc__v2 WAF 挑战求解与单次挑战重试，不打印挑战值
-- 保留严格业务成功校验，区分签到成功、今日已签到与失败
-- 保留官方返回的非凭据用户名、昵称或公开 UID；无官方身份时使用账号序号，抑制手机号及控制字符
-- 保留每行一个账号的多账号独立处理，新增坏行隔离；任一账号失败时整体非零退出
-- 保留完全断网预演、有限请求超时、时间轴分阶段日志、账号与任务统计、DRY_RUN_OK 和单行 TASK_SUMMARY
-- 保留青龙 Python 与 JavaScript 通知发现及降级链路，支持全局开关与脚本名单，通知失败不改变业务退出码
-- 兼容显式配置的 Telegram 脱敏通知，预演不联网
-- 使用标准库自行实现 HTTPS，限制响应大小并阻止跨站重定向凭据，不依赖外部仓库或应用
+- 将两个使用同一 /api/user/sign_in 功能的 AnyRouter 入口合并，保留青龙原 09:06 官方账号及 09:42 旧配置两组排期。
+- 拆分手工安排时 6 9 * * * 使用 python3 scripts/anyrouter_signin.py --official，42 9 * * * 使用 python3 scripts/anyrouter_signin.py --legacy。启用两条时移除默认联合任务。
+- 官方账号使用 ANYROUTER_ACCOUNTS 或旧 COOKIES，支持普通密码认证与本人官方 Cookie。旧模式兼容 ANYROUTER_COOKIES、ANYROUTER_BASE_URL、ANYROUTER_CONFIG 与相邻 config.json。
+- 使用已明确配置的可信 HTTPS 根站点，普通本人会话只发送至配置所属站点。站点、模式、相同 Cookie 或官方 UID 在各自范围内核对去重。
+- 旧配置使用同一官方根时，相同规范会话已优先分给 09:06，09:42 跳过该会话；不同站点凭据独立。
+- 正常请求验证、限流、重定向、TLS 握手失败时安全结束本轮请求。保留官方可核对的成功及今日已完成两类状态。
+- 沿用原通知选择器，官方模式保留青龙及旧 Telegram，旧定时模式保留符合现有开关的 SMTP。各通知及终端共享同一末句，明确阶段和分项统计。
 
 ## 环境变量与参数
 
@@ -26,20 +23,22 @@
 
 ### 必选参数
 
-### `ANYROUTER_ACCOUNTS`
-
-- 必填：是
-- 敏感：是
-- 获取或设置：密码方式：在 https://anyrouter.top 注册并使用本人的用户名和密码。Cookie 方式：本人登录官方站点后，在浏览器开发者工具的网络面板查看 /api/user/sign_in 请求头 Cookie；如有 new-api-user，将该公开编号填入同一行 uid。会话过期后重新获取，切勿分享。
-- 填写格式：每个非空行一个账号：用户名|密码，或 JSON 对象，字段 cookie 为完整 Cookie 或 session 值、uid 为可选公开用户编号；密码仅在首个竖线处分割，后续竖线保留；两种方式可逐行混用
+当前脚本无需必选参数。
 
 ### 可选参数
+
+### `ANYROUTER_ACCOUNTS`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：密码方式：在 https://anyrouter.top 注册并使用本人的用户名和密码。Cookie 方式：本人登录官方站点后，在浏览器开发者工具的网络面板查看 /api/user/sign_in 请求头 Cookie；如有 new-api-user，将该公开编号填入同一行 uid。会话过期后重新获取，切勿分享。 原 09:06 官方模式使用。
+- 填写格式：每个非空行一个账号：用户名|密码，或 JSON 对象，字段 cookie 为完整 Cookie 或 session 值、uid 为可选公开用户编号；密码仅在首个竖线处分割，后续竖线保留；两种方式可逐行混用
 
 ### `COOKIES`
 
 - 必填：否
 - 敏感：是
-- 获取或设置：旧版兼容入口，从本人官方签到请求头获取 Cookie；仅规范变量未设置时使用，建议迁移至 ANYROUTER_ACCOUNTS。
+- 获取或设置：兼容旧版本人官方 Cookie；与规范变量可同时填写不同账号，重复会话优先规范变量。
 - 填写格式：每个非空行一个完整 Cookie 或 session 值；不接受原有的 ||| 账号分隔符
 
 ### `ANYROUTER_TIMEOUT`
@@ -98,23 +97,43 @@
 - 获取或设置：从本人 Telegram 机器人聊天中获取目标聊天编号；与 TG_BOT_TOKEN 配套设置。
 - 填写格式：目标聊天编号，通知只包含脱敏统计
 
+### `ANYROUTER_COOKIES`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：登录本人 AnyRouter 服务站点，在浏览器开发者工具 Network 中查看 /api/user/sign_in 请求的 Request Headers，复制 Cookie 值；过期后重新登录获取。兼容原 accounts 配置时可由配置文件提供。 原 09:42 或 --legacy 读取。
+- 填写格式：每个非空行一个完整 Cookie；不带 Cookie: 前缀；不以 &、@ 或分号拆分账号，Cookie 内等号及分号原样保留。
+
+### `ANYROUTER_BASE_URL`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：从本人实际登录的服务站点地址栏获取可信 HTTPS 根地址，确认该域名可以接收本人凭据；兼容 config.json 的 base_url。已移除上游默认第三方代理地址。
+- 填写格式：https://可信站点域名，可有端口，不含路径、查询、用户名或密码。
+
+### `ANYROUTER_CONFIG`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：可指定已有 JSON 配置文件；未设置时兼容脚本同目录 config.json，无文件时使用环境变量。不要把含 Cookie 或 SMTP 密码的配置提交到公开仓库。
+- 填写格式：JSON 文件路径；accounts 为对象数组，每项含 cookie，可保留 name；base_url 为 HTTPS 根地址；email 可含 enabled、smtp_server、smtp_port、smtp_user、smtp_pass、recipient。同名环境配置优先。
+
 ## 参数获取方法
 
 完整获取说明已写在上方各变量条目中。禁止使用来源不明的第三方提取页，或把凭据粘贴到聊天、Issue 与公开日志。
 
 ## 多账号
 
-每个非空行一个账号，同一账号的配套凭据写在同一行。密码仅在首个竖线处分割；Cookie 与可选 uid 用同一 JSON 对象。支持两种认证方式逐行混合；空行和以 # 开头的注释忽略，任何账号失败时整体非零退出；不使用 &、@ 或 ||| 分隔账号。
+每行一个账号。同一官方 Cookie、密码账号或已确认 UID 去重，不同站点的会话分开。
 
 ## 验证与兼容性
 
-SHA-256 `8318dc3db2fbc8157b65dc33875896eedf0102f36db66b4fd6022364774d6710`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/71b8e4efd81a4495`。
+SHA-256 `8096a6fe09c48be84673c5c33090bc0af63159a3c27d724c4ef513b38e197b0c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/71b8e4efd81a4495`。
 
 ## 副作用与风险
 
-- 密码认证时创建登录会话，Cookie 认证时使用显式提供的会话
-- 正式运行时提交 AnyRouter 每日签到，可能获得流量或额度奖励
-- 通知启用时向青龙通知组件提交脱敏总结；显式配置 Telegram 时附加发送脱敏统计
+- 使用本人账号向原 HTTPS 站点登录、提交签到。账号与 Cookie 不跨站转发。
+- 按已经批准的 Qinglong 选择器和配置发送脱敏通知。断网预演全部跳过。
 
 ## 许可证与来源
 

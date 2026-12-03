@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/bot.py`
 - 青龙命令：`python3 scripts/bot.py`
 - 建议 Cron：`14 8 * * *`
-- 发布哈希：`3b4a58522713e5ae77ecbe7bfcc783902b891867aada1a5f3a29ddd2ba6315ba`
+- 发布哈希：`d2f8c5e33d64181cd5c3ca626b5951495771aec0572dbbf2254a36dbe5895e39`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -98,7 +98,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `3b4a58522713e5ae77ecbe7bfcc783902b891867aada1a5f3a29ddd2ba6315ba`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5bb7859665960364`。
+SHA-256 `d2f8c5e33d64181cd5c3ca626b5951495771aec0572dbbf2254a36dbe5895e39`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5bb7859665960364`。
 
 ## 副作用与风险
 

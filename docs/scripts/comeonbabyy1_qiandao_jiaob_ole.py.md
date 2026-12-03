@@ -2,23 +2,20 @@
 
 - 管理状态：`待检查`（与本地脚本管理一致：待检查 / 已检查 / 上架）
 - 脚本路径：`scripts/comeonbabyy1_qiandao_jiaob_ole.py`
-- 青龙命令：`python3 scripts/comeonbabyy1_qiandao_jiaob_ole.py`
+- 青龙命令：`python3 scripts/ole.py`
 - 建议 Cron：`53 9 * * *`
-- 发布哈希：`3a8dac8bbe99edf84b67bc395dfbe5db2fc5f2b8ff4a331b1dc29894fff0811c`
+- 发布哈希：`db69df3ae1ead8e34b42db9840d7f9de1e3334972e57a90fbbab815db431467e`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 每日多账号签到，保留原 POST 地址、请求头、门店和城市默认参数。
-- 每个账号可独立配置用户代理、门店和城市，兼容原账号对象字段。
-- 仅在响应明确给出布尔 success=true 且无 error 或内层业务失败时确认签到成功，未知响应失败闭合。
-- 显示官方返回的非敏感昵称、用户名、显示名称或公开 UID，屏蔽凭据、手机号和设备值。
-- 断网预演、带时间戳的分阶段日志、账号统计和唯一 TASK_SUMMARY JSON。
-- 青龙通知汇总和通知开关，通知不可用时保留业务退出码。
+- 保留 Ole 小程序签到与官方业务回执判断。
+- 新旧输入归一化后，按账号、门店和城市合并签到。
+- 记录各阶段结果和耗时，结束后生成一份脱敏统计。
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
@@ -27,7 +24,9 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：登录自己的 Ole 微信小程序，通过本机授权抓包查看签到请求 /vgdt_app_api/v1/vgdt-fea-app-member/front_api/member_sign。将请求头 sessionId、Device-Name、unique、oleWxOpenId 分别填入 session_id、device_name、unique、ole_wx_open_id。shopCode、cityId、User-Agent 可填入对应可选字段。会话失效后重新登录获取，不要分享抓包记录。
-- 填写格式：每个非空行一个完整 JSON 对象。必填非空字符串 session_id、device_name、unique、ole_wx_open_id；可选字符串 shop_code 默认 205368、city_id 默认 c_region_11122、user_agent 默认保留上游值。兼容原账号对象 account_name 字段但不将其作为官方身份输出。JSON 内凭据完整保留，不使用 & 或 @ 分隔账号。
+- 填写格式：每个非空行一个 JSON 对象，必填 session_id、device_name、unique、ole_wx_open_id；可填 shop_code、city_id、user_agent。相同账号、门店和城市只签到一次。
+- 迁移别名
+  - `OLE_CONFIG_JSON`：如果保留旧 token.json 配置，可继续把本人旧 JSON 放进此变量。 格式：读取 huaruntong.ole.accounts 数组。保留旧值即可。
 
 ### 可选参数
 
@@ -59,23 +58,30 @@
 - 获取或设置：仅当青龙通知文件不在标准位置时设置其所在目录。
 - 填写格式：包含 notify.py 或 sendNotify.js 的目录；同时支持导入 notify.send 以及 /ql/data/scripts、/ql/scripts 标准位置。通知失败不改变业务退出码。
 
+### `OLE_ACCOUNT_SOURCE`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：默认合并读取两种账号格式。分开执行时，规范 53 9 * * * 设 canonical，仅用 OLE_ACCOUNTS；旧 6 1 1 1 1 设 legacy，仅用 OLE_CONFIG_JSON。合并调度和同一账号各只保留一份。
+- 填写格式：all / canonical / legacy
+- 默认值：`all`
+
 ## 参数获取方法
 
 完整获取说明已写在上方各变量条目中。禁止使用来源不明的第三方提取页，或把凭据粘贴到聊天、Issue 与公开日志。
 
 ## 多账号
 
-每行一个完整账号 JSON 对象，忽略空行；各账号独立处理，任一账号配置或签到失败时整体非零退出。
+每个非空行一个账号。兼容旧账号数组，相同账号、门店和城市仅执行一次。
 
 ## 验证与兼容性
 
-SHA-256 `3a8dac8bbe99edf84b67bc395dfbe5db2fc5f2b8ff4a331b1dc29894fff0811c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/298cb5cdd1a60602`。
+SHA-256 `db69df3ae1ead8e34b42db9840d7f9de1e3334972e57a90fbbab815db431467e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/298cb5cdd1a60602`。
 
 ## 副作用与风险
 
-- 向 Ole 接口提交账号签到，可能领取签到奖励。
-- 实际运行时按通知开关通过青龙配置渠道发送脱敏汇总通知。
+- 正常执行对本人 Ole 小程序账号的指定门店提交一次签到。
 
 ## 许可证与来源
 
-上游 `comeonbabyy1/qiandao-jiaob` / `script/huaruntong/ole/main.py` / `ce494881ab17ef23b5b9de9df30ea60567b3865c`。
+作者自有来源 `candidates/298cb5cdd1a60602/ole.py`。

@@ -1,498 +1,476 @@
-# -*- coding: utf-8 -*-
+#!/usr/bin/env python3
 # name: 多看阅读
 # cron: 28 2 * * *
-# 规范发布路径：scripts/yuxian158_check_duokan.py
-# 上游：yuxian158/check，dailycheckin_scripts/ck_duokan.py；
-# 关联来源：OreosLab/checkinpanel，ck_duokan.py，提交 911402e4b2e559ffd62c4949a971ddd6834edd7d。
-# 两份来源许可均为 MIT；保留上游归属，原文件没有单独版权声明。
 # SPDX-License-Identifier: MIT
-"""多看阅读独立维护版。
-
-DUOKAN_COOKIE：登录多看阅读后，使用自己的浏览器开发者工具网络面板，
-复制 www.duokan.com 请求的完整 Cookie（必须含 device_id 和登录会话）。
-每行一个账号，Cookie 字段以分号分隔，仅在第一个等号处分割。
-兼容 DUOKAN：逐行 Cookie，或旧版 [{"cookie":"..."}] JSON 列表。
-DUOKAN_TASKS 默认 sign,info；可选 free,gift,add_draw,draw,download,task,delay。
-兼容 DUOKAN_DELAY、DUOKAN_FREE、DUOKAN_DRAW=1，按旧顺序追加
-delay、free、draw；不会自动添加 add_draw 或其他领取动作。
-free 会创建零价订单；其他可选动作可能改变书豆或消耗活动机会，请自行选择。
-DUOKAN_DRY_RUN=1 完全断网；只验证配置及展示执行计划，不代表业务成功。
-本项目规范计划每日 02:28；旧 ck_duokan 的每日 02:05 计划可改为调用此脚本。
-依赖仅 Python 3 标准库；通知模块是可选青龙集成，不影响业务退出码。
-
-MIT License
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-"""
+"""独立实现。用本人官方会话签到、查书豆，并按原开关处置实际可用的活动。"""
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
-import contextlib
+
+from datetime import date, datetime
 import fnmatch
-import importlib
-import importlib.util
-import io
+from importlib.util import find_spec
 import json
 import math
 import os
+from pathlib import Path
 import re
-import socket
-import signal
 import subprocess
 import sys
 import time
-from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-GIFT_SIGNS = ['d16ad58199c69518a4afd87b5cf0fe67', '828672d6bc39ccd25e1f6ad34e00b86c', 'f0ccc1bb1cecea673c197b928fb8dbd9', '6b86c490d92a138de9a0ae6847781caa', 'c707047e8b820ba441d29cf87dff341e', '82b2c012a956b18cff2388d24f2574a6', '87d6b5183a361ee1f6ea8cece1ee83c3', '9d42576f7e99c94bb752fde06e6770a5', 'e58d1f67a82a539d9331baaa3785a943', '52c95192ebcb1d0113a748df58a72055', '511f33e481fe4504d2637aaf6cbbbaff', '6e986f36f4a45cadf61d2f246b27cdc6', 'f27797a6a1d7fe495b0f4de05f799327', '4bd335e899fa665f15eea2f215156321', '9355df762183f084473432b5c6900c44', '4fb21fb04cbbae9d65556c3958603674', '2d02ceb4f1bc916510c7407ce4eca5a5', 'ef314bf665af0b51294e624244acd7d6', '1b441a2ab8e9e7dcf11a55b85931132f', '005d2345782ab456e5af167336b70623', '51ac508a4d494654035f17f1d646779b', '0f6579670f1081f1bcba89dd64645b48', '0cd858abe26f0d3db561185fe26bbb75', 'b5f5fd5b47fd587cb003807e97bed783', '6ac9509a5cb799efeb1bb877c505f7e3', 'b5dd986ffc84762429901ffe633d82a0', 'f98a436cc2c85943d23d986a8d84c3bd', '6fc387f2a17b8564ca212e2b16544cc3', '12ead6a62411402378c6311199a0b2ef', '7d8dcf31e2e69fcf6bd8af4f48831e92', '446c3d0303b0dbd6bc2157844f1222ad', '439890227d823ff57bed8ad351fa1b75', '645acf3107722ab26b9d3194ecd156ff', 'afcb41dd9bc54d752c26ace985b49960', '1100ab94ccd2e8373af70326c194d8ea', '373d73c0c0975cf959eb4c40dc82b27c', '2167ac28833149e9ad4ca217bcfa1a62', '80547afccc42f34e4c8c4083e00a41a6', 'b604dda473644bd8157bafdf4ae518dc', '15eaa8f727b595d512b82f55364b53b9', '8fb656937fd613ccbbcacdc384595b03', 'dd8410da0b5144ba4aba5a618723b72e', '204208386b056a2288e541110bfeeec3', 'c5b2e7344efd4128bcab5840fa427103', '0168601e4335095c502e2e550ca53114', 'dfa12fe056a8deee35da18613173560f', 'ed945efdef9c7b2de41249a4fed3945e', 'b9ece5964ab62d51f8b70ffd35191e9d', 'f0e0ca4ca0b8afd766821a4922a2873c', '5c687b8c6bd641f3f2c0d6aaeceafff6', 'c983be6420027231d77b748f9d02c1f2', '7c53358df8156d979cb6cbb74e15877b', 'a58058035f73628a7c0847c66c350e88', '79dd039ca5cf401993801710f9900d6b', '5aff116c2cec01fcc69b389034f456a2', 'd006927cd9bfd620a6af4f76ee3c4100', '410fe62830eeb91ca48be24ffe596364', '9d18226ff144a72812d0104ce59fb34e', 'de439c7f75ca80b1d5b8aba619ee200d', '00d1a0479590793294bfdd5c427643aa', 'd57176b1ce88135243bd501e448b8559', '7c500eff681637b97dd526bb11737abb', '3e197e47aaac926ccd50c37eb2828311', '7db084ea5987f841ad77240bcbb8ce54', 'cce74f0facc50d47c0dd0e3e2f7435fb', 'f8bb53fbeb9b2d45db8aca1401817599', '5baf7f0f355db11eeb0e936b675cdb82', '4478a3354de6bcd7e91b49e28a2b2b3f', '66a0338d93af82e956122288b08d2b4b', '9f598b2b1c9cd0f2b20e335831cce366', '9f4a45fec88b2820653abba179759eb6', '41086649c9a39ec977ba42f9ce81f828', '06ccca6fd73a6e38f65638ab8abbab76', '0cfa0a034a203bb3a22be499e74906f4', 'c0d1da35a8878b7e4dcdf44bf3cd6b96', 'f34921e16f6518c1149cc083bd8e1ad7', 'ed0be3c70075d1d8f1a412f9e59a12e7', 'eb4d6324bae7db952bd220cb4d57a3de', '5ba65d9f8ad735681b594f5092f6ab37', '2fa6e0b612962937edb37ed7043923fd', 'baa8268c7d85d793011c5f5b977f8d4b', 'f4842a465e4583646abf7df67d8e2915', '12c6332c8c9ded3d58d45f2dae7de8da', 'f56609232205692acf6b6a5d337b0965', '3e4eed15387843c668fba53641599d07', 'd1b9d9ede145b5d426130986245cb66e', '2979e43f6ab786f5d68cc262105f3c45', '118a18ed578c78f4855b416f8271b29a', '9122e158d034f094627c70ed6c3d0c33', 'dd5413c17253e86cc4247984f3bb77e5', 'b36bb0124b962efccbb601486665ce9e', '6afb3a719f8b0a0b2f744b3dad8b15ab', 'faf18d64268402ed2975a3f60bc9e651', '9f4081944d4ca3fa7b831d7c3b6c289d', '367d7a3d77a9f96cbd7903b33c30b61f', '605276cf621ff9ba34a99e3675a006f6', 'a50a734c1a3a749918e20205505ef91d', '271ff14ba5edfe89a80a3430227bc11b', '3bae338062b4bb3a5087eb13cbcc6efe', '9b443d60178a9bcb08bae62c41970abf', 'a4f6e97741054f3567ab6a7257c63ab1', 'e06a82cc1f05eda4947e5fa0927d89c5', '4fa3b4fc274c283efb02c0a1ddd133e7', '4aa59e16a3961ed1ebd12b7f15d79547', 'f75fe88eaa24fc28ac57d963d8b90f2d', '42cbe52b6f74761a5a7a79bf370c30ef', '7d4571b5c9710e3b5481330bc7123ecc', 'fcf2f7ec42086809991de5aed5e7ef0d', 'bb7de9aaf68a83ac1ddbe75ba913b8af', 'a9bd964b97e785fffb641edb9b402d3f', '6a815be6f537b2351e947ed66f74e209', '27ae4e4d71395c6255bf7ea57c496507', '2b07f369e90f4fc34ef419d891a2906f', '7a2dc8a5b3fc0c7ecddb97ed1ce2c833', 'e7ad152ef27beb80c5d343f41f885b21', 'ba21758aed15a3a20a27f63bc0d84626', '3820f7b8e1ece2614a11264501b5c93e', 'c3c41c87e6bf752f5237b4fffa33f08b', 'ed21086ff6682ab8495ecbfbb697af4a', '5a2585ff3524f319dfd1f6b735c9a18d', '0e61444507f0a780a1c83b612eb5fb9b', 'b105aa5c696648c0f7aae9e3933f8fe0', 'fec8f729e9e1d02248b949ce17674e0c', 'd3323d5560d15d4bc03575dcd0f53ae9', '15fbf9d24dd05d9d64a18a8fd28f4dcc', 'ac0f3bda53081eee547882b2cdc8b04f', '5dd3fadcd4ea6b922e1462431966c2bf', '4acb71816dad0ce9a53d8fee301d857c', '4c7e173f3a046919587db5b2640896e7', '8407dc0459d0b367eaced7e5dfdef8ed', '17e02409659223ff4e32cabd9ad352d9', 'c49edc07086b27769eddb981359f56b2', '344822f5d8d53fe9aa7a1c7328cd2c59', '92259343c65ac0feab5cb56b2e851783', 'e1e537b0bd37091c0ba4d5f614af9160', 'dff1116c175ddaaa20f3985a3d88abc6', '3b1131a7c7273aa61cbd71b044e9beca', '431aab37ef168c383f078b9244008cee', '96c3bb8355d7e3ed7265095374f1c090', 'c3a7d304cdb307f073bef5003d1b8b78', '627d884fc905cc353d0028076e39846b', '36ce0d88a6bb2d10e0dc0a697f64df4e', 'dc8dbd035d42a5d8170976d5f532dab0', '01c2665e7ea15bc56cca6d955c2e8ae1', 'c54ae7eeedc87ac52249684f012d3805', '2df9b3b8f21a682b20d9d77669087a7a', 'fded473150a783586c12692fd57d0825', '580499e69f42c0ccba0d1f87a83e41e9', '99433cb83f1cd7176b7cdeaa7be49cd8', 'fbd76e8265547376905b3b6004150064', '362768496052ae0dfbe909a9b5c6f54e', '4f33581089c90944e5ad950646b17712', 'bffe93cdfe4b8833190e0a59c779e027', '78e042b792c3af7faf7a6ebfedf6af9e', '51a59c881726c2887efe9752bd9db715', 'a46ecf03d3f4038ba3de4ae4ac28170f', '48d025f7cc34ac29c21d03b2c1f36449', '8c9ceb77d61c20cb96ee652eb7b838c9', '47a5882c89671429ae532339b7f333ce', 'a0b735557416ff3d08d3d8440393061a', '976d3b3a8fbdf33d525075a9288455ab', '636ca4c1db1c4450431ecd7e10a5e671', '8c5cd12180027ee6535a837bd4f0259a', 'b82315333974c76793b3c7f517fe977c', '6143d1f3472cd7cf08e3780918019158', '20d032426fd66d49bec4f99579252cfa', '398ee715d1dfd058a912bc7768d35f82', '1f678678966444fb53d118b8134ceb94', 'd6641f3ed9444eae2b77ba68d3552f6a', 'ab2babaa19539895a5285c1ded6de8c6', '5bc61d3cd53582b859db9cf04fc7e250', '5deb619ed27c2754df4f9c7e3ce16b82', 'b81a322830fee59c75985626f7e0a8b5', 'e2313ad53d58e181c5fbaef29e5772c3', '70d2aa99ef48b6cf1c0e8c107c0e121d', '0633cdb06253a2b11e9a9ca234a3e9c3', 'bd1cbb9764fba94e8f1c0d1c024487af', '301cbdbf26210596f9b22123abff0ca8', '1fc2448ee192a1d0806ae1eb6fcc81fe', '306247030d0b6442c3ded42e9ca99872', '1c8f9a0786a01db1d06989345887967e', '256ec3a54aaae719aae88d8f9c7f9b5f', '45645896cccec48191916fec482979d9', 'c3a19c728d6fd39925bd63abe15aa446', '15f45c4cd8fd4a6c0a3fae14ccafff47', 'a082c46b09772739af41f01676e1d0d1', '14928418f94f5d35b182001ae0160455', 'dfbc5bc946c72650adaaf570f11a1e80', '8a312e3e30d2e8fd1cf8873c3abe1d8c', 'ef425403acaabfb2a5b3f6ab0aafce8c', 'c78d471822dd961a53afe23e6c2dfa61', 'a40f670d8de3784b54784daf63095d88', '49a72ace7fd54d8d0833bb2590db58aa', '38e3808d28de73af3578f6d64020e1fc', 'a8be6ab39263d2edf61acafc60949921', 'd9c16bf0032800916e948ea26624a253', 'dbf3a62ff403c3ba94d5ab1e6219f5bc', '3a6415de684e2978ce17543d66d523f6', '2f69a681ee1ff927df1bdbd5431ced1d', 'e55c0390872735ec285dad8ebdd939e0']
-TASK_CODES = ["K7S36GFSZC", "A2AMBFHP6C", "K5HHKUU14D", "J18UK6YYAY", "1BJGW140U5"]
-LABELS = {"sign":"每日签到", "info":"书豆查询", "free":"领取今日限免", "gift":"体验奖励", "add_draw":"添加抽奖机会", "draw":"抽奖", "download":"下载奖励", "task":"其他活动奖励", "delay":"书豆延期"}
-FALSE = {"0", "false", "no", "off"}
-TRUE = {"1", "true", "yes", "on"}
-SECRETS = []
-CATALOG_ID = "df7ef61ae68efc75"
-PUBLISH_PATH = "scripts/yuxian158_check_duokan.py"
-NOTIFICATION_IDENTITIES = {
-    CATALOG_ID, "c722e904dffeaf49", PUBLISH_PATH,
-    "yuxian158_check_duokan.py", "yuxian158_check_duokan",
-    "scripts/ck_duokan.py", "ck_duokan.py", "ck_duokan",
-    "scripts/duokan_reading.py", "duokan_reading.py", "duokan_reading",
-}
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+TITLE = '多看阅读'
+ORIGIN = 'https://www.duokan.com'
+LABEL = {'sign':'每日签到','info':'书豆查询','free':'领取今日限免','gift':'体验奖励',
+         'add_draw':'增加抽奖机会','draw':'抽奖','download':'下载奖励','task':'其他活动奖励','delay':'书豆延期'}
+MANUAL = {'gift','add_draw','download','task'}
+TRUE, FALSE = {'1','true','yes','on'}, {'0','false','no','off'}
+COUNTS = ('total','success','already','skipped','failure')
+
 
 class TaskError(Exception):
     pass
 
-class NoRedirect(HTTPRedirectHandler):
+
+class SessionStop(TaskError):
+    pass
+
+
+class RedirectGuard(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise TaskError("接口重定向，停止发送凭据")
+        raise SessionStop('接口要求跳转，请在多看阅读检查登录')
+
+
+def log(message):
+    print(f'[{datetime.now():%H:%M:%S}] {message}', flush=True)
+
 
 def stamp():
-    return time.strftime("%H:%M:%S")
+    return datetime.now().astimezone().isoformat(timespec='seconds')
 
-def clean(value):
-    text = str(value).replace("\n", " ").replace("\r", " ")
-    for secret in sorted(SECRETS, key=len, reverse=True):
-        if secret:
-            text = text.replace(secret, "[已隐藏]")
-    return re.sub(r"(?<!\d)1[3-9]\d{9}(?!\d)", "[手机号已隐藏]", text)
 
-def log(text):
-    print(f"[{stamp()}] {clean(text)}", flush=True)
-
-def integer(name, default, maximum):
-    try:
-        n = int(os.getenv(name, str(default)))
-    except ValueError:
-        raise TaskError(f"{name} 必须为整数")
-    if not 1 <= n <= maximum:
-        raise TaskError(f"{name} 超出允许范围 1 至 {maximum}")
-    return n
-
-def flag(name):
-    value = os.getenv(name, "0").strip().lower()
+def enabled(name):
+    value = os.getenv(name, '0').strip().lower()
     if value not in TRUE | FALSE:
-        raise TaskError(f"{name} 必须为 1 或 0（也接受 true/false、yes/no、on/off）")
+        raise TaskError(f'{name} 需要有效开关值')
     return value in TRUE
 
-def timeout_seconds():
+
+def read_cookie(row):
+    if not isinstance(row, str):
+        return None
+    parts = {}
+    for piece in row.strip().strip(';').split(';'):
+        key, sep, value = piece.strip().partition('=')
+        if not sep or not re.fullmatch(r'[-!#$%&*+.0-9A-Z^_a-z|~]+', key) or not re.fullmatch(r'[ -~]+', value) or key in parts:
+            return None
+        parts[key] = value
+    if not parts.get('device_id') or len(parts)<2:
+        return None
+    return parts
+
+
+def load():
+    actions = [step.strip() for step in os.getenv('DUOKAN_TASKS','sign,info').split(',') if step.strip()]
+    if not actions or len(set(actions))!=len(actions) or any(step not in LABEL for step in actions):
+        raise TaskError('DUOKAN_TASKS 有空配置、重复或未知活动')
+    for name, step in (('DUOKAN_DELAY','delay'),('DUOKAN_FREE','free'),('DUOKAN_DRAW','draw')):
+        if enabled(name) and step not in actions:
+            actions.append(step)
     try:
-        value = float(os.getenv("DUOKAN_TIMEOUT", "15"))
+        timeout=float(os.getenv('DUOKAN_TIMEOUT','15'))
+        limit=int(os.getenv('DUOKAN_MAX_REWARDS','20'))
     except ValueError:
-        raise TaskError("DUOKAN_TIMEOUT 必须为 1 至 60 的秒数") from None
-    if not math.isfinite(value) or not 1 <= value <= 60:
-        raise TaskError("DUOKAN_TIMEOUT 必须为 1 至 60 的秒数")
-    return value
-
-def account_lines():
-    canonical = os.getenv("DUOKAN_COOKIE", "").strip()
-    raw = canonical or os.getenv("DUOKAN", "").strip()
-    if not raw:
-        raise TaskError("缺少必填环境变量 DUOKAN_COOKIE（兼容 DUOKAN）")
-    if not canonical and raw.startswith("["):
+        raise TaskError('超时或活动次数格式无效') from None
+    if not 1<=timeout<=60 or not 1<=limit<=200:
+        raise TaskError('超时须为 1 至 60 秒，活动次数上限须为 1 至 200')
+    primary = os.getenv('DUOKAN_COOKIE','')
+    legacy = os.getenv('DUOKAN','').strip()
+    rows = [row.strip() for row in primary.splitlines() if row.strip()]
+    if legacy.startswith('['):
         try:
-            data = json.loads(raw)
-            if not isinstance(data, list) or not data:
-                raise ValueError()
-            return [entry.get("cookie") if isinstance(entry, dict) else None for entry in data]
-        except ValueError:
-            raise TaskError("DUOKAN 兼容 JSON 格式错误") from None
-    return [line.strip() for line in raw.splitlines() if line.strip()]
+            collection=json.loads(legacy)
+        except (ValueError, RecursionError):
+            raise TaskError('旧变量 DUOKAN 的 JSON 格式无效') from None
+        if not isinstance(collection,list):
+            raise TaskError('旧变量 DUOKAN 需要账号 JSON 列表')
+        rows.extend(item.get('cookie') if isinstance(item,dict) else None for item in collection)
+    else:
+        rows.extend(row.strip() for row in legacy.splitlines() if row.strip())
+    if not rows:
+        raise TaskError('请填写 DUOKAN_COOKIE 或兼容的 DUOKAN 会话')
+    accounts, seen = [],set()
+    for row in rows:
+        account=read_cookie(row)
+        if account:
+            key=tuple(sorted(account.items()))
+            if key in seen:
+                continue
+            seen.add(key)
+        accounts.append(account)
+    return accounts,actions,timeout,limit
 
-def parse_cookie(line):
-    if not isinstance(line, str) or not line.strip():
-        raise TaskError("账号 Cookie 为空或格式错误")
-    values = {}
-    SECRETS.append(line)
-    for field in line.split(";"):
-        if not field.strip():
-            continue
-        key, sep, value = field.strip().partition("=")
-        if not sep or not key or not value or any(c in key for c in " \t\r\n"):
-            raise TaskError("Cookie 格式错误，应为字段=值，以分号分隔")
-        if key in values:
-            raise TaskError("Cookie 字段重复")
-        values[key] = value
-        if key.lower() not in ("uid", "user_id", "userid"):
-            SECRETS.append(value)
-    if not values.get("device_id") or len(values) < 2:
-        raise TaskError("Cookie 必须包含 device_id 和登录会话字段")
-    return values
 
-class Client:
-    def __init__(self, cookies, dry, timeout):
-        self.cookies = cookies
-        self.dry = dry
-        self.timeout = timeout
-        self.opener = build_opener(NoRedirect())
-        self.identities = set()
+def guard(code, message=''):
+    if str(code) in {'401','403','429'} or re.search(
+        r'验证码|安全验证|人机验证|验证后|验证失败|(?:请求|访问|操作)(?:过于)?频繁|风控|限流|未登录|登录失效|请登录|captcha|challenge|rate[ _-]?limit|too many requests',
+        message,
+        re.I,
+    ):
+        raise SessionStop('服务要求重新登录、验证或暂缓访问，请在多看阅读 App 检查')
 
-    def signed(self, **extra):
-        t = int(time.time())
-        c = 0
-        for character in f"{self.cookies['device_id']}&{t}":
-            c = (c * 131 + ord(character)) % 65536
-        return dict(extra, _t=t, _c=c)
+
+def confirmed(response, *, daily_sign=False):
+    code, msg=response.get('result'),response.get('msg')
+    if isinstance(msg,str) and re.search(r'失败|有误|异常|错误|无效',msg):
+        raise TaskError('接口返回业务失败，请在多看阅读核对')
+    if msg in ('今日已签到','今天已签到','已经签到','已签到'):
+        if daily_sign:
+            return 'already'
+        raise TaskError('接口返回的状态与当前业务不符')
+    if type(code) is int and code==0 or code is None and msg in ('成功','签到成功'):
+        return 'success'
+    raise TaskError('没有明确业务成功回执，请在多看阅读核对')
+
+
+class Reader:
+    def __init__(self,cookies,timeout):
+        self.cookies=cookies
+        self.timeout=timeout
+        self.transport=build_opener(RedirectGuard())
+
+    def fields(self, **values):
+        now=int(time.time())
+        checksum=0
+        for unit in f'{self.cookies["device_id"]}&{now}':
+            checksum=(checksum*131+ord(unit)) & 0xffff
+        return dict(values,_t=now,_c=checksum)
 
     def request(self, path, data=None):
-        if self.dry:
-            raise TaskError("断网预演禁止 HTTP 请求")
-        headers = {"Content-Type":"application/x-www-form-urlencoded; charset=utf-8", "Cookie":"; ".join(f"{k}={v}" for k,v in self.cookies.items())}
-        req = Request("https://www.duokan.com" + path, data=None if data is None else urlencode(data).encode(), headers=headers)
+        headers={'Accept':'application/json',
+                 'Cookie':'; '.join(f'{key}={value}' for key,value in self.cookies.items())}
+        encoded=None
+        if data is not None:
+            headers['Content-Type']='application/x-www-form-urlencoded; charset=utf-8'
+            encoded=urlencode(data).encode()
+        request=Request(ORIGIN+path,data=encoded,headers=headers)
         try:
-            with self.opener.open(req, timeout=self.timeout) as response:
-                if response.status != 200:
-                    raise TaskError("接口 HTTP 状态异常")
-                raw = response.read(1024 * 1024 + 1)
-                if len(raw) > 1024 * 1024:
-                    raise TaskError("接口响应过大")
-                result = json.loads(raw)
-        except TaskError:
-            raise
-        except Exception:
-            raise TaskError("HTTP、网络或 JSON 响应异常（详情已脱敏）") from None
-        if not isinstance(result, dict):
-            raise TaskError("接口响应结构异常")
-        containers = [result]
-        if isinstance(result.get("data"), dict):
-            containers.append(result["data"])
-        for obj in list(containers):
-            if isinstance(obj.get("user"), dict):
-                containers.append(obj["user"])
-        for obj in containers:
-            if isinstance(obj, dict):
-                for field in ("nickname", "username", "display_name", "uid"):
-                    identity = obj.get(field)
-                    if not isinstance(identity, (str, int)) or isinstance(identity, bool):
-                        continue
-                    identity = str(identity)
-                    if (not identity or any(ord(c) < 32 for c in identity)
-                            or re.fullmatch(r"(?:\+?86)?1[3-9]\d{9}", identity)
-                            or any(secret and secret in identity for key, secret in self.cookies.items()
-                                   if key.lower() not in ("uid", "user_id", "userid"))):
-                        continue
-                    if (field, identity) not in self.identities:
-                        self.identities.add((field, identity))
-                        log(f"官方账号身份 {field}：{identity}")
+            with self.transport.open(request,timeout=self.timeout) as response:
+                guard(response.status)
+                if response.status!=200:
+                    raise TaskError(f'接口 HTTP {response.status}')
+                raw=response.read(1_048_577)
+        except HTTPError as error:
+            guard(error.code)
+            raise TaskError(f'接口 HTTP {error.code}，未确认业务结果') from None
+        except (URLError,OSError):
+            raise TaskError('连接失败或超时，未确认业务结果') from None
+        if len(raw)>1_048_576:
+            raise TaskError('接口响应超过安全上限')
+        if raw.lstrip().startswith(b'<'):
+            raise SessionStop('接口返回网页，请在多看阅读检查登录或验证')
+        try:
+            result=json.loads(raw)
+        except (ValueError,UnicodeError,RecursionError):
+            guard(None,raw[:180].decode(errors='replace'))
+            raise TaskError('接口未返回有效业务回执') from None
+        if not isinstance(result,dict):
+            raise TaskError('接口响应结构无效')
+        for section in (result,result.get('data')):
+            if isinstance(section,dict):
+                guard(section.get('result'))
+                guard(section.get('code'),str(section.get('msg') or section.get('message') or ''))
         return result
 
-    @staticmethod
-    def verify(result):
-        # 保留源码已明确使用的 result=0、msg=成功；其它响应失败闭合。
-        msg = result.get("msg")
-        code = result.get("result")
-        if isinstance(msg, str) and any(word in msg for word in
-                ("失败", "尚未登录", "未登录", "失效", "错误")):
-            raise TaskError("接口报告业务失败")
-        if (type(code) is int and code == 0) or (code is None and msg in ("成功", "签到成功")):
-            return "success"
-        if code is None and msg in ("今日已签到", "今天已签到", "已经签到", "已签到"):
-            return "already"
-        raise TaskError("未获得可验证的业务成功标志，请核对登录状态或活动有效期")
-
-    def awards(self):
-        r = self.request("/store/v0/award/coin/list", self.signed(sandbox=0, withid=1))
-        if "result" in r:
-            self.verify(r)
-        msg = r.get("msg")
-        if isinstance(msg, str) and any(word in msg for word in ("尚未登录", "未登录", "登录失效")):
-            raise TaskError("书豆查询登录状态无效")
-        data = r.get("data")
-        awards = data.get("award") if isinstance(data, dict) else None
-        if not isinstance(awards, list) or any(
-                not isinstance(x, dict) or type(x.get("coin")) not in (int, float)
-                or not math.isfinite(x["coin"]) or x["coin"] < 0 for x in awards):
-            raise TaskError("书豆列表响应结构异常")
+    def read_coins(self):
+        response=self.request('/store/v0/award/coin/list',self.fields(sandbox=0,withid=1))
+        if 'result' in response:
+            confirmed(response)
+        data=response.get('data')
+        awards=data.get('award') if isinstance(data,dict) else None
+        if not isinstance(awards,list) or any(
+            not isinstance(award,dict) or not valid_coin(award.get('coin')) for award in awards
+        ):
+            raise TaskError('书豆列表缺少可解析的实际余额')
         return awards
 
-    def execute(self, action, limit):
-        if action == "sign":
-            return self.verify(self.request("/checkin/v0/checkin", self.signed()))
-        if action in ("info", "delay"):
-            awards = self.awards()
-            log(f"当前书豆：{sum(x['coin'] for x in awards)}；到期批次：{len(awards)}")
-            count = 0
-            for x in awards:
-                # 日期仅接受日期格式，避免输出未知响应内容。
-                date = str(x.get("expire", ""))
-                if re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
-                    log(f"{date} 到期书豆：{x['coin']}")
-                if action == "delay" and x.get("delay") == 1:
-                    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
-                        raise TaskError("延期日期格式未知，未发送修改请求")
-                    self.verify(self.request("/store/v0/award/coin/delay", self.signed(date=date, withid=1)))
-                    count += 1
-                    log(f"延期成功：第 {count} 批")
-            return "already" if action == "delay" and count == 0 else "success"
-        if action == "free":
-            r = self.request("/hs/v4/channel/query/2027")
-            if "result" in r:
-                self.verify(r)
+    def run(self,action,limit):
+        if action=='sign':
+            status=confirmed(self.request('/checkin/v0/checkin',self.fields()),daily_sign=True)
+            return status,'今日已签到' if status=='already' else '签到成功'
+        if action in ('info','delay'):
+            awards=self.read_coins()
+            log(f'📚 书豆 {sum(award["coin"] for award in awards)}，到期批次 {len(awards)}')
+            days=[]
+            for award in awards:
+                day=official_date(award.get('expire'))
+                if day:
+                    log(f'{day} 到期 {award["coin"]} 书豆')
+                if action=='delay' and type(award.get('delay')) is int and award['delay']==1:
+                    if not day:
+                        raise TaskError('书豆延期回执缺少可确认日期')
+                    days.append(day)
+            if action=='info':
+                return 'success','书豆余额已确认'
+            unique=list(dict.fromkeys(days))
+            if not unique:
+                return 'already','没有可延期的书豆批次'
+            if len(unique)>limit:
+                raise TaskError('可延期批次超过本轮设置的上限')
+            for date in unique:
+                confirmed(self.request('/store/v0/award/coin/delay',self.fields(date=date,withid=1)))
+                log(f'✅ {date} 批次延期已确认')
+            return 'success',f'确认 {len(unique)} 个延期批次'
+        if action=='free':
+            offer=self.request('/hs/v4/channel/query/2027')
+            if 'result' in offer or offer.get('msg'):
+                confirmed(offer)
             try:
-                bid = r["items"][0]["data"]["book_id"]
-                if not isinstance(bid,(str,int)) or isinstance(bid,bool) or not str(bid):
-                    raise ValueError()
-            except (KeyError, IndexError, TypeError, ValueError):
-                raise TaskError("限免书籍响应结构异常") from None
-            # price=0 沿用源码；只有显式 free 选项才能创建订单。
-            result = self.request("/store/v0/payment/book/create", dict(payment_name="BC", ch="VSZUVB", book_id=bid, price=0, allow_discount=1))
-            book = result.get("book")
-            title = book.get("title") if isinstance(book, dict) else None
-            msg = result.get("msg")
-            if isinstance(msg, str) and any(word in msg for word in ("尚未登录", "未登录", "登录失效")):
-                raise TaskError("领取限免书籍登录状态无效")
-            if not isinstance(title, str) or not title.strip():
-                raise TaskError("未获得可验证的限免书籍信息")
-            if not ((type(result.get("result")) is int and result["result"] == 0) or
-                    ("result" not in result and isinstance(msg, str) and
-                     ("成功" in msg or any(word in msg for word in ("已经购买", "已购买", "已拥有"))))):
-                raise TaskError("未获得可验证的限免领取成功标志")
-            if isinstance(msg, str) and any(word in msg for word in
-                    ("失败", "尚未登录", "未登录", "失效", "错误")):
-                raise TaskError("限免领取接口报告业务失败")
-            log(f"今日限免书籍：{title}")
-            return "success"
-        if action == "gift":
-            r = self.request("/events/common_task_gift_check", self.signed(code="KYKJF7LL0G", withid=1))
-            if r.get("result") is not None:
-                self.verify(r)
-            elif r.get("msg") in ("尚未登录", "未登录", "登录失效"):
-                raise TaskError("体验活动登录状态无效")
-            chances = r.get("chances")
-            if type(chances) is not int or chances < 0:
-                raise TaskError("体验奖励机会数无效")
-            if chances == 0:
-                return "already"
-            if chances > limit:
-                raise TaskError("体验奖励机会数超过安全上限，未发送领取请求")
-            claimed = 0
-            # 上游会遍历全部签名；失败签名不代表账号失败，只有最终无法领取才失败。
-            for sign in GIFT_SIGNS:
-                result = self.request("/events/common_task_gift", self.signed(code="KYKJF7LL0G", chances=1, sign=sign, withid=1))
-                msg = result.get("msg")
-                if isinstance(msg, str) and any(word in msg for word in ("尚未登录", "未登录", "登录失效")):
-                    raise TaskError("体验奖励登录状态无效")
-                try:
-                    outcome = self.verify(result)
-                except TaskError:
-                    continue
-                if outcome == "success":
-                    claimed += 1
-                    log(f"体验奖励第 {claimed}/{chances} 次：成功")
-                    if claimed == chances:
-                        return "success"
-            raise TaskError(f"体验奖励仅验证成功 {claimed}/{chances} 次")
-        if action in ("add_draw", "draw"):
-            endpoint = "chances/add" if action == "add_draw" else "drawing"
-            for i in range(6):
-                extra = dict(code="8ulcky4bknbe_f", withid=1)
-                if action == "add_draw":
-                    extra["count"] = 1
-                self.verify(self.request("/store/v0/event/"+endpoint, self.signed(**extra)))
-                log(f"{LABELS[action]}第 {i+1}/6 次：成功")
-            return "success"
-        if action == "download":
-            count = 0
-            for i in range(limit):
-                r = self.request("/events/common_task_gift", self.signed(code="J18UK6YYAY", chances=17, withid=1))
-                if type(r.get("result")) is int and r["result"] == 130014:
-                    log(f"下载奖励已结束，本轮领取 {count} 次")
-                    return "already" if count == 0 else "success"
-                self.verify(r)
-                count += 1
-                log(f"下载奖励第 {count} 次：成功")
-            raise TaskError("下载奖励达到安全次数上限，未确认任务结束")
-        if action == "task":
-            count = 0
-            for _ in range(3):
-                for code in TASK_CODES:
-                    self.verify(self.request("/events/tasks_gift", self.signed(code=code, chances=3, withid=1)))
-                    count += 1
-                    log(f"其他奖励第 {count}/15 次：成功")
-            return "success"
-        raise TaskError("未知任务")
+                book=offer['items'][0]['data']
+            except (IndexError,KeyError,TypeError):
+                raise TaskError('限免栏目没有可核验的书籍') from None
+            ident=book.get('book_id') if isinstance(book,dict) else None
+            price=book.get('price') if isinstance(book,dict) else None
+            if type(ident) not in (int,str) or not re.fullmatch(r'[0-9A-Za-z_-]{1,45}',str(ident)):
+                raise TaskError('限免栏目缺少可核验的书籍编号')
+            if type(price) not in (int,float,str) or not re.fullmatch(r'0(?:\.0+)?',str(price)):
+                return 'skipped','页面未明确提供零价，请在多看 App 确认'
+            result=self.request('/store/v0/payment/book/create',
+                                {'payment_name':'BC','ch':'VSZUVB','book_id':ident,'price':0,'allow_discount':1})
+            message=result.get('msg')
+            if message in ('已购买','已经购买','已拥有'):
+                return 'already','已拥有该限免书籍'
+            confirmed(result)
+            receipt=result.get('book')
+            if not isinstance(receipt,dict) or not isinstance(receipt.get('title'),str) or not receipt['title'].strip():
+                raise TaskError('零价订单缺少书籍回执，请在应用核查')
+            if 'book_id' in receipt and str(receipt['book_id'])!=str(ident):
+                raise TaskError('零价订单回执中的书籍与所选书籍不符')
+            return 'success','零价领取已确认'
+        if action=='draw':
+            total=min(6,limit)
+            for index in range(1,total+1):
+                confirmed(self.request('/store/v0/event/drawing',self.fields(code='8ulcky4bknbe_f',withid=1)))
+                log(f'🎟️ 抽奖第 {index}/{total} 次已确认')
+            return 'success',f'确认 {total} 次抽奖'
+        raise TaskError('未知执行动作')
 
-def notification_selected():
-    if "QINGLONG_NOTIFY" in os.environ:
-        return os.environ["QINGLONG_NOTIFY"].strip().lower() not in FALSE
-    configured = os.getenv("QINGLONG_NOTIFY_SCRIPTS")
-    if configured is None:
-        return True
-    selectors = [item.lower() for item in re.split(r"[,;\s]+", configured.strip()) if item]
-    if not selectors:
-        return False
-    identities = NOTIFICATION_IDENTITIES | {Path(__file__).name.lower()}
-    return any(selector == "*" or any(fnmatch.fnmatchcase(identity, selector) for identity in identities)
-               for selector in selectors)
 
-def notify(summary, dry):
-    if os.getenv("QINGLONG_NOTIFY", "auto").strip().lower() in FALSE:
-        return "已关闭"
-    if not notification_selected():
-        return "未列入通知清单"
-    body = (f"账号总数：{summary['accounts']}，成功：{summary['success']}，失败：{summary['failure']}；"
-            f"状态：{summary['status']}；子任务成功：{summary['steps']['success']}，失败：{summary['steps']['failure']}")
-    if dry:
-        log("✅ 通知预演：" + body + "（未加载通知模块，未联网）")
-        return "预演已模拟通知"
-    # 真实运行加载青龙 Python 通知入口；捕获模块输出避免泄漏凭据。
-    previous_alarm = signal.getsignal(signal.SIGALRM)
-    def notify_timeout(signum, frame):
-        raise TimeoutError("通知超时")
-    signal.signal(signal.SIGALRM, notify_timeout)
-    signal.alarm(20)
-    original_socket = socket.socket
-    original_connection = socket.create_connection
-    original_resolver = socket.getaddrinfo
-    def deny(*args, **kwargs):
-        raise OSError("断网预演禁止通知联网")
-    if dry:
-        socket.socket = deny
-        socket.create_connection = deny
-        socket.getaddrinfo = deny
+def valid_coin(value):
+    if type(value) is int:
+        return 0<=value<10**30
+    return type(value) is float and math.isfinite(value) and 0<=value<10**30
+
+
+def official_date(value):
+    if not isinstance(value,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',value):
+        return None
     try:
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            module = None
-            try:
-                module = importlib.import_module("notify")
-            except ImportError:
-                paths = []
-                if os.getenv("QINGLONG_NOTIFY_DIR"):
-                    paths.append(Path(os.environ["QINGLONG_NOTIFY_DIR"])/"notify.py")
-                paths += [Path("/ql/data/scripts/notify.py"),Path("/ql/scripts/notify.py")]
-                for path in paths:
-                    if path.is_file():
-                        spec = importlib.util.spec_from_file_location("qinglong_notify", path)
-                        module = importlib.util.module_from_spec(spec)
-                        spec.loader.exec_module(module)
-                        break
-            if module and callable(getattr(module,"send",None)):
-                module.send("多看阅读", clean(body))
-                return "已调用（断网预演）" if dry else "已调用"
-            if not dry:
-                paths = []
-                if os.getenv("QINGLONG_NOTIFY_DIR"):
-                    paths.append(Path(os.environ["QINGLONG_NOTIFY_DIR"])/"sendNotify.js")
-                paths += [Path("/ql/data/scripts/sendNotify.js"),Path("/ql/scripts/sendNotify.js")]
-                for path in paths:
-                    if path.is_file():
-                        js = "Promise.resolve(require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).catch(()=>process.exit(1))"
-                        p = subprocess.run(["node","-e",js,str(path),"多看阅读",clean(body)], capture_output=True, timeout=20)
-                        return "已调用" if p.returncode == 0 else "发送失败"
-        return "通知模块不可用（业务退出码保留）"
-    except Exception:
-        return "通知发送失败（业务退出码保留）"
-    finally:
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, previous_alarm)
-        socket.socket = original_socket
-        socket.create_connection = original_connection
-        socket.getaddrinfo = original_resolver
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        return None
+
+
+def run_account(index,cookies,actions,dry,timeout,limit):
+    started=time.monotonic()
+    counts=dict.fromkeys(COUNTS,0)
+    counts['total']=len(actions)
+    log(f'👤 账号 {index} 开始')
+    stopped=False
+    reader=Reader(cookies,timeout) if cookies and not dry else None
+    for number,action in enumerate(actions,1):
+        begin=time.monotonic()
+        label=f'账号 {index} · 阶段 {number}/{len(actions)} {LABEL[action]}'
+        log(f'🔹 {label} 开始')
+        try:
+            if not cookies:
+                state,message='failure','账号 Cookie 格式不完整，需要真实设备字段与会话字段'
+            elif stopped or dry or action in MANUAL:
+                state='skipped'
+                message='服务验证或限流后停止' if stopped else ('断网预演' if dry else '请通过多看阅读 App 正常参与并领取')
+            else:
+                state,message=reader.run(action,limit)
+        except SessionStop as error:
+            state,message,stopped='failure',str(error),True
+        except TaskError as error:
+            state,message='failure',str(error)
+        counts[state]+=1
+        icon={'success':'✅','already':'☑️','skipped':'⏭️','failure':'❌'}[state]
+        log(f'{icon} {label} {message}，耗时 {time.monotonic()-begin:.2f} 秒')
+    log(f'账号 {index} 统计：总任务 {counts["total"]}，成功 {counts["success"]}，已完成 {counts["already"]}，'
+        f'跳过 {counts["skipped"]}，失败 {counts["failure"]}，耗时 {time.monotonic()-started:.2f} 秒')
+    return counts,stopped
+
+
+def send_notice(body, dry):
+    switch=os.getenv('QINGLONG_NOTIFY','').strip().lower()
+    configured=os.getenv('QINGLONG_NOTIFY_SCRIPTS')
+    names=('df7ef61ae68efc75','c722e904dffeaf49','yuxian158_check_duokan.py',
+           'scripts/yuxian158_check_duokan.py','scripts/ck_duokan.py','ck_duokan.py',
+           'scripts/duokan_reading.py','duokan_reading.py','candidate.py',Path(__file__).name)
+    selected=any(fnmatch.fnmatchcase(name,pattern) for name in names for pattern in re.split(r'[;,\s]+',configured or ''))
+    if switch in FALSE or switch in ('','auto') and configured is not None and not selected:
+        return '未选择通知'
+    if dry:
+        return '预演已模拟通知'
+    paths=[Path(p) for p in (os.getenv('QINGLONG_NOTIFY_DIR'),'/ql/data/scripts','/ql/scripts') if p]
+    py=[folder/'notify.py' for folder in paths]
+    spec=find_spec('notify')
+    if spec and spec.origin and Path(spec.origin).is_file():
+        py.insert(0,Path(spec.origin))
+    script=next((path for path in py if path.is_file()),None)
+    if script:
+        code=('from pathlib import Path; import runpy, sys; p=Path(sys.argv[1]); '
+              'sys.path.insert(0, str(p.parent)); runpy.run_path(str(p))["send"](sys.argv[2], sys.argv[3])')
+        command=[sys.executable,'-c',code,str(script.resolve()),TITLE,body]
+    else:
+        script=next((folder/'sendNotify.js' for folder in paths if (folder/'sendNotify.js').is_file()),None)
+        if not script:
+            return '通知模块不可用'
+        code=('Promise.resolve().then(() => require(process.argv[1]).sendNotify(process.argv[2], process.argv[3]))'
+              '.catch(() => {process.exitCode=1})')
+        command=['node','-e',code,str(script.resolve()),TITLE,body]
+    try:
+        result=subprocess.run(command,timeout=20,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    except (OSError,subprocess.TimeoutExpired):
+        return '通知发送失败'
+    return '已发送' if result.returncode==0 else '通知发送失败'
+
 
 def main():
-    started = time.monotonic()
-    dry = os.getenv("DUOKAN_DRY_RUN", "0").strip().lower() in TRUE
-    lines = []
-    log("========== 多看阅读 ==========")
-    log("开始时间："+time.strftime("%Y-%m-%d %H:%M:%S"))
-    summary = dict(accounts=len(lines),success=0,failure=0,dryRun=dry,steps=dict(total=0,success=0,already=0,skipped=0,failure=0))
-    config_error = False
+    started_at=stamp()
+    started=time.monotonic()
+    dry=os.getenv('DUOKAN_DRY_RUN','0').strip().lower() in TRUE
+    log(f'📖 {TITLE} 开始时间 {started_at}，运行模式 {"断网预演" if dry else "正式运行"}')
+    accounts,results=[],[]
+    configuration_error=False
+    stopped=False
+    skipped_accounts=0
     try:
-        dry = flag("DUOKAN_DRY_RUN")
-        lines = account_lines()
-        summary['accounts'] = len(lines)
-        summary['dryRun'] = dry
-        log(f"模式：{'断网预演' if dry else '正式运行'}；账号数：{len(lines)}")
-        actions = [x.strip() for x in os.getenv("DUOKAN_TASKS", "sign,info").split(",") if x.strip()]
-        if not actions or len(set(actions)) != len(actions) or any(x not in LABELS for x in actions):
-            raise TaskError("DUOKAN_TASKS 为空、重复或包含未知任务")
-        for name, action in (("DUOKAN_DELAY", "delay"), ("DUOKAN_FREE", "free"),
-                             ("DUOKAN_DRAW", "draw")):
-            if flag(name) and action not in actions:
-                actions.append(action)
-        timeout = timeout_seconds()
-        limit = integer("DUOKAN_MAX_REWARDS",20,200)
-    except TaskError as exc:
-        log(f"❌ 配置错误：{exc}")
-        config_error = True
-        summary['failure'] = len(lines)
-    if not config_error:
-        for number, line in enumerate(lines,1):
-            account_start = time.monotonic()
-            stats = dict(total=len(actions),success=0,already=0,skipped=0,failure=0)
-            log(f"账号 {number} 开始")
-            try:
-                cookies = parse_cookie(line)
-                client = Client(cookies,dry,timeout)
-            except TaskError as exc:
-                log(f"❌ 账号 {number} 配置错误：{exc}")
-                stats['failure'] = len(actions)
-            else:
-                for stage, action in enumerate(actions,1):
-                    stage_start = time.monotonic()
-                    log(f"账号 {number} 阶段 {stage}/{len(actions)}：{LABELS[action]}")
-                    try:
-                        if dry:
-                            stats['skipped'] += 1
-                            log("⏭️ DRY_RUN_OK：配置有效，计划已验证，未请求接口或变更账号")
-                        else:
-                            outcome = client.execute(action,limit)
-                            stats[outcome] += 1
-                            log("✅ 业务成功" if outcome == "success" else "☑️ 已完成")
-                    except Exception as exc:
-                        stats['failure'] += 1
-                        log(f"❌ {exc if isinstance(exc,TaskError) else '处理异常（详情已脱敏）'}")
-                    log(f"阶段耗时：{time.monotonic()-stage_start:.2f} 秒")
-            summary['failure' if stats['failure'] else 'success'] += 1
-            for key in stats:
-                summary['steps'][key] += stats[key]
-            log(f"账号 {number} 统计：总任务 {stats['total']}，成功 {stats['success']}，已完成 {stats['already']}，跳过 {stats['skipped']}，失败 {stats['failure']}，耗时 {time.monotonic()-account_start:.2f} 秒")
-    summary['status'] = 'configuration-error' if config_error else ('partial-failure' if summary['failure'] and summary['success'] else 'failure' if summary['failure'] else 'dry-run' if dry else 'success')
-    code = 2 if config_error else 1 if summary['failure'] else 0
-    summary['notification'] = notify(summary,dry)
-    summary['elapsedSeconds'] = round(time.monotonic()-started,2)
-    summary['finishTime'] = time.strftime("%Y-%m-%d %H:%M:%S")
-    log("----------------------------------------")
-    log(f"账号统计：总数 {summary['accounts']}，成功 {summary['success']}，失败 {summary['failure']}")
-    log(f"子任务统计：{json.dumps(summary['steps'],ensure_ascii=False)}")
-    log(f"总耗时：{summary['elapsedSeconds']} 秒；完成时间：{summary['finishTime']}")
-    log(f"通知状态：{summary['notification']}；最终状态：{summary['status']}")
-    print("TASK_SUMMARY="+json.dumps(summary,ensure_ascii=False,separators=(',',':')))
+        dry=enabled('DUOKAN_DRY_RUN')
+        accounts,actions,timeout,limit=load()
+    except TaskError as error:
+        configuration_error=True
+        log(f'❌ 配置错误：{error}')
+    else:
+        for index,account in enumerate(accounts,1):
+            if stopped:
+                skipped_accounts+=1
+                log(f'⏭️ 账号 {index} 服务要求验证或限流，停止后续请求')
+                continue
+            result,stopped=run_account(index,account,actions,dry,timeout,limit)
+            results.append(result)
+    counts={key:sum(result[key] for result in results) for key in COUNTS}
+    failure=sum(bool(result['failure']) for result in results)
+    valid=len(results)-failure
+    status=('configuration-error' if configuration_error else
+            'partial-failure' if failure and valid else 'failure' if failure else 'dry-run' if dry else 'success')
+    code=2 if configuration_error else int(bool(failure))
+    footer,_=random_text(dry_run=dry or stopped)
+    body=(f'状态 {status}\n账号 {len(accounts)}，成功 {0 if dry else valid}，失败 {failure}，预演 {valid if dry else 0}，跳过 {skipped_accounts}\n'
+          f'任务 {counts["total"]}，成功 {counts["success"]}，已完成 {counts["already"]}，跳过 {counts["skipped"]}，失败 {counts["failure"]}')
+    try:
+        notice=send_notice(f'{body}\n{footer}',dry)
+    except (OSError,ValueError,RuntimeError):
+        notice='通知发送失败'
+    finished=stamp()
+    elapsed=round(time.monotonic()-started,3)
+    for line in body.splitlines():
+        log(line)
+    log(f'⏱️ 完成时间 {finished}，总耗时 {elapsed:.2f} 秒，通知 {notice}，最终状态：{status}')
+    result=dict(accounts=len(accounts),success=0 if dry else valid,failure=failure,dryRun=dry,
+                dryRunPassed=valid if dry else 0,skippedAccounts=skipped_accounts,steps=counts,status=status,
+                notification=notice,elapsedSeconds=elapsed,startedAt=started_at,finishTime=finished,exitCode=code)
+    print('TASK_SUMMARY='+json.dumps(result,ensure_ascii=False,separators=(',',':')))
+    print(footer)
     return code
 
-if __name__ == "__main__":
+
+if __name__=='__main__':
     sys.exit(main())

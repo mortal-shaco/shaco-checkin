@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/sudojia_amx.js`
 - 青龙命令：`node scripts/sudojia_amx.js`
 - 建议 Cron：`25 0 * * *`
-- 发布哈希：`284876798214017ec9d1a662db01d69549cae4b0735c17041cad99af303f242d`
-- 许可证：`GPL-3.0`
+- 发布哈希：`39101985917fb0d1d7f16ac44e65b1e3fda76af8c19730eb72f4c150bc41c380`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -16,6 +16,10 @@
 - 按非空行支持多账号，逐账号统计，失败时非零退出
 - 完全断网预演、阶段日志和单行 TASK_SUMMARY 结构化汇总
 - 通过青龙 sendNotify.js 发送脱敏总结；支持全局开关、通知超时和失败隔离
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
+- 可使用 --auth-check 只读核验本人账号，跳过签到、抽奖和其他业务写入。
+- 安慕希旧会员域名可单独进行只读检查，使用 --legacy-auth-check 和 AMX_LEGACY_TOKEN。
 
 ## 环境变量与参数
 
@@ -53,6 +57,13 @@
 - 获取或设置：可选：设置已有青龙 sendNotify.js 所在目录；否则自动查找 /ql/data/scripts 和 /ql/scripts。
 - 填写格式：本机目录路径，不下载或安装通知模块。
 
+### `AMX_LEGACY_TOKEN`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：从本人正常登录的安慕希旧会员小程序对应 amxshop.yili.com 请求中获取 accesstoken。
+- 填写格式：每行一个旧会员会话。仅在 --legacy-auth-check 时使用；该模式兼容原 AMX_TOKEN。
+
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
@@ -70,7 +81,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `284876798214017ec9d1a662db01d69549cae4b0735c17041cad99af303f242d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2afe8ef7e443b92b`。
+SHA-256 `39101985917fb0d1d7f16ac44e65b1e3fda76af8c19730eb72f4c150bc41c380`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2afe8ef7e443b92b`。
 
 ## 副作用与风险
 
@@ -78,4 +89,4 @@ SHA-256 `284876798214017ec9d1a662db01d69549cae4b0735c17041cad99af303f242d`；基
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/wx_mini/sudojia_amx.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/2afe8ef7e443b92b/sudojia_amx.js`。

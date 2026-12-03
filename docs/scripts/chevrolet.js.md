@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/chevrolet.js`
 - 青龙命令：`node scripts/chevrolet.js`
 - 建议 Cron：`55 0 * * *`
-- 发布哈希：`2129dd041421361494e67551a130475f2ea3e06f50763ba354c2ba410efc8511`
+- 发布哈希：`a8eb1108fe34283e6d838cbbdc5c4f3ed493e59160c6639d23d5044171994410`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -77,7 +77,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2129dd041421361494e67551a130475f2ea3e06f50763ba354c2ba410efc8511`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5e7302e54a0be513`。
+SHA-256 `a8eb1108fe34283e6d838cbbdc5c4f3ed493e59160c6639d23d5044171994410`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5e7302e54a0be513`。
 
 ## 副作用与风险
 

@@ -1,883 +1,611 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # name: 羿文教育积分签到
 # cron: 52 8 * * *
-#
-# 来源：Jim6699/Python_scripts 羿文教育积分签到/yiwenjiaoyu.py（MIT）
-# https://github.com/Jim6699/Python_scripts
-# 提交：3b17c42aac3604cc842c6c94821603699f0bd071
-#
-# SPDX-License-Identifier: MIT
-#
-# Copyright (c) 2022 hearts
-# Copyright (c) Jim6699 / Python_scripts contributors
-#
-# Permission is hereby granted, free of charge, to any person obtaining a copy
-# of this software and associated documentation files (the "Software"), to deal
-# in the Software without restriction, including without limitation the rights
-# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-# copies of the Software, and to permit persons to whom the Software is
-# furnished to do so, subject to the following conditions:
-#
-# The above copyright notice and this permission notice shall be included in all
-# copies or substantial portions of the Software.
-#
-# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-# SOFTWARE.
-"""羿文教育（proxyweb.yiwenjy.com）积分签到 - 青龙维护版。
-
-功能清点（相对上游 yiwenjiaoyu.py）：
-- POST /yiwen_pc/login_by_pwd：手机号 + MD5(明文密码) 登录，取得 Authorization token
-- POST /yiwen_pc/add_userSign：携带 Authorization 执行每日积分签到
-- GET /yiwen_pc/query_sumPoint：查询当前积分（只读核对，不改变状态）
-- 移除脚本内硬编码空凭据、明文打印手机号/MD5 密码/Token/原始响应、无超时请求、PushDeer 推送原始响应
-- 增加逐行多账号、YIWEN_DRY_RUN 断网预演、标准库 HTTP、时间轴日志、青龙通知与 TASK_SUMMARY
-
-YIWEN_ACCOUNTS：每个非空行一个账号，格式 手机号|密码；仅在第一个竖线处分割。
-兼容单账号别名：同时设置 YIWEN_PHONE 与 YIWEN_PASSWORD（仅当 YIWEN_ACCOUNTS 为空）。
-YIWEN_TIMEOUT：单次 HTTPS 请求超时秒数，默认 20，范围 5..90。
-YIWEN_DRY_RUN=1：完全断网预演，只校验配置，不发起网络请求，不声明业务成功。
-建议 Cron：25 8 * * *。不打印手机号、密码、Token、原始响应。
-"""
-from __future__ import annotations
-
+"""羿文教育按个人网站会话签到与读取积分。"""
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
-import fnmatch
-import hashlib
+# qinglong-http-checkin: begin
+from dataclasses import dataclass
+from datetime import datetime
+from importlib import import_module, util
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 import os
-import re
-import shutil
-import subprocess
-import sys
-import time
-import urllib.error
-import urllib.parse
-import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
-
-TITLE = "羿文教育积分签到"
-CATALOG_ID = "878c77e4feb4d89e"
-BASE = "https://proxyweb.yiwenjy.com"
-LOGIN_URL = BASE + "/yiwen_pc/login_by_pwd"
-SIGN_URL = BASE + "/yiwen_pc/add_userSign"
-POINTS_URL = BASE + "/yiwen_pc/query_sumPoint"
-DEFAULT_TIMEOUT = 20
-MAX_BYTES = 1048576
-MAX_ATTEMPTS = 3
-TRUE_VALUES = {"1", "true", "yes", "on"}
-FALSE_VALUES = {"0", "false", "no", "off"}
-STATES = ("success", "alreadyComplete", "skipped", "failure")
-ICONS = {
-    "success": "✅",
-    "alreadyComplete": "☑️",
-    "skipped": "⏭️",
-    "warning": "⚠️",
-    "failure": "❌",
-}
-UA = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/103.0.5060.66 Safari/537.36 Edg/103.0.1264.44"
-)
-# 上游 Origin/Referer 被截断为 "https"；按 Host 域名补全为合理前端来源，避免破坏 CORS 语义。
-ORIGIN = "https://www.yiwenjy.com"
-REFERER = "https://www.yiwenjy.com/"
+import re
+import subprocess
+import time
+from typing import Callable, Optional
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-class SafeError(Exception):
-    """只允许固定的脱敏说明进入日志。"""
+class CheckinError(Exception):
+    """A fixed diagnostic that is safe to show in logs."""
 
 
-def clock() -> str:
-    return time.strftime("%Y-%m-%d %H:%M:%S")
+class ServiceStop(CheckinError):
+    """The service sent a verification, throttling, or risk-control response."""
 
 
-def log(text: str) -> None:
-    print("[{}] {}".format(time.strftime("%H:%M:%S"), text), flush=True)
+class AuthorizationStop(CheckinError):
+    """The current account needs a fresh authorized login."""
 
 
-def env(name: str, default: str = "") -> str:
-    return os.environ.get(name, default).strip()
-
-
-def compact(value: Any, limit: int = 160) -> str:
-    text = re.sub(r"\s+", " ", str(value or "")).strip()
-    return text[:limit]
-
-
-def resolve_timeout() -> float:
-    raw = env("YIWEN_TIMEOUT")
-    if not raw:
-        return float(DEFAULT_TIMEOUT)
-    try:
-        value = float(raw)
-    except ValueError as exc:
-        raise SafeError("YIWEN_TIMEOUT 须为数字秒数") from exc
-    if value < 5 or value > 90:
-        raise SafeError("YIWEN_TIMEOUT 须在 5 到 90 秒之间")
-    return value
-
-
-def password_md5(password: str) -> str:
-    return hashlib.md5(password.encode("utf-8")).hexdigest()
-
-
-def parse_account_line(text: str) -> Dict[str, str]:
-    if "|" not in text:
-        raise SafeError("账号行缺少分隔符；格式为 手机号|密码")
-    phone, password = text.split("|", 1)
-    phone = phone.strip()
-    password = password.strip()
-    if not phone or not password:
-        raise SafeError("手机号或密码为空")
-    if any(ord(ch) < 32 for ch in phone) or any(ord(ch) < 32 for ch in password):
-        raise SafeError("账号行含控制字符")
-    # 手机号属于敏感身份标识，仅做非空与长度粗检，不在日志中输出。
-    if len(phone) < 5 or len(phone) > 32:
-        raise SafeError("手机号长度不符合本地格式检查")
-    return {"phone": phone, "password": password}
-
-
-def parse_accounts(raw: str) -> List[Dict[str, str]]:
-    accounts: List[Dict[str, str]] = []
-    for line in raw.splitlines():
-        text = line.strip()
-        if not text or text.startswith("#"):
-            continue
-        accounts.append(parse_account_line(text))
-    return accounts
-
-
-def load_accounts() -> List[Dict[str, str]]:
-    raw = env("YIWEN_ACCOUNTS")
-    if raw:
-        accounts = parse_accounts(raw)
-        if not accounts:
-            raise SafeError("YIWEN_ACCOUNTS 没有有效账号行")
-        return accounts
-    phone = env("YIWEN_PHONE")
-    password = env("YIWEN_PASSWORD")
-    if phone or password:
-        if not phone or not password:
-            raise SafeError(
-                "兼容别名需同时提供 YIWEN_PHONE 与 YIWEN_PASSWORD；"
-                "推荐改用 YIWEN_ACCOUNTS（手机号|密码）"
-            )
-        return [{"phone": phone, "password": password}]
-    raise SafeError("未配置 YIWEN_ACCOUNTS；请按每个非空行 手机号|密码 填写")
-
-
-def looks_like_phone(text: str) -> bool:
-    return bool(re.search(r"(?<!\d)1[3-9]\d{9}(?!\d)", text))
-
-
-def public_identity_from_payload(payload: Any) -> str:
-    if isinstance(payload, dict):
-        for key in (
-            "nickname",
-            "nickName",
-            "userName",
-            "username",
-            "user_name",
-            "displayName",
-            "display_name",
-            "realName",
-            "name",
-            "uid",
-            "userId",
-            "user_id",
-            "id",
-        ):
-            value = payload.get(key)
-            if value is None:
-                continue
-            text = compact(value, 64)
-            if not text:
-                continue
-            if looks_like_phone(text):
-                continue
-            if key in ("uid", "userId", "user_id", "id") and str(text).isdigit():
-                return "UID:{}".format(text)
-            if key not in ("uid", "userId", "user_id", "id"):
-                return text
-        for nest in ("data", "user", "account", "result", "userInfo", "user_info"):
-            nested = payload.get(nest)
-            if isinstance(nested, dict):
-                found = public_identity_from_payload(nested)
-                if found:
-                    return found
-    return ""
-
-
-def business_code(payload: Dict[str, Any]) -> Any:
-    for key in ("code", "status", "errCode", "errno", "errorCode", "ret", "resultCode"):
-        if key in payload:
-            return payload.get(key)
-    return None
-
-
-def business_message(payload: Dict[str, Any]) -> str:
-    for key in ("msg", "message", "errorMsg", "error_msg", "errmsg", "desc", "info"):
-        value = payload.get(key)
-        if isinstance(value, str) and value.strip():
-            return compact(value, 80)
-    return ""
-
-
-def code_ok(code: Any) -> bool:
-    if code is None:
-        return False
-    if isinstance(code, bool):
-        return code
-    if isinstance(code, (int, float)):
-        return int(code) in (0, 200, 1)
-    text = str(code).strip().lower()
-    return text in {"0", "200", "1", "ok", "success", "true"}
-
-
-def message_already_signed(message: str) -> bool:
-    lowered = message.lower()
-    markers = ("已签到", "重复签到", "已经签到", "今日已签", "already", "signed")
-    return any(marker in message or marker in lowered for marker in markers)
-
-
-def message_success(message: str) -> bool:
-    markers = ("成功", "签到成功", "打卡成功", "success")
-    return any(marker in message for marker in markers)
-
-
-class AccountRunner:
-    def __init__(self, number: int) -> None:
-        self.number = number
-        self.started = time.monotonic()
-        self.stats = dict.fromkeys(STATES, 0)
-        self.status = "failure"
-        self.identity = ""
-
-    def display(self) -> str:
-        return self.identity or "账号{}".format(self.number)
-
-    def stage(self, number: int, name: str, operation):
-        started = time.monotonic()
-        log("账号 {} · 阶段 {} {}：开始".format(self.display(), number, name))
-        state, detail = "failure", "操作未完成"
-        try:
-            state, detail, result = operation()
-            return result
-        except SafeError as error:
-            detail = str(error)
-            raise
-        except Exception:
-            detail = "内部处理失败，已抑制异常详情"
-            raise SafeError(detail) from None
-        finally:
-            self.stats[state] += 1
-            log(
-                "账号 {} · 阶段 {} {}：{} {}（{:.2f}秒）".format(
-                    self.display(),
-                    number,
-                    name,
-                    ICONS.get(state, ICONS["failure"]),
-                    detail,
-                    time.monotonic() - started,
-                )
-            )
-
-    def skip(self, number: int, name: str, reason: str) -> None:
-        self.stage(number, name, lambda: ("skipped", reason, None))
-
-    def finish(self) -> None:
-        log(
-            "账号 {} 统计：总任务 {}，成功 {}，已完成 {}，跳过 {}，失败 {}，耗时 {:.2f}秒；状态 {}".format(
-                self.display(),
-                sum(self.stats.values()),
-                self.stats["success"],
-                self.stats["alreadyComplete"],
-                self.stats["skipped"],
-                self.stats["failure"],
-                time.monotonic() - self.started,
-                self.status,
-            )
-        )
-
-
-class YiwenClient:
-    def __init__(self, timeout: float) -> None:
-        self.timeout = timeout
-        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-
-    def base_headers(self, token: str = "") -> Dict[str, str]:
-        headers = {
-            "Accept": "application/json",
-            "Accept-Language": "zh-CN,zh;q=0.9",
-            "Content-Type": "application/x-www-form-urlencoded",
-            "Host": "proxyweb.yiwenjy.com",
-            "Origin": ORIGIN,
-            "Referer": REFERER,
-            "User-Agent": UA,
-        }
-        if token:
-            headers["Authorization"] = token
-        return headers
-
-    def request(
-        self,
-        url: str,
-        method: str = "GET",
-        data: Optional[bytes] = None,
-        token: str = "",
-    ) -> Tuple[int, bytes]:
-        headers = self.base_headers(token)
-        request = urllib.request.Request(url, data=data, headers=headers, method=method)
-        last_error: Optional[Exception] = None
-        for attempt in range(1, MAX_ATTEMPTS + 1):
-            try:
-                with self.opener.open(request, timeout=self.timeout) as response:
-                    status = getattr(response, "status", 200)
-                    raw = response.read(MAX_BYTES + 1)
-                if len(raw) > MAX_BYTES:
-                    raise SafeError("响应超过大小限制")
-                return status, raw
-            except urllib.error.HTTPError as error:
-                status = error.code
-                try:
-                    raw = error.read(MAX_BYTES + 1)
-                except Exception:
-                    raw = b""
-                finally:
-                    error.close()
-                if len(raw) > MAX_BYTES:
-                    raise SafeError("响应超过大小限制")
-                return status, raw
-            except SafeError:
-                raise
-            except Exception as exc:
-                last_error = exc
-                if attempt < MAX_ATTEMPTS:
-                    time.sleep(1)
-                    continue
-        raise SafeError("网络、超时或连接失败") from last_error
-
-
-def load_json(raw: bytes) -> Any:
-    if not raw:
-        raise SafeError("响应为空")
-    try:
-        return json.loads(raw.decode("utf-8", errors="replace"))
-    except Exception as exc:
-        raise SafeError("响应不是合法 JSON") from exc
-
-
-def extract_token(payload: Any) -> str:
-    if not isinstance(payload, dict):
-        raise SafeError("登录响应结构不符合预期")
-    data = payload.get("data")
-    if isinstance(data, dict):
-        token = data.get("token")
-        if isinstance(token, str) and token.strip():
-            return token.strip()
-        # 少数接口把 token 直接放在 data 字符串
-        if isinstance(data.get("accessToken"), str) and data.get("accessToken").strip():
-            return str(data.get("accessToken")).strip()
-    if isinstance(data, str) and data.strip():
-        return data.strip()
-    for key in ("token", "accessToken", "access_token"):
-        value = payload.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    raise SafeError("登录未返回有效 token")
-
-
-def do_login(client: YiwenClient, phone: str, password: str) -> Tuple[str, str, Dict[str, Any]]:
-    hashed = password_md5(password)
-    body = urllib.parse.urlencode(
-        {"userPhone": phone, "password": hashed}
-    ).encode("utf-8")
-    status, raw = client.request(LOGIN_URL, "POST", body)
-    if status in (401, 403):
-        raise SafeError("登录凭据无效")
-    if status != 200:
-        raise SafeError("登录请求失败（HTTP {}）".format(status))
-    payload = load_json(raw)
-    if not isinstance(payload, dict):
-        raise SafeError("登录响应结构不符合预期")
-    code = business_code(payload)
-    message = business_message(payload)
-    # 上游以能否取出 data.token 为准；若明确业务失败码则直接拒绝。
-    if code is not None and not code_ok(code):
-        raise SafeError("账号或密码错误" if not message else "登录失败：{}".format(message))
-    try:
-        token = extract_token(payload)
-    except SafeError:
-        if message:
-            raise SafeError("登录失败：{}".format(message)) from None
-        raise
-    identity = public_identity_from_payload(payload)
-    detail = "登录成功"
-    if identity:
-        detail = "登录成功；公开身份：{}".format(identity)
-    return "success", detail, {"token": token, "identity": identity, "payload": payload}
-
-
-def do_sign(client: YiwenClient, token: str) -> Tuple[str, str, Dict[str, Any]]:
-    status, raw = client.request(SIGN_URL, "POST", b"", token=token)
-    if status in (401, 403):
-        raise SafeError("签到凭据无效或会话已过期")
-    if status != 200:
-        raise SafeError("签到请求失败（HTTP {}）".format(status))
-    payload = load_json(raw)
-    if not isinstance(payload, dict):
-        raise SafeError("签到响应结构不符合预期")
-    code = business_code(payload)
-    message = business_message(payload)
-    if message_already_signed(message):
-        return "alreadyComplete", "今日已签到", {"payload": payload}
-    if code_ok(code) or message_success(message):
-        detail = "签到成功"
-        if message and not message_success(message):
-            detail = "签到成功：{}".format(message)
-        elif message:
-            detail = message
-        return "success", detail, {"payload": payload}
-    if code is None and not message:
-        # 上游仅打印原文；无明确字段时保守判定失败，避免假成功。
-        raise SafeError("签到响应缺少可验证的业务成功字段")
-    raise SafeError("签到失败：{}".format(message or "业务码 {}".format(code)))
-
-
-def extract_points(payload: Any) -> Optional[str]:
-    if not isinstance(payload, dict):
+class RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, msg, headers, new_url):
         return None
-    for key in (
-        "sumPoint",
-        "sum_point",
-        "point",
-        "points",
-        "integral",
-        "score",
-        "totalPoint",
-        "total_point",
-    ):
-        if key in payload and payload.get(key) is not None:
-            text = compact(payload.get(key), 32)
-            if text:
-                return text
-    data = payload.get("data")
-    if isinstance(data, dict):
-        return extract_points(data)
-    if isinstance(data, (int, float, str)):
-        text = compact(data, 32)
+
+
+@dataclass(frozen=True)
+class Result:
+    status: str
+    detail: str
+    identity: str = ""
+    values: dict = None
+
+
+@dataclass(frozen=True)
+class Checkin:
+    title: str
+    catalog_id: str
+    credential_name: str
+    dry_run_name: str
+    phases: tuple
+    timeout: float = 15
+    timeout_name: str = ""
+    maximum_timeout: int = 60
+    credential_alias: str = ""
+    cookie: bool = False
+    fail_invalid_configuration: bool = False
+    account_labels_name: str = ""
+    normalize_account: Optional[Callable] = None
+    continue_after_failure: bool = False
+
+
+@dataclass(frozen=True)
+class Credential:
+    value: str
+    label: str = ""
+    error: str = ""
+
+
+ICONS = {"success": "✅", "already": "☑️", "skipped": "⏭️", "failed": "❌"}
+STATUS_LABELS = {"success": "成功", "already": "已完成", "skipped": "跳过", "failed": "失败"}
+ENABLED = {"1", "true", "on", "yes"}
+DISABLED = {"", "0", "false", "off", "no"}
+BLOCKED = re.compile(r"验证码|人机验证|安全验证|风险控制|操作频繁|请求频繁|请求过多|稍后再试|captcha|too many requests", re.I)
+
+
+def safe_text(value, credential):
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        return ""
+    value = str(value)
+    secrets = {credential}
+    secrets.update(part.partition("=")[2].strip() for part in credential.split(";") if "=" in part)
+    for secret in sorted(secrets - {""}, key=len, reverse=True):
+        value = value.replace(secret, "[凭据已隐藏]")
+    value = re.sub(r"(?<!\d)1[3-9]\d{9}(?!\d)|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", "[联系方式已隐藏]", value)
+    value = re.sub(r"(?:cookie|token|password|authorization|session|deviceid)\s*[:=]\s*\S+", "[凭据已隐藏]", value, flags=re.I)
+    return " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())[:100]
+
+
+def check_service_message(message):
+    if BLOCKED.search(message):
+        raise ServiceStop("服务要求验证、限流或限制操作，已停止，请在浏览器检查账号状态")
+
+
+def read_reply(url, timeout, *, headers, method="GET", max_bytes=65_536, post_data=None):
+    body = (b"" if post_data is None else json.dumps(post_data, ensure_ascii=False).encode("utf-8")) if method == "POST" else None
+    request = Request(url, data=body, headers=headers, method=method)
+    try:
+        with build_opener(RejectRedirects()).open(request, timeout=timeout) as reply:
+            raw = reply.read(max_bytes + 1)
+            encoding = reply.headers.get_content_charset() or "utf-8"
+    except HTTPError as error:
+        if error.code in {403, 429, 503}:
+            raise ServiceStop(f"服务拒绝访问或要求稍后重试（HTTP {error.code}）") from None
+        if 300 <= error.code < 400 or error.code == 401:
+            raise AuthorizationStop("会话未获授权，请在浏览器重新登录") from None
+        raise CheckinError(f"请求失败（HTTP {error.code}）") from None
+    except (URLError, TimeoutError, OSError, ValueError):
+        raise CheckinError("网络请求失败或超时") from None
+    if len(raw) > max_bytes:
+        raise CheckinError("响应过大，已停止读取")
+    try:
+        return raw.decode(encoding).strip()
+    except (LookupError, UnicodeError):
+        raise CheckinError("响应编码无法识别") from None
+
+
+def json_reply(url, timeout, **request):
+    raw = read_reply(url, timeout, **request)
+    try:
+        payload = json.loads(raw.lstrip("\ufeff"))
+    except ValueError:
+        check_service_message(raw)
+        raise CheckinError("服务未返回预期的 JSON，请检查会话状态") from None
+    if not isinstance(payload, dict):
+        raise CheckinError("服务返回了未知响应结构")
+    return payload
+
+
+def notify_checkin(title, body, dry_run):
+    if dry_run:
+        return "dry-run"
+    if os.getenv("QINGLONG_NOTIFY", "0").strip().lower() not in ENABLED:
+        return "disabled"
+    roots = []
+    if directory := os.getenv("QINGLONG_NOTIFY_DIR"):
+        roots.append(Path(directory))
+    roots.extend(Path(path) for path in ("/ql/data/scripts", "/ql/scripts", "/ql/data/config"))
+    installed = False
+    for root in roots:
+        path = root / "notify.py"
+        if not path.is_file():
+            continue
+        installed = True
+        try:
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                spec = util.spec_from_file_location("_checkin_local_notify", path)
+                notifier = util.module_from_spec(spec)
+                spec.loader.exec_module(notifier)
+                if notifier.send(title, body) is not False:
+                    return "sent"
+        except Exception:
+            continue
+    try:
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            notifier = import_module("notify")
+            installed = True
+            if notifier.send(title, body) is not False:
+                return "sent"
+    except ModuleNotFoundError:
+        pass
+    except Exception:
+        installed = True
+    for root in roots:
+        path = root / "sendNotify.js"
+        if not path.is_file():
+            continue
+        installed = True
+        code = "async function send() { const [module, title, body] = process.argv.slice(1); return await require(module).sendNotify(title, body); } send().then(x => { if (x === false) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });"
+        try:
+            result = subprocess.run(["node", "-e", code, str(path.resolve()), title, body], timeout=30,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            if result.returncode == 0:
+                return "sent"
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return "failed" if installed else "unavailable"
+
+
+def stamp():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def log(message):
+    print(f"[{stamp()}] {message}", flush=True)
+
+
+def counts(results):
+    return {status: sum(item["status"] == status for item in results) for status in ICONS}
+
+
+def describe(statistics):
+    return "\n".join(f"{ICONS[status]} {label} {statistics[status]} 项" for status, label in STATUS_LABELS.items())
+
+
+def credentials(task):
+    primary = [line.strip() for line in os.getenv(task.credential_name, "").splitlines() if line.strip()]
+    alias = []
+    if task.credential_alias:
+        alias = [line.strip() for line in os.getenv(task.credential_alias, "").splitlines() if line.strip()]
+    labels = os.getenv(task.account_labels_name, "").splitlines() if task.account_labels_name else []
+    values = {}
+    for index, raw in enumerate(primary + alias):
+        key = raw
+        label = safe_text(labels[index], raw) if index < len(labels) else ""
+        problem = ""
+        try:
+            if task.normalize_account:
+                key, raw = task.normalize_account(raw)
+            elif task.cookie:
+                raw = re.sub(r"^cookie\s*:\s*", "", raw, flags=re.I)
+                pairs = [part.strip().partition("=") for part in raw.split(";") if part.strip()]
+                if not pairs or any(not re.fullmatch(r"[!#$%&'*+.^_`|~a-zA-Z0-9-]+", name.strip()) or not sep
+                                    for name, sep, _ in pairs):
+                    raise CheckinError(f"{task.credential_name} 需要每行一个完整 Cookie")
+                names = [name.strip() for name, _, _ in pairs]
+                normalized = tuple((name.strip(), value.strip()) for name, _, value in pairs)
+                key = tuple(sorted(normalized)) if len(names) == len(set(names)) else normalized
+            if any(ord(char) < 32 or ord(char) == 127 or (task.cookie and ord(char) > 255) for char in raw):
+                raise CheckinError(f"{task.credential_name} 含有无效字符")
+        except CheckinError as error:
+            if task.fail_invalid_configuration:
+                raise
+            problem = str(error)
+        values.setdefault(key, Credential(raw, label, problem))
+    if not values:
+        raise CheckinError(f"缺少 {task.credential_name}，每个非空行填写一个账号")
+    return list(values.values())
+
+
+def run_checkin(task, legacy_summary, *, send_notice=None, prepare=None, stagger=None, configuration_exit=1):
+    start_time, started = stamp(), time.monotonic()
+    dry_run_value = os.getenv(task.dry_run_name, "0").strip().lower()
+    dry_run = dry_run_value not in DISABLED
+    log(f"🚀 {task.title} | 开始时间 {start_time} | {'断网预演' if dry_run else '正式执行'}")
+    config_error = ""
+    planned_accounts = 0
+    try:
+        log("🔄 阶段 1 检查账号配置")
+        phase_start = time.monotonic()
+        if dry_run_value not in ENABLED | DISABLED:
+            raise CheckinError(f"{task.dry_run_name} 须填写 1 或 0")
+        accounts = credentials(task)
+        planned_accounts = len(accounts)
+        if prepare:
+            prepare()
+        timeout = task.timeout
+        if task.timeout_name and (raw_timeout := os.getenv(task.timeout_name)):
+            try:
+                timeout = float(raw_timeout)
+            except ValueError:
+                raise CheckinError(f"{task.timeout_name} 须填写秒数") from None
+            if not 5 <= timeout <= task.maximum_timeout:
+                raise CheckinError(f"{task.timeout_name} 须在 5 至 {task.maximum_timeout} 秒之间")
+        log(f"✅ 阶段 1 共 {len(accounts)} 个账号 | {time.monotonic() - phase_start:.2f} 秒")
+    except CheckinError as error:
+        accounts, config_error = [], str(error)
+        log(f"❌ 阶段 1 {config_error} | {time.monotonic() - phase_start:.2f} 秒")
+
+    schedule = [(0, index, credential) for index, credential in enumerate(accounts, 1)]
+    if stagger and not dry_run:
+        schedule = sorted(((stagger(), index, credential) for _, index, credential in schedule), key=lambda row: row[0])
+    history = []
+    service_stopped = False
+    for delay, number, credential in schedule:
+        alias = f" | {credential.label}" if credential.label else ""
+        log(f"──────── 账号 {number}/{len(accounts)} 开始{alias} ────────")
+        account_start = time.monotonic()
+        outcomes = []
+        blocked = "服务已停止后续请求" if service_stopped else ""
+        identity = credential.label or f"账号{number}"
+        waiting = delay - (time.monotonic() - started)
+        if not blocked and waiting > 0:
+            log(f"⏳ 账号 {number} 按错峰配置等待约 {waiting:.1f} 秒")
+            time.sleep(waiting)
+        for phase, (label, action) in enumerate(task.phases, 2):
+            phase_start = time.monotonic()
+            log(f"🔄 阶段 {phase} {label}")
+            try:
+                if blocked:
+                    result = Result("skipped", blocked)
+                elif credential.error:
+                    raise CheckinError(credential.error)
+                elif dry_run:
+                    result = Result("skipped", "DRY_RUN_OK 断网预演，未发出请求")
+                else:
+                    result = action(credential.value, timeout)
+            except CheckinError as error:
+                result = Result("failed", str(error))
+                service_stopped |= isinstance(error, ServiceStop)
+                if credential.error or service_stopped or isinstance(error, AuthorizationStop) or not task.continue_after_failure:
+                    blocked = "服务已停止后续请求" if service_stopped else "前置阶段未完成"
+            except Exception:
+                result = Result("failed", "执行异常，详情已隐藏")
+                blocked = "前置阶段未完成"
+            if result.identity:
+                identity = result.identity
+            elapsed = round(time.monotonic() - phase_start, 3)
+            phase_data = {"task": label, "status": result.status, "detail": result.detail, "elapsedSeconds": elapsed}
+            if result.values is not None:
+                phase_data["values"] = result.values
+            outcomes.append(phase_data)
+            log(f"{ICONS[result.status]} 阶段 {phase} {label} | {result.detail} | {elapsed:.3f} 秒")
+        statistics = counts(outcomes)
+        if statistics["failed"]:
+            status = "failed"
+        elif statistics["skipped"] == len(outcomes):
+            status = "skipped"
+        elif any(outcome["status"] == "already" for outcome in outcomes):
+            status = "already"
+        else:
+            status = "success"
+        elapsed = round(time.monotonic() - account_start, 3)
+        history.append({"account": number, "identity": identity, "status": status, "subtasks": outcomes,
+                        "elapsedSeconds": elapsed})
+        log(f"{ICONS[status]} 账号 {number}/{len(accounts)} {identity} | {STATUS_LABELS[status]} | {elapsed:.3f} 秒")
+        log(describe(statistics))
+
+    task_counts = counts([outcome for row in history for outcome in row["subtasks"]])
+    account_counts = counts(history)
+    failed = account_counts["failed"]
+    passed = account_counts["success"] + account_counts["already"] + (account_counts["skipped"] if dry_run else 0)
+    status = ("configuration-error" if config_error else "partial-failure" if failed and passed
+              else "failure" if failed else "dry-run" if dry_run else "success")
+    exit_code = configuration_exit if config_error else int(bool(failed))
+    elapsed = round(time.monotonic() - started, 3)
+    finished = stamp()
+    details = "\n".join(f"{ICONS[row['status']]} {row['identity']} {STATUS_LABELS[row['status']]}\n" + "\n".join(
+        f"  {ICONS[item['status']]} {item['task']} {item['detail']}" for item in row["subtasks"]) for row in history)
+    totals = f"任务统计（{sum(task_counts.values())} 项）\n{describe(task_counts)}\n账号统计（{len(history)} 个）\n{describe(account_counts)}"
+    footer, _ = random_text(dry_run=dry_run or bool(config_error) or service_stopped, timeout=3.0)
+    log(totals)
+    sender = send_notice or notify_checkin
+    notice = sender(task.title, "\n".join(filter(None, [config_error, details, totals, footer])), dry_run)
+    log(f"🏁 完成时间 {finished} | 总耗时 {elapsed:.3f} 秒 | 最终状态：{status} | 通知 {notice}")
+    data = {"catalogId": task.catalog_id, "status": status, "dryRun": dry_run, "exitCode": exit_code,
+            "configurationError": bool(config_error), "accountStatistics": account_counts,
+            "taskStatistics": {"tasks": sum(task_counts.values()), **task_counts}, "notification": notice,
+            "startTime": start_time, "finishTime": finished, "elapsedSeconds": elapsed,
+            "accountsPlanned": planned_accounts, "accounts": history}
+    data.update(legacy_summary(data))
+    print("TASK_SUMMARY=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(footer, flush=True)
+    return exit_code
+# qinglong-http-checkin: end
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
         if text:
-            return text
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+from hashlib import md5
+from urllib.parse import urlencode
+from urllib.request import ProxyHandler
+
+TITLE = '羿文教育积分签到'
+ORIGIN = 'https://proxyweb.yiwenjy.com'
+SITE = 'https://www.yiwenjy.com'
+CREDENTIALS = ('YIWEN_ACCOUNTS','YIWEN_PHONE','YIWEN_PASSWORD')
+CODES = ('code','status','errCode','errno','errorCode','ret','resultCode')
+OK = {'0','1','200','ok','success','true'}
+MESSAGES = ('msg','message','errorMsg','error_msg','errmsg','desc','info')
+SIGNED = re.compile(r'已签到|重复签到|已经签到|今日已签|\balready signed\b',re.I)
+NEGATIVE = re.compile(r'失败|未登录|失效|错误|未签到|\bnot\b|\bfail(?:ed|ure)?\b',re.I)
+
+
+def yiwen_account(line):
+    phone, _, password = line.partition('|')
+    phone,password = phone.strip(),password.strip()
+    if (not 5<=len(phone)<=32 or not password or any(ord(char)<32 or ord(char)==127 for char in phone+password)):
+        raise CheckinError('账号行需要本人手机号|密码')
+    key = re.sub(r'^(?:\+86|0086)(?=1[3-9][0-9]{9}$)','',phone)
+    return key,phone+'|'+password
+
+
+def detail(payload):
+    return next((payload[key].strip()[:150] for key in MESSAGES
+                 if isinstance(payload.get(key),str) and payload[key].strip()),'')
+
+
+def code_of(payload):
+    return next((payload[key] for key in CODES if key in payload),None)
+
+
+def code_ok(value):
+    return str(value).strip().lower() in OK
+
+
+def send_yiwen(path, timeout, *, token=None, payload=None, method='GET'):
+    headers = {'Content-Type':'application/x-www-form-urlencoded',
+               'Accept':'application/json','Accept-Language':'zh-CN,zh;q=0.9',
+               'Origin':SITE,'Referer':SITE+'/',
+               'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/103.0.5060.66 Safari/537.36'}
+    if token:
+        headers['Authorization'] = token
+    body = (urlencode(payload).encode() if payload is not None else b'') if method=='POST' else None
+    request = Request(ORIGIN+path,data=body,headers=headers,method=method)
+    try:
+        with build_opener(ProxyHandler({}),RejectRedirects()).open(request,timeout=timeout) as reply:
+            if reply.status!=200:
+                raise CheckinError('羿文未返回可核验的 HTTP 成功状态')
+            raw = reply.read(1_048_577)
+        if len(raw)>1_048_576:
+            raise CheckinError('羿文响应超出读取上限')
+        reply = json.loads(raw)
+    except HTTPError as error:
+        if error.code in {403,412,418,429,503}:
+            raise ServiceStop(f'羿文要求验证或限制请求（HTTP {error.code}）') from None
+        if error.code==401 or 300<=error.code<400:
+            raise AuthorizationStop('登录会话无效，请在羿文网站核对账号') from None
+        raise CheckinError(f'羿文请求未确认（HTTP {error.code}）') from None
+    except (OSError,UnicodeError,ValueError):
+        raise CheckinError('羿文网络或回执解析失败') from None
+    if not isinstance(reply,dict):
+        raise CheckinError('羿文未返回业务对象')
+    check_service_message(detail(reply))
+    if str(code_of(reply)) in {'403','412','418','429'}:
+        raise ServiceStop('羿文要求验证或限制请求')
+    if str(code_of(reply))=='401':
+        raise AuthorizationStop('当前会话需要重新登录')
+    return reply
+
+
+def balance(reply):
+    fields = ('sumPoint','sum_point','point','points','integral','score','totalPoint','total_point')
+    data = reply.get('data')
+    values = ([data.get(key) for key in fields] if isinstance(data,dict) else [data])
+    values += [reply.get(key) for key in fields]
+    for val in values:
+        if type(val) in (str,int,float) and re.fullmatch(r'[0-9]{1,16}(?:\.[0-9]{1,8})?',str(val)):
+            return val
     return None
 
 
-def do_query_points(client: YiwenClient, token: str) -> Tuple[str, str, Dict[str, Any]]:
-    status, raw = client.request(POINTS_URL, "GET", token=token)
-    if status in (401, 403):
-        raise SafeError("积分查询凭据无效或会话已过期")
-    if status != 200:
-        raise SafeError("积分查询失败（HTTP {}）".format(status))
-    payload = load_json(raw)
-    if not isinstance(payload, dict):
-        raise SafeError("积分查询响应结构不符合预期")
-    code = business_code(payload)
-    message = business_message(payload)
-    points = extract_points(payload)
-    if code is not None and not code_ok(code) and points is None:
-        raise SafeError("积分查询失败：{}".format(message or "业务码 {}".format(code)))
-    if points is not None:
-        return "success", "当前积分：{}".format(points), {"points": points, "payload": payload}
-    if code_ok(code) or code is None:
-        # 查询为只读核对；若无法解析积分数值但接口成功，记成功并说明。
-        return "success", "积分查询成功（未解析到积分数值）", {"payload": payload}
-    raise SafeError("积分查询失败：{}".format(message or "业务码 {}".format(code)))
+def yiwen_workflow():
+    sessions = {}
+
+    def login(credential, timeout):
+        phone, _, password = credential.partition('|')
+        response = send_yiwen('/yiwen_pc/login_by_pwd',timeout,method='POST',
+                              payload={'userPhone':phone,'password':md5(password.encode()).hexdigest()})
+        code = code_of(response)
+        data = response.get('data')
+        objects = [obj for obj in (data,response) if isinstance(obj,dict)]
+        values = [obj.get(field) for obj in objects for field in ('token','accessToken','access_token')]
+        if isinstance(data,str):
+            values.insert(0,data)
+        token = next((value.strip() for value in values if isinstance(value,str) and value.strip()),'')
+        if (code is not None and not code_ok(code) or NEGATIVE.search(detail(response)) or not token
+                or any(ord(char)<32 or ord(char)==127 or ord(char)>255 for char in token)):
+            raise AuthorizationStop('正常登录未取得可验证的本人会话')
+        sessions[credential] = token
+        identity = ''
+        for obj in ([value for value in (data.get('user'),data.get('userInfo')) if isinstance(value,dict)]
+                    if isinstance(data,dict) else []) + objects:
+            for key in ('nickname','nickName','username','displayName','publicUid','uid'):
+                value = obj.get(key)
+                if type(value) in (str,int) and not any(secret in str(value) for secret in (token,phone,password)):
+                    identity = safe_text(value,token)
+                    if identity:
+                        return Result('success','正常登录已获得本人会话',identity)
+        return Result('success','正常登录已获得本人会话')
+
+    def sign(credential, timeout):
+        reply = send_yiwen('/yiwen_pc/add_userSign',timeout,token=sessions[credential],method='POST')
+        message = detail(reply)
+        if SIGNED.search(message) and not NEGATIVE.search(message):
+            return Result('already','羿文确认今日已签到')
+        if (not NEGATIVE.search(message) and (code_ok(code_of(reply))
+                or message.lower() in {'成功','签到成功','打卡成功','success'})):
+            return Result('success','羿文确认签到成功')
+        raise CheckinError('羿文未明确确认签到成功')
+
+    def points(credential, timeout):
+        reply = send_yiwen('/yiwen_pc/query_sumPoint',timeout,token=sessions.pop(credential))
+        code = code_of(reply)
+        if code is not None and not code_ok(code) or NEGATIVE.search(detail(reply)):
+            raise CheckinError('羿文未确认积分查询成功')
+        amount = balance(reply)
+        if amount is not None:
+            return Result('success',f'当前积分 {amount}',values={'points':amount})
+        if code_ok(code):
+            return Result('success','积分查询成功，回执未给出积分数值')
+        raise CheckinError('积分回执缺少可核验的数值或成功字段')
+
+    return Checkin(TITLE,'878c77e4feb4d89e',CREDENTIALS[0],'YIWEN_DRY_RUN',
+                   (('正常登录',login),('每日签到',sign),('查询积分',points)),
+                   timeout=20,timeout_name='YIWEN_TIMEOUT',maximum_timeout=90,
+                   normalize_account=yiwen_account,fail_invalid_configuration=True)
 
 
-def run_account(
-    runner: AccountRunner,
-    account: Dict[str, str],
-    timeout: float,
-    dry_run: bool,
-) -> None:
-    stage_no = 1
-
-    def parameter_check():
-        if not account["phone"] or not account["password"]:
-            raise SafeError("手机号或密码为空")
-        return "success", "账号密码本地格式检查通过，内容不输出", None
-
-    runner.stage(stage_no, "参数检查", parameter_check)
-    stage_no += 1
-
-    if dry_run:
-        runner.skip(stage_no, "登录", "断网预演：不请求登录接口")
-        stage_no += 1
-        runner.skip(stage_no, "每日签到", "断网预演：不请求签到接口")
-        stage_no += 1
-        runner.skip(stage_no, "积分查询", "断网预演：不请求积分查询接口")
-        stage_no += 1
-        runner.status = "dry-run"
-        log(
-            "账号 {}：断网预演通过；未验证真实凭据或业务结果".format(runner.display())
-        )
-        return
-
-    client = YiwenClient(timeout)
-    token_box: Dict[str, str] = {"token": ""}
-
-    def login_stage():
-        state, detail, result = do_login(client, account["phone"], account["password"])
-        identity = ""
-        token = ""
-        if isinstance(result, dict):
-            identity = str(result.get("identity") or "")
-            token = str(result.get("token") or "")
-        if identity:
-            runner.identity = identity
-        if not token:
-            raise SafeError("登录未获得可用 token")
-        token_box["token"] = token
-        return state, detail, result
-
-    runner.stage(stage_no, "登录", login_stage)
-    stage_no += 1
-
-    sign_box: Dict[str, str] = {"state": "failure"}
-
-    def sign_stage():
-        state, detail, result = do_sign(client, token_box["token"])
-        sign_box["state"] = state
-        return state, detail, result
-
-    runner.stage(stage_no, "每日签到", sign_stage)
-    stage_no += 1
-
-    # 积分查询为只读核对；失败不掩盖签到结果，但记入失败统计。
-    points_ok = True
-
-    def points_stage():
-        return do_query_points(client, token_box["token"])
-
+def yiwen_notice(title, body, dry):
+    saved = {key:os.environ.pop(key,None) for key in CREDENTIALS}
     try:
-        runner.stage(stage_no, "积分查询", points_stage)
-    except SafeError:
-        points_ok = False
-    stage_no += 1
-
-    if runner.stats["failure"] or not points_ok or sign_box["state"] == "failure":
-        runner.status = "failure"
-    elif sign_box["state"] == "alreadyComplete" and runner.stats["success"] == 0:
-        runner.status = "alreadyComplete"
-    elif sign_box["state"] == "alreadyComplete":
-        # 已签到 + 积分查询成功：业务目标已达成
-        runner.status = "alreadyComplete"
-    else:
-        runner.status = "success"
+        return notify_checkin(title,body,dry)
+    finally:
+        os.environ.update({key:value for key,value in saved.items() if value is not None})
 
 
-PY_NOTIFY_RUNNER = r'''
-import importlib.util
-import json
-import os
-import socket
-import sys
-specification = json.load(sys.stdin)
-if specification.get("dry_run"):
-    def denied(*args, **kwargs):
-        raise RuntimeError("dry-run forbids network and external processes")
-    socket.socket = denied  # type: ignore
-    socket.create_connection = denied  # type: ignore
-    for name in ("system", "popen", "execv", "execve", "spawnv", "spawnve"):
-        if hasattr(os, name):
-            setattr(os, name, denied)
-sys.path.insert(0, specification["directory"])
-module = None
-if specification["path"] is None:
+def yiwen_summary(data):
+    accounts = data['accountStatistics']
+    tasks = data['taskStatistics']
+    return {'task':TITLE,'mode':'dry-run' if data['dryRun'] else 'live',
+            'accounts':len(data['accounts']),'success':accounts['success']+accounts['already'],
+            'alreadyComplete':accounts['already'],'failure':accounts['failed'],
+            'results':data['accounts'],'tasks':{'success':tasks['success'],'alreadyComplete':tasks['already'],
+                      'skipped':tasks['skipped'],'failure':tasks['failed']},'durationSeconds':data['elapsedSeconds']}
+
+
+def main():
+    canonical = os.environ.get('YIWEN_ACCOUNTS')
+    supplied = [line for line in (canonical or '').splitlines() if line.strip() and not line.lstrip().startswith('#')]
+    phone,password = [os.getenv(key,'') for key in CREDENTIALS[1:]]
+    if phone or password:
+        supplied.append(phone+'|'+password)
+    os.environ['YIWEN_ACCOUNTS'] = '\n'.join(supplied)
     try:
-        module = importlib.import_module("notify")
-    except ModuleNotFoundError as error:
-        sys.exit(3 if error.name == "notify" else 1)
-else:
-    spec = importlib.util.spec_from_file_location("qinglong_notify_adapter", specification["path"])
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-sender = getattr(module, "send", None)
-if not callable(sender):
-    sys.exit(3)
-result = sender(specification["title"], specification["body"])
-sys.exit(1 if result is False else 0)
-'''
-
-JS_NOTIFY_RUNNER = r'''
-const fs = require('fs');
-const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-if (input.dry_run) {
-  const denied = () => { throw new Error('dry-run forbids network and external processes'); };
-  require('net').Socket.prototype.connect = denied;
-  require('dgram').createSocket = denied;
-  for (const name of ['http', 'https']) {
-    require(name).request = denied;
-    require(name).get = denied;
-  }
-  require('tls').connect = denied;
-  require('http2').connect = denied;
-  const dns = require('dns');
-  for (const key of Object.keys(dns)) if (typeof dns[key] === 'function') dns[key] = denied;
-  for (const key of Object.keys(dns.promises)) if (typeof dns.promises[key] === 'function') dns.promises[key] = denied;
-  const cp = require('child_process');
-  for (const key of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) cp[key] = denied;
-  require('worker_threads').Worker = denied;
-  globalThis.fetch = denied;
-}
-Promise.resolve().then(() => require(input.path).sendNotify(input.title, input.body))
-  .then(result => process.exit(result === false ? 1 : 0))
-  .catch(() => process.exit(1));
-'''
+        return run_checkin(yiwen_workflow(),yiwen_summary,send_notice=yiwen_notice)
+    finally:
+        if canonical is None:
+            os.environ.pop('YIWEN_ACCOUNTS',None)
+        else:
+            os.environ['YIWEN_ACCOUNTS'] = canonical
 
 
-def notification_enabled() -> Tuple[bool, str]:
-    switch = env("QINGLONG_NOTIFY", "auto").lower() or "auto"
-    if switch in FALSE_VALUES:
-        return False, "全局通知已关闭"
-    if switch in TRUE_VALUES:
-        return True, "全局通知已启用"
-    if switch != "auto":
-        return False, "通知开关无效，仅允许 auto 或布尔值"
-    selectors = re.split(r"[,;\s]+", env("QINGLONG_NOTIFY_SCRIPTS"))
-    script = Path(__file__).resolve()
-    identities = {
-        CATALOG_ID,
-        script.name,
-        "yiwen_jiaoyu_checkin.py",
-        "yiwenjiaoyu.py",
-        "candidate.py",
-        "scripts/yiwen_jiaoyu_checkin.py",
-    }
-    for root in (Path("/ql/data/scripts"), Path("/ql/scripts")):
-        try:
-            identities.add(script.relative_to(root).as_posix())
-        except ValueError:
-            pass
-    enabled = any(
-        selector
-        and any(fnmatch.fnmatchcase(identity, selector) for identity in identities)
-        for selector in selectors
-    )
-    return enabled, "已匹配通知选择列表" if enabled else "默认仅通知名单内脚本，本任务未被选择"
-
-
-def notify(body: str, dry_run: bool) -> str:
-    enabled, reason = notification_enabled()
-    if not enabled:
-        log("通知：⏭️ " + reason)
-        return "disabled"
-    specification = {
-        "title": TITLE,
-        "body": body,
-        "dry_run": dry_run,
-        "directory": str(Path(__file__).resolve().parent),
-        "path": None,
-    }
-    paths = []
-    directory = env("QINGLONG_NOTIFY_DIR")
-    if directory:
-        paths.append(Path(directory).expanduser())
-    paths.extend((Path("/ql/data/scripts"), Path("/ql/scripts")))
-    adapters = [("python", None)]
-    adapters.extend(
-        ("python", directory / "notify.py")
-        for directory in paths
-        if (directory / "notify.py").is_file()
-    )
-    node = shutil.which("node")
-    if node:
-        adapters.extend(
-            ("javascript", directory / "sendNotify.js")
-            for directory in paths
-            if (directory / "sendNotify.js").is_file()
-        )
-    for kind, path in adapters:
-        specification["path"] = str(path.resolve()) if path is not None else None
-        command = (
-            [sys.executable, "-c", PY_NOTIFY_RUNNER]
-            if kind == "python"
-            else [node, "-e", JS_NOTIFY_RUNNER]
-        )
-        try:
-            result = subprocess.run(
-                command,
-                input=json.dumps(specification, ensure_ascii=False),
-                text=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=15,
-                check=False,
-            )
-            if result.returncode == 0:
-                log(
-                    "通知：✅ 脱敏总结已交给青龙适配器"
-                    + ("（断网保护启用）" if dry_run else "")
-                )
-                return "sent"
-        except Exception:
-            pass
-    log("通知：⚠️ 青龙适配器不可用、投递失败或被断网保护阻止；保留业务退出码")
-    return "unavailable-or-failed"
-
-
-def main() -> int:
-    started = time.monotonic()
-    started_at = clock()
-    dry_setting = env("YIWEN_DRY_RUN", "0").lower()
-    dry_run = dry_setting in TRUE_VALUES
-    accounts_data: List[Dict[str, str]] = []
-    timeout = float(DEFAULT_TIMEOUT)
-    config_error: Optional[str] = None
-
-    log("========== {} ==========".format(TITLE))
-    log(
-        "开始时间：{}；运行模式：{}；账号数：待解析".format(
-            started_at, "断网预演" if dry_run else "真实执行"
-        )
-    )
-
-    try:
-        if dry_setting not in TRUE_VALUES | FALSE_VALUES | {""}:
-            raise SafeError("YIWEN_DRY_RUN 配置无效，停止执行")
-        timeout = resolve_timeout()
-        accounts_data = load_accounts()
-        log(
-            "运行模式：{}；账号数：{}；请求超时：{}秒".format(
-                "断网预演" if dry_run else "真实执行",
-                len(accounts_data),
-                int(timeout) if timeout.is_integer() else timeout,
-            )
-        )
-    except SafeError as error:
-        config_error = str(error)
-        log("阶段 0 参数配置：❌ " + config_error)
-
-    accounts: List[AccountRunner] = []
-    if config_error is None:
-        for number, account in enumerate(accounts_data, 1):
-            runner = AccountRunner(number)
-            accounts.append(runner)
-            try:
-                run_account(runner, account, timeout, dry_run)
-            except SafeError:
-                runner.status = "failure"
-            except Exception:
-                runner.status = "failure"
-                log("账号 {}：❌ 未预期的本地错误，详情已抑制".format(number))
-            finally:
-                runner.finish()
-            if not dry_run and number != len(accounts_data):
-                time.sleep(1)
-
-    account_total = len(accounts_data)
-    counts = {
-        state: sum(a.status == state for a in accounts)
-        for state in ("success", "alreadyComplete", "failure", "dry-run")
-    }
-    succeeded = counts["success"] + counts["alreadyComplete"]
-    failed = account_total if config_error else counts["failure"]
-    exit_code = 1 if config_error or failed else 0
-    if config_error:
-        status = "configuration-error"
-    elif failed and (succeeded or counts["dry-run"]):
-        status = "partial-failure"
-    elif failed:
-        status = "failure"
-    elif dry_run:
-        status = "dry-run"
-    else:
-        status = "success"
-    tasks = {key: sum(account.stats[key] for account in accounts) for key in STATES}
-    body = (
-        "状态：{}；账号总数：{}；成功数：{}；失败数：{}；预演数：{}；配置错误：{}。".format(
-            status,
-            account_total,
-            succeeded,
-            failed,
-            counts["dry-run"],
-            "是" if config_error else "否",
-        )
-    )
-    log("阶段 通知：开始")
-    notification_started = time.monotonic()
-    try:
-        notification = notify(body, dry_run)
-    except Exception:
-        notification = "unavailable-or-failed"
-        log("通知：⚠️ 适配器发现或调用失败；保留业务退出码")
-    log("阶段 通知：结束（{:.2f}秒）".format(time.monotonic() - notification_started))
-    finished_at = clock()
-    elapsed = round(time.monotonic() - started, 2)
-    log("--------------------------------------------------------")
-    log(
-        "任务统计：账号 {}，成功 {}（含已完成 {}），失败 {}，预演 {}".format(
-            account_total,
-            succeeded,
-            counts["alreadyComplete"],
-            failed,
-            counts["dry-run"],
-        )
-    )
-    log(
-        "子任务统计：总数 {}，成功 {}，已完成 {}，跳过 {}，失败 {}".format(
-            sum(tasks.values()),
-            tasks["success"],
-            tasks["alreadyComplete"],
-            tasks["skipped"],
-            tasks["failure"],
-        )
-    )
-    log(
-        "完成时间：{}；总耗时 {:.2f}秒；通知状态 {}；最终状态 {}".format(
-            finished_at, elapsed, notification, status
-        )
-    )
-    if dry_run and exit_code == 0:
-        print("DRY_RUN_OK", flush=True)
-    print(
-        "TASK_SUMMARY="
-        + json.dumps(
-            {
-                "task": TITLE,
-                "mode": "dry-run" if dry_run else "live",
-                "status": status,
-                "accounts": account_total,
-                "success": succeeded,
-                "alreadyComplete": counts["alreadyComplete"],
-                "failure": failed,
-                "dryRun": counts["dry-run"],
-                "configurationError": bool(config_error),
-                "tasks": tasks,
-                "notification": notification,
-                "startTime": started_at,
-                "finishTime": finished_at,
-                "durationSeconds": elapsed,
-                "exitCode": exit_code,
-            },
-            ensure_ascii=False,
-            separators=(",", ":"),
-        ),
-        flush=True,
-    )
-    return exit_code
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+if __name__=='__main__':
+    raise SystemExit(main())

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_ed4d6d4d.py`
 - 青龙命令：`python3 scripts/task_ed4d6d4d.py`
 - 建议 Cron：`53 8 * * *`
-- 发布哈希：`cfb13b09d6dbd86c79fbfa7c47b37c516bf3c2d14262c0999f3e80736f65aca9`
+- 发布哈希：`b02db9bbf85617edfb105896cb282ca15da6bbd4d58bba239c4883e87d3b048b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -15,6 +15,7 @@
 - 显示 OJ 用户名作为公开身份；不输出 Token、Cookie 或原始响应。
 - 支持逐行多账号与单账号别名，完全断网预演、超时控制、时间轴日志与单行 TASK_SUMMARY。
 - 通过青龙 notify.py 或 sendNotify.js 发送脱敏任务汇总，遵守全局开关与脚本清单。
+- 账号进度、最终汇总、通知与结构化记录只使用脱敏账号身份，保留原账号选择和接口参数。
 
 ## 环境变量与参数
 
@@ -90,7 +91,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `cfb13b09d6dbd86c79fbfa7c47b37c516bf3c2d14262c0999f3e80736f65aca9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ed4d6d4d632e033e`。
+SHA-256 `b02db9bbf85617edfb105896cb282ca15da6bbd4d58bba239c4883e87d3b048b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ed4d6d4d632e033e`。
 
 ## 副作用与风险
 

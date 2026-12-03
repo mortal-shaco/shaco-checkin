@@ -1,844 +1,715 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # name: 139云盘云朵任务
 # cron: 11 0 * * *
-# new Env('139云盘云朵任务')
-# 来源: deeplee/personal-scripts / 139_yunduo.py
-# 上游与维护版本许可: MIT
-"""
-139云盘(中国移动云盘) 云朵任务自动执行脚本
-适配青龙面板,纯 Python 标准库实现,无需 pip 安装任何依赖。
-
-维护说明：上传、回收站清理和未知任务尝试默认关闭，需明确启用。
-预演只检查配置与流程，不代表真实业务成功。无需下载、安装或导入其他仓库。
-
-功能:
-  - 全自动认证链: querySpecToken -> ssoToken -> tyrzLogin -> jwtToken
-  - AI豆(原云朵)余额统计(getCloudNum)
-  - 每日签到(startSignIn,+3豆,基于 infoV3 防重复)
-  - 拉取带豆数的云朵任务列表(taskListV3)
-  - 自动完成纯接口可完成的任务:
-      * 319 小云互动礼(循环点击直至完成,送云朵)
-      * 118 调查问卷(单次点击即完成)
-      * 605/606/431 等点击即完成的任务(YDYP_TRY_ALL)
-      * 106 手动上传一个文件(上传后 FINISH,完成后可自动删除)
-  - 只读展示当前 AI豆余额可兑换的奖品清单(exchangeList,不执行兑换)
-  - 运行结束发送通知总结(青龙内置通知 / PushPlus / Server酱)
-
-环境变量(在青龙面板配置):
-  YDYP_ACCOUNTS          多账号,每行一个,格式: 手机号|Basic <token> (优先)
-  YDYP_PHONE             单账号手机号 (与 YDYP_AUTH 配合)
-  YDYP_AUTH              单账号 Authorization 值(Basic 开头,可省略 Basic 前缀)
-  YDYP_TRY_ALL           是否尝试所有未完成任务,默认 false
-  YDYP_INTERACT_LIMIT    小云互动礼最大点击次数,默认 30
-  YDYP_UPLOAD            是否执行上传任务(106),默认 false
-  YDYP_DELETE_AFTER      上传完成后是否删除文件,默认 false
-  YDYP_DRY_RUN           设为 1 时完全断网预演，不验证真实业务
-  QINGLONG_NOTIFY        全局通知开关，未设置时按上架状态
-  QINGLONG_NOTIFY_DIR    可选，青龙通知模块目录
-  PUSHPLUS_TOKEN         PushPlus 推送 token(可选)
-  SENDKEY                Server酱 SendKey(可选)
-
-如何获取 token(Authorization):
-  1. 浏览器登录 https://yun.139.com (网页版)
-  2. 打开开发者工具(F12) → 网络(Network)
-  3. 刷新页面,任选一个 api.yun.139.com 或 yun.139.com 的请求
-  4. 查看请求头 Authorization 字段(形如 Basic xxxxxx)
-  5. 连同手机号填入青龙面板环境变量
-"""
+# SPDX-License-Identifier: MIT
+"""沿用本人云盘 SSO，验证并领取普通签到，展示真实任务与兑换目录。"""
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
-# MIT License — 上游许可，来源 deeplee/personal-scripts。
-# Permission is hereby granted, free of charge, to any person obtaining a copy
-# of this software and associated documentation files (the "Software"), to deal
-# in the Software without restriction, including without limitation the rights
-# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-# copies of the Software, and to permit persons to whom the Software is
-# furnished to do so, subject to the following conditions:
-# The above copyright notice and this permission notice shall be included in all
-# copies or substantial portions of the Software.
-# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-# SOFTWARE.
 
-import base64
-import hashlib
+
+# qinglong-http-checkin: begin
+from dataclasses import dataclass
+from datetime import datetime
+from importlib import import_module, util
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 import os
-import random
+from pathlib import Path
 import re
-import string
 import subprocess
-import sys
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
-
-# ---------------------------------------------------------------------------
-# 常量
-# ---------------------------------------------------------------------------
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-
-BASE_URL = "https://yun.139.com/orchestration/auth-rebuild/token/v1.0/querySpecToken"
-TYRZ_URL = "https://caiyun.feixin.10086.cn/portal/auth/tyrzLogin.action"
-TASKLIST_URL = "https://caiyun.feixin.10086.cn/market/signin/task/taskList"
-CLICK_URL = "https://caiyun.feixin.10086.cn/market/signin/task/click"
-
-# H5 云朵中心(ycloud 域)
-H5_BASE = "https://m.mcloud.139.com/ycloud"
-H5_GET_CLOUD_NUM = H5_BASE + "/signin/page/getCloudNum"
-H5_INFO_V3 = H5_BASE + "/signin/page/infoV3"
-H5_START_SIGN_IN = H5_BASE + "/signin/page/startSignIn"
-H5_TASK_LIST_V3 = H5_BASE + "/signin/task/taskListV3"
-H5_EXCHANGE_LIST = H5_BASE + "/signin/page/exchangeList"
-
-# 兑换奖品分类映射(exchangeList result 的 key)
-EXCHANGE_CATEGORIES = {
-    "0": "云盘", "1": "视频", "2": "音乐", "5": "外卖", "7": "快递",
-    "8": "转存券", "9": "工具", "11": "美食", "15": "流量",
-}
-
-# 新平台 personal 上传/删除域
-PERSONAL_HOST = "https://personal-kd-njs.yun.139.com/hcy"
-FILE_CREATE_URL = PERSONAL_HOST + "/file/create"
-FILE_COMPLETE_URL = PERSONAL_HOST + "/file/complete"
-RECYCLE_TRASH_URL = PERSONAL_HOST + "/recyclebin/batchTrash"
-
-MARKET_NAME = "sign_in_3"
-
-# 纯接口即可完成的任务(其余任务需要真实操作:上传/分享/PC端/阅读等)
-AUTO_TASKS = {
-    319: "小云互动礼",   # 循环点击直至 FINISH,每次送云朵
-    118: "调查问卷",     # 单次点击即 FINISH
-}
-# 点击即完成的任务(try_all 时也会尝试) —— 经验证 605/606/431
-CLICK_DONE_TASKS = {605, 606, 431}
-
-# 上传文件名前缀(可被识别并清理)
-UPLOAD_PREFIX = "yunduo_task_"
-
-# 完整 x-DeviceInfo / X-Yun-Client-Info(必须与此一致,否则 00010014)
-X_DEVICE_INFO = "||9|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||"
-X_YUN_CLIENT_INFO = "||9|7.14.0|chrome|120.0.0.0|||windows 10||zh-CN|||dW5kZWZpbmVk||"
+from typing import Callable, Optional
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-# ---------------------------------------------------------------------------
-# HTTP 工具
-# ---------------------------------------------------------------------------
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise urllib.error.URLError("拒绝重定向")
+class CheckinError(Exception):
+    """A fixed diagnostic that is safe to show in logs."""
 
 
-HTTP = urllib.request.build_opener(NoRedirect())
-SECRETS = []
-DRY = False
+class ServiceStop(CheckinError):
+    """The service sent a verification, throttling, or risk-control response."""
 
 
-def safe_text(value):
-    text = str(value)
-    for secret in sorted(set(SECRETS), key=len, reverse=True):
-        if secret:
-            text = text.replace(secret, "[凭据已隐藏]")
-    text = re.sub(r"(?<!\d)1\d{10}(?!\d)", "[手机号已隐藏]", text)
-    return text.replace("\r", " ").replace("\n", " ")
+class AuthorizationStop(CheckinError):
+    """The current account needs a fresh authorized login."""
 
 
-def identity(d):
-    if not isinstance(d, dict):
-        return
-    for obj in (d, d.get("data"), d.get("result")):
-        if isinstance(obj, dict):
-            for field in ("nickname", "nickName", "username", "displayName", "publicUid"):
-                value = obj.get(field)
-                if isinstance(value, (str, int)) and value:
-                    log("官方账号身份: " + safe_text(value))
-                    return
+class RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, msg, headers, new_url):
+        return None
 
 
-def _http(url, method="GET", data=None, headers=None, timeout=15):
-    if DRY:
-        raise RuntimeError("断网预演禁止 HTTP")
-    if urllib.parse.urlsplit(url).scheme != "https":
-        return -1, ""
-    h = {"Accept": "*/*", "Accept-Language": "zh-CN,zh;q=0.9",
-         "User-Agent": UA, "Referer": "https://yun.139.com/w/"}
-    h.update(headers or {})
-    body = None
-    if data is not None:
-        if isinstance(data, (dict, list)):
-            body = json.dumps(data, ensure_ascii=False).encode("utf-8")
-            h.setdefault("Content-Type", "application/json;charset=UTF-8")
-        elif isinstance(data, bytes):
-            body = data
-        else:
-            body = data.encode("utf-8")
-    req = urllib.request.Request(url, data=body, headers=h, method=method)
+@dataclass(frozen=True)
+class Result:
+    status: str
+    detail: str
+    identity: str = ""
+    values: dict = None
+
+
+@dataclass(frozen=True)
+class Checkin:
+    title: str
+    catalog_id: str
+    credential_name: str
+    dry_run_name: str
+    phases: tuple
+    timeout: float = 15
+    timeout_name: str = ""
+    maximum_timeout: int = 60
+    credential_alias: str = ""
+    cookie: bool = False
+    fail_invalid_configuration: bool = False
+    account_labels_name: str = ""
+    normalize_account: Optional[Callable] = None
+    continue_after_failure: bool = False
+
+
+@dataclass(frozen=True)
+class Credential:
+    value: str
+    label: str = ""
+    error: str = ""
+
+
+ICONS = {"success": "✅", "already": "☑️", "skipped": "⏭️", "failed": "❌"}
+STATUS_LABELS = {"success": "成功", "already": "已完成", "skipped": "跳过", "failed": "失败"}
+ENABLED = {"1", "true", "on", "yes"}
+DISABLED = {"", "0", "false", "off", "no"}
+BLOCKED = re.compile(r"验证码|人机验证|安全验证|风险控制|操作频繁|请求频繁|请求过多|稍后再试|captcha|too many requests", re.I)
+
+
+def safe_text(value, credential):
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        return ""
+    value = str(value)
+    secrets = {credential}
+    secrets.update(part.partition("=")[2].strip() for part in credential.split(";") if "=" in part)
+    for secret in sorted(secrets - {""}, key=len, reverse=True):
+        value = value.replace(secret, "[凭据已隐藏]")
+    value = re.sub(r"(?<!\d)1[3-9]\d{9}(?!\d)|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", "[联系方式已隐藏]", value)
+    value = re.sub(r"(?:cookie|token|password|authorization|session|deviceid)\s*[:=]\s*\S+", "[凭据已隐藏]", value, flags=re.I)
+    return " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())[:100]
+
+
+def check_service_message(message):
+    if BLOCKED.search(message):
+        raise ServiceStop("服务要求验证、限流或限制操作，已停止，请在浏览器检查账号状态")
+
+
+def read_reply(url, timeout, *, headers, method="GET", max_bytes=65_536, post_data=None):
+    body = (b"" if post_data is None else json.dumps(post_data, ensure_ascii=False).encode("utf-8")) if method == "POST" else None
+    request = Request(url, data=body, headers=headers, method=method)
     try:
-        with HTTP.open(req, timeout=timeout) as resp:
-            raw = resp.read(1048577)
-            if len(raw) > 1048576:
-                return -1, ""
-            return resp.status, raw.decode("utf-8", "replace")
-    except urllib.error.HTTPError as exc:
-        return exc.code, ""
-    except Exception:
-        return -1, ""
-
-
-def _basic(phone, auth_token):
-    """
-    构造 Authorization 值。
-    用户提供的 token 通常已是 base64("pc:phone:authToken") 完整值;
-    若为裸 authToken 则自动包装。
-    """
-    t = auth_token.strip()
+        with build_opener(RejectRedirects()).open(request, timeout=timeout) as reply:
+            raw = reply.read(max_bytes + 1)
+            encoding = reply.headers.get_content_charset() or "utf-8"
+    except HTTPError as error:
+        if error.code in {403,412,418,429,451,503}:
+            raise ServiceStop(f"服务拒绝访问或要求稍后重试（HTTP {error.code}）") from None
+        if 300 <= error.code < 400 or error.code == 401:
+            raise AuthorizationStop("会话未获授权，请在浏览器重新登录") from None
+        raise CheckinError(f"请求失败（HTTP {error.code}）") from None
+    except (URLError, TimeoutError, OSError, ValueError):
+        raise CheckinError("网络请求失败或超时") from None
+    if len(raw) > max_bytes:
+        raise CheckinError("响应过大，已停止读取")
     try:
-        dec = base64.b64decode(t + "=" * (-len(t) % 4)).decode("utf-8", "replace")
-        if dec.startswith("pc:"):
-            return "Basic " + t
-    except Exception:  # noqa: BLE001
+        return raw.decode(encoding).strip()
+    except (LookupError, UnicodeError):
+        raise CheckinError("响应编码无法识别") from None
+
+
+def json_reply(url, timeout, **request):
+    raw = read_reply(url, timeout, **request)
+    try:
+        payload = json.loads(raw.lstrip("\ufeff"))
+    except ValueError:
+        check_service_message(raw)
+        raise CheckinError("服务未返回预期的 JSON，请检查会话状态") from None
+    if not isinstance(payload, dict):
+        raise CheckinError("服务返回了未知响应结构")
+    return payload
+
+
+def notify_checkin(title, body, dry_run):
+    if dry_run:
+        return "dry-run"
+    if os.getenv("QINGLONG_NOTIFY", "0").strip().lower() not in ENABLED:
+        return "disabled"
+    roots = []
+    if directory := os.getenv("QINGLONG_NOTIFY_DIR"):
+        roots.append(Path(directory))
+    roots.extend(Path(path) for path in ("/ql/data/scripts", "/ql/scripts", "/ql/data/config"))
+    installed = False
+    for root in roots:
+        path = root / "notify.py"
+        if not path.is_file():
+            continue
+        installed = True
+        try:
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                spec = util.spec_from_file_location("_checkin_local_notify", path)
+                notifier = util.module_from_spec(spec)
+                spec.loader.exec_module(notifier)
+                if notifier.send(title, body) is not False:
+                    return "sent"
+        except Exception:
+            continue
+    try:
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            notifier = import_module("notify")
+            installed = True
+            if notifier.send(title, body) is not False:
+                return "sent"
+    except ModuleNotFoundError:
         pass
-    return "Basic " + base64.b64encode(
-        ("pc:%s:%s" % (phone, t)).encode("utf-8")
-    ).decode("utf-8")
+    except Exception:
+        installed = True
+    for root in roots:
+        path = root / "sendNotify.js"
+        if not path.is_file():
+            continue
+        installed = True
+        code = "async function send() { const [module, title, body] = process.argv.slice(1); return await require(module).sendNotify(title, body); } send().then(x => { if (x === false) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });"
+        try:
+            result = subprocess.run(["node", "-e", code, str(path.resolve()), title, body], timeout=30,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            if result.returncode == 0:
+                return "sent"
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return "failed" if installed else "unavailable"
 
 
-def sanitize_token(val):
-    """去掉 Basic 前缀、引号与空白"""
-    if not val:
-        return val
-    v = val.strip().strip("'").strip('"')
-    if v.lower().startswith("basic "):
-        v = v[6:].strip()
-    return v
+def stamp():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-# ---------------------------------------------------------------------------
-# mcloud-sign 签名(新平台 personal 上传/删除接口)
-# ---------------------------------------------------------------------------
-def _esc(s):
-    """encodeURIComponent 等价实现(保留 ! ' ( ) * )"""
-    s = urllib.parse.quote(s, safe="")
-    return (s.replace("%21", "!").replace("%27", "'")
-             .replace("%28", "(").replace("%29", ")").replace("%2A", "*"))
-
-
-def _mcloud_sign(body_str):
-    """
-    sign = md5( md5( base64( sort-chars( encodeURIComponent(body) ) ) ) + md5(ts + ":" + rand) ).upper()
-    返回 "ts,rand,sign"
-    """
-    ts = time.strftime("%Y-%m-%d %H:%M:%S")
-    rand = "".join(random.choice(string.ascii_letters + string.digits) for _ in range(16))
-    eb = _esc(body_str)
-    sorted_eb = "".join(sorted(eb))
-    b64 = base64.b64encode(sorted_eb.encode("utf-8")).decode("ascii")
-    h1 = hashlib.md5(b64.encode("utf-8")).hexdigest()
-    h2 = hashlib.md5((ts + ":" + rand).encode("utf-8")).hexdigest()
-    sign = hashlib.md5((h1 + h2).encode("utf-8")).hexdigest().upper()
-    return "%s,%s,%s" % (ts, rand, sign)
-
-
-# ---------------------------------------------------------------------------
-# 认证链: SSO Token -> JWT Token
-# ---------------------------------------------------------------------------
-def get_sso_token(phone, basic):
-    """POST querySpecToken -> ssoToken"""
-    payload = {
-        "toSourceId": "001005",
-        "account": phone,
-        "commonAccountInfo": {"account": phone, "accountType": 1},
-    }
-    hdrs = {"Authorization": basic, "Content-Type": "application/json;charset=UTF-8"}
-    st, txt = _http(BASE_URL, method="POST", data=payload, headers=hdrs)
-    if st != 200:
-        return None, "SSO接口HTTP %s" % st
-    try:
-        d = json.loads(txt)
-    except ValueError:
-        return None, "SSO返回非JSON"
-    if d.get("success") is not True and d.get("code") not in ("0", 0):
-        return None, "SSO失败: %s %s" % (d.get("code"), "业务拒绝")
-    identity(d)
-    tok = (d.get("data") or {}).get("token")
-    if not tok:
-        return None, "SSO无token字段"
-    SECRETS.append(tok)
-    return tok, None
-
-
-def get_jwt_token(sso, basic):
-    """GET tyrzLogin.action?ssoToken= -> jwtToken"""
-    url = TYRZ_URL + "?ssoToken=" + urllib.parse.quote(sso, safe="")
-    hdrs = {"Authorization": basic}
-    st, txt = _http(url, method="GET", headers=hdrs)
-    if st != 200:
-        return None, "JWT接口HTTP %s" % st
-    try:
-        d = json.loads(txt)
-    except ValueError:
-        return None, "JWT返回非JSON"
-    if d.get("code") != 0:
-        return None, "JWT失败: %s %s" % (d.get("code"), "业务拒绝")
-    identity(d)
-    tok = (d.get("result") or {}).get("token")
-    if not tok:
-        return None, "JWT无token字段"
-    SECRETS.append(tok)
-    return tok, None
-
-
-def jwt_headers(jwt):
-    """老平台任务接口需要的 jwt 双头"""
-    return {"Cookie": "jwtToken=%s" % jwt, "jwtToken": jwt}
-
-
-def h5_headers(jwt):
-    """H5 ycloud 接口头: jwttoken + activityid + deviceid"""
-    return {
-        "jwttoken": jwt,
-        "activityid": MARKET_NAME,
-        "deviceid": "ql_%s" % random.randint(100000, 999999),
-        "Content-Type": "application/json;charset=UTF-8",
-        "Origin": "https://m.mcloud.139.com/",
-        "Referer": "https://m.mcloud.139.com/",
-    }
-
-
-# ---------------------------------------------------------------------------
-# H5 云朵中心接口
-# ---------------------------------------------------------------------------
-def h5_get(jwt, url):
-    st, txt = _http(url, method="GET", headers=h5_headers(jwt))
-    if st != 200:
-        return None, "H5 HTTP %s" % st
-    try:
-        d = json.loads(txt)
-        if not isinstance(d, dict):
-            return None, "H5响应格式错误"
-        identity(d)
-        return d, None
-    except ValueError:
-        return None, "H5返回非JSON"
-
-
-def get_cloud_num(jwt):
-    """AI豆余额。result 为数字"""
-    d, err = h5_get(jwt, H5_GET_CLOUD_NUM)
-    if err:
-        return None, err
-    if d.get("code") != 0:
-        return None, "getCloudNum失败: %s %s" % (d.get("code"), "业务拒绝")
-    return d.get("result"), None
-
-
-def get_sign_info(jwt):
-    """infoV3: 返回 (result, err)。result 含 beforeTotal, signInPoints, cal[]"""
-    d, err = h5_get(jwt, H5_INFO_V3)
-    if err:
-        return None, err
-    if d.get("code") != 0:
-        return None, "infoV3失败: %s %s" % (d.get("code"), "业务拒绝")
-    result = d.get("result") or {}
-    return result, None
-
-
-def get_exchange_list(jwt):
-    """兑换奖品列表(exchangeList,只读)。result 为 {分类ID: 奖品数组}"""
-    d, err = h5_get(jwt, H5_EXCHANGE_LIST)
-    if err:
-        return None, err
-    if d.get("code") != 0:
-        return None, "exchangeList失败: %s %s" % (d.get("code"), "业务拒绝")
-    return d.get("result") or {}, None
-
-
-def is_signed_today(result):
-    """根据 cal 判断今天是否已签到"""
-    cal = result.get("cal") or []
-    today = int(time.strftime("%d"))
-    for c in cal:
-        if str(c.get("d")) == str(today) and c.get("currentMonth") in (1, "1"):
-            value = c.get("s")
-            if value in (True, 1, "1"):
-                return True
-            if value in (False, 0, "0"):
-                return False
-            return None
-    return None  # 未知
-
-
-def start_sign_in(jwt):
-    """每日签到,+signInPoints 豆。result 含 todaySignIn"""
-    d, err = h5_get(jwt, H5_START_SIGN_IN)
-    if err:
-        return None, err
-    if d.get("code") != 0:
-        return None, "startSignIn失败: %s %s" % (d.get("code"), "业务拒绝")
-    return d.get("result") or {}, None
-
-
-def task_list_v3(jwt):
-    """taskListV3: 返回 (list_of_tasks, err)。每任务含 description(豆数)/state"""
-    payload = {"marketname": MARKET_NAME, "clientVersion": ""}
-    st, txt = _http(H5_TASK_LIST_V3, method="POST", data=payload, headers=h5_headers(jwt))
-    if st != 200:
-        return None, "taskListV3 HTTP %s" % st
-    try:
-        d = json.loads(txt)
-    except ValueError:
-        return None, "taskListV3返回非JSON"
-    if d.get("code") != 0:
-        return None, "taskListV3失败: %s %s" % (d.get("code"), "业务拒绝")
-    result = d.get("result") or []
-    # result 可能是数组,也可能包了一层
-    tasks = []
-    if isinstance(result, list):
-        tasks = result
-    elif isinstance(result, dict):
-        for v in result.values():
-            if isinstance(v, list):
-                tasks.extend(v)
-            elif isinstance(v, dict):
-                tasks.append(v)
-    return tasks, None
-
-
-# ---------------------------------------------------------------------------
-# 新平台上传/删除
-# ---------------------------------------------------------------------------
-def _personal_headers(basic, body_str):
-    """file/create、file/complete、recyclebin/batchTrash 通用头"""
-    return {
-        "Accept": "application/json,text/plain,*/*",
-        "Authorization": basic,
-        "Caller": "web",
-        "Cms-Device": "default",
-        "Mcloud-Channel": "1000101",
-        "Mcloud-Client": "10701",
-        "Mcloud-Route": "001",
-        "Mcloud-Sign": _mcloud_sign(body_str),
-        "Mcloud-Version": "7.14.0",
-        "Origin": "https://yun.139.com/",
-        "Referer": "https://yun.139.com/",
-        "x-DeviceInfo": X_DEVICE_INFO,
-        "x-huawei-channelSrc": "10000034",
-        "x-inner-ntwk": "2",
-        "x-m4c-caller": "PC",
-        "x-m4c-src": "10002",
-        "x-SvcType": "1",
-        "X-Yun-Api-Version": "v1",
-        "X-Yun-App-Channel": "10000034",
-        "X-Yun-Channel-Source": "10000034",
-        "X-Yun-Client-Info": X_YUN_CLIENT_INFO,
-        "X-Yun-Module-Type": "100",
-        "X-Yun-Svc-Type": "1",
-        "Content-Type": "application/json",
-    }
-
-
-def _personal_post(basic, url, payload):
-    body_str = json.dumps(payload, separators=(",", ":"))
-    st, txt = _http(url, method="POST", data=body_str, headers=_personal_headers(basic, body_str))
-    if st != 200:
-        return None, "personal HTTP %s" % st
-    try:
-        d = json.loads(txt)
-    except ValueError:
-        return None, "personal返回非JSON"
-    if d.get("code") != "0000" and d.get("code") != 0:
-        return d, "personal失败: code=%s msg=%s" % (d.get("code"), "业务拒绝")
-    return d, None
-
-
-def upload_small_file(basic, name, size=10):
-    """上传一个随机小文件,返回 (fileId, err)。成功后可触发 106 任务 FINISH"""
-    data = os.urandom(size)
-    sha = hashlib.sha256(data).hexdigest()
-    payload = {
-        "contentHash": sha,
-        "contentHashAlgorithm": "SHA256",
-        "contentType": "application/octet-stream",
-        "parallelUpload": False,
-        "partInfos": [{"partNumber": 1, "partSize": size}],
-        "size": size,
-        "parentFileId": "/",
-        "name": name,
-        "type": "file",
-        "fileRenameMode": "auto_rename",
-    }
-    d, err = _personal_post(basic, FILE_CREATE_URL, payload)
-    if err:
-        return None, err
-    dat = d.get("data") or {}
-    file_id = dat.get("fileId")
-    upload_id = dat.get("uploadId")
-    parts = dat.get("partInfos") or []
-    if not file_id or not parts:
-        return None, "create 未返回 uploadUrl"
-    url = parts[0].get("uploadUrl")
-    if not url:
-        return None, "create 未返回 uploadUrl"
-
-    # 分片不携带账号凭据，使用服务端签名的 HTTPS 地址。
-    st, _ = _http(url, method="PUT", data=data, timeout=30,
-                  headers={"Content-Type": "application/octet-stream"})
-    if st != 200:
-        return None, "PUT 分片失败 HTTP %s" % st
-
-    # file/complete
-    comp = {"contentHash": sha, "contentHashAlgorithm": "SHA256",
-            "fileId": file_id, "uploadId": upload_id}
-    d2, err2 = _personal_post(basic, FILE_COMPLETE_URL, comp)
-    if err2:
-        return None, "complete失败: %s" % err2
-    return file_id, None
-
-
-def trash_files(basic, file_ids):
-    """删除(移入回收站)文件"""
-    if not file_ids:
-        return True, None
-    payload = {"fileIds": file_ids}
-    d, err = _personal_post(basic, RECYCLE_TRASH_URL, payload)
-    if err:
-        return False, err
-    return True, None
-
-
-# ---------------------------------------------------------------------------
-# 单账号执行
-# ---------------------------------------------------------------------------
-# 老平台 click 任务接口
-# ---------------------------------------------------------------------------
-def click_task(jwt, tid):
-    """点击任务,返回 (ok, msg)"""
-    url = "%s?key=task&id=%s" % (CLICK_URL, tid)
-    st, txt = _http(url, method="GET", headers=jwt_headers(jwt))
-    if st != 200:
-        return False, "click HTTP %s" % st
-    try:
-        d = json.loads(txt)
-    except ValueError:
-        return False, "click返回非JSON"
-    if d.get("code") == 0:
-        result = d.get("result") or d.get("data") or ""
-        return True, "业务接口已接受，需复查 FINISH"
-    return False, "click失败: %s %s" % (d.get("code"), "业务拒绝")
-
-
-# ---------------------------------------------------------------------------
-# 通知
-# ---------------------------------------------------------------------------
 def log(message):
-    print("[%s] %s" % (time.strftime("%H:%M:%S"), safe_text(message)), flush=True)
+    print(f"[{stamp()}] {message}", flush=True)
 
 
-def boolean(name, default=False):
-    value = os.environ.get(name, "1" if default else "0").strip().lower()
-    if value in ("1", "true", "yes", "on"):
-        return True
-    if value in ("0", "false", "no", "off", ""):
-        return False
-    raise ValueError(name + " 必须为布尔值")
+def counts(results):
+    return {status: sum(item["status"] == status for item in results) for status in ICONS}
 
 
-def parse_accounts():
-    multi = os.environ.get("YDYP_ACCOUNTS", "").strip()
-    if multi:
-        lines = [x.strip() for x in multi.splitlines() if x.strip() and not x.strip().startswith("#")]
-    else:
-        phone = os.environ.get("YDYP_PHONE", "").strip()
-        auth = os.environ.get("YDYP_AUTH", "").strip()
-        lines = [phone + "|" + auth] if phone or auth else []
-    accounts = []
-    for line in lines:
-        if "|" not in line:
-            accounts.append(None)
-            continue
-        phone, token = line.split("|", 1)
-        phone, token = phone.strip(), sanitize_token(token)
-        SECRETS.extend([phone, token, line])
-        accounts.append((phone, token) if re.fullmatch(r"1\d{10}", phone) and token else None)
-    return accounts
+def describe(statistics):
+    return "\n".join(f"{ICONS[status]} {label} {statistics[status]} 项" for status, label in STATUS_LABELS.items())
 
 
-def send_notify(title, content):
-    if os.environ.get("QINGLONG_NOTIFY", "1").strip().lower() in ("0", "false", "no", "off"):
-        return "已关闭"
-    # 子进程限制通知耗时，禁止第三方模块输出凭据；预演通知模块禁用网络。
-    code = r'''
-import sys, json, os, importlib.util, socket
-payload = json.loads(sys.stdin.read())
-if payload['dry']:
-    def denied(*a, **k): raise RuntimeError('dry-run forbids network')
-    socket.socket = denied
-    socket.create_connection = denied
-    socket.getaddrinfo = denied
-paths = [os.path.join(os.environ.get('QINGLONG_NOTIFY_DIR', ''), 'notify.py'), '/ql/data/scripts/notify.py', '/ql/scripts/notify.py']
-try:
-    import notify
-except ImportError:
-    notify = None
-    for path in paths:
-        if os.path.isfile(path):
-            spec = importlib.util.spec_from_file_location('ql_notify', path)
-            notify = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(notify)
-            break
-if notify is None: sys.exit(2)
-notify.send(payload['title'], payload['content'])
-'''
+def credentials(task):
+    primary = [line.strip() for line in os.getenv(task.credential_name, "").splitlines() if line.strip()]
+    alias = []
+    if task.credential_alias:
+        alias = [line.strip() for line in os.getenv(task.credential_alias, "").splitlines() if line.strip()]
+    labels = os.getenv(task.account_labels_name, "").splitlines() if task.account_labels_name else []
+    values = {}
+    for index, raw in enumerate(primary + alias):
+        key = raw
+        label = safe_text(labels[index], raw) if index < len(labels) else ""
+        problem = ""
+        try:
+            if task.normalize_account:
+                key, raw = task.normalize_account(raw)
+            elif task.cookie:
+                raw = re.sub(r"^cookie\s*:\s*", "", raw, flags=re.I)
+                pairs = [part.strip().partition("=") for part in raw.split(";") if part.strip()]
+                if not pairs or any(not re.fullmatch(r"[!#$%&'*+.^_`|~a-zA-Z0-9-]+", name.strip()) or not sep
+                                    for name, sep, _ in pairs):
+                    raise CheckinError(f"{task.credential_name} 需要每行一个完整 Cookie")
+                names = [name.strip() for name, _, _ in pairs]
+                normalized = tuple((name.strip(), value.strip()) for name, _, value in pairs)
+                key = tuple(sorted(normalized)) if len(names) == len(set(names)) else normalized
+            if any(ord(char) < 32 or ord(char) == 127 or (task.cookie and ord(char) > 255) for char in raw):
+                raise CheckinError(f"{task.credential_name} 含有无效字符")
+        except CheckinError as error:
+            if task.fail_invalid_configuration:
+                raise
+            problem = str(error)
+        values.setdefault(key, Credential(raw, label, problem))
+    if not values:
+        raise CheckinError(f"缺少 {task.credential_name}，每个非空行填写一个账号")
+    return list(values.values())
+
+
+def run_checkin(task, legacy_summary, *, send_notice=None, prepare=None, stagger=None, configuration_exit=1):
+    start_time, started = stamp(), time.monotonic()
+    dry_run_value = os.getenv(task.dry_run_name, "0").strip().lower()
+    dry_run = dry_run_value not in DISABLED
+    log(f"🚀 {task.title} | 开始时间 {start_time} | {'断网预演' if dry_run else '正式执行'}")
+    config_error = ""
+    planned_accounts = 0
     try:
-        result = subprocess.run([sys.executable, "-c", code],
-            input=json.dumps({"title": title, "content": content, "dry": DRY}),
-            text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
-        if result.returncode == 0:
-            return "青龙通知已调用" if not DRY else "预演青龙通知已调用（网络禁用）"
-    except Exception:
-        pass
-    js_paths = [os.path.join(os.environ.get("QINGLONG_NOTIFY_DIR", ""), "sendNotify.js"),
-                "/ql/data/scripts/sendNotify.js", "/ql/scripts/sendNotify.js"]
-    for path in js_paths:
-        if not os.path.isfile(path):
-            continue
-        js = """const fs=require('fs');const p=JSON.parse(fs.readFileSync(0,'utf8'));
-if(p.dry){const deny=()=>{throw Error('dry-run forbids network')};
-for(const mod of ['http','https']){const m=require(mod);m.request=deny;m.get=deny;}
-require('net').Socket.prototype.connect=deny;require('tls').connect=deny;
-require('dns').lookup=deny;global.fetch=deny;}
-Promise.resolve(require(p.path).sendNotify(p.title,p.content)).catch(()=>process.exit(1));"""
-        try:
-            proc = subprocess.run(["node", "-e", js], input=json.dumps({"path": os.path.abspath(path),
-                "title": title, "content": content, "dry": DRY}), text=True,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
-            if proc.returncode == 0:
-                return "青龙JS通知已调用" if not DRY else "预演青龙JS通知已调用（网络禁用）"
-        except Exception:
-            pass
-    if DRY:
-        return "预演通知已尝试，模块不可用或网络被禁止"
-    token = os.environ.get("PUSHPLUS_TOKEN", "").strip()
-    if token:
-        SECRETS.append(token)
-        st, text = _http("https://www.pushplus.plus/send", "POST",
-                         {"token": token, "title": title, "content": content})
-        try:
-            if st == 200 and json.loads(text).get("code") == 200:
-                return "PushPlus"
-        except Exception:
-            pass
-    key = os.environ.get("SENDKEY", "").strip()
-    if key:
-        SECRETS.append(key)
-        st, text = _http("https://sctapi.ftqq.com/" + urllib.parse.quote(key, safe="") + ".send",
-                         "POST", urllib.parse.urlencode({"title": title, "desp": content}),
-                         {"Content-Type": "application/x-www-form-urlencoded"})
-        try:
-            if st == 200 and json.loads(text).get("code") == 0:
-                return "Server酱"
-        except Exception:
-            pass
-    return "通知不可用或失败（保留业务退出码）"
+        log("🔄 阶段 1 检查账号配置")
+        phase_start = time.monotonic()
+        if dry_run_value not in ENABLED | DISABLED:
+            raise CheckinError(f"{task.dry_run_name} 须填写 1 或 0")
+        accounts = credentials(task)
+        planned_accounts = len(accounts)
+        if prepare:
+            prepare()
+        timeout = task.timeout
+        if task.timeout_name and (raw_timeout := os.getenv(task.timeout_name)):
+            try:
+                timeout = float(raw_timeout)
+            except ValueError:
+                raise CheckinError(f"{task.timeout_name} 须填写秒数") from None
+            if not 5 <= timeout <= task.maximum_timeout:
+                raise CheckinError(f"{task.timeout_name} 须在 5 至 {task.maximum_timeout} 秒之间")
+        log(f"✅ 阶段 1 共 {len(accounts)} 个账号 | {time.monotonic() - phase_start:.2f} 秒")
+    except CheckinError as error:
+        accounts, config_error = [], str(error)
+        log(f"❌ 阶段 1 {config_error} | {time.monotonic() - phase_start:.2f} 秒")
 
-
-class Stages:
-    def __init__(self, index):
-        self.index = index
-        self.counts = {"success": 0, "alreadyComplete": 0, "skipped": 0, "failure": 0}
-        self.started = time.monotonic()
-        self.number = 0
-
-    def run(self, name, action):
-        self.number += 1
-        start = time.monotonic()
-        log("账号%d 阶段%d %s 开始" % (self.index, self.number, name))
-        try:
-            status, detail = action()
-            if status not in self.counts:
-                raise ValueError("阶段状态错误")
-        except Exception:
-            status, detail = "failure", "响应格式、参数或运行错误（原始内容已隐藏）"
-        self.counts[status] += 1
-        icon = {"success": "✅", "alreadyComplete": "☑️", "skipped": "⏭️", "failure": "❌"}[status]
-        log("账号%d 阶段%d %s %s：%s；耗时 %.2f秒" %
-            (self.index, self.number, name, icon, detail, time.monotonic() - start))
-        return status
-
-    def finish(self):
-        log("账号%d 统计：总任务%d 成功%d 已完成%d 跳过%d 失败%d 耗时%.2f秒" %
-            (self.index, self.number, self.counts['success'], self.counts['alreadyComplete'],
-             self.counts['skipped'], self.counts['failure'], time.monotonic() - self.started))
-        return self.counts
-
-
-def run_account(index, account, options):
-    stages = Stages(index)
-    if account is None:
-        stages.run("参数校验", lambda: ("failure", "账号格式错误，应为手机号|Authorization"))
-        return stages.finish()
-    phone, token = account
-    if DRY:
-        for name in ("认证链", "AI豆余额", "每日签到", "云朵任务列表与点击完成复查", "文件上传与清理", "最新余额与只读兑换清单"):
-            stages.run(name, lambda: ("skipped", "DRY_RUN_OK：参数已解析，未调用网络或修改云盘"))
-        return stages.finish()
-    basic = _basic(phone, token)
-    SECRETS.append(basic)
-    context = {}
-    def auth():
-        sso, err = get_sso_token(phone, basic)
-        if err: return "failure", err
-        jwt, err = get_jwt_token(sso, basic)
-        if err: return "failure", err
-        context['jwt'] = jwt
-        return "success", "SSO与JWT业务认证成功"
-    if stages.run("认证链", auth) == "failure":
-        return stages.finish()
-    jwt = context['jwt']
-    def balance():
-        value, err = get_cloud_num(jwt)
-        if err: return "failure", err
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
-            return "failure", "余额字段格式错误"
-        context['balance'] = value
-        return "success", "当前AI豆余额：%s" % value
-    stages.run("AI豆余额", balance)
-    def sign():
-        info, err = get_sign_info(jwt)
-        if err: return "failure", err
-        signed = is_signed_today(info)
-        if signed is True: return "alreadyComplete", "今天已签到"
-        if signed is None: return "failure", "无法确认当天状态，不发送签到变更"
-        result, err = start_sign_in(jwt)
-        if err: return "failure", err
-        if result.get('todaySignIn') not in (True, 1): return "failure", "签到未确认"
-        return "success", "签到已确认；奖励AI豆：%s" % result.get('signInPoints', '未提供')
-    stages.run("每日签到", sign)
-    def listing():
-        tasks, err = task_list_v3(jwt)
-        if err: return "failure", err
-        if not all(isinstance(x, dict) and str(x.get("id", "")).isdigit() and 'state' in x for x in tasks):
-            return "failure", "任务字段格式错误"
-        context['tasks'] = tasks
-        return "success", "获取%d项云朵任务" % len(tasks)
-    stages.run("云朵任务列表", listing)
-    def state(tid):
-        tasks, err = task_list_v3(jwt)
-        if err: return None
-        return next((x.get('state') for x in tasks if str(x.get('id')) == str(tid)), None)
-    for task in context.get('tasks', []):
-        tid = int(task['id'])
-        name = re.sub(r'<[^>]+>', '', str(task.get('name') or '云朵任务'))
-        desc = re.sub(r'<[^>]+>', '', str(task.get('description') or ''))
-        label = "%s[%d] %s" % (name, tid, desc)
-        def action(task=task, tid=tid):
-            if task.get('state') == 'FINISH': return "alreadyComplete", "任务状态 FINISH"
-            if task.get('enable') in (0, '0', False): return "skipped", "任务停用"
-            if tid == 106:
-                if not options['upload']: return "skipped", "上传需显式设置 YDYP_UPLOAD=1"
-                fname = UPLOAD_PREFIX + time.strftime('%Y%m%d%H%M%S') + '_%d.txt' % random.randint(1000,9999)
-                fid, err = upload_small_file(basic, fname)
-                if err: return "failure", err
-                time.sleep(1.5)
-                complete = state(tid) == 'FINISH'
-                cleanup = True
-                if options['delete']:
-                    cleanup, err = trash_files(basic, [fid])
-                    log("本次上传文件清理：" + ("已移入回收站" if cleanup else "失败"))
+    schedule = [(0, index, credential) for index, credential in enumerate(accounts, 1)]
+    if stagger and not dry_run:
+        schedule = sorted(((stagger(), index, credential) for _, index, credential in schedule), key=lambda row: row[0])
+    history = []
+    service_stopped = False
+    for delay, number, credential in schedule:
+        alias = f" | {credential.label}" if credential.label else ""
+        log(f"──────── 账号 {number}/{len(accounts)} 开始{alias} ────────")
+        account_start = time.monotonic()
+        outcomes = []
+        blocked = "服务已停止后续请求" if service_stopped else ""
+        identity = credential.label or f"账号{number}"
+        waiting = delay - (time.monotonic() - started)
+        if not blocked and waiting > 0:
+            log(f"⏳ 账号 {number} 按错峰配置等待约 {waiting:.1f} 秒")
+            time.sleep(waiting)
+        for phase, (label, action) in enumerate(task.phases, 2):
+            phase_start = time.monotonic()
+            log(f"🔄 阶段 {phase} {label}")
+            try:
+                if blocked:
+                    result = Result("skipped", blocked)
+                elif credential.error:
+                    raise CheckinError(credential.error)
+                elif dry_run:
+                    result = Result("skipped", "DRY_RUN_OK 断网预演，未发出请求")
                 else:
-                    log("本次上传文件保留在云盘；未启用清理")
-                return ("success", "上传任务 FINISH 已确认") if complete and cleanup else ("failure", "上传完成状态或清理未确认")
-            if tid not in AUTO_TASKS and tid not in CLICK_DONE_TASKS and not options['try_all']:
-                return "skipped", "需要真实操作，默认不尝试未知任务"
-            limit = options['limit'] if tid == 319 else 1
-            for n in range(limit):
-                ok, msg = click_task(jwt, tid)
-                if not ok: return "failure", msg
-                time.sleep(0.3)
-                current = state(tid)
-                log("任务%d 点击%d/%d：接口已接受，状态%s" % (tid, n+1, limit, 'FINISH' if current == 'FINISH' else '未完成'))
-                if current == 'FINISH': return "success", "完成状态 FINISH 已复查"
-                if current is None: return "failure", "复查失败，不继续点击"
-            return "failure", "达到点击上限仍未完成"
-        stages.run(label, action)
-    stages.run("最新AI豆余额", balance)
-    def exchange():
-        if 'balance' not in context: return "failure", "无有效余额，不能计算可兑换奖品"
-        prizes, err = get_exchange_list(jwt)
-        if err: return "failure", err
-        if not isinstance(prizes, dict): return "failure", "兑换清单格式错误"
-        affordable = []
-        for cat, items in prizes.items():
-            if not isinstance(items, list): continue
-            for p in items:
-                try: price = int(p.get('POrder'))
-                except (TypeError, ValueError): continue
-                if 0 < price <= context['balance'] and p.get('onLine', 1) not in (0, '0', False):
-                    affordable.append((price, str(p.get('prizeName', '?')), EXCHANGE_CATEGORIES.get(str(cat), '其他'), p.get('dailyRemainderCount', '?')))
-        for price, name, cat, remaining in sorted(affordable, key=lambda x: x[0]):
-            log("可兑换：%s %d豆 [%s] 今日剩余%s" % (name, price, cat, remaining))
-        return "success", "可兑换%d项，仅展示，未兑换" % len(affordable)
-    stages.run("只读兑换清单", exchange)
-    return stages.finish()
+                    result = action(credential.value, timeout)
+            except CheckinError as error:
+                result = Result("failed", str(error))
+                service_stopped |= isinstance(error, ServiceStop)
+                if credential.error or service_stopped or isinstance(error, AuthorizationStop) or not task.continue_after_failure:
+                    blocked = "服务已停止后续请求" if service_stopped else "前置阶段未完成"
+            except Exception:
+                result = Result("failed", "执行异常，详情已隐藏")
+                blocked = "前置阶段未完成"
+            if result.identity:
+                identity = result.identity
+            elapsed = round(time.monotonic() - phase_start, 3)
+            phase_data = {"task": label, "status": result.status, "detail": result.detail, "elapsedSeconds": elapsed}
+            if result.values is not None:
+                phase_data["values"] = result.values
+            outcomes.append(phase_data)
+            log(f"{ICONS[result.status]} 阶段 {phase} {label} | {result.detail} | {elapsed:.3f} 秒")
+        statistics = counts(outcomes)
+        if statistics["failed"]:
+            status = "failed"
+        elif statistics["skipped"] == len(outcomes):
+            status = "skipped"
+        elif any(outcome["status"] == "already" for outcome in outcomes):
+            status = "already"
+        else:
+            status = "success"
+        elapsed = round(time.monotonic() - account_start, 3)
+        history.append({"account": number, "identity": identity, "status": status, "subtasks": outcomes,
+                        "elapsedSeconds": elapsed})
+        log(f"{ICONS[status]} 账号 {number}/{len(accounts)} {identity} | {STATUS_LABELS[status]} | {elapsed:.3f} 秒")
+        log(describe(statistics))
 
+    task_counts = counts([outcome for row in history for outcome in row["subtasks"]])
+    account_counts = counts(history)
+    failed = account_counts["failed"]
+    passed = account_counts["success"] + account_counts["already"] + (account_counts["skipped"] if dry_run else 0)
+    status = ("configuration-error" if config_error else "partial-failure" if failed and passed
+              else "failure" if failed else "dry-run" if dry_run else "success")
+    exit_code = configuration_exit if config_error else int(bool(failed))
+    elapsed = round(time.monotonic() - started, 3)
+    finished = stamp()
+    details = "\n".join(f"{ICONS[row['status']]} {row['identity']} {STATUS_LABELS[row['status']]}\n" + "\n".join(
+        f"  {ICONS[item['status']]} {item['task']} {item['detail']}" for item in row["subtasks"]) for row in history)
+    totals = f"任务统计（{sum(task_counts.values())} 项）\n{describe(task_counts)}\n账号统计（{len(history)} 个）\n{describe(account_counts)}"
+    footer, _ = random_text(dry_run=dry_run or bool(config_error) or service_stopped, timeout=3.0)
+    log(totals)
+    sender = send_notice or notify_checkin
+    notice = sender(task.title, "\n".join(filter(None, [config_error, details, totals, footer])), dry_run)
+    log(f"🏁 完成时间 {finished} | 总耗时 {elapsed:.3f} 秒 | 最终状态：{status} | 通知 {notice}")
+    data = {"catalogId": task.catalog_id, "status": status, "dryRun": dry_run, "exitCode": exit_code,
+            "configurationError": bool(config_error), "accountStatistics": account_counts,
+            "taskStatistics": {"tasks": sum(task_counts.values()), **task_counts}, "notification": notice,
+            "startTime": start_time, "finishTime": finished, "elapsedSeconds": elapsed,
+            "accountsPlanned": planned_accounts, "accounts": history}
+    data.update(legacy_summary(data))
+    print("TASK_SUMMARY=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(footer, flush=True)
+    return exit_code
+# qinglong-http-checkin: end
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
+import base64
+import binascii
+import contextlib
+from datetime import timedelta,timezone
+from decimal import Decimal
+import sys
+from urllib.parse import quote,urlencode
+
+
+TITLE="139云盘云朵任务"
+CATALOG="117317c83fa5c3cc"
+BEIJING=timezone(timedelta(hours=8))
+ORIGIN="https://yun.139.com"
+AUTH=ORIGIN+"/orchestration/auth-rebuild/token/v1.0/querySpecToken"
+SSO="https://caiyun.feixin.10086.cn/portal/auth/tyrzLogin.action"
+MOBILE="https://m.mcloud.139.com"
+H5=MOBILE+"/ycloud"
+ACTIVITY="sign_in_3"
+BALANCE="/signin/page/getCloudNum"
+CALENDAR="/signin/page/infoV3"
+SIGN="/signin/page/startSignIn"
+TASKLIST="/signin/task/taskListV3"
+EXCHANGE="/signin/page/exchangeList"
+
+
+def credential(row):
+    phone,sep,authorization=row.partition("|")
+    phone=phone.strip()
+    raw=authorization.strip().strip("'\"")
+    if not sep or not re.fullmatch(r"1[0-9]{10}",phone) or not raw or any(not 32<=ord(x)<127 for x in raw):
+        raise CheckinError("使用手机号|本人云盘 Authorization")
+    has_prefix=raw.casefold().startswith("basic ")
+    encoded=raw[6:].strip() if has_prefix else raw
+    try:
+        decoded=base64.b64decode(encoded+"="*(-len(encoded)%4),validate=True).decode()
+    except (binascii.Error,UnicodeError,ValueError):
+        decoded=""
+    if decoded.startswith("pc:"):
+        parts=decoded.split(":",2)
+        if len(parts)!=3 or parts[1]!=phone or not parts[2]:
+            raise AuthorizationStop("账号手机号与本人原登录会话不匹配")
+        return phone,"Basic "+encoded
+    if has_prefix:
+        raise AuthorizationStop("官网 Basic 会话不符合原账号格式")
+    value=f"pc:{phone}:{encoded}".encode()
+    return phone,"Basic "+base64.b64encode(value).decode()
+
+
+def positive_amount(value, label):
+    if isinstance(value,bool) or not re.fullmatch(r"\d{1,16}(?:\.\d{1,4})?",str(value)):
+        raise CheckinError(f"官方未确认 {label} 数值")
+    return str(value)
+
+
+def checked(reply,allow_accept_flag=False):
+    for name in ("message","msg","detail"):
+        value=reply.get(name)
+        if isinstance(value,str):
+            check_service_message(value)
+            if re.search(r"未登录|令牌.*过期|身份失效|请重新登录|unauthorized",value,re.I):
+                raise AuthorizationStop("官网登录会话已失效，请重新登录")
+    if str(reply.get("code")) in ("403","429"):
+        raise ServiceStop("官网限制操作，请在云盘官方入口处理")
+    code=reply.get("code")
+    if (type(code) not in (int,str) or code not in (0,"0")) and not (allow_accept_flag and reply.get("success") is True):
+        raise CheckinError("服务未返回明确成功回执")
+    return reply
+
+
+class Cloud:
+    def __init__(self):
+        self.sessions={}
+        self.balances={}
+        self.device=""
+        self.listed={}
+
+    def configure(self):
+        self.device=os.getenv("YDYP_DEVICE_ID","").strip()
+        if self.device and not re.fullmatch(r"[!-~]{1,240}",self.device):
+            raise CheckinError("本人 H5 Device ID 请求头字符无效")
+        for key in ("YDYP_UPLOAD","YDYP_DELETE_AFTER","YDYP_TRY_ALL"):
+            if os.getenv(key,"0").strip().lower() not in ENABLED|DISABLED:
+                raise CheckinError(f"{key} 需填写原布尔开关格式")
+        value=os.getenv("YDYP_INTERACT_LIMIT","30")
+        if not re.fullmatch(r"(?:[1-9][0-9]?|100)",value):
+            raise CheckinError("YDYP_INTERACT_LIMIT 需填写 1 至 100")
+
+    def normalize(self,row):
+        phone,_=credential(row)
+        return phone,row
+
+    def authorize(self,row,timeout):
+        phone,basic=credential(row)
+        account={"account":phone,"accountType":1}
+        auth_header={"Authorization":basic,"Origin":ORIGIN,"Content-Type":"application/json","Referer":ORIGIN+"/w/"}
+        reply=checked(json_reply(AUTH,timeout,headers=auth_header,method="POST",
+                     post_data={"toSourceId":"001005","account":phone,"commonAccountInfo":account}),allow_accept_flag=True)
+        body=reply.get("data")
+        sso=body.get("token") if isinstance(body,dict) else None
+        if not isinstance(sso,str) or not sso:
+            raise AuthorizationStop("没有取得本人云盘 SSO 会话")
+        reply=checked(json_reply(SSO+"?"+urlencode({"ssoToken":sso}),timeout,
+                                 headers={"Authorization":basic,"Referer":ORIGIN+"/w/"}))
+        body=reply.get("result")
+        jwt=body.get("token") if isinstance(body,dict) else None
+        if not isinstance(jwt,str) or not re.fullmatch(r"[!-~]{1,8192}",jwt):
+            raise AuthorizationStop("没有取得本人云朵中心 JWT")
+        self.sessions[row]=jwt
+        return Result("success","本人云盘授权已确认",phone[:3]+"****"+phone[-4:])
+
+    def home(self,row,timeout,endpoint,body=None):
+        headers={"jwttoken":self.sessions[row],"activityid":ACTIVITY,"Origin":MOBILE,
+                 "Referer":MOBILE+"/","Content-Type":"application/json"}
+        if self.device:
+            headers["deviceid"]=self.device
+        value=checked(json_reply(H5+endpoint,timeout,headers=headers,method="GET" if body is None else "POST",
+                                 post_data=body))
+        return value.get("result")
+
+    def balance(self,row,timeout):
+        points=positive_amount(self.home(row,timeout,BALANCE),"AI 豆余额")
+        self.balances[row]=points
+        return Result("success",f"签到前 AI 豆余额 {points}",values={"balance":points})
+
+    def today(self,result):
+        if not isinstance(result,dict) or not isinstance(result.get("cal"),list):
+            return None
+        now=datetime.now(BEIJING).day
+        found=[day.get("s") for day in result["cal"] if isinstance(day,dict)
+               and str(day.get("d"))==str(now) and day.get("currentMonth") in (1,"1")]
+        if len(found)!=1:
+            return None
+        return True if found[0] in (1,"1",True) else False if found[0] in (0,"0",False) else None
+
+    def sign(self,row,timeout):
+        status=self.today(self.home(row,timeout,CALENDAR))
+        if status is True:
+            return Result("already","官网确认今日已签到")
+        if status is None:
+            raise CheckinError("无法核实当日状态，未提交签到")
+        receipt=self.home(row,timeout,SIGN)
+        if not isinstance(receipt,dict) or receipt.get("todaySignIn") not in (True,1,"1"):
+            raise CheckinError("本次签到未获清晰回执，请在官网核对")
+        award=receipt.get("signInPoints")
+        if type(award) is int and 0<=award<=100000:
+            return Result("success",f"官网确认今日签到，奖励 {award} AI 豆",values={"awarded":award})
+        return Result("success","官网返回今日签到成功")
+
+    def tasks(self,row,timeout):
+        reply=self.home(row,timeout,TASKLIST,{"marketname":ACTIVITY,"clientVersion":""})
+        if isinstance(reply,dict):
+            rows=[]
+            for value in reply.values():
+                rows.extend(value if isinstance(value,list) else [value] if isinstance(value,dict) else [])
+        elif isinstance(reply,list):
+            rows=reply
+        else:
+            raise CheckinError("云朵任务列表结构未确认")
+        if not all(isinstance(item,dict) and str(item.get("id","")).isascii()
+                   and str(item.get("id","")).isdigit() and isinstance(item.get("state"),str)
+                   for item in rows):
+            raise CheckinError("云朵任务字段未获确认")
+        self.listed[row]=rows
+        done=sum(item["state"]=="FINISH" for item in rows)
+        return Result("success",f"读取本人云朵任务 {len(rows)} 项 · 完成 {done} 项",values={"total":len(rows),"complete":done})
+
+    def manual(self,row,timeout):
+        pending=[item for item in self.listed.get(row,[]) if item["state"]!="FINISH" and item.get("enable") not in (0,"0",False)]
+        if pending:
+            return Result("skipped",f"{len(pending)} 项仍需本人完成真实操作，请在云盘官方任务页办理")
+        return Result("skipped","没有已知需要本人办理的云朵任务")
+
+    def exchange(self,row,timeout):
+        points=positive_amount(self.home(row,timeout,BALANCE),"最新 AI 豆余额")
+        result=self.home(row,timeout,EXCHANGE)
+        if not isinstance(result,dict):
+            raise CheckinError("云朵兑换目录未获确认")
+        available=[]
+        for group in result.values():
+            if not isinstance(group,list):
+                continue
+            for item in group:
+                if not isinstance(item,dict) or item.get("onLine",1) in (0,"0",False):
+                    continue
+                price=str(item.get("POrder",""))
+                if re.fullmatch(r"[0-9]{1,10}",price) and 0<int(price)<=Decimal(points):
+                    available.append((int(price),item.get("prizeName"),item.get("dailyRemainderCount")))
+        for price,name,remainder in sorted(available,key=lambda prize:prize[0]):
+            if not isinstance(name,str):
+                continue
+            plain=re.sub(r"<[^>]*>","",name)
+            phone,basic=credential(row)
+            for sensitive in (row.partition("|")[2].strip(),basic,basic[6:],self.sessions[row],phone):
+                plain=plain.replace(sensitive,"[凭据已隐藏]")
+            label=safe_text(plain,row)[:80]
+            if label:
+                remaining=f" · 今日剩余 {remainder}" if type(remainder) is int and 0<=remainder<=1000000 else ""
+                log(f"🎁 可兑换 {label} · {price} AI 豆{remaining}")
+        count=len(available)
+        return Result("success",f"最新 AI 豆余额 {points} · 可兑换 {count} 项（仅查询）",
+                      values={"balance":points,"affordable":count})
+
+
+def notification(title,body,dry):
+    state=notify_checkin(title,body,dry)
+    if dry or state in {"disabled","sent"}:
+        return state
+    token=os.getenv("PUSHPLUS_TOKEN","").strip()
+    if token:
+        try:
+            response=json_reply("https://www.pushplus.plus/send",6,
+                headers={"Content-Type":"application/json"},method="POST",
+                post_data={"token":token,"title":title,"content":body})
+            if response.get("code")==200:
+                return "PushPlus"
+        except CheckinError:
+            pass
+    key=os.getenv("SENDKEY","").strip()
+    if key:
+        url="https://sctapi.ftqq.com/"+quote(key,safe="")+".send"
+        request=Request(url,method="POST",headers={"Content-Type":"application/x-www-form-urlencoded"},
+                        data=urlencode({"title":title,"desp":body}).encode())
+        try:
+            with build_opener(RejectRedirects()).open(request,timeout=6) as response:
+                receipt=json.loads(response.read(8193))
+            if isinstance(receipt,dict) and receipt.get("code")==0:
+                return "Server酱"
+        except (OSError,ValueError):
+            pass
+    return state
+
+@contextlib.contextmanager
+def merged():
+    original=os.environ.get("YDYP_ACCOUNTS")
+    old_notify=os.environ.get("QINGLONG_NOTIFY")
+    notify_enabled=(old_notify if old_notify is not None else "1").strip().lower() not in DISABLED
+    active=[row for row in (original or "").splitlines() if row.strip() and not row.lstrip().startswith("#")]
+    phone=os.getenv("YDYP_PHONE","").strip()
+    auth=os.getenv("YDYP_AUTH","").strip()
+    if phone or auth:
+        active.append(f"{phone}|{auth}")
+    os.environ["YDYP_ACCOUNTS"]="\n".join(active)
+    os.environ["QINGLONG_NOTIFY"]="1" if notify_enabled else "0"
+    try:
+        yield
+    finally:
+        if old_notify is None:
+            os.environ.pop("QINGLONG_NOTIFY",None)
+        else:
+            os.environ["QINGLONG_NOTIFY"]=old_notify
+        if original is None:
+            os.environ.pop("YDYP_ACCOUNTS",None)
+        else:
+            os.environ["YDYP_ACCOUNTS"]=original
+
+
+def compatible(data):
+    accounts=data["accountStatistics"]
+    phases=data["taskStatistics"]
+    return {"successCount":accounts["success"]+accounts["already"]+(accounts["skipped"] if data["dryRun"] else 0),
+            "failureCount":accounts["failed"],"accountCount":data["accountsPlanned"],
+            "stages":{"success":phases["success"],"alreadyComplete":phases["already"],
+                      "skipped":phases["skipped"],"failure":phases["failed"]}}
 
 def main():
-    global DRY
-    start = time.monotonic()
-    log("========== 139云盘云朵任务 ==========")
-    log("开始时间：" + time.strftime('%Y-%m-%d %H:%M:%S'))
-    accounts = parse_accounts()
-    results = []
-    config_error = None
-    try:
-        DRY = boolean('YDYP_DRY_RUN')
-        limit = int(os.environ.get('YDYP_INTERACT_LIMIT', '30'))
-        if not 1 <= limit <= 100: raise ValueError('YDYP_INTERACT_LIMIT 必须为1至100')
-        options = {'limit': limit, 'upload': boolean('YDYP_UPLOAD'),
-                   'delete': boolean('YDYP_DELETE_AFTER'), 'try_all': boolean('YDYP_TRY_ALL')}
-        if not accounts: raise ValueError('未配置 YDYP_ACCOUNTS；兼容 YDYP_PHONE 与 YDYP_AUTH')
-    except ValueError as exc:
-        config_error = str(exc)
-    log("运行模式：" + ('断网预演' if DRY else '正式执行'))
-    log("账号总数：%d" % len(accounts))
-    if config_error:
-        log("阶段1 参数校验 ❌ 配置错误：" + config_error + "；耗时 %.2f秒" % (time.monotonic() - start))
-    else:
-        for i, account in enumerate(accounts, 1):
-            try:
-                results.append(run_account(i, account, options))
-            except Exception:
-                stages = Stages(i)
-                stages.run('账号执行', lambda: ('failure', '运行异常，已隐藏详细内容'))
-                results.append(stages.finish())
-    failed = len(accounts) if config_error else sum(x['failure'] > 0 for x in results)
-    success = 0 if config_error else len(results) - failed
-    code = 1 if config_error or failed else 0
-    status = 'configuration-error' if config_error else ('partial-failure' if failed and success else 'failure' if failed else 'dry-run' if DRY else 'success')
-    totals = {k: sum(x[k] for x in results) for k in ('success', 'alreadyComplete', 'skipped', 'failure')}
-    body = '模式：%s；状态：%s；账号总数%d 成功%d 失败%d；子任务%s' % ('断网预演，未验证业务' if DRY else '正式执行', status, len(accounts), success, failed, json.dumps(totals, ensure_ascii=False))
-    notification = send_notify('139云盘云朵任务', body)
-    log('--------------------------------------------------')
-    log(body)
-    log('通知状态：' + notification)
-    log('总耗时：%.2f秒' % (time.monotonic() - start))
-    finish = time.strftime('%Y-%m-%d %H:%M:%S')
-    log('完成时间：' + finish)
-    log('最终状态：' + ('DRY_RUN_OK' if DRY and code == 0 else 'TASK_SUCCESS' if code == 0 else 'TASK_FAILED'))
-    print('TASK_SUMMARY=' + json.dumps({'task': '139云盘云朵任务', 'status': status, 'dryRun': DRY,
-        'accountCount': len(accounts), 'successCount': success, 'failureCount': failed,
-        'stages': totals, 'notification': notification, 'finishTime': finish, 'exitCode': code}, ensure_ascii=False, separators=(',', ':')))
-    return code
+    app=Cloud()
+    task=Checkin(TITLE,CATALOG,"YDYP_ACCOUNTS","YDYP_DRY_RUN",
+         (("本人官网认证",app.authorize),("AI 豆余额",app.balance),("每日签到",app.sign),
+          ("云朵任务列表",app.tasks),("查阅待本人完成的任务",app.manual),("最新余额与只读兑换清单",app.exchange)),
+          normalize_account=app.normalize)
+    with merged():
+        return run_checkin(task,compatible,prepare=app.configure,send_notice=notification)
 
 
-if __name__ == '__main__':
+if __name__=="__main__":
     sys.exit(main())

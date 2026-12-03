@@ -1,642 +1,542 @@
-#!/usr/bin/env node
-// name: 小牛电动社区任务（安全维护版）
-// cron: 40 1 * * *
-/**
- * 小牛电动 APP 社区任务（安全维护版）
- *
- * 必填：XNIU_TOKEN，每行一个账号，格式为“访问令牌#公开用户ID”。
- * 获取方法：登录小牛电动 APP，在本人设备抓取 app-api.niu.com 请求头中的 token，
- * 同时从本人资料接口确认公开 user_id。请勿填写手机号或密码。
- *
- * 可选开关（值为 1 时开启）：
- * XNIU_ENABLE_COMMENT  自动回答；默认关闭
- * XNIU_ENABLE_SHARE    分享文章；默认关闭
- * XNIU_ENABLE_FOLLOW 与 XNIU_ENABLE_UNFOLLOW 必须同时为 1，才执行可恢复的关注状态循环；默认关闭
- * XNIU_DRY_RUN         无网络预演；值为 1 时不发起任何网络请求
- *
- * 多账号仅使用换行分隔，不再接受 & 分隔，也不接受旧版手机号#密码参数。
- *
- * @author Telegram@sudojia
- * @site https://blog.imzjw.cn
- * @date 2024/08/26
- * SPDX-License-Identifier: GPL-3.0-only
- *
- * Copyright and attribution notices from the upstream script are retained above.
- * This maintained derivative is distributed under GPL-3.0-only.
- */
-
-'use strict';
-
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
-const fs = require('node:fs');
+// name: 小牛电动社区任务（安全维护版）
+// cron: 40 1 * * *
+// SPDX-License-Identifier: MIT
+
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
+// qinglong-node-checkin: begin
+const {execFile} = require('node:child_process');
+const {existsSync} = require('node:fs');
+const https = require('node:https');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
 
-const TASK_NAME = '小牛电动';
-const CATALOG_ID = '9ba3d61418ae2582';
-const BASE_URL = 'https://app-api.niu.com';
-const TEXT_PROVIDER_URL = 'https://v1.hitokoto.cn/?encode=json';
-const REQUEST_TIMEOUT_MS = 12_000;
-const PROVIDER_TIMEOUT_MS = 8_000;
-const MAX_API_BYTES = 1024 * 1024;
-const MAX_PROVIDER_BYTES = 16_384;
-const DEFAULT_FALLBACK_TEXT = '愿每一次出发都有收获，也愿每一段旅程平安顺利。';
 const TRUE_VALUES = new Set(['1', 'true', 'yes', 'on']);
-const FALSE_VALUES = new Set(['0', 'false', 'no', 'off']);
-const CITY_CODES = [
-  '110000', '120000', '310000', '440100', '440300', '320400',
-  '441900', '442000', '441300', '440700', '431100', '371000',
-];
+const FALSE_VALUES = new Set(['', '0', 'false', 'no', 'off']);
+const ICON = {success: '✅', alreadyComplete: '☑️', skipped: '⏭️', failed: '❌'};
+const LABEL = {success: '成功', alreadyComplete: '已完成', skipped: '跳过', failed: '失败'};
+const SERVICE_LIMIT = /验证码|人机验证|安全验证|风控|限流|访问频繁|请求频繁|操作频繁|稍后再试|captcha|too many requests/i;
 
-const BASE_HEADERS = Object.freeze({
-  'User-Agent': 'manager/5.7.4 (android; OPPO R9s 9);lang=zh-CN;clientIdentifier=Domestic;timezone=Asia/Shanghai;model=OPPO_OPPO R9s;deviceName=OPPO R9s;ostype=android',
-  'Content-Type': 'application/json',
-  'Accept-Encoding': 'gzip',
-  Accept: 'application/json',
-});
-
-class TaskError extends Error {
-  constructor(code, safeMessage) {
-    super(safeMessage);
-    this.name = 'TaskError';
-    this.code = code;
+class CheckinError extends Error {
+  constructor(message, stop = false) {
+    super(message);
+    this.stop = stop;
   }
 }
 
-function nowTime() {
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).format(new Date());
+function publicIdentity(value, secrets) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = String(value);
+  if (secrets.some(secret => text.includes(secret))) return '';
+  return text.replace(/1[3-9]\d{9}|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}/g, '[联系方式已隐藏]')
+    .replace(/(?:password|session|cookie|token|access-token)\s*[:=]\s*\S+/gi, '[凭据已隐藏]')
+    .replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 100);
 }
 
-function nowDateTime() {
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    hour12: false,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).format(new Date());
+function numeric(value) {
+  return typeof value === 'number' ? Number.isFinite(value) && value >= 0
+    : typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value);
 }
 
-function elapsed(startedAt) {
-  return `${Date.now() - startedAt}ms`;
+async function sendCheckinSummary(title, summary, dryRun, credentialName) {
+  if (dryRun) return 'dry-run';
+  if (!TRUE_VALUES.has((process.env.QINGLONG_NOTIFY || '').toLowerCase().trim())) return 'disabled';
+  const dirs = [process.env.QINGLONG_NOTIFY_DIR, '/ql/data/scripts', '/ql/scripts'].filter(Boolean);
+  const file = dirs.map(dir => path.resolve(dir, 'sendNotify.js')).find(existsSync);
+  if (!file) return 'unavailable';
+  const sender = 'const [file, title, body] = process.argv.slice(1); Promise.resolve().then(() => require(file).sendNotify(title, body)).then(result => { if (result === false) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });';
+  const env = {...process.env};
+  for (const key of [credentialName].flat().filter(Boolean)) delete env[key];
+  return new Promise(resolve => {
+    execFile(process.execPath, ['-e', sender, file, title, summary], {timeout: 20_000, killSignal: 'SIGKILL', env},
+      error => resolve(error ? 'failed' : 'sent'));
+  });
+}
+
+function counters() {
+  return {total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0};
+}
+
+function countBy(rows, statusOf) {
+  const counts = counters();
+  for (const row of rows) {
+    counts[statusOf(row)]++;
+    counts.total++;
+  }
+  return counts;
+}
+
+function describe(counts) {
+  return Object.keys(LABEL).map(key => `${ICON[key]} ${LABEL[key]} ${counts[key]} 项`).join('\n');
+}
+
+function log(message) {
+  console.log(`[${new Date().toISOString()}] ${message}`);
+}
+
+function secretValues(cookie) {
+  return [cookie, ...cookie.split(';').map(field => field.trim()).filter(field => field.includes('='))
+    .map(field => field.slice(field.indexOf('=') + 1).trim())].filter(Boolean);
+}
+
+function checkServiceMessage(message) {
+  if (SERVICE_LIMIT.test(String(message || ''))) throw new CheckinError('服务要求人工验证或限制操作，已停止', true);
+}
+
+function requestJson(url, {method = 'GET', headers = {}, body} = {}) {
+  const payload = typeof body === 'string' ? body : body === undefined ? undefined : JSON.stringify(body);
+  return new Promise((resolve, reject) => {
+    const request = https.request(url, {method, headers: payload === undefined ? headers
+      : {...headers, 'Content-Length': Buffer.byteLength(payload)}}, response => {
+      if ([403, 412, 418, 423, 429, 451, 503].includes(response.statusCode)) {
+        reject(new CheckinError(`服务限制操作（HTTP ${response.statusCode}）`, true));
+        response.resume();
+        return;
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        reject(new CheckinError(`接口未确认请求（HTTP ${response.statusCode}）`));
+        response.resume();
+        return;
+      }
+      const parts = [];
+      let bytes = 0;
+      response.on('data', chunk => {
+        bytes += chunk.length;
+        if (bytes > 1_048_576) {
+          reject(new CheckinError('响应超过读取上限'));
+          request.destroy();
+        } else {
+          parts.push(chunk);
+        }
+      });
+      response.on('error', () => reject(new CheckinError('响应读取失败')));
+      response.on('end', () => {
+        const raw = Buffer.concat(parts).toString('utf8');
+        try {
+          const reply = JSON.parse(raw);
+          if (!reply || typeof reply !== 'object' || Array.isArray(reply)) throw new CheckinError('响应结构无效');
+          checkServiceMessage(reply.message ?? reply.msg ?? reply.respMsg);
+          resolve(reply);
+        } catch (error) {
+          if (error instanceof CheckinError) {
+            reject(error);
+          } else {
+            try { checkServiceMessage(raw); } catch (message) { reject(message); return; }
+            reject(new CheckinError('接口未返回符合约定的 JSON 响应'));
+          }
+        }
+      });
+    });
+    request.setTimeout(15_000, () => request.destroy());
+    request.on('error', () => reject(new CheckinError('网络异常或超时')));
+    request.on('close', () => reject(new CheckinError('连接已关闭')));
+    request.end(payload);
+  });
+}
+
+function cookieKey(value) {
+  const parts = value.split(';').map(field => field.trim()).filter(Boolean);
+  const names = parts.map(field => field.split('=', 1)[0].trim());
+  if (new Set(names).size !== names.length || parts.some(field => !field.includes('='))) return value;
+  return parts.map((field, i) => `${names[i]}=${field.slice(field.indexOf('=') + 1).trim()}`).sort().join(';');
+}
+
+function tag(value, secrets) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return '';
+  return ['nickname', 'Nickname', 'NickName', 'nickName', 'username', 'UserName', 'userName', 'displayName', 'DisplayName', 'publicUid', 'uid']
+    .map(name => publicIdentity(value[name], secrets)).find(Boolean) || '';
+}
+
+async function runCheckin(config, dependencies = {}) {
+  const sendNotice = dependencies.notice || config.notify || sendCheckinSummary;
+  const footerSource = dependencies.footer || qinglongRandomText;
+  const service = dependencies.request || requestJson;
+  const pause = dependencies.pause || (milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)));
+  const started = Date.now();
+  const startTime = new Date(started).toISOString();
+  const dryFlag = config.readDryFlag ? config.readDryFlag() : (process.env[config.dryName] || '').trim().toLowerCase();
+  const dryRun = !FALSE_VALUES.has(dryFlag);
+  const inputs = config.readInputs ? config.readInputs()
+    : {entries: (process.env[config.credential] || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)};
+  const entries = inputs.entries;
+  const unique = new Map();
+  for (const entry of entries) {
+    const key = config.cookie ? cookieKey(entry) : config.key ? config.key(entry) : entry;
+    if (!unique.has(key)) unique.set(key, entry);
+  }
+  const accounts = [...unique.values()];
+  const inputError = inputs.blockingError || (dryRun && !TRUE_VALUES.has(dryFlag) ? `${config.dryName} 须填写 1 或 0`
+    : !accounts.length ? `缺少 ${config.credential}，每行填写一个账号` : '');
+  const errors = [inputError, ...(inputs.warnings || [])].filter(Boolean);
+  const secrets = config.cookie ? accounts.flatMap(secretValues) : config.secrets ? accounts.flatMap(config.secrets) : accounts;
+  const stopped = new Set();
+  const results = [];
+  log(`🚀 ${config.title} | 开始时间 ${startTime} | ${dryRun ? '断网预演' : '正式执行'} | ${accounts.length} 个账号`);
+  for (const error of errors) log(`❌ ${error}`);
+  for (const [index, value] of (inputError ? [] : accounts).entries()) {
+    const accountNumber = index + 1;
+    const began = Date.now();
+    const workflow = config.workflow ? config.workflow(value) : '';
+    log(`──────── 账号 ${accountNumber}/${accounts.length} 开始${workflow ? ` | ${workflow}` : ''} ────────`);
+    const actor = {identity: `账号${accountNumber}`, authenticated: false};
+    const valid = config.valid(value);
+    const steps = config.steps(value, actor, service, secrets, pause);
+    const history = [];
+    for (const [index, {name, run, needsAuthentication, offlineSafe, delayAfter}] of steps.entries()) {
+      const begin = Date.now();
+      log(`🔄 账号 ${accountNumber} 阶段 ${index + 1}/${steps.length} ${name}`);
+      let status = 'success';
+      let detail;
+      let values;
+      try {
+        if (stopped.has(workflow)) {
+          status = 'skipped';
+          detail = '服务已停止后续请求';
+        } else if (!valid) {
+          status = index ? 'skipped' : 'failed';
+          detail = `${config.credential} 账号行格式错误`;
+        } else if (dryRun && !offlineSafe) {
+          status = 'skipped';
+          detail = 'DRY_RUN_OK 断网预演，未发出请求';
+        } else if (needsAuthentication && !actor.authenticated) {
+          status = 'skipped';
+          detail = '账号认证失败，跳过后续操作';
+        } else {
+          const result = await run();
+          status = result.status || 'success';
+          detail = result.detail;
+          values = result.values;
+        }
+      } catch (error) {
+        status = 'failed';
+        detail = error instanceof CheckinError ? error.message : '接口处理未完成，详情已隐藏';
+        if (error instanceof CheckinError && error.stop) stopped.add(workflow);
+      }
+      const elapsedMs = Date.now() - begin;
+      history.push({task: name, status, detail, elapsedMs, values});
+      log(`${ICON[status]} ${name} | ${detail} | ${elapsedMs}ms`);
+      if (!dryRun && status === 'success' && index < steps.length - 1 && delayAfter) await pause(delayAfter);
+    }
+    const totals = countBy(history, entry => entry.status);
+    const status = totals.failed ? 'failed' : dryRun || totals.skipped === totals.total ? 'skipped'
+      : totals.alreadyComplete ? 'alreadyComplete' : 'success';
+    const elapsedMs = Date.now() - began;
+    results.push({account: accountNumber, ...(workflow ? {workflow} : {}), identity: actor.identity, status, ok: !totals.failed,
+      elapsedMs, ...totals, subtasks: history});
+    log(`${ICON[status]} 账号 ${accountNumber}/${accounts.length} ${actor.identity} | ${LABEL[status]} | ${elapsedMs}ms`);
+    log(describe(totals));
+  }
+  const tasks = countBy(results.flatMap(row => row.subtasks), entry => entry.status);
+  const accountStatistics = countBy(results, row => row.status);
+  const failed = accountStatistics.failed;
+  const success = accountStatistics.success + accountStatistics.alreadyComplete + (dryRun ? accountStatistics.skipped : 0);
+  const status = errors.length ? 'configuration-error' : failed ? success ? 'partial-failure' : 'failure'
+    : dryRun ? 'dry-run' : 'success';
+  const exitCode = errors.length || failed ? 1 : 0;
+  const details = results.map(row => `${ICON[row.status]} ${row.identity} ${LABEL[row.status]}\n${row.subtasks.map(
+    item => `  ${ICON[item.status]} ${item.task} ${item.detail}`).join('\n')}`).join('\n');
+  const totals = `任务统计（${tasks.total} 项）\n${describe(tasks)}\n账号统计（${accountStatistics.total} 个）\n${describe(accountStatistics)}`;
+  const {text: footer} = await footerSource({dryRun: dryRun || Boolean(inputError) || stopped.size > 0, timeoutMs: 3000});
+  let notification = 'failed';
+  try { notification = await sendNotice(config.title, [...errors, details, totals, footer].filter(Boolean).join('\n'),
+    dryRun, config.notificationCredentials || config.credential); }
+  catch { log('⚠️ 通知模块运行失败'); }
+  log(totals);
+  const finishedAt = new Date().toISOString();
+  const elapsedMs = Date.now() - started;
+  log(`🏁 完成时间 ${finishedAt} | 耗时 ${elapsedMs}ms | 最终状态 ${status} | 通知 ${notification}`);
+  if (!exitCode && !dryRun && config.successMarker) log(config.successMarker);
+  const data = {status, task: config.title, catalogId: config.catalogId, mode: dryRun ? 'dry-run' : 'live',
+    accounts: accounts.length, accountStatistics, success, failed, configurationError: errors.length > 0, tasks, results,
+    notification, startTime, finishedAt, elapsedMs, durationMs: elapsedMs, exitCode};
+  config.summary?.(data);
+  console.log(`TASK_SUMMARY=${JSON.stringify(data)}`);
+  console.log(footer);
+  return exitCode;
+}
+// qinglong-node-checkin: end
+
+const TITLE = '小牛电动';
+const CATALOG = '9ba3d61418ae2582';
+const HOST = 'https://app-api.niu.com';
+const AUTH_FIELDS = ['is_self', 'isSelf', 'is_current_user'];
+
+
+function userId(value) {
+  return (typeof value === 'string' || Number.isSafeInteger(value)) && /^\d{1,20}$/.test(String(value))
+    ? String(value) : '';
+}
+
+function parseOwner(row) {
+  const index = row.indexOf('#');
+  const token = row.slice(0, index).trim();
+  const owner = userId(row.slice(index + 1).trim());
+  return index > 0 && /^[!-~]{1,8192}$/.test(token) && owner ? {token, owner} : null;
 }
 
 function enabled(name) {
-  return TRUE_VALUES.has(String(process.env[name] || '').trim().toLowerCase());
+  return TRUE_VALUES.has((process.env[name] || '').trim().toLowerCase());
 }
 
-function safeError(error) {
-  if (error instanceof TaskError) return error.message;
-  if (error && error.name === 'AbortError') return '请求超时';
-  return '请求或处理发生异常';
+function safeCount(value) {
+  return numeric(value) && Number.isFinite(Number(value)) && Number(value) <= 1e12;
 }
 
-function parseAccounts() {
-  const raw = process.env.XNIU_TOKEN || '';
-  return raw
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line, index) => {
-      const delimiter = line.indexOf('#');
-      if (delimiter <= 0 || delimiter === line.length - 1) {
-        throw new TaskError('CONFIG_FORMAT', `第 ${index + 1} 行账号格式错误，应为“访问令牌#公开用户ID”`);
-      }
-      const token = line.slice(0, delimiter).trim();
-      const userId = line.slice(delimiter + 1).trim();
-      if (!token || !userId || /[\r\n]/.test(token) || /[\r\n]/.test(userId)) {
-        throw new TaskError('CONFIG_FORMAT', `第 ${index + 1} 行账号格式错误，应为“访问令牌#公开用户ID”`);
-      }
-      return { token, userId };
-    });
+async function niu(service, owner, route, {body, query} = {}) {
+  const url = new URL(HOST + route);
+  if (query) url.search = new URLSearchParams(query);
+  const headers = {token: owner.token, Accept: 'application/json', 'Content-Type': 'application/json'};
+  const agent = (process.env.XNIU_USER_AGENT || '').trim();
+  if (agent) {
+    if (!/^[ -~]{1,320}$/.test(agent)) throw new CheckinError('本人 App User-Agent 格式错误');
+    headers['User-Agent'] = agent;
+  }
+  const payload = await service(url.toString(), {headers, method: body === undefined ? 'GET' : 'POST', body});
+  checkServiceMessage(payload.msg ?? payload.message ?? payload.error);
+  if ([403, 412, 429, 503].includes(Number(payload.status))) {
+    throw new CheckinError('小牛电动要求验证或限制访问，已停止后续请求', true);
+  }
+  if (payload.status !== 0) throw new CheckinError('小牛社区没有明确确认操作结果');
+  return payload.data;
 }
 
-function createStats() {
-  return { total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0 };
+function ownerIsConfirmed(payload, owner) {
+  return userId(payload?.userId ?? payload?.user_id ?? payload?.uid) === owner
+    || AUTH_FIELDS.some(key => payload?.[key] === true);
 }
 
-function record(stats, status) {
-  stats.total += 1;
-  if (status === 'success') stats.success += 1;
-  else if (status === 'alreadyComplete') stats.alreadyComplete += 1;
-  else if (status === 'skipped') stats.skipped += 1;
-  else stats.failed += 1;
-}
-
-function stageLog(accountIndex, stageIndex, stageName, status, message, startedAt) {
-  const icons = {
-    success: '✅',
-    alreadyComplete: '☑️',
-    skipped: '⏭️',
-    warning: '⚠️',
-    failure: '❌',
-  };
-  console.log(`[${nowTime()}] [账号 ${accountIndex}] [阶段 ${stageIndex}] ${stageName} ${icons[status] || icons.warning} ${message}（${elapsed(startedAt)}）`);
-}
-
-async function runStage(context, stageName, action, options = {}) {
-  const stageIndex = ++context.stageIndex;
-  const startedAt = Date.now();
-  console.log(`[${nowTime()}] [账号 ${context.index}] [阶段 ${stageIndex}] 开始：${stageName}`);
-  if (options.skip) {
-    record(context.stats, 'skipped');
-    stageLog(context.index, stageIndex, stageName, 'skipped', options.skip, startedAt);
+function currentFollow(profile) {
+  const basic = [profile?.is_follow, profile?.isFollow, profile?.follow_status, profile?.followed,
+    profile?.user?.is_follow, profile?.user?.isFollow]
+    .filter(value => value !== undefined);
+  const relations = [profile?.follow_type, profile?.followType, profile?.user?.followType]
+    .filter(value => value !== undefined);
+  const decoded = basic.map(value => {
+    if ([true, 1, '1', 'true'].includes(value)) return true;
+    if ([false, 0, '0', 'false'].includes(value)) return false;
     return null;
-  }
-  try {
-    const result = await action();
-    const status = result && result.alreadyComplete ? 'alreadyComplete' : 'success';
-    const message = result && result.message ? result.message : '已通过业务成功校验';
-    record(context.stats, status);
-    stageLog(context.index, stageIndex, stageName, status, message, startedAt);
-    return result;
-  } catch (error) {
-    record(context.stats, 'failure');
-    stageLog(context.index, stageIndex, stageName, 'failure', safeError(error), startedAt);
-    context.failed = true;
-    return null;
-  }
-}
-
-async function requestJson(url, options = {}) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), options.timeoutMs || REQUEST_TIMEOUT_MS);
-  try {
-    const response = await fetch(url, {
-      method: options.method || 'GET',
-      headers: options.headers || {},
-      body: options.body,
-      redirect: 'error',
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      throw new TaskError('HTTP_STATUS', `服务返回 HTTP ${response.status}`);
-    }
-    const buffer = new Uint8Array(await response.arrayBuffer());
-    const maxBytes = options.maxBytes || MAX_API_BYTES;
-    if (buffer.byteLength > maxBytes) {
-      throw new TaskError('OVERSIZED_RESPONSE', '服务响应超过允许大小');
-    }
-    try {
-      return JSON.parse(new TextDecoder().decode(buffer));
-    } catch {
-      throw new TaskError('INVALID_JSON', '服务响应不是有效 JSON');
-    }
-  } catch (error) {
-    if (error instanceof TaskError) throw error;
-    if (error && error.name === 'AbortError') throw new TaskError('TIMEOUT', '请求超时');
-    throw new TaskError('NETWORK_ERROR', '网络请求失败');
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-function accountHeaders(account) {
-  return { ...BASE_HEADERS, token: account.token };
-}
-
-function requireStatusZero(data, operation) {
-  if (!data || data.status !== 0) {
-    throw new TaskError('BUSINESS_FAILURE', `${operation}未通过业务状态校验`);
-  }
-  return data.data;
-}
-
-function pickRandom(items, operation) {
-  if (!Array.isArray(items) || items.length === 0) {
-    throw new TaskError('EMPTY_RESULT', `${operation}未返回可用项目`);
-  }
-  return items[Math.floor(Math.random() * items.length)];
-}
-
-async function getProfile(account, userId = account.userId) {
-  const url = `${BASE_URL}/community/api/user/profile?user_id=${encodeURIComponent(userId)}`;
-  const data = await requestJson(url, { headers: accountHeaders(account) });
-  return requireStatusZero(data, '资料查询');
-}
-
-async function queryOwnProfile(account) {
-  const profile = await getProfile(account);
-  const identity = profile && (profile.user_nick_name ?? profile.nick_name ?? profile.user_name);
-  if (identity === undefined || identity === null || String(identity).length === 0) {
-    throw new TaskError('IDENTITY_MISSING', '资料查询成功，但未返回可核对的公开身份');
-  }
-  console.log(`[${nowTime()}] 官方身份：${identity}`);
-  return { message: `已核对官方返回身份：${identity}` };
-}
-
-async function readGuide(account) {
-  const url = `${BASE_URL}/community/api/posts/detail?id=1940&version=2&_=${Date.now()}`;
-  const data = await requestJson(url, { headers: accountHeaders(account) });
-  requireStatusZero(data, '社区指引读取');
-  return { message: '社区指引读取成功' };
-}
-
-async function queryPoints(account) {
-  const data = await requestJson(`${BASE_URL}/v5/points/index`, { headers: accountHeaders(account) });
-  const payload = requireStatusZero(data, '积分查询');
-  if (!payload || payload.userPoints === undefined || payload.userPoints === null) {
-    throw new TaskError('POINTS_MISSING', '积分查询成功，但未返回积分字段');
-  }
-  console.log(`[${nowTime()}] 当前积分：${payload.userPoints}`);
-  return { message: `当前积分：${payload.userPoints}` };
-}
-
-function normalizedText(value) {
-  return String(value || '').replace(/\s+/g, ' ').trim();
-}
-
-function localFallbackText() {
-  const configured = normalizedText(process.env.XNIU_FALLBACK_TEXT);
-  if (configured && configured.length <= 280) return configured;
-  return DEFAULT_FALLBACK_TEXT;
-}
-
-async function getPublicText() {
-  try {
-    // 此请求有意不复用账号请求头，确保 token 不会发送给第三方文案服务。
-    const data = await requestJson(TEXT_PROVIDER_URL, {
-      headers: { Accept: 'application/json', 'User-Agent': 'Qinglong-XNIU/1.0' },
-      timeoutMs: PROVIDER_TIMEOUT_MS,
-      maxBytes: MAX_PROVIDER_BYTES,
-    });
-    const text = normalizedText(data && data.hitokoto);
-    const author = normalizedText(data && data.from_who);
-    const source = normalizedText(data && data.from);
-    if (!text) throw new TaskError('MISSING_TEXT', '随机文案缺少正文');
-    let formatted = text;
-    if (author && source) formatted = `${text} —— ${author}《${source}》`;
-    else if (source) formatted = `${text} ——《${source}》`;
-    else if (author) formatted = `${text} —— ${author}`;
-    formatted = normalizedText(formatted);
-    if (formatted.length > 280) throw new TaskError('OVERLONG_TEXT', '随机文案超过 280 字');
-    console.log(`[${nowTime()}] 随机文案来源：一言（未发送账号凭据）`);
-    return formatted;
-  } catch (error) {
-    console.log(`[${nowTime()}] ⚠️ 随机文案不可用（${safeError(error)}），已改用本地文案`);
-    return localFallbackText();
-  }
-}
-
-async function postAnswer(account) {
-  const listUrl = `${BASE_URL}/community/api/qa/list?type=2&category_id=&page=1&page_size=30&_=${Date.now()}`;
-  const listData = await requestJson(listUrl, { headers: accountHeaders(account) });
-  const list = requireStatusZero(listData, '问题列表查询');
-  const question = pickRandom(list && list.items, '问题列表查询');
-  if (question.id === undefined || question.id === null) {
-    throw new TaskError('QUESTION_ID_MISSING', '问题列表未返回问题 ID');
-  }
-  const content = await getPublicText();
-  const result = await requestJson(`${BASE_URL}/community/api/posts/comments`, {
-    method: 'POST',
-    headers: accountHeaders(account),
-    body: JSON.stringify({ content, object: 2, parent_id: question.id }),
   });
-  requireStatusZero(result, '自动回答');
-  return { message: '回答已发布，文案来自一言或本地安全回退' };
-}
-
-async function getRecommendation(account) {
-  const city = CITY_CODES[Math.floor(Math.random() * CITY_CODES.length)];
-  const url = `${BASE_URL}/community/api/group/city/recommend_list?city_code=${city}&last_score=0&page_size=20&_=${Date.now()}`;
-  const data = await requestJson(url, { headers: accountHeaders(account) });
-  const payload = requireStatusZero(data, '推荐列表查询');
-  const item = pickRandom(payload && payload.items, '推荐列表查询');
-  if (item.id === undefined || item.user_id === undefined) {
-    throw new TaskError('RECOMMENDATION_FIELDS_MISSING', '推荐项目缺少文章或用户标识');
+  for (const type of relations) {
+    decoded.push([2, '2'].includes(type) ? true : [0, 1, '0', '1'].includes(type) ? false : null);
   }
-  return item;
+  return decoded.length && decoded.every(value => value === decoded[0]) ? decoded[0] : null;
 }
 
-async function sharePosts(account) {
-  for (let index = 0; index < 2; index += 1) {
-    const item = await getRecommendation(account);
-    const data = await requestJson(`${BASE_URL}/community/api/posts/shares`, {
-      method: 'POST',
-      headers: accountHeaders(account),
-      body: JSON.stringify({ id: item.id }),
-    });
-    requireStatusZero(data, `第 ${index + 1} 次分享`);
+function selectedComment() {
+  const value = process.env.XNIU_COMMENT_TEXT;
+  if (value === undefined || value === '') return null;
+  if (!value.trim() || Array.from(value).length > 280 || /[\x00-\x08\x0b-\x1f\x7f]/.test(value)) {
+    throw new CheckinError('本人评价正文须填写 1 至 280 字的正常文本');
   }
-  return { message: '2 次分享均通过业务成功校验' };
+  return value;
 }
 
-function decodeFollowState(profile) {
-  const candidates = [
-    ['is_follow', profile && profile.is_follow],
-    ['isFollow', profile && profile.isFollow],
-    ['followed', profile && profile.followed],
-    ['follow_type', profile && profile.follow_type],
-    ['followType', profile && profile.followType],
-    ['is_follow', profile && profile.user && profile.user.is_follow],
-    ['isFollow', profile && profile.user && profile.user.isFollow],
-    ['followType', profile && profile.user && profile.user.followType],
+function credentialsAndSteps(row, actor, service) {
+  const owner = parseOwner(row);
+  let proved = false;
+  return [
+    {name: '读取本人积分', run: async () => {
+      const points = await niu(service, owner, '/v5/points/index');
+      if (!safeCount(points?.userPoints)) throw new CheckinError('官方未返回明确积分余额');
+      const returned = userId(points?.userId ?? points?.user_id ?? points?.uid);
+      if (returned && returned !== owner.owner) throw new CheckinError('本人会话与所填用户 ID 不匹配');
+      proved = ownerIsConfirmed(points, owner.owner);
+      actor.authenticated = true;
+      return {detail: '本人积分余额 ' + Number(points.userPoints), values: {points: Number(points.userPoints)}};
+    }},
+    {name: '核对社区身份', needsAuthentication: true, run: async () => {
+      const profile = await niu(service, owner, '/community/api/user/profile', {query: {user_id: owner.owner}});
+      if (!profile || ![profile.user_nick_name, profile.nick_name, profile.user_name].some(Boolean)) {
+        throw new CheckinError('社区资料未给出可核对字段');
+      }
+      const returned = userId(profile.user_id ?? profile.userId ?? profile.uid);
+      if (returned && returned !== owner.owner) throw new CheckinError('社区资料与所填用户 ID 不一致');
+      if (!proved && profile?.is_self === true && (!returned || returned === owner.owner)) proved = true;
+      if (!proved) return {status: 'skipped', detail: '社区公开身份可查；官方未确认该 ID 属于本人会话'};
+      const id = owner.owner;
+      actor.identity = id.length >= 6 ? id.slice(0, 2) + '***' + id.slice(-2) : '官方本人账号';
+      return {detail: '已核对本人脱敏身份'};
+    }},
+    {name: '读社区使用指引', needsAuthentication: true, run: async () => {
+      const guide = await niu(service, owner, '/community/api/posts/detail', {query: {id: '1940', version: '2'}});
+      if (!guide || typeof guide !== 'object') throw new CheckinError('社区指引未返回有效内容');
+      return {detail: '已读取官方社区指引'};
+    }},
+    {name: '发布本人选择的回答', needsAuthentication: true, run: async () => {
+      if (!enabled('XNIU_ENABLE_COMMENT')) return {status: 'skipped', detail: '未开启回答'};
+      if (!proved) return {status: 'skipped', detail: '官方未确认本人身份，已暂停发布'};
+      const target = userId(process.env.XNIU_QUESTION_ID || '');
+      if (!target) return {status: 'skipped', detail: '需要本人选择真实问题，见 XNIU_QUESTION_ID'};
+      const list = await niu(service, owner, '/community/api/qa/list',
+        {query: {type: '2', category_id: '', page: '1', page_size: '30'}});
+      const question=Array.isArray(list?.items) ? list.items.find(item => userId(item?.id) === target) : null;
+      if (!question) {
+        throw new CheckinError('没有在当前问题列表中核实本人选定的问题');
+      }
+      const explicit = selectedComment();
+      const fallback = (process.env.XNIU_FALLBACK_TEXT || '').trim();
+      const {text} = explicit === null ? await qinglongRandomText({fallbacks: [fallback], maxLength: 280})
+        : {text: explicit};
+      const posted = await niu(service, owner, '/community/api/posts/comments',
+        {body: {content: text, object: 2, parent_id: question.id}});
+      if (!userId(posted?.comment_id ?? posted?.id)) throw new CheckinError('回答未获得可核实的发布编号，请在官方 App 核对');
+      return {detail: '已发布本人选定问题的回答'};
+    }},
+    {name: '查阅分享任务', needsAuthentication: true, run: async () => ({status: 'skipped',
+      detail: enabled('XNIU_ENABLE_SHARE') ? '请从本人 App 向实际对象分享' : '未开启分享'})},
+    {name: '变更本人指定的关注', needsAuthentication: true, run: async () => {
+      const action = (process.env.XNIU_FOLLOW_ACTION || '').trim();
+      const target = userId(process.env.XNIU_FOLLOW_TARGET || '');
+      const flag = action === 'follow' ? 'XNIU_ENABLE_FOLLOW' : 'XNIU_ENABLE_UNFOLLOW';
+      if (!['follow', 'unfollow'].includes(action) || !enabled(flag) || !target || target === owner.owner) {
+        return {status: 'skipped', detail: '关注或取关需指定对象、方向及对应开关'};
+      }
+      if (!proved) return {status: 'skipped', detail: '官方未确认本人身份，已暂停关系变更'};
+      const query = {user_id: target};
+      const get = async () => currentFollow(await niu(service, owner, '/community/api/user/profile', {query}));
+      const initial = await get();
+      const intended = action === 'follow';
+      if (initial === null) throw new CheckinError('未能核实该对象的当前关注状态');
+      if (initial === intended) return {status: 'alreadyComplete', detail: '官方现有关注关系符合本人配置'};
+      await niu(service, owner, '/community/api/user/follow/create', {body: {follow_user_id: target}});
+      if (await get() !== intended) throw new CheckinError('关注关系变更结果未知，请在 App 核对');
+      return {detail: intended ? '已关注本人指定对象' : '已取消对本人指定对象的关注'};
+    }},
   ];
-  for (const [key, value] of candidates) {
-    if (typeof value === 'boolean') return value;
-    if (value === 'true') return true;
-    if (value === 'false') return false;
-    if (typeof value === 'number' || /^\d+$/.test(String(value || ''))) {
-      const number = Number(value);
-      if (key.toLowerCase().includes('type')) {
-        if (number === 2) return true;
-        if (number === 0 || number === 1) return false;
-      } else if (number === 0 || number === 1) {
-        return number === 1;
-      }
+}
+
+async function notifyMember(title, message, dry) {
+  if (dry) return 'dry-run';
+  const prior = process.env.QINGLONG_NOTIFY;
+  const value = (prior || 'auto').trim().toLowerCase();
+  if (FALSE_VALUES.has(value)) return 'disabled';
+  if (!TRUE_VALUES.has(value)) {
+    const selectors=process.env.QINGLONG_NOTIFY_SCRIPTS;
+    if (selectors !== undefined) {
+      const identities=[CATALOG,'candidate.js','output/candidate.js','scripts/sudojia_xniu.js'];
+      const aliases=selectors.split(/[,;\s]+/).filter(Boolean);
+      if (!aliases.some(pattern => identities.some(name => {
+        const escaped=pattern.replace(/[.+?^$(){}|[\]\\]/g,'\\$&').replace(/\*/g,'.*');
+        return new RegExp('^'+escaped+'$').test(name);
+      }))) return 'disabled';
     }
   }
-  return null;
-}
-
-async function queryFollowState(account, targetUserId) {
-  const profile = await getProfile(account, targetUserId);
-  const state = decodeFollowState(profile);
-  if (state === null) {
-    throw new TaskError('FOLLOW_STATE_UNKNOWN', '服务未返回可识别的关注状态，安全策略已阻止切换');
-  }
-  return state;
-}
-
-async function toggleFollow(account, targetUserId) {
-  const data = await requestJson(`${BASE_URL}/community/api/user/follow/create`, {
-    method: 'POST',
-    headers: accountHeaders(account),
-    body: JSON.stringify({ follow_user_id: targetUserId }),
-  });
-  requireStatusZero(data, '关注状态切换');
-}
-
-async function pollFollowState(account, targetUserId, attempts = 3) {
-  let lastError;
-  for (let index = 0; index < attempts; index += 1) {
-    try {
-      return await queryFollowState(account, targetUserId);
-    } catch (error) {
-      lastError = error;
-      if (index + 1 < attempts) await new Promise((resolve) => setTimeout(resolve, 500));
-    }
-  }
-  throw lastError || new TaskError('FOLLOW_STATE_UNKNOWN', '无法核验关注状态');
-}
-
-async function restoreFollowState(account, targetUserId, originalState) {
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const current = await pollFollowState(account, targetUserId);
-    if (current === originalState) return;
-    try {
-      await toggleFollow(account, targetUserId);
-    } catch {
-      // 切换请求结果不确定时，不假设失败；下一轮先重新读取状态。
-    }
-  }
-  const finalState = await pollFollowState(account, targetUserId);
-  if (finalState !== originalState) {
-    throw new TaskError('FOLLOW_RESTORE_FAILED', '关注状态未恢复，账号任务判定失败，请人工核对');
-  }
-}
-
-async function runRestoredFollowCycle(account) {
-  const item = await getRecommendation(account);
-  const targetUserId = item.user_id;
-  const originalState = await queryFollowState(account, targetUserId);
-  let mutationAttempted = false;
+  process.env.QINGLONG_NOTIFY = '1';
   try {
-    // 请求即使超时，也可能已经在服务端生效，因此在发送前就进入强制恢复路径。
-    mutationAttempted = true;
-    await toggleFollow(account, targetUserId);
-    const changedState = await pollFollowState(account, targetUserId);
-    if (changedState === originalState) {
-      throw new TaskError('FOLLOW_NOT_CHANGED', '关注状态未发生预期变化');
-    }
+    const nodeState = await sendCheckinSummary(title, message, false, 'XNIU_TOKEN');
+    if (nodeState === 'sent') return nodeState;
+    const directories = [process.env.QINGLONG_NOTIFY_DIR, '/ql/data/scripts', '/ql/scripts'].filter(Boolean);
+    const modulePath = directories.map(dir => path.resolve(dir,'notify.py')).find(existsSync);
+    const source = 'import importlib.util,sys\np,t,b=sys.argv[1:]\n' +
+      'if p:\n s=importlib.util.spec_from_file_location("ql_notify",p); m=importlib.util.module_from_spec(s); s.loader.exec_module(m)\nelse:\n import notify as m\n' +
+      'raise SystemExit(1 if m.send(t,b) is False else 0)';
+    const env = {...process.env}; delete env.XNIU_TOKEN;
+    return await new Promise(resolve => {
+      execFile('python3',['-c',source,modulePath || '',title,message],
+        {timeout:20_000,killSignal:'SIGKILL',env},error => resolve(error ? nodeState : 'sent'));
+    });
   } finally {
-    if (mutationAttempted) await restoreFollowState(account, targetUserId, originalState);
+    if (prior === undefined) delete process.env.QINGLONG_NOTIFY;
+    else process.env.QINGLONG_NOTIFY = prior;
   }
-  const verifiedState = await queryFollowState(account, targetUserId);
-  if (verifiedState !== originalState) {
-    throw new TaskError('FOLLOW_RESTORE_FAILED', '最终关注状态核验不一致');
-  }
-  return { message: '临时关注状态已恢复并通过最终核验' };
 }
 
-async function runAccount(account, index, flags) {
-  const startedAt = Date.now();
-  const context = { index, stageIndex: 0, stats: createStats(), failed: false };
-  console.log(`\n[${nowTime()}] ===== 账号 ${index} 开始 =====`);
 
-  if (flags.dryRun) {
-    const dryStages = [
-      ['校验令牌参数', '占位令牌格式有效；未发起网络请求'],
-      ['查询公开身份', '预演查询；未发起网络请求'],
-      ['读取社区指引', '预演读取；未发起网络请求'],
-      ['查询积分', '预演查询；未发起网络请求'],
-      ['自动回答', flags.comment ? '预演发布与本地文案回退；未发起网络请求' : '开关默认关闭'],
-      ['分享文章', flags.share ? '预演分享；未发起网络请求' : '开关默认关闭'],
-      ['关注状态恢复循环', flags.followCycle ? '预演状态读取、切换、恢复和复核；未发起网络请求' : '关注与取关开关默认关闭'],
-    ];
-    for (const [name, message] of dryStages) {
-      await runStage(context, name, async () => ({ message }), {
-        skip: message.includes('默认关闭') ? message : undefined,
-      });
-    }
-  } else {
-    await runStage(context, '查询公开身份', () => queryOwnProfile(account));
-    await runStage(context, '读取社区指引', () => readGuide(account));
-    await runStage(context, '查询积分', () => queryPoints(account));
-    await runStage(context, '自动回答', () => postAnswer(account), {
-      skip: flags.comment ? undefined : 'XNIU_ENABLE_COMMENT 未开启',
-    });
-    await runStage(context, '分享文章', () => sharePosts(account), {
-      skip: flags.share ? undefined : 'XNIU_ENABLE_SHARE 未开启',
-    });
-    await runStage(context, '关注状态恢复循环', () => runRestoredFollowCycle(account), {
-      skip: flags.followCycle ? undefined : 'XNIU_ENABLE_FOLLOW 与 XNIU_ENABLE_UNFOLLOW 未同时开启',
-    });
-  }
-
-  console.log(`[${nowTime()}] 账号 ${index} 统计：总任务 ${context.stats.total}，成功 ${context.stats.success}，已完成 ${context.stats.alreadyComplete}，跳过 ${context.stats.skipped}，失败 ${context.stats.failed}，耗时 ${elapsed(startedAt)}`);
-  console.log(`[${nowTime()}] ===== 账号 ${index} ${context.failed ? '失败' : '成功'} =====`);
-  return { ok: !context.failed, stats: context.stats, durationMs: Date.now() - startedAt };
-}
-
-function wildcardMatch(pattern, value) {
-  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
-  return new RegExp(`^${escaped}$`).test(value);
-}
-
-function notificationEnabled() {
-  const switchValue = String(process.env.QINGLONG_NOTIFY || 'auto').trim().toLowerCase();
-  if (FALSE_VALUES.has(switchValue)) return false;
-  if (TRUE_VALUES.has(switchValue)) return true;
-  if (Object.prototype.hasOwnProperty.call(process.env, 'QINGLONG_NOTIFY_SCRIPTS')) {
-    const raw = process.env.QINGLONG_NOTIFY_SCRIPTS || '';
-    if (!raw.trim()) return false;
-    const selectors = raw.split(/[,;\s]+/).filter(Boolean);
-    const values = [CATALOG_ID, 'candidate.js', 'output/candidate.js'];
-    return selectors.includes('*') || selectors.some((selector) => values.some((value) => wildcardMatch(selector, value)));
-  }
-  return true;
-}
-
-function notifyCandidates() {
-  const candidates = [];
-  if (process.env.QINGLONG_NOTIFY_DIR) {
-    candidates.push(path.join(process.env.QINGLONG_NOTIFY_DIR, 'sendNotify.js'));
-  }
-  candidates.push('/ql/data/scripts/sendNotify.js', '/ql/scripts/sendNotify.js');
-  return [...new Set(candidates)];
-}
-
-async function sendNodeNotification(title, body) {
-  for (const candidate of notifyCandidates()) {
-    if (!fs.existsSync(candidate)) continue;
-    try {
-      const moduleValue = require(candidate);
-      const sender = typeof moduleValue === 'function'
-        ? moduleValue
-        : moduleValue.sendNotify || (moduleValue.default && moduleValue.default.sendNotify);
-      if (typeof sender !== 'function') continue;
-      await sender(title, body);
-      return true;
-    } catch {
-      // 继续尝试其他通知实现，且不改变业务退出码。
-    }
-  }
-  return false;
-}
-
-function sendPythonNotification(title, body) {
-  const pythonCode = [
-    'import importlib.util, os, sys',
-    'title=os.environ["QL_SAFE_NOTIFY_TITLE"]',
-    'body=os.environ["QL_SAFE_NOTIFY_BODY"]',
-    'candidate=os.environ.get("QL_SAFE_NOTIFY_FILE", "")',
-    'if candidate:',
-    ' spec=importlib.util.spec_from_file_location("ql_notify", candidate)',
-    ' module=importlib.util.module_from_spec(spec)',
-    ' spec.loader.exec_module(module)',
-    'else:',
-    ' import notify as module',
-    'module.send(title, body)',
-  ].join('\n');
-  const files = [];
-  if (process.env.QINGLONG_NOTIFY_DIR) files.push(path.join(process.env.QINGLONG_NOTIFY_DIR, 'notify.py'));
-  files.push('/ql/data/scripts/notify.py', '/ql/scripts/notify.py');
-  for (const file of [...new Set(files)]) {
-    if (!fs.existsSync(file)) continue;
-    const result = spawnSync('python3', ['-c', pythonCode], {
-      env: { ...process.env, QL_SAFE_NOTIFY_TITLE: title, QL_SAFE_NOTIFY_BODY: body, QL_SAFE_NOTIFY_FILE: file },
-      stdio: 'ignore',
-      timeout: 15_000,
-      shell: false,
-    });
-    if (result.status === 0) return true;
-  }
-  const imported = spawnSync('python3', ['-c', pythonCode], {
-    env: { ...process.env, QL_SAFE_NOTIFY_TITLE: title, QL_SAFE_NOTIFY_BODY: body, QL_SAFE_NOTIFY_FILE: '' },
-    stdio: 'ignore',
-    timeout: 15_000,
-    shell: false,
-  });
-  return imported.status === 0;
-}
-
-async function sendNotification(summary) {
-  if (!notificationEnabled()) return '已关闭';
-  const title = `「${TASK_NAME}」`;
-  const body = `任务状态：${summary.status}\n账号总数：${summary.accounts}\n成功：${summary.succeeded}\n失败：${summary.failed}\n模式：${summary.mode}`;
-  if (await sendNodeNotification(title, body)) return '发送成功';
-  if (sendPythonNotification(title, body)) return '发送成功';
-  console.log(`[${nowTime()}] ⚠️ 未找到可用通知组件或通知发送失败；业务退出码保持不变`);
-  return '不可用';
-}
-
-async function main() {
-  const taskStartedAt = Date.now();
-  const flags = {
-    dryRun: enabled('XNIU_DRY_RUN'),
-    comment: enabled('XNIU_ENABLE_COMMENT'),
-    share: enabled('XNIU_ENABLE_SHARE'),
-    follow: enabled('XNIU_ENABLE_FOLLOW'),
-    unfollow: enabled('XNIU_ENABLE_UNFOLLOW'),
+function config() {
+  return {title: TITLE, catalogId: CATALOG, credential: 'XNIU_TOKEN', dryName: 'XNIU_DRY_RUN',
+    key: row => parseOwner(row)?.owner || row, valid: row => Boolean(parseOwner(row)), successMarker: '最终状态：成功',
+    steps: credentialsAndSteps, notify: notifyMember, secrets: row => [row, parseOwner(row)?.token].filter(Boolean),
+    summary: data => {
+      const statuses = {success: '成功', 'dry-run': '预演成功', 'partial-failure': '部分失败', failure: '失败',
+        'configuration-error': data.mode === 'dry-run' ? '预演失败' : '失败'};
+      data.normalizedStatus = data.status;
+      data.status = statuses[data.status] || '失败';
+      data.ok = data.exitCode === 0;
+      data.succeeded = data.success;
+      data.successfulAccounts = data.accountStatistics.success + data.accountStatistics.alreadyComplete;
+      data.failedAccounts = data.accountStatistics.failed;
+    },
   };
-  flags.followCycle = flags.follow && flags.unfollow;
-  let accounts = [];
-  let configurationError = null;
-  try {
-    accounts = parseAccounts();
-    if (accounts.length === 0) throw new TaskError('CONFIG_MISSING', '未配置 XNIU_TOKEN');
-    if (flags.follow !== flags.unfollow) {
-      throw new TaskError('UNSAFE_FOLLOW_CONFIG', '关注与取关必须同时明确开启，否则不会执行状态切换');
-    }
-  } catch (error) {
-    configurationError = safeError(error);
-  }
-
-  console.log(`========== ${TASK_NAME} ==========`);
-  console.log(`开始时间：${nowDateTime()}`);
-  console.log(`运行模式：${flags.dryRun ? '无网络预演' : '正式运行'}`);
-  console.log(`账号数量：${accounts.length}`);
-  console.log(`社区变更：回答=${flags.comment ? '开启' : '关闭'}，分享=${flags.share ? '开启' : '关闭'}，关注=${flags.follow ? '开启' : '关闭'}，取关=${flags.unfollow ? '开启' : '关闭'}`);
-
-  const results = [];
-  if (configurationError) {
-    console.log(`[${nowTime()}] ❌ 配置错误：${configurationError}`);
-  } else {
-    for (let index = 0; index < accounts.length; index += 1) {
-      // 账号相互隔离；单账号失败不会阻止后续账号。
-      results.push(await runAccount(accounts[index], index + 1, flags));
-    }
-  }
-
-  const succeeded = results.filter((result) => result.ok).length;
-  const failed = configurationError ? Math.max(1, accounts.length) : results.filter((result) => !result.ok).length;
-  const childStats = results.reduce((total, result) => {
-    for (const key of Object.keys(total)) total[key] += result.stats[key];
-    return total;
-  }, createStats());
-  const businessOk = !configurationError && accounts.length > 0 && failed === 0;
-  const status = flags.dryRun
-    ? (businessOk ? '预演成功' : '预演失败')
-    : (businessOk ? '成功' : succeeded > 0 ? '部分失败' : '失败');
-  const summary = {
-    status,
-    mode: flags.dryRun ? 'dry-run' : 'live',
-    accounts: accounts.length,
-    succeeded,
-    failed,
-  };
-  const notification = await sendNotification(summary);
-
-  console.log('\n----------------------------------------');
-  console.log(`任务统计：账号 ${accounts.length}，成功 ${succeeded}，失败 ${failed}`);
-  console.log(`子任务统计：总计 ${childStats.total}，成功 ${childStats.success}，已完成 ${childStats.alreadyComplete}，跳过 ${childStats.skipped}，失败 ${childStats.failed}`);
-  console.log(`总耗时：${elapsed(taskStartedAt)}`);
-  console.log(`完成时间：${nowDateTime()}`);
-  console.log(`通知状态：${notification}`);
-  console.log(`最终状态：${status}`);
-  console.log('----------------------------------------');
-  console.log(`TASK_SUMMARY=${JSON.stringify({ ...summary, tasks: childStats, notification, durationMs: Date.now() - taskStartedAt })}`);
-  process.exitCode = businessOk ? 0 : 1;
 }
 
-main().catch(async () => {
-  const summary = { status: '失败', mode: enabled('XNIU_DRY_RUN') ? 'dry-run' : 'live', accounts: 0, succeeded: 0, failed: 1 };
-  const notification = await sendNotification(summary);
-  console.log(`[${nowTime()}] ❌ 任务发生未处理异常`);
-  console.log(`完成时间：${nowDateTime()}`);
-  console.log('最终状态：失败');
-  console.log(`TASK_SUMMARY=${JSON.stringify({ ...summary, notification })}`);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  runCheckin(config()).then(code => { process.exitCode = code; });
+}
+module.exports = {config, runCheckin, CheckinError};

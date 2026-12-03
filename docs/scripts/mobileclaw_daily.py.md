@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/mobileclaw_daily.py`
 - 青龙命令：`python3 scripts/mobileclaw_daily.py`
 - 建议 Cron：`43 10 * * *`
-- 发布哈希：`b80a28902cb3e988dabaf16c232235815d8cc639cefa9e2ae94a03fa58008ab1`
+- 发布哈希：`8e153216f90647549411f214bd68d5a1e153f82048ffe04e4e397814b7259898`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -86,7 +86,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b80a28902cb3e988dabaf16c232235815d8cc639cefa9e2ae94a03fa58008ab1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b3544e22472e1ab2`。
+SHA-256 `8e153216f90647549411f214bd68d5a1e153f82048ffe04e4e397814b7259898`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b3544e22472e1ab2`。
 
 ## 副作用与风险
 

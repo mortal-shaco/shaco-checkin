@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/sudojia_paotea.js`
 - 青龙命令：`node scripts/sudojia_paotea.js`
 - 建议 Cron：`58 1 * * *`
-- 发布哈希：`25b5e365bc4240897270ffa60ebabd5abbfb5851b30fa91e0aad15bd5e963444`
-- 许可证：`GPL-3.0`
+- 发布哈希：`5acfc66f054ba183281e11a692d81fcda5b2a3ba99ec3f2b06cc8f0732ce2c8b`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -16,6 +16,8 @@
 - 逐行多账号独立执行和失败退出
 - 完全断网预演、分阶段脱敏日志和单行结构化总结
 - 青龙通知及全局通知开关，通知异常不改变业务退出码
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
 
 ## 环境变量与参数
 
@@ -70,7 +72,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `25b5e365bc4240897270ffa60ebabd5abbfb5851b30fa91e0aad15bd5e963444`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/be649dd5fba997a7`。
+SHA-256 `5acfc66f054ba183281e11a692d81fcda5b2a3ba99ec3f2b06cc8f0732ce2c8b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/be649dd5fba997a7`。
 
 ## 副作用与风险
 
@@ -79,4 +81,4 @@ SHA-256 `25b5e365bc4240897270ffa60ebabd5abbfb5851b30fa91e0aad15bd5e963444`；基
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/wx_mini/sudojia_paotea.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/be649dd5fba997a7/sudojia_paotea.js`。

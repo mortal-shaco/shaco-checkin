@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/deepflood_checkin.py`
 - 青龙命令：`python3 scripts/deepflood_checkin.py`
 - 建议 Cron：`0 0 * * *`
-- 发布哈希：`820f392d339eac8de2b13af6864f41ce38d2864af0e948fb074c49c2477d5ac9`
+- 发布哈希：`bb002f18c9a3453722e8276b5a44037cfd235511c0ee98d211b28a8a6ac08ee5`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -17,6 +17,8 @@
 - 正式运行通过青龙 notify.py 发送脱敏汇总，支持全局通知开关，预演显示同内容通知预览
 - 显示官方返回的非敏感账号身份、编号阶段、耗时与账号及任务统计
 - 保留 SUMMARY_JSON 并追加唯一单行 TASK_SUMMARY，配置或业务失败非零退出
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
 
 ## 环境变量与参数
 
@@ -106,7 +108,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `820f392d339eac8de2b13af6864f41ce38d2864af0e948fb074c49c2477d5ac9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/01d51606a735260a`。
+SHA-256 `bb002f18c9a3453722e8276b5a44037cfd235511c0ee98d211b28a8a6ac08ee5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/01d51606a735260a`。
 
 ## 副作用与风险
 
@@ -115,4 +117,4 @@ SHA-256 `820f392d339eac8de2b13af6864f41ce38d2864af0e948fb074c49c2477d5ac9`；基
 
 ## 许可证与来源
 
-上游 `agluo/ql-script-hub` / `deepflood_checkin.py` / `a8d39b97cb22c3ac657089014df754342b456ff6`。
+作者自有来源 `candidates/01d51606a735260a/deepflood_checkin.py`。

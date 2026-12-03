@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/quwork_daily.py`
 - 青龙命令：`python3 scripts/quwork_daily.py`
 - 建议 Cron：`13 11 * * *`
-- 发布哈希：`38ae5a843d802d3dccb7d7369506851439944e3e3055d7f38822e540313415f7`
+- 发布哈希：`575434a76633d6fa9985b7199e9fa250427c073f66ca8485c1b42ebaa66505f4`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -97,7 +97,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `38ae5a843d802d3dccb7d7369506851439944e3e3055d7f38822e540313415f7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/10eace6dbc68fc46`。
+SHA-256 `575434a76633d6fa9985b7199e9fa250427c073f66ca8485c1b42ebaa66505f4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/10eace6dbc68fc46`。
 
 ## 副作用与风险
 

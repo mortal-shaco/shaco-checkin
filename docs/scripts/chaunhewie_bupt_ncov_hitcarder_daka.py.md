@@ -4,14 +4,16 @@
 - 脚本路径：`scripts/chaunhewie_bupt_ncov_hitcarder_daka.py`
 - 青龙命令：`python3 scripts/chaunhewie_bupt_ncov_hitcarder_daka.py`
 - 建议 Cron：`6 0 * * *`
-- 发布哈希：`1366f3aa0d68c1c23c89b0475dcefa75a1cd0269b1a76be6f328d724e423b79d`
+- 发布哈希：`5b0b6ea28d8e719ddfbb049014fd813d2bbe73e451466c17f87e0a7d622832fd`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 通过北邮统一认证登录并查询健康打卡历史记录，显示校方返回的可展示姓名和历史填报日期。
+- 通过北邮统一认证登录并查询健康打卡历史记录，显示历史填报日期。
 - 可在人工核对当天表单后按账号启用健康打卡提交，并校验校方的业务结果。
 - 支持逐账号处理、断网配置预演、脱敏任务汇总和青龙通知。
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
+- 逐阶段显示实际进度，只按序号识别账号，隐藏校方返回的完整姓名。
 
 ## 环境变量与参数
 
@@ -80,7 +82,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `1366f3aa0d68c1c23c89b0475dcefa75a1cd0269b1a76be6f328d724e423b79d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d3e9143f36aa1ed9`。
+SHA-256 `5b0b6ea28d8e719ddfbb049014fd813d2bbe73e451466c17f87e0a7d622832fd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d3e9143f36aa1ed9`。
 
 ## 副作用与风险
 

@@ -1,15 +1,55 @@
 {
   "catalogId": "dfe95bcc2e664575",
-  "candidateSha256": "df069487279c3537c681f9b656a940cab1e4e32ff2321491cde93ef7bfafd722",
+  "candidateSha256": "e815a9e7ae80679330b7b250369f5173762e5e87d4bc3102a50a8154d3b42b37",
   "mode": "basic",
   "exitCode": 0,
   "businessResult": "not-verified",
-  "testedAt": "2026-11-05T07:45:04.332419+00:00",
+  "testedAt": "2026-12-02T13:03:15.945507+00:00",
   "checks": [
     "exact-hash",
     "syntax",
     "provenance",
     "license",
     "usage-documentation"
-  ]
+  ],
+  "offlineMock": {
+    "candidateSha256": "e815a9e7ae80679330b7b250369f5173762e5e87d4bc3102a50a8154d3b42b37",
+    "previousCandidateSha256": "8c039170151fffdeea80c573eefd07f6495359113d0694f6b8703f6a0c62222e",
+    "publicSha256": "0be15929bf017c366b292e9d60184e6bed4b27c0ea8712559f0048f3b7cb82e8",
+    "path": "scripts/startup.py",
+    "cron": "*/5 8-18 * * 1-5",
+    "sourceRedistributionVerified": true,
+    "mock": {
+      "path": ".cache/concentrated-release-20261202/yuketang-safe-log/mock-candidate.log",
+      "logSha256": "f678c8c7046ebefdfeeba795918aa075b1f0c8fbca1043bac8cc41937e4a2e71",
+      "passed": 8,
+      "testedSha256": "e815a9e7ae80679330b7b250369f5173762e5e87d4bc3102a50a8154d3b42b37",
+      "exitCode": 0
+    },
+    "accountOutput": "stable-numeric-label",
+    "realAccountRequests": 0,
+    "realWrites": 0,
+    "package": {
+      "sha256": "9227161fb28d0f0fbef204f5c6cda17692a2ad2701facc631200b4a5f6657428",
+      "mock": {
+        "path": ".cache/concentrated-release-20261202/yuketang-safe-log/mock-packaged.log",
+        "logSha256": "1713548ea9a5e4e43a0980e32f82dfd8fe25bfabf24a43ed226bb887c4e35c79",
+        "passed": 8,
+        "testedSha256": "9227161fb28d0f0fbef204f5c6cda17692a2ad2701facc631200b4a5f6657428",
+        "exitCode": 0
+      },
+      "cli": {
+        "YUKETANG_ACCOUNTS": {
+          "path": ".cache/concentrated-release-20261202/yuketang-safe-log/package-YUKETANG_ACCOUNTS.log",
+          "logSha256": "f325b71a6b047db2b36f1bf11c2908bb98d8bff49bbac34973a92660e167f0aa",
+          "status": "dry-run"
+        },
+        "USER_INFO": {
+          "path": ".cache/concentrated-release-20261202/yuketang-safe-log/package-USER_INFO.log",
+          "logSha256": "f488da3ad0b2401dede36b98304fa15435702c1309022e2549bf2a7fc7ccc975",
+          "status": "dry-run"
+        }
+      }
+    }
+  }
 }

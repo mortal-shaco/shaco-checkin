@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/comicai_ai_cookie.py`
 - 青龙命令：`python3 scripts/comicai_ai_cookie.py`
 - 建议 Cron：`46 1 * * *`
-- 发布哈希：`a071630a7120f8aa2aa82f158eb394f37d7015a77e6ac5492434538aa40edd61`
+- 发布哈希：`adaac13302bb59f5438c37cef4b9e66bf7f11d7d077f38643361baa8786917dc`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -17,6 +17,7 @@
 - 完全断网预演及配置校验
 - 分阶段时间轴日志、账号及子任务统计、单行 TASK_SUMMARY JSON
 - 向青龙 notify.py 发送脱敏总结，通知不可用或失败时保留业务退出码
+- 补齐启动图标、分阶段进度或统计的缺项，保留运行模式与旧日志字段。
 
 ## 环境变量与参数
 
@@ -85,7 +86,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `a071630a7120f8aa2aa82f158eb394f37d7015a77e6ac5492434538aa40edd61`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b33f4d715d28a216`。
+SHA-256 `adaac13302bb59f5438c37cef4b9e66bf7f11d7d077f38643361baa8786917dc`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b33f4d715d28a216`。
 
 ## 副作用与风险
 

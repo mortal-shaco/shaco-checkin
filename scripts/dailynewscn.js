@@ -8,7 +8,7 @@ cron: 0 15 9 * * *
 参数：DAILYNEWSCN_LIST 为必填执行标记，填写 1 即可，无需注册、Cookie 或 Token。
 兼容旧变量中的非空值；按非空行读取，但公开日报只获取一次，不向接口发送这些值。
 DAILYNEWSCN_DRY_RUN=1：完全断网预演，包括模拟通知，不加载通知模块。
-QINGLONG_NOTIFY 未设置时按上架状态，可用 0、false、no、off 禁用。
+QINGLONG_NOTIFY 默认 1，可用 0、false、no、off 禁用。
 QINGLONG_NOTIFY_DIR 可选：青龙 sendNotify.js 所在目录。
 DAILYNEWSCN_TASK 默认 dailynewscn；填写 bdhot 仅获取百度热搜榜；填写 chouq 仅随机抽签。
 日报保持 cron: 0 15 9 * * *；百度榜另建青龙任务指向同一文件，
@@ -115,6 +115,89 @@ SOFTWARE.
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
+let summaryFooterPromise;
+function runSummaryFooter(dryRun) {
+  if (!summaryFooterPromise) summaryFooterPromise = qinglongRandomText({dryRun, timeoutMs: 3000});
+  return summaryFooterPromise;
+}
+
 const https = require('node:https');
 const http = require('node:http');
 const fs = require('node:fs');
@@ -296,7 +379,8 @@ async function main() {
   log('阶段 3/3：发送任务总结');
   const body = `账号总数：0（无需账号）\n任务总数：1；成功：${success}；失败：${failure}；跳过：${skipped}\n状态：${status}` +
     (status === 'success' ? `\n【${TITLE}】\n` + report.join('\n') : '');
-  const notification = await notify(body);
+  const {text: _qlFooter} = await runSummaryFooter(dryRun);
+  const notification = await notify((body + '\n' + _qlFooter));
   log(`通知结果：${notification}；阶段耗时 ${Date.now() - notifyStart} 毫秒`);
   const finishedAt = new Date().toISOString();
   console.log('--------------------------------');
@@ -304,6 +388,7 @@ async function main() {
   log(`完成时间：${finishedAt}；总耗时：${Date.now() - started} 毫秒；通知状态：${notification}；最终状态：${status}`);
   console.log('TASK_SUMMARY=' + JSON.stringify({ task, mode: dryRun ? 'dry-run' : 'live', status, accounts: { total: 0, success: 0, failure: 0 }, tasks: { total: 1, success, alreadyComplete: 0, skipped, failure }, notification, startedAt: new Date(started).toISOString(), finishedAt, elapsedMs: Date.now() - started }));
   process.exitCode = failure ? 1 : 0;
+  console.log(_qlFooter);
 }
 (isOil ? mainOil : main)();
 
@@ -374,7 +459,8 @@ async function mainOil() {
   const beginNotify = Date.now();
   log('阶段 3/3：发送任务总结');
   const body = `账号总数：0（无需账号）\n地区任务总数：${entries.length || 1}；成功：${success}；失败：${failure}；跳过：${skipped}\n状态：${status}` + (reports.length ? '\n【今日油价】\n' + reports.join('\n\n') : '');
-  const notification = await notify(body);
+  const {text: _qlFooter} = await runSummaryFooter(dryRun);
+  const notification = await notify((body + '\n' + _qlFooter));
   log(`通知结果：${notification}；阶段耗时 ${Date.now() - beginNotify} 毫秒`);
   const finishedAt = new Date().toISOString();
   console.log('--------------------------------');
@@ -382,4 +468,5 @@ async function mainOil() {
   log(`完成时间：${finishedAt}；总耗时：${Date.now() - started} 毫秒；通知状态：${notification}；最终状态：${status}`);
   console.log('TASK_SUMMARY=' + JSON.stringify({ task, mode: dryRun ? 'dry-run' : 'live', status, accounts: { total: 0, success: 0, failure: 0 }, tasks: { total: entries.length || 1, success, alreadyComplete: 0, skipped, failure }, notification, startedAt: new Date(started).toISOString(), finishedAt, elapsedMs: Date.now() - started }));
   process.exitCode = failure ? 1 : 0;
+  console.log(_qlFooter);
 }

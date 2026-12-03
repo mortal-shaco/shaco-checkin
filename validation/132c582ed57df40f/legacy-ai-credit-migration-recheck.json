@@ -1,0 +1,364 @@
+{
+  "packages": {
+    "132c582ed57df40f": {
+      "raw": "55f44d4b1e6cc348d9724f6c6f76ad7085c5b17b8b9529bc82bbe2519230fc7a",
+      "package": "26320ff06c3d97749d80a8196dae90ba9c1b0aeca70bf739f4e48b6fa5960e01"
+    },
+    "71de90498a3a6ded": {
+      "raw": "eb9efb7615115e8ece0155ce870a31c6afd1a8c6ebbc1da21bd9a2ef9f9deb3a",
+      "package": "b0b1f89c2af9fef5e81bfc24ba9f5e56d1945db2f2577ce0aa9aff4ff182ec76"
+    }
+  },
+  "cases": {
+    "af0ae4c86279f8da": [
+      {
+        "catalogId": "132c582ed57df40f",
+        "mode": "--wb-signin auto",
+        "command": "python3 scripts/workbuddy_daily.py --wb-signin auto",
+        "fixtureKeys": [
+          "WORKBUDDY_ACCOUNTS",
+          "WORKBUDDY_DRY_RUN"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/af0ae4c86279f8da-132c582ed57df40f-1.log",
+        "logSha256": "33cfe1854a1c72ac68ad8cefa01a52cfff0f60e979c0246a5fdf9250e4d4da4c",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1
+      }
+    ],
+    "b9568e36a63bbfb0": [
+      {
+        "catalogId": "132c582ed57df40f",
+        "mode": "--buddy-credits run",
+        "command": "python3 scripts/workbuddy_daily.py --buddy-credits run",
+        "fixtureKeys": [
+          "BUDDY_CREDITS_ACCOUNTS",
+          "BUDDY_CREDITS_DRY_RUN"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/b9568e36a63bbfb0-132c582ed57df40f-1.log",
+        "logSha256": "355ecf1f1bb4eef02b49be338e2eb65e2a6b753c71195543d9210f02cbb65642",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1
+      }
+    ],
+    "14ad185aa4ba68dc": [
+      {
+        "catalogId": "71de90498a3a6ded",
+        "mode": "checkin",
+        "command": "python3 scripts/trae_checkin.py checkin",
+        "fixtureKeys": [
+          "TRAE_WORK_ACCOUNTS",
+          "TRAE_WORK_DRY_RUN",
+          "TRAE_WORK_WEB_PROFILE"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/14ad185aa4ba68dc-71de90498a3a6ded-1.log",
+        "logSha256": "2ba521d41b14d522a92ce78ddef39a5b31d48ad1f9b7f7f0d5f7eb55d43ff6f7",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1
+      },
+      {
+        "catalogId": "71de90498a3a6ded",
+        "mode": "status",
+        "command": "python3 scripts/trae_checkin.py status",
+        "fixtureKeys": [
+          "TRAE_WORK_ACCOUNTS",
+          "TRAE_WORK_DRY_RUN",
+          "TRAE_WORK_WEB_PROFILE"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/14ad185aa4ba68dc-71de90498a3a6ded-2.log",
+        "logSha256": "331523db6ed9cc33d97d944ca84505d6e6acf957717bdf33042e90abe7310f8b",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1
+      }
+    ],
+    "6668281a78cdb694": [
+      {
+        "catalogId": "132c582ed57df40f",
+        "mode": "--wb-signin auto",
+        "command": "python3 scripts/workbuddy_daily.py --wb-signin auto",
+        "fixtureKeys": [
+          "CHECKIN_BASE_DIR",
+          "DAILY_CHECKIN_ACCOUNTS",
+          "DAILY_CHECKIN_DRY_RUN",
+          "DAILY_CHECKIN_PRODUCT"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/6668281a78cdb694-132c582ed57df40f-1.log",
+        "logSha256": "fb6c7bda5b75aead584544507404da33f53fc01fbc2c76f6fdfbabd577d24c5e",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1
+      },
+      {
+        "catalogId": "71de90498a3a6ded",
+        "mode": "checkin",
+        "command": "python3 scripts/trae_checkin.py checkin",
+        "fixtureKeys": [
+          "CHECKIN_BASE_DIR",
+          "DAILY_CHECKIN_ACCOUNTS",
+          "DAILY_CHECKIN_DRY_RUN",
+          "DAILY_CHECKIN_PRODUCT"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/6668281a78cdb694-71de90498a3a6ded-2.log",
+        "logSha256": "88cb3c3cab0e61c18704110dc054a5127465a5d47349edc155eae9df47364bb6",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1
+      }
+    ],
+    "ed929736b882170c": [
+      {
+        "catalogId": "132c582ed57df40f",
+        "mode": "--wb-signin auto --legacy-ai-credit",
+        "command": "python3 scripts/workbuddy_daily.py --wb-signin auto --legacy-ai-credit",
+        "fixtureKeys": [
+          "AICREDIT_ACCOUNTS",
+          "AICREDIT_DRY_RUN",
+          "WORKBUDDY_SIGNIN_ACCOUNTS"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/ed929736b882170c-132c582ed57df40f-1.log",
+        "logSha256": "fb6c7bda5b75aead584544507404da33f53fc01fbc2c76f6fdfbabd577d24c5e",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1
+      },
+      {
+        "catalogId": "71de90498a3a6ded",
+        "mode": "checkin --legacy-ai-credit",
+        "command": "python3 scripts/trae_checkin.py checkin --legacy-ai-credit",
+        "fixtureKeys": [
+          "AICREDIT_ACCOUNTS",
+          "AICREDIT_DRY_RUN",
+          "TRAE_ACCOUNTS"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/ed929736b882170c-71de90498a3a6ded-2.log",
+        "logSha256": "d1a21b6f64a6cc793abb6016ce3282820a222a13aa9eb43c514a803071d845d2",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1
+      },
+      {
+        "catalogId": "132c582ed57df40f",
+        "mode": "--wb-signin status --legacy-ai-credit",
+        "command": "python3 scripts/workbuddy_daily.py --wb-signin status --legacy-ai-credit",
+        "fixtureKeys": [
+          "AICREDIT_ACCOUNTS",
+          "AICREDIT_DRY_RUN",
+          "WORKBUDDY_SIGNIN_ACCOUNTS"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/ed929736b882170c-132c582ed57df40f-3.log",
+        "logSha256": "15b02e4c872c3c894a8289a241ee65ad7c39248d0917935aba9162e22731b01b",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1
+      },
+      {
+        "catalogId": "71de90498a3a6ded",
+        "mode": "status --legacy-ai-credit",
+        "command": "python3 scripts/trae_checkin.py status --legacy-ai-credit",
+        "fixtureKeys": [
+          "AICREDIT_ACCOUNTS",
+          "AICREDIT_DRY_RUN",
+          "TRAE_ACCOUNTS"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/ed929736b882170c-71de90498a3a6ded-4.log",
+        "logSha256": "6491f20ca24002146292cc1ec1de07c4df73d4de4c464be0264895d121094a09",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1
+      }
+    ],
+    "0120c7e102d3266a": [
+      {
+        "catalogId": "132c582ed57df40f",
+        "mode": "--wb-signin auto",
+        "command": "python3 scripts/workbuddy_daily.py --wb-signin auto",
+        "fixtureKeys": [
+          "CHECKIN_ACCOUNTS",
+          "CHECKIN_DRY_RUN",
+          "CHECKIN_REFRESH_DIR",
+          "WORKBUDDY_STATE_DIR"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/0120c7e102d3266a-132c582ed57df40f-1.log",
+        "logSha256": "5f48988155c659083302e504f2998cf211b4e89cf68f3a25db104cb97a54a097",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1
+      },
+      {
+        "catalogId": "71de90498a3a6ded",
+        "mode": "checkin",
+        "command": "python3 scripts/trae_checkin.py checkin",
+        "fixtureKeys": [
+          "CHECKIN_ACCOUNTS",
+          "CHECKIN_DRY_RUN",
+          "CHECKIN_REFRESH_DIR",
+          "WORKBUDDY_STATE_DIR"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/0120c7e102d3266a-71de90498a3a6ded-2.log",
+        "logSha256": "00e075aa687857f35245f6d64eb6801d5c4122326474e6f767f624ecffd5c561",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1
+      },
+      {
+        "catalogId": "132c582ed57df40f",
+        "mode": "--wb-signin status --json --remind",
+        "command": "python3 scripts/workbuddy_daily.py --wb-signin status --json --remind",
+        "fixtureKeys": [
+          "CHECKIN_ACCOUNTS",
+          "CHECKIN_DRY_RUN",
+          "CHECKIN_REFRESH_DIR",
+          "WORKBUDDY_STATE_DIR"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/0120c7e102d3266a-132c582ed57df40f-3.log",
+        "logSha256": "8f1eef471abf1f240786b501ba72d8282a14d265073378378bb42ad2905c5b47",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1
+      },
+      {
+        "catalogId": "71de90498a3a6ded",
+        "mode": "status",
+        "command": "python3 scripts/trae_checkin.py status",
+        "fixtureKeys": [
+          "CHECKIN_ACCOUNTS",
+          "CHECKIN_DRY_RUN",
+          "CHECKIN_REFRESH_DIR",
+          "WORKBUDDY_STATE_DIR"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/0120c7e102d3266a-71de90498a3a6ded-4.log",
+        "logSha256": "e5d649476aa93d049eff7806001ce4e562dfac818ddf6c97dfed39bd102d7541",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1
+      }
+    ],
+    "ea3ec6764f1fef21": [
+      {
+        "catalogId": "132c582ed57df40f",
+        "mode": "--aidaka-workbuddy",
+        "command": "python3 scripts/workbuddy_daily.py --aidaka-workbuddy",
+        "fixtureKeys": [
+          "AIDAKA_ACCOUNTS",
+          "AIDAKA_ACCOUNT_GAP_MS",
+          "AIDAKA_DRY_RUN"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/ea3ec6764f1fef21-132c582ed57df40f-1.log",
+        "logSha256": "59e9b334ef0874e9c0f5925e56ef7578cf536d57cd6456a0bc5ff9fd9aace055",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1
+      },
+      {
+        "catalogId": "71de90498a3a6ded",
+        "mode": "--aidaka-trae --no-delay",
+        "command": "python3 scripts/trae_checkin.py --aidaka-trae --no-delay",
+        "fixtureKeys": [
+          "AIDAKA_ACCOUNTS",
+          "AIDAKA_ACCOUNT_GAP_MS",
+          "AIDAKA_DRY_RUN"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/ea3ec6764f1fef21-71de90498a3a6ded-1.log",
+        "logSha256": "857c43eaa05e9a8aeb22d6416910c5a35a1e007afd85f176c490fa32808d91e1",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1
+      }
+    ],
+    "81e41cede93b9ced": [
+      {
+        "catalogId": "e034e75509550071",
+        "mode": "Qoder 旧 AI IDE",
+        "command": "QODER_MODE=ai-ide node scripts/qoder_airscript.js",
+        "fixtureKeys": [
+          "AI_IDE_ACCOUNTS",
+          "CHECKIN_DRY_RUN",
+          "QODER_MODE",
+          "QINGLONG_NOTIFY",
+          "PYTHONDONTWRITEBYTECODE"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/e034e75509550071.log",
+        "logSha256": "d42ec009ba61170d2dff2d1dc0ca2b47969ef83d113cf639fed5fa3f02529540",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1,
+        "candidateSha256": "13aa02de2279a9750daccd830acd4e90ab63bca92a258643f6a6001c62fdfae6",
+        "releaseSha256": "b2ed66c0161c2521134de180a9fad36f36f5e78dc8d5144c2814febc3f44cad4"
+      },
+      {
+        "catalogId": "132c582ed57df40f",
+        "mode": "WorkBuddy 旧 AI IDE",
+        "command": "python3 scripts/workbuddy_daily.py --wb-signin auto",
+        "fixtureKeys": [
+          "AI_IDE_ACCOUNTS",
+          "CHECKIN_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "PYTHONDONTWRITEBYTECODE"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/132c582ed57df40f.log",
+        "logSha256": "d7344465bcec8cf7f0570fd01a6eded1c70177173a0cb78495f9d15936290055",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1,
+        "candidateSha256": "55f44d4b1e6cc348d9724f6c6f76ad7085c5b17b8b9529bc82bbe2519230fc7a",
+        "releaseSha256": "26320ff06c3d97749d80a8196dae90ba9c1b0aeca70bf739f4e48b6fa5960e01"
+      },
+      {
+        "catalogId": "71de90498a3a6ded",
+        "mode": "Trae 旧 AI IDE",
+        "command": "python3 scripts/trae_checkin.py checkin",
+        "fixtureKeys": [
+          "AI_IDE_ACCOUNTS",
+          "CHECKIN_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "PYTHONDONTWRITEBYTECODE"
+        ],
+        "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/71de90498a3a6ded.log",
+        "logSha256": "cc877dca292264221419faa977f18d457455db2484aca0e1598ca69f6151136e",
+        "exitCode": 0,
+        "summaryStatus": "dry-run",
+        "verifiedAccountCount": 1,
+        "candidateSha256": "eb9efb7615115e8ece0155ce870a31c6afd1a8c6ebbc1da21bd9a2ef9f9deb3a",
+        "releaseSha256": "b0b1f89c2af9fef5e81bfc24ba9f5e56d1945db2f2577ce0aa9aff4ff182ec76"
+      }
+    ]
+  },
+  "currentScheduleIsolation": {
+    "132c582ed57df40f": {
+      "catalogId": "132c582ed57df40f",
+      "mode": "--wb-signin auto",
+      "command": "AICREDIT_ACCOUNTS= python3 scripts/workbuddy_daily.py --wb-signin auto",
+      "fixtureKeys": [
+        "AICREDIT_ACCOUNTS",
+        "WORKBUDDY_DRY_RUN",
+        "WORKBUDDY_SIGNIN_ACCOUNTS"
+      ],
+      "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/canonical-excludes-legacy-132c582ed57df40f-1.log",
+      "logSha256": "f2369583ed007370bdba9fb8e9aefc90869963ba66bd3d04f67f5334a182e8fb",
+      "exitCode": 0,
+      "summaryStatus": "dry-run",
+      "verifiedAccountCount": 1
+    },
+    "71de90498a3a6ded": {
+      "catalogId": "71de90498a3a6ded",
+      "mode": "checkin",
+      "command": "AICREDIT_ACCOUNTS= python3 scripts/trae_checkin.py checkin",
+      "fixtureKeys": [
+        "AICREDIT_ACCOUNTS",
+        "TRAE_ACCOUNTS",
+        "TRAE_DRY_RUN"
+      ],
+      "log": ".cache/concentrated-release-20261202/ai-credit-peer-recheck/canonical-excludes-legacy-71de90498a3a6ded-1.log",
+      "logSha256": "e63ba72955449f56a2a241af3c14352e5f8ea055d2a073dca3bf4aa3e1e11be7",
+      "exitCode": 0,
+      "summaryStatus": "dry-run",
+      "verifiedAccountCount": 1
+    }
+  },
+  "businessResult": "offline-mock-only",
+  "networkAndWritesDenied": true,
+  "realAccountRequests": 0
+}

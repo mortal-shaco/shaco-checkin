@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/index.js`
 - 青龙命令：`node scripts/index.js`
 - 建议 Cron：`48 1 * * *`
-- 发布哈希：`109d57961fb594881418f39a1be26369d0549410a2c459013723d7d7cec8d077`
+- 发布哈希：`a3acb797eb442b587513c18eb78746bfdd0e75d2eddedeb82f8c4eafccd98ab6`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -18,6 +18,7 @@
 - 支持逐行多账号、旧版 cookie/output/proxy 配置和完全断网预演，逐账号隔离失败
 - 按编号阶段打印带时间戳的脱敏结果及耗时、账号和任务统计，保留收藏成功日志并输出唯一单行 TASK_SUMMARY
 - 调用青龙通知组件发送脱敏总结，支持全局通知开关；预演禁止外部投递，通知失败或缺失不改变业务退出码
+- 在既有开始时间行显示启动图标，保留旧运行模式、统计字段和退出码。
 
 ## 环境变量与参数
 
@@ -79,7 +80,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `109d57961fb594881418f39a1be26369d0549410a2c459013723d7d7cec8d077`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b4b3175bb52c98a5`。
+SHA-256 `a3acb797eb442b587513c18eb78746bfdd0e75d2eddedeb82f8c4eafccd98ab6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b4b3175bb52c98a5`。
 
 ## 副作用与风险
 

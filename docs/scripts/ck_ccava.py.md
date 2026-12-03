@@ -4,18 +4,20 @@
 - 脚本路径：`scripts/ck_ccava.py`
 - 青龙命令：`python3 scripts/ck_ccava.py`
 - 建议 Cron：`31 1 * * *`
-- 发布哈希：`e8ace29a21ec0eddfaa4c9d2dd03259ddcfd72ba814e7111ffc44beedbeb7b56`
+- 发布哈希：`67a4106c4a9cc0f4746d454f28afd1dc0dc9d40314473af774dcf39db57aae9a`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 每日签到，保留每天 18:55 的上游计划
+- 按当前线上计划 `31 1 * * *` 执行每日签到。
 - 显示签到响应中有效的月光币余额
 - 识别今天已签到和失效凭据，未知响应不视为成功
 - 官方返回昵称、用户名、显示名称或公开 UID 时显示可核对身份并抑制凭据及手机号
 - 支持逐行多账号，独立处理并汇总失败
 - 完全断网预演、带时间戳的分阶段日志、账号统计和单行结构化任务总结
 - 通过青龙 notify.py 发送脱敏结果通知，支持全局关闭；断网模式仅预演通知
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
 
 ## 环境变量与参数
 
@@ -70,7 +72,7 @@ CCAVA_COOKIE 的每个非空行表示一个账号，逐行独立执行；任意�
 
 ## 验证与兼容性
 
-SHA-256 `e8ace29a21ec0eddfaa4c9d2dd03259ddcfd72ba814e7111ffc44beedbeb7b56`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/93e0b2068d55d68f`。
+SHA-256 `67a4106c4a9cc0f4746d454f28afd1dc0dc9d40314473af774dcf39db57aae9a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/93e0b2068d55d68f`。
 
 ## 副作用与风险
 
@@ -79,4 +81,4 @@ SHA-256 `e8ace29a21ec0eddfaa4c9d2dd03259ddcfd72ba814e7111ffc44beedbeb7b56`；基
 
 ## 许可证与来源
 
-上游 `OreosLab/checkinpanel` / `ck_ccava.py` / `911402e4b2e559ffd62c4949a971ddd6834edd7d`。
+作者自有来源 `candidates/93e0b2068d55d68f/ck_ccava.py`。

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_eb138ac2.py`
 - 青龙命令：`python3 scripts/task_eb138ac2.py`
 - 建议 Cron：`54 * * * *`
-- 发布哈希：`68a89826d96d8c04b0e05e7ec96bdb80bdf8117104e3df890392d2c9b86839ca`
+- 发布哈希：`876e9926793c79d7f8fbfe4e8fcc0935f1038712b19a504f5971e07da2cb6c39`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -75,7 +75,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `68a89826d96d8c04b0e05e7ec96bdb80bdf8117104e3df890392d2c9b86839ca`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/eb138ac2cad818a9`。
+SHA-256 `876e9926793c79d7f8fbfe4e8fcc0935f1038712b19a504f5971e07da2cb6c39`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/eb138ac2cad818a9`。
 
 ## 副作用与风险
 

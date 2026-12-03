@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/aitport.js`
 - 青龙命令：`node scripts/aitport.js`
 - 建议 Cron：`1 8 * * *`
-- 发布哈希：`6a64e25bf290a911d7199157153027d41432f815c3f135dbab265e8e470dcd8e`
+- 发布哈希：`f4e71f1edd2c2bf8cffae152c492341fe262b0cafe62ecdd46bb0bd5769e94e0`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -18,6 +18,7 @@
 - 完全断网预演，含配置错误、账号步骤、统计及通知模拟；不加载通知工具。
 - 提供中文时间轴日志、编号阶段、耗时、逐账号与全局统计，以及唯一单行 TASK_SUMMARY JSON 记录。
 - 独立实现固定 HTTPS 接口请求，不依赖上游仓库；包含 15 秒完整请求超时、响应大小上限和重定向拒绝。
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -93,7 +94,7 @@ AITPORT_ACCOUNTS 每个非空行一个账号，邮箱和密码仅按第一个 | 
 
 ## 验证与兼容性
 
-SHA-256 `6a64e25bf290a911d7199157153027d41432f815c3f135dbab265e8e470dcd8e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/be4fa480e7c5151e`。
+SHA-256 `f4e71f1edd2c2bf8cffae152c492341fe262b0cafe62ecdd46bb0bd5769e94e0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/be4fa480e7c5151e`。
 
 ## 副作用与风险
 

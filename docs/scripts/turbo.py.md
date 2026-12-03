@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/turbo.py`
 - 青龙命令：`python3 scripts/turbo.py`
 - 建议 Cron：`10 8 * * *`
-- 发布哈希：`bafcf7ab8fb7a7e1add5c17c4ee8b0479ce9af8334a6560c711899bc232e2f7d`
+- 发布哈希：`d08464b43c74c49fc52465aa0427ea978ce288e749ddc4005a247d2f10153afd`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -83,7 +83,7 @@ TURBOVIEW_ACCOUNTS 中每个非空行是一个独立账号（邮箱|密码）；
 
 ## 验证与兼容性
 
-SHA-256 `bafcf7ab8fb7a7e1add5c17c4ee8b0479ce9af8334a6560c711899bc232e2f7d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/406081527220e412`。
+SHA-256 `d08464b43c74c49fc52465aa0427ea978ce288e749ddc4005a247d2f10153afd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/406081527220e412`。
 
 ## 副作用与风险
 

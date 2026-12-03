@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/apicloud.js`
 - 青龙命令：`node scripts/apicloud.js`
 - 建议 Cron：`12 9 * * *`
-- 发布哈希：`fcd8d97bf074133e69b095b39b02c69ed4114a8f1d28be8ca4bc7da97813fd25`
+- 发布哈希：`2f782c6cc1f7091cd6e94d3bb8e417c8706f45e85c32029aa657446e2b29a47b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -91,7 +91,7 @@ APICLOUD_COOKIE（或兼容 COOKIE）每个非空行一个账号 Cookie；可选
 
 ## 验证与兼容性
 
-SHA-256 `fcd8d97bf074133e69b095b39b02c69ed4114a8f1d28be8ca4bc7da97813fd25`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5abd6992fd7b03aa`。
+SHA-256 `2f782c6cc1f7091cd6e94d3bb8e417c8706f45e85c32029aa657446e2b29a47b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5abd6992fd7b03aa`。
 
 ## 副作用与风险
 

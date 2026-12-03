@@ -23,15 +23,15 @@
 """米饭APP独立维护脚本（Python 3.9+，仅标准库）。
 MIFAN_ACCOUNTS 必填：每行 用户名|密码，只在第一个 | 分割。
 账号密码在米饭APP/https://mifan.61.com 的本人账户注册或密码设置处获取。
-兼容 MIFAN_USER / MIFAN_PASSWORD：分别每行一个且行数一致，不再以分号分账号。
+兼容 MIFAN_USER / MIFAN_PASSWORD：逐行对应。归一登录名并按可确认的官方 UID 去重。
 MIFAN_TASKS=sign 默认只签到；可选 sign,like,comment,repair，以逗号组合。
 ENABLE_REPAIR=true 兼容开启补签（可能消耗资源）；点赞、评论必须显式选择。
 MIFAN_DRY_RUN=1 完全断网预演，不加载通知模块、不创建进度文件。
-评论优先一言 HTTPS 服务，失败回退本地；MIFAN_LOCAL_TEXT 可设置本地文本。
+评论保留 MIFAN_LOCAL_TEXT 的明确正文；留空才使用共享随机文案。
 旧 AI_PROVIDER、MOONSHOT_API_KEY、DEEPSEEK_API_KEY 不再用于自动发布，避免
 额外付费及将动态内容发送第三方；公开评论遵从任务指定的一言/本地策略。
 MIFAN_STATE_DIR 默认为脚本旁 .mifan-state，按账号哈希隔离进度。
-QINGLONG_NOTIFY 未设置时按上架状态；设为 0/false/no/off 关闭。通知失败不改变业务退出码。
+QINGLONG_NOTIFY 默认 1；设为 0/false/no/off 关闭。通知失败不改变业务退出码。
 """
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
@@ -49,6 +49,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime
@@ -64,6 +65,89 @@ LOCAL = ['不错！', '学习到了！', '给力👍', '有意思！', '太棒�
 OFF = {'0', 'false', 'no', 'off'}
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 def enabled(name, default='0'):
     return os.getenv(name, default).strip().lower() not in OFF | {''}
 
@@ -74,6 +158,16 @@ def log(message):
 
 class TaskError(Exception):
     pass
+
+
+class ServiceStop(TaskError):
+    pass
+
+
+def protective_status(status):
+    return str(status) in {"401", "403", "423", "429", "451"} or str(status) in {
+        "301", "302", "303", "307", "308",
+    }
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -89,15 +183,29 @@ def http(url, method='POST', headers=None, data=None, timeout=15, limit=1048576)
     request = urllib.request.Request(url, data=body, headers=headers or {}, method=method)
     try:
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=timeout) as response:
+            if protective_status(response.status):
+                raise ServiceStop("服务要求登录、验证或限流，停止后续业务请求")
             if response.status != 200:
                 raise TaskError('HTTP 状态异常')
             raw = response.read(limit + 1)
         if len(raw) > limit:
             raise TaskError('响应过大')
+        if raw.lstrip().lower().startswith((b"<!doctype html", b"<html")):
+            raise ServiceStop("服务返回验证页面，停止后续业务请求")
         result = json.loads(raw)
         if not isinstance(result, dict):
             raise TaskError('响应结构异常')
+        message = str(result.get("msg") or result.get("message") or "").lower()
+        if protective_status(result.get("code")) or any(marker in message for marker in (
+            "请先验证", "安全验证", "请完成验证", "请求过于频繁", "限流", "风控",
+            "verification required", "too many requests", "challenge required",
+        )):
+            raise ServiceStop("服务要求验证或限流，停止后续业务请求")
         return result
+    except urllib.error.HTTPError as error:
+        if protective_status(error.code):
+            raise ServiceStop("服务要求登录、验证或限流，停止后续业务请求") from None
+        raise TaskError('HTTP 状态异常') from None
     except TaskError:
         raise
     except Exception:
@@ -115,29 +223,16 @@ def normalized(value):
     return re.sub(r'\s+', ' ', value).strip() if isinstance(value, str) else ''
 
 
+def explicit_comment_text():
+    text = os.getenv("MIFAN_LOCAL_TEXT", "")
+    if text and (not text.strip() or len(text) > 280):
+        raise TaskError("MIFAN_LOCAL_TEXT 需要有正文且最多 280 字")
+    return text
+
+
 def public_text():
-    try:
-        # 独立请求，无米饭 Cookie、Token 或账号字段。
-        result = http('https://v1.hitokoto.cn/?encode=json', 'GET',
-                      {'Accept': 'application/json'}, timeout=8, limit=16384)
-        text = normalized(result.get('hitokoto'))
-        author = normalized(result.get('from_who'))
-        source = normalized(result.get('from'))
-        if not text:
-            raise TaskError('缺少文本')
-        if author and source:
-            text += f' —— {author}《{source}》'
-        elif source:
-            text += f' ——《{source}》'
-        elif author:
-            text += f' —— {author}'
-        if len(text) > 280:
-            raise TaskError('文本过长')
-        log('评论文本：一言获取成功，已保留作者/出处')
-        return text
-    except TaskError:
-        log('⚠️ 一言不可用，回退本地文本')
-        return normalized(os.getenv('MIFAN_LOCAL_TEXT', '')) or random.choice(LOCAL)
+    return explicit_comment_text() or random_text(LOCAL)[0]
+
 
 
 class Account:
@@ -146,6 +241,9 @@ class Account:
         self.tasks, self.dry, self.token = tasks, dry, ''
         self.counts = dict(success=0, alreadyComplete=0, skipped=0, failed=0)
         self.stage_number = 0
+        self.service_stopped = False
+        self.provider_uid = None
+        self.duplicate_account = False
         self.state_path = Path(os.getenv('MIFAN_STATE_DIR', str(Path(__file__).resolve().parent / '.mifan-state'))) / (hashlib.sha256(user.encode()).hexdigest() + '.json')
         self.state = {'liked': [], 'commented': [], 'offset': -1}
 
@@ -176,11 +274,10 @@ class Account:
         gold = result.get('gold')
         if isinstance(gold, bool) or not isinstance(gold, (int, float)) or gold < 0:
             raise TaskError('余额响应未确认有效')
-        for key in ('nickname', 'username', 'display_name', 'uid'):
-            value = result.get(key)
-            if isinstance(value, (str, int)) and value != '':
-                # 官方公开身份按返回值展示；JSON 转义控制字符，避免伪造日志行。
-                log(f'账号 {self.index} 官方{key}: {json.dumps(value, ensure_ascii=False)}')
+        uid = result.get('uid')
+        if (type(uid) is int and uid >= 0) or (isinstance(uid, str) and re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', uid)):
+            self.provider_uid = str(uid)
+            log(f'账号 {self.index}：官方身份已核对')
         log(f'米粒余额：{gold}')
         return 'success'
 
@@ -231,6 +328,8 @@ class Account:
                 self.state['liked'].append(aid)
                 self.save()
                 log(f'✅ 点赞文章 {aid}，进度已保存')
+            except ServiceStop:
+                raise
             except (TaskError, OSError):
                 failures += 1
                 log(f'❌ 点赞文章 {aid} 未确认成功')
@@ -258,6 +357,8 @@ class Account:
                     log('⏭️ 官方返回无米粒奖励，停止后续评论')
                     break
                 time.sleep(random.uniform(30, 60))
+            except ServiceStop:
+                raise
             except (TaskError, OSError):
                 failures += 1
                 log(f'❌ 评论文章 {aid} 未确认成功')
@@ -289,6 +390,8 @@ class Account:
                 verified(self.request('repair', {'complement_date': date}))
                 done += 1
                 log(f'✅ 补签 {date}')
+            except ServiceStop:
+                raise
             except TaskError:
                 failures += 1
                 log(f'❌ 补签 {date} 未确认成功')
@@ -307,17 +410,24 @@ class Account:
         start = time.monotonic()
         log(f'账号 {self.index} 阶段 {self.stage_number}：{label}')
         try:
-            status = 'success' if self.dry else function()
+            if self.service_stopped:
+                status, detail = 'skipped', '⏭️ 服务保护已触发，未发起请求'
+            elif self.dry:
+                status, detail = 'success', '预演通过（未发送请求）'
+            else:
+                status = function()
+                detail = {'success': '✅ 成功', 'alreadyComplete': '☑️ 已完成', 'skipped': '⏭️ 无待处理项'}[status]
             self.counts[status] += 1
-            log(f'{"预演通过（未发送请求）" if self.dry else {"success":"✅ 成功", "alreadyComplete":"☑️ 已完成", "skipped":"⏭️ 无待处理项"}[status]}；耗时 {time.monotonic()-start:.2f}秒')
+            log(f'{detail}；耗时 {time.monotonic()-start:.2f}秒')
             return True
         except Exception as exc:
+            self.service_stopped = isinstance(exc, ServiceStop)
             self.counts['failed'] += 1
             message = str(exc) if isinstance(exc, TaskError) else '本地进度或响应处理失败'
             log(f'❌ {message}；耗时 {time.monotonic()-start:.2f}秒')
             return False
 
-    def run(self):
+    def run(self, seen_provider_ids):
         start = time.monotonic()
         if self.dry:
             log(f'账号 {self.index}：凭据格式有效；预演不读写进度，不执行公开操作')
@@ -333,37 +443,53 @@ class Account:
         if self.stage('登录', self.login):
             try:
                 self.stage('任务前余额与身份', self.profile)
-                for action in self.tasks:
-                    self.stage({'sign':'每日签到', 'like':'动态点赞', 'comment':'公开评论', 'repair':'补签'}[action], getattr(self, action))
-                self.stage('任务后余额与身份', self.profile)
+                if self.provider_uid is not None:
+                    if self.provider_uid in seen_provider_ids:
+                        self.duplicate_account = True
+                        self.counts['skipped'] += len(self.tasks)
+                        log(f'⏭️ 账号 {self.index} 与已检查的服务账号一致，跳过重复任务')
+                    else:
+                        seen_provider_ids.add(self.provider_uid)
+                if not self.duplicate_account:
+                    for action in self.tasks:
+                        self.stage({'sign':'每日签到', 'like':'动态点赞', 'comment':'公开评论', 'repair':'补签'}[action], getattr(self, action))
+                    self.stage('任务后余额与身份', self.profile)
             finally:
                 self.stage('登出', self.logout)
         return self.result(start)
 
     def result(self, start):
-        result = {'account': self.index, 'status': self.counts['failed'] == 0,
+        result = {'account': self.index, 'status': self.counts['failed'] == 0 and not self.duplicate_account,
+                  'duplicate': self.duplicate_account and self.counts['failed'] == 0,
                   **self.counts, 'total': sum(self.counts.values()), 'seconds': round(time.monotonic()-start, 2)}
         log(f'账号 {self.index} 统计：总任务 {result["total"]}，成功 {result["success"]}，已完成 {result["alreadyComplete"]}，跳过 {result["skipped"]}，失败 {result["failed"]}，耗时 {result["seconds"]}秒')
         return result
 
 
 def accounts():
-    canonical = os.getenv('MIFAN_ACCOUNTS', '')
-    if canonical.strip():
-        pairs = []
-        for line in canonical.splitlines():
-            if not line.strip():
-                continue
-            user, separator, password = line.partition('|')
-            if not separator or not user.strip() or not password:
-                raise TaskError('MIFAN_ACCOUNTS 每行必须为用户名|密码')
-            pairs.append((user.strip(), password))
-        return pairs
+    merged = {}
+    for line in os.getenv('MIFAN_ACCOUNTS', '').splitlines():
+        if not line.strip():
+            continue
+        user, separator, password = line.partition('|')
+        if not separator or not user.strip() or not password:
+            raise TaskError('MIFAN_ACCOUNTS 每行必须为用户名|密码')
+        merged.setdefault(user.strip(), password)
+
     users = [line.strip() for line in os.getenv('MIFAN_USER', '').splitlines() if line.strip()]
     passwords = [line for line in os.getenv('MIFAN_PASSWORD', '').splitlines() if line.strip()]
-    if not users or len(users) != len(passwords):
+    if users or passwords:
+        if len(users) == len(passwords):
+            for name, password in zip(users, passwords):
+                merged.setdefault(name, password)
+        elif merged:
+            log('⚠️ 旧账号变量行数不匹配，已跳过旧配置')
+        else:
+            raise TaskError('MIFAN_USER 与 MIFAN_PASSWORD 必须逐行对应')
+
+    if not merged:
         raise TaskError('请设置 MIFAN_ACCOUNTS；兼容变量必须每行对应且数量一致')
-    return list(zip(users, passwords))
+    return list(merged.items())
 
 
 def notify(body, dry):
@@ -407,6 +533,7 @@ def main():
     log('🍚 米饭APP日常维护')
     log(f'开始时间：{datetime.now():%Y-%m-%d %H:%M:%S}；模式：{"断网预演" if dry else "正式执行"}')
     results, total, config_error = [], 0, False
+    service_stopped = False
     try:
         pairs = accounts()
         total = len(pairs)
@@ -415,32 +542,41 @@ def main():
             tasks.append('repair')
         if not tasks or any(x not in {'sign', 'like', 'comment', 'repair'} for x in tasks):
             raise TaskError('MIFAN_TASKS 仅允许 sign,like,comment,repair')
-        local = normalized(os.getenv('MIFAN_LOCAL_TEXT', ''))
-        if len(local) > 280:
-            raise TaskError('MIFAN_LOCAL_TEXT 不能超过280字')
+        if 'comment' in tasks:
+            explicit_comment_text()
         log(f'账号总数：{total}；任务：{",".join(tasks)}')
+        seen_provider_ids = set()
         for index, (user, password) in enumerate(pairs, 1):
-            results.append(Account(index, user, password, tasks, dry).run())
+            account = Account(index, user, password, tasks, dry)
+            results.append(account.run(seen_provider_ids))
+            if account.service_stopped:
+                service_stopped = True
+                log(f'⏭️ 服务保护已触发，跳过剩余 {total - index} 个账号')
+                break
     except TaskError as exc:
         config_error = True
         log(f'❌ 配置错误：{exc}')
         log(f'账号总数：{total}')
     success = sum(result['status'] for result in results)
-    failed = total - success
+    duplicate_accounts = sum(result['duplicate'] for result in results)
+    failed = total if config_error else len(results) - success - duplicate_accounts
+    skipped_accounts = 0 if config_error else total - len(results) + duplicate_accounts
     status = 'configuration-error' if config_error else ('dry-run' if dry and not failed else 'success' if not failed else 'partial-failure' if success else 'failure')
     exit_code = 1 if config_error or failed else 0
-    body = f'状态：{status}\n账号总数：{total}\n成功：{success}\n失败：{failed}\n配置错误：{int(config_error)}'
-    notification = notify(body, dry)
+    body = f'状态：{status}\n账号总数：{total}\n成功：{success}\n失败：{failed}\n跳过：{skipped_accounts}\n配置错误：{int(config_error)}'
+    footer, _ = random_text(dry_run=dry or config_error or service_stopped, timeout=3.0)
+    notification = notify(f"{body}\n{footer}", dry)
     log('------------------------------------------------')
     log(body.replace('\n', '；'))
     counters = {key: sum(r[key] for r in results) for key in ('total', 'success', 'alreadyComplete', 'skipped', 'failed')}
     log(f'子任务统计：{json.dumps(counters, ensure_ascii=False)}')
     log(f'通知状态：{notification}；总耗时：{time.monotonic()-start:.2f}秒')
     log(f'完成时间：{datetime.now():%Y-%m-%d %H:%M:%S}；最终状态：{status}')
-    summary = {'status': status, 'accounts': total, 'success': success, 'failed': failed,
+    summary = {'status': status, 'accounts': total, 'success': success, 'failed': failed, 'skippedAccounts': skipped_accounts,
                'configurationError': config_error, 'results': results, 'tasks': counters,
                'notification': notification, 'exitCode': exit_code}
     print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+    print(footer, flush=True)
     return exit_code
 
 

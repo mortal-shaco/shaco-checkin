@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/pagoda.js`
 - 青龙命令：`node scripts/pagoda.js`
 - 建议 Cron：`34 1 * * *`
-- 发布哈希：`2b8fe7efb17c2903392f10333f4c0df0d00dd87d9ecc694d3088ceab14d3fa0e`
+- 发布哈希：`e385a7038abfca1ea3687922147a406b997edca284c950529f3e29400aa0ecbd`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -15,6 +15,8 @@
 - 提供原会话抓包获取说明，固定允许的 HTTPS 签到地址，禁止重定向及自动重试。
 - 支持完全断网预演、分阶段脱敏日志、官方非敏感账号身份展示及单行结构化汇总。
 - 按通知开关和脚本选择，通过可选青龙 sendNotify.js 发送脱敏汇总，通知失败保留业务退出码。
+- 启动时间加图标，方便查看青龙的每次运行。
+- 账号与任务分别汇总；遇官方会话验证或限流，同一服务本轮后续账号停止请求。
 
 ## 环境变量与参数
 
@@ -76,7 +78,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2b8fe7efb17c2903392f10333f4c0df0d00dd87d9ecc694d3088ceab14d3fa0e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/93a6cb1dedb6401b`。
+SHA-256 `e385a7038abfca1ea3687922147a406b997edca284c950529f3e29400aa0ecbd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/93a6cb1dedb6401b`。
 
 ## 副作用与风险
 

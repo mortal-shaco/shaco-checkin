@@ -1,0 +1,28 @@
+{
+  "candidateSha256": "28cc688689d89610f457018dcac4fda0372036c8f0f0343af0599d45d1b85c7f",
+  "previousCandidateSha256": "772a6495814f15b6ba26c3755ec2615ed38290fea77220fba63c217803007f5d",
+  "releaseSha256": "61e39a6a58d7f448d2de360a97158ddc2dc39987546de346e0f47e99f179fd92",
+  "cron": "59 0 * * *",
+  "evidence": "evidence/basic/68feda0fb9579305/28cc688689d89610f457018dcac4fda0372036c8f0f0343af0599d45d1b85c7f/compatibility-mock.json",
+  "scenarios": {
+    "dedup-packaged": {
+      "exitCode": 0,
+      "sha256": "921b60a7fd52e978fbb551cacd29df2d6708879400278e1fcc70fceeb0c6f8e0"
+    },
+    "body-packaged": {
+      "exitCode": 0,
+      "sha256": "65378dcad145da2497120819bebfc3c46534dce9714ce064b3d809a56654aca2"
+    },
+    "exact-cli": {
+      "exitCode": 0,
+      "sha256": "5b88348025489fb8ef3545b294b3a5352c36d60d5942ca02b8c566d1109c20ab"
+    }
+  },
+  "realAccountRequests": 0,
+  "rawCredentialsLogged": false,
+  "verified": [
+    "canonical and legacy accounts merge without duplicate logins",
+    "matched service identity skips repeated business writes",
+    "explicit comment body and protective-stop regression"
+  ]
+}

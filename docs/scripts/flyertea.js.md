@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/flyertea.js`
 - 青龙命令：`node scripts/flyertea.js`
 - 建议 Cron：`18 10 * * *`
-- 发布哈希：`2cc23fa6458e103867127fc02d39b645a340aa5b8918be5d8bb155822adac9e6`
+- 发布哈希：`0e1757f54a03fff5c2e9a72a4c63d519a0a936afb3f22edda47563244d7e3fc9`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -84,7 +84,7 @@ FLYERTEA_ACCOUNTS 每个非空行一个账号 JSON，Cookie 与配套参数写�
 
 ## 验证与兼容性
 
-SHA-256 `2cc23fa6458e103867127fc02d39b645a340aa5b8918be5d8bb155822adac9e6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c48b00b2cb36fe09`。
+SHA-256 `0e1757f54a03fff5c2e9a72a4c63d519a0a936afb3f22edda47563244d7e3fc9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c48b00b2cb36fe09`。
 
 ## 副作用与风险
 

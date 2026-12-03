@@ -2,59 +2,22 @@
 
 通用签到类青龙脚本发布仓库。脚本经来源、许可证和基础检查后自动发布；真实账号人工核验后标记为已检查或上架。公开说明与本地「脚本管理」使用同一套状态：`上架` / `已检查` / `待检查`。
 
-当前公开脚本 **461** 个：上架 **3** · 已检查 **0** · 待检查 **458**。
+当前公开脚本 **362** 个：上架 **0** · 已检查 **0** · 待检查 **362**。
 
-本页保留上架/已检查全表与待检查预览；全部脚本请用 [脚本目录索引](docs/catalog/README.md)（字母 / 分类）浏览，详单在 [`docs/scripts/`](docs/scripts/)。
+本页保留上架/已检查全表与待检查预览；全部脚本请用 [脚本目录索引](docs/catalog/README.md)（字母 / 分类）浏览，详单在 [`docs/scripts/`](docs/scripts/)。 发布变更与迁移说明见 [更新记录](CHANGELOG.md)。
 待检查脚本尚未验证真实账号业务，基础核验通过不代表业务成功。
 
 ## 脚本状态总览
 
 | 管理状态 | 数量 | 含义 |
 | --- | --- | --- |
-| 上架 | 3 | 维护者确认保留的当前版本 |
+| 上架 | 0 | 维护者确认保留的当前版本 |
 | 已检查 | 0 | 必填参数齐备且已有当前版本本地运行记录，尚未点击上架 |
-| 待检查 | 458 | 已发布，但尚未完成当前版本的参数配置与本地运行核验 |
+| 待检查 | 362 | 已发布，但尚未完成当前版本的参数配置与本地运行核验 |
 
 ### 上架脚本
 
-<table>
-<thead>
-<tr>
-<th nowrap>任务名称</th>
-<th>脚本</th>
-<th>青龙命令</th>
-<th nowrap>建议 Cron</th>
-<th nowrap>管理状态</th>
-<th>详单</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td nowrap>春风动力签到</td>
-<td><code>scripts/cfmoto_checkin.py</code></td>
-<td><code>task scripts/cfmoto_checkin.py</code></td>
-<td nowrap>5 0 * * *</td>
-<td nowrap>上架</td>
-<td><a href="docs/scripts/cfmoto_checkin.py.md">cfmoto_checkin.py.md</a>（<code>docs/scripts/cfmoto_checkin.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>快手奖励任务</td>
-<td><code>scripts/kuaishou_reward_status.py</code></td>
-<td><code>python3 scripts/kuaishou_reward_status.py</code></td>
-<td nowrap>22 8,14,20 * * *</td>
-<td nowrap>上架</td>
-<td><a href="docs/scripts/kuaishou_reward_status.py.md">kuaishou_reward_status.py.md</a>（<code>docs/scripts/kuaishou_reward_status.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>摩托范每日签到</td>
-<td><code>scripts/sudojia_moto.js</code></td>
-<td><code>node scripts/sudojia_moto.js</code></td>
-<td nowrap>26 0 * * *</td>
-<td nowrap>上架</td>
-<td><a href="docs/scripts/sudojia_moto.js.md">sudojia_moto.js.md</a>（<code>docs/scripts/sudojia_moto.js.md</code>）</td>
-</tr>
-</tbody>
-</table>
+_当前无此类脚本。_
 
 ### 已检查脚本
 
@@ -118,14 +81,6 @@ _当前无此类脚本。_
 </tr>
 <tr>
 <td nowrap>吾爱破解每日签到</td>
-<td><code>scripts/52pojie.js</code></td>
-<td><code>node scripts/52pojie.js</code></td>
-<td nowrap>8 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="docs/scripts/52pojie.js.md">52pojie.js.md</a>（<code>docs/scripts/52pojie.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>吾爱破解每日签到</td>
 <td><code>scripts/52pojie.py</code></td>
 <td><code>python3 scripts/52pojie.py</code></td>
 <td nowrap>25 6 * * *</td>
@@ -140,10 +95,18 @@ _当前无此类脚本。_
 <td nowrap>待检查</td>
 <td><a href="docs/scripts/55188auto.py.md">55188auto.py.md</a>（<code>docs/scripts/55188auto.py.md</code>）</td>
 </tr>
+<tr>
+<td nowrap>69云签到</td>
+<td><code>scripts/69yun_checkin.py</code></td>
+<td><code>python3 scripts/69yun_checkin.py</code></td>
+<td nowrap>20 0 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="docs/scripts/69yun_checkin.py.md">69yun_checkin.py.md</a>（<code>docs/scripts/69yun_checkin.py.md</code>）</td>
+</tr>
 </tbody>
 </table>
 
-其余 **450** 个待检查脚本请打开 [脚本目录索引](docs/catalog/README.md)，按字母或分类查看全部。
+其余 **354** 个待检查脚本请打开 [脚本目录索引](docs/catalog/README.md)，按字母或分类查看全部。
 
 ## 青龙面板安装
 
@@ -214,9 +177,7 @@ _当前无此类脚本。_
 
 完整功能列表写在各脚本详单。本页仅摘要上架/已检查脚本；其余请通过目录索引打开详单。
 
-- `scripts/cfmoto_checkin.py`（上架）：执行每日签到；发帖和评论优先使用接口随机文本，返回出处时拼接作者与作品信息，接口异常时使用本地文案兜底；按配置发布帖子、评论、点赞并完成分享积分任务。完整说明见 [cfmoto_checkin.py.md](docs/scripts/cfmoto_checkin.py.md)。
-- `scripts/kuaishou_reward_status.py`（上架）：只读查询快手收益与任务状态；按白名单输出非敏感状态字段；换行多账号独立执行并汇总。完整说明见 [kuaishou_reward_status.py.md](docs/scripts/kuaishou_reward_status.py.md)。
-- `scripts/sudojia_moto.js`（上架）：查询账号信息并显示官方昵称，刷新当前运行中的会话凭据；提交每日签到，严格根据签到接口数字业务码 0 确认成功；按明确要求暂停签到状态查询及二次核验；查询当前能量。完整说明见 [sudojia_moto.js.md](docs/scripts/sudojia_moto.js.md)。
+- 上架/已检查脚本的功能见对应详单；其余脚本请通过目录索引进入详单。
 
 ## 环境变量与参数
 
@@ -228,9 +189,7 @@ _当前无此类脚本。_
 
 各脚本必选变量名称如下；格式、默认值与示例见对应详单。
 
-- `scripts/cfmoto_checkin.py`：必选 `CFMOTO_COOKIE`；详见 [cfmoto_checkin.py.md](docs/scripts/cfmoto_checkin.py.md)。
-- `scripts/kuaishou_reward_status.py`：必选 `KUAISHOU_COOKIE`；详见 [kuaishou_reward_status.py.md](docs/scripts/kuaishou_reward_status.py.md)。
-- `scripts/sudojia_moto.js`：必选 `MOTO_TOKEN`；详见 [sudojia_moto.js.md](docs/scripts/sudojia_moto.js.md)。
+- 上架/已检查脚本的必选参数见对应详单；待检查脚本请先打开目录索引。
 
 ### 可选参数
 
@@ -242,17 +201,13 @@ _当前无此类脚本。_
 
 ## 验证与兼容性
 
-- `scripts/cfmoto_checkin.py`（上架）：SHA-256 `f07997caca62402d12f10d311f58a2b60d5fe2417e794ef5d125cb7cc8a679aa`；含 live 业务证据。详见 [cfmoto_checkin.py.md](docs/scripts/cfmoto_checkin.py.md)。
-- `scripts/kuaishou_reward_status.py`（上架）：SHA-256 `2cba8db4a3d1257c1ebc83e8928285588b5cca81e7d9a88876fea439b40543cb`；含 live 业务证据。详见 [kuaishou_reward_status.py.md](docs/scripts/kuaishou_reward_status.py.md)。
-- `scripts/sudojia_moto.js`（上架）：SHA-256 `9c857549753c20a80ba938f51f01cfe5c403aedf7408e8cce07b40efd3399c66`；基础核验通过，业务待检查。详见 [sudojia_moto.js.md](docs/scripts/sudojia_moto.js.md)。
+- 验证信息见各脚本详单；完整清单通过目录索引浏览。
 
 发布清单中的验证只对应所列哈希；脚本、依赖或接口逻辑变化后必须重新进行 live 业务验证。`待检查` 不代表业务失败，只表示维护者尚未完成当前版本人工核验。
 
 ## 副作用与风险
 
-- `scripts/cfmoto_checkin.py`：改变账号的当日签到和积分状态；最多发布三个公开帖子并留下可见内容。完整说明见 [cfmoto_checkin.py.md](docs/scripts/cfmoto_checkin.py.md)。
-- `scripts/kuaishou_reward_status.py`：见详单。完整说明见 [kuaishou_reward_status.py.md](docs/scripts/kuaishou_reward_status.py.md)。
-- `scripts/sudojia_moto.js`：正式运行提交每日签到，可能获得能量奖励；不自动重试提交；正式运行时通过青龙通知模块发送脱敏任务摘要（可关闭）。完整说明见 [sudojia_moto.js.md](docs/scripts/sudojia_moto.js.md)。
+- 副作用说明见各脚本详单。
 
 使用测试账号先行验证。停止使用时应禁用任务、删除订阅和敏感环境变量；怀疑凭据泄漏时立即在对应平台撤销会话。
 
@@ -260,6 +215,4 @@ _当前无此类脚本。_
 
 仓库发布许可证：`GPL-3.0-only`。每个脚本仍保留准确来源：
 
-- `scripts/cfmoto_checkin.py`：作者自有来源 `shaco_autowork/cf_sign.py`。 详见 [cfmoto_checkin.py.md](docs/scripts/cfmoto_checkin.py.md)。
-- `scripts/kuaishou_reward_status.py`：洁净室独立实现 `candidates/ks_cleanroom_v1/kuaishou_reward_status.py`；行为规格 `specs/kuaishou-reward-status.md`；隔离证据 `reviews/clean-room/kuaishou-reward-status.md`。 详见 [kuaishou_reward_status.py.md](docs/scripts/kuaishou_reward_status.py.md)。
-- `scripts/sudojia_moto.js`：上游 `sudojia/AutoTaskScript` / `src/client/sudojia_moto.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。 详见 [sudojia_moto.js.md](docs/scripts/sudojia_moto.js.md)。
+- 来源说明见各脚本详单与目录索引。

@@ -4,17 +4,15 @@
 - 脚本路径：`scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py`
 - 青龙命令：`python3 scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py`
 - 建议 Cron：`54 9 * * *`
-- 发布哈希：`6448475b12e68fbe0ddfa1e09f88bd1f0954c6bdab07cae9ed42fe2b5853d25d`
+- 发布哈希：`b2a8f1e31a313eb3a38db4b0a247cd8182df20aeb18d37394258b3212ff89efd`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 华润通微信端每日答题签到，保留 HMAC-MD5 签名、AES-CBC 加密和 RSA-OAEP 密钥封装
-- 保留原签到接口全部配套参数及默认值，支持单行 JSON 原字段名兼容输入
-- 每行一个账号独立执行，任一失败时返回非零退出码
-- 显示官方返回的非敏感账号身份，提供分阶段日志、统计及单行 TASK_SUMMARY 汇总
-- 按青龙通知开关和脚本列表发送脱敏总结，通知失败保留业务退出码
-- 完全断网预演参数及加密契约，预演不宣称业务成功
+- 合并两个华润通微信入口，保留签到协议、单次提交和明确业务回执。
+- 现有 HRT_WX_ACCOUNTS 继续支持裸 token 与单行 JSON。同一账号及活动只提交一次。
+- 按账号与步骤展示进度、结果和耗时，汇总日志及推送正文追加同一句随机文案。
+- 建议沿用每日规范调度。原定时可迁到同一脚本路径，青龙保留一条同账号任务即可。
 
 ## 环境变量与参数
 
@@ -69,7 +67,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `6448475b12e68fbe0ddfa1e09f88bd1f0954c6bdab07cae9ed42fe2b5853d25d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8d1f195e1b3e02a0`。
+SHA-256 `b2a8f1e31a313eb3a38db4b0a247cd8182df20aeb18d37394258b3212ff89efd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8d1f195e1b3e02a0`。
 
 ## 副作用与风险
 
@@ -78,4 +76,4 @@ SHA-256 `6448475b12e68fbe0ddfa1e09f88bd1f0954c6bdab07cae9ed42fe2b5853d25d`；基
 
 ## 许可证与来源
 
-上游 `comeonbabyy1/qiandao-jiaob` / `script/huaruntong/huaruntong_wx/main.py` / `ce494881ab17ef23b5b9de9df30ea60567b3865c`。
+作者自有来源 `candidates/8d1f195e1b3e02a0/huaruntong_wx.py`。

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/webvpn_fixed_api.py`
 - 青龙命令：`python3 scripts/webvpn_fixed_api.py`
 - 建议 Cron：`12 8 * * *`
-- 发布哈希：`3f31f7fb9757e5173c6f274bc5846dc7538b76cf2604c7268e19dfecf846c580`
+- 发布哈希：`4fa896d031a79bd35cd8b262d1a36d70e9b633e0267acb5ea78e342b2bc195a0`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -15,6 +15,7 @@
 - 展示 CC98 用户名作为公开账号身份，方便核对
 - 支持每行一个 CC98 账号的多账号独立处理，共用同一 WebVPN 凭据，任一账号失败时非零退出
 - 支持完全断网预演、请求超时、时间轴日志、脱敏通知与单行 TASK_SUMMARY
+- 账号进度、最终汇总、通知与结构化记录只使用脱敏账号身份，保留原账号选择和接口参数。
 
 ## 环境变量与参数
 
@@ -125,7 +126,7 @@ CC98_ACCOUNTS 中每个非空行代表一个 CC98 账号，格式为用户名|�
 
 ## 验证与兼容性
 
-SHA-256 `3f31f7fb9757e5173c6f274bc5846dc7538b76cf2604c7268e19dfecf846c580`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/862ebb51276428df`。
+SHA-256 `4fa896d031a79bd35cd8b262d1a36d70e9b633e0267acb5ea78e342b2bc195a0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/862ebb51276428df`。
 
 ## 副作用与风险
 

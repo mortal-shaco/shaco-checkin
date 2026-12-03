@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_dd37430b.js`
 - 青龙命令：`node scripts/task_dd37430b.js`
 - 建议 Cron：`30 11 14 * * *`
-- 发布哈希：`cfd3ab088b2c4bcdd792b504730977732636c71a75a71782786a83231acc906d`
+- 发布哈希：`3951a8c83da648816e0a487ace587d69e4fc157af0085154ed51d6b245c1814c`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -69,7 +69,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `cfd3ab088b2c4bcdd792b504730977732636c71a75a71782786a83231acc906d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/dd37430b249399f1`。
+SHA-256 `3951a8c83da648816e0a487ace587d69e4fc157af0085154ed51d6b245c1814c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/dd37430b249399f1`。
 
 ## 副作用与风险
 

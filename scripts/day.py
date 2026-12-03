@@ -48,7 +48,7 @@ FORUM_AUTO_SIGN_JUMP_URL：可选登录 jumpurl，默认 {BASE}/index.php?
 FORUM_AUTO_SIGN_TASK_CID：任务 cid，默认 15（与上游一致）。
 FORUM_AUTO_SIGN_TIMEOUT：单次 HTTPS 超时秒数，默认 20，范围 5..90。
 FORUM_AUTO_SIGN_DRY_RUN=1：完全断网预演，只校验配置，不发起网络请求，不声明业务成功。
-建议 Cron：20 8 * * *。不打印密码、Cookie、Token 或原始响应；登录用户名作为公开身份展示。
+建议 Cron：20 8 * * *。不打印密码、Cookie、Token 或原始响应；登录用户名作为脱敏身份展示。
 """
 from __future__ import annotations
 
@@ -96,6 +96,101 @@ UA = (
 LOGIN_OK_MARKERS = ("您已经顺利登录",)
 TASK_OK_MARKERS = ("完成",)
 TASK_ALREADY_MARKERS = ("已经完成", "已完成", "已经领取", "已领取", "重复申请")
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+def mask_account_identity(value):
+    """Only expose a short recognizable label from an account identifier."""
+    text = "".join(ch for ch in str(value or "").strip() if ch.isprintable())
+    if not text:
+        return ""
+    if "@" in text:
+        return text[:1] + "***@***"
+    if len(text) < 7:
+        return text[:1] + "***"
+    return text[:2] + "***" + text[-2:]
+
 
 
 class SafeError(Exception):
@@ -229,7 +324,7 @@ class AccountRunner:
         self.started = time.monotonic()
         self.stats = dict.fromkeys(STATES, 0)
         self.status = "failure"
-        self.identity = compact(username, 64)
+        self.identity = mask_account_identity(username)
 
     def display(self) -> str:
         return self.identity or "账号{}".format(self.number)
@@ -377,8 +472,8 @@ def do_login(
         raise SafeError("登录未确认业务成功")
     if not list(client.jar):
         raise SafeError("登录未获得有效会话 Cookie")
-    identity = compact(username, 64)
-    detail = "登录成功；公开身份：{}".format(identity)
+    identity = mask_account_identity(username)
+    detail = "登录成功；脱敏身份：{}".format(identity)
     return "success", detail, {"identity": identity}
 
 
@@ -721,8 +816,9 @@ def main() -> int:
     )
     log("阶段 通知：开始")
     notification_started = time.monotonic()
+    _ql_run_footer, _ = random_text(dry_run=dry_run, timeout=3.0)
     try:
-        notification = notify(body, dry_run)
+        notification = notify((body + "\n" + _ql_run_footer), dry_run)
     except Exception:
         notification = "unavailable-or-failed"
         log("通知：⚠️ 适配器发现或调用失败；保留业务退出码")
@@ -780,6 +876,7 @@ def main() -> int:
         ),
         flush=True,
     )
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 

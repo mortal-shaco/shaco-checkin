@@ -52,6 +52,83 @@ KG_DRY_RUN=1 完全断网，不等待、不读写账号文件、不加载通知�
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
 const fs = require('node:fs');
 const path = require('node:path');
 const https = require('node:https');
@@ -1664,10 +1741,10 @@ function notificationSelected() {
   return names.some(n=>re.test(n));
  });
 }
-async function notifySummary(summary) {
+async function notifySummary(summary, _qlFooter = '') {
  if(!notificationSelected()) {log('通知：全局开关或选择列表已关闭');return 'disabled';}
  const title='酷狗概念版 VIP 签到';
- const body=`状态：${summary.status}\n账号总数：${summary.accounts}，成功：${summary.succeeded}，失败：${summary.failed}\n子任务：成功 ${totals.success}，已完成 ${totals.alreadyComplete}，跳过 ${totals.skipped}，失败 ${totals.failed}`;
+ const body=(`状态：${summary.status}\n账号总数：${summary.accounts}，成功：${summary.succeeded}，失败：${summary.failed}\n子任务：成功 ${totals.success}，已完成 ${totals.alreadyComplete}，跳过 ${totals.skipped}，失败 ${totals.failed}` + (_qlFooter ? '\n' + _qlFooter : ''));
  if(DRY) {log('通知：断网预演，脱敏摘要已生成；不加载通知模块或发送网络请求');return 'dry-run';}
  let ok=0,failed=0;
  if(cfgBool('通知.KG_NOTIFY_SYSTEM')) {
@@ -1686,7 +1763,7 @@ async function notifySummary(summary) {
 async function main() {
  let status='configuration-error',configError=false;
  log('========== 酷狗概念版 VIP 签到 ==========');
- log('开始时间：'+new Date().toISOString());log('运行模式：'+(DRY?'断网预演':'正式运行'));
+ log('🚀 开始时间：'+new Date().toISOString());log('运行模式：'+(DRY?'断网预演':'正式运行'));
  try {
   // 显式处理曾导致导入失败的契约变量；禁止登录凭据流向二维码第三方。
   if(cfgBool('登录.KG_QR_ONLINE')) throw fault('KG_QR_ONLINE 必须关闭：禁止向第三方外发登录链接');
@@ -1716,12 +1793,14 @@ async function main() {
  const summary={status,mode:DRY?'dry-run':'live',accounts:users.length,succeeded:DRY?0:accountResults.filter(r=>!r.failed).length,failed,configurationError:configError,tasks:totals,results:accountResults,durationMs:Date.now()-started};
  if(configError) log('账号数量：'+users.length);
  const exitCode=configError || failed ? 1 : 0;
- summary.notification=await notifySummary(summary).catch(()=>{log('通知失败，保留业务退出码');return 'failure';});
+ const {text: _qlRunFooter} = await qinglongRandomText({dryRun: DRY, timeoutMs: 3000});
+ summary.notification=await notifySummary(summary, _qlRunFooter).catch(()=>{log('通知失败，保留业务退出码');return 'failure';});
  log('----------------------------------------');
  log(`任务统计：账号 ${summary.accounts}，成功 ${summary.succeeded}，失败 ${failed}，总任务 ${totals.total}，成功 ${totals.success}，已完成 ${totals.alreadyComplete}，跳过 ${totals.skipped}，失败 ${totals.failed}`);
  log('总耗时：'+(Date.now()-started)+'ms；通知状态：'+summary.notification);
  log('完成时间：'+new Date().toISOString());log('最终状态：'+status);
  console.log('TASK_SUMMARY='+JSON.stringify(summary));
  process.exitCode=exitCode;
+ console.log(_qlRunFooter);
 }
 main().catch(()=>{process.exitCode=1;console.error('任务收尾异常（详情已隐藏）');});

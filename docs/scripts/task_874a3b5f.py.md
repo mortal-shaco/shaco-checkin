@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_874a3b5f.py`
 - 青龙命令：`python3 scripts/task_874a3b5f.py`
 - 建议 Cron：`35 9 * * *`
-- 发布哈希：`193b1ab7dad804f893bf72509e7174f0f0334be31eb6d794a067d9449bee5496`
+- 发布哈希：`53a88f44f91bee13e84b1ddbcc76c364b6e131c4756c3a17e78e78120c3d4815`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -16,6 +16,7 @@
 - 多账号逐行独立处理与失败汇总
 - 完全断网预演、时间轴日志与单行 TASK_SUMMARY
 - 青龙脱敏通知及全局通知开关
+- 启动时间加图标，方便查看青龙的每次运行。
 
 ## 环境变量与参数
 
@@ -126,7 +127,7 @@ PT_ATTENDANCE_ACCOUNTS 中每个非空行是一个独立账号，格式 attendan
 
 ## 验证与兼容性
 
-SHA-256 `193b1ab7dad804f893bf72509e7174f0f0334be31eb6d794a067d9449bee5496`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/874a3b5f0c910fff`。
+SHA-256 `53a88f44f91bee13e84b1ddbcc76c364b6e131c4756c3a17e78e78120c3d4815`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/874a3b5f0c910fff`。
 
 ## 副作用与风险
 

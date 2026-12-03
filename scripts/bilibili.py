@@ -31,12 +31,14 @@ import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 import datetime as dt
+from fnmatch import fnmatchcase
 import importlib
 import importlib.util
 import json
 import math
 import os
 from pathlib import Path
+import re
 import sys
 import time
 import urllib.error
@@ -49,6 +51,89 @@ API = "https://api.bilibili.com"
 LIVE = "https://api.live.bilibili.com"
 MANGA = "https://manga.bilibili.com"
 LIMIT = 2 * 1024 * 1024
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 
 class TaskError(Exception):
@@ -82,7 +167,7 @@ def integer(name, default, low, high):
     return value
 
 
-def parse_cookie(line):
+def parse_cookie(line, require_csrf=True):
     if any(ord(c) < 32 or ord(c) == 127 for c in line):
         raise TaskError("Cookie 包含非法控制字符")
     fields = {}
@@ -93,7 +178,7 @@ def parse_cookie(line):
         if not sep or not key or not value:
             raise TaskError("Cookie 格式错误，需提供完整请求 Cookie")
         fields[key] = value
-    if not fields.get("SESSDATA") or not fields.get("bili_jct"):
+    if not fields.get("SESSDATA") or (require_csrf and not fields.get("bili_jct")):
         raise TaskError("Cookie 缺少 SESSDATA 或 bili_jct，请重新获取")
     return fields
 
@@ -109,13 +194,13 @@ class Client:
         self.dry = dry
         self.opener = urllib.request.build_opener(NoRedirect())
 
-    def call(self, base, path, params=None, post=False, duplicate=False):
+    def call(self, base, path, params=None, post=False, duplicate=False, already_codes=()):
         if self.dry:
             raise TaskError("离线模式禁止 HTTP")
         if base not in {API, LIVE, MANGA} or not path.startswith("/"):
             raise TaskError("禁止访问未授权域名")
         params = dict(params or {})
-        if post:
+        if post and (base != MANGA or 'bili_jct' in self.fields):
             params.setdefault("csrf", self.fields["bili_jct"])
         encoded = urllib.parse.urlencode(params).encode()
         url = base + path
@@ -140,7 +225,7 @@ class Client:
             raise TaskError("响应不是有效 JSON") from None
         if not isinstance(result, dict) or type(result.get("code")) is not int:
             raise TaskError("响应缺少有效业务状态码")
-        if duplicate and result.get("msg") == "clockin clockin is duplicate":
+        if result["code"] in already_codes or (duplicate and result.get("msg") == "clockin clockin is duplicate"):
             return {"already": True}
         if result["code"] != 0:
             raise TaskError(f"接口业务失败，代码 {result['code']}")
@@ -202,6 +287,29 @@ class Client:
                 break
         return videos
 
+    def region_videos(self):
+        data = self.call(API, "/x/web-interface/dynamic/region", {"ps": 8, "rid": 1})
+        archives = data.get("archives") if isinstance(data, dict) else None
+        if not isinstance(archives, list):
+            raise TaskError("分区视频回执结构异常")
+        return [video for video in archives if isinstance(video, dict) and video.get("aid")]
+
+    def vip_rewards(self, vip_type):
+        if type(vip_type) not in (int, str) or not re.fullmatch(r'[0-9]+', str(vip_type)):
+            raise TaskError("未能验证会员类型，未提交权益请求")
+        data = self.call(API, "/x/vip/privilege/my")
+        privileges = data.get("list") if isinstance(data, dict) else None
+        if not isinstance(privileges, list) or any(not isinstance(item, dict) for item in privileges):
+            raise TaskError("会员权益回执结构异常")
+        candidates = {int(item['type']) for item in privileges
+                      if type(item.get('state')) in (int, str) and str(item['state']) == '0'
+                      and type(item.get('vip_type')) in (int, str) and str(item['vip_type']) == str(vip_type)
+                      and type(item.get('type')) in (int, str) and re.fullmatch(r'[0-9]+', str(item['type']))}
+        for entitlement in sorted(candidates):
+            self.call(API, "/x/vip/privilege/receive", {"type": entitlement}, post=True)
+        log(f"🎁 已确认领取 {len(candidates)} 项可用会员权益")
+        return {"already": not candidates}
+
 
 def identity(value):
     # 官方非凭据昵称和公开 UID 按原值显示；去除日志控制字符。
@@ -243,7 +351,8 @@ def account(index, line, config, dry):
         return None
 
     try:
-        fields = parse_cookie(line)
+        needs_csrf = not config["migrated"] or any(config[key] for key in ("watch", "share", "coins", "silver", "vip"))
+        fields = parse_cookie(line, require_csrf=needs_csrf)
         client = Client(fields, dry)
     except TaskError as exc:
         stats.update(total=1, failed=1)
@@ -253,9 +362,28 @@ def account(index, line, config, dry):
         ready = dry or nav is not None
         if nav:
             log(f"账号 {index} 昵称：{identity(nav.get('uname', ''))}；UID：{identity(nav['mid'])}；硬币：{nav.get('money', 0)}")
+        stage("直播签到", lambda: client.call(LIVE, "/xlive/web-ucenter/v1/sign/DoSign", already_codes=(1011040,)),
+              ready and config["live"])
         stage("漫画签到", lambda: client.call(MANGA, "/twirp/activity.v1.Activity/ClockIn", {"platform": "android"}, True, True), ready and config["manga"])
-        videos = stage("热门视频与排行榜备选", client.popular, ready and (config["watch"] or config["share"] or config["coins"] > 0))
+        def selected_videos():
+            if config['migrated']:
+                if config['coin_type'] == 1:
+                    try:
+                        preferred = client.follow_videos(nav['mid'], 8)
+                        if preferred:
+                            return preferred
+                    except TaskError:
+                        log('⚠️ 关注视频来源不可用，改用分区视频')
+                try:
+                    if regional := client.region_videos():
+                        return regional
+                except TaskError:
+                    log('⚠️ 分区视频来源不可用，改用热门视频')
+            return client.popular()
+
+        videos = stage("查询视频来源", selected_videos, ready and (config["watch"] or config["share"] or config["coins"] > 0))
         entries = stage("今日经验记录", client.exp, ready)
+        stage("领取会员权益", lambda: client.vip_rewards(nav.get('vipType')), ready and config["vip"])
 
         def coins():
             if entries is None or nav is None or videos is None:
@@ -268,7 +396,7 @@ def account(index, line, config, dry):
             if not isinstance(nav.get("money"), (int, float)) or nav["money"] < need:
                 raise TaskError("硬币余额不足，未完成投币目标")
             candidates = list(videos)
-            if config["coin_type"] == 1:
+            if config["coin_type"] == 1 and not config["migrated"]:
                 try:
                     following = client.follow_videos(nav["mid"], need)
                     candidates.extend(following)
@@ -343,9 +471,15 @@ def account(index, line, config, dry):
 
 
 def notify_summary(body, dry):
-    value = os.environ.get("QINGLONG_NOTIFY", "1").strip().lower()
+    value = os.environ.get("QINGLONG_NOTIFY", "auto").strip().lower() or "auto"
     if value in {"0", "false", "no", "off"}:
         return "已关闭"
+    if value == 'auto' and 'QINGLONG_NOTIFY_SCRIPTS' in os.environ:
+        patterns = re.split(r'[,;\s]+', os.environ['QINGLONG_NOTIFY_SCRIPTS'])
+        names = ('ca4e1c75a27952c1', TITLE, 'bilibili.py', 'scripts/bilibili.py',
+                 '356ce64d45cd5e6e', 'polymerization.js', 'scripts/polymerization.js')
+        if not any(fnmatchcase(name, pattern) for name in names for pattern in patterns if pattern):
+            return '未选中'
     if dry:
         # 通知模块也可能联网；离线预演仅生成通知正文，不加载或调用传输。
         log("离线通知摘要：" + body)
@@ -372,28 +506,98 @@ def notify_summary(body, dry):
         return "失败"
 
 
+def legacy_rows():
+    for line in os.getenv('DAILY_ACCOUNTS', '').splitlines():
+        group, separator, payload = line.partition('|')
+        if separator and group.strip().upper() == 'BILIBILI':
+            yield payload.strip()
+
+
+def option_enabled(value):
+    return value in (True, 1, '1', '是', 'true')
+
+
+def optional_coins(value):
+    try:
+        return min(max(int(float(value)), 0), 5)
+    except (ValueError, TypeError, OverflowError):
+        return 0
+
+
+def read_accounts(dedicated, legacy):
+    accounts = {}
+    for line in os.getenv('BILIBILI_COOKIE', '').splitlines():
+        if not line.strip():
+            continue
+        try:
+            token = parse_cookie(line.strip())['SESSDATA']
+        except TaskError:
+            token = object()
+        accounts.setdefault(token, (line.strip(), dedicated.copy()))
+    if legacy:
+        try:
+            options = json.loads(os.getenv('DAILY_OPTIONS') or '{}')
+            settings = options.get('BILIBILI', {}) if isinstance(options, dict) else None
+            if not isinstance(settings, dict) or any(re.search(r'cookie|token|password|phone|url', key, re.I) for key in settings):
+                raise TaskError('旧 B 站选项须为不含凭据的对象')
+            for row in legacy:
+                account = json.loads(row) if row.startswith('{') else {'cookie': row}
+                if not isinstance(account, dict):
+                    raise TaskError('旧 B 站账号须为 Cookie 或 JSON 对象')
+                values = {**settings, **account}
+                if values.get('proxy'):
+                    raise TaskError('旧 B 站代理字段未实现，请删除该字段')
+                cookie = values.get('cookie')
+                if not isinstance(cookie, str):
+                    raise TaskError('旧 B 站账号缺少 Cookie')
+                token = parse_cookie(cookie, require_csrf=False)['SESSDATA']
+                legacy_config = {'manga': True, 'live': True, 'migrated': True, 'like': True,
+                                 'watch': option_enabled(values.get('watch')), 'share': option_enabled(values.get('share')),
+                                 'silver': option_enabled(values.get('silver2coin')), 'vip': option_enabled(values.get('vip_reward')),
+                                 'coins': optional_coins(values.get('coin_num')), 'coin_type': 1 if values.get('coin_type') in (1, '1') else 2}
+                if token in accounts:
+                    previous_cookie, current = accounts[token]
+                    for key in ('watch', 'share', 'silver', 'vip', 'manga', 'live'):
+                        current[key] = current[key] or legacy_config[key]
+                    if legacy_config['coins'] > current['coins']:
+                        current.update(coins=legacy_config['coins'], coin_type=legacy_config['coin_type'], like=legacy_config['like'])
+                    elif legacy_config['coins'] and legacy_config['coins'] == current['coins']:
+                        current['like'] = True
+                    if 'bili_jct' not in parse_cookie(previous_cookie, require_csrf=False) and 'bili_jct' in parse_cookie(cookie, require_csrf=False):
+                        accounts[token] = cookie.strip(), current
+                else:
+                    accounts[token] = cookie.strip(), legacy_config
+        except (ValueError, RecursionError):
+            raise TaskError('旧 B 站账号或选项 JSON 格式无效') from None
+    return list(accounts.values())
+
+
 def main():
     start = time.monotonic()
     started = dt.datetime.now(TZ).isoformat(timespec="seconds")
     log(f"========== {TITLE} ==========；开始时间 {started}")
-    lines = [line.strip() for line in os.environ.get("BILIBILI_COOKIE", "").splitlines() if line.strip()]
+    lines = []
     results = []
     dry = False
     config_error = False
     try:
-        dry = flag("BILIBILI_DRY_RUN")
-        log(f"运行模式：{'离线预演' if dry else '实际执行'}；账号数量：{len(lines)}")
+        legacy = list(legacy_rows())
+        dry = flag("BILIBILI_DRY_RUN") if "BILIBILI_DRY_RUN" in os.environ else bool(legacy and os.getenv('DAILY_DRY_RUN') == '1')
         config = {
             "coins": integer("BILIBILI_COIN_NUM", 0, 0, 5),
             "coin_type": integer("BILIBILI_COIN_TYPE", 1, 1, 2),
             "manga": flag("BILIBILI_MANGA", True), "watch": flag("BILIBILI_WATCH", True),
             "share": flag("BILIBILI_SHARE"), "like": flag("BILIBILI_SELECT_LIKE"),
             "silver": flag("BILIBILI_SILVER2COIN"),
+            "vip": flag("BILIBILI_VIP_REWARD"), "live": flag("BILIBILI_LIVE_SIGN"), "migrated": False,
         }
+        lines = read_accounts(config, legacy)
+        log(f"运行模式：{'离线预演' if dry else '实际执行'}；账号数量：{len(lines)}")
         if not lines:
             raise TaskError("必须设置 BILIBILI_COOKIE，每个非空行一个账号")
-        for index, line in enumerate(lines, 1):
-            results.append(account(index, line, config, dry))
+        for index, (line, settings) in enumerate(lines, 1):
+            results.append(account(index, line, settings, dry))
+            log(f"📊 账号进度 {index}/{len(lines)} ({index / len(lines):.1%})")
     except TaskError as exc:
         config_error = True
         log(f"❌ 配置错误：{exc}")
@@ -403,13 +607,15 @@ def main():
     status = "configuration-error" if config_error else ("partial-failure" if failed and passed else "failure" if failed else "dry-run" if dry else "success")
     totals = {k: sum(r["statistics"][k] for r in results) for k in ("total", "success", "alreadyComplete", "skipped", "failed")}
     body = f"状态 {status}；账号总数 {len(lines)}，成功/预演通过 {passed}，失败 {failed}；配置错误 {int(config_error)}；子任务 {json.dumps(totals, ensure_ascii=False)}"
-    notification = notify_summary(body, dry)
+    _ql_run_footer, _ = random_text(dry_run=dry or config_error, timeout=3.0)
+    notification = notify_summary((body + "\n" + _ql_run_footer), dry)
     finish = dt.datetime.now(TZ).isoformat(timespec="seconds")
     log("----------------------------------------")
     log(body)
     log(f"总耗时 {time.monotonic() - start:.2f} 秒；完成时间 {finish}；通知状态 {notification}；最终状态 {status}")
     summary = {"task": TITLE, "status": status, "mode": "dry-run" if dry else "live", "accountCount": len(lines), "successCount": passed, "failureCount": failed, "configurationError": config_error, "statistics": totals, "accounts": results, "startedAt": started, "finishedAt": finish, "elapsedSeconds": round(time.monotonic() - start, 2), "notification": notification, "exitCode": exit_code}
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/haodou.py`
 - 青龙命令：`python3 scripts/haodou.py`
 - 建议 Cron：`14 9 * * *`
-- 发布哈希：`b08ee7e686ce9cef467c93c0cf73413a6f9df9dd4b94c27eef33e2029f0808bb`
+- 发布哈希：`120f9b2fd02058b35e4da5c420e45b710a0551a0097d28046fd66e60fa537d73`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -16,6 +16,7 @@
 - 多账号逐行配置、独立执行及任一失败非零退出
 - 完全断网预演、编号阶段与耗时、账号及子任务统计、单行 TASK_SUMMARY
 - 按青龙通知策略发送脱敏汇总，通知不可用不改变业务退出码
+- 单行汇总分别报告账号与任务，预演通过与线上完成独立计数。
 
 ## 环境变量与参数
 
@@ -77,7 +78,7 @@ HAODOU_ACCOUNT 每个非空行一个账号，格式为账号|密码，仅拆首�
 
 ## 验证与兼容性
 
-SHA-256 `b08ee7e686ce9cef467c93c0cf73413a6f9df9dd4b94c27eef33e2029f0808bb`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/bafb80cab6b6c282`。
+SHA-256 `120f9b2fd02058b35e4da5c420e45b710a0551a0097d28046fd66e60fa537d73`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/bafb80cab6b6c282`。
 
 ## 副作用与风险
 

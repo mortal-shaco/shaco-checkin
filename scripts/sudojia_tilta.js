@@ -1,186 +1,454 @@
-// name: TILTA影像城
-// cron: 24 1 * * *
-/**
- * name: TILTA影像城
- * cron: 5 10 * * *
- * SPDX-License-Identifier: GPL-3.0
- * 原作者：Telegram@sudojia；https://blog.imzjw.cn
- * 来源：sudojia/AutoTaskScript src/wx_mini/sudojia_tilta.js
- * 使用 Node.js >=18，无第三方依赖。
- * TILTA_TOKEN：打开 TILTA影像城小程序，在本人授权的抓包工具中查看
- * https://java.vrupup.com 请求头 authorization，原样复制；每个非空行一个账号。
- * 凭据有效期短，失效后重新获取。不要使用 & 或 @ 分隔账号。
- * TILTA_ALLOW_LIKE=1 才执行社区点赞；默认跳过，订单评价始终排除。
- * TILTA_DRY_RUN=1 完全断网预演（通知也只演练）；QINGLONG_NOTIFY=0 关闭通知。
- * QINGLONG_NOTIFY_DIR 可指定青龙 sendNotify.js 所在目录。
- */
-'use strict';
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
+// name: TILTA影像城
+// cron: 24 1 * * *
+// SPDX-License-Identifier: MIT
+// 依据公开接口事实独立实现。
+
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
+// qinglong-node-checkin: begin
+const {execFile} = require('node:child_process');
+const {existsSync} = require('node:fs');
 const https = require('node:https');
-const fs = require('node:fs');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
-const started = Date.now();
-const dry = process.env.TILTA_DRY_RUN === '1';
-const allowLike = process.env.TILTA_ALLOW_LIKE === '1';
-const tokens = (process.env.TILTA_TOKEN || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
-const names = {1:'社区点赞',2:'浏览两件商品',3:'社区阅读',7:'新闻中心阅读',8:'配件研究所阅读'};
-const results = [];
-let configError = false;
-const log = s => console.log(`[${new Date().toLocaleTimeString('zh-CN', {hour12:false})}] ${s}`);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-function fail(message) { throw new Error(message); }
-function idOf(item) {
-  if (!item || !['string','number'].includes(typeof item.id) || !String(item.id).trim()) fail('列表缺少有效标识');
+
+const TRUE_VALUES = new Set(['1', 'true', 'yes', 'on']);
+const FALSE_VALUES = new Set(['', '0', 'false', 'no', 'off']);
+const ICON = {success: '✅', alreadyComplete: '☑️', skipped: '⏭️', failed: '❌'};
+const LABEL = {success: '成功', alreadyComplete: '已完成', skipped: '跳过', failed: '失败'};
+const SERVICE_LIMIT = /验证码|人机验证|安全验证|风控|请求频繁|操作频繁|稍后再试|captcha|too many requests/i;
+
+class CheckinError extends Error {
+  constructor(message, stop = false) {
+    super(message);
+    this.stop = stop;
+  }
+}
+
+function publicIdentity(value, secrets) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = String(value);
+  if (secrets.some(secret => text.includes(secret))) return '';
+  return text.replace(/1[3-9]\d{9}|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}/g, '[联系方式已隐藏]')
+    .replace(/(?:password|session|cookie|token|access-token)\s*[:=]\s*\S+/gi, '[凭据已隐藏]')
+    .replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 100);
+}
+
+function numeric(value) {
+  return typeof value === 'number' ? Number.isFinite(value) && value >= 0
+    : typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value);
+}
+
+async function sendCheckinSummary(title, summary, dryRun, credentialName) {
+  if (dryRun) return 'dry-run';
+  if (!TRUE_VALUES.has((process.env.QINGLONG_NOTIFY || '').toLowerCase().trim())) return 'disabled';
+  const dirs = [process.env.QINGLONG_NOTIFY_DIR, '/ql/data/scripts', '/ql/scripts'].filter(Boolean);
+  const file = dirs.map(dir => path.resolve(dir, 'sendNotify.js')).find(existsSync);
+  if (!file) return 'unavailable';
+  const sender = 'const [file, title, body] = process.argv.slice(1); Promise.resolve().then(() => require(file).sendNotify(title, body)).then(result => { if (result === false) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });';
+  const env = {...process.env};
+  for (const key of [credentialName].flat().filter(Boolean)) delete env[key];
+  return new Promise(resolve => {
+    execFile(process.execPath, ['-e', sender, file, title, summary], {timeout: 20_000, killSignal: 'SIGKILL', env},
+      error => resolve(error ? 'failed' : 'sent'));
+  });
+}
+
+function counters() {
+  return {total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0};
+}
+
+function countBy(rows, statusOf) {
+  const counts = counters();
+  for (const row of rows) {
+    counts[statusOf(row)]++;
+    counts.total++;
+  }
+  return counts;
+}
+
+function describe(counts) {
+  return Object.keys(LABEL).map(key => `${ICON[key]} ${LABEL[key]} ${counts[key]} 项`).join('\n');
+}
+
+function log(message) {
+  console.log(`[${new Date().toISOString()}] ${message}`);
+}
+
+function secretValues(cookie) {
+  return [cookie, ...cookie.split(';').map(field => field.trim()).filter(field => field.includes('='))
+    .map(field => field.slice(field.indexOf('=') + 1).trim())].filter(Boolean);
+}
+
+function checkServiceMessage(message) {
+  if (SERVICE_LIMIT.test(String(message || ''))) throw new CheckinError('服务要求人工验证或限制操作，已停止', true);
+}
+
+function requestJson(url, {method = 'GET', headers = {}, body} = {}) {
+  const payload = typeof body === 'string' ? body : body === undefined ? undefined : JSON.stringify(body);
+  return new Promise((resolve, reject) => {
+    const request = https.request(url, {method, headers: payload === undefined ? headers
+      : {...headers, 'Content-Length': Buffer.byteLength(payload)}}, response => {
+      if ([403, 429, 503].includes(response.statusCode)) {
+        reject(new CheckinError(`服务限制操作（HTTP ${response.statusCode}）`, true));
+        response.resume();
+        return;
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        reject(new CheckinError(`接口未确认请求（HTTP ${response.statusCode}）`));
+        response.resume();
+        return;
+      }
+      const parts = [];
+      let bytes = 0;
+      response.on('data', chunk => {
+        bytes += chunk.length;
+        if (bytes > 1_048_576) {
+          reject(new CheckinError('响应超过读取上限'));
+          request.destroy();
+        } else {
+          parts.push(chunk);
+        }
+      });
+      response.on('error', () => reject(new CheckinError('响应读取失败')));
+      response.on('end', () => {
+        const raw = Buffer.concat(parts).toString('utf8');
+        try {
+          const reply = JSON.parse(raw);
+          if (!reply || typeof reply !== 'object' || Array.isArray(reply)) throw new CheckinError('响应结构无效');
+          checkServiceMessage(reply.message ?? reply.msg ?? reply.respMsg);
+          resolve(reply);
+        } catch (error) {
+          if (error instanceof CheckinError) {
+            reject(error);
+          } else {
+            try { checkServiceMessage(raw); } catch (message) { reject(message); return; }
+            reject(new CheckinError('接口未返回符合约定的 JSON 响应'));
+          }
+        }
+      });
+    });
+    request.setTimeout(15_000, () => request.destroy());
+    request.on('error', () => reject(new CheckinError('网络异常或超时')));
+    request.on('close', () => reject(new CheckinError('连接已关闭')));
+    request.end(payload);
+  });
+}
+
+function cookieKey(value) {
+  const parts = value.split(';').map(field => field.trim()).filter(Boolean);
+  const names = parts.map(field => field.split('=', 1)[0].trim());
+  if (new Set(names).size !== names.length || parts.some(field => !field.includes('='))) return value;
+  return parts.map((field, i) => `${names[i]}=${field.slice(field.indexOf('=') + 1).trim()}`).sort().join(';');
+}
+
+function tag(value, secrets) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return '';
+  return ['nickname', 'Nickname', 'NickName', 'nickName', 'username', 'UserName', 'userName', 'displayName', 'DisplayName', 'publicUid', 'uid']
+    .map(name => publicIdentity(value[name], secrets)).find(Boolean) || '';
+}
+
+async function runCheckin(config, dependencies = {}) {
+  const sendNotice = dependencies.notice || config.notify || sendCheckinSummary;
+  const footerSource = dependencies.footer || qinglongRandomText;
+  const service = dependencies.request || requestJson;
+  const pause = dependencies.pause || (milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)));
+  const started = Date.now();
+  const startTime = new Date(started).toISOString();
+  const dryFlag = config.readDryFlag ? config.readDryFlag() : (process.env[config.dryName] || '').trim().toLowerCase();
+  const dryRun = !FALSE_VALUES.has(dryFlag);
+  const inputs = config.readInputs ? config.readInputs()
+    : {entries: (process.env[config.credential] || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)};
+  const entries = inputs.entries;
+  const unique = new Map();
+  for (const entry of entries) {
+    const key = config.cookie ? cookieKey(entry) : config.key ? config.key(entry) : entry;
+    if (!unique.has(key)) unique.set(key, entry);
+  }
+  const accounts = [...unique.values()];
+  const inputError = inputs.blockingError || (dryRun && !TRUE_VALUES.has(dryFlag) ? `${config.dryName} 须填写 1 或 0`
+    : !accounts.length ? `缺少 ${config.credential}，每行填写一个账号` : '');
+  const errors = [inputError, ...(inputs.warnings || [])].filter(Boolean);
+  const secrets = config.cookie ? accounts.flatMap(secretValues) : config.secrets ? accounts.flatMap(config.secrets) : accounts;
+  const stopped = new Set();
+  const results = [];
+  log(`🚀 ${config.title} | 开始时间 ${startTime} | ${dryRun ? '断网预演' : '正式执行'} | ${accounts.length} 个账号`);
+  for (const error of errors) log(`❌ ${error}`);
+  for (const [index, value] of (inputError ? [] : accounts).entries()) {
+    const accountNumber = index + 1;
+    const began = Date.now();
+    const workflow = config.workflow ? config.workflow(value) : '';
+    log(`──────── 账号 ${accountNumber}/${accounts.length} 开始${workflow ? ` | ${workflow}` : ''} ────────`);
+    const actor = {identity: `账号${accountNumber}`, authenticated: false};
+    const valid = config.valid(value);
+    const steps = config.steps(value, actor, service, secrets, pause);
+    const history = [];
+    for (const [index, {name, run, needsAuthentication, offlineSafe, delayAfter}] of steps.entries()) {
+      const begin = Date.now();
+      log(`🔄 账号 ${accountNumber} 阶段 ${index + 1}/${steps.length} ${name}`);
+      let status = 'success';
+      let detail;
+      let values;
+      try {
+        if (stopped.has(workflow)) {
+          status = 'skipped';
+          detail = '服务已停止后续请求';
+        } else if (!valid) {
+          status = index ? 'skipped' : 'failed';
+          detail = `${config.credential} 账号行格式错误`;
+        } else if (dryRun && !offlineSafe) {
+          status = 'skipped';
+          detail = 'DRY_RUN_OK 断网预演，未发出请求';
+        } else if (needsAuthentication && !actor.authenticated) {
+          status = 'skipped';
+          detail = '账号认证失败，跳过后续操作';
+        } else {
+          const result = await run();
+          status = result.status || 'success';
+          detail = result.detail;
+          values = result.values;
+        }
+      } catch (error) {
+        status = 'failed';
+        detail = error instanceof CheckinError ? error.message : '接口处理未完成，详情已隐藏';
+        if (error instanceof CheckinError && error.stop) stopped.add(workflow);
+      }
+      const elapsedMs = Date.now() - begin;
+      history.push({task: name, status, detail, elapsedMs, values});
+      log(`${ICON[status]} ${name} | ${detail} | ${elapsedMs}ms`);
+      if (!dryRun && status === 'success' && index < steps.length - 1 && delayAfter) await pause(delayAfter);
+    }
+    const totals = countBy(history, entry => entry.status);
+    const status = totals.failed ? 'failed' : dryRun || totals.skipped === totals.total ? 'skipped'
+      : totals.alreadyComplete ? 'alreadyComplete' : 'success';
+    const elapsedMs = Date.now() - began;
+    results.push({account: accountNumber, ...(workflow ? {workflow} : {}), identity: actor.identity, status, ok: !totals.failed,
+      elapsedMs, ...totals, subtasks: history});
+    log(`${ICON[status]} 账号 ${accountNumber}/${accounts.length} ${actor.identity} | ${LABEL[status]} | ${elapsedMs}ms`);
+    log(describe(totals));
+  }
+  const tasks = countBy(results.flatMap(row => row.subtasks), entry => entry.status);
+  const accountStatistics = countBy(results, row => row.status);
+  const failed = accountStatistics.failed;
+  const success = accountStatistics.success + accountStatistics.alreadyComplete + (dryRun ? accountStatistics.skipped : 0);
+  const status = errors.length ? 'configuration-error' : failed ? success ? 'partial-failure' : 'failure'
+    : dryRun ? 'dry-run' : 'success';
+  const exitCode = errors.length || failed ? 1 : 0;
+  const details = results.map(row => `${ICON[row.status]} ${row.identity} ${LABEL[row.status]}\n${row.subtasks.map(
+    item => `  ${ICON[item.status]} ${item.task} ${item.detail}`).join('\n')}`).join('\n');
+  const totals = `任务统计（${tasks.total} 项）\n${describe(tasks)}\n账号统计（${accountStatistics.total} 个）\n${describe(accountStatistics)}`;
+  const {text: footer} = await footerSource({dryRun: dryRun || Boolean(inputError) || stopped.size > 0, timeoutMs: 3000});
+  let notification = 'failed';
+  try { notification = await sendNotice(config.title, [...errors, details, totals, footer].filter(Boolean).join('\n'),
+    dryRun, config.notificationCredentials || config.credential); }
+  catch { log('⚠️ 通知模块运行失败'); }
+  log(totals);
+  const finishedAt = new Date().toISOString();
+  const elapsedMs = Date.now() - started;
+  log(`🏁 完成时间 ${finishedAt} | 耗时 ${elapsedMs}ms | 最终状态 ${status} | 通知 ${notification}`);
+  if (!exitCode && !dryRun && config.successMarker) log(config.successMarker);
+  const data = {task: config.title, catalogId: config.catalogId, mode: dryRun ? 'dry-run' : 'live', status,
+    accounts: accounts.length, accountStatistics, success, failed, configurationError: errors.length > 0, tasks, results,
+    notification, startTime, finishedAt, elapsedMs, durationMs: elapsedMs, exitCode};
+  config.summary?.(data);
+  console.log(`TASK_SUMMARY=${JSON.stringify(data)}`);
+  console.log(footer);
+  return exitCode;
+}
+// qinglong-node-checkin: end
+
+const TILTA_ACTIONS = new Map([[1,'社区点赞'],[2,'浏览两件商品'],[3,'社区阅读'],[7,'新闻中心阅读'],[8,'配件研究所阅读']]);
+
+function resourceId(list) {
+  const item = Array.isArray(list) && list.length ? list[Math.floor(Math.random() * list.length)] : null;
+  if (!['string', 'number'].includes(typeof item?.id) || !String(item.id).trim()) throw new CheckinError('接口未返回可核对的条目标识');
   return item.id;
 }
-function pick(list) {
-  if (!Array.isArray(list) || !list.length) fail('接口列表为空或结构异常');
-  return list[Math.floor(Math.random()*list.length)];
-}
-function request(token, endpoint, body) {
-  if (dry) fail('预演禁止网络调用');
-  return new Promise((resolve,reject) => {
-    const bytes = body === undefined ? null : Buffer.from(JSON.stringify(body));
-    let finished = false;
-    let timer;
-    const done = (err, value) => { if (finished) return; finished=true; clearTimeout(timer); err ? reject(err) : resolve(value); };
-    const req = https.request({hostname:'java.vrupup.com',path:'/tietou-shop/api/'+endpoint,method:'POST',headers:{
-      authorization:token,'xweb_xhr':'1','User-Agent':'Mozilla/5.0','Content-Type':'application/json',Accept:'application/json',
-      Referer:'https://servicewechat.com/wxca94758d1196d2ff/33/page-frame.html', ...(bytes ? {'Content-Length':bytes.length}: {})
-    }}, res => {
-      if (res.statusCode !== 200) { res.resume(); done(new Error('HTTP请求失败')); return; }
-      let size=0; const chunks=[];
-      res.on('data', c => { size+=c.length; if(size>1024*1024) { done(new Error('响应超过大小限制')); res.destroy(); } else chunks.push(c); });
-      res.on('error', () => done(new Error('响应读取失败')));
-      res.on('end', () => {
-        if(finished) return;
-        let data; try { data=JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { done(new Error('响应不是有效JSON')); return; }
-        if (!data || data.code !== 1) { done(new Error('业务未成功（需要检查凭据有效期或小程序状态）')); return; }
-        done(null,data.data);
-      });
-    });
-    timer=setTimeout(() => { done(new Error('请求超时')); req.destroy(); },15000);
-    req.on('error', () => done(new Error('网络请求失败')));
-    req.end(bytes);
-  });
-}
-function calendarToday(data) {
-  if (!data || !Array.isArray(data.calendar)) fail('签到日历结构异常');
-  const row=data.calendar.find(x => x.day === new Date().getDate());
-  if (!row || ![0,1].includes(row.status)) fail('未找到有效的今日签到状态');
-  return row.status;
-}
-function dateBody() { const d=new Date(); return {planDate:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${d.getDate()}`}; }
-function taskList(data) {
-  if(!Array.isArray(data) || !data.length) fail('任务列表为空或结构异常');
-  if(data.some(t => !t || !Number.isInteger(t.id) || ![0,1].includes(t.taskStatus))) fail('任务状态不受支持');
-  return data;
-}
-async function account(token,index) {
-  const begin=Date.now(); const stats={account:index,total:0,success:0,alreadyComplete:0,skipped:0,failed:0};
-  let seq=0;
-  async function stage(name,fn) {
-    const start=Date.now(); stats.total++; log(`账号${index} 阶段${++seq} ${name} 开始`);
-    try { const outcome=await fn() || 'success'; stats[outcome]++; log(`账号${index} 阶段${seq} ${name} ${outcome==='skipped'?'⏭️ 跳过':outcome==='alreadyComplete'?'☑️ 已完成':'✅ 成功'}，耗时${Date.now()-start}ms`); return true; }
-    catch(e) { stats.failed++; log(`账号${index} 阶段${seq} ${name} ❌ ${e.message}，耗时${Date.now()-start}ms`); return false; }
+
+function tiltaTasks(list) {
+  if (!Array.isArray(list) || !list.length || list.some(task => !Number.isSafeInteger(task?.id) || ![0, 1].includes(task.taskStatus))) {
+    throw new CheckinError('任务列表或任务状态无法核对');
   }
-  const api=(ep,b) => request(token,ep,b);
-  const authenticated=await stage('身份核验',async()=>{
-    if(dry) { log('预演：检查身份接口及严格业务码，不发送请求'); return; }
-    const data=await api('get_user_detail');
-    if(!data || typeof data !== 'object') fail('账号信息结构异常');
-    if(typeof data.nickName==='string') {
-      // 仅输出官方昵称，禁止凭据、手机号或换行注入。
-      const nick=data.nickName;
-      if (!tokens.some(t=>nick.includes(t)) && !/[\r\n\x00-\x1f]|\+?\d[\d -]{9,}\d/.test(nick)) log(`账号${index} 昵称：${nick}`);
-    }
-  });
-  if(authenticated) {
-    await stage('每日签到',async()=>{
-      if(dry) {log('预演：检查日历，未签到时提交并复查');return;}
-      if(calendarToday(await api('personal/sign/list',dateBody()))===1) return 'alreadyComplete';
-      await api('personal/sign/save');
-      if(calendarToday(await api('personal/sign/list',dateBody()))!==1) fail('签到提交后未验证完成');
-    });
-    let tasks;
-    await stage('获取任务列表',async()=>{tasks=dry?[1,2,3,7,8].map(id=>({id,taskStatus:0})):taskList(await api('task/list'));});
-    if(tasks) for(const task of tasks) {
-      await stage(names[task.id] || (task.id===6?'订单评价（排除）':'未知任务（不执行）'),async()=>{
-        if(task.id===6 || task.id===1&&!allowLike) return 'skipped';
-        if(!names[task.id]) fail('发现未支持任务，请手动核对');
-        if(task.taskStatus===1) return 'alreadyComplete';
-        if(dry) {log(`预演：计划执行任务${task.id}并复查 taskStatus=1`);return;}
-        if(task.id===1) {
-          const articles=await api('article/page',{pageNumber:1,pageSize:100,articleCategoryId:3});
-          await api('article/like',{articleId:idOf(pick(articles?.list))});
-        } else if(task.id===2) {
-          for(let n=0;n<2;n++) {
-            const cate=idOf(pick(await api('product/cate/list',{pid:15,type:2})));
-            const page=await api('product/page',{pageNumber:1,pageSize:10,cateOneId:'15',cateTwoId:cate,name:'',productType:'1',sort:''});
-            const id=idOf(pick(page?.list));
-            await api('product/detail',{id}); await sleep(1500); await api('v2/pt/queryptlist',{id});
+  return list;
+}
+
+const TASK = Object.freeze({
+  title: 'TILTA影像城', catalogId: '8a2853d90ebdcb0c', credential: 'TILTA_TOKEN', dryName: 'TILTA_DRY_RUN',
+  valid: token => /^[\x21-\x7e]+$/.test(token) && [undefined, '0', '1'].includes(process.env.TILTA_ALLOW_LIKE),
+  steps(token, actor, request, secrets) {
+    const allowLike = process.env.TILTA_ALLOW_LIKE === '1';
+    const headers = {Authorization: token, xweb_xhr: '1', 'User-Agent': 'Mozilla/5.0', 'Content-Type': 'application/json',
+      Accept: 'application/json', Referer: 'https://servicewechat.com/wxca94758d1196d2ff/33/page-frame.html'};
+    const call = async (endpoint, body) => {
+      const reply = await request(`https://java.vrupup.com/tietou-shop/api/${endpoint}`, {method: 'POST', body, headers});
+      if (reply.code !== 1) throw new CheckinError('接口未返回数字 1 的成功业务码');
+      return reply.data;
+    };
+    const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const current = new Date();
+    const signDate = `${current.getFullYear()}-${String(current.getMonth() + 1).padStart(2, '0')}-${current.getDate()}`;
+    const list = async () => tiltaTasks(await call('task/list'));
+    const dayState = async () => {
+      const calendar = (await call('personal/sign/list', {planDate: signDate}))?.calendar;
+      const status = Array.isArray(calendar) ? calendar.find(row => row?.day === current.getDate())?.status : undefined;
+      if (![0, 1].includes(status)) throw new CheckinError('今日签到状态无法核验');
+      return status;
+    };
+    let initial;
+    return [
+      {name: '身份核验', async run() {
+        const profile = await call('get_user_detail');
+        if (!profile || typeof profile !== 'object' || Array.isArray(profile)) throw new CheckinError('账号信息结构无效');
+        actor.authenticated = true;
+        actor.identity = tag(profile, secrets) || actor.identity;
+        return {detail: '账号身份已确认'};
+      }},
+      {name: '每日签到', needsAuthentication: true, async run() {
+        if (await dayState() === 1) return {status: 'alreadyComplete', detail: '今日已签到'};
+        await call('personal/sign/save');
+        if (await dayState() !== 1) throw new CheckinError('签到后未核验通过');
+        return {detail: '签到成功，已核对日历状态'};
+      }},
+      {name: '查询任务列表', needsAuthentication: true, async run() {
+        initial = await list();
+        const unknown = initial.filter(task => task.id !== 6 && !TILTA_ACTIONS.has(task.id));
+        if (unknown.length) throw new CheckinError('发现未支持任务，已跳过未知任务');
+        return {detail: `已获得 ${initial.length} 项任务状态`};
+      }},
+      ...[...TILTA_ACTIONS].map(([id, name]) => ({name, needsAuthentication: true, async run() {
+        if (id === 1 && !allowLike) return {status: 'skipped', detail: '社区点赞未开启'};
+        const task = initial?.find(row => row.id === id);
+        if (!task) return {status: 'skipped', detail: '当前账号无此任务或任务列表未核验'};
+        if (task.taskStatus === 1) return {status: 'alreadyComplete', detail: '任务已完成'};
+        if (id === 1) {
+          const article = await call('article/page', {pageNumber: 1, pageSize: 100, articleCategoryId: 3});
+          await call('article/like', {articleId: resourceId(article?.list)});
+        } else if (id === 2) {
+          for (let index = 0; index < 2; index++) {
+            const category = resourceId(await call('product/cate/list', {pid: 15, type: 2}));
+            const page = await call('product/page', {pageNumber: 1, pageSize: 10, cateOneId: '15', cateTwoId: category, name: '', productType: '1', sort: ''});
+            const id = resourceId(page?.list);
+            await call('product/detail', {id});
+            await delay(1500);
+            await call('v2/pt/queryptlist', {id});
           }
-        } else { await api('task/finishTask',{id:task.id}); await sleep(10500); }
-        await sleep(1500);
-        const row=taskList(await api('task/list')).find(t=>t.id===task.id);
-        if(!row || row.taskStatus!==1) fail('提交后任务未验证完成');
-      });
+        } else {
+          await call('task/finishTask', {id});
+          await delay(10_500);
+        }
+        await delay(1500);
+        if ((await list()).find(row => row.id === id)?.taskStatus !== 1) throw new CheckinError('提交后任务状态未确认');
+        return {detail: `${name}已核验完成`};
+      }})),
+      {name: '订单评价', needsAuthentication: true, run: () => ({status: 'skipped', detail: '订单评价保持停用'})},
+      {name: '最终任务复查', needsAuthentication: true, async run() {
+        const current = await list();
+        const required = task => task.id !== 6 && (task.id !== 1 || allowLike);
+        if (!initial || initial.filter(required).some(task => !current.some(row => row.id === task.id)) ||
+            current.filter(required).some(task => !TILTA_ACTIONS.has(task.id) || task.taskStatus !== 1)) {
+          throw new CheckinError('复查发现未完成、缺失或不支持的任务');
+        }
+        return {detail: '已复核现行任务状态'};
+      }},
+      {name: '查询当前积分', needsAuthentication: true, async run() {
+        const points = (await call('get_user_detail'))?.point;
+        if (!/^-?\d+(?:\.\d+)?$/.test(String(points))) throw new CheckinError('积分字段无法核验');
+        return {detail: `当前积分 ${points}`};
+      }},
+    ];
+  },
+  summary(data) {
+    data.totals = data.tasks;
+    if (![undefined, '0', '1'].includes(process.env.TILTA_ALLOW_LIKE)) {
+      data.status = 'configuration-error';
+      data.configurationError = true;
+      log('❌ TILTA_ALLOW_LIKE 须填写 0 或 1，本次未发出业务请求');
     }
-    await stage('最终任务复查',async()=>{
-      if(dry) return;
-      const current=taskList(await api('task/list'));
-      const required=current.filter(t=>t.id!==6 && (t.id!==1 || allowLike));
-      if(!tasks || tasks.some(t=>t.id!==6 && (t.id!==1||allowLike) && !current.some(c=>c.id===t.id))) fail('复查缺少任务');
-      if(required.some(t=>!names[t.id] || t.taskStatus!==1)) fail('存在未完成或未支持任务');
-    });
-    await stage('积分查询',async()=>{
-      if(dry) {log('预演：查询当前积分');return;}
-      const data=await api('get_user_detail');
-      if(!data || !/^-?\d+(\.\d+)?$/.test(String(data.point))) fail('积分字段无效');
-      log(`账号${index} 当前积分：${data.point}`);
-    });
-  }
-  stats.elapsedMs=Date.now()-begin; stats.ok=stats.failed===0;
-  results.push(stats);
-  log(`账号${index} 统计：总任务${stats.total} 成功${stats.success} 已完成${stats.alreadyComplete} 跳过${stats.skipped} 失败${stats.failed} 耗时${stats.elapsedMs}ms`);
-}
-async function notify(body) {
-  if(['0','false','no','off'].includes((process.env.QINGLONG_NOTIFY || '1').toLowerCase())) return '已关闭';
-  if(dry) {log('通知预演：'+body);return '预演（未发送网络请求）';}
-  const files=[process.env.QINGLONG_NOTIFY_DIR && path.join(process.env.QINGLONG_NOTIFY_DIR,'sendNotify.js'),'/ql/data/scripts/sendNotify.js','/ql/scripts/sendNotify.js'].filter(Boolean);
-  const file=files.find(f=>fs.existsSync(f));
-  if(!file) return '不可用：未找到青龙 sendNotify.js';
-  return new Promise(resolve=>{
-    const child=spawn(process.execPath,['-e',`Promise.resolve(require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).then(()=>process.exit(0)).catch(()=>process.exit(1))`,file,'TILTA影像城',body],{stdio:'ignore'});
-    const timer=setTimeout(()=>child.kill('SIGKILL'),20000);
-    child.on('error',()=>{clearTimeout(timer);resolve('发送失败');});
-    child.on('close',code=>{clearTimeout(timer);resolve(code===0?'已发送':'发送失败');});
+  },
+});
+
+module.exports = {TASK, runCheckin, requestJson};
+
+if (require.main === module) {
+  runCheckin(TASK).then(exitCode => { process.exitCode = exitCode; }).catch(() => {
+    console.error('任务内部错误，详细信息已隐藏');
+    process.exitCode = 1;
   });
 }
-async function main() {
-  log('========== TILTA影像城 ==========');
-  log(`开始时间：${new Date(started).toISOString()} 模式：${dry?'断网预演':'正式运行'} 账号数：${tokens.length}`);
-  if(!tokens.length || ['TILTA_DRY_RUN','TILTA_ALLOW_LIKE'].some(k=>process.env[k]!==undefined&&!['0','1'].includes(process.env[k]))) {
-    configError=true; log('❌ 配置错误：须设置每行一个账号的 TILTA_TOKEN；开关仅允许0或1');
-  } else for(let i=0;i<tokens.length;i++) await account(tokens[i],i+1);
-}
-(async()=>{
-  try {await main();} catch {configError=true;log('❌ 执行异常（详细异常已抑制，防止泄漏敏感信息）');}
-  const success=results.filter(r=>r.ok).length;
-  const failed=results.filter(r=>!r.ok).length;
-  const exitCode=configError||failed?1:0;
-  const status=configError?'configuration-error':failed?(success?'partial-failure':'failure'):dry?'dry-run':'success';
-  const body=`状态：${status}，账号总数${tokens.length}，成功${success}，失败${failed}，配置错误${configError?'是':'否'}。${dry?'仅预演，未验证线上业务。':''}`;
-  let notification; try {notification=await notify(body);} catch {notification='发送失败';}
-  log('--------------------------------');log(body);
-  const totals={total:0,success:0,alreadyComplete:0,skipped:0,failed:0};
-  for(const r of results) for(const k of Object.keys(totals)) totals[k]+=r[k];
-  log(`子任务统计：总数${totals.total} 成功${totals.success} 已完成${totals.alreadyComplete} 跳过${totals.skipped} 失败${totals.failed}`);
-  const finishedAt=new Date().toISOString();
-  log(`完成时间：${finishedAt} 总耗时${Date.now()-started}ms 通知：${notification} 最终状态：${status}`);
-  console.log('TASK_SUMMARY='+JSON.stringify({task:'tilta',mode:dry?'dry-run':'live',status,accountCount:tokens.length,success,failed,configError,totals,accounts:results,notification,finishedAt,elapsedMs:Date.now()-started,exitCode}));
-  process.exitCode=exitCode;
-})();

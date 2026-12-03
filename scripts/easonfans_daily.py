@@ -22,7 +22,7 @@
   EASONFANS_MESSAGE_COUNT：留言条数，默认 0（关闭）；正整数才开启
   EASONFANS_MESSAGE_DELAY：留言间隔秒数，默认 25
   EASONFANS_EMOJI_INDEX：签到心情/表情序号，默认 0
-  EASONFANS_LOCAL_TEXT：留言本地兜底文字；未设置时使用论坛表情码
+  EASONFANS_LOCAL_TEXT：本人显式留言原文，最多 280 字；未设置时使用共享随机文本，失败回退论坛表情码
   EASONFANS_TIMEOUT：单次请求超时秒数，默认 20
   EASONFANS_DRY_RUN=1：完全断网预演
 
@@ -77,7 +77,6 @@ CATALOG_ID = "99686155ae0324e2"
 DEFAULT_BASE = "https://www.easonfans.com/forum/"
 DRY_RUN_ENV = "EASONFANS_DRY_RUN"
 COOKIE_ENV = "EASONFANS_COOKIE"
-HITOKOTO_URL = "https://v1.hitokoto.cn/?encode=json"
 MOOD_IDS = ["kx", "ng", "ym", "wl", "nu", "ch", "fd", "yl", "shuai"]
 TRUE = {"1", "true", "yes", "on"}
 FALSE = {"0", "false", "no", "off"}
@@ -90,6 +89,89 @@ ICONS = {
     "failure": "❌",
 }
 MAX_BYTES = 2 * 1024 * 1024
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 
 class TaskError(Exception):
@@ -590,41 +672,21 @@ def extract_quiz_question(form_text: str) -> str:
     return re.split(r"\s{2,}", line)[0].strip()
 
 
+def configured_wall_text() -> str:
+    value = os.getenv("EASONFANS_LOCAL_TEXT", "")
+    if not value:
+        return ""
+    if not value.strip() or len(value) > 280 or any(
+        (ord(char) < 32 and char not in "\r\n\t") or ord(char) == 127 for char in value
+    ):
+        raise TaskError("EASONFANS_LOCAL_TEXT 须填写 1 至 280 个有效字符；未提交")
+    return value
+
+
 def fetch_public_text(dry_run: bool) -> str:
-    fallback = compact(env("EASONFANS_LOCAL_TEXT", "[em:1:]"), 280) or "[em:1:]"
-    if len(fallback) > 280 or any(ord(c) < 32 for c in fallback):
-        fallback = "[em:1:]"
-    if dry_run:
-        log("留言正文：断网预演使用本地兜底，不请求一言", ICONS["skipped"])
-        return fallback
-    try:
-        req = urllib.request.Request(
-            HITOKOTO_URL,
-            headers={"User-Agent": "Qinglong-EasonFans", "Accept": "application/json"},
-        )
-        with urllib.request.urlopen(req, timeout=8) as response:
-            raw = response.read(16385)
-        if len(raw) > 16384:
-            raise ValueError("oversized")
-        obj = json.loads(raw.decode("utf-8", errors="replace"))
-        text = compact(obj.get("hitokoto"))
-        author = compact(obj.get("from_who"))
-        source = compact(obj.get("from"))
-        if not text:
-            raise ValueError("missing-text")
-        if author and source:
-            text = f"{text} —— {author}《{source}》"
-        elif source:
-            text = f"{text} ——《{source}》"
-        elif author:
-            text = f"{text} —— {author}"
-        if len(text) > 280:
-            raise ValueError("overlong-text")
-        log("留言正文：一言内容及出处已取得（不输出正文）", ICONS["success"])
-        return text
-    except Exception:
-        log("留言正文：一言不可用，使用本地兜底", ICONS["warning"])
-        return fallback
+    explicit = configured_wall_text()
+    return explicit or random_text(["[em:1:]"], dry_run=dry_run)[0]
+
 
 
 def validate_cookie(cookie: str) -> str:
@@ -835,10 +897,11 @@ def leave_one_message(client: Client, uid: str, message: str) -> bool:
     box = re.search(rf"return_qcwall_{uid}[^>]*>([^<]+)", result)
     if box:
         visible = compact(html.unescape(box.group(1)), 200) + " " + visible
+    if any(marker in visible.lower() for marker in ("操作太快", "验证码", "人机验证", "请求频繁",
+                                                     "captcha", "verification required", "rate limit")):
+        raise TaskError("平台要求验证或限制留言，已停止本账号的后续留言")
     if "操作成功" in visible or "留言成功" in visible:
         return True
-    if "操作太快" in visible:
-        return False
     # some Discuz installs return empty AJAX but still succeed; re-open wall is expensive — require clear success
     return False
 
@@ -849,10 +912,10 @@ def run_wall(client: Client, self_uid: str, count: int, delay: int, dry_run: boo
         return "skipped"
     if not self_uid:
         raise TaskError("未能从页面识别自身 UID，无法安全留言")
+    message = fetch_public_text(dry_run)
     targets = collect_uids(client, self_uid, count)
     if not targets:
         raise TaskError("留言墙未收集到目标 UID")
-    message = fetch_public_text(dry_run)
     ok = 0
     for index, uid in enumerate(targets):
         if leave_one_message(client, uid, message):
@@ -1078,6 +1141,8 @@ def main() -> int:
         accounts = parse_accounts()
         bank = load_quiz_bank()
         message_count = env_int("EASONFANS_MESSAGE_COUNT", 0, 0, 50)
+        if message_count:
+            configured_wall_text()
         message_delay = env_int("EASONFANS_MESSAGE_DELAY", 25, 1, 600)
         emoji_index = env_int("EASONFANS_EMOJI_INDEX", 0, 0, len(MOOD_IDS) - 1)
         mood = MOOD_IDS[emoji_index]
@@ -1129,7 +1194,8 @@ def main() -> int:
         + ("；预演未验证业务" if dry_run else "")
         + (f"；原因：{config_error}" if config_error else "")
     )
-    notification = send_notify(body, dry_run)
+    footer, _ = random_text(dry_run=dry_run or status == "configuration-error", timeout=3.0)
+    notification = send_notify(f"{body}\n{footer}", dry_run)
 
     log("-" * 40)
     log(body)
@@ -1156,6 +1222,7 @@ def main() -> int:
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
     if not config_error and not failed_accounts:
         print("DRY_RUN_OK" if dry_run else "EASONFANS_TASK_OK", flush=True)
+    print(footer, flush=True)
     return 1 if config_error or failed_accounts else 0
 
 

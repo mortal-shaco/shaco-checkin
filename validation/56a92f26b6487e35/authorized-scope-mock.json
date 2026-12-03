@@ -1,0 +1,42 @@
+{
+  "catalogId": "56a92f26b6487e35",
+  "publicPath": "scripts/educoder.py",
+  "publicCron": "54 8,10,14,16 * * 1-5",
+  "previousPublicSha256": "65f8b380ee6b7dfdd3ac2969825e08541b85ccec90957baa10fb51b264f5c4c4",
+  "candidateSha256": "8746c76bcfe9c6482f21130f7de9437ecd32f34fa66b373fda4c6bd4b6fbcd2e",
+  "releaseSha256": "fcf4e54ff2363cf6926b8d807e1eb887fc0b7e61fd87ca403a7d0907df077e54",
+  "offlineMockCount": 8,
+  "applicationMocks": {
+    "existing-app-suite": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/56a92f26b6487e35/scripts/mock.log",
+      "logSha256": "f2d5b360356a33c504119e361e07df0de0124b3fd4dbe1e77aef68f107cdc523",
+      "case": "application",
+      "passed": 8
+    }
+  },
+  "packagedCli": {
+    "history": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/56a92f26b6487e35/scripts/cli-history.log",
+      "logSha256": "077095ee1035e3011af837c3764333bb75d24be273717066105cd9c2328ab519",
+      "case": "history"
+    },
+    "configured-sign-status": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/56a92f26b6487e35/scripts/cli-configured-sign-status.log",
+      "logSha256": "7dda3f6d36dd9a4d4872ac5dd3090afb771036ab9161399a53b76ffb78b12665",
+      "case": "configured-sign-status"
+    }
+  },
+  "networkAndWritesDenied": true,
+  "realAccountRequests": false,
+  "businessResult": "not-verified",
+  "verifiedFunctionalScope": [
+    "本人正常登录",
+    "读取本人课堂当前考勤开放状态",
+    "读取本人课堂考勤历史"
+  ],
+  "manualMigration": [
+    "课堂签到提交、签到码与其他授课验证由本人在头歌课堂完成。"
+  ],
+  "schedulePreserved": true,
+  "validationBoundary": "offline-only"
+}

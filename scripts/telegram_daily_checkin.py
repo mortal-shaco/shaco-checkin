@@ -67,6 +67,88 @@ import random
 import re
 import sys
 import time
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -137,6 +219,8 @@ class AccountResult:
     elapsed: float
     bot_ok: int = 0
     bot_fail: int = 0
+    limited: bool = False
+    skipped: bool = False
 
 
 def now_text() -> str:
@@ -210,7 +294,7 @@ def parse_simple_bots(spec: str) -> tuple[BotCheckin, ...]:
         username = normalize_bot_username(username_raw)
         command = command.strip()
         if not command:
-            raise ValueError(f"{username} 的命令/消息不能为空")
+            raise ValueError("机器人命令/消息不能为空")
         action_type = "send_command" if command.startswith("/") else "send_message"
         bots.append(BotCheckin(username=username, actions=(BotAction(action_type, command),)))
     if not bots:
@@ -240,32 +324,32 @@ def parse_json_bots(spec: str) -> tuple[BotCheckin, ...]:
         username = normalize_bot_username(str(item.get("username") or ""))
         actions_raw = item.get("actions")
         if actions_raw is None:
-            command = str(item.get("command") or "/checkin").strip()
-            if not command:
-                raise ValueError(f"{username} command 不能为空")
+            command = str(item.get("command") or "/checkin")
+            if not command.strip():
+                raise ValueError(f"机器人 {index} 的 command 不能为空")
             action_type = "send_command" if command.startswith("/") else "send_message"
             actions = (BotAction(action_type, command),)
         else:
             if not isinstance(actions_raw, list) or not actions_raw:
-                raise ValueError(f"{username} actions 必须是非空数组")
+                raise ValueError(f"机器人 {index} 的 actions 必须是非空数组")
             parsed: list[BotAction] = []
             for action_index, action_raw in enumerate(actions_raw, start=1):
                 if not isinstance(action_raw, dict):
-                    raise ValueError(f"{username} action[{action_index}] 必须是对象")
+                    raise ValueError(f"机器人 {index} 的 action[{action_index}] 必须是对象")
                 action_type = str(action_raw.get("type") or "").strip()
                 if action_type not in SUPPORTED_ACTIONS:
-                    raise ValueError(f"{username} 不支持的动作类型 {action_type!r}")
+                    raise ValueError(f"机器人 {index} 有不支持的动作类型")
                 value = str(
                     action_raw.get("value")
                     or action_raw.get("text")
                     or action_raw.get("button_text")
                     or ""
-                ).strip()
-                if not value:
-                    raise ValueError(f"{username} action[{action_index}] value 不能为空")
+                )
+                if not value.strip():
+                    raise ValueError(f"机器人 {index} 的 action[{action_index}] value 不能为空")
                 wait_seconds = int(action_raw.get("wait_seconds", 5))
                 if wait_seconds < 0:
-                    raise ValueError(f"{username} wait_seconds 不能为负数")
+                    raise ValueError(f"机器人 {index} 的 wait_seconds 不能为负数")
                 parsed.append(BotAction(action_type, value, wait_seconds))
             actions = tuple(parsed)
         bots.append(BotCheckin(username=username, actions=actions))
@@ -296,7 +380,7 @@ def parse_account_line(line: str, index: int, global_api_id: int, global_api_has
         try:
             api_id = int(parts[1] or global_api_id)
         except ValueError as exc:
-            raise ValueError(f"账号 {account_id} 的 api_id 必须是整数") from exc
+            raise ValueError(f"账号 {index} 的 api_id 必须是整数") from exc
         api_hash = parts[2] or global_api_hash
         session = parts[3]
         bots_spec = parts[4]
@@ -337,18 +421,18 @@ def parse_account_line(line: str, index: int, global_api_id: int, global_api_has
         raise ValueError("账号标签不能为空")
     if api_id <= 0 or not api_hash:
         raise ValueError(
-            f"账号 {account_id} 缺少有效 api_id/api_hash；"
+            f"账号 {index} 缺少有效 api_id/api_hash；"
             "请写在行内或设置 TELEGRAM_API_ID 与 TELEGRAM_API_HASH"
         )
     if not session:
-        raise ValueError(f"账号 {account_id} 缺少 StringSession")
+        raise ValueError(f"账号 {index} 缺少 StringSession")
     if any(ch in session for ch in ("\r", "\n", "\x00")):
-        raise ValueError(f"账号 {account_id} 的会话值包含非法控制字符")
+        raise ValueError(f"账号 {index} 的会话值包含非法控制字符")
     if not bots_spec:
         bots_spec = env("TELEGRAM_DAILY_BOTS")
     if not bots_spec:
         raise ValueError(
-            f"账号 {account_id} 缺少机器人配置；请写在行末或设置 TELEGRAM_DAILY_BOTS"
+            f"账号 {index} 缺少机器人配置；请写在行末或设置 TELEGRAM_DAILY_BOTS"
         )
     bots = parse_bots(bots_spec)
     return AccountConfig(
@@ -384,7 +468,7 @@ def load_accounts() -> list[AccountConfig]:
             continue
         account = parse_account_line(line, index, global_api_id, global_api_hash)
         if account.account_id in seen:
-            raise ValueError(f"重复的账号标签：{account.account_id}")
+            raise ValueError(f"第 {index} 行使用了重复的账号标签")
         seen.add(account.account_id)
         accounts.append(account)
     if not accounts:
@@ -393,7 +477,7 @@ def load_accounts() -> list[AccountConfig]:
 
 
 def summarize_actions(bot: BotCheckin) -> str:
-    return ", ".join(f"{action.type}:{action.value}" for action in bot.actions)
+    return ", ".join(action.type for action in bot.actions)
 
 
 def notification_enabled() -> bool:
@@ -514,22 +598,22 @@ async def click_latest_button_by_text(client: Any, entity: Any, button_text: str
             return
         except ValueError:
             continue
-    raise RuntimeError(f"在最近消息中未找到按钮 {button_text!r}")
+    raise RuntimeError("在最近消息中未找到所配置的按钮")
 
 
-async def execute_bot_action(client: Any, entity: Any, account_id: str, bot: BotCheckin, action: BotAction) -> str:
+async def execute_bot_action(client: Any, entity: Any, account_id: str, bot_label: str, action: BotAction) -> str:
     if action.type in {"send_command", "send_message"}:
         await client.send_message(entity, action.value)
         return f"{action.type} 已发送"
     if action.type == "click_button":
         if action.wait_seconds > 0:
             log(
-                f"账号 {account_id} 等待 {action.wait_seconds}s 后点击 {bot.username} 按钮",
+                f"{account_id} 等待 {action.wait_seconds}s 后点击 {bot_label} 的指定按钮",
                 ICONS["skipped"],
             )
             await asyncio.sleep(action.wait_seconds)
         await click_latest_button_by_text(client, entity, action.value)
-        return f"已点击按钮: {action.value}"
+        return "已点击指定按钮"
     if action.type == "manual_ui_required":
         raise RuntimeError(
             "manual_ui_required：该 Bot 需要 Telegram 客户端原生界面点击，"
@@ -548,31 +632,16 @@ async def sleep_jitter(label: str, minimum: int, maximum: int) -> None:
     await asyncio.sleep(seconds)
 
 
-def public_identity(user: Any) -> str:
-    parts: list[str] = []
-    username = getattr(user, "username", None)
-    first_name = getattr(user, "first_name", None)
-    last_name = getattr(user, "last_name", None)
-    user_id = getattr(user, "id", None)
-    if username:
-        parts.append("@" + str(username))
-    display = " ".join(str(item) for item in (first_name, last_name) if item).strip()
-    if display:
-        parts.append(display)
-    if user_id is not None:
-        parts.append(f"uid:{user_id}")
-    return " / ".join(parts) if parts else ""
-
-
-async def run_account_live(account: AccountConfig, proxy: Any, timeout: int) -> AccountResult:
+async def run_account_live(account: AccountConfig, index: int, proxy: Any, timeout: int) -> AccountResult:
     started = time.monotonic()
     stages: list[dict[str, Any]] = []
     bot_ok = 0
     bot_fail = 0
-    identity = ""
+    identity = f"账号 {index}"
+    limited = False
 
     from telethon import TelegramClient
-    from telethon.errors import FloodWaitError
+    from telethon.errors import FloodWaitError, SlowModeWaitError
     from telethon.sessions import StringSession
 
     client = TelegramClient(
@@ -582,73 +651,64 @@ async def run_account_live(account: AccountConfig, proxy: Any, timeout: int) -> 
         proxy=proxy,
         connection_retries=3,
         request_retries=2,
+        flood_sleep_threshold=0,
         timeout=timeout,
     )
+    stage_no = 1
+    stage_start = time.monotonic()
     try:
-        stage_start = time.monotonic()
-        log(f"[阶段1] 连接并校验会话 · {account.account_id}")
+        log(f"[阶段1] 连接并校验会话 · {identity}")
         await client.connect()
         if not await client.is_user_authorized():
             raise RuntimeError("StringSession 未授权或已失效，请在本机重新导出会话后更新环境变量")
-        me = await client.get_me()
-        identity = public_identity(me) or account.account_id
-        if identity:
-            log(f"账号身份 {identity}", ICONS["success"])
+        if await client.get_me() is None:
+            raise RuntimeError("官方会话未返回本人信息")
+        log(f"{identity} 会话已授权", ICONS["success"])
         stages.append(
             {
                 "stage": 1,
                 "name": "连接会话",
                 "status": "success",
                 "elapsed": round(time.monotonic() - stage_start, 3),
-                "detail": identity or "已授权",
+                "detail": "已授权",
             }
         )
 
         for bot_index, bot in enumerate(account.bots, start=1):
             stage_no = bot_index + 1
             stage_start = time.monotonic()
+            bot_label = f"机器人 {bot_index}"
             action_summary = summarize_actions(bot)
-            log(f"[阶段{stage_no}] 处理 {bot.username} · {action_summary}")
+            log(f"[阶段{stage_no}] 处理 {bot_label} · {action_summary}")
             try:
                 entity = await client.get_entity(bot.username)
                 details: list[str] = []
                 for action in bot.actions:
                     details.append(
-                        await execute_bot_action(client, entity, account.account_id, bot, action)
+                        await execute_bot_action(client, entity, identity, bot_label, action)
                     )
                 detail = "; ".join(details) or "completed"
-                log(f"{bot.username} 完成：{detail}", ICONS["success"])
+                log(f"{bot_label} 完成：{detail}", ICONS["success"])
                 bot_ok += 1
                 stages.append(
                     {
                         "stage": stage_no,
-                        "name": bot.username,
+                        "name": bot_label,
                         "status": "success",
                         "elapsed": round(time.monotonic() - stage_start, 3),
                         "detail": detail,
                     }
                 )
-            except FloodWaitError as exc:
-                bot_fail += 1
-                detail = f"触发限流，需等待 {exc.seconds}s"
-                log(f"{bot.username} 失败：{detail}", ICONS["failure"])
-                stages.append(
-                    {
-                        "stage": stage_no,
-                        "name": bot.username,
-                        "status": "failure",
-                        "elapsed": round(time.monotonic() - stage_start, 3),
-                        "detail": detail,
-                    }
-                )
+            except (FloodWaitError, SlowModeWaitError):
+                raise
             except Exception as exc:
                 bot_fail += 1
                 detail = f"{type(exc).__name__}"
-                log(f"{bot.username} 失败：{detail}", ICONS["failure"])
+                log(f"{bot_label} 失败：{detail}", ICONS["failure"])
                 stages.append(
                     {
                         "stage": stage_no,
-                        "name": bot.username,
+                        "name": bot_label,
                         "status": "failure",
                         "elapsed": round(time.monotonic() - stage_start, 3),
                         "detail": detail,
@@ -660,31 +720,46 @@ async def run_account_live(account: AccountConfig, proxy: Any, timeout: int) -> 
                     parse_non_negative_int("TELEGRAM_DAILY_BETWEEN_BOT_MIN_SECONDS", 0),
                     parse_non_negative_int("TELEGRAM_DAILY_BETWEEN_BOT_MAX_SECONDS", 0),
                 )
+    except (FloodWaitError, SlowModeWaitError) as exc:
+        limited = True
+        if stage_no > 1:
+            bot_fail += 1
+        detail = f"触发限流，服务要求等待 {exc.seconds}s；停止本轮后续请求"
+        stages.append({"stage": stage_no, "name": "服务限流", "status": "failure",
+                       "elapsed": round(time.monotonic() - stage_start, 3), "detail": detail})
+        for remaining in range(stage_no + 1, len(account.bots) + 2):
+            stages.append({"stage": remaining, "name": f"机器人 {remaining - 1}", "status": "skipped",
+                           "elapsed": 0.0, "detail": "服务限流"})
+        log(detail, ICONS["failure"])
     finally:
         try:
             await client.disconnect()
         except Exception:
             pass
 
-    ok = bot_fail == 0 and bot_ok > 0
+    ok = not limited and bot_fail == 0 and bot_ok > 0
     message = f"成功 {bot_ok} 个Bot，失败 {bot_fail} 个"
+    if limited:
+        message += "；服务限流，停止后续请求"
     return AccountResult(
-        index=0,
-        account_id=account.account_id,
-        identity=identity or account.account_id,
+        index=index,
+        account_id=identity,
+        identity=identity,
         ok=ok,
         message=message,
         stages=stages,
         elapsed=round(time.monotonic() - started, 3),
         bot_ok=bot_ok,
         bot_fail=bot_fail,
+        limited=limited,
     )
 
 
-def run_account_dry(account: AccountConfig) -> AccountResult:
+def run_account_dry(account: AccountConfig, index: int) -> AccountResult:
     started = time.monotonic()
     stages: list[dict[str, Any]] = []
-    log(f"[阶段1] 校验账号配置 · {account.account_id}")
+    identity = f"账号 {index}"
+    log(f"[阶段1] 校验账号配置 · {identity}")
     if account.api_id <= 0 or not account.api_hash or not account.session:
         raise RuntimeError("账号凭据不完整")
     stages.append(
@@ -704,23 +779,24 @@ def run_account_dry(account: AccountConfig) -> AccountResult:
                 raise RuntimeError(f"不支持的动作 {action.type}")
             if action.type == "manual_ui_required":
                 raise RuntimeError("存在 manual_ui_required，预演判定为需人工处理的失败配置")
+        bot_label = f"机器人 {bot_index}"
         detail = f"预演动作 {summarize_actions(bot)}"
-        log(f"[阶段{stage_no}] {bot.username} · {detail}")
-        log(f"DRY_RUN_OK {bot.username}", ICONS["success"])
+        log(f"[阶段{stage_no}] {bot_label} · {detail}")
+        log(f"DRY_RUN_OK {bot_label}", ICONS["success"])
         bot_ok += 1
         stages.append(
             {
                 "stage": stage_no,
-                "name": bot.username,
+                "name": bot_label,
                 "status": "success",
                 "elapsed": 0.0,
                 "detail": detail,
             }
         )
     return AccountResult(
-        index=0,
-        account_id=account.account_id,
-        identity=account.account_id,
+        index=index,
+        account_id=identity,
+        identity=identity,
         ok=True,
         message=f"预演通过，Bot数 {bot_ok}",
         stages=stages,
@@ -733,7 +809,7 @@ def run_account_dry(account: AccountConfig) -> AccountResult:
 def print_banner(mode: str, total: int) -> None:
     print(TASK_NAME, flush=True)
     print("═" * 62, flush=True)
-    print(f"开始时间  {now_text()}", flush=True)
+    print(f"🚀 开始时间  {now_text()}", flush=True)
     print(f"运行模式  {mode}", flush=True)
     print(f"账号数量  {total}", flush=True)
     print("═" * 62, flush=True)
@@ -745,23 +821,29 @@ def print_account_stats(result: AccountResult) -> None:
     failed = sum(1 for item in result.stages if item.get("status") == "failure")
     skipped = sum(1 for item in result.stages if item.get("status") == "skipped")
     already = sum(1 for item in result.stages if item.get("status") == "alreadyComplete")
-    log(
-        f"账号统计 {result.identity}：总任务 {total_stages}，成功 {success}，"
-        f"已完成 {already}，跳过 {skipped}，失败 {failed}，耗时 {result.elapsed}s"
-    )
+    if dry_run_enabled():
+        log(f"账号统计 {result.identity}：总任务 {total_stages}，预演通过 {success}，"
+            f"跳过 {skipped}，失败 {failed}，耗时 {result.elapsed}s")
+    else:
+        log(f"账号统计 {result.identity}：总任务 {total_stages}，成功 {success}，"
+            f"已完成 {already}，跳过 {skipped}，失败 {failed}，耗时 {result.elapsed}s")
 
 
 def build_notify_body(results: list[AccountResult], final_status: str) -> str:
     success = sum(1 for item in results if item.ok)
-    failed = len(results) - success
+    skipped = sum(item.skipped for item in results)
+    failed = len(results) - success - skipped
+    dry = final_status == "dry-run"
     lines = [
         f"状态：{final_status}",
         f"账号总数：{len(results)}",
-        f"成功：{success}",
+        f"成功：{0 if dry else success}",
         f"失败：{failed}",
+        f"跳过：{skipped}",
+        f"预演通过：{success if dry else 0}",
     ]
     for item in results:
-        icon = ICONS["success"] if item.ok else ICONS["failure"]
+        icon = ICONS["skipped"] if item.skipped else ICONS["success"] if item.ok else ICONS["failure"]
         lines.append(f"{icon} {item.identity}：{item.message}")
     return "\n".join(lines)
 
@@ -784,7 +866,8 @@ async def async_main() -> int:
     except Exception as exc:
         print_banner(mode, 0)
         log(f"配置错误：{exc}", ICONS["failure"])
-        notify_status = send_notify(TASK_NAME, f"状态：configuration-error\n错误：配置无效")
+        footer, _ = random_text(dry_run=True)
+        notify_status = send_notify(TASK_NAME, "状态：configuration-error\n错误：配置无效\n" + footer)
         emit_task_summary(
             {
                 "task": TASK_NAME,
@@ -794,6 +877,7 @@ async def async_main() -> int:
                 "accounts": 0,
                 "success": 0,
                 "failed": 0,
+                "taskStatistics": {"total": 0, "success": 0, "failure": 0, "skipped": 0, "dryRunPassed": 0},
                 "notify": notify_status,
                 "startedAt": started_at,
                 "finishedAt": now_text(),
@@ -803,6 +887,7 @@ async def async_main() -> int:
         print(f"完成时间  {now_text()}", flush=True)
         print(f"最终状态  {ICONS['failure']} 配置错误", flush=True)
         print(f"通知状态  {notify_status}", flush=True)
+        print(footer, flush=True)
         return 2
 
     print_banner(mode, len(accounts))
@@ -814,7 +899,8 @@ async def async_main() -> int:
             proxy = build_proxy_tuple()
         except Exception as exc:
             log(f"代理配置错误：{exc}", ICONS["failure"])
-            notify_status = send_notify(TASK_NAME, "状态：configuration-error\n错误：代理配置无效")
+            footer, _ = random_text(dry_run=True)
+            notify_status = send_notify(TASK_NAME, "状态：configuration-error\n错误：代理配置无效\n" + footer)
             emit_task_summary(
                 {
                     "task": TASK_NAME,
@@ -824,12 +910,14 @@ async def async_main() -> int:
                     "accounts": len(accounts),
                     "success": 0,
                     "failed": len(accounts),
+                    "taskStatistics": {"total": 0, "success": 0, "failure": 0, "skipped": 0, "dryRunPassed": 0},
                     "notify": notify_status,
                     "startedAt": started_at,
                     "finishedAt": now_text(),
                 }
             )
             print(f"最终状态  {ICONS['failure']} 配置错误", flush=True)
+            print(footer, flush=True)
             return 2
         if proxy:
             log("SOCKS5 代理已启用（不输出主机凭据）")
@@ -839,23 +927,33 @@ async def async_main() -> int:
             parse_non_negative_int("TELEGRAM_DAILY_INITIAL_DELAY_MAX_SECONDS", 0),
         )
 
+    halted = False
     for index, account in enumerate(accounts, start=1):
-        log(f"—— 账号 {index}/{len(accounts)}：{account.account_id} ——")
+        identity = f"账号 {index}"
+        log(f"—— {identity}/{len(accounts)} ——")
+        if halted:
+            stages = [{"stage": stage, "status": "skipped"} for stage in range(1, len(account.bots) + 2)]
+            result = AccountResult(index, identity, identity, False, "服务限流，跳过后续请求", stages, 0.0, skipped=True)
+            results.append(result)
+            log(result.message, ICONS["skipped"])
+            print_account_stats(result)
+            continue
         try:
-            if dry_run_enabled():
-                result = run_account_dry(account)
+            if mode == "dry-run":
+                result = run_account_dry(account, index)
             else:
                 result = await run_account_live(
                     account,
+                    index,
                     proxy,
                     parse_non_negative_int("TELEGRAM_DAILY_TIMEOUT", DEFAULT_TIMEOUT) or DEFAULT_TIMEOUT,
                 )
-            result.index = index
+            halted = result.limited
         except Exception as exc:
             result = AccountResult(
                 index=index,
-                account_id=account.account_id,
-                identity=account.account_id,
+                account_id=identity,
+                identity=identity,
                 ok=False,
                 message=f"{type(exc).__name__}",
                 stages=[
@@ -874,7 +972,7 @@ async def async_main() -> int:
             log(f"账号失败：{type(exc).__name__}", ICONS["failure"])
         results.append(result)
         print_account_stats(result)
-        if index < len(accounts) and not dry_run_enabled():
+        if not halted and index < len(accounts) and mode == "live":
             await sleep_jitter(
                 "账号间隔",
                 parse_non_negative_int("TELEGRAM_DAILY_BETWEEN_ACCOUNT_MIN_SECONDS", 0),
@@ -882,8 +980,9 @@ async def async_main() -> int:
             )
 
     success_count = sum(1 for item in results if item.ok)
-    failed_count = len(results) - success_count
-    if dry_run_enabled() and failed_count == 0:
+    skipped_count = sum(item.skipped for item in results)
+    failed_count = len(results) - success_count - skipped_count
+    if mode == "dry-run" and failed_count == 0:
         final_status = "dry_run"
         exit_code = 0
         status_text = f"{ICONS['success']} 预演通过"
@@ -906,18 +1005,24 @@ async def async_main() -> int:
         "failure": "failure",
         "partial_failure": "partial-failure",
     }
+    footer, _ = random_text(dry_run=mode == "dry-run" or halted, timeout=3.0)
     notify_status = send_notify(
         TASK_NAME,
-        build_notify_body(results, notify_map.get(final_status, final_status)),
+        build_notify_body(results, notify_map.get(final_status, final_status)) + "\n" + footer,
     )
 
     elapsed = round(time.monotonic() - task_started, 3)
+    dry = mode == "dry-run"
+    task_stats = {"total": sum(len(item.stages) for item in results),
+                  "success": 0 if dry else sum(row.get("status") == "success" for item in results for row in item.stages),
+                  "failure": sum(row.get("status") == "failure" for item in results for row in item.stages),
+                  "skipped": sum(row.get("status") == "skipped" for item in results for row in item.stages),
+                  "dryRunPassed": sum(row.get("status") == "success" for item in results for row in item.stages) if dry else 0}
     print("─" * 62, flush=True)
-    log(
-        f"任务统计：账号成功 {success_count}/{len(results)}，"
-        f"Bot成功 {sum(item.bot_ok for item in results)}，"
-        f"Bot失败 {sum(item.bot_fail for item in results)}，总耗时 {elapsed}s"
-    )
+    log(f"账号统计：成功 {0 if dry else success_count}/{len(results)}，失败 {failed_count}，"
+        f"跳过 {skipped_count}，预演通过 {success_count if dry else 0}")
+    log(f"任务统计：总数 {task_stats['total']}，成功 {task_stats['success']}，失败 {task_stats['failure']}，"
+        f"跳过 {task_stats['skipped']}，预演通过 {task_stats['dryRunPassed']}，总耗时 {elapsed}s")
     print(f"完成时间  {now_text()}", flush=True)
     print(f"最终状态  {status_text}", flush=True)
     print(f"通知状态  {notify_status}", flush=True)
@@ -932,6 +1037,10 @@ async def async_main() -> int:
             "failed": failed_count,
             "botSuccess": sum(item.bot_ok for item in results),
             "botFailed": sum(item.bot_fail for item in results),
+            "taskStatistics": task_stats,
+            "accountStatistics": {"total": len(results), "success": 0 if dry else success_count,
+                                  "failure": failed_count, "skipped": skipped_count,
+                                  "dryRunPassed": success_count if dry else 0},
             "elapsedSeconds": elapsed,
             "notify": notify_status,
             "startedAt": started_at,
@@ -940,6 +1049,7 @@ async def async_main() -> int:
     )
     if dry_run_enabled() and exit_code == 0:
         print("DRY_RUN_OK", flush=True)
+    print(footer, flush=True)
     return exit_code
 
 

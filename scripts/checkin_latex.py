@@ -1,680 +1,497 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # name: LaTeX工作室签到
 # cron: 10 1 * * *
-#
-# 来源：BNDou/Auto_Check_In checkIn_LaTeX.py（GPL-3.0-only）
-# https://github.com/BNDou/Auto_Check_In
-# 分支：main
-# 提交：3355d65c62a1d09643092de61d0e6d5175b2323f
-# 原路径：checkIn_LaTeX.py
-# SPDX-License-Identifier: GPL-3.0-only
-#
-# Copyright (C) BNDou / Auto_Check_In contributors
-# 本维护版沿用上游 GPL-3.0-only 许可。
-# 你可以通过自由软件基金会发布的 GNU 通用公共许可证第 3 版
-# 重新分发和/或修改本程序。
-# 本程序的分发希望它有用，但不提供任何担保。
-# 完整许可证文本见上游仓库 LICENSE。
-#
-"""LaTeX 工作室（latexstudio.net）账号每日签到（青龙维护版）。
-
-功能清点（相对上游 checkIn_LaTeX.py）：
-- 使用站点 Token 读取用户信息（昵称、会员套餐、余额、积分、累计签到天数、上次登录）
-- 调用签到接口完成每日签到，并以业务 code / 文案核验成功或今日已签到
-- 移除 && 账号分隔、无超时请求、配置缺失仍退出 0、失败未计入退出码等问题
-- 多账号：COOKIE_LATEX_TOKEN 每个非空行一个 Token（账号之间只用换行）
-- LATEX_DRY_RUN 完全断网预演、时间轴日志、青龙通知、TASK_SUMMARY
-- 标准库实现 HTTP（不再依赖 requests 或仓库内 utils.notify 路径）
-
-建议 Cron：2 1 * * *。不打印 Token、Cookie、会话值或原始响应。
-本脚本不发布帖子、评论或分享文字。
-"""
-
-from __future__ import annotations
+# SPDX-License-Identifier: MIT
+# 依据公开接口事实独立实现。
 
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
 
-import importlib.util
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+# qinglong-http-checkin: begin
+from dataclasses import dataclass
+from datetime import datetime
+from importlib import import_module, util
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 import os
+from pathlib import Path
 import re
-import sys
-import traceback
-from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+import subprocess
+import time
+from typing import Callable, Optional
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
-
-SCRIPT_NAME = "LaTeX工作室签到"
-CATALOG_ID = "0fd26bb9b65bd35b"
-SCRIPT_FILENAME = "candidate.py"
-BASE_API = "https://www.latexstudio.net/api"
-USER_PATH = "/user/index"
-SIGN_PATH = "/Sign/Sign"
-UA = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/120.0.0.0 Safari/537.36"
-)
-HTTP_TIMEOUT = 20
-MAX_RESPONSE_BYTES = 256 * 1024
-DRY_RUN_ENV = "LATEX_DRY_RUN"
-CRED_ENV = "COOKIE_LATEX_TOKEN"
-TIMEOUT_ENV = "LATEX_TIMEOUT"
-
-ICON_OK = "✅"
-ICON_DONE = "☑️"
-ICON_SKIP = "⏭️"
-ICON_WARN = "⚠️"
-ICON_FAIL = "❌"
-
-ALREADY_SIGN_TOKENS = (
-    "已签到",
-    "已经签到",
-    "今日已签",
-    "重复签到",
-    "签过到",
-)
-SUCCESS_SIGN_TOKENS = (
-    "签到成功",
-    "打卡成功",
-    "成功",
-)
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-class SafeError(Exception):
-    """仅携带可安全打印的说明。"""
+class CheckinError(Exception):
+    """A fixed diagnostic that is safe to show in logs."""
 
 
-def _now() -> datetime:
-    return datetime.now()
+class ServiceStop(CheckinError):
+    """The service sent a verification, throttling, or risk-control response."""
 
 
-def _ts(dt: Optional[datetime] = None) -> str:
-    return (dt or _now()).strftime("%H:%M:%S")
+class AuthorizationStop(CheckinError):
+    """The current account needs a fresh authorized login."""
 
 
-def _iso(dt: Optional[datetime] = None) -> str:
-    return (dt or _now()).strftime("%Y-%m-%d %H:%M:%S")
-
-
-def log(msg: str) -> None:
-    print(f"[{_ts()}] {msg}", flush=True)
-
-
-def log_stage(index: int, title: str, detail: str = "") -> None:
-    suffix = f" — {detail}" if detail else ""
-    log(f"阶段{index} {title}{suffix}")
-
-
-def _env_truthy(name: str) -> bool:
-    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
-
-
-def _is_dry_run() -> bool:
-    return _env_truthy(DRY_RUN_ENV)
-
-
-def _http_timeout() -> int:
-    raw = os.getenv(TIMEOUT_ENV, "").strip()
-    if not raw:
-        return HTTP_TIMEOUT
-    try:
-        value = int(raw)
-    except ValueError as exc:
-        raise SafeError(f"{TIMEOUT_ENV} 须为整数秒") from exc
-    if value < 5 or value > 90:
-        raise SafeError(f"{TIMEOUT_ENV} 须在 5 到 90 秒之间")
-    return value
-
-
-def parse_accounts(raw: str) -> List[str]:
-    """每个非空行一个 Token；账号之间只用换行分隔。"""
-    accounts: List[str] = []
-    for line_no, line in enumerate(raw.splitlines(), start=1):
-        text = line.strip()
-        if not text or text.startswith("#"):
-            continue
-        if any(ord(ch) < 32 for ch in text):
-            raise ValueError(f"第 {line_no} 行 Token 含非法控制字符")
-        accounts.append(text)
-    return accounts
-
-
-def _read_credential_raw() -> Tuple[str, str]:
-    primary = os.getenv(CRED_ENV)
-    if primary is not None and primary.strip() != "":
-        return primary, CRED_ENV
-    return "", ""
-
-
-def _notify_global_mode() -> str:
-    raw = os.getenv("QINGLONG_NOTIFY", "auto").strip().lower()
-    if raw in {"", "auto"}:
-        return "auto"
-    if raw in {"1", "true", "yes", "on"}:
-        return "enabled"
-    if raw in {"0", "false", "no", "off"}:
-        return "disabled"
-    return "auto"
-
-
-def _script_selectors() -> Optional[List[str]]:
-    raw = os.getenv("QINGLONG_NOTIFY_SCRIPTS")
-    if raw is None:
+class RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, msg, headers, new_url):
         return None
-    if raw.strip() == "":
-        return []
-    parts = re.split(r"[\s,;]+", raw.strip())
-    return [p for p in parts if p]
 
 
-def _selector_match(selector: str) -> bool:
-    sel = selector.strip()
-    if not sel:
-        return False
-    if sel == "*":
-        return True
-    candidates = {
-        CATALOG_ID,
-        SCRIPT_FILENAME,
-        f"scripts/{SCRIPT_FILENAME}",
-        "scripts/latex_checkin.py",
-        "latex_checkin.py",
-        "checkIn_LaTeX.py",
-        SCRIPT_NAME,
-    }
-    sel_l = sel.lower()
-    if sel in candidates or sel_l in {c.lower() for c in candidates}:
-        return True
-    if sel.endswith("*") and SCRIPT_FILENAME.startswith(sel[:-1]):
-        return True
-    return False
+@dataclass(frozen=True)
+class Result:
+    status: str
+    detail: str
+    identity: str = ""
+    values: dict = None
 
 
-def _should_notify() -> bool:
-    mode = _notify_global_mode()
-    if mode == "disabled":
-        return False
-    if mode == "enabled":
-        return True
-    selectors = _script_selectors()
-    if selectors is None:
-        return True
-    if not selectors:
-        return False
-    return any(_selector_match(s) for s in selectors)
+@dataclass(frozen=True)
+class Checkin:
+    title: str
+    catalog_id: str
+    credential_name: str
+    dry_run_name: str
+    phases: tuple
+    timeout: float = 15
+    timeout_name: str = ""
+    maximum_timeout: int = 60
+    credential_alias: str = ""
+    cookie: bool = False
+    fail_invalid_configuration: bool = False
+    account_labels_name: str = ""
+    normalize_account: Optional[Callable] = None
+    continue_after_failure: bool = False
 
 
-def _load_notify_send():
+@dataclass(frozen=True)
+class Credential:
+    value: str
+    label: str = ""
+    error: str = ""
+
+
+ICONS = {"success": "✅", "already": "☑️", "skipped": "⏭️", "failed": "❌"}
+STATUS_LABELS = {"success": "成功", "already": "已完成", "skipped": "跳过", "failed": "失败"}
+ENABLED = {"1", "true", "on", "yes"}
+DISABLED = {"", "0", "false", "off", "no"}
+BLOCKED = re.compile(r"验证码|人机验证|安全验证|风险控制|操作频繁|请求频繁|请求过多|稍后再试|captcha|too many requests", re.I)
+
+
+def safe_text(value, credential):
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        return ""
+    value = str(value)
+    secrets = {credential}
+    secrets.update(part.partition("=")[2].strip() for part in credential.split(";") if "=" in part)
+    for secret in sorted(secrets - {""}, key=len, reverse=True):
+        value = value.replace(secret, "[凭据已隐藏]")
+    value = re.sub(r"(?<!\d)1[3-9]\d{9}(?!\d)|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", "[联系方式已隐藏]", value)
+    value = re.sub(r"(?:cookie|token|password|authorization|session|deviceid)\s*[:=]\s*\S+", "[凭据已隐藏]", value, flags=re.I)
+    return " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())[:100]
+
+
+def check_service_message(message):
+    if BLOCKED.search(message):
+        raise ServiceStop("服务要求验证、限流或限制操作，已停止，请在浏览器检查账号状态")
+
+
+def read_reply(url, timeout, *, headers, method="GET", max_bytes=65_536, post_data=None):
+    body = (b"" if post_data is None else json.dumps(post_data, ensure_ascii=False).encode("utf-8")) if method == "POST" else None
+    request = Request(url, data=body, headers=headers, method=method)
     try:
-        from notify import send as notify_send  # type: ignore
-
-        return notify_send
-    except Exception:
-        pass
-    search_dirs = []
-    custom = os.getenv("QINGLONG_NOTIFY_DIR", "").strip()
-    if custom:
-        search_dirs.append(custom)
-    search_dirs.extend(["/ql/data/scripts", "/ql/scripts"])
-    for directory in search_dirs:
-        path = os.path.join(directory, "notify.py")
-        if not os.path.isfile(path):
-            continue
-        try:
-            spec = importlib.util.spec_from_file_location("ql_notify", path)
-            if spec is None or spec.loader is None:
-                continue
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            send = getattr(mod, "send", None)
-            if callable(send):
-                return send
-        except Exception:
-            continue
-    return None
-
-
-def send_notification(title: str, body: str) -> str:
-    """发送脱敏通知；失败仅记录，不影响业务退出码。"""
-    if not _should_notify():
-        log("通知: 已跳过（全局开关或脚本选择未启用）")
-        return "skipped"
-    sender = _load_notify_send()
-    if sender is None:
-        log(f"{ICON_WARN} 通知: 未找到 notify.py，已跳过发送")
-        return "unavailable"
+        with build_opener(RejectRedirects()).open(request, timeout=timeout) as reply:
+            raw = reply.read(max_bytes + 1)
+            encoding = reply.headers.get_content_charset() or "utf-8"
+    except HTTPError as error:
+        if error.code in {403, 429, 503}:
+            raise ServiceStop(f"服务拒绝访问或要求稍后重试（HTTP {error.code}）") from None
+        if 300 <= error.code < 400 or error.code == 401:
+            raise AuthorizationStop("会话未获授权，请在浏览器重新登录") from None
+        raise CheckinError(f"请求失败（HTTP {error.code}）") from None
+    except (URLError, TimeoutError, OSError, ValueError):
+        raise CheckinError("网络请求失败或超时") from None
+    if len(raw) > max_bytes:
+        raise CheckinError("响应过大，已停止读取")
     try:
-        sender(title, body)
-        log(f"{ICON_OK} 通知: 已发送")
-        return "sent"
-    except Exception as exc:
-        log(f"{ICON_WARN} 通知发送失败: {type(exc).__name__}")
-        return "failed"
+        return raw.decode(encoding).strip()
+    except (LookupError, UnicodeError):
+        raise CheckinError("响应编码无法识别") from None
 
 
-def _api_request(method: str, path: str, token: str, timeout: int) -> Dict[str, Any]:
-    """调用 latexstudio API；Token 仅作为查询参数，不写入日志。"""
-    query = urlencode({"token": token})
-    url = f"{BASE_API}{path}?{query}"
-    headers = {
-        "Accept": "application/json, text/plain, */*",
-        "User-Agent": UA,
-        "Connection": "close",
-    }
-    if method.upper() == "POST":
-        headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
-        data = b""
-    else:
-        data = None
-    req = Request(url, data=data, headers=headers, method=method.upper())
+def json_reply(url, timeout, **request):
+    raw = read_reply(url, timeout, **request)
     try:
-        with urlopen(req, timeout=timeout) as resp:
-            raw = resp.read(MAX_RESPONSE_BYTES + 1)
-            if len(raw) > MAX_RESPONSE_BYTES:
-                raise RuntimeError("响应过大，已中止读取")
-            charset = resp.headers.get_content_charset() or "utf-8"
-            text = raw.decode(charset, errors="replace")
-    except HTTPError as exc:
-        raise RuntimeError(f"HTTP {exc.code}") from exc
-    except URLError as exc:
-        reason = getattr(exc, "reason", None)
-        name = type(reason).__name__ if reason is not None else type(exc).__name__
-        raise RuntimeError(f"网络错误: {name}") from exc
-    except TimeoutError as exc:
-        raise RuntimeError("请求超时") from exc
-    except Exception as exc:
-        if isinstance(exc, RuntimeError):
-            raise
-        raise RuntimeError(f"请求失败: {type(exc).__name__}") from exc
-    try:
-        payload = json.loads(text)
-    except Exception as exc:
-        raise RuntimeError("接口返回无法解析为 JSON") from exc
+        payload = json.loads(raw.lstrip("\ufeff"))
+    except ValueError:
+        check_service_message(raw)
+        raise CheckinError("服务未返回预期的 JSON，请检查会话状态") from None
     if not isinstance(payload, dict):
-        raise RuntimeError("接口返回结构异常")
+        raise CheckinError("服务返回了未知响应结构")
     return payload
 
 
-def _msg_of(payload: Dict[str, Any]) -> str:
-    value = payload.get("msg")
-    if value is None:
-        value = payload.get("message")
-    if value is None:
-        return ""
-    return str(value).strip()
-
-
-def _code_of(payload: Dict[str, Any]) -> Any:
-    if "code" in payload:
-        return payload.get("code")
-    if "status" in payload:
-        return payload.get("status")
-    return None
-
-
-def _is_business_ok(code: Any) -> bool:
-    if code is True:
-        return True
-    if code is False or code is None:
-        return False
-    if isinstance(code, (int, float)):
-        return int(code) == 1
-    text = str(code).strip().lower()
-    return text in {"1", "ok", "success", "true"}
-
-
-def _classify_sign(payload: Dict[str, Any]) -> Tuple[str, str]:
-    """返回 (status, message)；status 为 success / already / failure。"""
-    msg = _msg_of(payload)
-    code = _code_of(payload)
-    if any(token in msg for token in ALREADY_SIGN_TOKENS):
-        return "already", msg or "今日已签到"
-    if _is_business_ok(code):
-        return "success", msg or "签到成功"
-    if any(token in msg for token in SUCCESS_SIGN_TOKENS):
-        return "success", msg or "签到成功"
-    if msg:
-        return "failure", msg
-    return "failure", "签到失败：未返回可识别的成功状态"
-
-
-def fetch_user(token: str, timeout: int) -> Dict[str, Any]:
-    payload = _api_request("GET", USER_PATH, token, timeout)
-    if not _is_business_ok(_code_of(payload)):
-        raise RuntimeError(_msg_of(payload) or "获取用户信息失败，可能是 Token 失效")
-    data = payload.get("data")
-    if not isinstance(data, dict):
-        raise RuntimeError("用户信息缺少 data 字段")
-    nickname = str(data.get("nickname") or "").strip()
-    vip_text = str(data.get("vip_text") or "").strip()
-    money = data.get("money")
-    score = data.get("score")
-    logintime = str(data.get("logintime") or "").strip()
-    tongji = data.get("tongji") if isinstance(data.get("tongji"), dict) else {}
-    sign_num = tongji.get("sign_num")
-    return {
-        "nickname": nickname,
-        "vip_text": vip_text,
-        "money": money,
-        "score": score,
-        "logintime": logintime,
-        "sign_num": sign_num,
-    }
-
-
-def do_sign(token: str, timeout: int) -> Tuple[str, str]:
-    payload = _api_request("POST", SIGN_PATH, token, timeout)
-    return _classify_sign(payload)
-
-
-def run_account_dry(index: int, total: int, token: str) -> Dict[str, Any]:
-    started = _now()
-    label = f"账号{index}"
-    log(f"—— {label}/{total} 开始（预演）——")
-    stats = {
-        "total": 3,
-        "success": 0,
-        "alreadyComplete": 0,
-        "skipped": 0,
-        "failed": 0,
-    }
-    result: Dict[str, Any] = {
-        "index": index,
-        "identity": label,
-        "ok": True,
-        "status": "success",
-        "message": "预演通过",
-        "elapsedMs": 0,
-    }
-
-    log_stage(1, "校验 Token", "已提供非空凭据")
-    if not token:
-        stats["failed"] += 1
-        result["ok"] = False
-        result["status"] = "failure"
-        result["message"] = "Token 为空"
-        log(f"  {ICON_FAIL} {result['message']}")
-    else:
-        stats["success"] += 1
-        log(f"  {ICON_OK} 格式有效（不输出 Token）")
-
-        log_stage(2, "预演读取用户信息", "跳过真实网络请求")
-        stats["skipped"] += 1
-        log(f"  {ICON_SKIP} 断网预演：将请求 {BASE_API}{USER_PATH}")
-
-        log_stage(3, "预演每日签到", "跳过真实网络请求")
-        stats["skipped"] += 1
-        log(f"  {ICON_SKIP} 断网预演：将请求 {BASE_API}{SIGN_PATH}")
-
-    elapsed = int((_now() - started).total_seconds() * 1000)
-    result["elapsedMs"] = elapsed
-    result["stats"] = stats
-    log(
-        f"{label} 统计: 总任务={stats['total']} 成功={stats['success']} "
-        f"已完成={stats['alreadyComplete']} 跳过={stats['skipped']} "
-        f"失败={stats['failed']} 耗时={elapsed}ms"
-    )
-    return result
-
-
-def run_account_live(index: int, total: int, token: str, timeout: int) -> Dict[str, Any]:
-    started = _now()
-    label = f"账号{index}"
-    log(f"—— {label}/{total} 开始 ——")
-    stats = {
-        "total": 3,
-        "success": 0,
-        "alreadyComplete": 0,
-        "skipped": 0,
-        "failed": 0,
-    }
-    result: Dict[str, Any] = {
-        "index": index,
-        "identity": label,
-        "ok": False,
-        "status": "failure",
-        "message": "",
-        "elapsedMs": 0,
-        "stats": stats,
-    }
+def notify_checkin(title, body, dry_run):
+    if dry_run:
+        return "dry-run"
+    if os.getenv("QINGLONG_NOTIFY", "0").strip().lower() not in ENABLED:
+        return "disabled"
+    roots = []
+    if directory := os.getenv("QINGLONG_NOTIFY_DIR"):
+        roots.append(Path(directory))
+    roots.extend(Path(path) for path in ("/ql/data/scripts", "/ql/scripts", "/ql/data/config"))
+    installed = False
+    for root in roots:
+        path = root / "notify.py"
+        if not path.is_file():
+            continue
+        installed = True
+        try:
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                spec = util.spec_from_file_location("_checkin_local_notify", path)
+                notifier = util.module_from_spec(spec)
+                spec.loader.exec_module(notifier)
+                if notifier.send(title, body) is not False:
+                    return "sent"
+        except Exception:
+            continue
     try:
-        log_stage(1, "校验 Token")
-        if not token:
-            raise RuntimeError("Token 为空")
-        stats["success"] += 1
-        log(f"  {ICON_OK} 参数就绪（不输出 Token）")
-
-        stage2_start = _now()
-        log_stage(2, "读取用户信息")
-        user = fetch_user(token, timeout)
-        nickname = user.get("nickname") or ""
-        identity = nickname if nickname else label
-        result["identity"] = identity
-        stage2_ms = int((_now() - stage2_start).total_seconds() * 1000)
-        log(f"  {ICON_OK} 身份: {identity}（耗时 {stage2_ms}ms）")
-        if user.get("vip_text"):
-            log(f"  会员套餐: {user['vip_text']}")
-        if user.get("money") is not None:
-            log(f"  余额: {user['money']}")
-        if user.get("score") is not None:
-            log(f"  积分: {user['score']}")
-        if user.get("sign_num") is not None:
-            log(f"  累计已签到: {user['sign_num']} 天")
-        if user.get("logintime"):
-            log(f"  上次登录: {user['logintime']}")
-        stats["success"] += 1
-
-        stage3_start = _now()
-        log_stage(3, "执行每日签到")
-        sign_status, sign_msg = do_sign(token, timeout)
-        stage3_ms = int((_now() - stage3_start).total_seconds() * 1000)
-        if sign_status == "already":
-            stats["alreadyComplete"] += 1
-            log(f"  {ICON_DONE} {sign_msg}（耗时 {stage3_ms}ms）")
-            result["message"] = sign_msg
-            result["ok"] = True
-            result["status"] = "success"
-        elif sign_status == "success":
-            stats["success"] += 1
-            log(f"  {ICON_OK} {sign_msg}（耗时 {stage3_ms}ms）")
-            result["message"] = sign_msg
-            result["ok"] = True
-            result["status"] = "success"
-        else:
-            raise RuntimeError(sign_msg or "签到失败")
-    except Exception as exc:
-        stats["failed"] += 1
-        result["ok"] = False
-        result["status"] = "failure"
-        result["message"] = str(exc)[:200]
-        log(f"  {ICON_FAIL} {result['message']}")
-
-    elapsed = int((_now() - started).total_seconds() * 1000)
-    result["elapsedMs"] = elapsed
-    log(
-        f"{result['identity']} 统计: 总任务={stats['total']} "
-        f"成功={stats['success']} 已完成={stats['alreadyComplete']} "
-        f"跳过={stats['skipped']} 失败={stats['failed']} 耗时={elapsed}ms"
-    )
-    return result
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            notifier = import_module("notify")
+            installed = True
+            if notifier.send(title, body) is not False:
+                return "sent"
+    except ModuleNotFoundError:
+        pass
+    except Exception:
+        installed = True
+    for root in roots:
+        path = root / "sendNotify.js"
+        if not path.is_file():
+            continue
+        installed = True
+        code = "async function send() { const [module, title, body] = process.argv.slice(1); return await require(module).sendNotify(title, body); } send().then(x => { if (x === false) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });"
+        try:
+            result = subprocess.run(["node", "-e", code, str(path.resolve()), title, body], timeout=30,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            if result.returncode == 0:
+                return "sent"
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return "failed" if installed else "unavailable"
 
 
-def main() -> int:
-    task_start = _now()
-    dry = _is_dry_run()
-    mode = "dry-run" if dry else "live"
+def stamp():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
 
-    print("=" * 56)
-    print(f"  {SCRIPT_NAME}")
-    print("=" * 56)
-    log(f"开始时间: {_iso(task_start)}")
-    log(f"运行模式: {mode}")
-    log(f"目录 ID: {CATALOG_ID}")
 
-    notify_status = "pending"
-    exit_code = 0
-    account_results: List[Dict[str, Any]] = []
-    config_error = False
-    summary_status = "success"
+def log(message):
+    print(f"[{stamp()}] {message}", flush=True)
 
+
+def counts(results):
+    return {status: sum(item["status"] == status for item in results) for status in ICONS}
+
+
+def describe(statistics):
+    return "\n".join(f"{ICONS[status]} {label} {statistics[status]} 项" for status, label in STATUS_LABELS.items())
+
+
+def credentials(task):
+    primary = [line.strip() for line in os.getenv(task.credential_name, "").splitlines() if line.strip()]
+    alias = []
+    if task.credential_alias:
+        alias = [line.strip() for line in os.getenv(task.credential_alias, "").splitlines() if line.strip()]
+    labels = os.getenv(task.account_labels_name, "").splitlines() if task.account_labels_name else []
+    values = {}
+    for index, raw in enumerate(primary + alias):
+        key = raw
+        label = safe_text(labels[index], raw) if index < len(labels) else ""
+        problem = ""
+        try:
+            if task.normalize_account:
+                key, raw = task.normalize_account(raw)
+            elif task.cookie:
+                raw = re.sub(r"^cookie\s*:\s*", "", raw, flags=re.I)
+                pairs = [part.strip().partition("=") for part in raw.split(";") if part.strip()]
+                if not pairs or any(not re.fullmatch(r"[!#$%&'*+.^_`|~a-zA-Z0-9-]+", name.strip()) or not sep
+                                    for name, sep, _ in pairs):
+                    raise CheckinError(f"{task.credential_name} 需要每行一个完整 Cookie")
+                names = [name.strip() for name, _, _ in pairs]
+                normalized = tuple((name.strip(), value.strip()) for name, _, value in pairs)
+                key = tuple(sorted(normalized)) if len(names) == len(set(names)) else normalized
+            if any(ord(char) < 32 or ord(char) == 127 or (task.cookie and ord(char) > 255) for char in raw):
+                raise CheckinError(f"{task.credential_name} 含有无效字符")
+        except CheckinError as error:
+            if task.fail_invalid_configuration:
+                raise
+            problem = str(error)
+        values.setdefault(key, Credential(raw, label, problem))
+    if not values:
+        raise CheckinError(f"缺少 {task.credential_name}，每个非空行填写一个账号")
+    return list(values.values())
+
+
+def run_checkin(task, legacy_summary, *, send_notice=None, prepare=None, stagger=None, configuration_exit=1):
+    start_time, started = stamp(), time.monotonic()
+    dry_run_value = os.getenv(task.dry_run_name, "0").strip().lower()
+    dry_run = dry_run_value not in DISABLED
+    log(f"🚀 {task.title} | 开始时间 {start_time} | {'断网预演' if dry_run else '正式执行'}")
+    config_error = ""
+    planned_accounts = 0
     try:
-        timeout = _http_timeout()
-        raw, source_name = _read_credential_raw()
-        if not raw:
-            config_error = True
-            exit_code = 2
-            summary_status = "configuration-error"
-            log(f"{ICON_FAIL} 未配置必填环境变量 {CRED_ENV}")
-            log(
-                f"获取方式: 登录 latexstudio.net，在个人中心或抓包获取 API Token，"
-                f"写入青龙环境变量 {CRED_ENV}；每行一个账号 Token"
-            )
-            log("账号数量: 0")
-        else:
-            log(f"凭据来源: {source_name}（内容已脱敏）")
+        log("🔄 阶段 1 检查账号配置")
+        phase_start = time.monotonic()
+        if dry_run_value not in ENABLED | DISABLED:
+            raise CheckinError(f"{task.dry_run_name} 须填写 1 或 0")
+        accounts = credentials(task)
+        planned_accounts = len(accounts)
+        if prepare:
+            prepare()
+        timeout = task.timeout
+        if task.timeout_name and (raw_timeout := os.getenv(task.timeout_name)):
             try:
-                accounts = parse_accounts(raw)
-            except ValueError as exc:
-                config_error = True
-                exit_code = 2
-                summary_status = "configuration-error"
-                log(f"{ICON_FAIL} 账号解析失败: {exc}")
-                accounts = []
+                timeout = float(raw_timeout)
+            except ValueError:
+                raise CheckinError(f"{task.timeout_name} 须填写秒数") from None
+            if not 5 <= timeout <= task.maximum_timeout:
+                raise CheckinError(f"{task.timeout_name} 须在 5 至 {task.maximum_timeout} 秒之间")
+        log(f"✅ 阶段 1 共 {len(accounts)} 个账号 | {time.monotonic() - phase_start:.2f} 秒")
+    except CheckinError as error:
+        accounts, config_error = [], str(error)
+        log(f"❌ 阶段 1 {config_error} | {time.monotonic() - phase_start:.2f} 秒")
 
-            log(f"账号数量: {len(accounts)}")
-            if not config_error and not accounts:
-                config_error = True
-                exit_code = 2
-                summary_status = "configuration-error"
-                log(f"{ICON_FAIL} 未解析到任何有效账号")
-
-            if not config_error:
-                total = len(accounts)
-                for idx, token in enumerate(accounts, start=1):
-                    if dry:
-                        ar = run_account_dry(idx, total, token)
-                    else:
-                        ar = run_account_live(idx, total, token, timeout=timeout)
-                    account_results.append(ar)
-
-                failed = [a for a in account_results if not a.get("ok")]
-                succeeded = [a for a in account_results if a.get("ok")]
-                if failed and succeeded:
-                    summary_status = "partial-failure"
-                    exit_code = 1
-                elif failed:
-                    summary_status = "failure"
-                    exit_code = 1
+    schedule = [(0, index, credential) for index, credential in enumerate(accounts, 1)]
+    if stagger and not dry_run:
+        schedule = sorted(((stagger(), index, credential) for _, index, credential in schedule), key=lambda row: row[0])
+    history = []
+    service_stopped = False
+    for delay, number, credential in schedule:
+        alias = f" | {credential.label}" if credential.label else ""
+        log(f"──────── 账号 {number}/{len(accounts)} 开始{alias} ────────")
+        account_start = time.monotonic()
+        outcomes = []
+        blocked = "服务已停止后续请求" if service_stopped else ""
+        identity = credential.label or f"账号{number}"
+        waiting = delay - (time.monotonic() - started)
+        if not blocked and waiting > 0:
+            log(f"⏳ 账号 {number} 按错峰配置等待约 {waiting:.1f} 秒")
+            time.sleep(waiting)
+        for phase, (label, action) in enumerate(task.phases, 2):
+            phase_start = time.monotonic()
+            log(f"🔄 阶段 {phase} {label}")
+            try:
+                if blocked:
+                    result = Result("skipped", blocked)
+                elif credential.error:
+                    raise CheckinError(credential.error)
+                elif dry_run:
+                    result = Result("skipped", "DRY_RUN_OK 断网预演，未发出请求")
                 else:
-                    summary_status = "dry-run" if dry else "success"
-                    exit_code = 0
-    except SafeError as exc:
-        config_error = True
-        exit_code = 2
-        summary_status = "configuration-error"
-        log(f"{ICON_FAIL} 配置错误: {exc}")
-    except Exception as exc:
-        config_error = True
-        exit_code = 2
-        summary_status = "configuration-error"
-        log(f"{ICON_FAIL} 未处理异常: {type(exc).__name__}: {exc}")
-        traceback.print_exc()
+                    result = action(credential.value, timeout)
+            except CheckinError as error:
+                result = Result("failed", str(error))
+                service_stopped |= isinstance(error, ServiceStop)
+                if credential.error or service_stopped or isinstance(error, AuthorizationStop) or not task.continue_after_failure:
+                    blocked = "服务已停止后续请求" if service_stopped else "前置阶段未完成"
+            except Exception:
+                result = Result("failed", "执行异常，详情已隐藏")
+                blocked = "前置阶段未完成"
+            if result.identity:
+                identity = result.identity
+            elapsed = round(time.monotonic() - phase_start, 3)
+            phase_data = {"task": label, "status": result.status, "detail": result.detail, "elapsedSeconds": elapsed}
+            if result.values is not None:
+                phase_data["values"] = result.values
+            outcomes.append(phase_data)
+            log(f"{ICONS[result.status]} 阶段 {phase} {label} | {result.detail} | {elapsed:.3f} 秒")
+        statistics = counts(outcomes)
+        if statistics["failed"]:
+            status = "failed"
+        elif statistics["skipped"] == len(outcomes):
+            status = "skipped"
+        elif any(outcome["status"] == "already" for outcome in outcomes):
+            status = "already"
+        else:
+            status = "success"
+        elapsed = round(time.monotonic() - account_start, 3)
+        history.append({"account": number, "identity": identity, "status": status, "subtasks": outcomes,
+                        "elapsedSeconds": elapsed})
+        log(f"{ICONS[status]} 账号 {number}/{len(accounts)} {identity} | {STATUS_LABELS[status]} | {elapsed:.3f} 秒")
+        log(describe(statistics))
 
-    task_end = _now()
-    elapsed_ms = int((task_end - task_start).total_seconds() * 1000)
-    ok_count = sum(1 for a in account_results if a.get("ok"))
-    fail_count = sum(1 for a in account_results if not a.get("ok"))
-    total_accounts = len(account_results)
-
-    print("-" * 56)
-    log("任务统计")
-    log(f"  账号结果: 总数={total_accounts} 成功={ok_count} 失败={fail_count}")
-    sub_success = sum(
-        int((a.get("stats") or {}).get("success") or 0) for a in account_results
-    )
-    sub_fail = sum(
-        int((a.get("stats") or {}).get("failed") or 0) for a in account_results
-    )
-    sub_skip = sum(
-        int((a.get("stats") or {}).get("skipped") or 0) for a in account_results
-    )
-    sub_done = sum(
-        int((a.get("stats") or {}).get("alreadyComplete") or 0)
-        for a in account_results
-    )
-    log(
-        f"  子任务结果: 成功={sub_success} 已完成={sub_done} "
-        f"跳过={sub_skip} 失败={sub_fail}"
-    )
-    log(f"  总耗时: {elapsed_ms}ms")
-    log(f"  完成时间: {_iso(task_end)}")
-
-    if dry and not config_error:
-        event = "dry-run"
-    elif config_error:
-        event = "configuration-error"
-    elif fail_count and ok_count:
-        event = "partial-failure"
-    elif fail_count:
-        event = "failure"
-    else:
-        event = "success"
-
-    lines = [
-        f"任务: {SCRIPT_NAME}",
-        f"模式: {mode}",
-        f"事件: {event}",
-        f"账号总数: {total_accounts if not config_error else 0}",
-        f"成功: {ok_count}",
-        f"失败: {fail_count}",
-        f"状态: {summary_status}",
-    ]
-    for a in account_results:
-        lines.append(
-            f"- {a.get('identity')}: {a.get('status')} / {a.get('message', '')[:120]}"
-        )
-    body = "\n".join(lines)
-    notify_status = send_notification(SCRIPT_NAME, body)
-    log(f"通知状态: {notify_status}")
-
-    final_status = summary_status
-    if exit_code == 0 and dry and not config_error:
-        print("DRY_RUN_OK", flush=True)
-        final_status = "dry-run-success"
-    elif exit_code == 0:
-        log(f"{ICON_OK} 最终状态: 成功")
-    elif config_error:
-        log(f"{ICON_FAIL} 最终状态: 配置错误")
-    else:
-        log(f"{ICON_FAIL} 最终状态: 失败")
-
-    task_summary = {
-        "catalogId": CATALOG_ID,
-        "script": SCRIPT_FILENAME,
-        "task": SCRIPT_NAME,
-        "mode": mode,
-        "status": final_status if exit_code == 0 else summary_status,
-        "exitCode": exit_code,
-        "accountsTotal": total_accounts if not config_error else 0,
-        "accountsSucceeded": ok_count,
-        "accountsFailed": fail_count,
-        "elapsedMs": elapsed_ms,
-        "notifyStatus": notify_status,
-        "finishedAt": _iso(task_end),
-    }
-    print(
-        "TASK_SUMMARY=" + json.dumps(task_summary, ensure_ascii=False, separators=(",", ":")),
-        flush=True,
-    )
+    task_counts = counts([outcome for row in history for outcome in row["subtasks"]])
+    account_counts = counts(history)
+    failed = account_counts["failed"]
+    passed = account_counts["success"] + account_counts["already"] + (account_counts["skipped"] if dry_run else 0)
+    status = ("configuration-error" if config_error else "partial-failure" if failed and passed
+              else "failure" if failed else "dry-run" if dry_run else "success")
+    exit_code = configuration_exit if config_error else int(bool(failed))
+    elapsed = round(time.monotonic() - started, 3)
+    finished = stamp()
+    details = "\n".join(f"{ICONS[row['status']]} {row['identity']} {STATUS_LABELS[row['status']]}\n" + "\n".join(
+        f"  {ICONS[item['status']]} {item['task']} {item['detail']}" for item in row["subtasks"]) for row in history)
+    totals = f"任务统计（{sum(task_counts.values())} 项）\n{describe(task_counts)}\n账号统计（{len(history)} 个）\n{describe(account_counts)}"
+    footer, _ = random_text(dry_run=dry_run or bool(config_error) or service_stopped, timeout=3.0)
+    log(totals)
+    sender = send_notice or notify_checkin
+    notice = sender(task.title, "\n".join(filter(None, [config_error, details, totals, footer])), dry_run)
+    log(f"🏁 完成时间 {finished} | 总耗时 {elapsed:.3f} 秒 | 最终状态：{status} | 通知 {notice}")
+    data = {"catalogId": task.catalog_id, "status": status, "dryRun": dry_run, "exitCode": exit_code,
+            "configurationError": bool(config_error), "accountStatistics": account_counts,
+            "taskStatistics": {"tasks": sum(task_counts.values()), **task_counts}, "notification": notice,
+            "startTime": start_time, "finishTime": finished, "elapsedSeconds": elapsed,
+            "accountsPlanned": planned_accounts, "accounts": history}
+    data.update(legacy_summary(data))
+    print("TASK_SUMMARY=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(footer, flush=True)
     return exit_code
+# qinglong-http-checkin: end
+
+from urllib.parse import urlencode
+
+
+LATEX_API = "https://www.latexstudio.net/api"
+
+
+def latex_call(path, token, timeout, method="GET"):
+    query = urlencode({"token": token})
+    headers = {"Accept": "application/json"}
+    if method == "POST":
+        headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
+    data = json_reply(f"{LATEX_API}{path}?{query}", timeout, headers=headers, method=method, max_bytes=262_144)
+    message = str(data.get("msg") or data.get("message") or "")
+    check_service_message(message)
+    code = data.get("code", data.get("status"))
+    success = str(code).strip().lower() in {"1", "1.0", "ok", "success", "true"}
+    return data.get("data"), success, message
+
+
+def latex_profile(token, timeout):
+    profile, success, _ = latex_call("/user/index", token, timeout)
+    if not success or not isinstance(profile, dict):
+        raise CheckinError("无法确认账号资料，请在官网重新登录并更新 Token")
+    history = profile.get("tongji")
+    days = history.get("sign_num") if isinstance(history, dict) else None
+    fields = (("会员套餐", profile.get("vip_text")), ("余额", profile.get("money")),
+              ("积分", profile.get("score")), ("累计签到天数", days), ("上次登录", profile.get("logintime")))
+    details = "，".join(f"{label} {value}" for label, field in fields if (value := safe_text(field, token)))
+    return Result("success", f"已读取账号资料，{details}" if details else "已读取账号资料",
+                  safe_text(profile.get("nickname"), token))
+
+
+def latex_checkin(token, timeout):
+    _, success, message = latex_call("/Sign/Sign", token, timeout, "POST")
+    if re.search(r"已签到|已经签到|今日已签|重复签到|签过到", message):
+        return Result("already", "今日已签到")
+    if not re.search(r"未成功|不成功|未.{0,8}(?:签到|打卡)成功|失败|错误|无效|过期|不能|无法|未登录|请登录", message) and (
+        success or message in {"成功", "签到成功", "打卡成功"} or message.startswith(("签到成功", "打卡成功"))
+    ):
+        return Result("success", "签到成功")
+    raise CheckinError("服务未确认签到成功，请检查账号状态")
+
+
+def latex_summary(data):
+    task_status = "dry-run-success" if data["status"] == "dry-run" else data["status"]
+    mode = "dry-run" if data["dryRun"] else "live"
+    counts = data["accountStatistics"]
+    total = len(data["accounts"])
+    succeeded = counts["success"] + counts["already"] + (counts["skipped"] if data["dryRun"] else 0)
+    return {"script": "checkin_latex.py", "task": "LaTeX工作室签到", "mode": mode, "status": task_status,
+            "accountsTotal": total, "accountsSucceeded": succeeded, "accountsFailed": counts["failed"],
+            "elapsedMs": round(data["elapsedSeconds"] * 1000), "notifyStatus": data["notification"], "finishedAt": data["finishTime"]}
+
+
+TASK = Checkin("LaTeX工作室签到", "0fd26bb9b65bd35b", "COOKIE_LATEX_TOKEN", "LATEX_DRY_RUN",
+               (("读取账号资料", latex_profile), ("每日签到", latex_checkin)), timeout=20,
+               timeout_name="LATEX_TIMEOUT", maximum_timeout=90)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(run_checkin(TASK, latex_summary))

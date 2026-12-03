@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/croli_daily.py`
 - 青龙命令：`python3 scripts/croli_daily.py`
 - 建议 Cron：`15 11 * * *`
-- 发布哈希：`9abea747ca36ec7fa735b20fdeb062793a0ed0aa0fe0706bc7579d4e0748c722`
+- 发布哈希：`8f631850bd8fa6629d4f5d2762f216756190a2fe4fec866e8990ad19d4cb9685`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -90,7 +90,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `9abea747ca36ec7fa735b20fdeb062793a0ed0aa0fe0706bc7579d4e0748c722`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3be181567d46d66c`。
+SHA-256 `8f631850bd8fa6629d4f5d2762f216756190a2fe4fec866e8990ad19d4cb9685`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3be181567d46d66c`。
 
 ## 副作用与风险
 

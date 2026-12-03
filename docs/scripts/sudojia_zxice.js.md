@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/sudojia_zxice.js`
 - 青龙命令：`node scripts/sudojia_zxice.js`
 - 建议 Cron：`34 2 * * *`
-- 发布哈希：`d7ffd25bacaaa074663cec752c5920dcd684df40ac2017afd1c610d6b777f1b7`
-- 许可证：`GPL-3.0`
+- 发布哈希：`954c0cceb2a60c4beca5a75c30c0f2dd459c4f467aaf02e11b5a735c63441fc4`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -16,6 +16,9 @@
 - 支持每行一个账号，独立处理并汇总失败退出码
 - 完全断网预演、分阶段时间轴日志、账号统计和单行 TASK_SUMMARY 汇总
 - 通过青龙 sendNotify.js 发送脱敏结果通知，支持全局开关；完全断网预演生成本地通知摘要
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
+- 可使用 --auth-check 只读核验本人账号，跳过签到、抽奖和其他业务写入。
 
 ## 环境变量与参数
 
@@ -70,7 +73,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `d7ffd25bacaaa074663cec752c5920dcd684df40ac2017afd1c610d6b777f1b7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/eb4b0810d476bc5e`。
+SHA-256 `954c0cceb2a60c4beca5a75c30c0f2dd459c4f467aaf02e11b5a735c63441fc4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/eb4b0810d476bc5e`。
 
 ## 副作用与风险
 
@@ -79,4 +82,4 @@ SHA-256 `d7ffd25bacaaa074663cec752c5920dcd684df40ac2017afd1c610d6b777f1b7`；基
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/wx_mini/sudojia_zxice.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/eb4b0810d476bc5e/sudojia_zxice.js`。

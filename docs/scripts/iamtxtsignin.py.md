@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/iamtxtsignin.py`
 - 青龙命令：`python3 scripts/iamtxtsignin.py`
 - 建议 Cron：`21 10 * * *`
-- 发布哈希：`53af6a55681bbca7c12c3809825346c989af696eb5312cb7f96d6b410a09618f`
+- 发布哈希：`92696f27728b286e7f413c0ae93566bd5486fc4f7ab6684a3dccc79bfdc7eb29`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -15,6 +15,8 @@
 - 完全断网预演，检查配置、生成脱敏结果及通知摘要，不验证登录或签到。
 - 输出带时间戳的编号阶段、每账号及最终统计和单行 TASK_SUMMARY JSON。
 - 支持青龙通知及可选 SENDKEY 微信推送，按开关及选择器发送脱敏统计，通知失败保留业务退出码。
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
+- 单行汇总分别报告账号与任务，预演通过与线上完成独立计数。
 
 ## 环境变量与参数
 
@@ -83,7 +85,7 @@ IAMTXT_COOKIE 每个非空行一个完整账号 Cookie，兼容 COOKIE；逐个�
 
 ## 验证与兼容性
 
-SHA-256 `53af6a55681bbca7c12c3809825346c989af696eb5312cb7f96d6b410a09618f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e1245908d22b3902`。
+SHA-256 `92696f27728b286e7f413c0ae93566bd5486fc4f7ab6684a3dccc79bfdc7eb29`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e1245908d22b3902`。
 
 ## 副作用与风险
 

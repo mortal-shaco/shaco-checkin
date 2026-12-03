@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/zxhc.js`
 - 青龙命令：`node scripts/zxhc.js`
 - 建议 Cron：`24 10 * * *`
-- 发布哈希：`b6aea061a3111cb678176c17039edb41adafffc74837f3065179fdf5255b28df`
+- 发布哈希：`b550144086a7be80f4f7819e339b0f5b76286a56b8fba9245a97c4c113ac52c4`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -83,7 +83,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b6aea061a3111cb678176c17039edb41adafffc74837f3065179fdf5255b28df`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/38a2ed952649bfb6`。
+SHA-256 `b550144086a7be80f4f7819e339b0f5b76286a56b8fba9245a97c4c113ac52c4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/38a2ed952649bfb6`。
 
 ## 副作用与风险
 

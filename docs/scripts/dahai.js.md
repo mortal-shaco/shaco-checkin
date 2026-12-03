@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/dahai.js`
 - 青龙命令：`node scripts/dahai.js`
 - 建议 Cron：`0 30 11 * * *`
-- 发布哈希：`81fc99bd1ec25574098da96affbefd90b6b44cb88d5213ae671c8d42784331c1`
+- 发布哈希：`cf89d1e34bae51079c4f632db7316332673276c1bdec47e9545b0db95b2eb36d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -16,6 +16,7 @@
 - 多账号独立执行及汇总
 - 完全断网预演、阶段日志和结构化汇总
 - 通过青龙通知模块发送脱敏总结，通知失败保留业务退出码
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -70,7 +71,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `81fc99bd1ec25574098da96affbefd90b6b44cb88d5213ae671c8d42784331c1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a5b99fb59f74d208`。
+SHA-256 `cf89d1e34bae51079c4f632db7316332673276c1bdec47e9545b0db95b2eb36d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a5b99fb59f74d208`。
 
 ## 副作用与风险
 

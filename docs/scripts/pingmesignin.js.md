@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/pingmesignin.js`
 - 青龙命令：`node scripts/pingmesignin.js`
 - 建议 Cron：`0 16 * * *`
-- 发布哈希：`35e64c27039f8782bdc6592e23f4ba25bc997e07b0342776b506e94b22143e69`
+- 发布哈希：`0ac154d1103df95570512415179d068901a0e89637688417173926e60e9baa38`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -85,7 +85,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `35e64c27039f8782bdc6592e23f4ba25bc997e07b0342776b506e94b22143e69`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6807cb14d5312bb8`。
+SHA-256 `0ac154d1103df95570512415179d068901a0e89637688417173926e60e9baa38`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6807cb14d5312bb8`。
 
 ## 副作用与风险
 

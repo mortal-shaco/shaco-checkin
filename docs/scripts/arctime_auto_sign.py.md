@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/arctime_auto_sign.py`
 - 青龙命令：`python3 scripts/arctime_auto_sign.py`
 - 建议 Cron：`56 8 * * *`
-- 发布哈希：`94499c3adf1bfd2963d671fefa30fa5ed33d934425f015b6ee1d0747105f1572`
+- 发布哈希：`d649300027d17e5ffdcf15ab8b16e1c97a70788bbb38871d08b5e0eaf4682627`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -15,6 +15,7 @@
 - 多账号逐行独立处理与失败汇总
 - 完全断网预演、时间轴日志与单行 TASK_SUMMARY
 - 青龙脱敏通知及全局通知开关
+- 账号进度、最终汇总、通知与结构化记录只使用脱敏账号身份，保留原账号选择和接口参数。
 
 ## 环境变量与参数
 
@@ -90,7 +91,7 @@ ARCTIME_ACCOUNTS 中每个非空行是一个独立账号，格式为 用户名|�
 
 ## 验证与兼容性
 
-SHA-256 `94499c3adf1bfd2963d671fefa30fa5ed33d934425f015b6ee1d0747105f1572`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3c8ee1df1aee7324`。
+SHA-256 `d649300027d17e5ffdcf15ab8b16e1c97a70788bbb38871d08b5e0eaf4682627`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3c8ee1df1aee7324`。
 
 ## 副作用与风险
 

@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/sudojia_hgf.js`
 - 青龙命令：`node scripts/sudojia_hgf.js`
 - 建议 Cron：`44 1 * * *`
-- 发布哈希：`53e52c217e6e4a509209fc38a5de2864f66c5dc0067ccf09477de22db8e8f0c7`
-- 许可证：`GPL-3.0`
+- 发布哈希：`06849fb64cbe5b44aed8e88035f70ac63eb8f2d63170f678dd70c9c8aa3757ce`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -16,6 +16,8 @@
 - 显示官方返回的非敏感账号身份；不输出凭据或接口原始响应。
 - 支持完全断网预演、分阶段时间轴日志、账号及子任务统计和单行 TASK_SUMMARY 汇总。
 - 通过青龙 sendNotify.js 发送脱敏通知，支持全局开关；预演通知禁止网络投递，通知失败不改变业务退出码。
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
 
 ## 环境变量与参数
 
@@ -70,7 +72,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `53e52c217e6e4a509209fc38a5de2864f66c5dc0067ccf09477de22db8e8f0c7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ad46a268a74b34b0`。
+SHA-256 `06849fb64cbe5b44aed8e88035f70ac63eb8f2d63170f678dd70c9c8aa3757ce`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ad46a268a74b34b0`。
 
 ## 副作用与风险
 
@@ -80,4 +82,4 @@ SHA-256 `53e52c217e6e4a509209fc38a5de2864f66c5dc0067ccf09477de22db8e8f0c7`；基
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/wx_mini/sudojia_hgf.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/ad46a268a74b34b0/sudojia_hgf.js`。

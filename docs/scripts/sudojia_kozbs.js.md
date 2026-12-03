@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/sudojia_kozbs.js`
 - 青龙命令：`node scripts/sudojia_kozbs.js`
 - 建议 Cron：`28 0 * * *`
-- 发布哈希：`ddcdda327d201c1c4d7881f77202eeb126b69b939bc27079c59d6cd24a08dd61`
-- 许可证：`GPL-3.0`
+- 发布哈希：`62a4c6a275faa594eec5bc612ea45fc0c948d093d15630a73b43733dc025c102`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -15,6 +15,9 @@
 - 支持换行多账号、独立失败处理和整体失败退出码。
 - 提供完全断网预演、阶段耗时、账号与任务统计以及单行结构化汇总。
 - 正式执行后通过青龙发送脱敏汇总，支持全局关闭及通知失败不影响业务退出码。
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
+- 可使用 --auth-check 只读核验本人账号，跳过签到、抽奖和其他业务写入。
 
 ## 环境变量与参数
 
@@ -69,7 +72,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `ddcdda327d201c1c4d7881f77202eeb126b69b939bc27079c59d6cd24a08dd61`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/34763140840b492a`。
+SHA-256 `62a4c6a275faa594eec5bc612ea45fc0c948d093d15630a73b43733dc025c102`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/34763140840b492a`。
 
 ## 副作用与风险
 
@@ -78,4 +81,4 @@ SHA-256 `ddcdda327d201c1c4d7881f77202eeb126b69b939bc27079c59d6cd24a08dd61`；基
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/wx_mini/sudojia_kozbs.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/34763140840b492a/sudojia_kozbs.js`。

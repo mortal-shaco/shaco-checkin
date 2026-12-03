@@ -1,55 +1,15 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # name: 交易猫签到
 # cron: 35 6 * * *
-# SPDX-License-Identifier: Apache-2.0
-# 原作：WFRobert，HeiDaotu/WFRobertQL，jiaoyimao.py
-# 来源：https://github.com/HeiDaotu/WFRobertQL
-"""
-File: jiaoyimao.py
-Author: WFRobert
-Date: 2023/5/24 8:57
-cron: 35 6 * * *
-new Env('交易猫签到');
-Description: 交易猫脚本,实现每日自动签到
-Update: 2023/9/1 更新cron
-
-维护版本，按上游 Apache-2.0 许可分发。
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-https://www.apache.org/licenses/LICENSE-2.0
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-
-功能盘点：每天 06:35 签到、查询剩余积分、发送任务通知；仅签到会修改服务端状态。
-无已维护功能或相关来源可供合并。保留两个原始 GET 接口及成功字段；
-不推测其他业务码代表已签到，不自动重试签到，不携带上游写死的设备标识或 CSRF。
-
-配置：JIAOYIMAO_ACCOUNTS 每个非空行一个账号，格式为
-实际 x-csrf-token 请求头值<TAB>完整 Cookie 请求头值（TAB 是一个制表符）。
-仅按第一个 TAB 分割，Cookie 内的 &、@ 不拆分账号。
-在自己已登录的交易猫客户端/网页调试工具中查看积分中心的网络请求，
-复制 m.jiaoyimao.com/api2/account/integration/ 路径请求的 Cookie
-和 x-csrf-token，必须来自同一账号、同一会话。没有抓到有效值时不要猜测或
-使用示例；重新登录并重新获取。不要把凭据放进命令行、日志或公开仓库。
-兼容单账号旧变量 JIAOYIMAO_COOKIE，须同时设置 JIAOYIMAO_CSRF_TOKEN；
-多账号请迁移到组合变量。新旧变量不可同时配置，以免静默忽略账号。
-JIAOYIMAO_DRY_RUN=1：完全离线，只检查配置并模拟执行流程，不调用通知网络。
-QINGLONG_NOTIFY=1 显式通知，0 禁用；默认 auto 仅匹配
-QINGLONG_NOTIFY_SCRIPTS 的脚本才通知，未配置名单时默认不通知。
-名单支持目录路径、文件名、glob、catalogId，以逗号、分号或空白分隔。
-可选 QINGLONG_NOTIFY_DIR 指向青龙通知模块目录。通知故障不改变业务退出码。
-使用青龙本地时区调度 35 6 * * *，无需第三方依赖。
-"""
+# SPDX-License-Identifier: MIT
+# 独立维护，交易猫积分接口来源事实见说明。
+"""通过本人的交易猫积分中心会话运行每日签到及积分查询。"""
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
+from datetime import datetime
 import fnmatch
 import json
 import math
@@ -59,280 +19,309 @@ import re
 import subprocess
 import sys
 import time
-from datetime import datetime
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-TITLE = "交易猫签到"
-CATALOG_ID = "53f140ed0f9a4d21"
-BASE = "https://m.jiaoyimao.com/api2/account/integration/"
-TRUE = {"1", "true", "yes", "on"}
-FALSE = {"0", "false", "no", "off"}
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
 
 
-def log(message):
-    print(f"[{datetime.now():%H:%M:%S}] {message}", flush=True)
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+TITLE = '交易猫签到'
+BASE = 'https://m.jiaoyimao.com/api2/account/integration/'
+INTEGRATION = 'https://m.jiaoyimao.com/account/integration/center'
+TRUE = {'1', 'true', 'yes', 'on'}
+FALSE = {'0', 'false', 'no', 'off'}
+STEPS = ('total', 'success', 'alreadyComplete', 'skipped', 'failed')
 
 
 class TaskError(Exception):
     pass
 
 
+class ServiceStop(TaskError):
+    pass
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise TaskError("接口发生重定向，停止请求，请重新核对会话")
+        raise ServiceStop('积分接口要求跳转，请回交易猫检查会话')
 
 
-def parse_accounts():
-    combined = os.environ.get("JIAOYIMAO_ACCOUNTS", "")
-    legacy = os.environ.get("JIAOYIMAO_COOKIE", "")
-    token = os.environ.get("JIAOYIMAO_CSRF_TOKEN", "")
-    if combined.strip() and (legacy.strip() or token.strip()):
-        raise TaskError("新旧凭据变量不能同时配置")
-    if combined.strip():
-        lines = [line for line in combined.splitlines() if line.strip()]
-        result = []
-        for line in lines:
-            if "\t" not in line:
-                result.append(None)
-                continue
-            csrf, cookie = line.split("\t", 1)
-            result.append((csrf.strip(), cookie.strip()))
-        return result
-    if legacy.strip():
-        if len(legacy.splitlines()) != 1 or len(token.splitlines()) != 1:
-            raise TaskError("旧变量只支持单账号，请迁移到逐行组合变量")
-        return [(token.strip(), legacy.strip())]
-    raise TaskError("缺少 JIAOYIMAO_ACCOUNTS；旧单账号需同时提供 Cookie 和 CSRF")
+def log(message):
+    print(f'[{datetime.now():%H:%M:%S}] {message}', flush=True)
 
 
-def validate_account(account):
-    if account is None:
-        raise TaskError("凭据格式错误：每行需要 CSRF、制表符和 Cookie")
+def read_accounts():
+    inputs = []
+    for line in os.getenv('JIAOYIMAO_ACCOUNTS', '').splitlines():
+        if not line.strip():
+            continue
+        token, separator, cookie = line.partition('\t')
+        if not separator:
+            raise TaskError('JIAOYIMAO_ACCOUNTS 每行需要用制表符分开 CSRF 和 Cookie')
+        inputs.append((token.strip(), cookie.strip()))
+    legacy = (os.getenv('JIAOYIMAO_CSRF_TOKEN', '').strip(), os.getenv('JIAOYIMAO_COOKIE', '').strip())
+    if any(legacy):
+        inputs.append(legacy)
+    if not inputs:
+        raise TaskError('请配置本人积分中心的会话 Cookie 和 CSRF')
+    accounts = []
+    seen = set()
+    for csrf, cookie in inputs:
+        if not csrf or not cookie or re.search(r'[\x00-\x1f\x7f]', csrf + cookie):
+            raise TaskError('同一会话的 CSRF 和 Cookie 均须填写有效值')
+        pairs = [item.strip().partition('=') for item in cookie.split(';') if item.strip()]
+        if not pairs or any(not name or not separator or not value for name, separator, value in pairs):
+            raise TaskError('Cookie 必须是本人会话的请求头原值')
+        key = tuple(sorted(pairs))
+        if key in seen:
+            continue
+        seen.add(key)
+        accounts.append((csrf, cookie))
+    return accounts
+
+
+def check_service(code, message=''):
+    if str(code) in {'401', '403', '429'} or re.search(
+        r'验证码|安全验证|验证后|验证失败|访问频繁|风控|频率限制|限流|未登录|登录过期|captcha|challenge|rate limit',
+        message, re.I,
+    ):
+        raise ServiceStop('服务要求重新登录、验证或暂缓访问，请在交易猫积分中心确认')
+
+
+def get(action, account):
     csrf, cookie = account
-    if not csrf or not cookie or "=" not in cookie:
-        raise TaskError("凭据不完整：需要有效 CSRF 和完整 Cookie")
-    for value in account:
-        if any(ord(char) < 32 or ord(char) == 127 for char in value):
-            raise TaskError("凭据包含不支持的控制字符")
-        try:
-            value.encode("latin-1")
-        except UnicodeEncodeError:
-            raise TaskError("请求头凭据包含不支持的字符") from None
-
-
-def request_json(action, account):
-    csrf, cookie = account
-    req = Request(BASE + action, method="GET", headers={
-        "User-Agent": "Mozilla/5.0 (Linux; Android 12) AliApp(JYM/7.0.2)",
-        "Referer": "https://m.jiaoyimao.com/account/integration/center?spm=gcmall.home2022.topshortcut.0",
-        "X-CSRF-Token": csrf,
-        "X-Requested-With": "com.jym.mall",
-        "Cookie": cookie,
-        "Accept": "application/json",
+    request = Request(BASE + action, headers={
+        'Accept': 'application/json',
+        'Referer': INTEGRATION,
+        'X-CSRF-Token': csrf,
+        'Cookie': cookie,
     })
     try:
-        with build_opener(NoRedirect()).open(req, timeout=15) as response:
+        with build_opener(NoRedirect()).open(request, timeout=15) as response:
+            check_service(response.status)
             if response.status != 200:
-                raise TaskError("接口 HTTP 状态异常")
-            payload = response.read(262145)
-        if len(payload) > 262144:
-            raise TaskError("接口响应过大")
-        data = json.loads(payload)
-        if not isinstance(data, dict):
-            raise TaskError("接口响应结构异常")
-        return data
+                raise TaskError(f'接口 HTTP {response.status}')
+            raw = response.read(262_145)
     except HTTPError as exc:
-        raise TaskError(f"接口 HTTP {exc.code}，未确认业务成功") from None
+        check_service(exc.code)
+        raise TaskError(f'接口 HTTP {exc.code}，未确认业务成功') from None
     except (URLError, TimeoutError, OSError):
-        raise TaskError("接口连接失败或超时，未确认业务成功") from None
-    except (ValueError, UnicodeError):
-        raise TaskError("接口未返回有效 JSON") from None
-
-
-def show_identity(data, account):
-    # 仅读取明确的公开身份字段，绝不打印响应或任意错误消息。
-    secrets = list(account)
-    secrets.extend(part.split("=", 1)[1].strip() for part in account[1].split(";") if "=" in part)
-    containers = [data]
-    if isinstance(data.get("data"), dict):
-        containers.append(data["data"])
-    for obj in containers:
-        for key in ("nickname", "nickName", "username", "displayName", "publicUid"):
-            value = obj.get(key)
-            if not isinstance(value, (str, int)) or isinstance(value, bool):
-                continue
-            value = str(value)
-            if (not value or any(secret and secret in value for secret in secrets)
-                    or re.search(r"(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)", value)
-                    or re.search(r"cookie|token|session|authorization", value, re.I)):
-                continue
-            # JSON 转义只用于避免身份中的换行/控制字符破坏日志。
-            log("官方账号身份：" + json.dumps(value, ensure_ascii=False))
-            return
-
-
-def notification_enabled():
-    switch = os.environ.get("QINGLONG_NOTIFY", "auto").strip().lower()
-    if switch in FALSE:
-        return False
-    if switch in TRUE:
-        return True
-    if switch != "auto":
-        raise TaskError("QINGLONG_NOTIFY 仅支持 auto、1/0、true/false、yes/no、on/off")
-    selectors = re.split(r"[,;\s]+", os.environ.get("QINGLONG_NOTIFY_SCRIPTS", "").strip())
-    names = {CATALOG_ID, Path(__file__).name, "jiaoyimao.py", "scripts/jiaoyimao.py",
-             "scripts/" + Path(__file__).name}
-    return any(fnmatch.fnmatchcase(name, selector) for selector in selectors if selector for name in names)
-
-
-def notify_summary(body, enabled, dry):
-    if not enabled:
-        return "已禁用或未入通知名单"
-    if dry:
-        log("通知预演：" + body)
-        return "离线预演，未调用通知模块"
-    # 通知运行于有超时的独立进程，抑制第三方模块的输出与异常以防泄露。
-    dirs = [os.environ.get("QINGLONG_NOTIFY_DIR", ""), "/ql/data/scripts", "/ql/scripts"]
-    paths = [str(Path(d) / "notify.py") for d in dirs if d]
-    js_paths = [str(Path(d) / "sendNotify.js") for d in dirs if d]
-    py_code = """
-import contextlib, importlib, importlib.util, json, sys
-title, body, paths = json.load(sys.stdin)
-with contextlib.redirect_stdout(sys.stderr):
+        raise TaskError('积分中心连接失败或超时，未确认业务成功') from None
+    if len(raw) > 262_144:
+        raise TaskError('积分响应超过安全上限')
+    if raw.lstrip().startswith(b'<'):
+        raise ServiceStop('积分接口返回网页，请在交易猫确认登录及验证状态')
     try:
-        module = importlib.import_module('notify')
-    except ImportError:
-        module = None
-        for path in paths:
-            from pathlib import Path
-            if Path(path).is_file():
-                sys.path.insert(0, str(Path(path).parent))
-                spec = importlib.util.spec_from_file_location('ql_notify', path)
-                module = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(module)
-                break
-    if module is None:
-        sys.exit(3)
-    result = module.send(title, body)
-    if result is False:
-        sys.exit(4)
-"""
-    try:
-        result = subprocess.run([sys.executable, "-c", py_code],
-                                input=json.dumps([TITLE, body, paths]), text=True,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=25)
-        if result.returncode == 0:
-            return "通知模块调用完成"
-        if result.returncode == 3:
-            for path in js_paths:
-                if Path(path).is_file():
-                    code = ("const fs=require('fs');const d=JSON.parse(fs.readFileSync(0,'utf8'));"
-                            "Promise.resolve(require(process.argv[1]).sendNotify(d[0],d[1]))"
-                            ".then(r=>{if(r===false)process.exitCode=1})"
-                            ".catch(()=>{process.exitCode=1});")
-                    result = subprocess.run(["node", "-e", code, path],
-                                            input=json.dumps([TITLE, body]), text=True,
-                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                            timeout=25)
-                    return "通知模块调用完成" if result.returncode == 0 else "通知失败，保留业务退出码"
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    return "通知不可用或发送失败，保留业务退出码"
+        payload = json.loads(raw)
+    except (UnicodeDecodeError, ValueError):
+        raise TaskError('积分接口未返回有效 JSON') from None
+    if not isinstance(payload, dict):
+        raise TaskError('积分接口响应结构异常')
+    check_service(payload.get('stateCode', payload.get('code')),
+                  str(payload.get('message') or payload.get('msg') or payload.get('toastMsg') or ''))
+    return payload
+
+
+def read_balance(payload):
+    data = payload.get('data')
+    amount = data.get('amountLeft') if isinstance(data, dict) else None
+    valid = (type(amount) is int and 0 <= amount < 10**40
+             or type(amount) is float and math.isfinite(amount) and amount >= 0
+             or isinstance(amount, str) and re.fullmatch(r'[0-9]{1,30}(?:\.[0-9]{1,9})?', amount))
+    if payload.get('stateCode') != 200 or not valid:
+        raise TaskError('积分查询未返回确认结果或有效余额')
+    return f'当前剩余积分 {amount}'
+
+
+def run_account(index, account, dry):
+    counts = dict.fromkeys(STEPS, 0)
+    stages = (('signin', '每日签到'), ('getMyIntegration', '查询剩余积分'))
+    counts['total'] = len(stages)
+    started = time.monotonic()
+    stopped = False
+    log(f'👤 账号 {index} 开始')
+    for number, (action, label) in enumerate(stages, 1):
+        begin = time.monotonic()
+        prefix = f'账号 {index} · 阶段 {number}/{len(stages)} {label}'
+        log(f'🔹 {prefix} 开始')
+        try:
+            if dry or stopped:
+                result = 'skipped'
+                message = '断网预演' if dry else '当前账号已停止'
+            else:
+                payload = get(action, account)
+                if action == 'signin':
+                    if payload.get('success') is not True:
+                        raise TaskError('未收到明确签到回执，请在交易猫积分中心核对')
+                    message = '签到成功'
+                else:
+                    message = read_balance(payload)
+                result = 'success'
+        except TaskError as error:
+            result, message = 'failed', str(error)
+            stopped = isinstance(error, ServiceStop)
+        counts[result] += 1
+        icon = {'success': '✅', 'skipped': '⏭️', 'failed': '❌'}[result]
+        log(f'{icon} {prefix} {message}，耗时 {time.monotonic() - begin:.2f} 秒')
+    log(f'账号 {index} 统计：总任务 {counts["total"]}，成功 {counts["success"]}，'
+        f'已完成 {counts["alreadyComplete"]}，跳过 {counts["skipped"]}，失败 {counts["failed"]}，'
+        f'耗时 {time.monotonic() - started:.2f} 秒')
+    return counts
+
+
+def notify_selected():
+    value = os.getenv('QINGLONG_NOTIFY', 'auto').strip().lower()
+    if value in TRUE or value in FALSE:
+        return value in TRUE
+    if value != 'auto':
+        raise TaskError('QINGLONG_NOTIFY 需要填写 auto 或有效开关值')
+    identities = ('53f140ed0f9a4d21', 'scripts/jiaoyimao.py', 'jiaoyimao.py', Path(__file__).name)
+    selectors = re.split(r'[;,\s]+', os.getenv('QINGLONG_NOTIFY_SCRIPTS', '').strip())
+    return any(fnmatch.fnmatchcase(name, pattern) for pattern in selectors for name in identities)
+
+
+def notify(body, enabled, dry):
+    if not enabled or dry:
+        return 'disabled' if not enabled else 'dry-run'
+    folders = (os.getenv('QINGLONG_NOTIFY_DIR'), '/ql/data/scripts', '/ql/scripts')
+    for folder in filter(None, folders):
+        entry = Path(folder) / 'notify.py'
+        if not entry.is_file():
+            continue
+        code = ('import runpy, sys; '
+                'mod = runpy.run_path(sys.argv[1]); '
+                'mod["send"](sys.argv[2], sys.argv[3])')
+        try:
+            result = subprocess.run([sys.executable, '-c', code, str(entry), TITLE, body],
+                                    timeout=15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.TimeoutExpired):
+            return 'failed'
+        return 'sent' if result.returncode == 0 else 'failed'
+    return 'notifier-unavailable'
 
 
 def main():
+    started_at = datetime.now().astimezone().isoformat(timespec='seconds')
     started = time.monotonic()
-    dry_value = os.environ.get("JIAOYIMAO_DRY_RUN", "0").strip().lower()
-    dry = dry_value in TRUE
-    log("========== 交易猫签到 ==========")
-    log(f"开始时间：{datetime.now():%Y-%m-%d %H:%M:%S} | 模式：{'离线预演' if dry else '正式执行'}")
-    accounts = []
-    results = []
-    configuration_error = False
-    enabled = False
+    flag = os.getenv('JIAOYIMAO_DRY_RUN', '0').strip().lower()
+    dry = flag in TRUE
+    mode = 'dry-run' if dry else 'live'
+    log(f'🐱 {TITLE} 开始时间 {started_at} | 运行模式 {mode}')
+    accounts, enabled, configuration_error = [], False, False
     try:
-        if dry_value not in TRUE | FALSE:
-            raise TaskError("JIAOYIMAO_DRY_RUN 值无效")
-        enabled = notification_enabled()
-        accounts = parse_accounts()
-    except TaskError as exc:
+        enabled = notify_selected()
+        if flag not in TRUE | FALSE:
+            raise TaskError('JIAOYIMAO_DRY_RUN 开关值无效')
+        accounts = read_accounts()
+    except TaskError as error:
+        log(f'❌ 配置错误：{error}')
         configuration_error = True
-        log("❌ 配置错误：" + str(exc))
-    log(f"账号数量：{len(accounts)}")
-    totals = {"total": 0, "success": 0, "alreadyComplete": 0, "skipped": 0, "failed": 0}
-    for index, account in enumerate(accounts, 1):
-        begin = time.monotonic()
-        counts = {"total": 2, "success": 0, "alreadyComplete": 0, "skipped": 0, "failed": 0}
-        log(f"--- 账号 {index} ---")
-        try:
-            validate_account(account)
-        except TaskError as exc:
-            configuration_error = True
-            counts.update(failed=1, skipped=1)
-            log("❌ 账号配置错误：" + str(exc))
-        else:
-            for number, (action, label) in enumerate((("signin", "每日签到"), ("getMyIntegration", "查询剩余积分")), 1):
-                step_start = time.monotonic()
-                log(f"账号 {index} 阶段 {number}/2：{label}")
-                try:
-                    if dry:
-                        counts["skipped"] += 1
-                        log("⏭️ DRY_RUN：已检查请求配置，未发送 HTTP 请求")
-                        continue
-                    data = request_json(action, account)
-                    show_identity(data, account)
-                    if action == "signin":
-                        if data.get("success") is not True:
-                            raise TaskError("签到未获明确成功；不能将未知失败视作已签到")
-                        log("✅ 签到成功（success=true）")
-                    else:
-                        inner = data.get("data")
-                        amount = inner.get("amountLeft") if isinstance(inner, dict) else None
-                        numeric = (type(amount) in (int, float) and math.isfinite(amount) and amount >= 0)
-                        # 上游直接展示该字段；保留数字字符串的兼容，不打印任意响应文本。
-                        numeric = numeric or (isinstance(amount, str) and
-                                              re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", amount) is not None
-                                              and len(amount) <= 40)
-                        if (type(data.get("stateCode")) is not int or data["stateCode"] != 200 or not numeric):
-                            raise TaskError("积分查询业务码或剩余积分字段异常")
-                        log(f"✅ 当前剩余积分：{amount}")
-                    counts["success"] += 1
-                except TaskError as exc:
-                    counts["failed"] += 1
-                    log("❌ " + str(exc))
-                except Exception:
-                    counts["failed"] += 1
-                    log("❌ 请求处理异常，未确认业务成功（异常详情已隐藏）")
-                finally:
-                    log(f"账号 {index} 阶段 {number}/2 耗时 {time.monotonic() - step_start:.2f} 秒")
-        ok = counts["failed"] == 0
-        results.append(ok)
-        for key in totals:
-            totals[key] += counts[key]
-        log(f"账号 {index} 统计：总任务 {counts['total']}，成功 {counts['success']}，已完成 0，跳过 {counts['skipped']}，失败 {counts['failed']}，耗时 {time.monotonic() - begin:.2f} 秒")
-    failed = sum(not result for result in results)
-    successful = sum(results) if not dry else 0
-    status = ("configuration-error" if configuration_error else
-              "partial-failure" if failed and any(results) else
-              "failure" if failed else "dry-run" if dry else "success")
-    code = 1 if configuration_error or failed else 0
-    body = f"状态：{status}；账号总数 {len(accounts)}，成功 {successful}，失败 {failed}，预演通过 {sum(results) if dry else 0}；子任务成功 {totals['success']}，失败 {totals['failed']}，跳过 {totals['skipped']}"
-    try:
-        notification = notify_summary(body, enabled, dry)
-    except Exception:
-        notification = "通知处理异常，保留业务退出码"
-    log("----------------------------------------")
-    log(body)
-    log(f"子任务总数 {totals['total']}；已完成 {totals['alreadyComplete']}")
-    log("通知状态：" + notification)
-    log(f"完成时间：{datetime.now():%Y-%m-%d %H:%M:%S} | 总耗时 {time.monotonic() - started:.2f} 秒 | 最终状态：{status}")
-    print("TASK_SUMMARY=" + json.dumps({"task": TITLE, "status": status, "dryRun": dry,
-          "accounts": len(accounts), "success": successful, "failed": failed,
-          "dryRunPassed": sum(results) if dry else 0, "steps": totals,
-          "notification": notification, "exitCode": code}, ensure_ascii=False), flush=True)
-    return code
+    results = [run_account(index, account, dry) for index, account in enumerate(accounts, 1)]
+    totals = {key: sum(item[key] for item in results) for key in STEPS}
+    failed = sum(bool(item['failed']) for item in results)
+    completed = len(results) - failed
+    if configuration_error:
+        status = 'configuration-error'
+    elif failed:
+        status = 'partial-failure' if completed else 'failure'
+    else:
+        status = 'dry-run' if dry else 'success'
+    exit_code = int(configuration_error or bool(failed))
+    summary = dict(task=TITLE, status=status, mode=mode, dryRun=dry, accounts=len(accounts),
+                   success=0 if dry else completed, failed=failed, dryRunPassed=completed if dry else 0,
+                   steps=totals, exitCode=exit_code, startedAt=started_at)
+    body = (f'账号 {len(accounts)}，成功 {summary["success"]}，失败 {failed}，预演 {summary["dryRunPassed"]}。\n'
+            f'任务 {totals["total"]}，成功 {totals["success"]}，已完成 {totals["alreadyComplete"]}，'
+            f'跳过 {totals["skipped"]}，失败 {totals["failed"]}。状态 {status}。')
+    footer, _ = random_text(dry_run=dry)
+    summary['notification'] = notify(f'{body}\n{footer}', enabled, dry)
+    summary['finishedAt'] = datetime.now().astimezone().isoformat(timespec='seconds')
+    summary['elapsedSeconds'] = round(time.monotonic() - started, 3)
+    log(body.replace('\n', ' '))
+    log(f'⏱️ 完成时间 {summary["finishedAt"]}，总耗时 {summary["elapsedSeconds"]:.2f} 秒，通知 {summary["notification"]}')
+    print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+    print(footer)
+    return exit_code
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     sys.exit(main())

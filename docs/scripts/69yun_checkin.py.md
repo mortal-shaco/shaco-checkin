@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/69yun_checkin.py`
 - 青龙命令：`python3 scripts/69yun_checkin.py`
 - 建议 Cron：`20 0 * * *`
-- 发布哈希：`e2bf9ffad1a47cf6a76fb86edd5a5feeeb5021d3b00624fa3c074c97aaa63dc8`
+- 发布哈希：`9e1738c805ac34d581b9149fefa7942f9b31e3901f6f8c52d5b72efeaf6149e0`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -113,7 +113,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e2bf9ffad1a47cf6a76fb86edd5a5feeeb5021d3b00624fa3c074c97aaa63dc8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1e0938cba7889cb3`。
+SHA-256 `9e1738c805ac34d581b9149fefa7942f9b31e3901f6f8c52d5b72efeaf6149e0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1e0938cba7889cb3`。
 
 ## 副作用与风险
 

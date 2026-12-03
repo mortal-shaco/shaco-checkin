@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/sudojia_nfhk.js`
 - 青龙命令：`node scripts/sudojia_nfhk.js`
 - 建议 Cron：`26 1 * * *`
-- 发布哈希：`46ccfb50811f8ae8422194bacee74b83d133501cdf39ecffa68d085658deb1f5`
-- 许可证：`GPL-3.0`
+- 发布哈希：`094ca73557676a4bcae45d7f5dcbacb69a911786e58259fdb72deaf2128ec076`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -15,6 +15,9 @@
 - 每行一个账号，逐账号处理并统计失败
 - 断网预演、分阶段日志、结构化总结和青龙脱敏通知
 - 接口返回非敏感昵称、用户名、显示名称或公开用户标识时显示账号身份
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
+- 可使用 --auth-check 只读核验本人账号，跳过签到、抽奖和其他业务写入。
 
 ## 环境变量与参数
 
@@ -69,7 +72,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `46ccfb50811f8ae8422194bacee74b83d133501cdf39ecffa68d085658deb1f5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8c6a0abab760b1dc`。
+SHA-256 `094ca73557676a4bcae45d7f5dcbacb69a911786e58259fdb72deaf2128ec076`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8c6a0abab760b1dc`。
 
 ## 副作用与风险
 
@@ -78,4 +81,4 @@ SHA-256 `46ccfb50811f8ae8422194bacee74b83d133501cdf39ecffa68d085658deb1f5`；基
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/wx_mini/sudojia_nfhk.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/8c6a0abab760b1dc/sudojia_nfhk.js`。

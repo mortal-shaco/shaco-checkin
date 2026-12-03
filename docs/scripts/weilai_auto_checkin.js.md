@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/weilai_auto_checkin.js`
 - 青龙命令：`node scripts/weilai_auto_checkin.js`
 - 建议 Cron：`8 9 * * *`
-- 发布哈希：`24098fe98095f53265b93d2911591b6cac112d5974f37fc05e4ee23ee89dcc49`
+- 发布哈希：`8899cf19791fa050227548ec66a1cd278287d9ce72c97aa1d89d96ceb48c8924`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -15,6 +15,7 @@
 - 保留 --once、--account、--list、--self-test 和 --force。--list 只看本地记录。强制选项仅跳过已确认回执，未确认或验证受阻仍阻止重发。
 - 兼容旧 NIO .env、accounts.json、原状态字段和心跳，断网预演跳过业务、通知和状态写入。
 - 按照青龙上架策略发送脱敏总结，并为旧 NIO 账号保留单独的认证与连续失败提醒。每日成功提醒可显式开启。
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -139,7 +140,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `24098fe98095f53265b93d2911591b6cac112d5974f37fc05e4ee23ee89dcc49`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/276c7c90b90de432`。
+SHA-256 `8899cf19791fa050227548ec66a1cd278287d9ce72c97aa1d89d96ceb48c8924`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/276c7c90b90de432`。
 
 ## 副作用与风险
 

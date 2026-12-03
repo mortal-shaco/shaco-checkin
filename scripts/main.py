@@ -27,7 +27,7 @@
 WALLHAVEN_PAGES 默认 5；上游未定义 cron，此版本提供每天 08:00 的建议计划。
 无需 Cookie、Token 或账号；不处理 AList 参数。已有有效图片跳过，绝不覆盖。
 WALLHAVEN_DRY_RUN=1 完全断网，不创建目录或图片，也不调用通知模块。
-QINGLONG_NOTIFY 未设置时按上架状态；通知不可用不改变下载退出码。
+QINGLONG_NOTIFY 默认 1；通知不可用不改变下载退出码。
 """
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
@@ -47,6 +47,89 @@ from urllib.request import Request, urlopen
 
 TITLE = 'Wallhaven最新壁纸下载'
 FALSE = {'0', 'false', 'no', 'off'}
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 
 def log(message):
@@ -264,11 +347,13 @@ def main():
     elapsed = round(time.monotonic() - started, 2)
     total = sum(counts.values())
     body = f'状态：{status}；账号总数：{account_count}；账号成功：0；账号失败：0；子任务总数：{total}；成功：{counts["success"]}；已完成：{counts["alreadyComplete"]}；跳过：{counts["skipped"]}；失败：{counts["failure"]}'
-    notification = notify_summary(body, dry_run)
+    _ql_run_footer, _ = random_text(dry_run=dry_run, timeout=3.0)
+    notification = notify_summary((body + "\n" + _ql_run_footer), dry_run)
     log('--------------------')
-    log(body)
+    log(f"📊 任务统计 · {body}")
     log(f'通知：{notification}；总耗时：{elapsed} 秒；完成时间：{dt.datetime.now():%Y-%m-%d %H:%M:%S}；最终状态：{status}')
     print('TASK_SUMMARY=' + json.dumps({'task': TITLE, 'mode': 'dry-run' if dry_run else 'live', 'status': status, 'accounts': 0, 'tasks': total, **counts, 'elapsedSeconds': elapsed, 'notification': notification, 'exitCode': code}, ensure_ascii=False), flush=True)
+    print(_ql_run_footer, flush=True)
     return code
 
 

@@ -1,41 +1,19 @@
 #!/usr/bin/env python3
-# name: ZCode 国内版领套餐
+# name: ZCode 套餐领取（国内及国际版）
 # cron: 1 9 * * *
 # 来源：L0NE-6/ZCode-Daily，zcode_cn_daily.py、zcode_intl_daily.py；登录说明参考 zcode_login.py
 # 上游许可：MIT；本维护版本沿用 MIT。
 """
-ZCode 国内版限时套餐领取（不是传统签到）。Python 3，仅使用标准库。
-功能清点：预览 billing 套餐与 marketing/touch 活动位并合并、按最高优先级
-（同优先取首项）或指定套餐领取、营销回执确认与可选复查、本地领取台账、
-验证码、版本参数、单账号筛选、北京时间、多渠道通知；激活事件改为显式开启。
-上游未提供 cron；建议每日北京时间 09:00，青龙调度时区需设 Asia/Shanghai。
-国际版 JWT 不通用，使用独立账号变量及区域选择，绝不自动转换凭据。
-默认 --region cn 保持既有国内版任务；--region intl 只运行国际版；
---region all 按国内、国际顺序处理已配置账号，--only 使用所选范围的统一编号。
-可用 ZCODE_REGION 设置默认区域（cn/intl/all），命令行优先。
-ZCODE_INTL_TOKENS：国际版账号，格式与 ZCODE_CN_TOKENS 相同；从官方国际版
-登录后的 billing/preview 或 billing/claim 请求获取套餐 JWT、设备及验证码。
-也可在官方客户端完成网页授权登录后抓取同一请求，勿使用推理 access_token。
-ZCODE_INTL_DRY_RUN=1 或 ZCODE_CN_DRY_RUN=1 均使整个进程完全断网。
-国际版兼容读取已有 zcode_intl_devices.json，缺省设备值按国际版独立生成。
-交互登录工具只作为凭据获取参考，不自动授权、不输出凭据。
-
-ZCODE_CN_TOKENS：每行一个账号，不用 & 或 @ 分隔。兼容以下格式：
-jwt；jwt|device_mid；jwt|device_mid|captcha；备注|jwt|device_mid|captcha。
-备注前缀要求下一段为 JWT；依次仅在第一个 | 拆字段，最后验证码保留全部字符。
-在官方 ZCode 国内版登录后，在浏览器开发者工具的网络面板查看套餐
-billing/preview 或 billing/claim 请求：Authorization 的 Bearer 后内容为套餐 JWT，
-X-Device-Mid 为设备值；claim 的 X-Aliyun-Captcha-Verify-Param 为验证码参数。
-不要使用推理 API Key 或国际版 Token。验证码可能短时一次性，3007 时重新抓取。
-设备值优先显式填写；兼容读取脚本旁已有 zcode_cn_devices.json，缺省确定性生成，
-不创建或修改任何设备文件。JWT 更换会改变自动生成的设备值，建议固定显式设备值。
-ZCODE_PLAN_ID：可选指定预览返回的 plan_id；ZCODE_APP_VERSION：默认 3.18.0。
-marketing/touch 需要客户端版本 3.17.1+；低于该版本时跳过营销来源并继续 billing。
-ZCODE_CAPTCHA_PARAM：可选全局验证码，仅补齐账号未填写的值，优先使用账号内参数。
-ZCODE_ACTIVATION：默认 0；设 1 显式补报 app_launch/app_daily_active，可能影响领取资格。
-ZCODE_MARKETING_RECHECK：默认 1；领取后复查营销活动位；设 0 关闭复查。
---preview：只读预览（绝不上报事件或领取）；--only N：仅运行第 N 个账号；
---no-notify：禁用通知；ZCODE_CN_DRY_RUN=1：完全断网，通知仅模拟，不验证真实账号。
+ZCode 国内及国际版套餐状态和领取。保留每日上午 09:01 的青龙计划。
+--region cn/intl/all 或 ZCODE_REGION 选择对应授权账号；--only 保留原账号序号。
+ZCODE_CN_TOKENS、ZCODE_INTL_TOKENS 每行填写本人的套餐 JWT，可附真实设备值。
+旧备注前缀和原验证码尾段仍可解析。旧 ZCODE_CAPTCHA_PARAM 可留原配置。
+遇验证码、风控、限流或官方客户端专属套餐时结束该账号的领取步骤，按应用提示操作。
+设备值优先使用本人显式配置，兼容脚本旁本人的旧设备文件；缺失时不附设备值。
+ZCODE_PLAN_ID 可从已下发的套餐中指定目标。ZCODE_APP_VERSION 用于正常版本协商。
+ZCODE_ACTIVATION=1 的旧任务在本地提示打开官方客户端完成活动条件。
+ZCODE_MARKETING_RECHECK=0 关闭已领活动位的只读复查。
+--preview 只读查询；--no-notify 关闭本轮通知；ZCODE_CN_DRY_RUN 或 ZCODE_INTL_DRY_RUN 完全断网。
 QINGLONG_NOTIFY 默认 auto，按通知策略仅通知选中的脚本；未配置选择列表时不推送。
 设 1/true/yes/on 开启；0/false/no/off 关闭，--no-notify 优先关闭。
 QINGLONG_NOTIFY_SCRIPTS 设置后替换默认选择，空值关闭；逗号、分号或空白分隔，
@@ -79,6 +57,7 @@ import base64
 import hashlib
 import hmac
 import fnmatch
+import fcntl
 import importlib.util
 import json
 import os
@@ -86,17 +65,18 @@ import platform as host_platform
 import re
 import subprocess
 import sys
+import tempfile
 import time
-import uuid
+import stat
 import urllib.request
 import urllib.parse
 import urllib.error
 from pathlib import Path
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 ORIGIN = "https://zcode.z.ai"
 PREVIEW_PATH = "/api/v1/zcode-plan/billing/preview"
-EVENT_REPORT_PATH = "/api/v1/event/report"
 CLAIM_PATH = "/api/v1/zcode-plan/billing/claim"
 MARKETING_QUERY_PATH = "/api/v1/marketing/touch"
 MARKETING_ACTION_PATH = "/api/v1/marketing/touch/action"
@@ -116,11 +96,94 @@ FAILURE_LABELS = {
     1004: "账号或版本不在活动范围",
     1005: "今日次数用完",
     3001: "参数错误，请检查设备参数",
-    3007: "验证码未通过，请从 claim 请求重新获取验证码参数",
+    3007: "官方客户端要求完成验证",
     401: "登录失效，请重新登录",
 }
 DRY = False
 SECRETS = []
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 
 def log(message):
@@ -142,6 +205,24 @@ class TaskError(Exception):
     pass
 
 
+class ServiceStop(TaskError):
+    """The service requires account-owner action or has paused requests."""
+
+
+def service_boundary(status, payload=None, text=''):
+    if status == 429:
+        raise ServiceStop('官方服务限流，本轮账号停止请求')
+    if status in (401, 403, 405, 412, 418, 423):
+        raise ServiceStop(f'官方拒绝请求或需要验证（HTTP {status}），请在 ZCode 客户端处理')
+    payload = payload if isinstance(payload, dict) else {}
+    code = _int_value(payload.get('code'))
+    message = ' '.join(value for key in ('message', 'msg', 'error') if isinstance((value := payload.get(key)), str))
+    if code in (3001, 3007, 3012, 429, 403) or re.search(
+            r'captcha required|invalid captcha|challenge required|verify you are human|<title>\s*just a moment|账号风控|请完成人机验证|需要验证码|验证码(?:无效|未通过)|触发限流',
+            message or text, re.I):
+        raise ServiceStop('官方要求设备校验、验证或限制了账号，请在 ZCode 客户端处理')
+
+
 class Response:
     def __init__(self, status, payload, raw_size=0):
         self.status_code = status
@@ -157,6 +238,7 @@ def request(method, url, headers=None, body=None, timeout=15, max_bytes=None):
         raise TaskError("预演禁止网络请求")
     if not url.startswith("https://"):
         raise TaskError("拒绝非 HTTPS 请求")
+    product_request = url.startswith(ORIGIN + "/")
     limit = MAX_RESPONSE_BYTES if max_bytes is None else max_bytes
 
     class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -176,12 +258,21 @@ def request(method, url, headers=None, body=None, timeout=15, max_bytes=None):
             response = error
         with response:
             status = response.code
+            if product_request:
+                service_boundary(status)
             data = response.read(limit + 1)
         if len(data) > limit:
             raise TaskError("响应过大")
         if not data:
             return Response(status, {}, 0)
-        payload = json.loads(data)
+        try:
+            payload = json.loads(data)
+        except (ValueError, UnicodeError):
+            if product_request:
+                service_boundary(status, text=data[:65536].decode(errors='replace'))
+            raise
+        if product_request:
+            service_boundary(status, payload)
         if not isinstance(payload, dict):
             raise ValueError()
         return Response(status, payload, len(data))
@@ -197,14 +288,6 @@ def json_of(response):
 
 def post_json(url, payload, timeout=20):
     return request("POST", url, body=payload, timeout=timeout)
-
-
-def local_timezone():
-    return "Asia/Shanghai"
-
-
-def local_os_version():
-    return ""
 
 
 def beijing_now():
@@ -234,36 +317,6 @@ def client_platform():
     return "linux-arm64" if ("arm" in machine or "aarch64" in machine) else "linux-x64"
 
 
-def os_category():
-    system = host_platform.system().lower()
-    if system == "windows":
-        return "windows"
-    if system == "darwin":
-        return "macos"
-    return "linux"
-
-
-def activation_event_body(event, user_id, device_mid):
-    return {
-        "event_id": str(uuid.uuid4()),
-        "client_timezone": local_timezone(),
-        "client_language": "zh-CN",
-        "element_name": event,
-        "event_region": "app",
-        "event_type": "view",
-        "event_text": "",
-        "event_extra_detail": {},
-        "user_id": user_id,
-        "screen_resolution": "2560x1440",
-        "app_version": app_version(),
-        "device_os_category": os_category(),
-        "device_os_version": local_os_version(),
-        "device_mid": device_mid,
-        "source_page": "",
-        "source_element": "{}",
-    }
-
-
 def preview(region_jwt, device_mid):
     url = "%s%s?app_version=%s&platform=%s" % (
         ORIGIN,
@@ -277,15 +330,13 @@ def preview(region_jwt, device_mid):
     return request("GET", url, headers=headers)
 
 
-def claim(jwt, plan_id, device_mid, captcha):
+def claim(jwt, plan_id, device_mid):
     headers = {
         "Authorization": "Bearer %s" % jwt,
         "Content-Type": "application/json",
         "X-ZCode-App-Version": app_version(),
         "X-Platform": client_platform(),
     }
-    if captcha:
-        headers["X-Aliyun-Captcha-Verify-Param"] = captcha
     if device_mid:
         headers["X-Device-Mid"] = device_mid
     return request("POST", ORIGIN + CLAIM_PATH, headers=headers, body={"plan_id": plan_id})
@@ -577,6 +628,8 @@ def parse_marketing_plans(payload):
 def query_billing_plans(jwt, device_mid):
     try:
         response = preview(jwt, device_mid)
+    except ServiceStop:
+        raise
     except TaskError as error:
         return _source_result(False, error="套餐预览请求失败: %s" % error)
     if response.status_code == 404:
@@ -610,6 +663,8 @@ def query_marketing_plans(jwt, device_mid):
             headers=_marketing_headers(jwt, device_mid),
             timeout=15,
         )
+    except ServiceStop:
+        raise
     except TaskError as error:
         return _source_result(False, error="营销套餐查询失败: %s" % error)
     if response.status_code == 404:
@@ -665,6 +720,8 @@ def confirm_marketing_claim(jwt, device_mid, plan):
                 body={"campaign_id": campaign_id, "action_type": "confirm"},
                 timeout=15,
             )
+        except ServiceStop:
+            raise
         except TaskError as error:
             errors.append("%s: %s" % (campaign_id, error))
             continue
@@ -701,15 +758,16 @@ def recheck_marketing_claim(jwt, device_mid, plan):
     return "；营销复查询未返回 deliveries 数量，不能作为活动位下线证据"
 
 
-def finalize_marketing_claim(account, plan, preview_only=False):
-    if preview_only or not plan.get("campaign_ids"):
+def finalize_marketing_claim(account, plan, confirmed_now=False):
+    if not plan.get("campaign_ids"):
         return ""
     notes = []
-    confirmed, confirm_note = confirm_marketing_claim(account["jwt"], account["device_mid"], plan)
-    if confirmed is True:
-        notes.append(confirm_note)
-    elif confirmed is False:
-        notes.append(confirm_note + "（不影响已确认领取）")
+    if confirmed_now:
+        confirmed, confirm_note = confirm_marketing_claim(account["jwt"], account["device_mid"], plan)
+        if confirmed is True:
+            notes.append(confirm_note)
+        elif confirmed is False:
+            notes.append(confirm_note + "（不影响已确认领取）")
     recheck_note = recheck_marketing_claim(account["jwt"], account["device_mid"], plan)
     if recheck_note:
         notes.append(recheck_note.lstrip("；"))
@@ -776,16 +834,17 @@ def save_claim_ledger(ledger, region):
     if DRY:
         return False, "预演禁止写入台账"
     path = ledger_path(region)
-    temp_path = Path("%s.%s.tmp" % (path, uuid.uuid4().hex))
+    temp_path = None
     try:
-        with open(temp_path, "w", encoding="utf-8") as handle:
+        with tempfile.NamedTemporaryFile('w', dir=path.parent, prefix=f'.{path.name}.', encoding='utf-8', delete=False) as handle:
+            temp_path = Path(handle.name)
             json.dump(ledger, handle, ensure_ascii=False, indent=2)
             handle.write("\n")
         os.replace(temp_path, path)
         return True, ""
     except Exception as error:
         try:
-            if temp_path.exists():
+            if temp_path is not None:
                 temp_path.unlink()
         except OSError:
             pass
@@ -804,12 +863,24 @@ def load_claim_ledger(region):
     if not isinstance(raw, dict) or raw.get("version") != CLAIM_LEDGER_VERSION or not isinstance(raw.get("claims"), list):
         log("⚠️ 领取台账格式或版本不支持，按服务端现状继续")
         return empty_claim_ledger()
-    ledger = _normalize_claim_ledger(raw, beijing_now(), region)
-    if ledger != raw and not DRY:
-        saved, error = save_claim_ledger(ledger, region)
-        if not saved:
-            log("⚠️ 领取台账清理后保存失败: %s" % error)
-    return ledger
+    return _normalize_claim_ledger(raw, beijing_now(), region)
+
+
+@contextmanager
+def claim_ledger_session(region, preview_only):
+    if preview_only:
+        yield empty_claim_ledger()
+        return
+    fd = None
+    try:
+        fd = os.open(str(ledger_path(region)) + '.lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield load_claim_ledger(region)
+    except OSError:
+        raise TaskError('同一区域已有任务，或台账目录不可写；已停止重复提交') from None
+    finally:
+        if fd is not None:
+            os.close(fd)
 
 
 def stable_account_hash(account):
@@ -1092,27 +1163,28 @@ def parse_account(line, region="cn"):
     captcha = captcha.strip() or _env("ZCODE_CAPTCHA_PARAM")
     SECRETS.extend([token, mid, captcha])
     if not token or not looks_like_jwt(token) or any(c in token for c in "\r\n&@ "):
-        raise TaskError("账号格式错误：请每行填写一个套餐 JWT，可附带设备及验证码参数")
+        raise TaskError("账号格式错误：请每行填写一个套餐 JWT，可附带本人明确取得的设备值")
     if not mid and not DRY:
+        filename = Path(__file__).with_name("zcode_%s_devices.json" % region)
         try:
-            store = json.loads(Path(__file__).with_name("zcode_%s_devices.json" % region).read_text())
+            fd = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, encoding='utf-8') as handle:
+                info = os.fstat(handle.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_size > 262144:
+                    raise ValueError()
+                store = json.load(handle)
             mid = store[hashlib.sha256(token.encode()).hexdigest()[:16]]["mid"]
             if not isinstance(mid, str):
                 mid = ""
-        except Exception:
+        except (OSError, ValueError, TypeError, KeyError):
             mid = ""
-    if not mid:
-        mid = str(
-            uuid.uuid5(
-                uuid.NAMESPACE_URL,
-                "zcode-" + region + ":" + hashlib.sha256(token.encode()).hexdigest(),
-            )
-        )
+    if mid and not re.fullmatch(r'[A-Za-z0-9._:-]{1,256}', mid):
+        raise TaskError('设备值格式无效，请核对本人客户端授权参数')
     SECRETS.append(mid)
     return {
         "jwt": token,
         "device_mid": mid,
-        "captcha": captcha,
+        "verification_configured": bool(captcha),
         "user_id": jwt_user_id(token),
         "region": region,
     }
@@ -1137,9 +1209,10 @@ def log_identities(payload):
                 )
 
 
-def verify_claim(response, selected, captcha):
+def verify_claim(response, selected):
     """只接受参考源码确认的业务码；不信任远端错误文本。"""
     payload = json_of(response)
+    service_boundary(response.status_code, payload)
     code = payload.get("code")
     if response.status_code == 200 and type(code) is int and code == 1003:
         log_identities(payload)
@@ -1159,10 +1232,6 @@ def verify_claim(response, selected, captcha):
                         hints = "；下轮重试不早于 " + retry_at
                     except (ValueError, OverflowError, OSError):
                         pass
-        if type(code) is int and code == 3007 and not captcha:
-            hints += "；从浏览器 claim 请求获取验证码，填入账号行末段或 ZCODE_CAPTCHA_PARAM"
-        if type(code) is int and code == 3001:
-            hints += "；检查设备值、客户端版本及验证码有效期"
         raise TaskError(
             "套餐领取失败："
             + (label or "业务响应未确认成功")
@@ -1221,46 +1290,24 @@ def run_account(account, args, index):
     try:
         if DRY:
             stage(1, "断网参数预演", lambda: log("DRY_RUN_OK：参数已解析，未发送请求或写入设备/台账文件"))
-            stage(2, "激活事件预演（不发送）")
+            stage(2, "检查需由官方客户端处理的步骤")
             stage(3, "套餐预览、营销活动位及领取预演（不发送）")
             stage(4, "营销回执与台账预演（不发送）")
         else:
-            if args.preview or _env("ZCODE_ACTIVATION") != "1":
-                stage(1, "激活事件（默认关闭，预览模式始终关闭）")
-            else:
-
-                def activate():
-                    if not account["user_id"]:
-                        raise TaskError("JWT 缺少用户标识，无法补报激活事件")
-                    for event in ("app_launch", "app_daily_active"):
-                        response = request(
-                            "POST",
-                            ORIGIN + EVENT_REPORT_PATH,
-                            body=activation_event_body(event, account["user_id"], account["device_mid"]),
-                            timeout=10,
-                        )
-                        payload = json_of(response)
-                        if (
-                            response.status_code != 200
-                            or type(payload.get("code")) is not int
-                            or payload["code"] != 0
-                        ):
-                            raise TaskError("激活事件未确认成功")
-                        log("✅ " + event + " 已确认")
-
-                try:
-                    stage(1, "显式补报激活事件", activate)
-                except TaskError:
-                    pass
+            stage(1, "核对官方会话和已配置的设备字段", lambda: log(
+                "👤 %s 本人账号；%s" % (account["region"], "已配置设备值" if account["device_mid"] else "使用账号会话")))
+            if _env("ZCODE_ACTIVATION") == "1":
+                log("⏭️ 活动需要登录或使用客户端时，请在本人官方 ZCode 客户端完成")
 
             region = account["region"]
-            ledger = load_claim_ledger(region)
             account_hash = stable_account_hash(account)
 
-            def inspect_and_claim():
+            def inspect_and_claim(ledger):
                 now = beijing_now()
                 billing = query_billing_plans(account["jwt"], account["device_mid"])
                 marketing = query_marketing_plans(account["jwt"], account["device_mid"])
+                if not billing.get('ok') and not marketing.get('ok'):
+                    raise TaskError('套餐来源均未确认，请检查官方会话后重新运行')
                 plans = merge_plan_sources(billing.get("plans", []), marketing.get("plans", []))
                 warning = source_warning(("billing", billing), ("marketing", marketing))
                 for plan in plans:
@@ -1312,7 +1359,7 @@ def run_account(account, args, index):
                 target_claim = find_claimed_plan(ledger, account_hash, target, now, region)
                 if wanted and target_claim is not None:
                     log("📒 本地台账确认该活动期已领取，跳过重复请求")
-                    note = finalize_marketing_claim(account, target, preview_only=False)
+                    note = finalize_marketing_claim(account, target)
                     log("☑️ ALREADY_COMPLETE：" + safe(claim_status_message(target_claim, now) + note))
                     return "alreadyComplete"
 
@@ -1327,7 +1374,7 @@ def run_account(account, args, index):
                         claimed_candidates.append((candidate, claim_record))
                 if not available:
                     candidate, claim_record = claimed_candidates[0]
-                    note = finalize_marketing_claim(account, candidate, preview_only=False)
+                    note = finalize_marketing_claim(account, candidate)
                     log("📒 当前套餐活动期均已在本地台账确认")
                     log("☑️ ALREADY_COMPLETE：" + safe(claim_status_message(claim_record, now) + note))
                     return "alreadyComplete"
@@ -1361,13 +1408,11 @@ def run_account(account, args, index):
                     + "；来源 "
                     + safe(_plan_sources(selected))
                 )
-                response = claim(
-                    account["jwt"],
-                    selected["plan_id"],
-                    account["device_mid"],
-                    account["captcha"],
-                )
-                outcome, payload = verify_claim(response, selected, account["captcha"])
+                plan_label = ' '.join(str(selected.get(k, '')) for k in ('plan_id', 'name', 'description')).casefold()
+                if account['verification_configured'] or re.search(r'start[ _-]*plan|体验套餐|试用套餐', plan_label):
+                    raise ServiceStop('本期套餐需要在官方 ZCode 客户端处理，已停止本轮领取请求')
+                response = claim(account['jwt'], selected['plan_id'], account['device_mid'])
+                outcome, payload = verify_claim(response, selected)
                 result_plan = {}
                 data = payload.get("data") if isinstance(payload, dict) else None
                 if isinstance(data, dict) and isinstance(data.get("plan"), dict):
@@ -1377,14 +1422,18 @@ def run_account(account, args, index):
                 )
                 if not saved:
                     log("⚠️ 本地领取台账保存失败: %s" % save_error)
-                note = finalize_marketing_claim(account, selected, preview_only=False)
+                note = finalize_marketing_claim(account, selected, confirmed_now=outcome == "success")
                 if note:
                     log("营销收尾：" + safe(note.lstrip("；")))
                 if warning:
                     log("来源提示：" + safe(warning.lstrip("；")))
                 return outcome
 
-            result = stage(2, "读取 billing/marketing 套餐并领取", inspect_and_claim)
+            def process_plan():
+                with claim_ledger_session(region, args.preview) as ledger:
+                    return inspect_and_claim(ledger)
+
+            result = stage(2, "读取 billing/marketing 套餐并领取", process_plan)
             if args.preview or result == "preview":
                 stage(3, "只读预览，未领取")
                 stage(4, "营销回执与台账（预览跳过）")
@@ -1523,9 +1572,9 @@ def main():
         for name in ("ZCODE_CN_DRY_RUN", "ZCODE_INTL_DRY_RUN")
     )
     started = time.monotonic()
-    log("======== ZCode 套餐领取（国内及国际版） ========")
+    log("======== 🐉 ZCode 套餐领取（国内及国际版） ========")
     log("开始时间：" + beijing_now().isoformat(timespec="seconds"))
-    log("模式：" + ("断网预演" if DRY else "实际执行"))
+    log("运行模式：" + ("断网预演" if DRY else "实际执行"))
     lines = []
     for name in (
         "ZCODE_CAPTCHA_PARAM",
@@ -1572,13 +1621,20 @@ def main():
             raise TaskError("ZCODE_ACTIVATION 仅支持 0 或 1")
         if _env("ZCODE_MARKETING_RECHECK") not in ("", "0", "1"):
             raise TaskError("ZCODE_MARKETING_RECHECK 仅支持 0 或 1")
+        seen_accounts = set()
         for index, (region, line) in enumerate(lines, 1):
             if args.only is not None and index != args.only:
                 continue
             log("-------- 账号%d（%s） --------" % (index, "国内版" if region == "cn" else "国际版"))
             try:
                 account = parse_account(line, region)
-                stats = run_account(account, args, index)
+                keys = {(region, 'credential', account['jwt']), (region, 'account', stable_account_hash(account))}
+                if seen_accounts.intersection(keys):
+                    log(f'⏭️ 账号{index} 同区域账号已配置，本轮跳过重复请求')
+                    stats = {"total":1,"success":0,"alreadyComplete":0,"skipped":1,"failure":0,"elapsedSeconds":0,"duplicate":True}
+                else:
+                    seen_accounts.update(keys)
+                    stats = run_account(account, args, index)
             except Exception as error:
                 log("❌ 阶段0：" + (safe(error) if isinstance(error, TaskError) else "参数处理异常"))
                 stats = {
@@ -1596,7 +1652,8 @@ def main():
         log("账号总数：%d" % len(lines))
         log("❌ 阶段0：配置检查失败；" + safe(error) + "；耗时 %.2fs" % (time.monotonic() - started))
     failure = sum(r["failure"] > 0 for r in results)
-    success = len(results) - failure
+    duplicate = sum(bool(r.get("duplicate")) for r in results)
+    success = len(results) - failure - duplicate
     exit_code = 1 if config_error or failure else 0
     status = (
         "configuration-error"
@@ -1622,13 +1679,14 @@ def main():
         "processedAccounts": len(results),
         "successAccounts": success,
         "failedAccounts": failure,
+        "skippedDuplicateAccounts": duplicate,
         "configurationError": config_error,
         "tasks": task_stats,
         "accounts": results,
         "exitCode": exit_code,
     }
     log("------------------------------------")
-    log("任务统计：账号总数 %d，处理 %d，成功 %d，失败 %d" % (len(lines), len(results), success, failure))
+    log("任务统计：账号总数 %d，处理 %d，成功 %d，失败 %d，重复跳过 %d" % (len(lines), len(results), success, failure, duplicate))
     log("子任务统计：" + json.dumps(task_stats, ensure_ascii=False))
     content = "账号总数 %d，处理 %d，成功 %d，失败 %d；配置错误 %s；状态 %s" % (
         len(lines),
@@ -1638,8 +1696,9 @@ def main():
         "是" if config_error else "否",
         status,
     )
+    _ql_run_footer, _ = random_text(dry_run=DRY or bool(config_error), timeout=3.0)
     try:
-        summary["notification"] = deliver_notification("ZCode 套餐领取", content, no_notify)
+        summary["notification"] = deliver_notification("ZCode 套餐领取", (content + "\n" + _ql_run_footer), no_notify)
     except Exception:
         summary["notification"] = "unavailable"
         log("⚠️ 通知异常；保留业务退出码")
@@ -1650,6 +1709,7 @@ def main():
         % (summary["elapsedSeconds"], summary["finishedAt"], summary["notification"], status)
     )
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 

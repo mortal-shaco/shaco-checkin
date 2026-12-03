@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/chaoxing_assistant.js`
 - 青龙命令：`node scripts/chaoxing_assistant.js`
 - 建议 Cron：`*/10 7-22 * * *`
-- 发布哈希：`175598f516336e86f301928caa828609efe31e137a2ab729cead72b7987f8739`
+- 发布哈希：`d1a13dde0e6dc34424c8ba73eeddc59af41ed25e889b0ceeb6c77e0492b7a84a`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -92,7 +92,7 @@ CHAOXING_ACCOUNTS 每个非空行一个账号；可选备注仅按第一个竖�
 
 ## 验证与兼容性
 
-SHA-256 `175598f516336e86f301928caa828609efe31e137a2ab729cead72b7987f8739`；基础核验通过，尚未验证真实账号业务；基础证据位于 `evidence/basic/413b9423260e2104/d0b584f47d8f2c3da3969f368f4bb4aba16a6c2e81247678b9782d2fbcb0901f`。
+SHA-256 `d1a13dde0e6dc34424c8ba73eeddc59af41ed25e889b0ceeb6c77e0492b7a84a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/413b9423260e2104`。
 
 ## 副作用与风险
 

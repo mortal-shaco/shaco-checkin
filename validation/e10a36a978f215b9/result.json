@@ -1,10 +1,10 @@
 {
   "catalogId": "e10a36a978f215b9",
-  "candidateSha256": "a2b92d6d2c7d38d032dd4186f65d95ee08d78098df375fffb4cc0b7e83b8a262",
+  "candidateSha256": "a8897767996bec32a12e61b7fe90a8c3f9d5df1eab1b2ac34b4d9842e7ace731",
   "mode": "basic",
   "exitCode": 0,
   "businessResult": "not-verified",
-  "testedAt": "2026-11-30T14:11:37.980443+00:00",
+  "testedAt": "2026-12-02T09:44:11.475060+00:00",
   "checks": [
     "exact-hash",
     "syntax",

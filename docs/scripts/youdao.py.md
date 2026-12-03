@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/youdao.py`
 - 青龙命令：`python3 scripts/youdao.py`
 - 建议 Cron：`55 0 * * *`
-- 发布哈希：`dde664e5f216223cd19b7d4e1a8e45ac1b886e54f4c5f484a89cfb79df97593d`
+- 发布哈希：`385569bb6808514a7dcffe1971eff600230f45fd4ecf607a1fcdb0208eff4a1d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -19,6 +19,10 @@
 - 通过 YOUDAO_AD_REWARDS=0 显式关闭三次广告奖励；默认仍执行原有三次请求。
 - 原每日任务聚合的 YOUDAO 由 scripts/youdao.py 执行。专用任务保留 00:55；如需保留旧聚合有道 09:41 时段，修改专用青龙任务的 Cron 为 41 9 * * *。
 - 旧聚合账号沿用 ad_count（0 至 3，默认 0），专用账号继续按 YOUDAO_AD_REWARDS 配置（默认原三次）。
+- 保留原 55 0 * * * 奖励计划。原 youdaonote.py 改为 python3 scripts/youdao.py --sign-only，保留 50 9 * * *。
+- 仅签到模式保留签到时间、本次与累计空间奖励校验，以及 --daemon 和兼容钉钉通知。
+- 两个计划使用相同的当天签到确认记录；已完成跳过，回执不确定先去官方页面查证。
+- 原密码登录如需要服务验证，停止自动处理。正常登录后将本人 Cookie 填入 YOUDAO_COOKIE。
 
 ## 环境变量与参数
 
@@ -28,19 +32,14 @@
 
 ### `YOUDAO_COOKIE`
 
-- 必填：是（也可设置 `DAILY_ACCOUNTS`）
+- 必填：是
 - 敏感：是
 - 获取或设置：浏览器登录 https://note.youdao.com 后打开开发者工具网络面板，复制发往 note.youdao.com 已登录请求的完整 Cookie 请求头，不含 Cookie: 前缀。必须包含 YNOTE_PERS；过期后重新登录获取，勿公开凭据。
-- 填写格式：每个非空行一个账号；Cookie 字段用分号分隔，字段仅按第一个等号拆分，保留值中的后续等号。 也可沿用 DAILY_ACCOUNTS 中的 YOUDAO 行。
+- 填写格式：完整 Cookie 每行一个账号。奖励模式需要 YNOTE_PERS；仅签到模式也可使用本人官方登录后同一会话的 YNOTE_LOGIN 和 YNOTE_SESS 组合。仍兼容 DAILY_ACCOUNTS 的 YOUDAO 行。
+- 迁移别名
+  - `DAILY_ACCOUNTS`：沿用本人原每日任务聚合的有道云笔记网页登录 Cookie。 格式：每行一项，兼容 YOUDAO|完整 Cookie 或 YOUDAO|{"cookie":"完整 Cookie","ad_count":0}。只拆第一个 |。同一 YNOTE_PERS 或同一组完整 Cookie 以专用账号为先。
 
 ### 可选参数
-
-### `DAILY_ACCOUNTS`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：沿用本人原每日任务聚合的有道云笔记网页登录 Cookie。
-- 填写格式：每行一项，兼容 YOUDAO|完整 Cookie 或 YOUDAO|{"cookie":"完整 Cookie","ad_count":0}。只拆第一个 |。同一 YNOTE_PERS 或同一组完整 Cookie 以专用账号为先。
 
 ### `DAILY_OPTIONS`
 
@@ -84,6 +83,41 @@
 - 获取或设置：自行设置；默认 1 保留三次广告空间奖励，设为 0 关闭该动作，签到和同步仍执行。
 - 填写格式：1 或 0，也支持 true/false、yes/no、on/off。
 
+### `YOUDAO_ACCOUNTS`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：旧密码配置仅用于显示迁移提示。请从官方登录后迁移同一账号 Cookie，无需继续配置密码。
+- 填写格式：旧名称保留迁移识别，现行凭据请配置 YOUDAO_COOKIE。
+
+### `YOUDAO_TIMEOUT`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：可选配置每个网络请求的连接及读取超时秒数。
+- 填写格式：1 至 120 的整数，默认 20
+
+### `YOUDAO_CONFIG`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：仅签到模式可继续使用旧 INI 的钉钉及定时设置；支持 account 段的 cookie 字段。
+- 填写格式：本机 INI 文件路径，按现有权限私密保存。
+
+### `YOUDAO_DINGTALK`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：可选保留上游钉钉机器人通道：在钉钉群自定义机器人的设置中获取访问令牌与加签密钥；不填写则只使用青龙通知。两项必须属于同一个机器人。受 QINGLONG_NOTIFY 总开关控制。
+- 填写格式：访问令牌|加签密钥，只在第一个 | 分割；不填写不启用
+
+### `YOUDAO_SCHEDULE_TIME`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：仅在手动运行 --daemon 常驻模式时指定本地每日时间；默认兼容上游 08:00。青龙执行单次任务，由 cron 调度，自定义时同时修改青龙任务时间。
+- 填写格式：HH:MM，默认 08:00
+
 ### `QINGLONG_NOTIFY_SCRIPTS`
 
 - 必填：否
@@ -91,17 +125,24 @@
 - 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
 - 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
 
+### `YOUDAO_STATE_FILE`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：通常留空。使用多个调度入口时保持同一路径，便于共享当日签到核验。
+- 填写格式：可读写的本地文件路径；默认脚本旁的 .youdao_sign_state.json。
+
 ## 参数获取方法
 
 完整获取说明已写在上方各变量条目中。禁止使用来源不明的第三方提取页，或把凭据粘贴到聊天、Issue 与公开日志。
 
 ## 多账号
 
-每个非空行一个账号；同一账号的 Cookie 字段以分号连接，字段仅按首个等号拆分。独立处理账号，任一账号失败则整体非零退出。 兼容聚合的 YOUDAO 行，专用会话优先，同一 YNOTE_PERS 或同一组 Cookie 仅执行一次。
+完整 Cookie 每行一个账号。同一会话只入队一次，专用设置优先于兼容组合。
 
 ## 验证与兼容性
 
-SHA-256 `dde664e5f216223cd19b7d4e1a8e45ac1b886e54f4c5f484a89cfb79df97593d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4cc5f70c13c67bbd`。
+SHA-256 `385569bb6808514a7dcffe1971eff600230f45fd4ecf607a1fcdb0208eff4a1d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4cc5f70c13c67bbd`。
 
 ## 副作用与风险
 
@@ -110,6 +151,7 @@ SHA-256 `dde664e5f216223cd19b7d4e1a8e45ac1b886e54f4c5f484a89cfb79df97593d`；基
 - 提交每日签到并领取空间奖励。
 - 默认提交三次广告奖励请求并增加账号空间；YOUDAO_AD_REWARDS=0 时跳过。
 - 实际运行时通过青龙发送脱敏通知。
+- 真实签到在脚本同目录维护私有本地确认状态或使用 YOUDAO_STATE_FILE；兼容钉钉配置仍由全局通知开关控制。
 
 ## 许可证与来源
 

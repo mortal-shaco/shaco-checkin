@@ -2,342 +2,669 @@
 # name: Zippo会员中心
 # cron: 56 0 * * *
 # SPDX-License-Identifier: MIT
-# MIT License
-# Permission is hereby granted, free of charge, to any person obtaining a copy
-# of this software and associated documentation files (the "Software"), to deal
-# in the Software without restriction, including without limitation the rights
-# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-# copies of the Software, and to permit persons to whom the Software is
-# furnished to do so, subject to the following conditions:
-# The above copyright notice and this permission notice shall be included in
-# all copies or substantial portions of the Software.
-# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-# THE SOFTWARE.
-# 上游作者：Rookie-wb-WH，来源：Rookie-wb-WH/ql_scripts，zippo.py
-# 上游未附单独版权声明；保留作者归属，以 task.json 的 MIT 授权维护。
-"""Zippo会员中心，Python 3.9 及以上，仅使用标准库。
 
-登录微信小程序 Zippo会员中心，使用自己的抓包工具获取
-wx-center.zippo.com.cn 请求头 authorization 的完整值（保留 Bearer 等前缀）。
-zippoCookie：每个非空行一个账号；不再支持旧 # 分隔多账号。
-ZIPPO_TASKS：逗号分隔 points,sign,goods,favorite,unfavorite,share,comment,invite；
-默认 points,sign。goods 查询原分类7的前两页商品；收藏随机选其中一个商品。
-unfavorite 必须同时选择 favorite，明确授权收藏后取消收藏。
-share 仅记录一次分享任务并领取奖励，不发布自由文本。
-comment 仅提交用户明确配置的 ZIPPO_COMMENT_STAR（1至5）与
-ZIPPO_COMMENT_TAG（必须在官方候选标签中），最多评价一个未评价商品并领取奖励。
-不随机编造评价、不发布自由文本。invite 必须提供 ZIPPO_INTRODUCER，
-只使用用户自己的推荐码，不从远程获取；接口没有可核实回显时报告失败。
-ZIPPO_DRY_RUN=1 完全断网，只核验配置和执行计划，不代表实际业务成功。
-QINGLONG_NOTIFY=0 关闭通知；默认通过青龙 notify.py 发送脱敏汇总。
-通知不可用或失败不会改变业务退出码。预演中只生成通知摘要，不加载通知模块或发送网络通知。
-"""
+# qinglong-http-checkin: begin
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
-
-import datetime
-import importlib
-import importlib.util
+from dataclasses import dataclass
+from datetime import datetime
+from importlib import import_module, util
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 import os
 from pathlib import Path
-import random
+import re
 import subprocess
-import sys
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
-
-TITLE = "Zippo会员中心"
-BASE = "https://wx-center.zippo.com.cn/api"
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/107.0.0.0 Safari/537.36 "
-      "MicroMessenger/7.0.20.1781(0x6700143B) NetType/WIFI "
-      "MiniProgramEnv/Windows WindowsWechat/WMPF WindowsWechat(0x6309092b) XWEB/8555")
-ALLOWED = {"points", "sign", "goods", "favorite", "unfavorite", "share", "comment", "invite"}
+from typing import Callable, Optional
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-class TaskError(Exception):
-    pass
+class CheckinError(Exception):
+    """A fixed diagnostic that is safe to show in logs."""
+
+
+class ServiceStop(CheckinError):
+    """The service sent a verification, throttling, or risk-control response."""
+
+
+class AuthorizationStop(CheckinError):
+    """The current account needs a fresh authorized login."""
+
+
+class RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, msg, headers, new_url):
+        return None
+
+
+@dataclass(frozen=True)
+class Result:
+    status: str
+    detail: str
+    identity: str = ""
+    values: dict = None
+
+
+@dataclass(frozen=True)
+class Checkin:
+    title: str
+    catalog_id: str
+    credential_name: str
+    dry_run_name: str
+    phases: tuple
+    timeout: float = 15
+    timeout_name: str = ""
+    maximum_timeout: int = 60
+    credential_alias: str = ""
+    cookie: bool = False
+    fail_invalid_configuration: bool = False
+    account_labels_name: str = ""
+    normalize_account: Optional[Callable] = None
+    continue_after_failure: bool = False
+
+
+@dataclass(frozen=True)
+class Credential:
+    value: str
+    label: str = ""
+    error: str = ""
+
+
+ICONS = {"success": "✅", "already": "☑️", "skipped": "⏭️", "failed": "❌"}
+STATUS_LABELS = {"success": "成功", "already": "已完成", "skipped": "跳过", "failed": "失败"}
+ENABLED = {"1", "true", "on", "yes"}
+DISABLED = {"", "0", "false", "off", "no"}
+BLOCKED = re.compile(r"验证码|人机验证|安全验证|风险控制|操作频繁|请求频繁|请求过多|稍后再试|captcha|too many requests", re.I)
+
+
+def safe_text(value, credential):
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        return ""
+    value = str(value)
+    secrets = {credential}
+    secrets.update(part.partition("=")[2].strip() for part in credential.split(";") if "=" in part)
+    for secret in sorted(secrets - {""}, key=len, reverse=True):
+        value = value.replace(secret, "[凭据已隐藏]")
+    value = re.sub(r"(?<!\d)1[3-9]\d{9}(?!\d)|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", "[联系方式已隐藏]", value)
+    value = re.sub(r"(?:cookie|token|password|authorization|session|deviceid)\s*[:=]\s*\S+", "[凭据已隐藏]", value, flags=re.I)
+    return " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())[:100]
+
+
+def check_service_message(message):
+    if BLOCKED.search(message):
+        raise ServiceStop("服务要求验证、限流或限制操作，已停止，请在浏览器检查账号状态")
+
+
+def read_reply(url, timeout, *, headers, method="GET", max_bytes=65_536, post_data=None):
+    body = (b"" if post_data is None else json.dumps(post_data, ensure_ascii=False).encode("utf-8")) if method == "POST" else None
+    request = Request(url, data=body, headers=headers, method=method)
+    try:
+        with build_opener(RejectRedirects()).open(request, timeout=timeout) as reply:
+            raw = reply.read(max_bytes + 1)
+            encoding = reply.headers.get_content_charset() or "utf-8"
+    except HTTPError as error:
+        if error.code in {403, 429, 503}:
+            raise ServiceStop(f"服务拒绝访问或要求稍后重试（HTTP {error.code}）") from None
+        if 300 <= error.code < 400 or error.code == 401:
+            raise AuthorizationStop("会话未获授权，请在浏览器重新登录") from None
+        raise CheckinError(f"请求失败（HTTP {error.code}）") from None
+    except (URLError, TimeoutError, OSError, ValueError):
+        raise CheckinError("网络请求失败或超时") from None
+    if len(raw) > max_bytes:
+        raise CheckinError("响应过大，已停止读取")
+    try:
+        return raw.decode(encoding).strip()
+    except (LookupError, UnicodeError):
+        raise CheckinError("响应编码无法识别") from None
+
+
+def json_reply(url, timeout, **request):
+    raw = read_reply(url, timeout, **request)
+    try:
+        payload = json.loads(raw.lstrip("\ufeff"))
+    except ValueError:
+        check_service_message(raw)
+        raise CheckinError("服务未返回预期的 JSON，请检查会话状态") from None
+    if not isinstance(payload, dict):
+        raise CheckinError("服务返回了未知响应结构")
+    return payload
+
+
+def notify_checkin(title, body, dry_run):
+    if dry_run:
+        return "dry-run"
+    if os.getenv("QINGLONG_NOTIFY", "0").strip().lower() not in ENABLED:
+        return "disabled"
+    roots = []
+    if directory := os.getenv("QINGLONG_NOTIFY_DIR"):
+        roots.append(Path(directory))
+    roots.extend(Path(path) for path in ("/ql/data/scripts", "/ql/scripts", "/ql/data/config"))
+    installed = False
+    for root in roots:
+        path = root / "notify.py"
+        if not path.is_file():
+            continue
+        installed = True
+        try:
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                spec = util.spec_from_file_location("_checkin_local_notify", path)
+                notifier = util.module_from_spec(spec)
+                spec.loader.exec_module(notifier)
+                if notifier.send(title, body) is not False:
+                    return "sent"
+        except Exception:
+            continue
+    try:
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            notifier = import_module("notify")
+            installed = True
+            if notifier.send(title, body) is not False:
+                return "sent"
+    except ModuleNotFoundError:
+        pass
+    except Exception:
+        installed = True
+    for root in roots:
+        path = root / "sendNotify.js"
+        if not path.is_file():
+            continue
+        installed = True
+        code = "async function send() { const [module, title, body] = process.argv.slice(1); return await require(module).sendNotify(title, body); } send().then(x => { if (x === false) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });"
+        try:
+            result = subprocess.run(["node", "-e", code, str(path.resolve()), title, body], timeout=30,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            if result.returncode == 0:
+                return "sent"
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return "failed" if installed else "unavailable"
 
 
 def stamp():
-    return datetime.datetime.now().strftime("%H:%M:%S")
+    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def log(text):
-    print("[{}] {}".format(stamp(), text), flush=True)
+def log(message):
+    print(f"[{stamp()}] {message}", flush=True)
 
 
-def enabled(name):
-    return os.getenv(name, "0").strip().lower() in {"1", "true", "yes", "on"}
+def counts(results):
+    return {status: sum(item["status"] == status for item in results) for status in ICONS}
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise TaskError("拒绝重定向，保护账号凭据")
+def describe(statistics):
+    return "\n".join(f"{ICONS[status]} {label} {statistics[status]} 项" for status, label in STATUS_LABELS.items())
 
 
-class Client:
-    def __init__(self, credential):
-        self.credential = credential
-        self.opener = urllib.request.build_opener(NoRedirect())
-        self.identities = set()
-
-    def request(self, path, method="GET", data=None, params=None, environment="x-environment", version=71):
-        url = BASE + path
-        if params:
-            url += "?" + urllib.parse.urlencode(params)
-        headers = {"authorization": self.credential, "content-type": "application/json;charset=UTF-8",
-                   "referer": "https://servicewechat.com/wxaa75ffd8c2d75da7/{}/page-frame.html".format(version),
-                   "user-agent": UA, "x-app-id": "zippo", "x-environment": environment,
-                   "x-platform": "wxmp", "x-platform-env": "release", "x-platform-id": "wxaa75ffd8c2d75da7"}
-        body = None if data is None else json.dumps(data, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(url, data=body, headers=headers, method=method)
+def credentials(task):
+    primary = [line.strip() for line in os.getenv(task.credential_name, "").splitlines() if line.strip()]
+    alias = []
+    if task.credential_alias:
+        alias = [line.strip() for line in os.getenv(task.credential_alias, "").splitlines() if line.strip()]
+    labels = os.getenv(task.account_labels_name, "").splitlines() if task.account_labels_name else []
+    values = {}
+    for index, raw in enumerate(primary + alias):
+        key = raw
+        label = safe_text(labels[index], raw) if index < len(labels) else ""
+        problem = ""
         try:
-            with self.opener.open(req, timeout=15) as response:
-                raw = response.read(262145)
-                if not 200 <= response.status < 300 or len(raw) > 262144:
-                    raise TaskError("HTTP状态异常或响应过大")
-            value = json.loads(raw)
-        except urllib.error.HTTPError as exc:
-            raise TaskError("HTTP请求失败，状态 {}".format(exc.code)) from None
-        except (urllib.error.URLError, TimeoutError, OSError):
-            raise TaskError("网络连接失败或超时") from None
-        except (ValueError, UnicodeError):
-            raise TaskError("响应不是有效JSON") from None
-        if not isinstance(value, dict):
-            raise TaskError("业务响应结构不符")
-        # 上游以 code 字段作为错误标记，没有可支持的新业务码规则。
-        if "code" in value or value.get("success") is False or value.get("error"):
-            raise TaskError("接口返回业务错误，未输出原始响应")
-        for key in ("nickname", "nickName", "username", "displayName", "publicUid"):
-            identity = value.get(key)
-            if isinstance(identity, (str, int)) and not isinstance(identity, bool):
-                text = str(identity)
-                if text and text not in self.identities and self.credential not in text:
-                    self.identities.add(text)
-                    log("官方账号身份 {}：{}".format(key, json.dumps(identity, ensure_ascii=False)))
-        return value
+            if task.normalize_account:
+                key, raw = task.normalize_account(raw)
+            elif task.cookie:
+                raw = re.sub(r"^cookie\s*:\s*", "", raw, flags=re.I)
+                pairs = [part.strip().partition("=") for part in raw.split(";") if part.strip()]
+                if not pairs or any(not re.fullmatch(r"[!#$%&'*+.^_`|~a-zA-Z0-9-]+", name.strip()) or not sep
+                                    for name, sep, _ in pairs):
+                    raise CheckinError(f"{task.credential_name} 需要每行一个完整 Cookie")
+                names = [name.strip() for name, _, _ in pairs]
+                normalized = tuple((name.strip(), value.strip()) for name, _, value in pairs)
+                key = tuple(sorted(normalized)) if len(names) == len(set(names)) else normalized
+            if any(ord(char) < 32 or ord(char) == 127 or (task.cookie and ord(char) > 255) for char in raw):
+                raise CheckinError(f"{task.credential_name} 含有无效字符")
+        except CheckinError as error:
+            if task.fail_invalid_configuration:
+                raise
+            problem = str(error)
+        values.setdefault(key, Credential(raw, label, problem))
+    if not values:
+        raise CheckinError(f"缺少 {task.credential_name}，每个非空行填写一个账号")
+    return list(values.values())
 
-    def reward(self, mission):
-        r = self.request("/missions/{}/rewards".format(mission), "POST", {"id": mission},
-                         version=72 if mission == 5 else 71)
-        if "points" not in r or not number(r.get("rewardValue")):
-            raise TaskError("奖励未获得可核实的业务成功字段")
-        log("✅ 奖励领取成功，积分增加 {}".format(r["rewardValue"]))
+
+def run_checkin(task, legacy_summary, *, send_notice=None, prepare=None, stagger=None, configuration_exit=1):
+    start_time, started = stamp(), time.monotonic()
+    dry_run_value = os.getenv(task.dry_run_name, "0").strip().lower()
+    dry_run = dry_run_value not in DISABLED
+    log(f"🚀 {task.title} | 开始时间 {start_time} | {'断网预演' if dry_run else '正式执行'}")
+    config_error = ""
+    planned_accounts = 0
+    try:
+        log("🔄 阶段 1 检查账号配置")
+        phase_start = time.monotonic()
+        if dry_run_value not in ENABLED | DISABLED:
+            raise CheckinError(f"{task.dry_run_name} 须填写 1 或 0")
+        accounts = credentials(task)
+        planned_accounts = len(accounts)
+        if prepare:
+            prepare()
+        timeout = task.timeout
+        if task.timeout_name and (raw_timeout := os.getenv(task.timeout_name)):
+            try:
+                timeout = float(raw_timeout)
+            except ValueError:
+                raise CheckinError(f"{task.timeout_name} 须填写秒数") from None
+            if not 5 <= timeout <= task.maximum_timeout:
+                raise CheckinError(f"{task.timeout_name} 须在 5 至 {task.maximum_timeout} 秒之间")
+        log(f"✅ 阶段 1 共 {len(accounts)} 个账号 | {time.monotonic() - phase_start:.2f} 秒")
+    except CheckinError as error:
+        accounts, config_error = [], str(error)
+        log(f"❌ 阶段 1 {config_error} | {time.monotonic() - phase_start:.2f} 秒")
+
+    schedule = [(0, index, credential) for index, credential in enumerate(accounts, 1)]
+    if stagger and not dry_run:
+        schedule = sorted(((stagger(), index, credential) for _, index, credential in schedule), key=lambda row: row[0])
+    history = []
+    service_stopped = False
+    for delay, number, credential in schedule:
+        alias = f" | {credential.label}" if credential.label else ""
+        log(f"──────── 账号 {number}/{len(accounts)} 开始{alias} ────────")
+        account_start = time.monotonic()
+        outcomes = []
+        blocked = "服务已停止后续请求" if service_stopped else ""
+        identity = credential.label or f"账号{number}"
+        waiting = delay - (time.monotonic() - started)
+        if not blocked and waiting > 0:
+            log(f"⏳ 账号 {number} 按错峰配置等待约 {waiting:.1f} 秒")
+            time.sleep(waiting)
+        for phase, (label, action) in enumerate(task.phases, 2):
+            phase_start = time.monotonic()
+            log(f"🔄 阶段 {phase} {label}")
+            try:
+                if blocked:
+                    result = Result("skipped", blocked)
+                elif credential.error:
+                    raise CheckinError(credential.error)
+                elif dry_run:
+                    result = Result("skipped", "DRY_RUN_OK 断网预演，未发出请求")
+                else:
+                    result = action(credential.value, timeout)
+            except CheckinError as error:
+                result = Result("failed", str(error))
+                service_stopped |= isinstance(error, ServiceStop)
+                if credential.error or service_stopped or isinstance(error, AuthorizationStop) or not task.continue_after_failure:
+                    blocked = "服务已停止后续请求" if service_stopped else "前置阶段未完成"
+            except Exception:
+                result = Result("failed", "执行异常，详情已隐藏")
+                blocked = "前置阶段未完成"
+            if result.identity:
+                identity = result.identity
+            elapsed = round(time.monotonic() - phase_start, 3)
+            phase_data = {"task": label, "status": result.status, "detail": result.detail, "elapsedSeconds": elapsed}
+            if result.values is not None:
+                phase_data["values"] = result.values
+            outcomes.append(phase_data)
+            log(f"{ICONS[result.status]} 阶段 {phase} {label} | {result.detail} | {elapsed:.3f} 秒")
+        statistics = counts(outcomes)
+        if statistics["failed"]:
+            status = "failed"
+        elif statistics["skipped"] == len(outcomes):
+            status = "skipped"
+        elif any(outcome["status"] == "already" for outcome in outcomes):
+            status = "already"
+        else:
+            status = "success"
+        elapsed = round(time.monotonic() - account_start, 3)
+        history.append({"account": number, "identity": identity, "status": status, "subtasks": outcomes,
+                        "elapsedSeconds": elapsed})
+        log(f"{ICONS[status]} 账号 {number}/{len(accounts)} {identity} | {STATUS_LABELS[status]} | {elapsed:.3f} 秒")
+        log(describe(statistics))
+
+    task_counts = counts([outcome for row in history for outcome in row["subtasks"]])
+    account_counts = counts(history)
+    failed = account_counts["failed"]
+    passed = account_counts["success"] + account_counts["already"] + (account_counts["skipped"] if dry_run else 0)
+    status = ("configuration-error" if config_error else "partial-failure" if failed and passed
+              else "failure" if failed else "dry-run" if dry_run else "skipped" if not passed else "success")
+    exit_code = configuration_exit if config_error else int(bool(failed))
+    elapsed = round(time.monotonic() - started, 3)
+    finished = stamp()
+    details = "\n".join(f"{ICONS[row['status']]} {row['identity']} {STATUS_LABELS[row['status']]}\n" + "\n".join(
+        f"  {ICONS[item['status']]} {item['task']} {item['detail']}" for item in row["subtasks"]) for row in history)
+    totals = f"任务统计（{sum(task_counts.values())} 项）\n{describe(task_counts)}\n账号统计（{len(history)} 个）\n{describe(account_counts)}"
+    footer, _ = random_text(dry_run=dry_run or bool(config_error) or service_stopped, timeout=3.0)
+    log(totals)
+    sender = send_notice or notify_checkin
+    notice = sender(task.title, "\n".join(filter(None, [config_error, details, totals, footer])), dry_run)
+    log(f"🏁 完成时间 {finished} | 总耗时 {elapsed:.3f} 秒 | 最终状态：{status} | 通知 {notice}")
+    data = {"catalogId": task.catalog_id, "status": status, "dryRun": dry_run, "exitCode": exit_code,
+            "configurationError": bool(config_error), "accountStatistics": account_counts,
+            "taskStatistics": {"tasks": sum(task_counts.values()), **task_counts}, "notification": notice,
+            "startTime": start_time, "finishTime": finished, "elapsedSeconds": elapsed,
+            "accountsPlanned": planned_accounts, "accounts": history}
+    data.update(legacy_summary(data))
+    print("TASK_SUMMARY=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(footer, flush=True)
+    return exit_code
+# qinglong-http-checkin: end
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+import contextlib
+import sys
+from urllib.parse import urlencode
+
+
+TITLE = "Zippo会员中心"
+CATALOG = "60f9d3538e9f8470"
+BASE = "https://wx-center.zippo.com.cn/api"
+APP = "wxaa75ffd8c2d75da7"
+TASK_ORDER = ("points","sign","goods","favorite","unfavorite","share","comment","invite")
+TASKS = {"points":"会员积分","sign":"每日签到","goods":"商品目录","favorite":"收藏选定商品",
+         "unfavorite":"取消本轮新增收藏","share":"分享任务状态","comment":"评价选定商品","invite":"绑定显式推荐人"}
 
 
 def number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return type(value) is int and 0 <= value <= 10**12
 
 
-def goods(client):
-    items = []
-    for page in (1, 2):
-        r = client.request("/goods/search", "POST", {"page": page, "perPage": 20,
-                           "catalogIds": [7], "q": "", "sort": "", "properties": "", "priceRange": []})
-        if not number(r.get("total")) or not isinstance(r.get("list"), list):
-            raise TaskError("商品查询返回字段不符")
-        for item in r["list"]:
-            if not isinstance(item, dict) or not isinstance(item.get("skus"), list):
-                raise TaskError("商品数据结构异常")
-            if item.get("id") is not None and item["skus"] and isinstance(item["skus"][0], dict):
-                sku = item["skus"][0].get("id")
-                if sku is not None:
-                    items.append((item["id"], sku))
-        log("✅ 商品查询第 {} 页成功，可用商品 {} 个".format(page, len(items)))
-    return items
+def item_id(value):
+    return str(value) if type(value) in (str,int) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}",str(value)) else ""
 
 
-def action(client, task, cache, settings):
-    if task == "points":
-        r = client.request("/users/points", environment="")
-        if not number(r.get("balance")):
-            raise TaskError("积分查询未返回有效余额")
-        log("✅ 当前用户积分：{}".format(r["balance"]))
-    elif task == "sign":
-        r = client.request("/daily-signin", "POST", {}, environment="")
-        rewards = r.get("rewards")
-        if not isinstance(rewards, list) or not rewards or not all(
-                isinstance(x, dict) and number(x.get("count")) for x in rewards):
-            raise TaskError("签到未返回有效奖励；不能确认已签到")
-        log("✅ 签到成功，奖励积分 {}".format(sum(x["count"] for x in rewards)))
-    elif task == "goods":
-        cache["items"] = goods(client)
-    elif task in {"favorite", "comment"}:
-        if "items" not in cache:
-            cache["items"] = goods(client)
-        if not cache["items"]:
-            raise TaskError("无可用商品，未执行变更")
-        if task == "favorite":
-            _, sku = random.choice(cache["items"])
-            r = client.request("/favorites", "POST", {"targetType": "sku", "targetId": sku, "favorited": True}, version=72)
-            if r.get("favorited") is not True:
-                raise TaskError("收藏未得到成功确认")
-            cache["favorite"] = sku
-            log("✅ 收藏成功")
-            client.reward(5)
-        else:
-            for item, sku in cache["items"]:
-                r = client.request("/item-rating/info", params={"itemId": item, "skuId": sku})
-                if not isinstance(r.get("chooseTags"), list) or not isinstance(r.get("cfg"), dict):
-                    raise TaskError("评价资格响应字段不符")
-                if r["chooseTags"]:
+def normalize(raw):
+    raw = raw.strip()
+    if not re.fullmatch(r"[ -~]{1,8192}",raw) or "#" in raw:
+        raise CheckinError("使用本人小程序 Authorization，每行一份")
+    if raw.casefold().startswith("bearer "):
+        token=raw[7:].strip()
+        if not token or " " in token:
+            raise CheckinError("Authorization 格式无效")
+        raw="Bearer "+token
+    return raw,raw
+
+
+class Member:
+    def __init__(self, actions):
+        self.actions=actions
+        self.star=0
+        self.tag=""
+        self.target=""
+        self.review_target=""
+        self.introducer=""
+        self.items={}
+        self.added={}
+
+    def prepare(self):
+        if not self.actions or set(self.actions)-set(TASK_ORDER):
+            raise CheckinError("ZIPPO_TASKS 含未知任务或为空")
+        if "unfavorite" in self.actions and "favorite" not in self.actions:
+            raise CheckinError("取消本轮收藏需要启用收藏")
+        self.target=os.getenv("ZIPPO_FAVORITE_SKU_ID","").strip()
+        self.review_target=os.getenv("ZIPPO_REVIEW_SKU_ID","").strip()
+        if (self.target and not item_id(self.target)) or (self.review_target and not item_id(self.review_target)):
+            raise CheckinError("商品 SKU ID 的格式不符合会员中心要求")
+        if "comment" in self.actions:
+            level=os.getenv("ZIPPO_COMMENT_STAR","")
+            self.tag=os.getenv("ZIPPO_COMMENT_TAG","").strip()
+            if level not in {"1","2","3","4","5"} or not self.tag or len(self.tag)>50 or not self.tag.isprintable():
+                raise CheckinError("评价须明确配置有效星级和官方标签")
+            self.star=int(level)
+        self.introducer=os.getenv("ZIPPO_INTRODUCER","").strip()
+        if "invite" in self.actions and not item_id(self.introducer):
+            raise CheckinError("绑定推荐人需显式配置本人选定的有效推荐人编号")
+
+    def call(self,credential,timeout,path,*,data=None,query=None,marketing=True):
+        url=BASE+path+("?" + urlencode(query) if query else "")
+        headers={"Authorization":credential,"Content-Type":"application/json;charset=UTF-8",
+                 "x-app-id":"zippo","x-environment":"x-environment" if marketing else "",
+                 "x-platform":"wxmp","x-platform-env":"release","x-platform-id":APP}
+        result=json_reply(url,timeout,headers=headers,method="GET" if data is None else "POST",
+                          max_bytes=262_144,post_data=data)
+        messages=[result.get(key) for key in ("message","msg","error")]
+        for detail in messages:
+            if isinstance(detail,str):
+                check_service_message(detail)
+                if re.search(r"未登录|请重新登录|授权失效|invalid token",detail,re.I):
+                    raise AuthorizationStop("会员会话失效，请在官方小程序重新登录")
+        if str(result.get("code")) in {"403","412","418","429"}:
+            raise ServiceStop("会员中心限制请求，请在官方小程序完成验证")
+        if path=="/daily-signin" and any(
+            isinstance(message,str) and re.fullmatch(r"(?:今天|今日|当天)已签到[。！!]?",message.strip())
+            for message in messages
+        ):
+            return {"already":True}
+        if "code" in result or result.get("success") is False or result.get("error"):
+            raise CheckinError("会员中心未确认结果")
+        return result
+
+    def points(self,credential,timeout):
+        receipt=self.call(credential,timeout,"/users/points",marketing=False)
+        balance=receipt.get("balance")
+        if not number(balance):
+            raise CheckinError("本人积分没有有效回执")
+        return Result("success",f"本人会员积分 {balance}",values={"balance":balance})
+
+    def sign(self,credential,timeout):
+        receipt=self.call(credential,timeout,"/daily-signin",data={},marketing=False)
+        if receipt.get("already") is True:
+            return Result("already","会员中心确认今天已签到")
+        rewards=receipt.get("rewards")
+        if not isinstance(rewards,list) or not rewards or not all(isinstance(x,dict) and number(x.get("count")) for x in rewards):
+            raise CheckinError("签到未获得明确奖励回执，请在官方小程序核对")
+        reward=sum(item["count"] for item in rewards)
+        return Result("success",f"签到奖励 {reward} 分",values={"points":reward})
+
+    def catalog(self,credential,timeout):
+        items={}
+        for page in (1,2):
+            reply=self.call(credential,timeout,"/goods/search",data={"page":page,"perPage":20,
+                "catalogIds":[7],"q":"","sort":"","properties":"","priceRange":[]})
+            if not isinstance(reply.get("list"),list) or not number(reply.get("total")):
+                raise CheckinError("会员中心未返回有效商品目录")
+            for row in reply["list"]:
+                if not isinstance(row,dict) or not isinstance(row.get("skus"),list) or not item_id(row.get("id")):
                     continue
-                if settings["tag"] not in r["cfg"].get("tags", []):
-                    raise TaskError("所配置评价标签不在官方候选中")
-                posted = client.request("/item-rating/submit", "POST", {"itemId": item, "skuId": sku,
-                                        "star": settings["star"], "chooseTags": [settings["tag"]]})
-                if posted.get("chooseTags") != [settings["tag"]]:
-                    raise TaskError("评价提交未得到标签确认")
-                log("✅ 用户指定标签评价成功")
-                client.reward(4)
-                return "success"
-            log("☑️ 查询确认所有候选商品已有评价")
-            return "alreadyComplete"
-    elif task == "unfavorite":
-        if "favorite" not in cache:
-            raise TaskError("本轮没有确认收藏的商品，禁止取消收藏")
-        r = client.request("/favorites", "POST", {"targetType": "sku", "targetId": cache["favorite"], "favorited": False}, version=72)
-        if r.get("favorited") is not False:
-            raise TaskError("取消收藏未得到确认")
-        log("✅ 已按显式选择取消本轮收藏")
-    elif task == "share":
-        client.request("/missions/records", "POST", {"code": "share"}, environment="")
-        # 上游记录接口仅以无错误判断；最终必须由奖励响应确认，不能将空响应当成功。
-        client.reward(6)
-        log("✅ 分享记录及奖励成功；没有发布文本")
-    elif task == "invite":
-        r = client.request("/users/trace", "POST", {"introducer": settings["introducer"]})
-        if r.get("introducer") != settings["introducer"]:
-            raise TaskError("推荐人接口没有可核实回显，绑定结果不确定；请人工核对")
-        log("✅ 用户指定推荐人绑定得到回显确认")
-    return "success"
+                for sku in row["skus"]:
+                    if isinstance(sku,dict) and item_id(sku.get("id")):
+                        items.setdefault(item_id(sku["id"]),(row["id"],sku["id"],sku.get("favorited")))
+            if page*20>=reply["total"]:
+                break
+        self.items[credential]=items
+        return items
+
+    def goods(self,credential,timeout):
+        items=self.catalog(credential,timeout)
+        return Result("success",f"已读取会员目录中的 {len(items)} 个可识别 SKU",values={"count":len(items)})
+
+    def chosen(self,credential,timeout,target):
+        items=self.items.get(credential)
+        if items is None:
+            items=self.catalog(credential,timeout)
+        if target not in items:
+            raise CheckinError("该 SKU 未在当前会员商品目录中确认")
+        return items[target]
+
+    def reward(self,credential,timeout,mission):
+        receipt=self.call(credential,timeout,f"/missions/{mission}/rewards",data={"id":mission})
+        if not number(receipt.get("rewardValue")) or "points" not in receipt:
+            raise CheckinError("动作已获回执，奖励未确认，请在官方小程序核对")
+        return receipt["rewardValue"]
+
+    def favorite(self,credential,timeout):
+        if not self.target:
+            return Result("skipped","收藏需要本人选定商品，见 ZIPPO_FAVORITE_SKU_ID")
+        _,sku,prior=self.chosen(credential,timeout,self.target)
+        if prior is True:
+            return Result("already","本人已收藏此 SKU")
+        receipt=self.call(credential,timeout,"/favorites",data={"targetType":"sku","targetId":sku,"favorited":True})
+        if receipt.get("favorited") is not True:
+            raise CheckinError("收藏未获得确切回执，请在官方小程序核对")
+        if prior is False:
+            self.added[credential]=sku
+        points=self.reward(credential,timeout,5)
+        return Result("success",f"已收藏本人选择的商品，确认奖励 {points} 分",values={"points":points})
+
+    def unfavorite(self,credential,timeout):
+        if credential not in self.added:
+            return Result("skipped","仅取消能明确确认由本次任务新建的收藏")
+        sku=self.added[credential]
+        receipt=self.call(credential,timeout,"/favorites",data={"targetType":"sku","targetId":sku,"favorited":False})
+        if receipt.get("favorited") is not False:
+            raise CheckinError("取消本次收藏未获得确切回执")
+        del self.added[credential]
+        return Result("success","本轮新增收藏已取消")
+
+    def share(self,credential,timeout):
+        return Result("skipped","需由本人在官方小程序完成真实分享并核领奖励")
+
+    def comment(self,credential,timeout):
+        if not self.review_target:
+            return Result("skipped","评价需要本人选择实际商品，见 ZIPPO_REVIEW_SKU_ID")
+        item,sku,_=self.chosen(credential,timeout,self.review_target)
+        selected={"itemId":item,"skuId":sku}
+        profile=self.call(credential,timeout,"/item-rating/info",query=selected)
+        if not isinstance(profile.get("chooseTags"),list) or not isinstance(profile.get("cfg"),dict):
+            raise CheckinError("评价资格无法确认")
+        if profile["chooseTags"]:
+            return Result("already","官方确认本人已评价这件商品")
+        tags=profile["cfg"].get("tags")
+        if not isinstance(tags,list) or self.tag not in tags:
+            raise CheckinError("所填标签不在官方候选里")
+        receipt=self.call(credential,timeout,"/item-rating/submit",
+                          data={**selected,"star":self.star,"chooseTags":[self.tag]})
+        if receipt.get("chooseTags")!=[self.tag]:
+            raise CheckinError("评价未获得确切回执，请在小程序核对")
+        points=self.reward(credential,timeout,4)
+        return Result("success",f"已提交本人星级和标签，确认奖励 {points} 分",values={"points":points})
+
+    def invite(self,credential,timeout):
+        receipt=self.call(credential,timeout,"/users/trace",data={"introducer":self.introducer})
+        if receipt.get("introducer")!=self.introducer:
+            raise CheckinError("推荐人绑定结果未确认，请在官方小程序核对")
+        return Result("success","已成功绑定本人配置的推荐人")
 
 
-def notify(summary, dry):
-    if os.getenv("QINGLONG_NOTIFY", "1").strip().lower() in {"0", "false", "no", "off"}:
-        return "已关闭"
-    if dry:
-        log("⏭️ 断网预演：通知汇总已生成，不加载或调用通知模块")
-        return "预演仅生成汇总"
-    body = "状态：{}；账号总数：{}；成功：{}；失败：{}；模式：{}".format(
-        summary["status"], summary["accounts"], summary["succeeded"], summary["failed"], summary["mode"])
+@contextlib.contextmanager
+def default_notification():
+    prior=os.environ.get("QINGLONG_NOTIFY")
+    if prior is None:
+        os.environ["QINGLONG_NOTIFY"]="1"
     try:
-        subprocess.run([sys.executable, str(Path(__file__).resolve()), "--qinglong-notify", body],
-                       timeout=20, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        return "已发送"
-    except Exception:
-        log("⚠️ 通知不可用或发送失败，保留业务退出码")
-        return "发送失败或不可用"
+        yield
+    finally:
+        if prior is None:
+            os.environ.pop("QINGLONG_NOTIFY",None)
 
 
-def deliver_notification(body):
-    try:
-        try:
-            module = importlib.import_module("notify")
-        except ImportError:
-            paths = []
-            if os.getenv("QINGLONG_NOTIFY_DIR"):
-                paths.append(Path(os.environ["QINGLONG_NOTIFY_DIR"]) / "notify.py")
-            paths.extend([Path("/ql/data/scripts/notify.py"), Path("/ql/scripts/notify.py")])
-            path = next((p for p in paths if p.is_file()), None)
-            if path is None:
-                raise ImportError("通知模块不可用")
-            spec = importlib.util.spec_from_file_location("qinglong_notify", path)
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-        module.send(TITLE, body)
-        return 0
-    except Exception:
-        return 1
+def compatible(data):
+    rows=data["accounts"]
+    accounts=data["accountStatistics"]
+    summary={"mode":"dry-run" if data["dryRun"] else "live",
+             "accounts":data["accountsPlanned"],"accountRecords":rows,
+             "succeeded":accounts["success"]+accounts["already"]+(accounts["skipped"] if data["dryRun"] else 0),
+             "failed":accounts["failed"],"seconds":data["elapsedSeconds"],"finishedAt":data["finishTime"],
+             "accountResults":[]}
+    for row in rows:
+        states=counts(row["subtasks"])
+        summary["accountResults"].append({"index":row["account"],"total":len(row["subtasks"]),
+            "success":states["success"],"alreadyComplete":states["already"],"skipped":states["skipped"],
+            "failure":states["failed"],"seconds":row["elapsedSeconds"]})
+    return summary
 
 
 def main():
-    start = time.monotonic()
-    dry = enabled("ZIPPO_DRY_RUN")
-    accounts = [s.strip() for s in os.getenv("zippoCookie", "").splitlines() if s.strip()]
-    summary = {"accounts": len(accounts), "succeeded": 0, "failed": 0,
-               "mode": "dry-run" if dry else "live", "status": "failure", "accountResults": []}
-    log("========== {} ==========".format(TITLE))
-    log("开始时间：{}；模式：{}；账号数：{}".format(datetime.datetime.now().isoformat(timespec="seconds"), summary["mode"], len(accounts)))
-    config_error = False
-    try:
-        tasks = {s.strip() for s in os.getenv("ZIPPO_TASKS", "points,sign").split(",") if s.strip()}
-        if not tasks or tasks - ALLOWED:
-            raise TaskError("ZIPPO_TASKS 含未知任务或为空")
-        if not accounts:
-            raise TaskError("缺少 zippoCookie，每行一个账号")
-        if "unfavorite" in tasks and "favorite" not in tasks:
-            raise TaskError("unfavorite 必须同时选择 favorite")
-        settings = {"tag": os.getenv("ZIPPO_COMMENT_TAG", "").strip(),
-                    "introducer": os.getenv("ZIPPO_INTRODUCER", "").strip()}
-        if "comment" in tasks:
-            try:
-                settings["star"] = int(os.getenv("ZIPPO_COMMENT_STAR", ""))
-            except ValueError:
-                raise TaskError("评价需明确配置 ZIPPO_COMMENT_STAR（1至5）") from None
-            if not 1 <= settings["star"] <= 5 or not settings["tag"]:
-                raise TaskError("评价需有效星级和官方标签 ZIPPO_COMMENT_TAG")
-        if "invite" in tasks and not settings["introducer"]:
-            raise TaskError("绑定推荐人需显式配置 ZIPPO_INTRODUCER")
-        order = [t for t in ("points", "sign", "goods", "favorite", "unfavorite", "share", "comment", "invite") if t in tasks]
-        for index, credential in enumerate(accounts, 1):
-            account_start = time.monotonic()
-            stats = {"index": index, "total": len(order), "success": 0, "alreadyComplete": 0, "skipped": 0, "failure": 0}
-            invalid = "#" in credential or any(ord(c) < 32 or ord(c) > 126 for c in credential)
-            client = None if dry or invalid else Client(credential)
-            cache = {}
-            log("---------- 账号 {} ----------".format(index))
-            for stage, task in enumerate(order, 1):
-                stage_start = time.monotonic()
-                log("账号 {} 阶段 {}/{}：{} 开始".format(index, stage, len(order), task))
-                try:
-                    if invalid:
-                        raise TaskError("凭据格式异常；不支持旧 # 分隔多账号，请改为换行")
-                    if dry:
-                        log("⏭️ DRY_RUN_OK：配置已核验，计划执行 {}；不联网、不变更账号".format(task))
-                        result = "skipped"
-                    else:
-                        result = action(client, task, cache, settings)
-                    stats[result] += 1
-                except Exception as exc:
-                    stats["failure"] += 1
-                    log("❌ {}".format(str(exc) if isinstance(exc, TaskError) else "内部处理异常，未输出敏感异常内容"))
-                log("阶段 {} 结束，耗时 {:.2f} 秒".format(stage, time.monotonic() - stage_start))
-            stats["seconds"] = round(time.monotonic() - account_start, 2)
-            summary["accountResults"].append(stats)
-            summary["failed" if stats["failure"] else "succeeded"] += 1
-            log("账号 {index} 统计：总任务 {total}，成功 {success}，已完成 {alreadyComplete}，跳过 {skipped}，失败 {failure}，耗时 {seconds} 秒".format(**stats))
-    except TaskError as exc:
-        config_error = True
-        summary["failed"] = len(accounts)
-        log("❌ 配置错误：{}".format(exc))
-    summary["status"] = ("configuration-error" if config_error else
-                         "partial-failure" if summary["failed"] and summary["succeeded"] else
-                         "failure" if summary["failed"] else "dry-run" if dry else "success")
-    summary["notification"] = notify(summary, dry)
-    summary["seconds"] = round(time.monotonic() - start, 2)
-    summary["finishedAt"] = datetime.datetime.now().isoformat(timespec="seconds")
-    log("----------------------------------------")
-    log("任务统计：账号 {}，成功 {}，失败 {}；子任务成功 {}，已完成 {}，跳过 {}，失败 {}".format(
-        summary["accounts"], summary["succeeded"], summary["failed"],
-        *(sum(s[k] for s in summary["accountResults"]) for k in ("success", "alreadyComplete", "skipped", "failure"))))
-    log("完成时间：{}；总耗时 {} 秒；通知：{}；最终状态：{}".format(summary["finishedAt"], summary["seconds"], summary["notification"], summary["status"]))
-    print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
-    return 1 if config_error or summary["failed"] else 0
+    actions={value.strip() for value in os.getenv("ZIPPO_TASKS","points,sign").split(",") if value.strip()}
+    member=Member(actions)
+    phases=tuple((TASKS[key],getattr(member,key)) for key in TASK_ORDER if key in actions)
+    task=Checkin(TITLE,CATALOG,"ZIPPO_ACCOUNTS","ZIPPO_DRY_RUN",phases,credential_alias="zippoCookie",
+                 normalize_account=normalize)
+    with default_notification():
+        return run_checkin(task,compatible,prepare=member.prepare)
 
 
-if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "--qinglong-notify":
-        sys.exit(deliver_notification(sys.argv[2]))
+if __name__=="__main__":
     sys.exit(main())

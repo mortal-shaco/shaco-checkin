@@ -190,8 +190,9 @@ import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 import sys, os, re, json, time, uuid, base64, hashlib, hmac
-import argparse, datetime, pathlib, tempfile, fnmatch, math
+import argparse, datetime, pathlib, tempfile, fnmatch, math, random
 import asyncio, builtins, contextlib, inspect, io
+import fcntl
 from urllib.parse import parse_qs, urlparse
 # Standard-library HTTP compatibility layer: TLS verification, no redirects,
 # bounded JSON/SSE responses, no inherited proxies, no external runtime dependency.
@@ -533,6 +534,8 @@ def api_retry(s, method, url, body=None, retries=3, gap=1.0, **kw):
                 time.sleep(gap * i)
                 continue
             return r
+        except AccountRestricted:
+            raise
         except Exception as e:
             last_err = e
             if i < retries:
@@ -2547,6 +2550,89 @@ TASK_NAMES = (
     '生成积分到期播报',
 )
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 class TaskResults:
     def __init__(self):
         self.details = {name: dict.fromkeys(('success', 'already_complete', 'skipped', 'failed'), 0)
@@ -2554,6 +2640,7 @@ class TaskResults:
         self.business = {}
         self.account = 0
         self.name = '配置检查'
+        self.footer = ''
 
     def begin(self, account, name):
         self.account, self.name = account, name
@@ -2590,9 +2677,10 @@ class TaskResults:
                     label = '配置' if account == 0 else '账号%d' % account
                     body.append('  %s：%s' % (label, '；'.join(outcomes[name])))
         body.extend(extra_lines)
+        self.footer, _ = random_text(dry_run=dry or summary['status'] in ('help', 'configuration-error'))
         try:
             return '已关闭' if disabled else notify_summary(
-                title, '\n'.join(body), dry, default_listed, selectors)
+                title, '\n'.join([*body, self.footer]), dry, default_listed, selectors)
         except Exception:
             return '通知失败（保留业务退出码）'
 
@@ -2623,6 +2711,21 @@ class SafeError(RuntimeError):
     pass
 
 
+class AccountRestricted(SafeError):
+    """Stop work after an official verification or frequency restriction."""
+
+
+def workbuddy_restricted(http_status, payload=None):
+    if http_status in (403, 429):
+        return True
+    if not isinstance(payload, dict):
+        return False
+    message = ' '.join(payload.get(key, '') for key in ('msg', 'message') if isinstance(payload.get(key), str))
+    return str(payload.get('code')) in ('403', '429') or any(
+        text in message for text in ('验证码', '需要验证', '风控', '请求频繁', '限流')
+    )
+
+
 def plain_checkin_credit(body):
     if not isinstance(body, dict) or body.keys() & {
             'code', 'msg', 'error', 'message', 'data', 'result', 'resp', 'response'}:
@@ -2643,6 +2746,8 @@ class SafeSession(RealSession):
         checkin_receipt = kwargs.pop('checkin_receipt', False)
         if DRY:
             raise SafeError('断网预演禁止 HTTP')
+        if getattr(self, '_account_restricted', False):
+            raise AccountRestricted('当前账号已因官方限制停止请求')
         from urllib.parse import urlparse
         host = urlparse(url).hostname
         if host not in {'www.workbuddy.cn', 'www.codebuddy.cn', 'copilot.tencent.com',
@@ -2655,6 +2760,8 @@ class SafeSession(RealSession):
         REQUEST_COUNT += 1
         try:
             r = super().request(method, url, **kwargs)
+            if workbuddy_restricted(r.status_code):
+                raise AccountRestricted('官方服务要求验证或请求已限流')
             if (checkin_receipt and method == 'POST' and r.status_code == 400
                     and url == BASE + '/v2/billing/meter/daily-checkin'):
                 data = r.json()
@@ -2667,6 +2774,8 @@ class SafeSession(RealSession):
                 raise SafeError('HTTP %d' % r.status_code)
             if not kwargs.get('stream'):
                 d = r.json()
+                if workbuddy_restricted(r.status_code, d):
+                    raise AccountRestricted('官方服务要求验证或请求已限流')
                 # 无账号认证的专家市场 JSON 不使用业务 code。
                 if host != 'acc-1258344699.cos.accelerate.myqcloud.com':
                     if (checkin_receipt and method == 'POST' and r.status_code == 200
@@ -2687,6 +2796,9 @@ class SafeSession(RealSession):
             ERRORS[:] = [item for item in ERRORS if item[0] != (method,url)]
             timeline('%s 请求：HTTP %d，业务响应已校验' % (method.upper(), r.status_code))
             return r
+        except AccountRestricted:
+            self._account_restricted = True
+            raise
         except Exception as e:
             reason = str(e) if isinstance(e, SafeError) else '网络或响应解析失败'
             ERRORS.append(((method,url),reason))
@@ -3486,7 +3598,7 @@ def rotate(idx, at, rt, path, cache):
         if os.path.exists(temp):
             os.unlink(temp)
 
-def notify_summary(title, body, dry, default_listed, selectors):
+def notify_summary(title, body, dry, default_listed, selectors, *, private_env=()):
     switch = os.getenv('QINGLONG_NOTIFY', 'auto').strip().lower()
     if switch in ('0', 'false', 'no', 'off'):
         return '已关闭'
@@ -3567,7 +3679,8 @@ for directory in filter(None, directories):
         sys.exit(subprocess.run(['node','-e',script,str(path.resolve())], input=json.dumps([title, body]), text=True, timeout=15).returncode)
 sys.exit(2)
 '''
-    result = subprocess.run([sys.executable, '-c', runner], input=json.dumps([title, body]), text=True,
+    child_env = {key: value for key, value in os.environ.items() if key not in private_env} if private_env else None
+    result = subprocess.run([sys.executable, '-c', runner], input=json.dumps([title, body]), text=True, env=child_env,
                             timeout=20, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     if result.returncode == 0:
         return '已发送'
@@ -4444,6 +4557,7 @@ def main():
     timeline('通知状态：'+stats['notification'])
     timeline('结束时间：'+datetime.datetime.now().isoformat(timespec='seconds')+'；最终状态：'+status)
     print('TASK_SUMMARY='+json.dumps(stats,ensure_ascii=False,separators=(',',':')))
+    print(TASK_RESULTS.footer, flush=True)
     return code
 
 
@@ -4490,7 +4604,11 @@ def intl_post(path, headers, body=None, stream=False):
         r = RealSession().post(INTL_BASE+path, headers=headers, json=body or {},
                                timeout=25, stream=stream)
         timeline('POST 请求：HTTP %d' % r.status_code)
+        if workbuddy_restricted(r.status_code):
+            raise AccountRestricted('国际版服务需要验证或请求已限流')
         return r
+    except AccountRestricted:
+        raise
     except Exception:
         raise SafeError('国际版网络请求失败，详情已脱敏') from None
 
@@ -4500,6 +4618,8 @@ def intl_json(path, headers):
         d = r.json()
     except Exception:
         raise SafeError('国际版响应不是有效JSON') from None
+    if workbuddy_restricted(r.status_code, d):
+        raise AccountRestricted('国际版服务需要验证或请求已限流')
     if not isinstance(d, dict) or type(d.get('code')) is not int:
         raise SafeError('国际版响应结构或业务码类型变化')
     return r.status_code, d
@@ -4606,6 +4726,8 @@ def intl_keepalive(headers):
                         finished = True
                         break
                     event = json.loads(value)
+                    if workbuddy_restricted(r.status_code, event):
+                        raise AccountRestricted('国际版模型服务需要验证或请求已限流')
                     if not isinstance(event,dict) or event.get('error') or type(event.get('code',0)) is not int or event.get('code',0) not in (0,200):
                         raise SafeError('模型返回业务错误')
                     for choice in event.get('choices',[]):
@@ -4618,6 +4740,8 @@ def intl_keepalive(headers):
                     raise SafeError('模型流未包含有效回答与完成标志')
             timeline('✅ 模型调用已验证；保活不等于签到成功')
             return 'success'
+        except AccountRestricted:
+            raise
         except Exception:
             timeline('⚠️ 当前模型未通过流式业务核验，继续下一模型（响应不输出）')
     raise SafeError('全部模型调用失败或未确认完成')
@@ -4710,8 +4834,10 @@ def intl_main():
             ACTIVE_TAG = '国际账号%d' % idx
             mark = time.monotonic()
             counts = dict.fromkeys(stats['steps'],0)
+            restricted = False
             SECRETS.extend([at,rt])
             def stage(n,label,fn):
+                nonlocal restricted
                 t = time.monotonic()
                 TASK_RESULTS.begin(idx, label)
                 timeline('阶段%d：%s' % (n,label))
@@ -4724,6 +4850,10 @@ def intl_main():
                         result = fn()
                     if result not in counts:
                         raise SafeError('阶段结果无效')
+                except AccountRestricted as error:
+                    restricted = True
+                    result = 'failed'
+                    timeline('❌ ' + str(error))
                 except Exception as e:
                     result = 'failed'
                     timeline('❌ '+(str(e) if isinstance(e,SafeError) else '执行失败，详情已脱敏'))
@@ -4756,7 +4886,7 @@ def intl_main():
                     stage(2,'独立领取一次性专家加油包',lambda:intl_trial(h))
                 else:
                     stage(2,'活动探测、每日奖励领取与回读',lambda:intl_daily(h))
-                    stage(3,'独立模型保活',lambda:intl_keepalive(h) if enabled else 'skipped')
+                    stage(3,'独立模型保活',lambda:intl_keepalive(h) if enabled and not restricted else 'skipped')
             failed = counts['failed'] > 0
             stats['failed' if failed else 'success'] += 1
             timeline('账号统计：总任务%d，成功%d，已完成%d，跳过%d，失败%d，耗时%.2f秒' %
@@ -4780,6 +4910,7 @@ def intl_main():
     timeline('通知状态：'+stats['notification'])
     timeline('结束时间：'+datetime.datetime.now().isoformat(timespec='seconds')+'；最终状态：'+status)
     print('TASK_SUMMARY='+json.dumps(stats,ensure_ascii=False,separators=(',',':')))
+    print(TASK_RESULTS.footer, flush=True)
     return code
 
 
@@ -5202,6 +5333,7 @@ def buddy_cookie_main():
     buddy_cookie_log(f"完成时间 {summary['finishedAt']} | 总耗时 {summary['durationSeconds']} 秒 | 最终状态 {status}")
     buddy_cookie_log("通知状态 " + summary["notification"])
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(TASK_RESULTS.footer, flush=True)
     return 2 if error else 1 if failed else 0
 
 
@@ -5837,6 +5969,7 @@ def daily_run():
     summary['elapsedSeconds'] = round(daily_time.monotonic() - started, 2)
     daily_log(f"完成时间：{daily_datetime.now():%Y-%m-%d %H:%M:%S}；总耗时 {summary['elapsedSeconds']} 秒；最终状态：{state}")
     print('TASK_SUMMARY=' + daily_json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+    print(TASK_RESULTS.footer, flush=True)
     return code
 
 
@@ -5983,7 +6116,7 @@ def local_daily_main():
             except urllib.error.HTTPError as exc:
                 code = exc.code
                 exc.close()
-                retryable = code in (408, 429, 500, 502, 503, 504)
+                retryable = code in (408, 500, 502, 503, 504)
                 raise TaskError(f'HTTP {code} 请求失败', retryable,
                                 retryable or code in (404, 405)) from None
             except (urllib.error.URLError, TimeoutError, OSError):
@@ -6630,6 +6763,7 @@ def local_daily_main():
             summary['finishTime'] = datetime.now().isoformat(timespec='seconds')
             log(f'任务统计：账号 0；完成时间：{summary["finishTime"]}；最终状态：帮助')
             print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+            print(TASK_RESULTS.footer, flush=True)
             return 0
         except TaskError as exc:
             argument_error = str(exc)
@@ -6725,6 +6859,7 @@ def local_daily_main():
             for record in records:
                 print(json.dumps(record, ensure_ascii=False))
         print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+        print(TASK_RESULTS.footer, flush=True)
         return 1 if config_error or failed else 0
 
 
@@ -6736,6 +6871,9 @@ SIGNIN_TITLE = 'WorkBuddy 每日签到与凭据自检'
 SIGNIN_SELECTORS = ('bdde845f8a0569dc', 'wb_signin.py', '67cfcdcca45c59e8', 'workbuddy_checkin.py',
                     'e11cb51f5b22f132',
                     '22a7d03aa5378b13', 'signin.py', 'ff4873678b05ed91', 'buddy-checkin.js')
+SIGNIN_SELECTORS += ('6668281a78cdb694', 'daily_checkin.js', 'scripts/daily_checkin.js',
+                     'ed929736b882170c', 'task_ed929736.py', 'scripts/task_ed929736.py',
+                     '0120c7e102d3266a', 'task_0120c7e1.py', 'scripts/task_0120c7e1.py')
 SIGNIN_PATHS = ('/v2/billing/meter/checkin-activity-status', '/v2/billing/meter/checkin-status')
 SIGNIN_CLAIM = '/v2/billing/meter/daily-checkin'
 SIGNIN_REFRESH = '/v2/plugin/auth/token/refresh'
@@ -6769,7 +6907,7 @@ def signin_rows(raw):
     return value if isinstance(value, list) else [value]
 
 
-def signin_state(row, *, auth_file=False, desktop_auth=False):
+def signin_state(row, *, auth_file=False, desktop_auth=False, legacy_standalone=False):
     if isinstance(row, str):
         try:
             row = json.loads(row)
@@ -6781,6 +6919,16 @@ def signin_state(row, *, auth_file=False, desktop_auth=False):
         row = row['state']
     if not isinstance(row, dict):
         raise SafeError('凭据须为 JSON 对象')
+    row = dict(row)
+    combined = row.get('_workbuddyCombined')
+    for name, aliases in {
+        'accessToken': ('access_token', 'token'), 'refreshToken': ('refresh_token',),
+        'enterpriseId': ('enterprise_id',), 'userAgent': ('user_agent',),
+    }.items():
+        if not row.get(name):
+            value = next((row[key] for key in aliases if row.get(key)), None)
+            if value is not None:
+                row[name] = value
     exported = ('auth' in row or row.get('_cpa') is True or
                 ('endpoint' not in row and (signin_international_domain(row.get('domain'))
                                             or any(key in row for key in ('expiresAt', 'disabled')))))
@@ -6796,18 +6944,22 @@ def signin_state(row, *, auth_file=False, desktop_auth=False):
     if not signin_token(row.get('accessToken')):
         raise SafeError('凭据缺少有效的明文 accessToken')
     state = {key: '' if row.get(key) is None else row[key]
-             for key in ('uid', 'domain', 'enterpriseId', 'refreshToken')}
-    if (exported or auth_file) and not state['uid']:
+             for key in ('uid', 'domain', 'enterpriseId', 'tenantId', 'refreshToken')}
+    if not state['uid']:
         uid = _jwt_claims(row['accessToken']).get('sub')
         if type(uid) in (str, int):
             state['uid'] = str(uid)
-    if (not state['uid'] and not auth_file) or any(
+    if any(
             not isinstance(value, str) or len(value) > 512
             or any(not c.isascii() or not c.isprintable() for c in value)
             for key, value in state.items() if key != 'refreshToken'):
         raise SafeError('用户、域或企业请求头字段无效')
     if state['refreshToken'] != '' and not signin_token(state['refreshToken']):
         raise SafeError('凭据中的明文 refreshToken 无效')
+    agent = row.get('userAgent') or ''
+    if not isinstance(agent, str) or len(agent) > 512 or any(not c.isascii() or not c.isprintable() for c in agent):
+        raise SafeError('User-Agent 须为有效的官方客户端请求头')
+    state['userAgent'] = agent
     if exported:
         domain = state['domain'].lower()
         international = signin_international_domain(domain)
@@ -6819,21 +6971,29 @@ def signin_state(row, *, auth_file=False, desktop_auth=False):
         endpoint = INTL_BASE if international else CBDOMAIN
         state.update(_cpa=True, disabled=disabled)
     else:
-        endpoint = row.get('endpoint') or 'https://copilot.tencent.com'
+        endpoint = row.get('endpoint') or (CBDOMAIN if legacy_standalone else 'https://copilot.tencent.com')
         endpoints = {'https://' + host for host in DAILY_COMPAT_HOSTS}
+        if combined == 'ai':
+            endpoints.add('https://www.codebuddy.com')
         if desktop_auth:
             endpoints.add(INTL_BASE)
             state['_desktop_auth'] = True
         if not isinstance(endpoint, str) or endpoint.rstrip('/') not in endpoints:
             raise SafeError('endpoint 须为受支持的 WorkBuddy 官方 HTTPS 根地址')
     state.update(accessToken=row['accessToken'], endpoint=endpoint.rstrip('/'))
+    if combined in ('ai', 'credit', 'duo'):
+        state['_workbuddyCombined'] = combined
+    if row.get('_disabledByRoster') is True:
+        state['disabled'] = True
+    if legacy_standalone and state['endpoint'] == CBDOMAIN:
+        state['_legacy_standalone'] = True
     if legacy_name is None:
         legacy_name = row.get('_legacy_name', 'workbuddy')
     if isinstance(legacy_name, str) and legacy_name and len(legacy_name) <= 256:
         state['_legacy_name'] = legacy_name
     for key in ('accessExpiresAt', 'refreshExpiresAt'):
         value = row.get(key)
-        if key == 'accessExpiresAt' and value is None and exported:
+        if key == 'accessExpiresAt' and value is None and (exported or combined == 'duo'):
             value = row.get('expiresAt')
             if type(value) in (int, float) and value == 0:
                 value = None
@@ -6848,7 +7008,15 @@ def signin_state(row, *, auth_file=False, desktop_auth=False):
 def signin_key(state):
     # Without a UID, only the same bearer in the same scope identifies a duplicate.
     identity = state['uid'] or hashlib.sha256(state['accessToken'].encode('ascii')).digest()
-    return identity, state['endpoint'], state['domain'], state['enterpriseId']
+    return identity, state['endpoint'], state['domain'], state['enterpriseId'], state.get('tenantId', '')
+
+
+def signin_account_scope(state):
+    endpoint = state['endpoint']
+    if urlparse(endpoint).hostname in DAILY_COMPAT_HOSTS:
+        endpoint = CBDOMAIN
+    return ('sign-in', endpoint, state['domain'], state['enterpriseId'], state.get('tenantId', ''),
+            state['uid'] or signin_key(state)[0])
 
 
 def signin_mutation_keys(state, action, now):
@@ -6858,7 +7026,7 @@ def signin_mutation_keys(state, action, now):
     endpoint = state['endpoint']
     if endpoint == 'https://copilot.tencent.com':
         endpoint = CBDOMAIN
-    scope = ('credential', state['uid'], endpoint, state['domain'], state['enterpriseId'])
+    scope = ('credential', state['uid'], endpoint, state['domain'], (state['enterpriseId'], state.get('tenantId', '')))
     keys = set()
     if action in ('auto', 'trial'):
         keys.add(scope + ('access', hashlib.sha256(state['accessToken'].encode('ascii')).digest()))
@@ -6887,7 +7055,7 @@ def signin_mutation_keys_to_record(keys, seen):
 
 def signin_billing_headers(state):
     headers = {'Accept': 'application/json', 'Content-Type': 'application/json',
-               'User-Agent': SIGNIN_EXPORT_UA if state.get('_cpa') else 'WorkBuddy',
+               'User-Agent': state.get('userAgent') or (SIGNIN_EXPORT_UA if state.get('_cpa') else 'WorkBuddy'),
                'Authorization': 'Bearer ' + state['accessToken']}
     if state['uid']:
         headers['X-User-Id'] = state['uid']
@@ -6895,6 +7063,8 @@ def signin_billing_headers(state):
         headers['X-Domain'] = state['domain']
     if state['enterpriseId']:
         headers['X-Enterprise-Id'] = headers['X-Tenant-Id'] = state['enterpriseId']
+    if state.get('tenantId'):
+        headers['X-Tenant-Id'] = state['tenantId']
     return headers
 
 
@@ -7040,50 +7210,71 @@ def signin_fields(body):
     return fields
 
 
-def signin_request(state, path, *, readonly=False):
+def signin_request(state, path, *, readonly=False, payload=None):
     if DRY:
         raise SafeError('断网预演禁止 HTTP')
     exported = state.get('_cpa', False)
     endpoint = state['endpoint']
     headers = signin_billing_headers(state)
     if path == SIGNIN_REFRESH:
-        headers.pop('Authorization')
-        headers.pop('X-User-Id')
-        headers.update({'X-Refresh-Token': state['refreshToken'],
-                        'X-Auth-Refresh-Source': 'workbuddy' if exported else 'plugin'})
-        if exported:
-            headers.pop('X-Domain', None)
-            headers.pop('X-Tenant-Id', None)
-            endpoint = INTL_BASE if endpoint == INTL_BASE else 'https://copilot.tencent.com'
+        headers['X-Refresh-Token'] = state['refreshToken']
+        if not state.get('_legacy_standalone'):
+            headers.pop('Authorization', None)
+            headers.pop('X-User-Id', None)
+            headers['X-Auth-Refresh-Source'] = 'workbuddy' if exported else 'plugin'
+            if exported:
+                headers.pop('X-Domain', None)
+                headers.pop('X-Tenant-Id', None)
+                endpoint = INTL_BASE if endpoint == INTL_BASE else 'https://copilot.tencent.com'
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
     request = urllib.request.Request(endpoint + path, headers=headers, method='POST',
-                                     data=b'{}' if exported or state.get('_desktop_auth')
+                                     data=json.dumps(payload).encode() if payload is not None else
+                                     b'{}' if exported or state.get('_desktop_auth') or state.get('_legacy_standalone')
                                      or path == SIGNIN_REFRESH or not state['uid'] else None)
     delays = (5, 15, None) if readonly else (None,)
+    if readonly and state.get('_workbuddyCombined') == 'credit':
+        try:
+            configured_retries = int(os.getenv('WORKBUDDY_RETRIES', '2'))
+        except ValueError:
+            raise SafeError('WORKBUDDY_RETRIES 须为 0 至 5 的整数') from None
+        if not 0 <= configured_retries <= 5:
+            raise SafeError('WORKBUDDY_RETRIES 须为 0 至 5 的整数')
+        delays = tuple(range(1, configured_retries + 1)) + (None,)
+    try:
+        timeout = int(os.getenv('WORKBUDDY_TIMEOUT', '30'))
+    except ValueError:
+        raise SafeError('WORKBUDDY_TIMEOUT 须为 1 至 120 秒的整数') from None
+    if not 1 <= timeout <= 120:
+        raise SafeError('WORKBUDDY_TIMEOUT 须为 1 至 120 秒的整数')
     for delay in delays:
         try:
             if SIGNIN_VERBOSE:
                 timeline(f'官方请求 POST {path}')
             try:
-                response = opener.open(request, timeout=30)
+                response = opener.open(request, timeout=timeout)
             except urllib.error.HTTPError as exc:
                 response = exc
             with response:
                 http = response.code
                 timeline(f'官方接口返回 HTTP {http}')
+                if http == 429:
+                    raise SafeError('官方服务限流，停止本账号的请求')
                 if ((http in (401, 403, 404) and not (exported and http == 401))
                         or (delay is None and http >= 500)):
                     return http, {}
-                if not (http >= 500 or http == 429) or delay is None:
+                if http < 500 or delay is None:
                     raw = response.read(1048577)
                     if len(raw) > 1048576:
                         raise SafeError('服务端响应超过大小限制')
                     try:
-                        return http, json.loads(raw)
+                        payload = json.loads(raw)
                     except (ValueError, UnicodeError, RecursionError):
                         if not 200 <= http < 300:
                             return http, {}
                         raise SafeError('服务端响应不是有效 JSON') from None
+                    if workbuddy_restricted(http, payload):
+                        raise AccountRestricted('官方服务要求验证或请求已限流')
+                    return http, payload
         except (OSError, TimeoutError, ValueError, UnicodeError):
             if delay is None:
                 raise SafeError('网络或请求失败，写入结果不明确时请先查询状态') from None
@@ -7093,10 +7284,107 @@ def signin_request(state, path, *, readonly=False):
     raise SafeError('请求未返回可核验结果')
 
 
+def legacy_duo_session(product, account, *, enabled):
+    """Use the old per-account private cache when explicitly configured."""
+    import contextlib
+    import pathlib
+    import stat
+
+    @contextlib.contextmanager
+    def stored_session():
+        base = os.getenv('CHECKIN_REFRESH_DIR', '').strip()
+        access, renew = account.get('accessToken'), account.get('refreshToken')
+        if not enabled or not base or not access or not renew:
+            yield {}, None
+            return
+        folder = pathlib.Path(base).expanduser()
+        attributes = folder.lstat()
+        if not stat.S_ISDIR(attributes.st_mode) or attributes.st_uid != os.getuid() or attributes.st_mode & 0o077:
+            raise ValueError('private legacy session directory')
+        key = hashlib.sha256(json.dumps([product, access, renew, account.get('deviceId')]).encode()).hexdigest()
+        target = folder / f'{key}.json'
+
+        def private(path, mode):
+            fd = os.open(path, mode | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+                os.close(fd)
+                raise ValueError('private legacy session file')
+            return os.fdopen(fd, 'rb')
+
+        def save(updated):
+            item = {name: updated[name] for name in ('accessToken', 'refreshToken', 'expiresAt')}
+            fd, temporary = tempfile.mkstemp(prefix='.checkin-', dir=folder)
+            try:
+                with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+                    json.dump(item, stream)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, target)
+                directory_fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            finally:
+                pathlib.Path(temporary).unlink(missing_ok=True)
+
+        with private(folder / f'{key}.lock', os.O_RDWR | os.O_CREAT) as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                stream = private(target, os.O_RDONLY)
+            except FileNotFoundError:
+                saved = {}
+            else:
+                with stream:
+                    payload = stream.read(32769)
+                saved = json.loads(payload)
+                if (len(payload) > 32768 or not isinstance(saved, dict)
+                        or not all(isinstance(saved.get(field), str) and re.fullmatch(r'[A-Za-z0-9._~+/-]+=*', saved[field])
+                                   for field in ('accessToken', 'refreshToken'))):
+                    raise ValueError('legacy session format')
+                saved = {key: saved[key] for key in ('accessToken', 'refreshToken', 'expiresAt') if key in saved}
+            yield saved, save
+
+    return stored_session()
+
+
 def signin_refresh(state, target, expected):
     if not state['refreshToken'] or state.get('refreshExpiresAt', math.inf) <= time.time():
         raise SafeError('缺少有效 refreshToken，请从本人会话重新获取凭据')
     if target is None:
+        if legacy_save := state.get('_duoSave'):
+            code, body = signin_request(state, SIGNIN_REFRESH, payload={'refreshToken': state['refreshToken']})
+            fields = signin_fields(body)
+            access = fields.get('accessToken') or fields.get('access_token')
+            refresh = fields.get('refreshToken') or fields.get('refresh_token') or state['refreshToken']
+            if code != 200 or not _api_code_ok(fields.get('code')) or not signin_token(access) or not signin_token(refresh):
+                raise SafeError('官方未确认旧组合账号续期，请更新本人凭据')
+            uid = fields.get('uid') or _jwt_claims(access).get('sub')
+            if uid and state['uid'] and str(uid) != state['uid']:
+                raise SafeError('官方续期返回了不同账号，已停止')
+            lifetime = fields.get('expiresIn') or fields.get('expires_in')
+            if type(lifetime) not in (int, float) or not 0 < lifetime <= 10 * 365 * 86400:
+                lifetime = 7 * 86400
+            expires = _jwt_claims(access).get('exp')
+            if type(expires) not in (int, float) or expires <= time.time():
+                expires = time.time() + lifetime
+            legacy_save({'accessToken': access, 'refreshToken': refresh, 'expiresAt': expires})
+            timeline('已将官方续期结果保存到旧组合账号自己的会话文件')
+            return dict(state, accessToken=access, refreshToken=refresh, accessExpiresAt=expires)
+        if state.get('_legacy_standalone'):
+            http, body = signin_request(state, SIGNIN_REFRESH)
+            fields = signin_fields(body)
+            access = fields.get('accessToken') or fields.get('access_token')
+            refresh = fields.get('refreshToken') or fields.get('refresh_token') or state['refreshToken']
+            if (http != 200 or fields.get('code') not in (0, '0') or not signin_token(access)
+                    or not signin_token(refresh)):
+                raise SafeError('官方接口未确认旧账号续期，请重新登录获取本人凭据')
+            returned_uid = fields.get('uid') or _jwt_claims(access).get('sub')
+            if returned_uid and state['uid'] and str(returned_uid) != state['uid']:
+                raise SafeError('续期回执的账号与配置不一致')
+            timeline('已在本轮内存更新访问凭据。后续任务需要时请更新本人配置。')
+            return dict(state, accessToken=access, refreshToken=refresh)
         raise SafeError('续期前须配置本人专用的 WORKBUDDY_STATE 或 WORKBUDDY_STATE_OUT')
     import fcntl
     parent = target.parent.stat()
@@ -7152,6 +7440,10 @@ def signin_refresh(state, target, expected):
 
 def signin_status(state):
     paths = SIGNIN_PATHS
+    if state.get('_workbuddyCombined') == 'ai':
+        paths = SIGNIN_PATHS[1:]
+    if state.get('_workbuddyCombined') == 'duo':
+        paths = (SIGNIN_PATHS[0], '/billing/meter/checkin-activity-status')
     if state.get('_desktop_auth'):
         # This input identifies the activity endpoint as authoritative. The
         # older general status endpoint can return an inactive placeholder.
@@ -7160,7 +7452,9 @@ def signin_status(state):
             paths += ('/billing/meter/checkin-activity-status',)
     for path in paths:
         http, body = signin_request(state, path, readonly=True)
-        if http in (401, 403):
+        if http == 403:
+            raise SafeError('官方服务要求验证，停止本账号的请求')
+        if http == 401:
             if state.get('_cpa') and http == 401 and signin_fields(body).get('code') == '12153':
                 raise SafeError('官方确认会话失效，请重新登录获取本人凭据')
             return http, None
@@ -7175,18 +7469,19 @@ def signin_status(state):
             return http, {'active': False, 'today_checked_in': None}
         if not 200 <= http < 300 or not _api_code_ok(code):
             raise SafeError('签到状态未通过 HTTP 或业务码校验')
-        if state.get('_cpa'):
-            for key, alias in (
+        for key, alias in (
                 ('active', 'Active'), ('streak_days', 'streakDays'), ('daily_credit', 'dailyCredit'),
                 ('today_credit', 'todayCredit'), ('total_credits', 'totalCredits'),
                 ('week_checkin_days', 'weekCheckinDays'), ('activity_name', 'activityName'),
-            ):
-                if key not in fields and alias in fields:
-                    fields[key] = fields[alias]
-            active = fields.get('active')
-            if type(active) in (str, int) and str(active).strip().lower() in ('0', '1', 'true', 'false'):
-                fields['active'] = str(active).strip().lower() in ('1', 'true')
+        ):
+            if key not in fields and alias in fields:
+                fields[key] = fields[alias]
+        active = fields.get('active')
+        if type(active) in (str, int) and str(active).strip().lower() in ('0', '1', 'true', 'false'):
+            fields['active'] = str(active).strip().lower() in ('1', 'true')
         checked = daily_checked(fields)
+        if (state.get('_workbuddyCombined') == 'ai' and checked is not None and 'active' not in fields):
+            fields['active'] = True
         if checked is None and fields.get('active') is not False:
             raise SafeError('缺少明确的今日签到状态')
         daily_identity(fields)
@@ -7246,6 +7541,70 @@ def signin_public_status(fields):
             continue
         result[key] = value
     return result
+
+
+def signin_credit_breakdown(state):
+    def get(route, payload):
+        http, raw = signin_request(state, '/billing/meter/get-user-resource-' + route, readonly=True, payload=payload)
+        if http in (401, 403, 429):
+            raise SafeError('资源包查询需要本人会话或服务验证，停止该账号')
+        fields = signin_fields(raw)
+        if http != 200 or not _api_code_ok(fields.get('code')):
+            return {}
+        return fields
+
+    def amount(value):
+        if (isinstance(value, str) and re.fullmatch(r'\d{1,12}(?:\.\d{1,6})?', value)
+                or type(value) in (float, int) and 0 <= value <= 10 ** 15):
+            return float(value)
+        return None
+
+    packages = get('summary', {}).get('Packages')
+    if not isinstance(packages, list):
+        return None
+    values = [amount(row.get('CycleRemainCapacity')) for row in packages if isinstance(row, dict)]
+    if not values or None in values:
+        return None
+    total = sum(values)
+    codes = [row['PackageCode'] for row in packages if isinstance(row, dict) and isinstance(row.get('PackageCode'), str)]
+    if not codes:
+        return {'total': total}
+    if len(codes) > 100:
+        return {'total': total}
+    query = {'PageNumber': 1, 'PageSize': 100, 'PackageCodes': codes, 'Status': [0, 3]}
+
+    def contribution(route, data, bonus=False):
+        rows = get(route, data).get('Accounts')
+        if not isinstance(rows, list) or len(rows) >= 100:
+            return None
+        selected = [row for row in rows if isinstance(row, dict) and (not bonus or 'bonus_pack' in str(row.get('SubProductCode', '')).lower())]
+        selected_values = [amount(row.get('CycleCapacityRemainPrecise', row.get('CycleCapacityRemain'))) for row in selected]
+        return sum(selected_values) if None not in selected_values else None
+
+    reward = contribution('free-packages', query, bonus=True)
+    purchased = contribution('paid-packages', {**query, 'NeedRenewInfo': True})
+    if reward is None or purchased is None or total < reward + purchased:
+        return {'total': total}
+    return {'total': total, 'plan': total - reward - purchased, 'reward': reward, 'purchased': purchased}
+
+
+def signin_duo_points(state):
+    code, payload = signin_request(state, '/v2/billing/meter/get-user-resource', readonly=True, payload={})
+    if code in (403, 429):
+        raise SafeError('官方积分查询需要验证或暂时限流，停止此账号请求')
+    fields = signin_fields(payload)
+    if code != 200 or not _api_code_ok(fields.get('code')):
+        raise SafeError('官方未确认积分查询成功')
+    data = payload.get('data') if isinstance(payload, dict) else None
+    response = data.get('Response') if isinstance(data, dict) else None
+    credit_info = response.get('Data') if isinstance(response, dict) else None
+    amount = daily_number(credit_info.get('TotalDosage') if isinstance(credit_info, dict) else None)
+    if amount == '-':
+        keys = ('credits', 'totalCredits', 'balance', 'TotalCount')
+        amount = next((value for key in keys if (value := daily_number(fields.get(key))) != '-'), '-')
+    if amount == '-':
+        raise SafeError('官方响应缺少可核验的积分余额')
+    return amount
 
 
 def signin_claim(state):
@@ -7310,7 +7669,8 @@ def signin_business_fields(info, points=None):
         business_result('活动截止：' + info['end_time'])
 
 
-def signin_account(index, row, action, dry, cache, target, expected, seen, *, desktop_auth=False):
+def signin_account(index, row, action, dry, cache, target, expected, seen, *, desktop_auth=False, legacy_standalone=False,
+                   duo_session=None):
     started = time.monotonic()
     auth_file = isinstance(row, pathlib.Path)
     mode_steps = {
@@ -7335,25 +7695,32 @@ def signin_account(index, row, action, dry, cache, target, expected, seen, *, de
                 if isinstance(row, SafeError):
                     raise row
                 seed = signin_state(signin_auth_file(row, desktop_auth=desktop_auth) if auth_file else row,
-                                    auth_file=auth_file, desktop_auth=desktop_auth)
+                                    auth_file=auth_file, desktop_auth=desktop_auth, legacy_standalone=legacy_standalone)
                 key = signin_key(seed)
                 state = seed if auth_file else cache.get(key, seed)
-                disabled = seed.get('disabled', False) or state.get('disabled', False)
+                if duo_session and duo_session[1]:
+                    saved, push = duo_session
+                    state = {**state, **{name: saved[name] for name in ('accessToken', 'refreshToken') if name in saved}, '_duoSave': push}
+                    expires = saved.get('expiresAt')
+                    if type(expires) in (int, float) and 0 < expires < 10 ** 14:
+                        state['accessExpiresAt'] = expires / 1000 if expires >= 10 ** 11 else expires
+                account_scope = signin_account_scope(state)
+                disabled = (seed.get('disabled', False) or state.get('disabled', False)
+                            or ('excluded', *account_scope) in seen)
                 international = state['endpoint'] == INTL_BASE
                 now = time.time()
                 can_mutate = ((action == 'auto' and (not international or desktop_auth))
                               or (action == 'trial' and international)
                               or (action == 'refresh' and target is not None))
+                duplicate_identity = action == 'auto' and state['uid'] and account_scope in seen
                 auth_keys = signin_mutation_keys(state, action, now) if can_mutate and not disabled else set()
                 if auth_keys and action == 'auto' and state is not seed:
                     # A rejected cache can fall back to this exact configured account.
                     auth_keys.update(signin_mutation_keys(seed, action, now))
                 # The same bearer and scope still identify the same login when one file omits its UID.
                 auth_keys = signin_mutation_keys_to_record(auth_keys, seen)
-                if key in seen or auth_keys is None:
-                    if not auth_file:
-                        raise SafeError('配置重复，同一账号只执行一次')
-                    report = '明文文件账号与已配置账号相同，沿用已配置账号的设置'
+                if key in seen or auth_keys is None or duplicate_identity:
+                    report = '该账号已配置，沿用先出现的同范围凭据'
                     result.update(result='DUPLICATE', report=report)
                     business_result(report)
                     TASK_RESULTS.record('skipped')
@@ -7361,15 +7728,24 @@ def signin_account(index, row, action, dry, cache, target, expected, seen, *, de
                     timeline(f'账号 {index} 阶段 {step} 结果：skipped，耗时 {time.monotonic() - tick:.2f} 秒')
                     continue
                 seen.add(key)
+                if can_mutate and not disabled and state['uid']:
+                    seen.add(account_scope)
                 seen.update(auth_keys)
                 daily_SECRETS[:] = [value for item in (seed, state)
-                                    for field in ('accessToken', 'refreshToken', 'enterpriseId', 'domain')
+                                    for field in ('accessToken', 'refreshToken', 'enterpriseId', 'tenantId', 'domain')
                                     if (value := item[field])]
                 result.update(has_refresh_token=bool(state['refreshToken']), online_checked=False)
                 for field, output in (('accessExpiresAt', 'access_seconds_left'), ('refreshExpiresAt', 'refresh_seconds_left')):
                     result[output] = int(state[field] - now) if field in state else None
                 business_values(访问凭据剩余秒数=result['access_seconds_left'],
                                 刷新凭据剩余秒数=result['refresh_seconds_left'])
+                if state.get('_workbuddyCombined') == 'duo':
+                    expires = _jwt_claims(state['refreshToken']).get('exp')
+                    if type(expires) in (int, float) and 0 < expires < 253402300799:
+                        left = int((expires - now) // 86400)
+                        if left < 7:
+                            deadline = datetime.datetime.fromtimestamp(expires, beijing_now().tzinfo).date()
+                            business_result(f'本人刷新凭据有效期至 {deadline}，请核对续期需要')
                 if auth_file:
                     result['credential_format'] = 'plaintext'
                 source = '明文登录文件' if auth_file else '私有缓存' if state is not seed else '已配置凭据'
@@ -7411,7 +7787,7 @@ def signin_account(index, row, action, dry, cache, target, expected, seen, *, de
                 business_result(result['report'])
             elif step == 2:
                 renewed = (not auth_file and action == 'auto'
-                           and state.get('accessExpiresAt', math.inf) <= time.time() + 120)
+                           and state.get('accessExpiresAt', math.inf) <= time.time() + (86400 if state.get('_duoSave') else 120))
                 if renewed:
                     state = signin_refresh(state, target, expected)
                     daily_SECRETS.extend((state['accessToken'], state['refreshToken']))
@@ -7456,6 +7832,21 @@ def signin_account(index, row, action, dry, cache, target, expected, seen, *, de
                               total_credits=info.get('total_credits'), report='回读确认今日已签到')
                 signin_business_fields(info, float(points) if isinstance(points, str) and points != '-' else points)
                 timeline(result['report'])
+            if step > 1 and state.get('_workbuddyCombined') == 'credit' and (result['result'] in ('ALREADY', 'CLAIMED')
+                    or action == 'status' and result.get('status', {}).get('today_checked_in') is True):
+                breakdown = None
+                try:
+                    breakdown = signin_credit_breakdown(state)
+                except SafeError as error:
+                    business_result(str(error))
+                if breakdown:
+                    result['balanceBreakdown'] = breakdown
+                    business_values(**{'积分余额': breakdown['total'], **{name: breakdown[key] for name, key in (
+                        ('套餐', 'plan'), ('奖励', 'reward'), ('购买', 'purchased')) if key in breakdown}})
+            if step > 1 and action == 'auto' and state.get('_workbuddyCombined') == 'duo' and result['result'] in ('ALREADY', 'CLAIMED'):
+                points = signin_duo_points(state)
+                result['balance'] = points
+                business_result(f'当前积分：{points}')
         except Exception as exc:
             outcome = 'failed'
             message = str(exc) if isinstance(exc, SafeError) else '请求或私有缓存操作失败'
@@ -7474,6 +7865,131 @@ def signin_account(index, row, action, dry, cache, target, expected, seen, *, de
 def signin_legacy_accounts():
     value = os.getenv('WORKBUDDY_ACCOUNTS', '')
     return value if value.lstrip().startswith(('{', '[')) else ''
+
+
+def workbuddy_combined_rows(*, legacy_ai_credit=False):
+    rows = []
+    profiles = (('AICREDIT_ACCOUNTS', 'platform', 'credit'),)
+    if not legacy_ai_credit:
+        profiles += (('AI_IDE_ACCOUNTS', 'service', 'ai'), ('AI_CHECKIN_ACCOUNTS', 'service', 'ai'),
+                     ('CHECKIN_ACCOUNTS', 'prefix', 'duo'))
+    for name, product_field, profile in profiles:
+        products = os.getenv(name.removesuffix('_ACCOUNTS') + '_SERVICES', '').strip().lower()
+        if profile == 'ai' and products and 'workbuddy' not in {part.strip() for part in products.split(',')}:
+            continue
+        for line in os.getenv(name, '').splitlines():
+            if not line.strip():
+                continue
+            if product_field == 'prefix':
+                prefix, separator, line = line.partition('|')
+                if not separator or prefix.strip().lower() != 'workbuddy':
+                    continue
+            try:
+                record = json.loads(line)
+            except (ValueError, RecursionError):
+                if legacy_ai_credit:
+                    rows.append(SafeError('旧 AI 积分账号必须为 JSON 对象'))
+                elif product_field == 'prefix':
+                    rows.append(SafeError('旧 WorkBuddy 组合凭据必须为 JSON'))
+                continue
+            if legacy_ai_credit and (not isinstance(record, dict)
+                    or record.get('platform', 'workbuddy') not in ('workbuddy', 'trae')):
+                rows.append(SafeError('旧 AI 积分账号须为对象，platform 只支持 workbuddy 或 trae'))
+                continue
+            if not isinstance(record, dict) or (product_field != 'prefix'
+                    and record.get(product_field, 'workbuddy' if profile == 'credit' else '') != 'workbuddy'):
+                continue
+            endpoint = 'https://www.workbuddy.cn' if profile == 'duo' else CBDOMAIN
+            if name == 'AI_CHECKIN_ACCOUNTS' and os.getenv('WORKBUDDY_DOMAIN', '').strip() == 'www.codebuddy.com':
+                endpoint = 'https://www.codebuddy.com'
+            if profile == 'credit' and (prior := record.get('api_base')):
+                if not isinstance(prior, str):
+                    rows.append(SafeError('旧 AI 积分账号地址无效'))
+                    continue
+                known = prior if '://' in prior else 'https://' + prior
+                if known.rstrip('/') not in {'https://' + host for host in DAILY_COMPAT_HOSTS}:
+                    rows.append(SafeError('旧 AI 积分账号需填写 WorkBuddy 官方兼容根地址'))
+                    continue
+                endpoint = known.rstrip('/')
+            if profile == 'duo':
+                record = {**record, 'userAgent': SIGNIN_EXPORT_UA}
+                for field in ('uid', 'enterpriseId', 'tenantId'):
+                    if type(record.get(field)) is int:
+                        record[field] = str(record[field])
+            elif profile == 'ai':
+                # The old AI IDE WorkBuddy branch never refreshed the credentials.
+                record.pop('refresh_token', None)
+                record.pop('refreshToken', None)
+            rows.append({**record, 'endpoint': endpoint, '_workbuddyCombined': profile,
+                         '_disabledByRoster': record.get('excluded') is True or record.get('enabled') is False})
+    if not rows and not legacy_ai_credit:
+        raw_tokens = [line.strip() for line in os.getenv('WORKBUDDY_ACCESS_TOKEN', '').splitlines() if line.strip()]
+        user_ids = os.getenv('WORKBUDDY_UID', '').splitlines()
+        if raw_tokens and user_ids and len(raw_tokens) != len(user_ids):
+            return [SafeError('旧 WORKBUDDY_UID 的行数须和访问令牌一致')]
+        old_domain = os.getenv('WORKBUDDY_DOMAIN', '').strip()
+        endpoint = 'https://www.codebuddy.com' if old_domain == 'www.codebuddy.com' else CBDOMAIN
+        rows.extend({'accessToken': token, 'uid': user_ids[index].strip() if index < len(user_ids) else '',
+                     'endpoint': endpoint, '_workbuddyCombined': 'ai'} for index, token in enumerate(raw_tokens))
+    return rows
+
+
+def standalone_daily_workbuddy_rows():
+    product = os.getenv('DAILY_CHECKIN_PRODUCT', '').strip().lower()
+    if product and product != 'workbuddy':
+        return []
+    candidates = [line.partition('|') for line in os.getenv('DAILY_CHECKIN_ACCOUNTS', '').splitlines() if line.strip()]
+    if not product and len({prefix.strip().lower() for prefix, bar, _ in candidates if bar}) > 1:
+        return []
+    rows = []
+    for prefix, bar, contents in candidates:
+        if bar and prefix.strip().lower() == 'workbuddy':
+            try:
+                record = json.loads(contents)
+            except (ValueError, RecursionError):
+                record = None
+            if not isinstance(record, dict):
+                rows.append(SafeError('旧每日积分签到账号必须为单行 JSON'))
+                continue
+            rows.append({**record, 'endpoint': CBDOMAIN, 'userAgent': 'WorkBuddy/5.3.13'})
+    return rows
+
+
+def write_daily_roster_state(rows):
+    directory = os.getenv('CHECKIN_BASE_DIR', '').strip()
+    if not directory or not rows:
+        return
+    folder = pathlib.Path(directory)
+    target = folder / 'state.json'
+    temp = None
+    try:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with (folder / '.daily-checkin-state.lock').open('a') as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            if target.is_symlink() or target.exists() and (not target.is_file() or target.stat().st_size > 262144):
+                raise ValueError()
+            prior = json.loads(target.read_text(encoding='utf-8')) if target.exists() else {}
+            if not isinstance(prior, dict):
+                raise ValueError()
+            today = beijing_now().isoformat(timespec='seconds')
+            detail = [{'name': 'WorkBuddy', 'ok': row['result'] in ('ALREADY', 'CLAIMED'), 'msg': row['report']}
+                      for row in rows]
+            prior['lastRun'] = {'when': today, 'date': today[:10], 'mode': 'real', 'total': len(detail),
+                                'success': sum(row['ok'] for row in detail), 'detail': detail}
+            with tempfile.NamedTemporaryFile(mode='w', dir=folder, prefix='.daily-checkin-',
+                                             encoding='utf-8', delete=False) as handle:
+                temp = pathlib.Path(handle.name)
+                json.dump(prior, handle, ensure_ascii=False, indent=2)
+                handle.write('\n')
+            os.replace(temp, target)
+    except (OSError, ValueError, TypeError):
+        timeline('⚠️ 无法更新旧每日积分状态文件')
+    finally:
+        if temp:
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def signin_auth_paths():
@@ -7496,11 +8012,213 @@ def signin_desktop_paths(directory):
     return files
 
 
+LEDGER_MAX_BYTES = 262144
+LEDGER_STAGE = '积分到期台账'
+
+
+def workbuddy_ledger_date(value):
+    if not isinstance(value, str) or not re.match(r'^\d{4}-\d{2}-\d{2}', value):
+        return None
+    try:
+        stamp = datetime.datetime.fromisoformat(value.removesuffix('Z') + ('+00:00' if value.endswith('Z') else ''))
+    except ValueError:
+        return None
+    return stamp.astimezone(beijing_now().tzinfo).date() if stamp.tzinfo else stamp.date()
+
+
+def workbuddy_ledger_path():
+    raw = os.getenv('WORKBUDDY_STATE_DIR', '').strip()
+    if not raw:
+        raise SafeError('手工台账需要本人私有 WORKBUDDY_STATE_DIR')
+    path = pathlib.Path(raw).expanduser()
+    attributes = path.lstat()
+    if not daily_stat.S_ISDIR(attributes.st_mode) or attributes.st_uid != os.getuid() or attributes.st_mode & 0o077:
+        raise SafeError('台账目录须为本人拥有、权限 0700 的目录')
+    return path / 'credits_expiry.json'
+
+
+def read_workbuddy_ledger(path):
+    try:
+        file = signin_private_open(path, os.O_RDONLY)
+    except FileNotFoundError:
+        return []
+    with os.fdopen(file, 'rb') as stream:
+        raw = stream.read(LEDGER_MAX_BYTES + 1)
+    if len(raw) > LEDGER_MAX_BYTES:
+        raise SafeError('台账超过大小上限')
+    entries = json.loads(raw)
+    if not isinstance(entries, list):
+        raise SafeError('台账记录须为数组')
+    identifiers = set()
+    for item in entries:
+        if (not isinstance(item, dict) or type(item.get('id')) is not int or not 0 < item['id'] < 10 ** 15
+                or item['id'] in identifiers or type(item.get('amount')) is not int or not 0 <= item['amount'] < 10 ** 15
+                or workbuddy_ledger_date(item.get('expire_date')) is None):
+            raise SafeError('台账存在无效条目或重复编号')
+        identifiers.add(item['id'])
+    return entries
+
+
+def write_workbuddy_ledger(path, entries):
+    payload = json.dumps(entries, ensure_ascii=False, indent=2).encode()
+    if len(payload) > LEDGER_MAX_BYTES:
+        raise SafeError('台账超过大小上限')
+    descriptor, temp = tempfile.mkstemp(dir=path.parent, prefix='.credits-')
+    try:
+        with os.fdopen(descriptor, 'wb') as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, path)
+    finally:
+        pathlib.Path(temp).unlink(missing_ok=True)
+
+
+def ledger_due(entries):
+    today = beijing_today()
+    upcoming = sorted((item for item in entries if 0 <= (workbuddy_ledger_date(item['expire_date']) - today).days <= 7),
+                      key=lambda item: workbuddy_ledger_date(item['expire_date']))
+    prefix = f'近 7 天到期 {len(upcoming)} 笔，合计 {sum(item["amount"] for item in upcoming)} 积分'
+    details = [f'#{item["id"]} {item["amount"]} 积分 · {workbuddy_ledger_date(item["expire_date"])} 到期'
+               for item in upcoming[:5]]
+    return '；'.join([prefix, *details])
+
+
+def ledger_display(entries, as_json):
+    def clean(text):
+        if (not isinstance(text, str) or len(text) > 80 or not re.fullmatch(r'[\w .·（）()\-]*', text)
+                or re.search(r'[A-Za-z0-9_-]{20,}|(?:\d[ -]?){8,}|eyJ|token|cookie|session|bearer|device', text, re.I)):
+            return ''
+        return text
+
+    content = []
+    for item in entries:
+        row = {'id': item['id'], 'amount': item['amount'], 'expire_date': str(workbuddy_ledger_date(item['expire_date'])),
+               'type': clean(item.get('type')), 'source': clean(item.get('source'))}
+        if created := workbuddy_ledger_date(item.get('created')):
+            row['created'] = created.isoformat()
+        content.append(row)
+    if as_json:
+        print(json.dumps(content, ensure_ascii=False, separators=(',', ':')))
+        return
+    for row in content:
+        timeline(f'台账 #{row["id"]} · {row["type"]} · {row["amount"]} 积分 · {row["expire_date"]}')
+
+
+def workbuddy_ledger_command(args, dry):
+    supplied_add = any(value is not None for value in (args.type, args.amount, args.expire, args.source))
+    if args.credits == 'add':
+        if (args.id is not None or not args.type or type(args.amount) is not int or not 0 <= args.amount < 10 ** 15
+                or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', args.expire or '') or workbuddy_ledger_date(args.expire) is None
+                or any(len(value) > 80 or not value.isprintable() for value in (args.type, args.source or ' '))):
+            raise SafeError('添加须提供类型、有效日期和非负积分，请核对原台账参数')
+    elif supplied_add or (args.credits == 'remove' and not (args.id and 0 < args.id < 10 ** 15)) or (
+            args.credits == 'list' and args.id is not None):
+        raise SafeError('台账命令选项无效')
+    if not os.getenv('WORKBUDDY_STATE_DIR', '').strip():
+        raise SafeError('手工台账需要本人私有 WORKBUDDY_STATE_DIR')
+    if dry:
+        return 'skipped', '断网预演，已校验台账命令参数'
+    path = workbuddy_ledger_path()
+    if args.credits == 'list':
+        entries = read_workbuddy_ledger(path)
+        ledger_display(entries, args.json)
+        return 'success', f'已查询 {len(entries)} 条台账记录；{ledger_due(entries)}'
+    lock = signin_private_open(path.with_suffix('.lock'), os.O_RDWR | os.O_CREAT)
+    with os.fdopen(lock, 'rb') as handle:
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SafeError('另一进程正在修改手工台账') from None
+        entries = read_workbuddy_ledger(path)
+        if args.credits == 'add':
+            ident = max((item['id'] for item in entries), default=0) + 1
+            if ident >= 10 ** 15:
+                raise SafeError('台账已达编号上限')
+            item = {'id': ident, 'type': args.type, 'amount': args.amount, 'expire_date': args.expire,
+                    'source': args.source or '', 'created': beijing_today().isoformat()}
+            write_workbuddy_ledger(path, [*entries, item])
+            if args.json:
+                ledger_display([item], True)
+            return 'success', f'已添加编号 {ident} · {args.amount} 积分'
+        remaining = [item for item in entries if item['id'] != args.id]
+        if len(remaining) == len(entries):
+            raise SafeError('未找到该台账编号')
+        write_workbuddy_ledger(path, remaining)
+        return 'success', f'已删除编号 {args.id}'
+
+
+def workbuddy_ledger_main(argv):
+    parser = RedactedArgumentParser(description='WorkBuddy 手工积分到期台账')
+    parser.add_argument('--credits', required=True, choices=('list', 'add', 'remove'))
+    parser.add_argument('--type')
+    parser.add_argument('--amount', type=int)
+    parser.add_argument('--expire')
+    parser.add_argument('--source')
+    parser.add_argument('--id', type=int)
+    parser.add_argument('--json', action='store_true')
+    parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--no-notify', action='store_true')
+    began = time.monotonic()
+    dry = '--dry-run' in argv or any(os.getenv(name, '').strip().lower() in daily_TRUE
+                                   for name in ('WORKBUDDY_DRY_RUN', 'CHECKIN_DRY_RUN'))
+    timeline('📋 手工积分到期台账 · ' + ('断网预演' if dry else '本地运行'))
+    timeline('开始时间：' + beijing_now().isoformat(timespec='seconds'))
+    TASK_RESULTS.details.setdefault(LEDGER_STAGE, dict.fromkeys(('success', 'already_complete', 'skipped', 'failed'), 0))
+    TASK_RESULTS.begin(0, LEDGER_STAGE)
+    try:
+        result, note = workbuddy_ledger_command(parser.parse_args(argv), dry)
+    except (SafeError, OSError, ValueError, RecursionError):
+        result, note = 'failed', '台账操作未通过参数、资料或权限核验'
+    failed = int(result == 'failed')
+    status = 'failure' if failed else 'dry-run' if dry else 'success'
+    TASK_RESULTS.record(result)
+    business_result(note)
+    summary = {'accounts': 0, 'failed': failed, 'status': status}
+    summary['notification'] = TASK_RESULTS.attach(summary, dry, 'WorkBuddy 积分到期台账',
+                                                  disabled='--no-notify' in argv, selectors=SIGNIN_SELECTORS)
+    summary['elapsedSeconds'] = round(time.monotonic() - began, 3)
+    timeline(f'🏁 完成 · 耗时 {summary["elapsedSeconds"]} 秒 · {status}')
+    print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+    print(TASK_RESULTS.footer, flush=True)
+    return failed
+
+
+def wbipc_compatible_result(result):
+    status = result.get('status') or {}
+    state = {'CLAIMED': 'success', 'ALREADY': 'already', 'INACTIVE': 'inactive',
+             'DRY_RUN': 'dry-run', 'ERROR': 'failed', 'DUPLICATE': 'skipped'}.get(result['result'])
+    if state is None:
+        state = 'already' if status.get('today_checked_in') is True else 'inactive' if status.get('active') is False else 'pending'
+    legacy = {'state': state, 'account': result['account']}
+    legacy.update({key: status[key] for key in ('today_checked_in', 'streak_days', 'total_credits', 'checkin_dates') if key in status})
+    if state in ('success', 'already'):
+        received = result.get('credit')
+        if received is None:
+            received = status.get('today_credit')
+        if isinstance(received, (int, float, str)) and re.fullmatch(r'\d+(?:\.\d+)?', str(received)):
+            legacy['credit'] = float(received) if '.' in str(received) else int(received)
+    if state == 'success':
+        legacy['is_streak_day'] = status.get('is_streak_day') is True
+    return legacy
+
+
 def signin_main(argv, *, include_directory=False):
     global DRY, SIGNIN_VERBOSE
     started = time.monotonic()
+    legacy_ai_credit = '--legacy-ai-credit' in argv
+    legacy_daily_rows = [] if legacy_ai_credit else standalone_daily_workbuddy_rows()
+    combined = workbuddy_combined_rows(legacy_ai_credit=legacy_ai_credit)
     dry = any(os.getenv(name, '').strip().lower() in daily_TRUE
-              for name in ('WORKBUDDY_DRY_RUN', 'WORKBUDDY_SIGNIN_DRY_RUN')) or '--dry-run' in argv
+              for name in ('WORKBUDDY_DRY_RUN', 'WORKBUDDY_SIGNIN_DRY_RUN')) or '--dry-run' in argv or (
+                  bool(legacy_daily_rows) and 'WORKBUDDY_DRY_RUN' not in os.environ
+                  and os.getenv('DAILY_CHECKIN_DRY_RUN', '').strip().lower() in daily_TRUE)
+    if legacy_ai_credit:
+        dry = dry or os.getenv('AICREDIT_DRY_RUN', '').strip().lower() in daily_TRUE
+    elif not dry and combined and 'WORKBUDDY_DRY_RUN' not in os.environ:
+        dry = any(os.getenv(name, '').strip().lower() in daily_TRUE for name in (
+            'AICREDIT_DRY_RUN', 'CHECKIN_DRY_RUN', 'AI_CHECKIN_DRY_RUN',
+        ))
     DRY = dry
     timeline(f'========== {SIGNIN_TITLE} ==========')
     timeline('开始时间：' + datetime.datetime.now().isoformat(timespec='seconds'))
@@ -7508,7 +8226,12 @@ def signin_main(argv, *, include_directory=False):
     parser.add_argument('action', nargs='?',
                         choices=('auto', 'status', 'doctor', 'accounts', *SIGNIN_EXTRA_STAGES, *SIGNIN_ACTION_ALIASES),
                         help='签到、只读状态、离线自检、离线账号清单、只读积分日报、国际试用包或显式续期')
+    parser.add_argument('--legacy-ai-credit', action='store_true', help='只处理 AICREDIT_ACCOUNTS 的旧 WorkBuddy 账号')
     parser.add_argument('--check', action='store_true', help='只读查询，与 status 等价')
+    reminders = parser.add_mutually_exclusive_group()
+    reminders.add_argument('--remind', action='store_true', help='显示近期活动和手工积分台账到期日期')
+    reminders.add_argument('--no-remind', action='store_false', dest='remind', help='跳过到期提醒（默认）')
+    parser.set_defaults(remind=False)
     parser.add_argument('--show-status', action='store_true', help='查询签到状态，不发送通知')
     parser.add_argument('--scheduled', action='store_true', help='按北京时间主签到时间保护补跑')
     parser.add_argument('--start-time', metavar='HH:MM', help='配合 --scheduled 指定主签到时间，默认 09:00')
@@ -7525,6 +8248,7 @@ def signin_main(argv, *, include_directory=False):
     rows, results = [], []
     offline = dry or '-h' in argv or '--help' in argv
     args = None
+    reminder_info = []
     try:
         args = parser.parse_args(argv)
         SIGNIN_VERBOSE = args.verbose
@@ -7536,6 +8260,8 @@ def signin_main(argv, *, include_directory=False):
         if check and requested not in (None, 'status'):
             raise SafeError('状态查询参数只用于签到状态查询')
         action = 'status' if check else requested or 'auto'
+        if legacy_ai_credit and action not in ('auto', 'status'):
+            raise SafeError('--legacy-ai-credit 仅用于 auto 或 status')
         if args.start_time is not None and not args.scheduled:
             raise SafeError('--start-time 需配合 --scheduled')
         if args.scheduled:
@@ -7549,20 +8275,29 @@ def signin_main(argv, *, include_directory=False):
             status = 'dry-run' if dry else 'skipped'
             timeline(f'北京时间未到主签到时间 {start_time}，跳过本轮补跑')
         else:
-            raw = next((value for value in (os.getenv('WORKBUDDY_SIGNIN_ACCOUNTS', ''), signin_legacy_accounts(),
-                                            os.getenv('WORKBUDDY_AUTH', '')) if value.strip()), '')
-            rows = signin_rows(raw)
-            source_setting = os.getenv('WORKBUDDY_STATE', '').strip()
-            target_setting = os.getenv('WORKBUDDY_STATE_OUT', '').strip()
+            canonical_rows = [] if legacy_ai_credit else signin_rows(os.getenv('WORKBUDDY_SIGNIN_ACCOUNTS', ''))
+            legacy_rows = [] if legacy_ai_credit else signin_rows(signin_legacy_accounts())
+            legacy_range = range(len(canonical_rows) + 1, len(canonical_rows) + len(legacy_rows) + 1)
+            rows = [*canonical_rows, *legacy_rows]
+            if not legacy_ai_credit:
+                rows.extend(signin_rows(os.getenv('WORKBUDDY_AUTH', '')))
+            daily_range = range(len(rows) + 1, len(rows) + len(legacy_daily_rows) + 1)
+            rows.extend(legacy_daily_rows)
+            combo_base = len(rows) + 1
+            rows.extend(combined)
+            duo_indexes = {index for index, row in enumerate(combined, combo_base)
+                           if isinstance(row, dict) and row.get('_workbuddyCombined') == 'duo'}
+            source_setting = '' if legacy_ai_credit else os.getenv('WORKBUDDY_STATE', '').strip()
+            target_setting = '' if legacy_ai_credit else os.getenv('WORKBUDDY_STATE_OUT', '').strip()
             source = pathlib.Path(source_setting).expanduser() if source_setting else None
             target = pathlib.Path(target_setting).expanduser() if target_setting else source
             cache = signin_cache_read(source)
             expected = cache if target == source else signin_cache_read(target)
             cache = {**cache, **expected}
-            if not raw:
+            if not rows:
                 rows = list(cache.values())
             desktop_paths = set()
-            if action in ('auto', 'status', 'doctor', 'accounts'):
+            if not legacy_ai_credit and action in ('auto', 'status', 'doctor', 'accounts'):
                 explicit_paths = signin_auth_paths()
                 rows.extend(explicit_paths)
                 directory = os.getenv('WB_AUTH_DIR', '').strip() if include_directory and (requested or check) else ''
@@ -7579,6 +8314,8 @@ def signin_main(argv, *, include_directory=False):
                         rows.extend(new_paths)
                         desktop_paths.update(new_paths)
             if not rows:
+                if legacy_ai_credit:
+                    raise SafeError('AICREDIT_ACCOUNTS 中未配置旧 WorkBuddy 账号')
                 raise SafeError('请配置 WORKBUDDY_SIGNIN_ACCOUNTS，每个非空行一个账号 JSON；也可提供本人的明文登录文件')
             selected = list(enumerate(rows, 1))
             if args.only is not None:
@@ -7596,11 +8333,55 @@ def signin_main(argv, *, include_directory=False):
                     raise SafeError('登录文件名对应多个账号，请改用 --only 指定账号序号')
                 rows = [row for _, row in selected]
             timeline(f'账号数量：{len(selected)}')
+            if action == 'auto' and not dry and not canonical_rows and legacy_rows:
+                try:
+                    limit = int(os.getenv('WORKBUDDY_JITTER_MAX', '600'))
+                except ValueError:
+                    raise SafeError('WORKBUDDY_JITTER_MAX 须为 0 至 3600 的整数秒数') from None
+                if not 0 <= limit <= 3600:
+                    raise SafeError('WORKBUDDY_JITTER_MAX 须为 0 至 3600 的整数秒数')
+                if limit:
+                    wait = random.uniform(0, limit)
+                    timeline(f'⏳ 旧账号错峰等待 {wait:.1f} 秒')
+                    time.sleep(wait)
             seen = set()
+            for row in combined:
+                if isinstance(row, dict) and row.get('_disabledByRoster') is True:
+                    try:
+                        seen.add(('excluded', *signin_account_scope(signin_state(row))))
+                    except SafeError:
+                        continue
             for index, row in selected:
                 desktop_auth = isinstance(row, pathlib.Path) and row in desktop_paths
-                results.append(signin_account(index, row, action, dry, cache, target, expected, seen,
-                                              desktop_auth=desktop_auth))
+                try:
+                    with legacy_duo_session('workbuddy', row if isinstance(row, dict) else {}, enabled=(
+                            index in duo_indexes and not dry and action == 'auto' and target is None)) as duo_session:
+                        results.append(signin_account(index, row, action, dry, cache, target, expected, seen,
+                                                      desktop_auth=desktop_auth, legacy_standalone=index in legacy_range,
+                                                      duo_session=duo_session))
+                except (OSError, ValueError, RecursionError):
+                    invalid = SafeError('无法读取或锁定此账号的旧组合私有会话')
+                    results.append(signin_account(index, invalid, action, dry, cache, target, expected, seen))
+                if index in duo_indexes and args.json and action in ('auto', 'status'):
+                    print('WBIPC_RESULT:' + json.dumps(wbipc_compatible_result(results[-1]),
+                          ensure_ascii=False, separators=(',', ':')), flush=True)
+            if not dry and action == 'auto':
+                write_daily_roster_state([row for row in results if row['account'] in daily_range])
+            if args.remind:
+                today = beijing_today()
+                for row in results:
+                    expiry = workbuddy_ledger_date((row.get('status') or {}).get('end_time'))
+                    if expiry and 0 <= (expiry - today).days <= 3:
+                        reminder_info.append(f'账号 {row["account"]} · 加油站活动截止 {expiry}，还有 {(expiry - today).days} 天')
+                if dry:
+                    reminder_info.append('断网预演，跳过读取手工到期台账')
+                elif os.getenv('WORKBUDDY_STATE_DIR', '').strip():
+                    try:
+                        reminder_info.append(ledger_due(read_workbuddy_ledger(workbuddy_ledger_path())))
+                    except (SafeError, OSError, ValueError, RecursionError):
+                        reminder_info.append('无法读取手工到期台账')
+                for note in reminder_info:
+                    timeline(note)
     except SystemExit:
         timeline('模式：' + ('断网预演' if dry else '帮助'))
         status = 'help'
@@ -7627,7 +8408,7 @@ def signin_main(argv, *, include_directory=False):
         summary['scheduleDeferred'] = True
     delivery = TASK_RESULTS.attach(summary, offline, SIGNIN_TITLE,
                                    disabled=schedule_wait or status_alias or '--no-notify' in argv,
-                                   selectors=SIGNIN_SELECTORS)
+                                   selectors=SIGNIN_SELECTORS, extra_lines=reminder_info)
     summary['notification'] = delivery
     summary['durationSeconds'] = round(time.monotonic() - started, 2)
     summary['finishTime'] = datetime.datetime.now().isoformat(timespec='seconds')
@@ -7642,20 +8423,1576 @@ def signin_main(argv, *, include_directory=False):
              f'跳过 {totals["skipped"]}，失败 {totals["failed"]}')
     timeline(f'完成时间：{summary["finishTime"]}；耗时 {summary["durationSeconds"]} 秒；通知：{delivery}；最终状态：{status}')
     print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+    print(TASK_RESULTS.footer, flush=True)
     return code
+
+
+
+
+import http.client
+import stat
+from collections.abc import Mapping
+from pathlib import Path
+
+BUDDY_TRAVEL_ROOT = '/v2/activity/growth/buddy/travel'
+BUDDY_TRAVEL_STATES = {'idle': '空闲', 'traveling': '旅行中', 'arrived': '已到达'}
+BUDDY_MODULES = {'checkin': '每日签到', 'travel': 'Buddy 旅行', 'buddy': '搭档信息', 'tasks': '成长计划'}
+BUDDY_RUN_SECONDS = 6 * 3600
+BUDDY_LEG_SECONDS = 4 * 3600
+BUDDY_POLLS_PER_LEG = 3
+BUDDY_WRITES_PER_RUN = 8
+BUDDY_STATE_MAX_BYTES = 256 * 1024
+BUDDY_CST = datetime.timezone(datetime.timedelta(hours=8))
+BUDDY_STATUS_TEXT = {'success': '成功', 'partial-failure': '部分失败', 'failure': '失败',
+                     'configuration-error': '配置错误'}
+
+
+class BuddyCompatError(Exception):
+    """Safe diagnostic for a single authenticated account operation."""
+
+    def __init__(self, message, *, halted=False, ambiguous=False, code=None):
+        super().__init__(message)
+        self.halted = halted
+        self.ambiguous = ambiguous
+        self.code = code
+
+
+def buddy_uint(value):
+    if isinstance(value, str) and re.fullmatch(r'[0-9]{1,18}', value):
+        value = int(value)
+    if type(value) is not int or not 0 <= value <= 10 ** 18:
+        raise BuddyCompatError('服务端积分或计数格式无效')
+    return value
+
+
+def buddy_time(value):
+    if type(value) not in (int, float) or not 0 <= value <= 10 ** 18:
+        raise BuddyCompatError('服务端旅行时间格式无效')
+    return value
+
+
+def buddy_text(value, private=()):
+    if not isinstance(value, str):
+        return ''
+    value = re.sub(r'https?://\S+', '[链接已隐藏]', value, flags=re.I)
+    value = re.sub(r'\b(?:bearer\s+\S+|(?:cookie|token|session|signature|device[_-]?id|phone|mobile)\s*[:=]\s*\S+)',
+                   '[已隐藏]', value, flags=re.I)
+    value = re.sub(r'(?<!\d)1[3-9]\d{9}(?!\d)|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b',
+                   '[已隐藏]', value, flags=re.I)
+    for secret in sorted((item for item in private if isinstance(item, str) and item), key=len, reverse=True):
+        value = value.replace(secret, '[已隐藏]')
+    return ''.join(character if character.isprintable() else ' ' for character in value).strip()[:160]
+
+
+def buddy_travel_state(data):
+    if (not isinstance(data, Mapping) or not isinstance(data.get('state'), str)
+            or data['state'] not in BUDDY_TRAVEL_STATES):
+        raise BuddyCompatError('旅行状态响应缺少有效状态')
+    value = data.get('daily_limit_reached')
+    if value is not None and type(value) is not bool and not (type(value) is int and value in (0, 1)):
+        raise BuddyCompatError('旅行次数上限标记格式无效')
+    for tick in ('arrive_at', 'server_now'):
+        if data.get(tick) is not None:
+            buddy_time(data[tick])
+    return data
+
+
+def buddy_travel_locations(data, clean):
+    if not isinstance(data, Mapping) or not isinstance(data.get('locations'), list):
+        raise BuddyCompatError('服务端未返回旅行地点列表')
+    options = []
+    for row in data['locations']:
+        if not isinstance(row, Mapping):
+            raise BuddyCompatError('目的地响应格式无效')
+        identifier = buddy_uint(row.get('id'))
+        if identifier == 0:
+            raise BuddyCompatError('目的地编号无效')
+        options.append({'id': identifier, 'name': clean(row.get('name')), 'code': clean(row.get('code')),
+                        'reward_credit_max': buddy_uint(row.get('reward_credit_max') or 0),
+                        'duration_hours_min': buddy_time(row.get('duration_hours_min') or 0)})
+    return options
+
+
+def buddy_travel_pick(options, strategy, choice):
+    if not options:
+        raise BuddyCompatError('服务端未返回可出发的目的地')
+    if strategy == 'max_reward':
+        return max(options, key=lambda row: (row['reward_credit_max'], -row['duration_hours_min']))
+    if strategy == 'random':
+        return choice(options)
+    if not isinstance(strategy, str) or not re.fullmatch(r'fixed:[1-9][0-9]{0,11}', strategy):
+        raise BuddyCompatError('旅行地点策略无效')
+    chosen = next((row for row in options if row['id'] == int(strategy[6:])), None)
+    if chosen is None:
+        raise BuddyCompatError('指定目的地不在官方可选列表')
+    return chosen
+
+
+def buddy_travel_run(request, *, depart=False, wait=False, strategy='max_reward', claim_scope='legacy',
+                     dry_run=False, emit=None, clean=buddy_text, permitted=lambda: True,
+                     monotonic=time.monotonic, wall_time=time.time, sleep=time.sleep, choice=random.choice):
+    """Run one account's legacy travel stage, returning its public report block.
+
+    request(path, method, body) returns checked service data. It raises BuddyCompatError
+    for API failures. For verification, authorization, or rate limits use halted=True.
+    Only a transport error with an unknown write result may set ambiguous=True.
+    permitted() can enforce a host-wide deadline or budget; it is checked around waits.
+    The claim_scope is fixed when the caller selects the authenticated account mode.
+    """
+    result = {'module': 'travel', 'rounds': [], 'credits_gained': 0, 'letters': [],
+              'state': '', 'waiting_for': None, 'locations': []}
+    if dry_run:
+        return {**result, 'outcome': 'skipped', 'message': '离线预演，跳过旅行网络请求与等待', 'dry_run': True}
+
+    if emit is None:
+        emit = lambda message, status='success': None
+    if claim_scope not in ('legacy', 'record'):
+        raise BuddyCompatError('旅行领奖模式需要由账号入口确定')
+
+    def guard():
+        if not permitted():
+            raise BuddyCompatError('运行时限或额度已到，停止旅行阶段', halted=True)
+
+    def call(route, method='GET', body=None):
+        guard()
+        return request(f'{BUDDY_TRAVEL_ROOT}/{route}', method, body)
+
+    def status():
+        data = buddy_travel_state(call('status'))
+        emit('旅行状态查询成功 · ' + BUDDY_TRAVEL_STATES[data['state']])
+        return data
+
+    def location_name(data):
+        row = data.get('location')
+        return clean(row.get('name') if isinstance(row, Mapping) else row)
+
+    def claim(data):
+        body = {}
+        if claim_scope == 'record':
+            record = data.get('record_id')
+            if type(record) not in (str, int) or record in ('', 0):
+                raise BuddyCompatError('已到达但缺少本次旅行记录，停止领奖')
+            body['record_id'] = record
+        receipt = call('claim', 'POST', body)
+        if not isinstance(receipt, Mapping):
+            raise BuddyCompatError('缺少旅行奖励回执')
+        credit = buddy_uint(receipt.get('reward_credit'))
+        name = location_name(data)
+        result['credits_gained'] += credit
+        result['rounds'].append({'action': 'claim', 'credit': credit, 'location': name})
+        result['waiting_for'] = None
+        if isinstance(receipt.get('state'), str) and receipt['state'] in BUDDY_TRAVEL_STATES:
+            result['state'] = receipt['state']
+        emit(f'确认领取旅行奖励 · {name or "旅行地点"} · +{credit} 积分')
+        letter = receipt.get('letter')
+        if isinstance(letter, Mapping):
+            public = {'location': name, 'text': clean(letter.get('text')), 'guide_text': clean(letter.get('guide_text'))}
+            if public['text'] or public['guide_text']:
+                result['letters'].append(public)
+                emit(f'明信片 · {(public["text"] or public["guide_text"])[:80]}')
+
+    outcome = 'skipped'
+    message = '达到本轮旅行处理上限'
+    overall_deadline = monotonic() + BUDDY_RUN_SECONDS
+    waiting_deadline = None
+    polls = 0
+    departures_blocked = False
+    try:
+        data = status()
+        config_error = None
+        locations = []
+        try:
+            locations = buddy_travel_locations(call('config'), clean)
+            result['locations'] = [{key: row[key] for key in ('id', 'name', 'code')} for row in locations]
+            emit(f'旅行地点配置查询成功 · {len(locations)} 个地点')
+        except BuddyCompatError as error:
+            if error.halted:
+                raise
+            config_error = error
+            emit('旅行地点配置未确认', 'warning')
+
+        while len(result['rounds']) < BUDDY_WRITES_PER_RUN and monotonic() < overall_deadline:
+            guard()
+            state = result['state'] = data['state']
+            if state == 'arrived':
+                claim(data)
+                outcome = 'success'
+                message = f'旅行奖励已领取，共获得 {result["credits_gained"]} 积分'
+                if not depart or departures_blocked or len(result['rounds']) >= BUDDY_WRITES_PER_RUN:
+                    break
+                data = status()
+                result['state'] = data['state']
+                if data['state'] == 'arrived':
+                    message = '领奖回读仍显示已到达，本轮停止后续操作'
+                    emit(message, 'warning')
+                    break
+                waiting_deadline, polls = None, 0
+                continue
+
+            if state == 'traveling':
+                arrive = data.get('arrive_at')
+                server_now = data.get('server_now') or wall_time()
+                remain = max(0, int(arrive - server_now)) if arrive else None
+                name = location_name(data) or '途中'
+                result['waiting_for'] = {'remain_seconds': remain, 'location': name}
+                message = f'Buddy 正在「{name}」旅行'
+                if remain is None:
+                    if wait:
+                        raise BuddyCompatError('缺少有效到达时间，无法等待')
+                    break
+                message += f'，预计 {remain} 秒后到达'
+                if not wait:
+                    break
+                if waiting_deadline is None:
+                    waiting_deadline = min(overall_deadline, monotonic() + BUDDY_LEG_SECONDS)
+                pause = remain + 3
+                if pause > waiting_deadline - monotonic() or polls >= BUDDY_POLLS_PER_LEG:
+                    message += '，达到本轮等待限制'
+                    break
+                emit(f'等待旅行到达 · {pause} 秒', 'warning')
+                # Check an external budget during a long optional wait. The server is
+                # still queried at the old arrival cadence, at most three times per leg.
+                until = monotonic() + pause
+                while True:
+                    guard()
+                    remaining = until - monotonic()
+                    if remaining <= 0:
+                        break
+                    sleep(min(remaining, 30))
+                data = status()
+                polls += 1
+                continue
+
+            result['waiting_for'] = None
+            if data.get('daily_limit_reached') in (True, 1):
+                outcome = 'already' if outcome == 'skipped' else outcome
+                message = '今日旅行次数已达上限'
+                break
+            if not depart or departures_blocked:
+                message = '旅行空闲，未启用新的出发操作' if not depart else '已经过回读，本轮不重复发车'
+                break
+            if data.get('daily_limit_reached') not in (False, 0):
+                raise BuddyCompatError('今日旅行次数标记未知，停止派遣')
+            if config_error:
+                raise config_error
+            destination = buddy_travel_pick(locations, strategy, choice)
+            try:
+                data = buddy_travel_state(call('depart', 'POST', {'location_id': destination['id']}))
+            except BuddyCompatError as error:
+                if error.halted or not error.ambiguous:
+                    raise
+                observed = status()
+                if observed['state'] in ('traveling', 'arrived') or observed.get('daily_limit_reached') in (True, 1):
+                    data = observed
+                    departures_blocked = True
+                    outcome = 'already' if outcome == 'skipped' else outcome
+                    emit('回读确认旅行或今日旅行上限，停止重复派遣', 'already')
+                    continue
+                raise error
+            if data['state'] not in ('traveling', 'arrived'):
+                raise BuddyCompatError('出发回执未确认，停止重复派遣')
+            name = location_name(data) or destination['name'] or '指定地点'
+            duration = data.get('duration_hours')
+            result['rounds'].append({'action': 'depart', 'location': name,
+                                     'duration_hours': buddy_time(duration) if duration is not None else None})
+            result['state'] = data['state']
+            outcome = 'success'
+            emit(f'已派 Buddy 前往「{name}」')
+    except BuddyCompatError as error:
+        reason = clean(str(error)) or '旅行操作未确认'
+        return {**result, 'outcome': 'failure', 'message': f'旅行处理失败 · {reason}', 'error': reason,
+                'exit_code': 1, 'stop_account': error.halted}
+    return {**result, 'outcome': outcome, 'message': message}
+
+
+def buddy_legacy_report(number, modules, seconds, *, dry_run=False, public_uid='', nickname='', clean=buddy_text, now=None):
+    """Rebuild the previously emitted JSON report from controlled public module results."""
+    def sanitize(value):
+        if isinstance(value, str):
+            return clean(value)
+        if isinstance(value, Mapping):
+            return {key: sanitize(item) for key, item in value.items()
+                    if isinstance(key, str) and not re.search(r'token|cookie|secret|authorization|device.?id|proxy', key, re.I)}
+        if isinstance(value, (list, tuple)):
+            return [sanitize(item) for item in value]
+        return value
+
+    when = datetime.datetime.now(BUDDY_CST) if now is None else now.astimezone(BUDDY_CST)
+    modules = tuple(sanitize(row) for row in modules)
+    items = {row['module']: row for row in modules}
+    checkin = items.get('checkin', {})
+    tasks = items.get('tasks', {})
+    todos = [f'{clean(row.get("title"))}（{clean(row.get("progress"))}） +{buddy_uint(row.get("credit", 0))}'
+             for row in tasks.get('in_progress', [])]
+    todos.extend(f'{clean(row.get("title"))} 未接受 +{buddy_uint(row.get("credit", 0))}'
+                 for row in tasks.get('pending_accept', [])[:3])
+    return {'skill': 'buddy-credits', 'version': '1.1.0', 'date': when.strftime('%Y-%m-%d'),
+            'generated_at': when.strftime('%Y-%m-%d %H:%M:%S'), 'duration_seconds': seconds, 'dry_run': dry_run,
+            'account': {'uid': clean(str(public_uid)) if type(public_uid) in (str, int) else '',
+                        'nickname': clean(nickname)}, 'account_number': number,
+            **{name: items.get(name, {}) for name in ('checkin', 'travel', 'tasks', 'buddy')},
+            'summary': {'credits_gained_today': sum(buddy_uint(row.get('credits_gained', 0)) for row in modules),
+                        'total_checkin_credits': buddy_uint(checkin.get('total_credits', 0)),
+                        'streak_days': buddy_uint(checkin.get('streak_days', 0)),
+                        'errors': [clean(row.get('error', row.get('message', '子任务失败')))
+                                   for row in modules if row.get('outcome') == 'failure'], 'todos': todos}}
+
+
+def buddy_report_markdown(report):
+    lines = [f'## Buddy 加油站日报 · {report["date"]} · 账号 {report["account_number"]}', '']
+    if report['dry_run']:
+        lines.append('离线预演')
+    for module, label in BUDDY_MODULES.items():
+        result = report[module]
+        if result:
+            lines.append(f'- {label} · {result.get("message", "")} · +{result.get("credits_gained", 0)} 积分')
+    lines.append(f'- 本次获得 {report["summary"]["credits_gained_today"]} 积分')
+    lines.extend(f'- 待办 · {item}' for item in report['summary']['todos'][:8])
+    return '\n'.join(lines)
+
+
+def buddy_private_open(path, flags):
+    descriptor = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    info = os.fstat(descriptor)
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        os.close(descriptor)
+        raise BuddyCompatError('Buddy 状态文件须为本人私有普通文件')
+    return descriptor
+
+
+def buddy_saved_counts(directory):
+    if not directory:
+        raise BuddyCompatError('需要设置 BUDDY_CREDITS_STATE_DIR 并先运行任务')
+    try:
+        with os.fdopen(buddy_private_open(Path(directory) / 'last-report.json', os.O_RDONLY), 'rb') as handle:
+            raw = handle.read(BUDDY_STATE_MAX_BYTES + 1)
+        if len(raw) > BUDDY_STATE_MAX_BYTES:
+            raise ValueError
+        stored = json.loads(raw)
+        counts = {name: stored[name] for name in ('accounts_total', 'accounts_success', 'accounts_failed')}
+        if (any(type(value) is not int or value < 0 for value in counts.values())
+                or counts['accounts_total'] != counts['accounts_success'] + counts['accounts_failed']):
+            raise ValueError
+        counts['status_text'] = BUDDY_STATUS_TEXT[stored['status']]
+        if (result := stored.get('account_results')) is not None:
+            result = {key: result[key] for key in ('success', 'already', 'skipped', 'failure')}
+            if (any(type(value) is not int or value < 0 for value in result.values())
+                    or sum(result.values()) != counts['accounts_total'] or result['failure'] != counts['accounts_failed']):
+                raise ValueError
+            counts['account_results'] = result
+    except (OSError, TypeError, ValueError, KeyError, RecursionError):
+        raise BuddyCompatError('没有可重发的有效账号摘要') from None
+    return counts
+
+
+def buddy_save_reports(directory, summary, reports):
+    """Write the old report and ledger filenames with their numeric/state schemas."""
+    if not directory or not reports or summary.get('dry_run') or any(row['dry_run'] for row in reports):
+        return
+    path = Path(directory)
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+        raise BuddyCompatError('Buddy 状态目录须由本人拥有且其他用户不可写入')
+    count_keys = ('accounts_total', 'accounts_success', 'accounts_failed', 'credits_gained', 'exit_code')
+    stored = {key: buddy_uint(summary[key]) for key in count_keys}
+    stored.update({'application_key': 'wh930303/buddy-credits::buddy', 'status': summary['status'],
+                   'status_text': BUDDY_STATUS_TEXT[summary['status']], 'dry_run': False})
+    stored['tasks'] = {key: buddy_uint(summary.get('tasks', {}).get(key, 0))
+                       for key in ('total', 'success', 'already', 'skipped', 'failure')}
+    if (result := summary.get('account_results')) is not None:
+        stored['account_results'] = {key: buddy_uint(result[key]) for key in ('success', 'already', 'skipped', 'failure')}
+    ledger = [{'date': report['date'], 'at': report['generated_at'],
+               'gained': buddy_uint(report['summary']['credits_gained_today']),
+               **{label: buddy_uint(report[label].get('credits_gained', 0)) for label in ('checkin', 'travel', 'tasks')},
+               'dry_run': False} for report in reports]
+    if not all(isinstance(line['date'], str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', line['date'])
+               and isinstance(line['at'], str) and re.fullmatch(r'\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}', line['at'])
+               for line in ledger):
+        raise BuddyCompatError('Buddy 状态时间须为规范脱敏日期')
+    report_path = path / 'last-report.json'
+    ledger_path = path / 'ledger.jsonl'
+    lock_path = path / '.buddy-credits-state.lock'
+    with os.fdopen(buddy_private_open(lock_path, os.O_RDWR | os.O_CREAT), 'a') as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        if report_path.exists() or report_path.is_symlink():
+            os.close(buddy_private_open(report_path, os.O_RDONLY))
+        fd, temporary = tempfile.mkstemp(prefix='.buddy-credits-report-', dir=path)
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+                json.dump(stored, handle, ensure_ascii=False)
+                handle.flush()
+                os.fsync(handle.fileno())
+            with os.fdopen(buddy_private_open(ledger_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND), 'a', encoding='utf-8') as handle:
+                handle.write(''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in ledger))
+            os.replace(temporary, report_path)
+        finally:
+            Path(temporary).unlink(missing_ok=True)
+
+
+BUDDY_CREDITS_DISPLAY = 'Buddy 加油站积分助手'
+BUDDY_CREDITS_SELECTORS = ('b9568e36a63bbfb0', 'buddy_credits.py', 'scripts/buddy_credits.py')
+BUDDY_CREDITS_ORIGINS = ('https://copilot.tencent.com', 'https://www.codebuddy.cn')
+BUDDY_CHECKIN_STATUS = '/v2/billing/meter/checkin-activity-status'
+BUDDY_CHECKIN_CLAIM = '/v2/billing/meter/daily-checkin'
+BUDDY_PROFILE = '/v2/activity/growth/buddy/info'
+BUDDY_TASKS = '/v2/activity/growth/tasks'
+BUDDY_TASK_ACCEPT = BUDDY_TASKS + '/accept'
+BUDDY_READ_ROUTES = {BUDDY_CHECKIN_STATUS: 'POST', BUDDY_PROFILE: 'GET', BUDDY_TASKS: 'GET',
+                     BUDDY_TRAVEL_ROOT + '/status': 'GET', BUDDY_TRAVEL_ROOT + '/config': 'GET'}
+BUDDY_WRITE_ROUTES = {BUDDY_CHECKIN_CLAIM, BUDDY_TASK_ACCEPT,
+                      BUDDY_TRAVEL_ROOT + '/depart', BUDDY_TRAVEL_ROOT + '/claim'}
+BUDDY_TASK_CLAIM_PATTERN = re.compile(re.escape(BUDDY_TASKS) + r'/[a-zA-Z0-9_.-]{1,128}/claim\Z')
+BUDDY_CREDITS_STAGES = ('configuration', *BUDDY_MODULES)
+BUDDY_CREDITS_ICONS = {'success': '✅', 'already': '☑️', 'skipped': '⏭️', 'warning': '⚠️', 'failure': '❌'}
+
+
+class BuddyArgParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise BuddyCompatError('Buddy 命令行参数无效，请核对 --help')
+
+
+class BuddyNoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def buddy_credits_flag(env, name):
+    raw = env.get(name, '0').strip().lower()
+    if raw not in ('', '0', 'false', 'no', 'off', '1', 'true', 'yes', 'on'):
+        raise BuddyCompatError(f'{name} 不是有效开关')
+    return raw in ('1', 'true', 'yes', 'on')
+
+
+def buddy_credits_arguments(argv, env):
+    parser = BuddyArgParser(description=BUDDY_CREDITS_DISPLAY, allow_abbrev=False)
+    parser.add_argument('command', nargs='?', choices=('run', 'doctor', 'notify'), default='run')
+    parser.add_argument('--version', action='store_true')
+    parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--only')
+    parser.add_argument('--location')
+    parser.add_argument('--depart', action='store_true', default=None)
+    parser.add_argument('--wait', action='store_true', default=None)
+    tasks = parser.add_mutually_exclusive_group()
+    tasks.add_argument('--accept-tasks', action='store_true', default=None)
+    tasks.add_argument('--no-accept-tasks', dest='accept_tasks', action='store_false')
+    parser.add_argument('--notify', action='store_true')
+    formats = parser.add_mutually_exclusive_group()
+    formats.add_argument('--json', action='store_true')
+    formats.add_argument('--markdown', action='store_true')
+    parser.add_argument('-v', '--verbose', action='store_true')
+    args = parser.parse_args(argv)
+    args.dry_run = args.dry_run or buddy_credits_flag(env, 'BUDDY_CREDITS_DRY_RUN') or buddy_credits_flag(env, 'WORKBUDDY_DRY_RUN')
+    if args.version or args.command in ('doctor', 'notify'):
+        args.modules = tuple(BUDDY_MODULES)
+        return args
+    only = (args.only if args.only is not None else env.get('BUDDY_CREDITS_ONLY', '')).strip().lower()
+    only = {'signin': 'checkin', '签到': 'checkin', '旅行': 'travel', 'task': 'tasks', '任务': 'tasks'}.get(only, only)
+    if only and only not in BUDDY_MODULES:
+        raise BuddyCompatError('Buddy 指定模块不受支持')
+    args.modules = (only,) if only else tuple(BUDDY_MODULES)
+    args.location = args.location if args.location is not None else env.get('BUDDY_CREDITS_LOCATION', 'max_reward')
+    if args.location not in ('max_reward', 'random') and not re.fullmatch(r'fixed:[1-9][0-9]{0,11}', args.location):
+        raise BuddyCompatError('Buddy 出发地点策略无效')
+    for field, variable in (('depart', 'BUDDY_CREDITS_DEPART'), ('wait', 'BUDDY_CREDITS_WAIT'),
+                            ('accept_tasks', 'BUDDY_CREDITS_ACCEPT_TASKS')):
+        if getattr(args, field) is None:
+            setattr(args, field, buddy_credits_flag(env, variable))
+    return args
+
+
+def buddy_session_field(value):
+    if type(value) is int:
+        value = str(value)
+    if not isinstance(value, str) or not value or any(not 33 <= ord(character) <= 126 for character in value):
+        raise BuddyCompatError('Buddy 会话凭据格式无效')
+    return value
+
+
+def buddy_credits_session(raw, *, source):
+    if isinstance(raw, str):
+        if raw.startswith('{'):
+            try:
+                raw = json.loads(raw)
+            except (ValueError, RecursionError):
+                raise BuddyCompatError('Buddy 会话 JSON 无法解析') from None
+        elif source == 'legacy':
+            uid, separator, token = raw.partition('|')
+            if separator:
+                return {'uid': buddy_session_field(uid.strip()), 'token': buddy_session_field(token),
+                        'enterprise': '', 'expiry': 0, 'claim_scope': 'legacy'}
+    if not isinstance(raw, Mapping):
+        raise BuddyCompatError('Buddy 账号须为单行 JSON 或 uid|accessToken')
+    if 'auth' in raw or 'account' in raw:
+        auth, account = raw.get('auth'), raw.get('account')
+        if not isinstance(auth, Mapping) or not isinstance(account, Mapping):
+            raise BuddyCompatError('Buddy 会话 JSON 须有 account 和 auth')
+    elif source == 'canonical':
+        auth, account = raw, raw
+    else:
+        raise BuddyCompatError('旧 Buddy 会话 JSON 须有 account 和 auth')
+    domain = auth.get('domain') or account.get('domain') or ''
+    region = account.get('region') or raw.get('region') or ''
+    if (not isinstance(domain, str) or not isinstance(region, str) or domain.lower().endswith(('.codebuddy.com', '.ai'))
+            or isinstance(domain, str) and domain.lower() in ('codebuddy.com', 'workbuddy.ai')
+            or region.strip().lower() not in ('', 'cn', 'mainland')):
+        raise BuddyCompatError('Buddy 加油站需要本人国内版会话')
+    inactive = raw.get('disabled') is True or raw.get('excluded') is True or raw.get('enabled') is False
+    expiry = auth.get('expiresAt') or 0
+    if type(expiry) is not int or expiry < 0:
+        raise BuddyCompatError('Buddy 会话过期时间须为毫秒时间戳')
+    if source == 'canonical' and 0 < expiry < 10 ** 11:
+        expiry *= 1000
+    tenant = account.get('enterpriseId') or account.get('enterprise_id')
+    return {'uid': buddy_session_field(account.get('uid') or account.get('userId')),
+            'token': buddy_session_field(auth.get('accessToken') or auth.get('access_token')),
+            'enterprise': buddy_session_field(tenant) if tenant not in (None, '') else '', 'expiry': expiry,
+            'claim_scope': 'legacy' if source in ('legacy', 'file') else 'record', 'inactive': inactive}
+
+
+def buddy_credits_inputs(env, dry_run):
+    canonical = [(value.strip(), 'canonical') for value in env.get('WORKBUDDY_SIGNIN_ACCOUNTS', '').splitlines() if value.strip()]
+    legacy = [(value.strip(), 'legacy') for value in env.get('BUDDY_CREDITS_ACCOUNTS', '').splitlines() if value.strip()]
+    directory = env.get('BUDDY_CREDITS_AUTH_FILE', '').strip()
+    if not legacy and directory and not canonical:
+        if dry_run:
+            raise BuddyCompatError('预演请提供占位 Buddy 会话，跳过读取真实会话文件')
+        try:
+            with os.fdopen(buddy_private_open(Path(directory).expanduser(), os.O_RDONLY), 'rb') as handle:
+                body = handle.read(32769)
+            if len(body) > 32768:
+                raise ValueError
+            legacy.append((json.loads(body), 'file'))
+        except (OSError, ValueError, RecursionError):
+            raise BuddyCompatError('Buddy 会话文件无法安全读取') from None
+    if not canonical and not legacy:
+        raise BuddyCompatError('请配置本人 WorkBuddy 或 Buddy 加油站会话')
+    return canonical + legacy
+
+
+def buddy_service_denied(code, payload):
+    if code in (401, 403, 429):
+        return True
+    if not isinstance(payload, Mapping):
+        return False
+    notes = ' '.join(value for key in ('message', 'msg', 'errorMessage') if isinstance(value := payload.get(key), str))
+    return bool(re.search(r'验证码|安全验证|设备验证|风控|频繁|限流|captcha|rate.limit|verification required', notes, re.I))
+
+
+def buddy_credits_transport(session, env, emit=None):
+    """The legacy domestic API allowlist with no write retry or verification fallback."""
+    proxy = env.get('HTTPS_PROXY') or env.get('https_proxy')
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({'https': proxy} if proxy else {}), BuddyNoRedirect())
+    headers = {'Authorization': 'Bearer ' + session['token'], 'X-User-Id': session['uid'],
+               'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'buddy-credits/1.1.0'}
+    if session['enterprise']:
+        headers.update({'X-Enterprise-Id': session['enterprise'], 'X-Tenant-Id': session['enterprise']})
+
+    def request(path, method, body):
+        reading = BUDDY_READ_ROUTES.get(path) == method
+        writing = method == 'POST' and (path in BUDDY_WRITE_ROUTES or BUDDY_TASK_CLAIM_PATTERN.fullmatch(path))
+        if not reading and not writing:
+            raise BuddyCompatError('Buddy 请求未匹配已核对的业务路径', halted=True)
+        if writing and '/tasks/' in path and path.split('/')[-2] in ('.', '..'):
+            raise BuddyCompatError('Buddy 任务编号无效', halted=True)
+        if body is not None and not isinstance(body, Mapping):
+            raise BuddyCompatError('Buddy 请求参数须为 JSON 对象')
+        encoded = json.dumps({} if body is None else body).encode()
+        origins = ('https://www.workbuddy.cn',) if session['claim_scope'] == 'record' else BUDDY_CREDITS_ORIGINS
+        domains = origins if reading else origins[:1]
+        for index, base in enumerate(domains, 1):
+            if emit:
+                emit(f'官方请求 {method} · 服务 {index}')
+            try:
+                word = urllib.request.Request(base + path, data=encoded, method=method, headers=headers)
+                with opener.open(word, timeout=20) as response:
+                    status = response.status
+                    raw = response.read(1048577)
+            except urllib.error.HTTPError as error:
+                status = error.code
+                if status in (401, 403, 429):
+                    if error.fp is not None:
+                        error.close()
+                    raise BuddyCompatError(f'官方会话或访问受限 · HTTP {status}', halted=True, code=status) from None
+                with error:
+                    raw = error.read(1048577)
+                if status == 404 and reading and index == 1:
+                    continue
+            except (OSError, http.client.HTTPException):
+                if reading and index == 1:
+                    continue
+                raise BuddyCompatError('服务暂时不可达' if reading else '请求中断，写入结果未确认',
+                                       ambiguous=bool(writing)) from None
+            if status in (401, 403, 429):
+                raise BuddyCompatError(f'官方会话或访问受限 · HTTP {status}', halted=True, code=status)
+            if len(raw) > 1048576:
+                raise BuddyCompatError('Buddy 响应超出大小限制')
+            try:
+                envelope = json.loads(raw)
+            except (ValueError, RecursionError):
+                raise BuddyCompatError('Buddy 未返回有效 JSON', ambiguous=bool(writing and 200 <= status < 300)) from None
+            if not isinstance(envelope, Mapping):
+                raise BuddyCompatError('Buddy 响应格式无效')
+            code = envelope.get('code')
+            if isinstance(code, str) and re.fullmatch(r'[0-9]{1,10}', code):
+                code = int(code)
+            if not 200 <= status < 300 or type(code) is not int or code not in (0, 200):
+                raise BuddyCompatError('Buddy 服务未确认业务成功', halted=buddy_service_denied(code, envelope), code=code)
+            payload = envelope.get('data')
+            if not isinstance(payload, Mapping):
+                raise BuddyCompatError('Buddy 成功响应缺少数据')
+            return payload
+        raise BuddyCompatError('暂未取得可用的 Buddy 官方服务入口')
+
+    return request
+
+
+def buddy_required_object(value, label):
+    if not isinstance(value, Mapping):
+        raise BuddyCompatError(f'{label}回执数据不完整')
+    return value
+
+
+def buddy_state_bit(value, *, default=None):
+    if value is None:
+        return default
+    if type(value) is bool or type(value) is int and value in (0, 1):
+        return bool(value)
+    raise BuddyCompatError('服务端布尔状态格式无效')
+
+
+def buddy_credits_amount(data, *fields):
+    for field in fields:
+        if data.get(field) is not None:
+            return buddy_uint(data[field])
+    raise BuddyCompatError('服务端未提供可核对的积分')
+
+
+def buddy_credits_checkin(request, emit, clean, *, read_only=False):
+    def status():
+        record = buddy_required_object(request(BUDDY_CHECKIN_STATUS, 'POST', {}), '签到状态')
+        active = buddy_state_bit(record.get('active'))
+        checked = buddy_state_bit(record.get('today_checked_in'), default=False if active is False else None)
+        if active is None or checked is None:
+            raise BuddyCompatError('签到状态缺少官方标记')
+        data = {'module': 'checkin', 'active': active, 'already_checked': checked, 'credits_gained': 0, 'action': 'skipped',
+                'theme_name': clean(record.get('theme_name')), 'season': clean(record['season']) if isinstance(record.get('season'), str) else record.get('season')}
+        for key in ('streak_days', 'daily_credit', 'today_credit', 'total_credits', 'week_checkin_days', 'streak_bonus_credit'):
+            data[key] = buddy_uint(record.get(key) or 0)
+        emit(f'签到状态查询成功 · 连签 {data["streak_days"]} 天 · 累计 {data["total_credits"]} 积分')
+        return data
+
+    record = status()
+    if read_only:
+        return {**record, 'outcome': 'success', 'message': '只读自检通过'}
+    if record['already_checked']:
+        return {**record, 'outcome': 'already', 'message': '官方确认今日已签到'}
+    if not record['active']:
+        return {**record, 'outcome': 'skipped', 'message': '签到活动未开启'}
+    try:
+        receipt = buddy_required_object(request(BUDDY_CHECKIN_CLAIM, 'POST', {}), '签到')
+        if buddy_state_bit(receipt.get('today_checked_in')) is False:
+            raise BuddyCompatError('签到响应未明确确认今日签到', ambiguous=True)
+        amount = buddy_credits_amount(receipt, 'credit', 'credits', 'reward_credit')
+    except BuddyCompatError as error:
+        if error.halted or not (error.ambiguous or error.code == 10001):
+            raise
+        emit('签到结果待确认，回读一次官方状态', 'warning')
+        record = status()
+        if record['already_checked']:
+            return {**record, 'outcome': 'already', 'message': '回读确认今日已签到'}
+        raise BuddyCompatError('回读未确认签到，停止重复领取') from None
+    return {**record, 'action': 'claimed', 'already_checked': True, 'credits_gained': amount,
+            'streak_days': buddy_uint(receipt.get('streak_days', record['streak_days'] + 1)),
+            'total_credits': buddy_uint(receipt.get('total_credits', record['total_credits'])),
+            'outcome': 'success', 'message': f'签到成功，获得 {amount} 积分'}
+
+
+def buddy_credits_profile(request, emit, clean, *, read_only=False):
+    data = buddy_required_object(request(BUDDY_PROFILE, 'GET', None), 'Buddy 资料')
+    buddy = buddy_required_object(data.get('buddy'), 'Buddy 资料')
+    public = {key: clean(buddy.get(key)) for key in ('name', 'personality', 'rarity', 'soul_desc')}
+    if not any(public.values()):
+        raise BuddyCompatError('Buddy 未返回可核对资料')
+    public['soul_desc'] = public['soul_desc'][:80]
+    message = ' · '.join(value for field in ('name', 'rarity', 'personality') if (value := public[field]))
+    return {'module': 'buddy', 'ok': True, 'outcome': 'success', **public,
+            'message': '只读自检通过' if read_only else f'Buddy 资料查询成功{(" · " + message) if message else ""}'}
+
+
+def buddy_valid_task_code(value):
+    if not isinstance(value, str) or value in ('.', '..') or not re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', value):
+        raise BuddyCompatError('Buddy 任务编号格式无效')
+    return value
+
+
+def buddy_read_tasks(request):
+    payload = buddy_required_object(request(BUDDY_TASKS, 'GET', None), '任务列表')
+    rows = payload.get('tasks')
+    if not isinstance(rows, list):
+        raise BuddyCompatError('服务端未返回成长任务列表')
+    return rows
+
+
+def buddy_accepted_tasks(request, requested, emit):
+    confirmed = set()
+    accepted_states = {'accepted', 'in_progress', 'completed', 'claimed'}
+    try:
+        data = request(BUDDY_TASK_ACCEPT, 'POST', {'task_codes': requested})
+    except BuddyCompatError as error:
+        if error.halted or not error.ambiguous:
+            raise
+        data = {}
+    if isinstance(data, Mapping) and isinstance(data.get('results'), list):
+        seen = set()
+        duplicates = set()
+        for row in data['results']:
+            if not isinstance(row, Mapping) or not isinstance(value := row.get('task_code'), str) or value not in requested:
+                continue
+            if value in seen:
+                duplicates.add(value)
+            seen.add(value)
+            state, ok, code = row.get('accept_status'), row.get('ok', row.get('success')), row.get('code')
+            if (ok is not None and ok is not True) or (code is not None and code not in (0, '0')):
+                continue
+            if (state is None or isinstance(state, str) and state in accepted_states) and (
+                    ok is True or code in (0, '0') or isinstance(state, str) and state in accepted_states):
+                confirmed.add(value)
+        confirmed.difference_update(duplicates)
+    if len(confirmed) < len(requested):
+        emit('接受回执待确认，回读一次官方任务列表', 'warning')
+        for row in buddy_read_tasks(request):
+            if isinstance(row, Mapping) and isinstance(code := row.get('task_code'), str) and code in requested:
+                state = row.get('accept_status')
+                if isinstance(state, str) and state in accepted_states:
+                    confirmed.add(code)
+    return confirmed
+
+
+def buddy_credits_tasks(request, emit, clean, *, accept_tasks=False, read_only=False):
+    rows = buddy_read_tasks(request)
+    result = {'module': 'tasks', 'total': len(rows), 'claimed': [], 'pending_accept': [], 'in_progress': [],
+              'claimable_credits': 0, 'credits_gained': 0, 'accepted': [], 'errors': []}
+    if read_only:
+        return {**result, 'outcome': 'success', 'message': f'只读自检通过 · {len(rows)} 项任务'}
+    seen = {}
+    for row in rows:
+        try:
+            task = buddy_required_object(row, '成长任务')
+            code = buddy_valid_task_code(task.get('task_code'))
+        except BuddyCompatError as exc:
+            result['errors'].append({'task_code': '', 'msg': str(exc)})
+            continue
+        if code in seen:
+            result['errors'].append({'task_code': clean(code), 'msg': '重复编号，已跳过所有同编号任务'})
+            seen[code] = None
+        else:
+            seen[code] = task
+    to_accept = []
+    to_claim = []
+    for code, row in seen.items():
+        if row is None:
+            continue
+        try:
+            info = {'task_code': clean(code), 'title': clean(row.get('title')), 'credit': buddy_uint(row.get('reward_credit') or 0)}
+            status = row.get('accept_status')
+            if status == 'claimed':
+                result['claimed'].append(info)
+            elif status == 'not_accepted':
+                result['pending_accept'].append(info)
+                if not buddy_state_bit(row.get('locked'), default=False):
+                    to_accept.append(code)
+            elif status in ('accepted', 'in_progress', 'completed'):
+                progress = buddy_required_object(row.get('progress') or {}, '成长任务进度')
+                current, target = [buddy_uint(progress.get(field, 0)) for field in ('current', 'target')]
+                if status == 'completed' or target > 0 and current >= target:
+                    to_claim.append((code, info))
+                    result['claimable_credits'] += info['credit']
+                else:
+                    result['in_progress'].append({**info, 'progress': f'{current}/{target}'})
+            else:
+                raise BuddyCompatError('服务端任务状态未知，跳过该动作')
+        except BuddyCompatError as exc:
+            result['errors'].append({'task_code': clean(code), 'msg': str(exc)})
+
+    def failure(code, error):
+        result['errors'].append({'task_code': clean(code), 'msg': clean(str(error))})
+        emit(clean(str(error)), 'failure')
+        return {**result, 'outcome': 'failure', 'message': '成长计划服务请求停止', 'stop_account': True}
+
+    if accept_tasks and to_accept:
+        try:
+            accepted = buddy_accepted_tasks(request, to_accept, emit)
+        except BuddyCompatError as error:
+            if error.halted or error.ambiguous:
+                return failure('', error)
+            result['errors'].append({'task_code': '', 'msg': clean(str(error))})
+        else:
+            result['accepted'] = [clean(code) for code in to_accept if code in accepted]
+            if len(accepted) != len(to_accept):
+                result['errors'].append({'task_code': '', 'msg': '部分任务接受回执未确认'})
+            if accepted:
+                emit(f'确认接受 {len(accepted)} 个任务')
+    elif to_accept:
+        emit(f'{len(to_accept)} 个任务可接受，本轮未授权接受', 'skipped')
+
+    paid = 0
+    for code, row in to_claim:
+        try:
+            payload = buddy_required_object(request(f'{BUDDY_TASKS}/{code}/claim', 'POST', {}), '成长奖励')
+            credit = buddy_credits_amount(payload, 'credit', 'reward_credit', 'credits')
+        except BuddyCompatError as error:
+            if error.halted or error.ambiguous:
+                return failure(code, error)
+            result['errors'].append({'task_code': clean(code), 'msg': clean(str(error))})
+            continue
+        paid += 1
+        result['claimed'].append({**row, 'credit': credit})
+        result['credits_gained'] += credit
+        emit(f'确认领取成长奖励 · {row["title"] or row["task_code"]} · +{credit} 积分')
+    outcome = ('failure' if result['errors'] else 'success' if paid or result['accepted']
+               else 'already' if result['claimed'] else 'skipped')
+    return {**result, 'outcome': outcome,
+            'message': f'成长计划 · 本轮确认领取 {paid} 项 · 获得 {result["credits_gained"]} 积分'}
+
+
+def buddy_public_identity(data, clean):
+    if not isinstance(data, Mapping):
+        return '', ''
+    rows = [data]
+    if isinstance(account := data.get('account'), Mapping):
+        rows.insert(0, account)
+    uid = nickname = ''
+    for row in rows:
+        for key in ('public_uid', 'publicUid', 'publicUID'):
+            value = row.get(key)
+            if not uid and type(value) in (str, int):
+                uid = clean(str(value))
+        for key in ('nickname', 'display_name', 'displayName', 'username', 'userName'):
+            if not nickname:
+                nickname = clean(row.get(key))
+    return uid, nickname
+
+
+def buddy_credits_main(argv=None, *, env=None, request_factory=buddy_credits_transport,
+                       notify=None, footer_from=None, permitted=lambda: True, operations=None,
+                       stdout=None, stderr=None, monotonic=time.monotonic, wall_time=time.time, sleep=time.sleep):
+    """Compatibility main. WorkBuddy may inject its existing transport and stage adapters.
+
+    `notify(title, body, dry, default_listed, selectors)` is the canonical delivery
+    function, and `footer_from(dry_run=...)` is the shared random_text function.
+    `operations` can override checkin, buddy, and tasks using the callback signatures
+    above. Implement result blocks under the old report keys, keeping stop_account.
+    """
+    if footer_from is None:
+        footer_from = globals().get('random_text')
+    if not callable(footer_from):
+        raise BuddyCompatError('Buddy 入口需要 WorkBuddy 的共享汇总文案方法')
+    argv = sys.argv[1:] if argv is None else list(argv)
+    env = os.environ if env is None else env
+    stdout = sys.stdout if stdout is None else stdout
+    stderr = sys.stderr if stderr is None else stderr
+    begin = monotonic()
+    started = datetime.datetime.now(BUDDY_CST)
+    args = None
+    parse_error = ''
+    help_requested = False
+    try:
+        args = buddy_credits_arguments(argv, env)
+    except SystemExit as error:
+        help_requested = error.code == 0
+        if not help_requested:
+            parse_error = 'Buddy 命令行参数无效'
+    except BuddyCompatError as error:
+        parse_error = str(error)
+    stream = stderr if args and (args.json or args.markdown) else stdout
+    dry = bool(args and args.dry_run) or '--dry-run' in argv or env.get('BUDDY_CREDITS_DRY_RUN', '').strip().lower() in ('1', 'true', 'yes', 'on')
+    command = args.command if args else 'run'
+    report_directory = env.get('BUDDY_CREDITS_STATE_DIR', '').strip()
+
+    def log(message):
+        print(f'[{datetime.datetime.now(BUDDY_CST):%H:%M:%S}] {message}', file=stream, flush=True)
+
+    log(f'========== {BUDDY_CREDITS_DISPLAY} ==========')
+    log(f'开始时间 {started:%Y-%m-%d %H:%M:%S}（北京时间）')
+    log('运行模式 ' + ('离线预演' if dry else {'run': '正式执行', 'doctor': '只读自检', 'notify': '重发摘要'}[command]))
+    if args and args.version:
+        print('buddy-credits 1.1.0', file=stdout)
+        help_requested = True
+
+    counts = dict.fromkeys(('total', 'success', 'already', 'skipped', 'failure'), 0)
+    account_results = dict.fromkeys(('success', 'already', 'skipped', 'failure'), 0)
+    dry_validated = 0
+    operations = {'checkin': buddy_credits_checkin, 'buddy': buddy_credits_profile, 'tasks': buddy_credits_tasks,
+                  **(operations or {})}
+    rows = []
+    reports = []
+    report_failures = 0
+    successes = failures = total = 0
+    saved = None
+    if not help_requested and not parse_error:
+        try:
+            if command == 'notify':
+                if not dry:
+                    saved = buddy_saved_counts(report_directory)
+                    total, successes, failures = [saved[key] for key in ('accounts_total', 'accounts_success', 'accounts_failed')]
+                    account_results.update(saved.get('account_results', {'success': successes, 'failure': failures}))
+            else:
+                rows = buddy_credits_inputs(env, dry)
+                total = len(rows)
+        except BuddyCompatError as error:
+            parse_error = str(error)
+    log(f'账号总数 {total}')
+
+    seen = set()
+    inactive = set()
+    legacy_scopes = set()
+    for row, source in rows:
+        try:
+            session = buddy_credits_session(row, source=source)
+        except BuddyCompatError:
+            continue
+        scope = (session['uid'], session['enterprise'])
+        if session['claim_scope'] == 'legacy':
+            legacy_scopes.add(scope)
+        if session.get('inactive'):
+            inactive.add(scope)
+    for account, (line, source) in enumerate(rows, 1):
+        allowance = True
+        results = []
+        uid = nickname = ''
+        clock = monotonic()
+        clean = buddy_text
+        log(f'处理账号 {account}/{total}')
+
+        def do_stage(number, name, callback):
+            tick = monotonic()
+            log(f'账号 {account} · 第 {number} 阶段 · {name}开始')
+            try:
+                record = callback()
+            except BuddyCompatError as error:
+                message = clean(str(error)) or '服务未确认业务结果'
+                record = {'outcome': 'failure', 'message': message, 'error': message, 'stop_account': error.halted or error.ambiguous}
+            duration = monotonic() - tick
+            state = record['outcome']
+            log(f'{BUDDY_CREDITS_ICONS[state]} 账号 {account} · 第 {number} 阶段 · {name} · {record["message"]}，耗时 {duration:.2f} 秒')
+            return record
+
+        def configuration():
+            nonlocal session, clean, allowance, duplicate
+            session = buddy_credits_session(line, source=source)
+            def remove_private(value):
+                text = buddy_text(value, (session['token'], session['enterprise']))
+                return re.sub(r'(?<!\w)' + re.escape(session['uid']) + r'(?!\w)', '[已隐藏]', text)
+
+            clean = remove_private
+            identity = (session['uid'], session['enterprise'])
+            if identity in legacy_scopes:
+                # Select the old protocol independently from the winning credential.
+                session['claim_scope'] = 'legacy'
+            if identity in inactive:
+                allowance = False
+                return {'outcome': 'skipped', 'message': '同一账号与企业范围已停用'}
+            if not dry and session['expiry'] and session['expiry'] <= wall_time() * 1000:
+                raise BuddyCompatError('Buddy 会话已过期，请重新登录后更新')
+            if identity in seen:
+                duplicate = True
+                allowance = False
+                return {'outcome': 'skipped', 'message': '同一国内账号及企业范围已配置'}
+            seen.add(identity)
+            return {'outcome': 'success', 'message': '凭据格式校验通过'}
+
+        duplicate = False
+        session = None
+        auth = do_stage(1, '凭据校验', configuration)
+        if auth['outcome'] == 'failure':
+            report_failures += 1
+            results.append({'module': 'configuration', **auth})
+            allowance = False
+        if auth['outcome'] == 'skipped':
+            results.append({'module': 'configuration', **auth})
+        real = None
+        if session and not dry and allowance:
+            try:
+                real = request_factory(session, env, log if args.verbose else None)
+            except (BuddyCompatError, OSError, ValueError, TypeError):
+                message = 'Buddy 请求环境校验未通过'
+                log(f'❌ 账号 {account} · {message}')
+                results.append({'module': 'configuration', 'outcome': 'failure', 'message': message})
+                allowance = False
+
+        def request(path, method, body):
+            nonlocal uid, nickname
+            if not permitted():
+                raise BuddyCompatError('运行时限或额度已到，停止后续官方请求', halted=True)
+            payload = real(path, method, body)
+            public_uid, public_nickname = buddy_public_identity(payload, clean)
+            uid, nickname = uid or public_uid, nickname or public_nickname
+            return payload
+
+        for stage, module in enumerate(args.modules, 2):
+            if not allowance:
+                break
+
+            def emit(message, status='success'):
+                log(f'{BUDDY_CREDITS_ICONS[status]} 账号 {account} · 第 {stage} 阶段 · {clean(message)}')
+
+            def run_module():
+                if not permitted():
+                    raise BuddyCompatError('运行时限或额度已到，停止后续阶段', halted=True)
+                if dry:
+                    plan = {'checkin': '查询签到状态', 'travel': '查询旅行状态', 'buddy': '读取搭档资料', 'tasks': '读取成长进度'}[module]
+                    if command == 'run':
+                        if module == 'checkin':
+                            plan += '，未签到时领取'
+                        if module == 'travel':
+                            plan += '，抵达时领取' + ('，可派遣' if args.depart else '') + ('，可等待' if args.wait else '')
+                        if module == 'tasks':
+                            plan += '，领取已达标奖励' + ('，可接受新任务' if args.accept_tasks else '')
+                    return {'outcome': 'skipped', 'message': '离线预演 · ' + plan, 'dry_run': True}
+                if module == 'travel':
+                    if command == 'doctor':
+                        request(BUDDY_TRAVEL_ROOT + '/status', 'GET', None)
+                        return {'outcome': 'success', 'message': '只读自检通过'}
+                    return buddy_travel_run(request, depart=args.depart, wait=args.wait, strategy=args.location,
+                                            claim_scope=session['claim_scope'], emit=emit, clean=clean, permitted=permitted,
+                                            monotonic=monotonic, wall_time=wall_time, sleep=sleep)
+                operation = operations[module]
+                options = {'read_only': command == 'doctor'}
+                if module == 'tasks':
+                    options['accept_tasks'] = command == 'run' and args.accept_tasks
+                return operation(request, emit, clean, **options)
+
+            result = {'module': module, **do_stage(stage, BUDDY_MODULES[module], run_module)}
+            results.append(result)
+            allowance = not result.get('stop_account', False)
+        recorded = {result['outcome'] for result in results}
+        failed = 'failure' in recorded
+        account_outcome = ('failure' if failed else 'skipped' if dry or auth['outcome'] == 'skipped'
+                           else 'success' if 'success' in recorded else 'already' if 'already' in recorded else 'skipped')
+        account_results[account_outcome] += 1
+        dry_validated += int(dry and auth['outcome'] == 'success' and not failed)
+        failures += failed
+        successes += not failed
+        for item in results:
+            counts['total'] += 1
+            counts[item['outcome']] += 1
+        reports.append(buddy_legacy_report(account, results, round(monotonic() - clock, 2), dry_run=dry,
+                                           public_uid=uid, nickname=nickname, clean=clean))
+        account_label = {'success': '业务成功', 'already': '已完成', 'skipped': '跳过', 'failure': '失败'}[account_outcome]
+        if dry and auth['outcome'] == 'success' and not failed:
+            account_label = '预演已校验'
+        elif duplicate:
+            account_label = '重复账号跳过'
+        log(f'{BUDDY_CREDITS_ICONS[account_outcome]} 账号 {account}结果 · {account_label} · 耗时 {monotonic() - clock:.2f} 秒')
+
+    if parse_error or report_failures and report_failures == total:
+        status, exit_code = 'configuration-error', 2
+    elif help_requested:
+        status, exit_code = 'help', 0
+    elif failures and command != 'notify':
+        status, exit_code = ('partial-failure' if successes else 'failure'), 1
+    else:
+        status, exit_code = ('dry-run' if dry else 'success'), 0
+    label = BUDDY_STATUS_TEXT.get(status, {'dry-run': '断网预演完成', 'help': '帮助'}.get(status, '已结束'))
+    if parse_error:
+        log('❌ 配置校验 · ' + parse_error)
+    if args and args.json and reports:
+        print(json.dumps(reports[0] if len(reports) == 1 else reports, ensure_ascii=False, indent=2), file=stdout)
+    elif args and args.markdown and reports:
+        print('\n\n'.join(buddy_report_markdown(report) for report in reports), file=stdout)
+
+    summary = {'application_key': 'wh930303/buddy-credits::buddy', 'status': status, 'status_text': label, 'dry_run': dry,
+               'accounts_total': total, 'accounts_success': successes, 'accounts_failed': failures, 'tasks': counts,
+               'account_results': account_results, 'accounts_dry_run_verified': dry_validated,
+               'credits_gained': sum(report['summary']['credits_gained_today'] for report in reports), 'exit_code': exit_code}
+    if reports and command == 'run' and report_directory and not dry:
+        try:
+            buddy_save_reports(report_directory, summary, reports)
+        except (OSError, ValueError, BuddyCompatError):
+            log('⚠️ 未能保存 Buddy 摘要或积分账本')
+    delivery = '已关闭' if not dry else '断网预演跳过投递'
+    text_result = footer_from(dry_run=dry or help_requested or bool(parse_error))
+    footer = text_result[0] if isinstance(text_result, tuple) else text_result
+    account_lines = [f'账号{item} {account_results[key]}' for key, item in
+                     (('success', '成功'), ('already', '已完成'), ('skipped', '跳过'), ('failure', '失败'))]
+    if dry:
+        account_lines.append(f'账号断网预演已校验 {dry_validated}')
+    if notify and not dry and not help_requested:
+        body = '\n'.join([f'账号总数 {total} · {saved["status_text"] if saved else label}', *account_lines, footer])
+        explicit_notify = env.get('QINGLONG_NOTIFY', '').strip().lower() in ('1', 'true', 'yes', 'on')
+        try:
+            delivery = notify(BUDDY_CREDITS_DISPLAY, body, False, explicit_notify, BUDDY_CREDITS_SELECTORS)
+        except (OSError, ValueError, RuntimeError):
+            delivery = '通知失败（保留业务退出码）'
+    finished = datetime.datetime.now(BUDDY_CST)
+    summary.update(notification=delivery, duration_seconds=round(monotonic() - begin, 2), finished_at=finished.isoformat(timespec='seconds'))
+    for line in account_lines:
+        log(line)
+    for key, name in (('success', '成功'), ('already', '已完成'), ('skipped', '跳过'), ('failure', '失败')):
+        log(f'任务{name} {counts[key]}')
+    log(f'完成时间 {finished:%Y-%m-%d %H:%M:%S}（北京时间） · 耗时 {summary["duration_seconds"]} 秒 · {label}')
+    print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')), file=stream, flush=True)
+    print(footer, file=stream, flush=True)
+    return exit_code
+
+
+
+# AIDAKA WorkBuddy compatibility, separate from the other products in its roster.
+# Copyright (c) a1007479270 / aidaka contributors (MIT).
+# Protocol source: wps-airscript/checkin.js at 7bf15f9330e7ce7114aa519880b4bc71b11c4275.
+AIDAKA_TITLE = 'WorkBuddy 国内版签到'
+AIDAKA_ENV = ('AIDAKA_ACCOUNTS', 'WPS_AIRSCRIPT_ACCOUNTS', 'AIDAKA_CHECKIN_ACCOUNTS')
+AIDAKA_PRODUCTS = {'ima', 'workbuddy', 'qoder', 'traework'}
+AIDAKA_SELECTORS = ('ea3ec6764f1fef21', 'aidaka', 'aidaka_checkin.js', 'scripts/aidaka_checkin.js',
+                    'wps_airscript.js', 'scripts/wps_airscript.js')
+AIDAKA_HOST = 'https://www.codebuddy.cn'
+AIDAKA_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) WorkBuddyCheckin/1.0'
+AIDAKA_RESPONSE_MAX = 512 * 1024
+AIDAKA_ALREADY = re.compile(
+    r'(?:(?:您[，,]?\s*)?(?:今天|今日)?(?:已经|已)签到(?:过)?(?:了)?'
+    r'(?:[，,。！!；;\s]*(?:明天再来|请明天再来))?|明天再来|请明天再来'
+    r'|(?:you (?:have )?)?already (?:checked(?:[ -]in)?|signed(?:[ -]in)?)(?: today)?)[。．.!！]*', re.I)
+AIDAKA_SUCCESS = re.compile(
+    r'(?:OK|SUCCESS|(?:今日|每日|今日积分)?(?:签到|领取)成功(?:[，,\s]*获得\s*\d+(?:\.\d+)?\s*(?:积分|Credits?))?)[。．.!！]*', re.I)
+AIDAKA_RESTRICTED = re.compile(
+    r'captcha|verification required|too many requests|rate[ _-]?limit|verify you are human|cf-chl-|challenge-platform|'
+    r'unauthorized|session expired|log in again|risk[ _-]?control|'
+    r'访问受限|访问过于频繁|请.{0,8}验证|频率过高|登录过期|请重新登录|重新授权', re.I)
+
+
+def aidaka_switch(value):
+    return str(value).strip().lower() in {'1', 'true', 'yes', 'on'}
+
+
+def aidaka_milliseconds(name, default, low, high):
+    match = re.match(r'^\s*([+-]?\d{1,10})(?!\d)', os.getenv(name, ''))
+    value = int(match[1]) if match else default
+    return (value if low <= value <= high else default) / 1000
+
+
+def aidaka_input():
+    path = os.getenv('AIDAKA_ACCOUNTS_FILE', '').strip()
+    if path:
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+            with os.fdopen(fd, 'rb') as handle:
+                if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                    raise OSError
+                content = handle.read(8 * 1024 * 1024 + 1)
+                if len(content) > 8 * 1024 * 1024:
+                    raise OSError
+            text = content.decode('utf-8-sig')
+        except (OSError, UnicodeError, ValueError):
+            raise SafeError('AIDAKA_ACCOUNTS_FILE 无法安全读取为 UTF-8 账号文件') from None
+        if text.strip():
+            return text, '旧账号文件'
+    for name in AIDAKA_ENV:
+        raw = os.getenv(name, '').strip()
+        if raw:
+            return raw, name
+    raise SafeError('请填写 AIDAKA_ACCOUNTS、兼容变量或旧账号文件')
+
+
+def aidaka_credential_rows(raw):
+    rows = []
+    indexes = 0
+    for raw_line in raw.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith('#'):
+            continue
+        indexes += 1
+        left, sep, contents = line.partition('|')
+        prefix = left.strip().lower() if sep and left.strip().lower() in AIDAKA_PRODUCTS else ''
+        if prefix and prefix != 'workbuddy':
+            continue
+        try:
+            row = json.loads(contents if prefix else line)
+        except (ValueError, RecursionError):
+            raise SafeError(f'旧账号第 {indexes} 行的 JSON 格式无效') from None
+        if not isinstance(row, dict):
+            raise SafeError(f'旧账号第 {indexes} 行须为 JSON 对象')
+        product = prefix or str(row.get('platform') or row.get('app') or '').strip().lower()
+        if product not in AIDAKA_PRODUCTS:
+            raise SafeError(f'旧账号第 {indexes} 行的平台未识别')
+        if product == 'workbuddy':
+            if not signin_token(row.get('token')):
+                raise SafeError(f'旧 WorkBuddy 账号第 {indexes} 行缺少有效访问令牌')
+            rows.append((indexes, row))
+    return rows, indexes
+
+
+def aidaka_uid(uid, token):
+    if type(uid) is int:
+        uid = str(uid)
+    if not uid:
+        hint = _jwt_claims(token).get('sub')
+        uid = str(hint) if type(hint) in (str, int) else ''
+    return uid if isinstance(uid, str) and re.fullmatch(r'[\w.@+-]{1,512}', uid, re.ASCII) else ''
+
+
+def aidaka_keys(uid, token):
+    user = aidaka_uid(uid, token)
+    keys = {('bearer', hashlib.sha256(token.encode('ascii')).digest())}
+    if user:
+        keys.add(('uid', user))
+    return keys
+
+
+def aidaka_canonical_accounts():
+    # Only settings with a verifiable domestic personal credential participate in deduplication.
+    rows = []
+    for name in ('WORKBUDDY_SIGNIN_ACCOUNTS', 'WORKBUDDY_AUTH'):
+        rows.extend(signin_rows(os.getenv(name, '')))
+    rows.extend(signin_rows(signin_legacy_accounts()))
+    try:
+        rows.extend({'token': token, 'uid': uid, 'endpoint': AIDAKA_HOST}
+                    for uid, token, _ in legacy_accounts() if signin_token(token))
+    except SafeError:
+        pass
+    for line in os.getenv('WB_DAILY_CHECKIN_TOKEN', '').splitlines():
+        if not line.strip():
+            continue
+        if line.lstrip().startswith('{'):
+            rows.append(line)
+        elif signin_token(line.strip()):
+            rows.append({'token': line.strip(), 'endpoint': AIDAKA_HOST})
+    for line in os.getenv('WORKBUDDY_ACCOUNTS', '').splitlines():
+        if not line.lstrip().startswith(('{', '[')):
+            uid, sep, token = line.strip().partition('|')
+            if sep and signin_token(token):
+                rows.append({'token': token, 'uid': uid, 'endpoint': AIDAKA_HOST})
+    if os.getenv('WORKBUDDY_DOMAIN', '').strip() != 'www.codebuddy.com':
+        tokens = [token.strip() for token in os.getenv('WORKBUDDY_ACCESS_TOKEN', '').splitlines() if token.strip()]
+        uids = os.getenv('WORKBUDDY_UID', '').splitlines()
+        if not uids or len(uids) == len(tokens):
+            rows.extend({'token': token, 'uid': uids[index].strip() if uids else '', 'endpoint': AIDAKA_HOST}
+                        for index, token in enumerate(tokens))
+    reserved = set()
+    for row in rows:
+        try:
+            state = signin_state(row)
+        except SafeError:
+            continue
+        expires = _jwt_claims(state['accessToken']).get('exp')
+        if (state['endpoint'] != AIDAKA_HOST and urlparse(state['endpoint']).hostname not in DAILY_COMPAT_HOSTS
+                or state.get('disabled') or state['enterpriseId'] or state.get('tenantId')
+                or signin_international_domain(state['domain'])
+                or state.get('accessExpiresAt', math.inf) <= time.time()
+                or type(expires) in (int, float) and expires <= time.time()
+                or _token_kind(state['accessToken']) == 'RT'):
+            continue
+        reserved.update(aidaka_keys(state['uid'], state['accessToken']))
+    return reserved
+
+
+def aidaka_transport(url, *, data, headers, timeout):
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    request = urllib.request.Request(url, headers=headers, data=data, method='POST')
+    try:
+        try:
+            response = opener.open(request, timeout=timeout)
+        except urllib.error.HTTPError as error:
+            response = error
+        with response:
+            status = response.code
+            if status in {401, 403, 418, 423, 429}:
+                return status, {}
+            if 300 <= status < 400:
+                raise AccountRestricted('官方接口返回重定向，本轮已停止后续账号签到')
+            raw = response.read(AIDAKA_RESPONSE_MAX + 1)
+            if len(raw) > AIDAKA_RESPONSE_MAX:
+                raise SafeError('官方响应超过大小限制')
+    except (OSError, TimeoutError):
+        raise SafeError('网络错误或超时，写入结果待在官网核对') from None
+    try:
+        return status, json.loads(raw)
+    except (UnicodeError, ValueError, RecursionError):
+        if AIDAKA_RESTRICTED.search(raw[:32768].decode('utf-8', 'ignore')):
+            raise AccountRestricted('服务返回访问验证，本轮已停止后续账号签到') from None
+        raise SafeError(f'HTTP {status} 未返回可核验的 JSON 回执') from None
+
+
+def aidaka_receipt(status, payload):
+    if status in {401, 403, 418, 423, 429}:
+        raise AccountRestricted('服务要求登录验证或已限制访问，本轮已停止后续账号签到')
+    messages = []
+    current = payload
+    for _ in range(8):
+        if not isinstance(current, dict):
+            break
+        cues = [value.strip() for key in ('msg', 'message', 'error', 'phase')
+                if isinstance((value := current.get(key)), str)]
+        if workbuddy_restricted(status, current) or any(AIDAKA_RESTRICTED.search(message[:512]) for message in cues):
+            raise AccountRestricted('服务要求登录验证或已限制访问，本轮已停止后续账号签到')
+        messages.extend(cues)
+        current = next((current[key] for key in ('data', 'result', 'resp', 'response')
+                        if isinstance(current.get(key), dict)), None)
+    fields = signin_fields(payload)
+    code = fields.get('code')
+    if (status in (200, 400, 409)
+            and (daily_already(fields) or code in (409, '409')
+                 or any(AIDAKA_ALREADY.fullmatch(message[:512]) for message in messages))):
+        return 'alreadyComplete', '今日已签到', None
+    if not 200 <= status < 300:
+        raise SafeError(f'HTTP {status} 未确认签到结果，本轮不重复提交')
+    if not isinstance(payload, dict) or fields.get('success') is False:
+        raise SafeError('签到回执未确认成功，本轮不重复提交')
+    explicit_success = type(code) in (str, int) and _api_code_ok(code)
+    legacy_success = code is None and any(AIDAKA_SUCCESS.fullmatch(message[:512]) for message in messages)
+    if not (explicit_success or legacy_success or plain_checkin_credit(payload) is not None):
+        raise SafeError('签到回执未确认成功，本轮不重复提交')
+    for field in ('credit', 'points', 'point', 'reward'):
+        value = fields.get(field)
+        if isinstance(value, str) and re.fullmatch(r'\d{1,9}(?:\.\d{1,6})?', value):
+            value = float(value) if '.' in value else int(value)
+        if type(value) in (int, float) and 0 <= value <= 10 ** 9:
+            return 'success', '签到成功', value
+    return 'success', '签到成功', None
+
+
+def aidaka_claim(row, timeout, send=aidaka_transport):
+    headers = {'Authorization': 'Bearer ' + row['token'], 'Content-Type': 'application/json',
+               'User-Agent': AIDAKA_AGENT, 'Accept': 'application/json, text/plain, */*',
+               'Origin': AIDAKA_HOST, 'Referer': AIDAKA_HOST + '/'}
+    status, payload = send(AIDAKA_HOST + SIGNIN_CLAIM, data=b'{}', headers=headers, timeout=timeout)
+    return aidaka_receipt(status, payload)
+
+
+def aidaka_notice_selected():
+    switch = os.getenv('QINGLONG_NOTIFY', 'auto').strip().lower()
+    if switch != 'auto' and not aidaka_switch(switch):
+        return False
+    selection = os.getenv('QINGLONG_NOTIFY_SCRIPTS')
+    if selection is None:
+        return aidaka_switch(switch)
+    names = (*AIDAKA_SELECTORS, '132c582ed57df40f', 'scripts/workbuddy_daily.py', 'workbuddy_daily.py')
+    rules = re.split(r'[,;\s]+', selection)
+    return any(fnmatch.fnmatchcase(name, rule) for name in names for rule in rules if rule)
+
+
+def aidaka_channels(row):
+    from urllib.parse import parse_qs
+    result = []
+    for provider, names in {
+        'Server酱': ('serverchan', 'sct'), 'PushPlus': ('pushplus', 'pp'), '企业微信': ('qywx', 'wx'),
+    }.items():
+        value = next((row[key] for key in names if isinstance(row.get(key), str) and row[key].strip()), '')
+        value = value.strip()
+        if not value:
+            continue
+        if provider == '企业微信':
+            try:
+                parsed = urlparse(value)
+                keys = parse_qs(parsed.query, strict_parsing=True)
+                valid = (parsed.scheme == 'https' and parsed.netloc.lower() == 'qyapi.weixin.qq.com'
+                         and parsed.path == '/cgi-bin/webhook/send' and not parsed.fragment and set(keys) == {'key'}
+                         and len(keys['key']) == 1 and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', keys['key'][0]))
+            except (TypeError, ValueError):
+                valid = False
+        else:
+            valid = re.fullmatch(r'[A-Za-z0-9_-]{1,128}', value)
+        if valid:
+            result.append((provider, value))
+        else:
+            timeline(f'⚠️ 旧 {provider} 通知配置未通过格式校验')
+    return result
+
+
+def aidaka_notify_legacy(provider, selector, title, body, *, timeout):
+    import urllib.parse
+    headers = {'Content-Type': 'application/json'}
+    if provider == 'Server酱':
+        url, expected, field = f'https://sctapi.ftqq.com/{selector}.send', 0, 'code'
+        data = urllib.parse.urlencode({'title': title, 'desp': body}).encode()
+        headers['Content-Type'] = 'application/x-www-form-urlencoded'
+    elif provider == 'PushPlus':
+        url, expected, field = 'https://www.pushplus.plus/send', 200, 'code'
+        data = json.dumps({'token': selector, 'title': title, 'content': body}, ensure_ascii=False).encode()
+    else:
+        url, expected, field = selector, 0, 'errcode'
+        data = json.dumps({'msgtype': 'text', 'text': {'content': title + '\n' + body}}, ensure_ascii=False).encode()
+    try:
+        http, payload = aidaka_transport(url, data=data, headers=headers, timeout=timeout)
+        return 200 <= http < 300 and isinstance(payload, dict) and type(payload.get(field)) is int and payload[field] == expected
+    except (SafeError, OSError, ValueError, TypeError):
+        return False
+
+
+def aidaka_identity(index, row, private):
+    value = row.get('name') or row.get('remark') or ''
+    if not isinstance(value, str):
+        value = ''
+    value = value.strip()
+    if (not value or len(value) > 64 or not value.isprintable()
+            or re.search(r'@|\d{7,}|bearer|token|https?://|[\x00-\x1f]', value, re.I)
+            or any(secret and secret in value for secret in private)):
+        return f'账号 {index}'
+    return f'账号 {index} · {value}'
+
+
+def aidaka_panel_notify(title, body, dry, default_listed, selectors):
+    return notify_summary(title, body, dry, default_listed, selectors, private_env=(*AIDAKA_ENV, 'AIDAKA_ACCOUNTS_FILE'))
+
+
+def aidaka_workbuddy_main(argv, *, claim=aidaka_claim, notify=aidaka_panel_notify, footer_from=random_text,
+                         legacy_notify=aidaka_notify_legacy):
+    started = time.monotonic()
+    stamp = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+    dry = '--dry-run' in argv or any(aidaka_switch(os.getenv(name, '')) for name in (
+        'AIDAKA_DRY_RUN', 'WORKBUDDY_DRY_RUN', 'WORKBUDDY_SIGNIN_DRY_RUN'))
+    help_requested = set(argv) <= {'--help', '-h'} and bool(argv)
+    invalid = set(argv) - {'--no-notify', '--dry-run', '--help', '-h'}
+    timeout = aidaka_milliseconds('AIDAKA_TIMEOUT_MS', 30000, 1000, 120000)
+    gap = aidaka_milliseconds('AIDAKA_ACCOUNT_GAP_MS', 1500, 0, 60000)
+    timeline(f'🚀 {AIDAKA_TITLE} · 开始时间 {stamp}')
+    timeline('🧭 模式 ' + ('断网预演' if dry else 'AIDAKA 旧调度正式运行'))
+    config_started = time.monotonic()
+    timeline('⏳ 阶段 1/3 配置检查')
+    rows, total_input, config_error, reserved = [], 0, '', set()
+    try:
+        if invalid:
+            raise SafeError('AIDAKA 兼容模式支持 --dry-run、--no-notify、--help')
+        if help_requested:
+            timeline('用法 python3 scripts/workbuddy_daily.py --aidaka-workbuddy [--dry-run] [--no-notify]')
+        else:
+            raw, source = aidaka_input()
+            rows, total_input = aidaka_credential_rows(raw)
+            reserved = aidaka_canonical_accounts()
+            timeline(f'👥 配置来源 {source} · WorkBuddy {len(rows)} 行 · 其他平台 {total_input - len(rows)} 行')
+    except SafeError as error:
+        config_error = str(error)
+    except (OSError, ValueError, TypeError, RecursionError):
+        config_error = '无法安全解析账号配置'
+    timeline(f'{"❌ " + config_error if config_error else "✅ 配置阶段完成"} · {time.monotonic()-config_started:.2f} 秒')
+    results, destinations = [], {}
+    private = {str(row.get(key, '')) for _, row in rows for key in (
+        'token', 'uid', 'serverchan', 'sct', 'pushplus', 'pp', 'qywx', 'wx')}
+    counts = dict(success=0, alreadyComplete=0, skipped=0, failure=0)
+    dry_verified, service_stopped = 0, False
+    timeline('⏳ 阶段 2/3 WorkBuddy 国内版签到')
+    for i, (index, row) in enumerate(rows if not config_error else []):
+        tick = time.monotonic()
+        label = aidaka_identity(index, row, private)
+        timeline(f'👤 {label} · 第 {i + 1}/{len(rows)} 个 WorkBuddy 账号 · 本人访问令牌')
+        timeline(f'⏳ {label} 每日签到开始')
+        keys = aidaka_keys(row.get('uid'), row['token'])
+        points = None
+        if service_stopped:
+            state, message = 'skipped', '前序账号需要验证或已限流'
+        elif reserved & keys:
+            state, message = 'skipped', '同一账号已有规范配置或已处理'
+            reserved.update(keys)
+        else:
+            reserved.update(keys)
+            if dry:
+                state, message = 'skipped', 'DRY_RUN_OK · 凭据格式与官方请求计划已校验'
+                dry_verified += 1
+            else:
+                try:
+                    state, message, points = claim(row, timeout)
+                except AccountRestricted as error:
+                    service_stopped = True
+                    state, message = 'failure', str(error)
+                except SafeError as error:
+                    state, message = 'failure', str(error)
+                except Exception:
+                    state, message = 'failure', '签到请求或回执处理失败'
+        counts[state] += 1
+        icon = {'success': '✅', 'alreadyComplete': '☑️', 'skipped': '⏭️', 'failure': '❌'}[state]
+        if points is not None:
+            message += f' · 官方积分 {points}'
+        elapsed = round(time.monotonic() - tick, 3)
+        timeline(f'{icon} {label} {message} · {elapsed:.3f} 秒')
+        timeline(f'📊 账号 {index} 任务 1 | 成功 {state == "success":d} | 已完成 {state == "alreadyComplete":d} '
+                 f'| 跳过 {state == "skipped":d} | 失败 {state == "failure":d}')
+        results.append({'account': index, 'status': state, 'message': message, 'elapsedSeconds': elapsed})
+        if not dry and '--no-notify' not in argv and aidaka_notice_selected():
+            for channel in aidaka_channels(row):
+                destinations.setdefault(channel, []).append(f'账号 {index} · {message}')
+        if not dry and not service_stopped and gap and i < len(rows) - 1:
+            time.sleep(gap)
+
+    failed = counts['failure']
+    completed = counts['success'] + counts['alreadyComplete']
+    status = ('configuration-error' if config_error else 'help' if help_requested else
+              'partial-failure' if failed and completed else 'failure' if failed else
+              'dry-run' if dry else 'skipped' if counts['skipped'] == len(rows) else 'success')
+    exit_code = int(bool(config_error or failed))
+    totals = {**counts, 'total': sum(counts.values())}
+    summary = {
+        'task': AIDAKA_TITLE, 'catalogId': '132c582ed57df40f', 'mode': 'dry-run' if dry else 'live',
+        'compatibility': 'aidaka-workbuddy', 'accounts': len(rows), 'successfulAccounts': completed,
+        'failedAccounts': failed, 'skippedAccounts': counts['skipped'], 'dryRunAccounts': dry_verified,
+        'successfulTaskAccounts': counts['success'], 'alreadyCompleteAccounts': counts['alreadyComplete'],
+        'otherPlatformRows': total_input - len(rows), 'tasks': totals, 'results': results,
+        'status': status, 'exitCode': exit_code, 'startedAt': stamp,
+    }
+    if config_error:
+        summary['configurationError'] = config_error
+    footer, _ = footer_from(dry_run=dry or bool(config_error) or help_requested or service_stopped, timeout=3)
+    notice = (f"账号 {len(rows)} | 成功 {counts['success']} | 已完成 {counts['alreadyComplete']} | "
+              f"跳过 {counts['skipped']} | 失败 {failed} | 预演通过 {dry_verified}")
+    lines = [f'最终状态 {status}', notice]
+    if config_error:
+        lines.append(config_error)
+    lines.extend(f"账号 {result['account']} · {result['message']}" for result in results)
+    timeline('⏳ 阶段 3/3 通知汇总')
+    notify_started = time.monotonic()
+    delivery, legacy = '已关闭', {}
+    if '--no-notify' not in argv and not help_requested and aidaka_notice_selected():
+        try:
+            delivery = notify(AIDAKA_TITLE, '\n'.join([*lines, footer]),
+                              dry, aidaka_switch(os.getenv('QINGLONG_NOTIFY', '')), AIDAKA_SELECTORS)
+        except Exception:
+            delivery = '通知失败（保留业务退出码）'
+        title = 'ai自动签到 ' + beijing_now().date().isoformat()
+        for (provider, selector), messages in destinations.items():
+            try:
+                sent = legacy_notify(provider, selector, title, '\n'.join([*messages, footer]), timeout=timeout)
+            except Exception:
+                sent = False
+            detail = legacy.setdefault(provider, {'sent': 0, 'failed': 0})
+            detail['sent' if sent else 'failed'] += 1
+        for provider, counts_for_provider in legacy.items():
+            timeline(f'📨 兼容 {provider} 投递 {counts_for_provider["sent"]} · 失败 {counts_for_provider["failed"]}')
+    elapsed = round(time.monotonic() - started, 3)
+    finished = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+    timeline(f'📨 通知 {delivery} · {time.monotonic() - notify_started:.2f} 秒')
+    timeline('📊 账号分项 ' + notice)
+    timeline(f"📊 任务总计 {totals['total']} | 成功 {totals['success']} | 已完成 {totals['alreadyComplete']} "
+             f"| 跳过 {totals['skipped']} | 失败 {totals['failure']}")
+    timeline(f'🏁 完成时间 {finished} · 总耗时 {elapsed:.3f} 秒 · 最终状态 {status}')
+    summary.update(notification=delivery, legacyNotification=legacy, durationMs=round(elapsed * 1000), finishedAt=finished)
+    print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+    print(footer, flush=True)
+    return exit_code
+
 
 
 def merged_main():
     args = sys.argv[1:]
+    if '--wb-signin' in args and '--legacy-ai-credit' in args:
+        return signin_main([arg for arg in args if arg != '--wb-signin'])
+    if '--aidaka-workbuddy' in args:
+        return aidaka_workbuddy_main([arg for arg in args if arg != '--aidaka-workbuddy'])
+    if '--buddy-credits' in args:
+        return buddy_credits_main([arg for arg in args if arg != '--buddy-credits'],
+                                  notify=notify_summary, footer_from=random_text)
+    if any(arg == '--credits' or arg.startswith('--credits=') for arg in args):
+        return workbuddy_ledger_main([arg for arg in args if arg != '--wb-signin'])
     canonical_credentials = any(os.getenv(name, '').strip() for name in
         ('WORKBUDDY_REFRESH_TOKEN', 'WB_ACCESS_TOKEN', 'WB_ACCESS_TOKENS',
          'WORKBUDDY_INTL_TOKENS', 'WORKBUDDY_TOKEN', 'BUDDY_COOKIE', 'WB_DAILY_CHECKIN_TOKEN'))
-    signin_configured = bool(signin_legacy_accounts() or any(os.getenv(name, '').strip() for name in
+    signin_configured = bool(signin_legacy_accounts() or standalone_daily_workbuddy_rows() or workbuddy_combined_rows() or any(os.getenv(name, '').strip() for name in
         ('WORKBUDDY_SIGNIN_ACCOUNTS', 'WORKBUDDY_AUTH', 'WORKBUDDY_STATE', 'WORKBUDDY_STATE_OUT',
          'WORKBUDDY_AUTH_FILE', 'WORKBUDDY_SIGNIN_AUTH_FILES')))
     local_configured = bool(os.getenv('WORKBUDDY_ACCESS_TOKEN', '').strip() or
                             (os.getenv('WORKBUDDY_ACCOUNTS', '').strip() and not signin_legacy_accounts()))
     signin_only = signin_configured and not (canonical_credentials or local_configured or os.getenv('WB_REFRESH_TOKEN', '').strip())
+    buddy_configured = any(os.getenv(name, '').strip() for name in ('BUDDY_CREDITS_ACCOUNTS', 'BUDDY_CREDITS_AUTH_FILE'))
+    if buddy_configured and not (canonical_credentials or signin_configured or local_configured or args):
+        return buddy_credits_main([], notify=notify_summary, footer_from=random_text)
     explicit_signin = '--wb-signin' in args
     if (explicit_signin or (args and args[0] in ('auto', 'doctor'))
             or (signin_only and (not args or args[0] == 'status' or set(args) <= {'--no-notify', '--dry-run'}))):

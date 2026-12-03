@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/atomcode_daily.py`
 - 青龙命令：`python3 scripts/atomcode_daily.py`
 - 建议 Cron：`3 11 * * *`
-- 发布哈希：`8ca1de8bb9ea5377a209d52d25ecdb485836fd8bfae949d91fd494df8eda730c`
+- 发布哈希：`be2ee2317784486e7672be63bc5e3a6cb5b17edf1a27d856cae946d052e393dd`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -19,6 +19,7 @@
 - 通过青龙发送一次脱敏汇总，覆盖成功、部分失败、失败及配置错误。优先使用 QLAPI.systemNotify，通知错误保留业务退出码。
 - 断网预演仅在内存核验账号格式并生成汇总，跳过凭据文件、状态文件、续期、领取和外部通知。正式请求使用带超时、TLS 校验和禁止重定向的独立 HTTP 实现。
 - 额度摘要区分明确零次和未知用量，并保留有效上限、滚动窗口与重置时间。
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -136,7 +137,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `8ca1de8bb9ea5377a209d52d25ecdb485836fd8bfae949d91fd494df8eda730c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e10a36a978f215b9`。
+SHA-256 `be2ee2317784486e7672be63bc5e3a6cb5b17edf1a27d856cae946d052e393dd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e10a36a978f215b9`。
 
 ## 副作用与风险
 

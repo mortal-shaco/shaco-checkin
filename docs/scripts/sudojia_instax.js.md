@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/sudojia_instax.js`
 - 青龙命令：`node scripts/sudojia_instax.js`
 - 建议 Cron：`26 2 * * *`
-- 发布哈希：`e2beb31839fba824927e48a5b305eea18f39496d276cdff66293c91acda722e9`
-- 许可证：`GPL-3.0`
+- 发布哈希：`756ae386d8a66b217157584ace3c7394f3c1021101dd8a6d95e8e5c19cb84d43`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -14,6 +14,9 @@
 - 显式开启后查询抽奖机会并连续抽奖（活动 42），展示奖品结果
 - 换行多账号隔离执行及逐账号统计
 - 完全断网预演、脱敏青龙通知和单行结构化任务汇总
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
+- 可使用 --auth-check 只读核验本人账号，跳过签到、抽奖和其他业务写入。
 
 ## 环境变量与参数
 
@@ -75,7 +78,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e2beb31839fba824927e48a5b305eea18f39496d276cdff66293c91acda722e9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e229880f6ad33d6f`。
+SHA-256 `756ae386d8a66b217157584ace3c7394f3c1021101dd8a6d95e8e5c19cb84d43`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e229880f6ad33d6f`。
 
 ## 副作用与风险
 
@@ -84,4 +87,4 @@ SHA-256 `e2beb31839fba824927e48a5b305eea18f39496d276cdff66293c91acda722e9`；基
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/wx_mini/sudojia_instax.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/e229880f6ad33d6f/sudojia_instax.js`。

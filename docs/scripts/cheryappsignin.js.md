@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/cheryappsignin.js`
 - 青龙命令：`node scripts/cheryappsignin.js`
 - 建议 Cron：`38 9 * * *`
-- 发布哈希：`3d59fb34c9b27b388e6a1f4123d258976dfac99bd575d97fc4f5dc409ae7e3e7`
+- 发布哈希：`e138eb6c80962434cfe8a87c5f23aff9f381c394184e120fb70b0a0b60a75529`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -12,6 +12,8 @@
 - 使用已有授权值执行奇瑞汽车 App 每日签到。
 - 支持换行和原版 JSON 数组两种多账号配置，逐个核验签到结果。
 - 支持断网预演、脱敏日志和结构化汇总，可在正式运行结束后发送一次青龙通知。
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
+- 根据同一结果记录显示明确的任务统计和账号统计。
 
 ## 环境变量与参数
 
@@ -66,7 +68,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `3d59fb34c9b27b388e6a1f4123d258976dfac99bd575d97fc4f5dc409ae7e3e7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e9cc833e5fcd615b`。
+SHA-256 `e138eb6c80962434cfe8a87c5f23aff9f381c394184e120fb70b0a0b60a75529`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e9cc833e5fcd615b`。
 
 ## 副作用与风险
 

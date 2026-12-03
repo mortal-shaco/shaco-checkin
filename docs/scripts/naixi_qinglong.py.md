@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/naixi_qinglong.py`
 - 青龙命令：`python3 scripts/naixi_qinglong.py`
 - 建议 Cron：`37 10 * * *`
-- 发布哈希：`29bad737f7b4400e6e30eb8619d1eaf885d1ed92a456f4bddf94c2551f743119`
+- 发布哈希：`ee4ffdc57769f7865f9fa2ecf7642e736f39c3dbd51043649d29969777739567`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -100,7 +100,7 @@ NAIXI_COOKIE 每个非空行一个账号，完整 Cookie 原样保留。兼容�
 
 ## 验证与兼容性
 
-SHA-256 `29bad737f7b4400e6e30eb8619d1eaf885d1ed92a456f4bddf94c2551f743119`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/53811af369a269c5`。
+SHA-256 `ee4ffdc57769f7865f9fa2ecf7642e736f39c3dbd51043649d29969777739567`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/53811af369a269c5`。
 
 ## 副作用与风险
 

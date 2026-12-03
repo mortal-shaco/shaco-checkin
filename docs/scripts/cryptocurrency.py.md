@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/cryptocurrency.py`
 - 青龙命令：`python3 scripts/cryptocurrency.py`
 - 建议 Cron：`*/5 * * * *`
-- 发布哈希：`11b1b3b12e0a2ed622abe54e4a931a7a09012436f840a0b181a5cb9080d4c764`
+- 发布哈希：`91ba8a61e439fe7beae550c126fea86aa16a57c604b27974b0ec04d10da90d12`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -15,6 +15,8 @@
 - 青龙定时运行及汇总通知，含成功、失败、配置错误和断网预演结果；预演仅模拟通知。
 - 完全断网预演、带阶段耗时的中文日志和单行 TASK_SUMMARY 结构化统计。
 - 仅在 HTTP 200、HTML 响应和六项有限正数价格校验通过后判定行情采样成功。
+- 在既有开始时间行显示启动图标，保留旧运行模式、统计字段和退出码。
+- 把原有各阶段真实结果汇总为独立任务统计，保留原机器摘要键与退出码。
 
 ## 环境变量与参数
 
@@ -90,7 +92,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `11b1b3b12e0a2ed622abe54e4a931a7a09012436f840a0b181a5cb9080d4c764`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/321f71ffb2ef28ff`。
+SHA-256 `91ba8a61e439fe7beae550c126fea86aa16a57c604b27974b0ec04d10da90d12`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/321f71ffb2ef28ff`。
 
 ## 副作用与风险
 

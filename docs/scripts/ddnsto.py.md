@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ddnsto.py`
 - 青龙命令：`python3 scripts/ddnsto.py`
 - 建议 Cron：`32 2 * * *`
-- 发布哈希：`859b5b1f18d15018a3f548302cee57574d64d7b949dc882d70bfdd3acab5b2f3`
+- 发布哈希：`258726274526acd5efa59cc4f6e7f731788e50bab2ca6806c7fadcfb64924aff`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -17,6 +17,7 @@
 - 多账号按行独立执行，失败账号不阻断其他账号；任一失败整体非零退出
 - 无网络预演、青龙脱敏汇总通知和带时间戳的分阶段日志
 - 输出唯一 TASK_SUMMARY 单行 JSON 汇总
+- 单行汇总分别报告账号与任务，预演通过与线上完成独立计数。
 
 ## 环境变量与参数
 
@@ -85,7 +86,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `859b5b1f18d15018a3f548302cee57574d64d7b949dc882d70bfdd3acab5b2f3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e7b851436459bf8f`。
+SHA-256 `258726274526acd5efa59cc4f6e7f731788e50bab2ca6806c7fadcfb64924aff`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e7b851436459bf8f`。
 
 ## 副作用与风险
 

@@ -1,111 +1,149 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-# name: 上海杨浦商城定时抢购
+# name: 上海杨浦积分与商城兑换
 # cron: 0 0 10 * * *
-"""
-定时抢购脚本：用于在指定时间自动抢购商品。
-新增同产品积分任务来自 script/shyp/main.py 与 api.py。
-原声明：上海云媒体积分任务自动化脚本；上海云媒体 API Interface；
-Author: Assistant；Date: 2025-11-06。
-SHYP_TASK=buy（默认）保留商城行为；SHYP_TASK=points 单独运行积分任务。
-不要将两个任务自动串联：凭据、时限不同。商城 cron 保持 0 0 10 * * *；
-积分上游 cron 保持 1 1 1 1 1，可在青龙另建同脚本任务设置 SHYP_TASK=points。
-积分参数获取：登录自己的上海杨浦 App，抓取 app.ypmedia.cn 的
-/media-basic-port/api/app/personal/score/info 请求头 token、deviceid、siteid。
-SHYP_POINTS_ACCOUNTS 每个非空行是 JSON 对象，必填 token、device_id；
-可选 site_id（默认 310110）、user_agent（默认 okhttp/4.10.0）。
-JSON 保留凭据内所有分隔符；不读取私有 config/token.json。
-SHYP_POINTS_DRY_RUN=1 完全断网，仅校验配置与流程，不模拟业务成功。
-SHYP_POINTS_ENABLE=1 才执行积分动作，否则仅查询积分、签到和任务状态。
-SHYP_POINTS_ACTIONS 默认 read,video,favor,comment,share，可按逗号选动作。
-SHYP_POINTS_UNFAVOR=1 才在收藏后取消收藏，默认保留收藏避免破坏已有状态。
-评论优先从 https://v1.hitokoto.cn/?encode=json 获取带作者/来源的文字；
-所有失败回退本地短句，可用 SHYP_POINTS_LOCAL_TEXT 指定（最长 280 字）。
-SHYP_POINTS_TIMEOUT 默认 30 秒；保留原动作等待区间；未知结果不重试。
-积分任务没有签到写入接口证据，因此只查询签到，不伪造签到功能。
-积分每步要求 code 为数字 0 且无冲突错误，刷新任务进度核对最终完成。
-
-上游：Cat-zaizai/ZaiZaiCat-Checkin，script/shyp/auto_buy.py
-版本：d6a334e43d0a0c8f41b039cd410be33593efc35b；许可：MIT。
-原文件没有单独的版权声明。保留上游归属，修改版同样使用 MIT 许可。
-
-参数获取：登录上海杨浦 App，在商城兑换页面抓取自己账号的
-mall-api.shmedia.tech/trade-service/trade/carts/buy 请求。
-SHYP_BUY_ACCOUNTS 每个非空行为 Authorization|Cookie，按第一个 | 分割；
-Cookie 可省略，不要填写请求头名称。不要使用积分接口的 token/deviceid。
-从自己要兑换的商品请求查询参数获取 sku_id、activity_id、promotion_type、num。
-SHYP_BUY_SKU_ID 和 SHYP_BUY_ACTIVITY_ID 必填，数量默认 1，类型默认 EXCHANGE。
-只有 SHYP_BUY_ENABLE=1 才允许真实下单；可能消耗积分或生成付费订单。
-SHYP_BUY_TARGET_TIME 默认 10:00:00，可用 YYYY-MM-DD HH:MM:SS 或 immediate。
-仅时分秒已过则等待明天；使用运行环境本地时区，建议青龙设置 Asia/Shanghai。
-SHYP_BUY_RETRY_TIMES 默认 10；仅明确 success=false 的业务拒绝才可重试。
-空响应、未知结构、HTTP 错误或超时结果不确定，不重试，须在商城核对订单。
-接口成功码在提供的源码中没有可靠证据，因此仅接受明确 success=true，
-且没有冲突的错误字段；其他响应失败闭合，不把 HTTP 200 当业务成功。
-SHYP_BUY_DRY_RUN=1 完全断网，不等待、不下单、不调用通知模块。
-通知由青龙 notify.py 发送；缺失或失败不会覆盖业务退出码。
-
-MIT License
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-"""
+"""上海杨浦 App 积分和商城定时兑换。"""
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
+
+import fnmatch
 import json
 import math
-import random
 import os
+from pathlib import Path
+import random
 import re
 import subprocess
 import sys
 import time
 from datetime import datetime, timedelta
-from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-TITLE = '上海杨浦商城定时抢购'
-URL = 'https://mall-api.shmedia.tech/trade-service/trade/carts/buy'
-DISABLED = {'0', 'false', 'no', 'off'}
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
 
-
-def log(message):
-    print(f'[{datetime.now():%H:%M:%S}] {message}', flush=True)
-
-
-def target_time(value):
-    now = datetime.now()
-    if value == 'immediate':
-        return now
-    if ' ' in value:
-        result = datetime.strptime(value, '%Y-%m-%d %H:%M:%S')
-        if result < now:
-            raise ValueError('完整日期已过期，拒绝下单')
-        return result
-    result = datetime.combine(now.date(), datetime.strptime(value, '%H:%M:%S').time())
-    return result + timedelta(days=1) if result < now else result
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
 
 
-def number(name, default, low, high, integer=False):
-    value = float(os.environ.get(name, default))
-    if not math.isfinite(value) or not low <= value <= high or (integer and not value.is_integer()):
-        raise ValueError(f'{name} 超出允许范围')
-    return int(value) if integer else value
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+TITLE = '上海杨浦'
+MALL = 'https://mall-api.shmedia.tech/'
+POINTS_BASES = {
+    'device': 'https://app.ypmedia.cn/media-basic-port/api/app/',
+    'legacy': 'https://app.ypmedia.cn/media-basic-port/api/app/',
+    'media': 'https://ypapi.shmedia.tech/media-basic-port/api/app/',
+}
+TASKS = {
+    'sign': ('001', '签到', (0, 0)),
+    'read': ('002', '阅读', (2, 4)),
+    'video': ('003', '视频', (10, 15)),
+    'favor': ('005', '收藏', (15, 20)),
+    'comment': ('006', '评论', (30, 35)),
+    'share': ('007', '分享', (5, 10)),
+}
+DEVICE_CHANNEL = 'a978f44b3e284e5e86777f9d4e3be7bb'
+VIDEO_CHANNEL = 'd7036c2839e047b48fe64bc36987650c'
+MEDIA_CHANNELS = (DEVICE_CHANNEL, '01ff4b46f6bf4e19af6fe88e6320a6c1',
+                  'ba1f152e715f4ee99e6e13a02f6a218e', '0375dc90023f43ffafaf9bc161c30348',
+                  '0ea24f917ab54157bcd2cecffbf9bfa2')
+CATALOGS = (
+    ('限时商品', {'seller_id': '31011001', 'page_no': 1, 'page_size': 10,
+                  'shop_cat_id': '1544652237932859394', 'sort': 'create_desc'}),
+    ('虚拟商品', {'seller_id': '31011001', 'page_no': 1, 'page_size': 20,
+                  'shop_cat_id': '1431136756879056898', 'sort': 'create_desc', 'keyword': ''}),
+)
+MALL_AGENT = ('Mozilla/5.0 (Linux; Android 10; MI 8 SE Build/QKQ1.190828.002; wv) '
+              'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/87.0.4280.101 '
+              'Mobile Safari/537.36Rmt/YangPu; Version/3.0.2')
+TRUE = {'1', 'true', 'yes', 'on'}
+FALSE = {'0', 'false', 'no', 'off'}
+LIMIT = 1024 * 1024
+
+
+class TaskError(Exception):
+    """A static explanation suitable for logs."""
+
+
+class StopRun(TaskError):
+    """A request requires verification or its outcome is unknown."""
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -113,527 +151,696 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def identities(result, secrets):
-    # 只读取明确身份字段；不读取手机号、令牌、设备标识或完整响应。
-    containers = [result]
-    data = result.get('data')
-    if isinstance(data, dict):
-        containers.append(data)
-        if isinstance(data.get('user'), dict):
-            containers.append(data['user'])
-    for container in containers:
-        for key in ('nickname', 'username', 'displayName', 'publicUid'):
-            value = container.get(key)
-            if isinstance(value, (str, int)) and not isinstance(value, bool):
-                value = str(value)
-                if any(secret and secret in value for secret in secrets) or re.search(r'(?<!\d)1[3-9]\d{9}(?!\d)', value):
-                    continue
-                log(f'官方账号身份 {key}: {json.dumps(value, ensure_ascii=False)}')
+def log(message):
+    print(f'[{datetime.now():%H:%M:%S}] {message}', flush=True)
 
 
-def buy(token, cookie, params, timeout):
-    headers = {
-        'User-Agent': 'Mozilla/5.0 (Linux; Android 10; MI 8 SE Build/QKQ1.190828.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/87.0.4280.101 Mobile Safari/537.36Rmt/YangPu; Version/3.0.2',
-        'Accept': 'application/json, text/plain, */*',
-        'Authorization': token,
-        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-        'Origin': 'https://mall-mobile.shmedia.tech',
-        'X-Requested-With': 'com.wdit.shrmtyp',
-        'Referer': 'https://mall-mobile.shmedia.tech/real.html?shop_id=31011001&site_id=310110&target=media&access_id=182&version=2025091601',
-        'Accept-Language': 'zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7',
-    }
-    if cookie:
-        headers['Cookie'] = cookie
-    try:
-        request = Request(URL + '?' + urlencode(params), data=b'', headers=headers, method='POST')
-        with build_opener(NoRedirect()).open(request, timeout=timeout) as response:
-            if response.status != 200:
-                return False, False, 'HTTP 状态异常，结果不确定'
-            raw = response.read(1024 * 1024 + 1)
-        if not raw or len(raw) > 1024 * 1024:
-            return False, False, '空响应或响应过大，结果不确定'
-        result = json.loads(raw)
-        if not isinstance(result, dict):
-            return False, False, '响应结构未知，结果不确定'
-        identities(result, (token, cookie))
-        # 不推测 code=0/200；积分服务的业务码不能证明商城服务契约。
-        if result.get('success') is True and not result.get('error') and not result.get('errors') and ('code' not in result or str(result['code']) in {'0', '200'}):
-            return True, False, '抢购成功：接口明确确认 success=true'
-        if result.get('success') is False:
-            return False, True, '接口明确拒绝本次抢购'
-        return False, False, '未取得明确业务成功确认，停止重试并请核对商城订单'
-    except Exception:
-        # urllib 异常可能包含完整 URL、请求参数或响应，禁止输出异常文本。
-        return False, False, '网络、HTTP 或解析错误，结果不确定，停止重试'
-
-
-def notify(body, dry, title=TITLE):
-    if os.environ.get('QINGLONG_NOTIFY', '1').lower() in DISABLED:
-        log('通知状态：全局开关已关闭')
-        return 'disabled'
-    if dry:
-        log('通知状态：断网预演已生成脱敏通知摘要，不调用可能联网的通知模块')
-        log(body)
-        return 'dry-run'
-    # 子进程隔离并限制通知耗时；捕获第三方输出避免泄露其配置。
-    code = '''import importlib.util, os, pathlib, sys
-try:
-    import notify
-except ImportError:
-    candidates = []
-    if os.environ.get("QINGLONG_NOTIFY_DIR"):
-        candidates.append(pathlib.Path(os.environ["QINGLONG_NOTIFY_DIR"]) / "notify.py")
-    candidates.extend(map(pathlib.Path, ["/ql/data/scripts/notify.py", "/ql/scripts/notify.py"]))
-    path = next((p for p in candidates if p.is_file()), None)
-    if path is None: sys.exit(2)
-    sys.path.insert(0, str(path.parent))
-    spec = importlib.util.spec_from_file_location("notify", path)
-    notify = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(notify)
-notify.send(sys.argv[1], sys.argv[2])
-'''
-    try:
-        result = subprocess.run([sys.executable, '-c', code, title, body], capture_output=True, timeout=30, check=False)
-        ok = result.returncode == 0
-    except Exception:
-        ok = False
-    log('通知状态：已发送' if ok else '通知状态：不可用或发送失败，保留业务退出码')
-    return 'sent' if ok else 'unavailable'
-
-
-def buy_main():
+def stage(name, callback):
     start = time.monotonic()
-    dry = os.environ.get('SHYP_BUY_DRY_RUN', '0').lower() in {'1', 'true', 'yes', 'on'}
-    lines = [line.strip() for line in os.environ.get('SHYP_BUY_ACCOUNTS', '').splitlines() if line.strip()]
-    log('=' * 50)
-    log(f'{TITLE} | 开始时间 {datetime.now():%Y-%m-%d %H:%M:%S}')
-    log(f'模式：{"断网预演" if dry else "真实执行"}；账号数量：{len(lines)}')
-    results = []
-    config_error = False
-    interrupted = False
+    log(f'▶️ 阶段 {name}开始')
     try:
-        stage = time.monotonic()
-        log('阶段 1：检查全局参数')
-        if not lines:
-            raise ValueError('必须配置 SHYP_BUY_ACCOUNTS，每行一个账号')
-        params = {'sku_id': os.environ.get('SHYP_BUY_SKU_ID', ''),
-                  'activity_id': os.environ.get('SHYP_BUY_ACTIVITY_ID', ''),
-                  'num': str(number('SHYP_BUY_NUM', '1', 1, 100, True)),
-                  'promotion_type': os.environ.get('SHYP_BUY_PROMOTION_TYPE', 'EXCHANGE')}
-        if not all(params.values()) or not params['sku_id'].isdigit() or not params['activity_id'].isdigit():
-            raise ValueError('必须配置合法的商品及活动编号，禁止使用硬编码商品下单')
-        if not re.fullmatch(r'[A-Z_]{1,40}', params['promotion_type']):
-            raise ValueError('促销类型格式无效')
-        retries = number('SHYP_BUY_RETRY_TIMES', '10', 1, 100, True)
-        interval = number('SHYP_BUY_RETRY_INTERVAL', '0.3', 0.1, 60)
-        timeout = number('SHYP_BUY_TIMEOUT', '10', 1, 60)
-        target = target_time(os.environ.get('SHYP_BUY_TARGET_TIME', '10:00:00'))
-        if not dry and os.environ.get('SHYP_BUY_ENABLE', '0') != '1':
-            raise ValueError('真实下单须明确设置 SHYP_BUY_ENABLE=1，默认不消费')
-        log(f'阶段 1：参数检查通过，耗时 {time.monotonic() - stage:.3f} 秒')
-        stage = time.monotonic()
-        log(f'阶段 2：目标时间 {target:%Y-%m-%d %H:%M:%S}')
-        if dry:
-            log('阶段 2：预演跳过等待')
+        result = callback()
+    except TaskError as error:
+        log(f'❌ 阶段 {name}失败，{error}，耗时 {time.monotonic() - start:.3f} 秒')
+        raise
+    log(f'✅ 阶段 {name}完成，耗时 {time.monotonic() - start:.3f} 秒')
+    return result
+
+
+def setting(name, default, *aliases):
+    return next((os.environ[key] for key in (name, *aliases) if key in os.environ), default)
+
+
+def flag(name, default='0', *aliases):
+    value = setting(name, default, *aliases).strip().lower()
+    if value not in TRUE | FALSE:
+        raise TaskError(f'{name} 必须设为开启或关闭')
+    return value in TRUE
+
+
+def dry_mode():
+    names = ('SHYP_DRY_RUN', 'SHYP_POINTS_DRY_RUN', 'SHYP_BUY_DRY_RUN')
+    return any([flag(name) for name in names])
+
+
+def number(name, default, low, high, *, integer=False):
+    try:
+        value = float(os.environ.get(name, default))
+    except ValueError:
+        raise TaskError(f'{name} 须填写有效数字') from None
+    if not math.isfinite(value) or not low <= value <= high or (integer and not value.is_integer()):
+        raise TaskError(f'{name} 超出允许范围')
+    return int(value) if integer else value
+
+
+def lines(name):
+    return [line.strip() for line in os.environ.get(name, '').splitlines() if line.strip()]
+
+
+def valid_header(value):
+    return isinstance(value, str) and bool(value.strip()) and all(32 <= ord(c) <= 255 for c in value)
+
+
+def public_display(value, secrets):
+    if type(value) not in (str, int):
+        return None
+    text = ' '.join(str(value).split())
+    if (not text or len(text) > 100 or any(secret and secret in text for secret in secrets)
+            or re.search(r'(?<!\d)1[3-9]\d{9}(?!\d)', text)):
+        return None
+    return text
+
+
+def json_request(url, headers, *, payload=None, timeout=15):
+    body = None if payload is None else b'' if payload == b'' else json.dumps(payload).encode()
+    method = 'GET' if body is None else 'POST'
+    try:
+        request = Request(url, data=body, headers=headers, method=method)
+        with build_opener(NoRedirect()).open(request, timeout=timeout) as reply:
+            if reply.status != 200:
+                raise StopRun('HTTP 状态异常，停止后续请求')
+            raw = reply.read(LIMIT + 1)
+        if not raw or len(raw) > LIMIT:
+            raise StopRun('响应空白或超大，业务结果未知')
+        document = json.loads(raw)
+    except HTTPError as error:
+        if error.code in {401, 403, 412, 418, 429}:
+            raise StopRun('服务拒绝、要求验证或限流，请在客户端核对后再运行') from None
+        raise StopRun('HTTP 请求失败，业务结果未知') from None
+    except (URLError, OSError, ValueError):
+        raise StopRun('网络或响应解析失败，业务结果未知') from None
+    if not isinstance(document, dict):
+        raise StopRun('业务响应结构未知')
+    signals = (document.get('code'), document.get('status'))
+    messages = ' '.join(str(document.get(key) or '')[:200] for key in ('msg', 'message'))
+    if (any(str(code) in {'401', '403', '412', '418', '429'} for code in signals)
+            or re.search(r'captcha|verify|risk|rate.limit|too many|验证|风控|限流|频繁|登录', messages, re.I)):
+        raise StopRun('服务要求登录、验证或已有风险和限流提示')
+    return document
+
+
+def parse_points(line, profile):
+    if profile == 'media' and not line.startswith('{'):
+        data = {'token': line}
+    else:
+        try:
+            data = json.loads(line)
+        except ValueError:
+            raise TaskError('积分账号行须填写有效 JSON') from None
+    required = ('token',) if profile == 'media' else ('token', 'device_id')
+    if not isinstance(data, dict) or any(not valid_header(data.get(key)) for key in required):
+        raise TaskError('缺少积分 token 或当前模式所需的配套设备信息')
+    account = {key: data[key].strip() for key in required}
+    if profile != 'media':
+        for key, default in [('site_id', '310110'), ('user_agent', 'okhttp/4.10.0')]:
+            value = data.get(key, default)
+            if not valid_header(value):
+                raise TaskError('积分请求头格式无效')
+            account[key] = value.strip()
+    return account
+
+
+def parse_buy(line):
+    token, _, cookie = line.partition('|')
+    token, cookie = token.strip(), cookie.strip()
+    if not valid_header(token) or cookie and not valid_header(cookie):
+        raise TaskError('商城 Authorization 或 Cookie 格式无效')
+    return {'token': token, 'cookie': cookie}
+
+
+def points_account_lines(profile):
+    scoped = []
+    for line in lines('SHYP_POINTS_ACCOUNTS'):
+        if not line.startswith('{'):
+            if profile == 'media':
+                scoped.append(line)
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            raise TaskError('规范积分账号包含错误的 JSON 行') from None
+        scope = row.get('profile', 'device') if isinstance(row, dict) else None
+        if not isinstance(scope, str) or scope not in POINTS_BASES:
+            raise TaskError('规范积分账号的 profile 须为 device、legacy 或 media')
+        if scope == profile:
+            scoped.append(line)
+    alias = {'legacy': 'SHYP_ACCOUNTS', 'media': 'SHYP_TOKEN'}.get(profile)
+    if alias:
+        scoped.extend(lines(alias))
+    return scoped
+
+
+def point_configuration(profile):
+    raw = points_account_lines(profile)
+    if profile == 'media':
+        requested = ['sign', 'read', 'video']
+        for action in ('favor', 'comment', 'share'):
+            name = f'SHYP_ENABLE_{action.upper()}'
+            enabled = os.environ.get(name, '0')
+            if enabled not in {'0', '1'}:
+                raise TaskError(f'{name} 须填写 0 或 1')
+            if enabled == '1':
+                requested.append(action)
+        unfavor = False
+        explicit = setting('SHYP_POINTS_LOCAL_TEXT', '', 'SHYP_COMMENT_TEXT')
+        timeout = number('SHYP_POINTS_TIMEOUT', '15', 1, 60)
+    else:
+        default = 'read,video' if profile == 'legacy' else 'read,video,favor,comment,share'
+        legacy_actions = ['SHYP_TASKS'] if profile == 'legacy' else []
+        configured = setting('SHYP_POINTS_ACTIONS', default, *legacy_actions)
+        requested = list(dict.fromkeys(value.strip() for value in configured.split(',') if value.strip()))
+        if requested == ['query'] and profile == 'legacy':
+            requested.clear()
+        elif not requested or not set(requested) <= (TASKS.keys() - {'sign'}):
+            raise TaskError('积分动作配置无效')
+        if profile == 'device' and os.environ.get('SHYP_POINTS_ENABLE', '0') != '1':
+            requested.clear()
+        legacy_text = ['SHYP_LOCAL_TEXT'] if profile == 'legacy' else []
+        if profile == 'legacy' and 'SHYP_POINTS_UNFAVOR' not in os.environ:
+            unfavor = flag('SHYP_UNFAVOR')
         else:
-            while (target - datetime.now()).total_seconds() > 0:
-                time.sleep(min(30, (target - datetime.now()).total_seconds()))
-        log(f'阶段 2：完成，耗时 {time.monotonic() - stage:.3f} 秒')
-        for index, line in enumerate(lines, 1):
-            account_start = time.monotonic()
-            log(f'账号 {index} / 阶段 3：校验账号并执行抢购')
-            token, delimiter, cookie = line.partition('|')
-            token = token.strip()
-            cookie = cookie.strip()
-            ok = False
-            attempts = 0
-            if not token or any(ord(c) < 32 or ord(c) > 255 for c in token + cookie):
-                log('❌ 账号凭据格式错误')
-            elif dry:
-                log('DRY_RUN_OK：凭据解析和抢购流程预演通过；未发送 HTTP、未消费')
-                ok = True
-            else:
-                for attempt in range(retries):
-                    attempts += 1
-                    step = time.monotonic()
-                    ok, retryable, message = buy(token, cookie, params, timeout)
-                    log(f'账号 {index} / 阶段 3.{attempt + 1}：{message}；耗时 {time.monotonic() - step:.3f} 秒')
-                    if ok or not retryable:
-                        break
-                    if attempt + 1 < retries:
-                        time.sleep(interval)
-            result = {'account': index, 'total': 1, 'success': int(ok and not dry),
-                      'alreadyComplete': 0, 'skipped': int(ok and dry), 'failed': int(not ok),
-                      'attempts': attempts, 'ok': ok, 'seconds': round(time.monotonic() - account_start, 3)}
-            results.append(result)
-            log(f'账号 {index} 统计：总任务 1，成功 {result["success"]}，已完成 0，跳过 {result["skipped"]}，失败 {result["failed"]}，耗时 {result["seconds"]} 秒')
-    except KeyboardInterrupt:
-        interrupted = True
-        log('❌ 用户中断；未确认成功的账号按失败计入')
-    except Exception as error:
-        config_error = True
-        # 仅输出自有静态校验说明，不输出解析器生成的输入回显。
-        message = str(error) if isinstance(error, ValueError) and str(error).startswith(('必须', '真实', '完整', '促销', 'SHYP_')) else '配置格式错误'
-        log(f'❌ 配置错误：{message}')
-    successes = sum(r['ok'] for r in results)
-    failures = len(lines) - successes
-    exit_code = 1 if config_error or interrupted or failures else 0
-    status = 'configuration-error' if config_error else 'partial-failure' if failures and successes else 'failure' if exit_code else 'dry-run' if dry else 'success'
-    log('-' * 50)
-    body = f'状态：{status}；账号总数：{len(lines)}；成功数：{successes}；失败数：{failures}；模式：{"预演，不代表业务成功" if dry else "真实执行"}'
-    log(body)
-    log(f'子任务统计：总数 {len(lines)}，成功 {sum(r["success"] for r in results)}，已完成 0，跳过 {sum(r["skipped"] for r in results)}，失败 {failures}')
-    notification = notify(body, dry)
-    finish = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-    log(f'完成时间：{finish}；总耗时：{time.monotonic() - start:.3f} 秒；最终状态：{status}')
-    print('TASK_SUMMARY=' + json.dumps({'status': status, 'mode': 'dry-run' if dry else 'live',
-          'accounts': len(lines), 'success': successes, 'failed': failures, 'results': results,
-          'notification': notification, 'finishTime': finish, 'exitCode': exit_code}, ensure_ascii=False, separators=(',', ':')))
-    return exit_code
+            unfavor = os.environ.get('SHYP_POINTS_UNFAVOR', '0') == '1'
+        explicit = setting('SHYP_POINTS_LOCAL_TEXT', '', *legacy_text)
+        timeout = number('SHYP_POINTS_TIMEOUT', '30', 1, 60)
+    if len(explicit) > 280 or any(ord(ch) < 32 and ch not in '\r\n\t' for ch in explicit):
+        raise TaskError('自填评论最长 280 字，不得包含控制字符')
+    if not raw:
+        raise TaskError('必须配置规范积分账号变量或当前模式的旧别名')
+    return raw, requested, unfavor, explicit, timeout
 
 
-POINTS_TITLE = '上海杨浦积分任务'
-POINTS_BASE = 'https://app.ypmedia.cn/media-basic-port/api/app/'
-ACTIONS = {'read': ('002', '阅读', (2, 4)),
-           'video': ('003', '视频', (10, 15)),
-           'favor': ('005', '收藏', (15, 20)),
-           'comment': ('006', '评论', (30, 35)),
-           'share': ('007', '分享', (5, 10))}
-LOCAL_TEXT = ['👍', '写得好', '支持', '不错', '很好', '赞', '有意义', '学习了', '感谢分享', '受益匪浅']
-
-
-class TaskError(Exception):
-    """只包含静态脱敏错误说明。"""
-
-
-def normalized(value):
-    return ' '.join(value.split()) if isinstance(value, str) else ''
-
-
-def comment_text(local):
-    # 独立请求，绝不复用账号请求头，不跟随重定向。
+def buy_configuration(dry):
+    raw = lines('SHYP_BUY_ACCOUNTS')
+    if not raw:
+        raise TaskError('必须配置 SHYP_BUY_ACCOUNTS')
+    if not dry and os.environ.get('SHYP_BUY_ENABLE', '0') != '1':
+        raise TaskError('商城兑换需要显式开启 SHYP_BUY_ENABLE')
+    sku, aid = (os.environ.get(name, '') for name in ('SHYP_BUY_SKU_ID', 'SHYP_BUY_ACTIVITY_ID'))
+    promotion = os.environ.get('SHYP_BUY_PROMOTION_TYPE', 'EXCHANGE')
+    if not re.fullmatch(r'[0-9]+', sku) or not re.fullmatch(r'[0-9]+', aid):
+        raise TaskError('商城商品和活动编号须填写数字')
+    if not re.fullmatch(r'[A-Z_]{1,40}', promotion):
+        raise TaskError('商城活动类型格式无效')
+    quantity = number('SHYP_BUY_NUM', '1', 1, 100, integer=True)
+    timeout = number('SHYP_BUY_TIMEOUT', '10', 1, 60)
+    raw_target = os.environ.get('SHYP_BUY_TARGET_TIME', '10:00:00')
+    now = datetime.now()
     try:
-        req = Request('https://v1.hitokoto.cn/?encode=json',
-                      headers={'Accept': 'application/json'}, method='GET')
-        with build_opener(NoRedirect()).open(req, timeout=8) as response:
-            if response.status != 200:
-                raise TaskError('文字服务状态异常')
-            raw = response.read(16385)
-        if len(raw) > 16384:
-            raise TaskError('文字服务响应过大')
-        obj = json.loads(raw)
-        if not isinstance(obj, dict):
-            raise TaskError('文字服务结构异常')
-        text = normalized(obj.get('hitokoto'))
-        author = normalized(obj.get('from_who'))
-        source = normalized(obj.get('from'))
-        if not text:
-            raise TaskError('文字为空')
-        if author and source:
-            text += f' —— {author}《{source}》'
-        elif source:
-            text += f' ——《{source}》'
-        elif author:
-            text += f' —— {author}'
-        if len(text) > 280:
-            raise TaskError('文字过长')
-        log('评论文字：一言获取成功，保留作者及来源署名')
-        return text
-    except Exception:
-        log('⚠️ 评论文字：文字服务不可用或格式不合规，采用本地回退')
-        return local or random.choice(LOCAL_TEXT)
+        if raw_target == 'immediate':
+            target = now
+        elif ' ' in raw_target:
+            target = datetime.strptime(raw_target, '%Y-%m-%d %H:%M:%S')
+            if target < now:
+                raise TaskError('商城兑换完整执行日期已过期')
+        else:
+            target = datetime.combine(now.date(), datetime.strptime(raw_target, '%H:%M:%S').time())
+            if target < now:
+                target += timedelta(days=1)
+    except ValueError:
+        raise TaskError('商城兑换目标时间格式无效') from None
+    return raw, {'sku_id': sku, 'activity_id': aid, 'num': quantity, 'promotion_type': promotion}, timeout, target
 
 
-class PointsAPI:
-    def __init__(self, account, timeout):
-        self.site = account.get('site_id', '310110')
+def wait_for(target):
+    log(f'🕙 目标时间 {target:%Y-%m-%d %H:%M:%S}')
+    while (remaining := (target - datetime.now()).total_seconds()) > 0:
+        time.sleep(min(30, remaining))
+
+
+def submit_order(account, query, timeout):
+    headers = {'User-Agent': MALL_AGENT, 'Authorization': account['token'],
+               'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+               'Origin': 'https://mall-mobile.shmedia.tech',
+               'X-Requested-With': 'com.wdit.shrmtyp',
+               'Referer': ('https://mall-mobile.shmedia.tech/real.html?shop_id=31011001&site_id=310110'
+                           '&target=media&access_id=182&version=2025091601')}
+    if account['cookie']:
+        headers['Cookie'] = account['cookie']
+    result = json_request(MALL + 'trade-service/trade/carts/buy?' + urlencode(query), headers,
+                          payload=b'', timeout=timeout)
+    if (result.get('success') is True and not result.get('error') and not result.get('errors')
+            and ('code' not in result or str(result['code']) in {'0', '200'})):
+        data = result.get('data')
+        if isinstance(data, dict):
+            show_identity(data, tuple(account.values()))
+        log('✅ 商城接口明确确认兑换成功')
+        return
+    if result.get('success') is False:
+        raise StopRun('商城拒绝请求，现有回执不足以确认可重试，请检查订单')
+    raise StopRun('商城未明确确认订单结果，请在商城核对订单')
+
+
+class PointsClient:
+    def __init__(self, profile, account, timeout):
+        self.profile = profile
         self.timeout = timeout
-        self.secrets = (account['token'], account['device_id'])
+        self.site = account.get('site_id', '310110')
+        self.token = account['token']
+        self.secrets = (self.token, account.get('device_id'))
         self.headers = {'User-Agent': account.get('user_agent', 'okhttp/4.10.0'),
                         'Content-Type': 'application/json; charset=UTF-8',
-                        'Accept-Encoding': 'identity',
-                        'log-header': 'I am the log request header.',
-                        'deviceid': account['device_id'], 'siteid': self.site,
-                        'token': account['token']}
+                        'token': self.token, 'siteid': self.site}
+        if profile != 'media':
+            self.headers['deviceid'] = account['device_id']
+            self.headers['log-header'] = 'I am the log request header.'
 
-    def common(self, **extra):
-        return dict(orderBy='release_desc', requestType='1', siteId=self.site, **extra)
+    def common(self, request_type='1', **fields):
+        return {'orderBy': 'release_desc', 'requestType': request_type, 'siteId': self.site, **fields}
 
-    def call(self, endpoint, data):
+    def call(self, path, payload):
         started = time.monotonic()
-        try:
-            req = Request(POINTS_BASE + endpoint,
-                          data=json.dumps(data, ensure_ascii=False).encode(),
-                          headers=self.headers, method='POST')
-            with build_opener(NoRedirect()).open(req, timeout=self.timeout) as response:
-                if response.status != 200:
-                    raise TaskError('HTTP 状态异常，结果不确定，不自动重试')
-                raw = response.read(1024 * 1024 + 1)
-            if not raw or len(raw) > 1024 * 1024:
-                raise TaskError('响应为空或过大，结果不确定')
-            result = json.loads(raw)
-            if not isinstance(result, dict):
-                raise TaskError('响应结构未知')
-            identities(result, self.secrets)
-            if (type(result.get('code')) is not int or result['code'] != 0
-                    or result.get('success') is False or result.get('error') or result.get('errors')):
-                raise TaskError('接口未明确确认业务成功，不自动重试')
-            log(f'✅ 请求 {endpoint}：业务 code=0；耗时 {time.monotonic() - started:.3f} 秒')
-            return result
-        except TaskError:
-            raise
-        except Exception:
-            raise TaskError('网络、HTTP 或解析失败，结果不确定，不自动重试') from None
+        result = json_request(POINTS_BASES[self.profile] + path, self.headers,
+                              payload=payload, timeout=self.timeout)
+        if (type(result.get('code')) is not int or result['code'] != 0
+                or result.get('success') is False or result.get('error') or result.get('errors')):
+            raise StopRun('服务未明确确认动作或读取成功')
+        log(f'✅ {path} 接口确认，耗时 {time.monotonic() - started:.3f} 秒')
+        return result.get('data')
 
     def score(self):
-        result = self.call('personal/score/info',
-                           {'orderBy': 'release_desc', 'requestType': '2', 'siteId': self.site})
-        data = result.get('data')
+        data = self.call('personal/score/info', self.common('2'))
         if not isinstance(data, dict) or not isinstance(data.get('jobs'), list):
-            raise TaskError('积分及任务响应结构变化')
-        if any(not isinstance(job, dict) for job in data['jobs']):
-            raise TaskError('任务列表结构变化')
-        return data
+            raise StopRun('积分任务列表结构无效')
+        jobs = {}
+        for job in data['jobs']:
+            if not isinstance(job, dict) or type(job.get('id')) not in (str, int):
+                raise StopRun('积分任务缺少有效的唯一编号')
+            task_id = str(job['id'])
+            if task_id in jobs:
+                raise StopRun('积分任务编号重复')
+            jobs[task_id] = job
+        return data, jobs
 
-    def records(self, video=False, size=10, page=1):
-        channel = 'd7036c2839e047b48fe64bc36987650c' if video else 'a978f44b3e284e5e86777f9d4e3be7bb'
-        result = self.call('news/content/list', self.common(channel={'id': channel}, pageNo=page, pageSize=size))
-        data = result.get('data')
-        records = data.get('records') if isinstance(data, dict) else None
-        if not isinstance(records, list) or any(not isinstance(x, dict) or not x.get('id') for x in records):
-            raise TaskError('内容列表结构无效')
-        return records
+    def articles(self, channel, page, size):
+        data = self.call('news/content/list',
+                         self.common(channel={'id': channel}, pageNo=page, pageSize=size))
+        if not isinstance(data, dict) or not isinstance(data.get('records'), list):
+            raise StopRun('内容列表结构异常')
+        records = data['records']
+        if any(not isinstance(item, dict) or type(item.get('id')) not in (str, int) or not item['id']
+               for item in records):
+            raise StopRun('内容列表含未知格式')
+        return [row['id'] for row in records]
+
+    def catalog(self, params):
+        url = MALL + 'goods-service/goods/search?' + urlencode(params)
+        result = json_request(url, self.headers, timeout=self.timeout)
+        if ('code' in result and result['code'] != 0) or not isinstance(result.get('data'), list):
+            raise TaskError('商城目录结构或回执无效')
+        return result['data']
 
 
-def progress(job):
-    try:
-        values = [int(job['progress']), int(job['totalProgress'])]
-        if any(str(v) != str(job[k]) for v, k in zip(values, ('progress', 'totalProgress'))):
-            raise ValueError()
-        if not 0 <= values[0] <= values[1] <= 1000:
-            raise ValueError()
-        return values
-    except Exception:
-        raise TaskError('任务进度缺失或格式无效，禁止猜测执行次数') from None
+def progress(job, limit=1000):
+    values = []
+    for key in ('progress', 'totalProgress'):
+        raw = job.get(key)
+        if type(raw) not in (int, str) or not re.fullmatch(r'[0-9]{1,4}', str(raw)):
+            raise StopRun('任务进度格式无效')
+        values.append(int(raw))
+    done, total = values
+    if done > total or total > limit:
+        raise StopRun('任务进度超出有效范围')
+    return done, total
 
 
-def show_score(data, secrets):
-    # 不输出原始任务标题/摘要，避免服务端错误内容携带凭据。
+def show_identity(data, secrets):
+    for key in ('nickname', 'nickName', 'username', 'displayName', 'publicUid'):
+        label = public_display(data.get(key), secrets)
+        if label is not None:
+            log(f'👤 官方公开身份 {label}')
+            return
+    log('👤 接口未返回可展示的公开身份')
+
+
+def show_score(data, jobs, client):
     for key, label in [('totalScore', '总积分'), ('todayPoint', '今日积分'),
                        ('todayIncreasePoint', '今日新增积分')]:
-        value = data.get(key)
-        if type(value) in (int, float) and math.isfinite(value):
-            log(f'{label}：{value}')
-    title = data.get('signTitle')
-    if isinstance(title, str) and not any(x and x in title for x in secrets) and not re.search(r'1[3-9]\d{9}', title):
-        log('签到状态：' + json.dumps(title, ensure_ascii=False))
-    jobs = data['jobs']
-    log(f'任务统计：总数 {len(jobs)}，已完成 {sum(str(j.get("status")) == "1" for j in jobs)}')
-    for action, (task_id, label, _) in ACTIONS.items():
-        for job in jobs:
-            if str(job.get('id')) == task_id:
-                current, total = progress(job)
-                log(f'{label}任务：进度 {current}/{total}，{"已完成" if str(job.get("status")) == "1" else "待完成"}')
+        if type(data.get(key)) in (int, float) and math.isfinite(data[key]):
+            log(f'📊 {label} {data[key]}')
+    signs = data.get('signs')
+    if isinstance(signs, list):
+        count = sum(isinstance(row, dict) and row.get('status') == 'signed' for row in signs)
+        log(f'📅 签到记录已签 {count} 项')
+    title = public_display(data.get('signTitle'), client.secrets)
+    if title:
+        log(f'📅 签到状态 {title}')
+    for task_id, label, _ in TASKS.values():
+        if task_id in jobs:
+            done, total = progress(jobs[task_id], 100 if client.profile == 'legacy' else 1000)
+            log(f'📊 {label}进度 {done}/{total}')
 
 
-def run_action(api, action, job, local, unfavor):
-    _, label, delay = ACTIONS[action]
-    current, total = progress(job)
-    remaining = total - current
-    if remaining <= 0:
-        raise TaskError('任务未完成但进度已满，状态冲突')
+def comment_text(explicit):
+    if explicit and explicit.strip():
+        return explicit
+    return random_text(['感谢分享，学习了。'], timeout=3.0)[0]
+
+
+def write_device(client, action, job, unfavor, explicit):
+    _, label, delay = TASKS[action]
+    done, total = progress(job, 100 if client.profile == 'legacy' else 1000)
+    remaining = total - done
+    if not remaining:
+        raise TaskError('任务未完成但进度已满，停止本阶段')
+    channel = VIDEO_CHANNEL if action == 'video' else DEVICE_CHANNEL
+    records = client.articles(channel, 1, 10 if action == 'comment' else remaining)
     if action == 'comment':
-        records = []
-        for page in (1, 2):
-            records.extend(api.records(page=page))
-            if page == 1:
-                time.sleep(random.uniform(1, 2))
-        # 去重，避免重复评论相同内容。
-        records = list({str(x['id']): x for x in records}.values())
-        records = random.sample(records, min(remaining, len(records)))
-    else:
-        records = api.records(video=action == 'video', size=remaining)[:remaining]
-    if len(records) < remaining:
-        raise TaskError('可用内容数量不足，停止该动作，不虚报完成')
-    for index, record in enumerate(records, 1):
-        content_id = record['id']
+        time.sleep(random.uniform(1, 2))
+        records += client.articles(channel, 2, 10)
+        random.shuffle(records)
+    unique = list(dict.fromkeys(str(row) for row in records))
+    if len(unique) < remaining:
+        raise TaskError('不同内容数量不足，未提交本动作')
+    for index, content_id in enumerate(unique[:remaining], 1):
         started = time.monotonic()
-        log(f'{label} / 步骤 {index}/{remaining}：开始')
-        if action in ('read', 'share'):
-            api.call('common/count/usage/inc', api.common(countType='contentRead', id=content_id))
-            api.call(f'points/{action}/add', api.common())
+        if action in {'read', 'share'}:
+            client.call('common/count/usage/inc', client.common(countType='contentRead', id=content_id))
+            client.call(f'points/{action}/add', client.common())
         elif action == 'video':
-            api.call('multimedia/drama/get', api.common(id=content_id))
-            api.call('points/video/add', api.common())
+            client.call('multimedia/drama/get', client.common(id=content_id))
+            client.call('points/video/add', client.common())
         elif action == 'favor':
-            api.call('news/content/favor', {'id': content_id})
+            client.call('news/content/favor', {'id': content_id})
             if unfavor:
                 time.sleep(random.uniform(1, 2))
-                api.call('news/content/disfavor', {'id': content_id})
+                client.call('news/content/disfavor', {'id': content_id})
         elif action == 'comment':
-            api.call('common/comment/add', {'displayResources': [], 'content': comment_text(local),
-                                          'targetType': 'content', 'targetId': content_id})
-        log(f'✅ {label} / 步骤 {index}/{remaining}：接口确认完成，耗时 {time.monotonic() - started:.3f} 秒')
+            client.call('common/comment/add', {'displayResources': [], 'content': comment_text(explicit),
+                                               'targetType': 'content', 'targetId': content_id})
+        log(f'✅ {label}写入 {index}/{remaining} 接口确认，耗时 {time.monotonic() - started:.3f} 秒')
         if index < remaining:
             time.sleep(random.uniform(*delay))
 
 
-def points_main():
-    start = time.monotonic()
-    dry = os.environ.get('SHYP_POINTS_DRY_RUN', '0').lower() in {'1', 'true', 'yes', 'on'}
-    lines = [x.strip() for x in os.environ.get('SHYP_POINTS_ACCOUNTS', '').splitlines() if x.strip()]
-    enabled = os.environ.get('SHYP_POINTS_ENABLE', '0') == '1'
-    results = []
-    config_error = False
-    interrupted = False
-    log('=' * 50)
-    log(f'{POINTS_TITLE} | 开始时间 {datetime.now():%Y-%m-%d %H:%M:%S}')
-    log(f'模式：{"断网预演" if dry else "真实执行"}；账号数量：{len(lines)}；积分动作：{"已启用" if enabled else "仅查询"}')
+def write_media(client, action, job, explicit):
+    task_id, label, _ = TASKS[action]
+    done, total = progress(job)
+    if total - done > 30:
+        raise TaskError('所需次数超出单任务 30 次上限')
+    used_articles = set()
+    while done < total:
+        if action == 'sign':
+            client.call('personal/score/sign', client.common('2'))
+        elif action in {'read', 'video', 'share'}:
+            client.call(f'points/{action}/add', client.common())
+        else:
+            rows = client.articles(random.choice(MEDIA_CHANNELS), 1, 30)
+            choices = [row for row in rows if str(row) not in used_articles]
+            if not choices:
+                raise TaskError('缺少可处理的未重复文章')
+            article = random.choice(choices)
+            used_articles.add(str(article))
+            if action == 'favor':
+                client.call('news/content/favor', client.common('2', id=article))
+            else:
+                client.call('common/comment/add', client.common(
+                    orderBy='create_desc', content=comment_text(explicit), displayResources=[],
+                    targetType='content', targetId=article, pageNo=0, pageSize=10))
+        time.sleep(15 if action == 'comment' else 5)
+        _, updated = client.score()
+        if task_id not in updated:
+            raise StopRun('服务端未返回执行后的目标任务')
+        current, goal = progress(updated[task_id])
+        if current <= done or goal != total:
+            raise StopRun('动作回执未能通过目标进度核验')
+        done = current
+        log(f'📊 {label}已核验进度 {done}/{total}')
+        time.sleep(1.5)
+
+
+def catalog_report(client, params, balance):
+    count = 0
+    for row in client.catalog(params):
+        if not isinstance(row, dict) or not isinstance(row.get('promotion'), list):
+            raise TaskError('商品活动格式无效')
+        for promotion in row['promotion']:
+            if not isinstance(promotion, dict):
+                raise TaskError('商品活动格式无效')
+            option = promotion.get('exchange')
+            if option is None:
+                continue
+            if not isinstance(option, dict):
+                raise TaskError('兑换条目格式无效')
+            cost = score_value(option.get('exchange_point'))
+            if cost <= balance:
+                name = public_display(option.get('goods_name'), client.secrets) or '商品'
+                log(f'🛍️ 可兑换 {name}，所需积分 {cost:g}')
+                count += 1
+    if not count:
+        log('🛍️ 当前积分暂无可兑换商品')
+
+
+def score_value(raw):
     try:
-        stage = time.monotonic()
-        log('阶段 1：检查全局参数')
-        if not lines:
-            raise TaskError('必须配置 SHYP_POINTS_ACCOUNTS，每行一个账号 JSON 对象')
-        timeout = number('SHYP_POINTS_TIMEOUT', '30', 1, 60)
-        actions = list(dict.fromkeys(x.strip() for x in os.environ.get('SHYP_POINTS_ACTIONS', 'read,video,favor,comment,share').split(',')))
-        if not actions or any(x not in ACTIONS for x in actions):
-            raise TaskError('SHYP_POINTS_ACTIONS 仅支持 read,video,favor,comment,share')
-        local = normalized(os.environ.get('SHYP_POINTS_LOCAL_TEXT', ''))
-        if len(local) > 280:
-            raise TaskError('本地评论文字不能超过 280 字')
-        unfavor = os.environ.get('SHYP_POINTS_UNFAVOR', '0') == '1'
-        log(f'阶段 1：通过，耗时 {time.monotonic() - stage:.3f} 秒')
-        for index, line in enumerate(lines, 1):
-            account_start = time.monotonic()
-            stats = {'account': index, 'total': 1 + len(actions), 'success': 0,
-                     'alreadyComplete': 0, 'skipped': 0, 'failed': 0, 'ok': False}
-            results.append(stats)
+        if type(raw) not in (str, float, int):
+            raise ValueError()
+        value = float(raw)
+        if not math.isfinite(value) or value < 0:
+            raise ValueError()
+    except ValueError:
+        raise TaskError('积分字段格式无效') from None
+    return value
+
+
+def points_account(profile, account, requested, unfavor, explicit, timeout, stats):
+    client = PointsClient(profile, account, timeout)
+    if profile == 'media':
+        identity = stage('账号资料', lambda: client.call('personal/get', {}))
+        if not isinstance(identity, dict):
+            raise StopRun('账号资料格式异常')
+        show_identity(identity, client.secrets)
+        stats['success'] += 1
+
+    before, jobs = stage('查询积分与任务', client.score)
+    if profile != 'media':
+        show_identity(before, client.secrets)
+    show_score(before, jobs, client)
+    stats['success'] += 1
+    pending = {}
+    order = list(dict.fromkeys([*requested, *TASKS])) if profile == 'device' else list(TASKS)
+    for action in order:
+        task_id, label, _ = TASKS[action]
+        if action == 'sign' and profile != 'media':
+            continue
+        job = jobs.get(task_id)
+        if action not in requested:
+            log(f'⏭️ {label}未启用，耗时 0 秒')
+            stats['skipped'] += 1
+            continue
+        if job is None:
+            log(f'❌ 服务未返回{label}任务，耗时 0 秒')
+            stats['failed'] += 1
+            continue
+        done, total = progress(job, 100 if profile == 'legacy' else 1000)
+        complete = done >= total if profile == 'media' else str(job.get('status')) == '1'
+        if complete:
+            log(f'☑️ {label}已完成，耗时 0 秒')
+            stats['alreadyComplete'] += 1
+            continue
+        try:
+            if profile == 'media':
+                stage(label, lambda: write_media(client, action, job, explicit))
+                stats['success'] += 1
+            else:
+                stage(label, lambda: write_device(client, action, job, unfavor, explicit))
+                pending[task_id] = label
+        except StopRun:
+            raise
+        except TaskError:
+            stats['failed'] += 1
+        if profile != 'media':
+            time.sleep(random.uniform(5, 10))
+
+    if profile == 'media':
+        if '004' in jobs:
+            log('⏭️ 跳过任务 004，耗时 0 秒')
+            stats['skipped'] += 1
+        known = {definition[0] for definition in TASKS.values()} | {'004'}
+        unknown = len(jobs.keys() - known)
+        if unknown:
+            log(f'❌ 发现 {unknown} 个未知积分任务，耗时 0 秒')
+            stats['failed'] += unknown
+    if profile == 'media' or requested:
+        after, updated = stage('刷新积分并核验进度', client.score)
+        show_score(after, updated, client)
+        stats['success'] += 1
+        for task_id, label in pending.items():
+            complete = task_id in updated and str(updated[task_id].get('status')) == '1'
+            stats['success' if complete else 'failed'] += 1
+            result = '✅ 最终业务确认完成' if complete else '❌ 未核验任务完成'
+            log(f'{result}，{label}')
+    if profile == 'media':
+        balance = score_value(after.get('totalScore'))
+        for label, params in CATALOGS:
             try:
-                log(f'账号 {index} / 阶段 2：检查配套凭据')
-                try:
-                    account = json.loads(line)
-                    if not isinstance(account, dict):
-                        raise ValueError()
-                    for field in ('token', 'device_id', 'site_id', 'user_agent'):
-                        if field in ('token', 'device_id') or field in account:
-                            value = account.get(field)
-                            if not isinstance(value, str) or not value.strip() or any(ord(c) < 32 or ord(c) > 255 for c in value):
-                                raise ValueError()
-                except Exception:
-                    raise TaskError('账号 JSON 或 token/device_id 配套凭据格式错误') from None
-                if dry:
-                    log('DRY_RUN_OK：积分凭据及查询、阅读、视频、收藏、评论、分享流程预演通过；未发 HTTP、未修改状态')
-                    log('账号 / 阶段 3：预演跳过积分查询；阶段 4：预演跳过所选动作及文字服务；阶段 5：预演跳过最终核验')
-                    stats['skipped'] = stats['total']
-                else:
-                    api = PointsAPI(account, timeout)
-                    stage = time.monotonic()
-                    log(f'账号 {index} / 阶段 3：查询积分、签到状态及任务')
-                    before = api.score()
-                    show_score(before, api.secrets)
-                    stats['success'] += 1
-                    log(f'阶段 3：查询完成，耗时 {time.monotonic() - stage:.3f} 秒')
-                    pending = []
-                    for action_index, action in enumerate(actions, 1):
-                        stage = time.monotonic()
-                        task_id, label, _ = ACTIONS[action]
-                        log(f'账号 {index} / 阶段 4.{action_index}：{label}')
-                        matches = [j for j in before['jobs'] if str(j.get('id')) == task_id]
-                        if not enabled:
-                            stats['skipped'] += 1
-                            log('⏭️ 未显式启用积分动作，跳过')
-                        elif len(matches) != 1:
-                            stats['failed'] += 1
-                            log('❌ 任务缺失或重复，不推测接口')
-                        elif str(matches[0].get('status')) == '1':
-                            stats['alreadyComplete'] += 1
-                            log('☑️ 服务端确认任务已完成')
-                        else:
-                            try:
-                                run_action(api, action, matches[0], local, unfavor)
-                                pending.append(action)
-                            except TaskError as error:
-                                stats['failed'] += 1
-                                log('❌ ' + str(error))
-                        log(f'阶段 4.{action_index}：结束，耗时 {time.monotonic() - stage:.3f} 秒')
-                        if enabled and action_index < len(actions):
-                            time.sleep(random.uniform(5, 10))
-                    stage = time.monotonic()
-                    log(f'账号 {index} / 阶段 5：刷新并核验任务完成情况')
-                    if enabled:
-                        time.sleep(random.uniform(5, 10))
-                        after = api.score()
-                        show_score(after, api.secrets)
-                        for action in pending:
-                            task_id, label, _ = ACTIONS[action]
-                            matches = [j for j in after['jobs'] if str(j.get('id')) == task_id]
-                            if len(matches) == 1 and str(matches[0].get('status')) == '1':
-                                stats['success'] += 1
-                                log(f'✅ {label}：刷新后业务确认完成')
-                            else:
-                                stats['failed'] += 1
-                                log(f'❌ {label}：刷新后未确认完成')
-                    else:
-                        log('☑️ 只读查询成功，无积分动作需要核验')
-                    log(f'阶段 5：结束，耗时 {time.monotonic() - stage:.3f} 秒')
-                stats['ok'] = stats['failed'] == 0
-            except TaskError as error:
-                log('❌ ' + str(error))
-            except Exception:
-                log('❌ 账号处理或响应结构异常，未确认任务按失败计入')
-            finally:
-                counted = stats['success'] + stats['alreadyComplete'] + stats['skipped'] + stats['failed']
-                stats['failed'] += max(0, stats['total'] - counted)
-                stats['ok'] = stats['failed'] == 0
-                stats['seconds'] = round(time.monotonic() - account_start, 3)
-                log(f'账号 {index} 统计：总任务 {stats["total"]}，成功 {stats["success"]}，已完成 {stats["alreadyComplete"]}，跳过 {stats["skipped"]}，失败 {stats["failed"]}，耗时 {stats["seconds"]} 秒')
-            if not dry and index < len(lines):
-                time.sleep(random.uniform(5, 10))
-    except KeyboardInterrupt:
-        interrupted = True
-        log('❌ 用户中断，未确认成功的任务按失败计入')
-    except Exception as error:
-        config_error = True
-        log('❌ 配置错误：' + (str(error) if isinstance(error, TaskError) else '参数数值或格式无效'))
-    successes = sum(r['ok'] for r in results)
-    failures = len(lines) - successes
-    exit_code = int(config_error or interrupted or failures > 0)
-    status = 'configuration-error' if config_error else 'partial-failure' if successes and failures else 'failure' if exit_code else 'dry-run' if dry else 'success'
-    log('-' * 50)
-    body = f'{POINTS_TITLE}；状态：{status}；账号总数：{len(lines)}；成功数：{successes}；失败数：{failures}；模式：{"预演，不代表业务成功" if dry else "真实执行"}'
-    log(body)
-    log('子任务统计：' + '，'.join(f'{label} {sum(r[key] for r in results)}' for key, label in [('total', '总数'), ('success', '成功'), ('alreadyComplete', '已完成'), ('skipped', '跳过'), ('failed', '失败')]))
-    notification = notify(body, dry, POINTS_TITLE)
-    finish = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-    log(f'完成时间：{finish}；总耗时：{time.monotonic() - start:.3f} 秒；最终状态：{status}')
-    print('TASK_SUMMARY=' + json.dumps({'task': 'points', 'status': status, 'mode': 'dry-run' if dry else 'live',
-          'accounts': len(lines), 'success': successes, 'failed': failures, 'results': results,
-          'notification': notification, 'finishTime': finish, 'exitCode': exit_code}, ensure_ascii=False, separators=(',', ':')))
-    return exit_code
+                stage(label, lambda: catalog_report(client, params, balance))
+                stats['success'] += 1
+            except StopRun:
+                raise
+            except TaskError:
+                stats['failed'] += 1
+
+
+def notify(profile, body, dry):
+    default = 'auto' if profile == 'legacy' else '1'
+    if 'QINGLONG_NOTIFY' not in os.environ and 'QINGLONG_NOTIFY_SCRIPTS' in os.environ:
+        default = 'auto'
+    value = os.environ.get('QINGLONG_NOTIFY', default).strip().lower()
+    if value in FALSE:
+        return 'disabled'
+    if value in {'auto', ''}:
+        selection = os.environ.get('QINGLONG_NOTIFY_SCRIPTS')
+        if selection is not None or profile == 'legacy':
+            aliases = ('0196c3c6c89dc959', 'scripts/auto_buy.py', 'auto_buy.py',
+                       'c8112572b797324b', 'scripts/shyp.py', 'shyp.py',
+                       'b9c2b0f38de689f1', 'scripts/sudojia_shmedia.js', 'sudojia_shmedia.js')
+            patterns = re.split(r'[,;\s]+', selection or '')
+            if not any(fnmatch.fnmatchcase(alias, pattern) for pattern in patterns if pattern for alias in aliases):
+                return 'not-selected'
+    elif value not in TRUE:
+        return 'disabled'
+    if dry:
+        return 'dry-run'
+    env = {key: value for key, value in os.environ.items() if not key.startswith('SHYP_')}
+    dirs = [Path('/ql/data/scripts'), Path('/ql/scripts')]
+    if os.environ.get('QINGLONG_NOTIFY_DIR'):
+        dirs.insert(0, Path(os.environ['QINGLONG_NOTIFY_DIR']))
+    notifier = next((directory / name for directory in dirs for name in ('notify.py', 'sendNotify.js')
+                     if (directory / name).is_file()), None)
+    if notifier is not None and notifier.suffix == '.js':
+        script = 'Promise.resolve(require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).catch(()=>process.exit(1))'
+        cmd = ['node', '-e', script, str(notifier), TITLE, body]
+    else:
+        script = 'import sys; sys.path.insert(0,sys.argv[1]); import notify; notify.send(sys.argv[2],sys.argv[3])'
+        location = str(notifier.parent) if notifier is not None else str(Path(__file__).parent)
+        cmd = [sys.executable, '-c', script, location, TITLE, body]
+    try:
+        exit_code = subprocess.run(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   timeout=25, check=False).returncode
+    except (OSError, subprocess.TimeoutExpired):
+        return 'unavailable'
+    return 'sent' if exit_code == 0 else 'unavailable'
+
+
+def account_result(index):
+    return {'account': index, 'success': 0, 'alreadyComplete': 0, 'skipped': 0, 'failed': 0}
+
+
+def format_stats(stats):
+    return (f'总任务 {stats["total"]}，成功 {stats["success"]}，已完成 {stats["alreadyComplete"]}，'
+            f'跳过 {stats["skipped"]}，失败 {stats["failed"]}')
+
+
+def planned_count(profile, selected):
+    if profile == 'buy':
+        return 1
+    tasks = 6 if profile == 'media' else 5
+    queries = 5 if profile == 'media' else 2 if selected else 1
+    return tasks + queries
 
 
 def main():
-    task = os.environ.get('SHYP_TASK', 'buy')
-    if task == 'buy':
-        return buy_main()
-    if task == 'points':
-        return points_main()
-    # 错误模式也必须汇总及通知，但不得执行其他任务。
-    dry = any(os.environ.get(key, '0').lower() in {'1', 'true', 'yes', 'on'}
-              for key in ('SHYP_BUY_DRY_RUN', 'SHYP_POINTS_DRY_RUN'))
-    log('=' * 50)
-    log(f'{TITLE} | 开始时间 {datetime.now():%Y-%m-%d %H:%M:%S}')
-    log(f'模式：{"断网预演" if dry else "真实执行"}；账号数量：0')
-    log('阶段 1：❌ SHYP_TASK 必须是 buy 或 points；耗时 0 秒')
-    body = '配置错误；账号总数：0；成功数：0；失败数：0'
-    log('-' * 50)
-    log(body)
-    log('子任务统计：总数 0，成功 0，已完成 0，跳过 0，失败 0')
-    notification = notify(body, dry)
-    log(f'完成时间：{datetime.now():%Y-%m-%d %H:%M:%S}；最终状态：configuration-error')
-    print('TASK_SUMMARY=' + json.dumps({'status': 'configuration-error', 'accounts': 0,
-          'success': 0, 'failed': 0, 'notification': notification, 'exitCode': 1}, separators=(',', ':')))
-    return 1
+    start = time.monotonic()
+    log(f'🚀 {TITLE}开始时间 {datetime.now():%Y-%m-%d %H:%M:%S}')
+    task = os.environ.get('SHYP_TASK', 'buy').strip()
+    profile = 'buy' if task == 'buy' else os.environ.get('SHYP_POINTS_MODE', 'device').strip()
+    results, seen = [], set()
+    raw = []
+    dry, halted, config_error = False, False, False
+    try:
+        dry = stage('断网开关校验', dry_mode)
+        if task not in {'buy', 'points'} or task == 'points' and profile not in POINTS_BASES:
+            raise TaskError('SHYP_TASK 或 SHYP_POINTS_MODE 无效')
+        log(f'🔧 运行模式 {profile}，' + ('断网预演' if dry else '真实运行'))
+        if profile == 'buy':
+            raw, query, timeout, target = stage('商城配置校验', lambda: buy_configuration(dry))
+            requested = set()
+            if dry:
+                log('⏭️ 断网预演跳过目标时刻等待，耗时 0 秒')
+            else:
+                stage('等待商城目标时刻', lambda: wait_for(target))
+        else:
+            raw, requested, unfavor, explicit, timeout = stage(
+                '积分配置校验', lambda: point_configuration(profile))
+        for index, line in enumerate(raw, 1):
+            account_start = time.monotonic()
+            stats = account_result(index)
+            log(f'👤 账号 {index}/{len(raw)}')
+            try:
+                if halted:
+                    stats['skipped'] = planned_count(profile, requested)
+                    log('⏭️ 前一账号遇到验证、限流或不明确的业务回执，停止后续请求，耗时 0 秒')
+                else:
+                    account = stage('账号凭据校验', lambda: (
+                        parse_buy(line) if profile == 'buy' else parse_points(line, profile)))
+                    identity = re.sub(r'^Bearer\s+', '', account['token'], flags=re.I) if profile == 'buy' else account['token']
+                    key = (account.get('site_id'), identity)
+                    if key in seen:
+                        stats['skipped'] = planned_count(profile, requested)
+                        log('⏭️ 规范变量与旧配置包含重复账号，耗时 0 秒')
+                    else:
+                        seen.add(key)
+                        if dry:
+                            stats['skipped'] = planned_count(profile, requested)
+                            log('⏭️ DRY_RUN_OK 已核对执行计划，跳过全部业务操作，耗时 0 秒')
+                        elif profile == 'buy':
+                            stage('提交商城兑换', lambda: submit_order(account, query, timeout))
+                            stats['success'] += 1
+                        else:
+                            points_account(profile, account, requested, unfavor, explicit, timeout, stats)
+            except StopRun as error:
+                halted = True
+                stats['failed'] += 1
+                log(f'🛑 账号 {index} 停止，{error}')
+            except TaskError as error:
+                stats['failed'] += 1
+                log(f'❌ 账号 {index} 失败，{error}')
+            finally:
+                stats['total'] = sum(stats[key] for key in ('success', 'alreadyComplete', 'skipped', 'failed'))
+                if stats['failed'] and stats['total'] < planned_count(profile, requested):
+                    stats['skipped'] += planned_count(profile, requested) - stats['total']
+                    stats['total'] = planned_count(profile, requested)
+                stats['seconds'] = round(time.monotonic() - account_start, 3)
+                results.append(stats)
+                log(f'📊 账号 {index}，{format_stats(stats)}，耗时 {stats["seconds"]:.3f} 秒')
+            if profile != 'buy' and not dry and not halted and index < len(raw):
+                time.sleep(random.uniform(5, 10))
+    except TaskError as error:
+        config_error = True
+        log(f'❌ 配置错误，{error}')
+    except KeyboardInterrupt:
+        halted = True
+        log('🛑 运行中断，请核对已提交请求的真实结果')
+    counts = {key: sum(row[key] for row in results)
+              for key in ('total', 'success', 'alreadyComplete', 'skipped', 'failed')}
+    failures = sum(row['failed'] > 0 for row in results)
+    completed = sum(not row['failed'] and bool(row['success'] or row['alreadyComplete']) for row in results)
+    skipped = len(results) - completed - failures
+    if config_error:
+        status = 'configuration-error'
+    elif halted or failures:
+        status = 'partial-failure' if completed else 'failure'
+    else:
+        status = 'dry-run' if dry else 'success'
+    exit_code = int(config_error or halted or failures > 0)
+    duration = round(time.monotonic() - start, 3)
+    user_summary = (f'状态 {status}，账号 {len(raw)}，成功 {completed}，跳过 {skipped}，'
+                    f'失败 {failures}，耗时 {duration:.3f} 秒')
+    task_summary = format_stats(counts)
+    log('🏁 ' + user_summary)
+    log('📊 ' + task_summary)
+    footer, _ = random_text(dry_run=dry or config_error or halted, timeout=3.0)
+    breakdown = [f'账号 {row["account"]}，{format_stats(row)}，耗时 {row["seconds"]:.3f} 秒' for row in results]
+    notification = notify(profile, '\n'.join([user_summary, task_summary, *breakdown, footer]), dry or config_error)
+    finish = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    log(f'🔔 通知 {notification}，完成时间 {finish}')
+    summary = {'task': task, 'profile': profile, 'mode': 'dry-run' if dry else 'live',
+               'status': status, 'accounts': len(raw), 'success': completed, 'skipped': skipped,
+               'failed': failures, 'tasks': counts, 'results': results, 'duration': duration,
+               'notification': notification, 'finishTime': finish, 'exitCode': exit_code}
+    print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+    print(footer, flush=True)
+    return exit_code
 
 
 if __name__ == '__main__':

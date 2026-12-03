@@ -3,38 +3,16 @@
 # name: 智慧树共享课每日习惯分
 # cron: 20 7 * * *
 # SPDX-License-Identifier: MIT
-"""
-智慧树共享课 · 每日习惯分（学习时长上报）- 青龙维护版
+# qinglong-notification-tasks: 课程权限核验,本人视频目录,真实学习进度,学习习惯分官方入口
+"""读取本人授权共享课的目录和已记录学习进度。
 
-基于 eplayn/zhihuishu-toolkit（MIT）internal/_共享课_每日习惯分.py 维护。
-上游能力：校验登录态、选择视频、按前端节奏分批上报约 25 分钟学习时长以获取每日习惯分。
+只使用本人通过智慧树正常登录取得的会话。每日学习及习惯分在知到办理。
 
-本维护版改动：
-  - 去除交互式二维码扫码、本地 capture/ 会话文件与 os.startfile 弹窗；
-  - 凭据改为环境变量，多账号每行一个（Cookie|recruitAndCourseId）；
-  - 增加 ZHS_HABIT_DRY_RUN 完全断网预演、超时、业务成功判定；
-  - 脱敏时间轴日志、TASK_SUMMARY、青龙通知策略；
-  - 同仓库登录脚本仅作 Cookie 获取说明，不并入本定时任务；
-  - 共享课全量刷视频 / 自动作业周期与风险不同，保持独立，不合并。
-
-参数：
-ZHS_HABIT_ACCOUNTS：必填。每行一个账号，格式 Cookie|recruitAndCourseId，
-  或 备注|Cookie|recruitAndCourseId。Cookie 需含 jt-cas、CASLOGC 等登录态。
-  浏览器登录智慧树学习页后，在开发者工具网络面板复制同域请求头 Cookie；
-  recruitAndCourseId 来自共享课学习页 URL 的 recruitAndCourseId 参数。
-ZHS_HABIT_COOKIE / ZHS_HABIT_RAC：单账号兼容别名（二者同时提供）。
-ZHS_HABIT_MINUTES：每日目标分钟数，默认 25。
-ZHS_HABIT_CHUNK：单批上报秒数，默认 540。
-ZHS_HABIT_SPEED：假定倍速，默认 1.8（影响 watchPoint 密度）。
-ZHS_HABIT_FORCE：设为 1 时忽略「今日已完成」本地状态，强制再跑。
-ZHS_HABIT_STATE_FILE：可选本地状态文件路径，记录每日完成情况。
-ZHS_HABIT_TIMEOUT：单次请求超时秒数，默认 25。
-ZHS_HABIT_DRY_RUN=1：完全断网预演，只校验配置，不发起网络请求。
-QINGLONG_NOTIFY / QINGLONG_NOTIFY_SCRIPTS / QINGLONG_NOTIFY_DIR：见契约。
+来源：eplayn/zhihuishu-toolkit，internal/_共享课_每日习惯分.py。
 
 MIT License
 
-Copyright (c) eplayn / zhihuishu-toolkit contributors
+Copyright (c) 2026 eplayn
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -55,1090 +33,667 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 from __future__ import annotations
-
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
 import base64
+from datetime import datetime, timezone
 import fnmatch
+import hashlib
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
-from datetime import date, datetime
-from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+import urllib.request
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
 
 TITLE = "智慧树共享课每日习惯分"
-CATALOG_ID = "887bba5f8efd3762"
-API_HOST = "studyservice-api.zhihuishu.com"
-UA = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
-)
-IV = b"1g3qqdh4jvbskb9x"
-VIDEO_KEY = b"azp53h0kft7qi78q"
-EV_KEY = "zzpttjd"
-REPORT_EVERY = 300.0
-SAMPLE_MS = 1.99
-TRUE_VALUES = {"1", "true", "yes", "on"}
-FALSE_VALUES = {"0", "false", "no", "off"}
-ICONS = {
-    "success": "✅",
-    "alreadyComplete": "☑️",
-    "skipped": "⏭️",
-    "warning": "⚠️",
-    "failure": "❌",
+CATALOG = "887bba5f8efd3762"
+ORIGIN = "https://studyservice-api.zhihuishu.com"
+LEARNING_PAGE = "https://studyvideoh5.zhihuishu.com"
+COURSE = "/gateway/t/v1/learning/queryCourse"
+VIDEOS = "/gateway/t/v1/learning/videolist"
+STATES = "/gateway/t/v1/learning/queryStuyInfo"
+READ_FIELDS = {
+    COURSE: {"recruitAndCourseId"},
+    VIDEOS: {"recruitAndCourseId"},
+    STATES: {"lessonIds", "lessonVideoIds", "recruitId"},
 }
-
-SCRIPT_DIR = Path(__file__).resolve().parent
+TRUE = {"1", "true", "yes", "on"}
+FALSE = {"", "0", "false", "no", "off"}
+RISK_CODES = {-12, -10, 401, 403, 412, 418, 423, 429, 503}
+RISK_CODE_TEXT = {str(value) for value in RISK_CODES}
+RISK_FIELDS = ("needCaptcha", "captchaRequired", "needVerify", "needLogin", "rateLimited")
+RISK_MESSAGE = re.compile(
+    r"验证码|人机验证|滑块|访问限制|多开播放|同时播放多个|请.{0,4}验证|未登录|登录失效|重新登录|风控|限流|"
+    r"(?:请求|访问|操作)(?:过于|太)?频繁|captcha|challenge|verification[ _-]+required|rate[ _-]?limit|"
+    r"too many requests|not logged in|login required|session[ _-]+expired",
+    re.IGNORECASE,
+)
+LEGACY_WRITE_OPTIONS = ("ZHS_HABIT_CHUNK", "ZHS_HABIT_SPEED", "ZHS_HABIT_FORCE", "ZHS_HABIT_STATE_FILE")
+CREDENTIALS = {"ZHS_HABIT_ACCOUNTS", "ZHS_HABIT_COOKIE", "ZHS_HABIT_RAC", "ZHS_HABIT_REMARK"}
+STAT_NAMES = ("total", "success", "alreadyComplete", "skipped", "failed")
+ICONS = {"success": "✅", "alreadyComplete": "☑️", "skipped": "⏭️", "failed": "❌"}
+STAGES = ("账号与课程参数", "课程授权核验", "课程视频目录", "官方学习进度", "学习习惯分")
 
 
 class TaskError(Exception):
-    """配置或任务级错误。"""
+    """One explainable, redacted task failure."""
 
 
-class AccountError(Exception):
-    """单账号业务失败。"""
+class ServiceStop(TaskError):
+    """The service requires the account owner to act before any further calls."""
 
 
-def now_text() -> str:
-    return datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S%z")
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, status, message, headers, url):
+        raise ServiceStop("接口要求跳转，请在智慧树官方页面重新登录或核对验证")
 
 
-def clock() -> str:
-    return datetime.now().astimezone().strftime("%H:%M:%S")
+def note(message):
+    print(f"[{datetime.now().astimezone().strftime('%H:%M:%S')}] {message}", flush=True)
 
 
-def log(message: str) -> None:
-    print("[{}] {}".format(clock(), message), flush=True)
+def timestamp():
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
-def env(name: str, default: str = "") -> str:
-    return os.environ.get(name, default).strip()
+def cookie_parts(raw):
+    if len(raw) > 32768 or any(not 32 <= ord(char) < 127 for char in raw):
+        raise TaskError("Cookie 格式无效，请复制本人同源完整请求头")
+    items = []
+    for field in raw.rstrip(";").split(";"):
+        name, sep, value = field.partition("=")
+        name, value = name.strip(), value.strip()
+        if not sep or not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}", name):
+            raise TaskError("Cookie 字段格式无效，请复制本人同源完整请求头")
+        items.append((name, value))
+    fields = dict(items)
+    if not fields.get("jt-cas") or not fields.get("CASLOGC"):
+        raise TaskError("Cookie 缺少 jt-cas 或 CASLOGC，请在智慧树正常登录")
+    return items, fields
 
 
-def truthy(name: str) -> bool:
-    return env(name).lower() in TRUE_VALUES
-
-
-def safe_text(value: Any, limit: int = 160) -> str:
-    text = re.sub(r"\s+", " ", str(value or "")).strip()
-    text = re.sub(
-        r"(?i)(cookie|token|authorization|jt-cas|castgc|caslogc)\s*[:=]\s*([^\s;]+)",
-        r"\1=[REDACTED]",
-        text,
-    )
-    return text[:limit] if text else "未提供业务消息"
-
-
-def hhmmss(seconds: float) -> str:
-    value = int(max(0, seconds))
-    return "%02d:%02d:%02d" % (value // 3600, value % 3600 // 60, value % 60)
-
-
-def parse_timeout() -> float:
-    raw = env("ZHS_HABIT_TIMEOUT", "25") or "25"
+def verified_session_label(caslogc):
     try:
-        value = float(raw)
-    except ValueError as exc:
-        raise TaskError("ZHS_HABIT_TIMEOUT 必须是数字秒数") from exc
-    if value < 5 or value > 120:
-        raise TaskError("ZHS_HABIT_TIMEOUT 必须在 5 到 120 秒之间")
-    return value
-
-
-def parse_float_env(name: str, default: float, minimum: float, maximum: float) -> float:
-    raw = env(name, str(default)) or str(default)
-    try:
-        value = float(raw)
-    except ValueError as exc:
-        raise TaskError("{} 必须是数字".format(name)) from exc
-    if value < minimum or value > maximum:
-        raise TaskError("{} 必须在 {} 到 {} 之间".format(name, minimum, maximum))
-    return value
-
-
-def account_fingerprint(cookie: str) -> str:
-    digest = base64.urlsafe_b64encode(
-        (cookie[:48] + "|" + str(len(cookie))).encode("utf-8")
-    ).decode("ascii")
-    return digest[:24]
-
-
-def extract_uuid(cookie: str) -> str:
-    match = re.search(r"CASLOGC=([^;]+)", cookie)
-    if not match:
+        data = json.loads(urllib.parse.unquote(caslogc))
+    except (ValueError, RecursionError):
         return ""
-    try:
-        payload = urllib.parse.unquote(match.group(1))
-        data = json.loads(payload)
-        uuid = str(data.get("uuid") or "").strip()
-        return uuid
-    except Exception:
+    uuid = data.get("uuid") if isinstance(data, dict) else None
+    if not isinstance(uuid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", uuid):
         return ""
+    return hashlib.sha256(uuid.encode()).hexdigest()
 
 
-def jwt_exp(token: str) -> Optional[float]:
+def prepare_options(env):
+    dry = env.get("ZHS_HABIT_DRY_RUN", "").strip().lower()
+    if dry not in TRUE | FALSE:
+        raise TaskError("ZHS_HABIT_DRY_RUN 须为布尔值")
     try:
-        part = token.split(".")[1]
-        padded = part + "=" * (-len(part) % 4)
-        return json.loads(base64.urlsafe_b64decode(padded)).get("exp")
-    except Exception:
-        return None
+        timeout = float(env.get("ZHS_HABIT_TIMEOUT", "").strip() or "25")
+    except ValueError:
+        raise TaskError("ZHS_HABIT_TIMEOUT 须为 5 到 120 秒") from None
+    if not 5 <= timeout <= 120:
+        raise TaskError("ZHS_HABIT_TIMEOUT 须为 5 到 120 秒")
+    learning_minutes = None
+    if custom := env.get("ZHS_HABIT_MINUTES", "").strip():
+        try:
+            value = float(custom)
+        except ValueError:
+            value = 0
+        if 1 <= value <= 180:
+            learning_minutes = value
+    return dry in TRUE, timeout, learning_minutes, any(env.get(key, "").strip() for key in LEGACY_WRITE_OPTIONS)
 
 
-def load_accounts() -> List[Dict[str, str]]:
-    accounts: List[Dict[str, str]] = []
-    raw = os.environ.get("ZHS_HABIT_ACCOUNTS", "")
-    if raw.strip():
-        for line_no, line in enumerate(raw.splitlines(), 1):
-            text = line.strip()
-            if not text or text.startswith("#"):
+def load_accounts(env):
+    deployed = env.get("ZHS_HABIT_ACCOUNTS", "")
+    if deployed.strip():
+        accounts = []
+        for index, line in enumerate(deployed.splitlines(), 1):
+            row = line.strip()
+            if not row or row.startswith("#"):
                 continue
-            parts = [part.strip() for part in text.split("|")]
-            if len(parts) < 2:
-                raise TaskError(
-                    "ZHS_HABIT_ACCOUNTS 第 {} 行格式无效，需要 Cookie|recruitAndCourseId".format(
-                        line_no
-                    )
-                )
-            if len(parts) == 2:
-                remark, cookie, rac = "", parts[0], parts[1]
+            fields = [part.strip() for part in row.split("|")]
+            if len(fields) == 2:
+                cookie, rac = fields
+                accounts.append(("", cookie, rac))
+            elif len(fields) >= 3:
+                accounts.append((fields[0], "|".join(fields[1:-1]), fields[-1]))
             else:
-                remark, cookie, rac = parts[0], "|".join(parts[1:-1]).strip(), parts[-1]
-            if not cookie or not rac:
-                raise TaskError(
-                    "ZHS_HABIT_ACCOUNTS 第 {} 行缺少 Cookie 或 recruitAndCourseId".format(
-                        line_no
-                    )
-                )
-            if rac.startswith("<") and rac.endswith(">"):
-                raise TaskError(
-                    "ZHS_HABIT_ACCOUNTS 第 {} 行 recruitAndCourseId 仍是占位符".format(
-                        line_no
-                    )
-                )
-            accounts.append(
-                {
-                    "remark": remark,
-                    "cookie": cookie,
-                    "rac": rac,
-                    "fingerprint": account_fingerprint(cookie),
-                }
-            )
+                raise TaskError(f"ZHS_HABIT_ACCOUNTS 第 {index} 行需要 Cookie|recruitAndCourseId")
     else:
-        cookie = env("ZHS_HABIT_COOKIE")
-        rac = env("ZHS_HABIT_RAC")
-        if cookie or rac:
-            if not cookie or not rac:
-                raise TaskError("单账号模式需同时提供 ZHS_HABIT_COOKIE 与 ZHS_HABIT_RAC")
-            if rac.startswith("<") and rac.endswith(">"):
-                raise TaskError("ZHS_HABIT_RAC 仍是占位符，请填写真实 recruitAndCourseId")
-            accounts.append(
-                {
-                    "remark": env("ZHS_HABIT_REMARK"),
-                    "cookie": cookie,
-                    "rac": rac,
-                    "fingerprint": account_fingerprint(cookie),
-                }
-            )
+        cookie = env.get("ZHS_HABIT_COOKIE", "").strip()
+        rac = env.get("ZHS_HABIT_RAC", "").strip()
+        accounts = [(env.get("ZHS_HABIT_REMARK", ""), cookie, rac)] if cookie or rac else []
     if not accounts:
-        raise TaskError(
-            "未配置账号：请设置 ZHS_HABIT_ACCOUNTS（每行 Cookie|recruitAndCourseId），"
-            "或同时设置 ZHS_HABIT_COOKIE 与 ZHS_HABIT_RAC"
-        )
+        raise TaskError("请设置 ZHS_HABIT_ACCOUNTS 或旧 ZHS_HABIT_COOKIE 与 ZHS_HABIT_RAC")
     return accounts
 
 
-def state_path() -> Path:
-    custom = env("ZHS_HABIT_STATE_FILE")
-    if custom:
-        return Path(custom)
-    return SCRIPT_DIR / "zhihuishu_habit_state.json"
+def prepare_account(account):
+    remark, raw, rac = account
+    if not raw or not rac or len(rac) > 2048 or not re.fullmatch(r"[!-~]+", rac) or rac.startswith("<") and rac.endswith(">"):
+        raise TaskError("课程参数格式无效，请填写本人学习页真实 recruitAndCourseId")
+    items, fields = cookie_parts(raw)
+    normalized = "; ".join(name + "=" + value for name, value in items)
+    canonical = json.dumps(sorted(items, key=lambda item: item[0]))
+    fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
+    label = remark.strip()
+    masked = label[0] + "***" if label and len(label) > 1 and label[0].isalpha() and not any(
+        label in value or value in label for value in fields.values() if value
+    ) else ""
+    return normalized, rac, fingerprint, verified_session_label(fields["CASLOGC"]), masked
 
 
-def load_state() -> Dict[str, Any]:
-    path = state_path()
+def encode_request(fields, stamp):
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
+        from Crypto.Cipher import AES
+    except ImportError:
+        raise TaskError("只读请求需要现有 pycryptodome 依赖") from None
+    packed = json.dumps({**fields, "dateFormate": stamp}, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    length = AES.block_size - len(packed) % AES.block_size
+    padded = packed + bytes([length]) * length
+    encrypted = AES.new(b"azp53h0kft7qi78q", AES.MODE_CBC, b"1g3qqdh4jvbskb9x").encrypt(padded)
+    return urllib.parse.urlencode({"secretStr": base64.b64encode(encrypted).decode("ascii"),
+                                   "dateFormate": str(stamp)}).encode("ascii")
 
 
-def save_state(data: Dict[str, Any]) -> None:
-    path = state_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
-    os.replace(tmp, path)
+def risk_indicated(part):
+    if not isinstance(part, dict):
+        return False
+    codes = [part.get(key) for key in ("code", "status")]
+    return (any(str(code) in RISK_CODE_TEXT for code in codes)
+            or any(part.get(key) in (True, 1, "1", "true") for key in RISK_FIELDS)
+            or any(isinstance(part.get(key), str) and RISK_MESSAGE.search(part[key][:512])
+                   for key in ("message", "msg", "error", "errmsg")))
+
+
+def parse_reply(raw):
+    trimmed = raw.lstrip()
+    if trimmed.startswith(b"<"):
+        raise ServiceStop("服务返回登录或人工验证页面，请在智慧树官网处理")
     try:
-        os.chmod(path, 0o600)
-    except Exception:
-        pass
+        result = json.loads(trimmed)
+    except (ValueError, RecursionError):
+        raise TaskError("智慧树没有返回可核验的 JSON 回执") from None
+    if not isinstance(result, dict):
+        raise TaskError("智慧树业务回执格式无效")
+    data = result.get("data")
+    if risk_indicated(result) or risk_indicated(data):
+        raise ServiceStop("智慧树要求验证或已限制访问，请在知到或智慧树官网处理")
+    if type(result.get("code")) is not int or result["code"] != 0:
+        if result.get("code") == -9:
+            raise TaskError("官方提示课程学习时间已结束，请在知到查看课程")
+        raise TaskError("智慧树没有确认该项读取权限或成功状态")
+    return data
 
 
-def pkcs7(raw: bytes) -> bytes:
-    n = 16 - len(raw) % 16
-    return raw + bytes([n]) * n
-
-
-def aes_enc(obj: Dict[str, Any]) -> str:
-    from Crypto.Cipher import AES  # type: ignore
-
-    raw = pkcs7(
-        json.dumps(obj, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    )
-    return base64.b64encode(AES.new(VIDEO_KEY, AES.MODE_CBC, IV).encrypt(raw)).decode()
-
-
-def ev_encode(arr: List[Any]) -> str:
-    text = ";".join(str(item) for item in arr)
-    out: List[str] = []
-    for index, ch in enumerate(text):
-        n = ord(ch) ^ ord(EV_KEY[index % len(EV_KEY)])
-        h = format(n, "x")
-        if len(h) < 2:
-            h = "0" + h
-        out.append(h[-4:])
-    return "".join(out)
-
-
-class WatchPoint:
-    def __init__(self) -> None:
-        self.wp = ["0", "1"]
-
-    def add(self, value: float) -> None:
-        self.wp.append(str(int(max(0, value) // 5) + 2))
-
-    def get(self) -> str:
-        return ",".join(self.wp)
-
-
-def import_http() -> Any:
+def request(course_cookie, route, params, timeout, *, opener=None):
+    if route not in READ_FIELDS or set(params) != READ_FIELDS[route]:
+        raise TaskError("只允许已核验的智慧树课程读取接口和参数")
+    form = encode_request(params, int(time.time()) * 1000)
+    req = urllib.request.Request(ORIGIN + route, data=form, method="POST", headers={
+        "Accept": "application/json",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Cookie": course_cookie,
+        "Origin": LEARNING_PAGE,
+        "Referer": LEARNING_PAGE + "/",
+        "User-Agent": "Mozilla/5.0 (Qinglong; Zhihuishu progress reader)",
+    })
+    client = opener if opener is not None else urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
-        from curl_cffi import requests as cr  # type: ignore
-    except ImportError as exc:
-        raise AccountError("缺少依赖：请安装 curl_cffi（pip install curl_cffi）") from exc
-    return cr
+        with client.open(req, timeout=timeout) as response:
+            status = response.status
+            if status in RISK_CODES or 300 <= status < 400:
+                raise ServiceStop(f"智慧树返回 HTTP {status}，请在官网核对登录和访问状态")
+            if status != 200:
+                raise TaskError(f"智慧树返回 HTTP {status}，未确认读取")
+            content = response.read(2_097_153)
+    except urllib.error.HTTPError as error:
+        status = error.code
+        error.close()
+        if status in RISK_CODES or 300 <= status < 400:
+            raise ServiceStop(f"智慧树返回 HTTP {status}，请在官网核对登录和访问状态") from None
+        raise TaskError(f"智慧树返回 HTTP {status}，未确认读取") from None
+    except (OSError, urllib.error.URLError):
+        raise TaskError("智慧树读取请求无结果，请核对网络或在官网查看") from None
+    if len(content) > 2_097_152:
+        raise TaskError("智慧树响应超过可读取范围")
+    return parse_reply(content)
 
 
-def make_session(cookie: str, timeout: float) -> Any:
-    cr = import_http()
-    session = cr.Session(impersonate="chrome", timeout=timeout)
-    session.headers.update(
-        {
-            "Accept": "*/*",
-            "Accept-Language": "zh-CN,zh;q=0.9",
-            "User-Agent": UA,
-            "Content-Type": "application/x-www-form-urlencoded",
-            "Origin": "https://studyvideoh5.zhihuishu.com",
-            "Referer": "https://studyvideoh5.zhihuishu.com/",
-            "sec-ch-ua": '"Google Chrome";v="153", "Not_A Brand";v="8", "Chromium";v="153"',
-            "sec-ch-ua-mobile": "?0",
-            "sec-ch-ua-platform": '"Windows"',
-            "Sec-Fetch-Site": "same-site",
-            "Sec-Fetch-Mode": "cors",
-            "Sec-Fetch-Dest": "empty",
-            "Cookie": cookie,
-        }
-    )
-    return session
+def identifier(value):
+    if type(value) is int and 0 < value < 10 ** 24:
+        return str(value)
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,24}", value) and int(value) > 0:
+        return str(int(value))
+    return ""
 
 
-def api_call(session: Any, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
-    stamp = int(time.time()) * 1000
-    body = dict(payload)
-    body["dateFormate"] = stamp
-    form = {"secretStr": aes_enc(body), "dateFormate": str(stamp)}
-    try:
-        response = session.post("https://%s%s" % (API_HOST, path), data=form)
-    except Exception as exc:
-        return {"code": -999, "message": "网络异常 %s" % safe_text(exc)}
-    try:
-        data = json.loads(response.text)
-        return data if isinstance(data, dict) else {"code": -998, "message": "响应非对象"}
-    except Exception:
-        return {"code": -998, "message": "响应非 JSON"}
+def inspect_course(result):
+    if not isinstance(result, dict):
+        raise TaskError("官方回执无法确认本人课程权限")
+    info = result.get("courseInfo")
+    recruit = identifier(result.get("recruitId"))
+    course = identifier(info.get("courseId")) if isinstance(info, dict) else ""
+    if not recruit or not course:
+        raise TaskError("官方回执缺失可核验的课程身份")
+    return recruit, course, result.get("hasHabbitScore"), result["recruitId"]
 
 
-def build_ctx(session: Any, rac: str) -> Dict[str, Any]:
-    course = api_call(
-        session, "/gateway/t/v1/learning/queryCourse", {"recruitAndCourseId": rac}
-    )
-    if course.get("code") != 0:
-        raise AccountError(
-            "queryCourse 失败：code={} {}".format(
-                course.get("code"), safe_text(course.get("message"))
-            )
-        )
-    videos_resp = api_call(
-        session, "/gateway/t/v1/learning/videolist", {"recruitAndCourseId": rac}
-    )
-    if videos_resp.get("code") != 0:
-        raise AccountError(
-            "videolist 失败：code={} {}".format(
-                videos_resp.get("code"), safe_text(videos_resp.get("message"))
-            )
-        )
-    data = videos_resp.get("data") or {}
-    videos: Dict[str, Dict[str, Any]] = {}
-    order: List[str] = []
-    lesson_ids: List[Any] = []
-    video_ids: List[Any] = []
-    for chapter in data.get("videoChapterDtos") or []:
-        for lesson in chapter.get("videoLessons") or []:
-            lesson_ids.append(lesson["id"])
-            smalls = lesson.get("videoSmallLessons") or (
-                [dict(lesson, id=0)] if lesson.get("videoId") else []
-            )
-            for item in smalls:
-                video_id = item.get("videoId")
-                if video_id is None:
-                    continue
-                record = {
-                    "videoId": video_id,
-                    "lessonId": lesson["id"],
-                    "smallLessonId": item.get("id", 0),
-                    "chapterId": chapter["id"],
-                    "name": item.get("name") or lesson.get("name") or str(video_id),
-                    "videoSec": item.get("videoSec") or lesson.get("videoSec") or 0,
-                }
-                key = str(video_id)
-                videos[key] = record
-                order.append(key)
-                if item.get("id"):
-                    video_ids.append(item["id"])
-    if not order:
-        raise AccountError("课程视频列表为空")
-    course_data = course.get("data") or {}
-    course_info = course_data.get("courseInfo") or {}
-    return {
-        "recruitId": course_data.get("recruitId"),
-        "courseId": course_info.get("courseId"),
-        "courseName": course_info.get("name") or "未知课程",
-        "hasHabbitScore": course_data.get("hasHabbitScore"),
-        "studyStatus": course_data.get("studyStatus", "0"),
-        "videos": videos,
-        "order": order,
-        "lessonIds": lesson_ids,
-        "videoIds": video_ids,
-    }
+def inspect_videos(result, recruit, course):
+    if not isinstance(result, dict) or not isinstance(result.get("videoChapterDtos"), list):
+        raise TaskError("官方课程视频目录回执格式无效")
+    if ("recruitId" in result and identifier(result["recruitId"]) != recruit
+            or "courseId" in result and identifier(result["courseId"]) != course):
+        raise TaskError("官方视频目录返回不同课程，已跳过读取")
+    chapter_count = len(result["videoChapterDtos"])
+    lessons, small_lessons, videos = {}, {}, {}
+    for chapter in result["videoChapterDtos"]:
+        rows = chapter.get("videoLessons") if isinstance(chapter, dict) else None
+        if not isinstance(rows, list):
+            raise TaskError("官方目录缺失可核验的章节列表")
+        for lesson in rows:
+            key = identifier(lesson.get("id")) if isinstance(lesson, dict) else ""
+            if not key:
+                raise TaskError("官方目录缺失可核验的课节编号")
+            lessons[key] = lesson["id"]
+            items = lesson.get("videoSmallLessons")
+            if items not in (None, []) and not isinstance(items, list):
+                raise TaskError("官方目录的小节视频字段无效")
+            if items:
+                for item in items:
+                    sub = identifier(item.get("id")) if isinstance(item, dict) else ""
+                    video = identifier(item.get("videoId")) if isinstance(item, dict) else ""
+                    if sub and video:
+                        small_lessons[sub] = item["id"]
+                        videos[("lv", sub)] = True
+            elif identifier(lesson.get("videoId")):
+                videos[("lesson", key)] = True
+    return chapter_count, list(lessons.values()), list(small_lessons.values()), tuple(videos)
 
 
-def get_states(session: Any, ctx: Dict[str, Any]) -> Dict[str, Any]:
-    resp = api_call(
-        session,
-        "/gateway/t/v1/learning/queryStuyInfo",
-        {
-            "lessonIds": ctx["lessonIds"],
-            "lessonVideoIds": ctx["videoIds"],
-            "recruitId": ctx["recruitId"],
-        },
-    )
-    return resp.get("data") or {} if resp.get("code") == 0 else {}
-
-
-def state_of(states: Dict[str, Any], video: Dict[str, Any]) -> Dict[str, Any]:
-    return (states.get("lv") or {}).get(str(video["smallLessonId"])) or (
-        states.get("lesson") or {}
-    ).get(str(video["lessonId"])) or {}
-
-
-def token_for(session: Any, ctx: Dict[str, Any], video: Dict[str, Any]) -> Any:
-    resp = api_call(
-        session,
-        "/gateway/t/v1/learning/prelearningNote",
-        {
-            "ccCourseId": ctx["courseId"],
-            "chapterId": video["chapterId"],
-            "isApply": 1,
-            "lessonId": video["lessonId"],
-            "lessonVideoId": video["smallLessonId"],
-            "recruitId": ctx["recruitId"],
-            "videoId": video["videoId"],
-        },
-    )
-    return ((resp.get("data") or {}).get("studiedLessonDto") or {}).get("id")
-
-
-def report_progress(
-    session: Any,
-    ctx: Dict[str, Any],
-    video: Dict[str, Any],
-    uuid: str,
-    total_study: float,
-    play_times: float,
-    watch_point: WatchPoint,
-) -> Dict[str, Any]:
-    token = token_for(session, ctx, video)
-    if not token:
-        return {"code": -997, "message": "拿不到 learningTokenId"}
-    encoded = [
-        ctx["recruitId"],
-        video["lessonId"],
-        video["smallLessonId"],
-        video["videoId"],
-        video["chapterId"],
-        ctx["studyStatus"],
-        int(round(play_times)),
-        int(round(total_study)),
-        int(round(total_study)),
-        uuid + "zhs",
-    ]
-    payload = {
-        "ewssw": watch_point.get(),
-        "sdsew": ev_encode(encoded),
-        "zwsds": base64.b64encode(str(token).encode()).decode(),
-        "courseId": ctx["courseId"],
-    }
-    return api_call(session, "/gateway/t/v1/learning/saveDatabaseIntervalTimeV2", payload)
-
-
-def pick_video(
-    ctx: Dict[str, Any], states: Dict[str, Any], state: Dict[str, Any], fingerprint: str
-) -> Dict[str, Any]:
-    used: Dict[str, str] = {}
-    accounts = (state.get("accounts") or {}).get(fingerprint) or {}
-    history = accounts.get("days") or {}
-    if isinstance(history, dict):
-        for day, record in history.items():
-            if isinstance(record, dict):
-                video_id = str(record.get("videoId") or "")
-                if video_id:
-                    used[video_id] = max(used.get(video_id, ""), str(day))
-    order = sorted(ctx["order"], key=lambda item: used.get(str(item), ""))
-    return ctx["videos"][order[0]]
-
-
-def identity_of(account: Dict[str, str], index: int) -> str:
-    uuid = extract_uuid(account["cookie"])
-    if account.get("remark"):
-        if uuid:
-            return "{} ({})".format(account["remark"], uuid)
-        return account["remark"]
-    if uuid:
-        return uuid
-    return "账号{}".format(index)
-
-
-def run_account_dry(
-    index: int,
-    account: Dict[str, str],
-    *,
-    minutes: float,
-    chunk: float,
-    speed: float,
-) -> Dict[str, Any]:
-    started = time.monotonic()
-    stats = {"total": 1, "success": 0, "already": 0, "skipped": 0, "failed": 0}
-    identity = identity_of(account, index)
-    log("-" * 56)
-    log("[账号{}] 身份={}".format(index, identity))
-    log("[1/4] 校验凭据格式")
-    if "jt-cas=" not in account["cookie"]:
-        log("{} Cookie 中未见 jt-cas，预演仍继续（正式运行可能失败）".format(ICONS["warning"]))
-    else:
-        match = re.search(r"jt-cas=([^;]+)", account["cookie"])
-        exp = jwt_exp(match.group(1)) if match else None
-        if exp:
-            remain = (exp - time.time()) / 3600
-            log(
-                "jt-cas 过期时间：{}（剩余 {:.1f} 小时）".format(
-                    datetime.fromtimestamp(exp).strftime("%Y-%m-%d %H:%M:%S"), remain
-                )
-            )
+def read_progress(result, videos, recruit, course):
+    if not isinstance(result, dict):
+        raise TaskError("官方学习进度回执格式无效")
+    if ("recruitId" in result and identifier(result["recruitId"]) != recruit
+            or "courseId" in result and identifier(result["courseId"]) != course):
+        raise TaskError("官方学习进度回执与本人所选课程不一致")
+    for key in ("lesson", "lv"):
+        if key in result and not isinstance(result[key], dict):
+            raise TaskError("官方学习进度字段格式无效")
+    counts = {"completed": 0, "incomplete": 0, "unknown": 0, "recordedSeconds": 0, "timedVideos": 0}
+    for section, identity in videos:
+        item = result.get(section, {}).get(identity)
+        state = item.get("watchState") if isinstance(item, dict) else None
+        if type(state) is int and state == 1 or state == "1":
+            counts["completed"] += 1
+        elif type(state) is int and state == 0 or state == "0":
+            counts["incomplete"] += 1
         else:
-            log("jt-cas 已检测到，无法解析过期时间")
-    log("[2/4] 课程参数 recruitAndCourseId 长度={}".format(len(account["rac"])))
-    need = minutes * 60
-    nbatch = int(need // chunk) + (1 if need % chunk else 0)
-    log(
-        "[3/4] 计划上报：目标 {:.0f} 分钟（{} 秒），分 {} 批，倍速 {}".format(
-            minutes, int(need), nbatch, speed
-        )
-    )
-    log("[4/4] 断网预演完成，未发起网络请求，不声明业务成功")
-    stats["success"] = 1
-    elapsed = time.monotonic() - started
-    log(
-        "[账号{}] 身份={}；结果=预演通过；总任务=1，成功=1，已完成=0，跳过=0，失败=0，耗时={:.2f}秒".format(
-            index, identity, elapsed
-        )
-    )
-    return {
-        "index": index,
-        "identity": identity,
-        "ok": True,
-        "status": "dry-run",
-        "message": "断网预演通过",
-        "stats": stats,
-        "elapsed": elapsed,
-    }
+            counts["unknown"] += 1
+        seconds = item.get("studyTotalTime") if isinstance(item, dict) else None
+        if isinstance(seconds, str) and re.fullmatch(r"[0-9]{1,12}", seconds):
+            seconds = int(seconds)
+        if type(seconds) is int and 0 <= seconds < 10 ** 12:
+            counts["recordedSeconds"] += seconds
+            counts["timedVideos"] += 1
+    return counts
 
 
-def run_account(
-    index: int,
-    account: Dict[str, str],
-    *,
-    timeout: float,
-    minutes: float,
-    chunk: float,
-    speed: float,
-    force: bool,
-) -> Dict[str, Any]:
-    started = time.monotonic()
-    stats = {"total": 1, "success": 0, "already": 0, "skipped": 0, "failed": 0}
-    identity = identity_of(account, index)
-    fingerprint = account["fingerprint"]
-    today = date.today().isoformat()
-    log("-" * 56)
-    log("[账号{}] 身份={}".format(index, identity))
+def account_result(index):
+    return {"account": index, "status": "", "stages": [],
+            "tasks": dict.fromkeys(STAT_NAMES, 0), "stopped": False}
 
-    try:
+
+def stage(result, title, action=None, *, skip=""):
+    start = time.monotonic()
+    index = result["account"]
+    note(f"⏳ 账号 {index} · 阶段 {title}开始")
+    status, detail, value = "skipped", skip, None
+    if result["stopped"]:
+        detail = "已按官方验证或访问限制停止"
+    elif not skip:
         try:
-            from Crypto.Cipher import AES  # noqa: F401
-        except ImportError as exc:
-            raise AccountError(
-                "缺少依赖：请安装 pycryptodome（pip install pycryptodome）"
-            ) from exc
-
-        state = load_state()
-        accounts_state = state.setdefault("accounts", {})
-        account_state = accounts_state.setdefault(fingerprint, {"days": {}})
-        days = account_state.setdefault("days", {})
-        if today in days and not force:
-            record = days[today] if isinstance(days[today], dict) else {}
-            message = "今日已完成习惯分上报（本地状态）"
-            if record.get("minutes") is not None:
-                message += "，约 {} 分钟".format(record.get("minutes"))
-            if record.get("videoName"):
-                message += "，视频「{}」".format(safe_text(record.get("videoName"), 40))
-            log("[1/4] {} {}".format(ICONS["alreadyComplete"], message))
-            stats["already"] = 1
-            elapsed = time.monotonic() - started
-            log(
-                "[账号{}] 身份={}；结果=已完成；总任务=1，成功=0，已完成=1，跳过=0，失败=0，耗时={:.2f}秒".format(
-                    index, identity, elapsed
-                )
-            )
-            return {
-                "index": index,
-                "identity": identity,
-                "ok": True,
-                "status": "alreadyComplete",
-                "message": message,
-                "stats": stats,
-                "elapsed": elapsed,
-            }
-
-        log("[1/4] 建立会话并校验课程")
-        session = make_session(account["cookie"], timeout)
-        uuid = extract_uuid(account["cookie"])
-        if uuid:
-            log("公开 UID：{}".format(uuid))
-            identity = identity_of(account, index)
-
-        verify = api_call(
-            session,
-            "/gateway/t/v1/learning/queryCourse",
-            {"recruitAndCourseId": account["rac"]},
-        )
-        if verify.get("code") != 0:
-            raise AccountError(
-                "会话或课程无效：code={} {}".format(
-                    verify.get("code"), safe_text(verify.get("message"))
-                )
-            )
-
-        log("[2/4] 读取课程与视频列表")
-        ctx = build_ctx(session, account["rac"])
-        states = get_states(session, ctx)
-        log(
-            "课程={}；hasHabbitScore={}".format(
-                safe_text(ctx["courseName"], 60), ctx.get("hasHabbitScore")
-            )
-        )
-        video = pick_video(ctx, states, state, fingerprint)
-        base0 = int(state_of(states, video).get("studyTotalTime") or 0)
-        log(
-            "选中视频：{}；videoId={}；当前学习时长={}秒".format(
-                safe_text(video.get("name"), 40), video.get("videoId"), base0
-            )
-        )
-
-        server = api_call(session, "/gateway/t/v1/learning/currentSystemTime", {})
-        if server.get("code") == 0 and isinstance(server.get("data"), (int, float)):
-            log(
-                "服务器时间：{}".format(
-                    datetime.fromtimestamp(server["data"] / 1000).strftime(
-                        "%Y-%m-%d %H:%M:%S"
-                    )
-                )
-            )
-
-        need = minutes * 60
-        nbatch = int(need // chunk) + (1 if need % chunk else 0)
-        log(
-            "[3/4] 开始上报：目标 {:.0f} 分钟，分 {} 批".format(minutes, nbatch)
-        )
-        sent = 0.0
-        base = float(base0)
-        batch_started = time.time()
-        batch = 0
-        while sent < need:
-            piece = min(chunk, need - sent)
-            batch += 1
-            live = int(state_of(get_states(session, ctx), video).get("studyTotalTime") or 0)
-            if live > base:
-                base = float(live)
-            target = base + piece
-            samples = max(2, int((piece / speed) / SAMPLE_MS))
-            watch_point = WatchPoint()
-            for i in range(samples):
-                watch_point.add(base + (i + 1) * piece / samples)
-            log(
-                "第 {} 批：playTimes={:.0f}s  totalStudyTime={:.0f} → {:.0f}".format(
-                    batch, piece, base, target
-                )
-            )
-            result = report_progress(
-                session, ctx, video, uuid, target, piece, watch_point
-            )
-            code = result.get("code")
-            if code == 0:
-                log("{} 上报成功".format(ICONS["success"]))
-            elif code == -8:
-                raise AccountError("学习总时长下降（code=-8），请稍后重试以自动对齐")
-            elif code == -12:
-                raise AccountError(
-                    "命中易盾验证码（code=-12）。请先在浏览器打开任意视频播放几分钟后再跑"
-                )
-            elif code in (-9, -10, 403):
-                raise AccountError("账号级问题 code={}".format(code))
-            elif code == -997:
-                raise AccountError(safe_text(result.get("message")))
-            else:
-                raise AccountError(
-                    "上报失败 code={} {}".format(code, safe_text(result.get("message")))
-                )
-            sent += piece
-            base = target
-            log("已累计 {:.1f} / {:.0f} 分钟".format(sent / 60, minutes))
-            if sent < need:
-                waited = time.time() - batch_started - (batch - 1) * REPORT_EVERY
-                wait = max(0.0, min(REPORT_EVERY - waited, REPORT_EVERY))
-                log("等待 {:.0f} 秒后发下一批（对齐前端 300 秒节奏）".format(wait))
-                time.sleep(wait)
-
-        log("[4/4] 写入本地完成状态")
-        days[today] = {
-            "credited": int(sent),
-            "minutes": round(sent / 60, 1),
-            "videoId": str(video["videoId"]),
-            "videoName": video.get("name"),
-            "fromTotal": base0,
-            "toTotal": int(base),
-            "at": datetime.now().strftime("%H:%M:%S"),
-            "costSec": int(time.time() - started),
-            "courseName": ctx.get("courseName"),
-            "uuid": uuid,
-        }
-        account_state["lastIdentity"] = identity
-        save_state(state)
-        message = "今日习惯分上报完成，计入 {:.1f} 分钟".format(sent / 60)
-        log("{} {}".format(ICONS["success"], message))
-        stats["success"] = 1
-        elapsed = time.monotonic() - started
-        log(
-            "[账号{}] 身份={}；结果=成功；总任务=1，成功=1，已完成=0，跳过=0，失败=0，耗时={:.2f}秒".format(
-                index, identity, elapsed
-            )
-        )
-        return {
-            "index": index,
-            "identity": identity,
-            "ok": True,
-            "status": "success",
-            "message": message,
-            "stats": stats,
-            "elapsed": elapsed,
-        }
-    except AccountError as exc:
-        stats["failed"] = 1
-        elapsed = time.monotonic() - started
-        msg = safe_text(exc)
-        log("{} 账号{} 失败：{}".format(ICONS["failure"], index, msg))
-        log(
-            "[账号{}] 身份={}；结果=失败；总任务=1，成功=0，已完成=0，跳过=0，失败=1，耗时={:.2f}秒".format(
-                index, identity, elapsed
-            )
-        )
-        return {
-            "index": index,
-            "identity": identity,
-            "ok": False,
-            "status": "failure",
-            "message": msg,
-            "stats": stats,
-            "elapsed": elapsed,
-        }
-    except Exception as exc:
-        stats["failed"] = 1
-        elapsed = time.monotonic() - started
-        msg = safe_text(exc)
-        log("{} 账号{} 异常：{}".format(ICONS["failure"], index, msg))
-        log(
-            "[账号{}] 身份={}；结果=失败；总任务=1，成功=0，已完成=0，跳过=0，失败=1，耗时={:.2f}秒".format(
-                index, identity, elapsed
-            )
-        )
-        return {
-            "index": index,
-            "identity": identity,
-            "ok": False,
-            "status": "failure",
-            "message": msg,
-            "stats": stats,
-            "elapsed": elapsed,
-        }
+            status, detail, value = action()
+        except TaskError as error:
+            result["stopped"] = isinstance(error, ServiceStop)
+            status, detail = "failed", str(error)
+        except Exception:
+            status, detail = "failed", "读取或处理回执失败，详情已脱敏"
+    elapsed = round(time.monotonic() - start, 3)
+    result["tasks"]["total"] += 1
+    result["tasks"][status] += 1
+    result["stages"].append({"stage": title, "status": status, "detail": detail, "elapsedSeconds": elapsed})
+    note(f"{ICONS[status]} 账号 {index} · 阶段 {title} · {detail} · {elapsed:.3f} 秒")
+    return status, value
 
 
-def notification_selected() -> bool:
-    if "QINGLONG_NOTIFY_SCRIPTS" not in os.environ:
+def read_account(raw, index, config, sessions, verified, reader):
+    dry, timeout, goal, legacy_options = config
+    result = account_result(index)
+    note(f"👤 账号 {index} · 本人授权共享课会话")
+    status, prepared = stage(result, STAGES[0],
+                             lambda: ("success", "本地 Cookie 和课程参数格式有效", prepare_account(raw)))
+    if status == "failed":
+        for name in STAGES[1:]:
+            stage(result, name, skip="请先核对账号和课程参数")
+        result["status"] = "failed"
+        return result
+    cookie, rac, fingerprint, identity, label = prepared
+    if label:
+        note(f"👤 账号 {index} · 备注 {label}")
+    profile = (fingerprint, rac)
+    if profile in sessions:
+        for name in STAGES[1:]:
+            stage(result, name, skip="重复账号会话与课程已在前序配置")
+        result["status"] = "skipped"
+        return result
+    sessions.add(profile)
+    if dry:
+        for name in STAGES[1:]:
+            stage(result, name, skip="断网预演，未发送智慧树请求")
+        result["status"] = "dry-run"
+        return result
+
+    def read(name, fields):
+        return reader(cookie, name, fields, timeout)
+
+    def course_step():
+        recruit, course, habit, raw_recruit = inspect_course(read(COURSE, {"recruitAndCourseId": rac}))
+        marker = (identity, recruit, course)
+        if identity and marker in verified:
+            return "skipped", "官方课程已核验，与前序配置的本人会话和课程重复", None
+        if identity:
+            verified.add(marker)
+        return "success", "官方回执确认本人课程及访问权限", (recruit, course, habit, raw_recruit)
+
+    auth_status, course = stage(result, STAGES[1], course_step)
+    if auth_status != "success":
+        for name in STAGES[2:]:
+            stage(result, name, skip="课程授权未确认或已由前序配置处理")
+        result["status"] = "skipped" if auth_status == "skipped" else "failed"
+        return result
+    recruit, course_id, habit, raw_recruit = course
+
+    def directory_step():
+        data = read(VIDEOS, {"recruitAndCourseId": rac})
+        chapters, lessons, small_lessons, videos = inspect_videos(data, recruit, course_id)
+        return "success", f"官方目录返回 {chapters} 章和 {len(videos)} 个可核验视频", (lessons, small_lessons, videos)
+
+    directory_status, directory = stage(result, STAGES[2], directory_step)
+
+    def progress_step():
+        lessons, smalls, videos = directory
+        if not videos:
+            return "skipped", "官方目录暂无可核验视频", None
+        response = read(STATES, {"lessonIds": lessons, "lessonVideoIds": smalls, "recruitId": raw_recruit})
+        counts = read_progress(response, videos, recruit, course_id)
+        completed, incomplete, unknown = counts["completed"], counts["incomplete"], counts["unknown"]
+        duration = (f"；官方记录 {counts['timedVideos']} 项视频历次累计 {counts['recordedSeconds']} 秒"
+                    if counts["timedVideos"] else "")
+        if not completed and not incomplete:
+            return "skipped", f"{unknown} 项未返回明确完成状态，请到知到查看实际进度{duration}", counts
+        status = "alreadyComplete" if completed == len(videos) else "success"
+        return status, f"已确认完成 {completed} 项，未完成 {incomplete} 项，状态未核验 {unknown} 项{duration}", counts
+
+    _, progress = stage(result, STAGES[3], progress_step,
+                        skip="没有对应官方视频目录" if directory_status != "success" else "")
+    if progress is not None:
+        result["progress"] = progress
+
+    def habit_menu():
+        available = habit is True or habit in (1, "1", "true")
+        flag = "课程显示学习习惯功能" if available else "请以课程成绩分析显示的内容为准"
+        menu = f"{flag}。在知到「学习 → 最近学习 → 成绩分析 → 学习习惯」查看实际计分和完成状况；请在官方课程中学习。"
+        if goal is not None:
+            menu += f" 个人学习提醒 {goal:g} 分钟。"
+        if legacy_options:
+            menu += " 已识别旧参数，活动与记录均在官方课程办理。"
+        return "skipped", menu, None
+
+    stage(result, STAGES[4], habit_menu)
+    result["status"] = "failed" if result["tasks"]["failed"] else "success"
+    return result
+
+
+def notify_enabled(env):
+    switch = env.get("QINGLONG_NOTIFY", "").strip().lower()
+    if switch in TRUE:
         return True
-    raw = os.environ.get("QINGLONG_NOTIFY_SCRIPTS", "")
-    if not raw.strip():
+    if switch in FALSE - {""}:
         return False
-    selectors = [part for part in re.split(r"[,;\s]+", raw.strip()) if part]
-    script_path = str(Path(__file__).as_posix())
-    names = {
-        CATALOG_ID,
-        Path(__file__).name,
-        "candidate.py",
-        "zhihuishu_habit_daily.py",
-        "scripts/zhihuishu_habit_daily.py",
-        "zhihuishu-habit-daily",
-        script_path,
-    }
-    for selector in selectors:
-        if selector == "*":
-            return True
-        if any(fnmatch.fnmatch(name, selector) for name in names):
-            return True
-    return False
-
-
-def notification_enabled() -> bool:
-    value = env("QINGLONG_NOTIFY", "auto").lower() or "auto"
-    if value in FALSE_VALUES:
+    selection = env.get("QINGLONG_NOTIFY_SCRIPTS")
+    if selection is None:
         return False
-    if value in TRUE_VALUES:
-        return True
-    if value != "auto":
-        log("{} QINGLONG_NOTIFY 值无效，按 auto 处理".format(ICONS["warning"]))
-    return notification_selected()
+    names = (CATALOG, "internal", "internal.py", "scripts/internal.py", TITLE,
+             "zhihuishu_habit_daily.py", "scripts/zhihuishu_habit_daily.py", "zhihuishu-habit-daily")
+    return any(fnmatch.fnmatchcase(name.casefold(), selector.casefold())
+               for selector in re.split(r"[,;\s]+", selection) if selector for name in names)
 
 
-def python_notifier_paths() -> List[Path]:
-    paths: List[Path] = []
-    notify_dir = env("QINGLONG_NOTIFY_DIR")
-    if notify_dir:
-        paths.append(Path(notify_dir) / "notify.py")
-    paths.extend([Path("/ql/data/scripts/notify.py"), Path("/ql/scripts/notify.py")])
-    return paths
-
-
-def js_notifier_paths() -> List[Path]:
-    paths: List[Path] = []
-    notify_dir = env("QINGLONG_NOTIFY_DIR")
-    if notify_dir:
-        paths.append(Path(notify_dir) / "sendNotify.js")
-    paths.extend(
-        [Path("/ql/data/scripts/sendNotify.js"), Path("/ql/scripts/sendNotify.js")]
-    )
-    return paths
-
-
-def send_notification(title: str, body: str, dry_run: bool) -> str:
-    if not notification_enabled():
-        log("通知状态：已按 QINGLONG_NOTIFY 或脚本选择规则关闭")
+def send_notification(title, body, dry_run, env):
+    if not notify_enabled(env):
         return "disabled"
     if dry_run:
-        log("通知状态：断网预演中仅生成脱敏通知摘要，不调用通知网络")
         return "dry-run"
+    local = env.get("QINGLONG_NOTIFY_DIR", "").strip()
+    folders = ([Path(local)] if local else []) + [Path("/ql/data/scripts"), Path("/ql/scripts")]
+    child_env = {name: value for name, value in env.items() if name not in CREDENTIALS}
+    content = json.dumps({"title": title, "body": body}, ensure_ascii=False)
+    python_runner = """
+import importlib.util
+import json
+import sys
+sys.path.insert(0, sys.argv[2])
+path = sys.argv[1]
+if path:
+    spec = importlib.util.spec_from_file_location('qinglong_notify', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+else:
+    import notify as module
+payload = json.load(sys.stdin)
+if module.send(payload['title'], payload['body']) is False:
+    sys.exit(1)
+"""
+    paths = ["", *(str(folder / "notify.py") for folder in folders if (folder / "notify.py").is_file())]
+    for path in dict.fromkeys(paths):
+        command = [sys.executable, "-c", python_runner, path, str(Path(__file__).resolve().parent)]
+        if deliver(command, content, child_env):
+            return "sent"
 
-    python_runner = (
-        "import importlib,importlib.util,json,sys;"
-        "sys.path.insert(0,sys.argv[2]);"
-        "p=sys.argv[1];"
-        "s=importlib.util.spec_from_file_location('qinglong_notify',p) if p else None;"
-        "m=importlib.util.module_from_spec(s) if s else importlib.import_module('notify');"
-        "s.loader.exec_module(m) if s else None;"
-        "a=json.load(sys.stdin);m.send(a['title'],a['body'])"
-    )
-    paths = [None] + [path for path in python_notifier_paths() if path.is_file()]
-    for path in paths:
-        try:
-            completed = subprocess.run(
-                [
-                    sys.executable,
-                    "-c",
-                    python_runner,
-                    str(path) if path else "",
-                    str(Path(__file__).resolve().parent),
-                ],
-                input=json.dumps({"title": title, "body": body}, ensure_ascii=False),
-                text=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=30,
-                check=False,
-            )
-            if completed.returncode == 0:
-                log(
-                    "通知状态：{} 已调用".format(
-                        "notify.py" if path else "notify.send"
-                    )
-                )
-                return "sent"
-        except Exception:
-            continue
-
-    node = shutil.which("node")
+    node = shutil.which("node", path=env.get("PATH"))
     if node:
         js_runner = (
-            "const n=require(process.argv[1]);"
-            "Promise.resolve(n.sendNotify(process.argv[2],process.argv[3]))"
-            ".then(()=>process.exit(0)).catch(()=>process.exit(1));"
+            "const a=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+            "Promise.resolve(require(process.argv[1]).sendNotify(a.title,a.body))"
+            ".then(r=>{if(r===false)process.exitCode=1}).catch(()=>process.exitCode=1);"
         )
-        for path in js_notifier_paths():
-            if not path.is_file():
-                continue
-            try:
-                result = subprocess.run(
-                    [node, "-e", js_runner, str(path), title, body],
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=30,
-                    check=False,
-                )
-                if result.returncode == 0:
-                    log("通知状态：sendNotify.js 已调用")
-                    return "sent"
-            except Exception:
-                continue
-
-    log(
-        "{} 通知状态：未找到可用通知器或通知发送失败，不改变业务退出码".format(
-            ICONS["warning"]
-        )
-    )
+        where = tuple(dict.fromkeys(folder / "sendNotify.js" for folder in folders))
+        for path in where:
+            if path.is_file() and deliver([node, "-e", js_runner, str(path)], content, child_env):
+                return "sent"
     return "unavailable"
 
 
-def emit_summary(
-    *,
-    status: str,
-    final_label: str,
-    dry_run: bool,
-    results: List[Dict[str, Any]],
-    account_success: int,
-    account_failed: int,
-    notify_state: str,
-    started_at: str,
-    overall_started: float,
-) -> None:
-    finished_at = now_text()
-    elapsed = time.monotonic() - overall_started
-    task_stats = {
-        key: sum(item["stats"][key] for item in results)
-        for key in ("total", "success", "already", "skipped", "failed")
-    }
-    print("\n" + "-" * 56)
-    print(
-        "账号结果：总数 {}，成功 {}，失败 {}".format(
-            len(results), account_success, account_failed
-        )
-    )
-    print(
-        "子任务结果：总数 {total}，成功 {success}，已完成 {already}，跳过 {skipped}，失败 {failed}".format(
-            **task_stats
-        )
-    )
-    print("总耗时：{:.2f}秒".format(elapsed))
-    print("完成时间：{}".format(finished_at))
-    print("通知状态：{}".format(notify_state))
-    print("最终状态：{}".format(final_label))
-    print(
-        "TASK_SUMMARY="
-        + json.dumps(
-            {
-                "status": status,
-                "mode": "dry-run" if dry_run else "live",
-                "accounts": {
-                    "total": len(results),
-                    "success": account_success,
-                    "failed": account_failed,
-                },
-                "tasks": {
-                    "total": task_stats["total"],
-                    "success": task_stats["success"],
-                    "alreadyComplete": task_stats["already"],
-                    "skipped": task_stats["skipped"],
-                    "failed": task_stats["failed"],
-                },
-                "notification": notify_state,
-                "elapsedSeconds": round(elapsed, 3),
-                "startedAt": started_at,
-                "finishedAt": finished_at,
-            },
-            ensure_ascii=False,
-            separators=(",", ":"),
-        ),
-        flush=True,
-    )
-
-
-def build_notify_body(
-    *,
-    results: List[Dict[str, Any]],
-    account_success: int,
-    account_failed: int,
-    final_label: str,
-) -> str:
-    lines = [
-        "账号总数：{}；成功：{}；失败：{}；状态：{}".format(
-            len(results), account_success, account_failed, final_label
-        )
-    ]
-    for item in results:
-        lines.append(
-            "账号{}（{}）：{} — {}".format(
-                item["index"],
-                item["identity"],
-                item["status"],
-                safe_text(item.get("message"), 80),
-            )
-        )
-    return "\n".join(lines)
-
-
-def main() -> int:
-    overall_started = time.monotonic()
-    started_at = now_text()
-    dry_setting = env("ZHS_HABIT_DRY_RUN", "0").lower() or "0"
-    dry_run = dry_setting in TRUE_VALUES
-    print("=" * 56)
-    print("{} | 独立维护版".format(TITLE))
-    print("开始时间：{}".format(started_at))
-    print("运行模式：{}".format("DRY_RUN（完全断网）" if dry_run else "LIVE"))
-    print("目录编号：{}".format(CATALOG_ID))
-    print("=" * 56, flush=True)
-
+def deliver(command, content, env):
     try:
-        if dry_setting and dry_setting not in TRUE_VALUES | FALSE_VALUES:
-            raise TaskError("ZHS_HABIT_DRY_RUN 配置无效，停止执行")
-        timeout = parse_timeout()
-        minutes = parse_float_env("ZHS_HABIT_MINUTES", 25.0, 1.0, 180.0)
-        chunk = parse_float_env("ZHS_HABIT_CHUNK", 540.0, 60.0, 1800.0)
-        speed = parse_float_env("ZHS_HABIT_SPEED", 1.8, 0.5, 3.0)
-        force = truthy("ZHS_HABIT_FORCE")
-        accounts = load_accounts()
-    except TaskError as exc:
-        log("账号数量：0")
-        log("[0/0] {} 配置错误：{}".format(ICONS["failure"], safe_text(exc)))
-        body = "账号总数：0；成功：0；失败：1；状态：配置错误；详情：{}".format(
-            safe_text(exc)
-        )
-        notify_state = send_notification(TITLE, body, dry_run)
-        emit_summary(
-            status="configuration-error",
-            final_label="CONFIG_ERROR",
-            dry_run=dry_run,
-            results=[],
-            account_success=0,
-            account_failed=1,
-            notify_state=notify_state,
-            started_at=started_at,
-            overall_started=overall_started,
-        )
-        return 2
+        proc = subprocess.run(command, input=content, env=env, text=True,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=False)
+        return proc.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
-    log("账号数量：{}".format(len(accounts)))
-    log(
-        "超时：{}秒；目标：{:.0f} 分钟；单批：{:.0f} 秒；倍速：{}".format(
-            int(timeout), minutes, chunk, speed
-        )
-    )
 
-    if dry_run:
-        results = [
-            run_account_dry(
-                index, account, minutes=minutes, chunk=chunk, speed=speed
-            )
-            for index, account in enumerate(accounts, 1)
-        ]
-    else:
-        results = [
-            run_account(
-                index,
-                account,
-                timeout=timeout,
-                minutes=minutes,
-                chunk=chunk,
-                speed=speed,
-                force=force,
-            )
-            for index, account in enumerate(accounts, 1)
-        ]
-
-    account_success = sum(1 for item in results if item["ok"])
-    account_failed = len(results) - account_success
-
-    if dry_run:
+def main(env=None, reader=None, footer_source=None, notifier=None):
+    env = os.environ if env is None else env
+    reader = request if reader is None else reader
+    footer_source = random_text if footer_source is None else footer_source
+    notifier = send_notification if notifier is None else notifier
+    started = time.monotonic()
+    started_at = timestamp()
+    dry = env.get("ZHS_HABIT_DRY_RUN", "").strip().lower() in TRUE
+    note(f"🚀 {TITLE} · 开始时间 {started_at} · {'断网预演' if dry else '实跑只读'}")
+    results, sessions, verified = [], set(), set()
+    service_stopped, config_error = False, ""
+    try:
+        config = prepare_options(env)
+        accounts = load_accounts(env)
+        note(f"🧭 共 {len(accounts)} 条账号及课程配置")
+        for index, raw in enumerate(accounts, 1):
+            began = time.monotonic()
+            if service_stopped:
+                result = account_result(index)
+                stage(result, STAGES[0], skip="前序账号遭遇官方验证或限流")
+                result["status"] = "skipped"
+            else:
+                result = read_account(raw, index, config, sessions, verified, reader)
+                service_stopped = service_stopped or result["stopped"]
+            result["elapsedSeconds"] = round(time.monotonic() - began, 3)
+            results.append(result)
+            tasks = result["tasks"]
+            note(f"📋 账号 {index} · 总任务 {tasks['total']} · 成功 {tasks['success']} · "
+                 f"已完成 {tasks['alreadyComplete']} · 跳过 {tasks['skipped']} · 失败 {tasks['failed']} · "
+                 f"{result['elapsedSeconds']:.3f} 秒")
+    except TaskError as error:
+        config_error = str(error)
+        note(f"❌ 配置错误 · {config_error}")
+    tasks = {key: sum(result["tasks"][key] for result in results) for key in STAT_NAMES}
+    counts = {"total": len(results), "success": 0, "failed": 0, "skipped": 0, "dryRun": 0}
+    for result in results:
+        counts["dryRun" if result["status"] == "dry-run" else result["status"]] += 1
+    status, exit_code = "success", 0
+    if config_error:
+        status, exit_code = "configuration-error", 2
+    elif counts["failed"]:
+        status, exit_code = ("partial-failure" if counts["success"] else "failure"), 1
+    elif dry:
         status = "dry-run"
-        final_label = "DRY_RUN"
-    elif account_failed == 0:
-        status = "success"
-        final_label = "SUCCESS"
-    elif account_success == 0:
-        status = "failure"
-        final_label = "FAILED"
-    else:
-        status = "partial-failure"
-        final_label = "PARTIAL"
-
-    body = build_notify_body(
-        results=results,
-        account_success=account_success,
-        account_failed=account_failed,
-        final_label=final_label,
-    )
-    notify_state = send_notification(TITLE, body, dry_run)
-    emit_summary(
-        status=status,
-        final_label=final_label,
-        dry_run=dry_run,
-        results=results,
-        account_success=account_success,
-        account_failed=account_failed,
-        notify_state=notify_state,
-        started_at=started_at,
-        overall_started=overall_started,
-    )
-    return 0 if account_failed == 0 else 1
+    lines = [
+        f"账号 {counts['total']} · 成功 {counts['success']} · 失败 {counts['failed']} · "
+        f"跳过 {counts['skipped']} · 预演 {counts['dryRun']}",
+        f"任务 {tasks['total']} · 成功 {tasks['success']} · 已完成 {tasks['alreadyComplete']} · "
+        f"跳过 {tasks['skipped']} · 失败 {tasks['failed']}",
+        f"状态 {status}",
+    ]
+    detail = [config_error] if config_error else []
+    for result in results:
+        detail.extend(f"{ICONS[step['status']]} 账号 {result['account']} · {step['stage']} · {step['detail']} · "
+                      f"{step['elapsedSeconds']:.3f} 秒" for step in result["stages"])
+    text, _ = footer_source(dry_run=dry or service_stopped or bool(config_error), timeout=3)
+    notice_started = time.monotonic()
+    note("⏳ 通知汇总开始")
+    try:
+        notification = notifier(TITLE, "\n".join([*lines, *detail, text]), dry, env)
+    except Exception:
+        notification = "failed"
+    note(f"📨 通知 {notification} · {time.monotonic() - notice_started:.3f} 秒")
+    note("📊 " + lines[0])
+    note("📊 " + lines[1])
+    ended_at = timestamp()
+    elapsed = round(time.monotonic() - started, 3)
+    note(f"🏁 完成时间 {ended_at} · 耗时 {elapsed:.3f} 秒 · 最终状态 {status}")
+    print("TASK_SUMMARY=" + json.dumps({
+        "status": status, "mode": "dry-run" if dry else "live",
+        "accounts": counts, "tasks": tasks, "results": results, "notification": notification,
+        "elapsedSeconds": elapsed, "startedAt": started_at, "finishedAt": ended_at, "exitCode": exit_code,
+    }, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(text, flush=True)
+    return exit_code
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

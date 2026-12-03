@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/action.py`
 - 青龙命令：`python3 scripts/action.py`
 - 建议 Cron：`38 8 * * *`
-- 发布哈希：`01855b3a3a1c17d3c9692570b907ae994a796abdaeafbc24112f2579169f6947`
+- 发布哈希：`defe7217f6e5e3b8d60b1841ca2475f44a399905f917595317d99456a935e728`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -125,7 +125,7 @@ CORDCLOUD_ACCOUNTS 中每个非空、非注释行对应一个独立账号。账�
 
 ## 验证与兼容性
 
-SHA-256 `01855b3a3a1c17d3c9692570b907ae994a796abdaeafbc24112f2579169f6947`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/acd4b880b9d34d61`。
+SHA-256 `defe7217f6e5e3b8d60b1841ca2475f44a399905f917595317d99456a935e728`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/acd4b880b9d34d61`。
 
 ## 副作用与风险
 

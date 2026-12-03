@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/vortexa_free_claim.js`
 - 青龙命令：`node scripts/vortexa_free_claim.js`
 - 建议 Cron：`1,11,21,31,41,51 * * * *`
-- 发布哈希：`338636be49849954e97ccce13cb3087fffe7559b77289964851632cd03f638fa`
+- 发布哈希：`0c8fca0e135a930732d7a2d1ff8872301b00b3c075c2f67ab876f77bfb3ae231`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -275,7 +275,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `338636be49849954e97ccce13cb3087fffe7559b77289964851632cd03f638fa`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7f027fefd96fedf2`。
+SHA-256 `0c8fca0e135a930732d7a2d1ff8872301b00b3c075c2f67ab876f77bfb3ae231`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7f027fefd96fedf2`。
 
 ## 副作用与风险
 

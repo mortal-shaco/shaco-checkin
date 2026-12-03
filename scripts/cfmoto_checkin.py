@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# qinglong-notification-tasks: 签到,发帖,评论,点赞,分享
 # name: 春风动力签到
 # cron: 5 0 * * *
+# qinglong-notification-tasks: 签到,发帖,评论,点赞,分享
 """CFMOTO daily points tasks for Qinglong.
 
 cron: 5 0 * * *
@@ -20,24 +20,92 @@ Environment:
 
 from __future__ import annotations
 # qinglong-notification-policy: begin
-import fnmatch as _ql_notify_fnmatch
 import os as _ql_notify_os
-import re as _ql_notify_re
-_ql_notify_raw = _ql_notify_os.environ.get("QINGLONG_NOTIFY")
-if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}:
-    _ql_notify_selection = _ql_notify_os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
-    if _ql_notify_selection is None:
-        _ql_notify_enabled = True
-    else:
-        _ql_notify_selectors = [item.lower() for item in _ql_notify_re.split(r"[,;\s]+", _ql_notify_selection.strip()) if item]
-        _ql_notify_identities = ('0ba7bb41fd4c339c', 'scripts/cfmoto_checkin.py', 'cfmoto_checkin.py', 'cfmoto_checkin')
-        _ql_notify_enabled = any(
-            _ql_notify_fnmatch.fnmatch(identity, selector)
-            for selector in _ql_notify_selectors
-            for identity in _ql_notify_identities
-        )
-    _ql_notify_os.environ["QINGLONG_NOTIFY"] = "1" if _ql_notify_enabled else "0"
+_ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
 
 import builtins
 import json
@@ -60,7 +128,6 @@ SIGN_URL = "https://c.cfmoto.com/cfmotoservermall/app/integral/task/complete/v1"
 PUBLISH_URL = "https://c.cfmoto.com/jv/bbs/post/create-v5/"
 COMMENT_URL = "https://c.cfmoto.com/jv/bbs/article/comment-v1/"
 LIKE_URL = "https://c.cfmoto.com/jv/bbs/post/thumbs_up/{post_id}"
-TEXT_API_URL = "https://v1.hitokoto.cn/?encode=json"
 MAX_DAILY_ACTIVITIES = 3
 TASK_NAMES = ("签到", "发帖", "评论", "点赞", "分享")
 OUTCOME_LABELS = {"success": "成功", "already_complete": "已完成", "skipped": "跳过", "failed": "失败"}
@@ -89,6 +156,7 @@ class Result:
     already_done: bool = False
     task_name: str = ""
     skipped: bool = False
+    service_stopped: bool = False
 
     @property
     def outcome(self) -> str:
@@ -146,7 +214,23 @@ def parse_response(payload: Any, action: str) -> Result:
         return Result(True, f"{action}今日已完成", already_done=True)
     if code is None and any(hint in message for hint in SUCCESS_HINTS):
         return Result(True, f"{action}成功")
-    return Result(False, f"{action}失败：{message or f'业务码 {code}'}")
+    safe_code = str(code) if re.fullmatch(r"[A-Za-z0-9_-]{1,20}", str(code)) else "未知"
+    return Result(False, f"{action}未获成功回执（业务码 {safe_code}）")
+
+
+class ServiceStop(Exception):
+    pass
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, file, code, message, headers, new_url):
+        return None
+
+
+def check_protection(value: object) -> None:
+    if re.search(r"安全验证|人机验证|验证码|风控|限流|请求过多|请求频繁|操作频繁|captcha|too many requests",
+                 str(value or ""), re.I):
+        raise ServiceStop("服务要求验证或限制操作，已停止后续业务请求")
 
 
 def request_json(
@@ -165,16 +249,26 @@ def request_json(
         },
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=timeout) as response:
             raw = response.read(1_048_577)
             if len(raw) > 1_048_576:
                 return None, "接口响应超过 1 MiB，已拒绝处理"
             charset = response.headers.get_content_charset() or "utf-8"
-            payload = json.loads(raw.decode(charset, errors="replace"))
+            text = raw.decode(charset, errors="replace")
+            try:
+                payload = json.loads(text)
+            except json.JSONDecodeError:
+                check_protection(text)
+                raise
             if not isinstance(payload, dict):
                 return None, "接口响应格式异常"
+            if str(payload.get("code")) in {"403", "412", "418", "423", "429", "451", "503"}:
+                raise ServiceStop("服务业务回执要求验证或限制操作")
+            check_protection(payload.get("msg") or payload.get("message"))
             return payload, None
     except urllib.error.HTTPError as error:
+        if error.code in {403, 412, 418, 423, 429, 451, 503}:
+            raise ServiceStop(f"服务要求验证或限制操作（HTTP {error.code}）") from None
         return None, f"HTTP {error.code}"
     except urllib.error.URLError as error:
         reason = getattr(error, "reason", None)
@@ -286,7 +380,7 @@ def notify(summary: str, dry_run: bool = False) -> str:
 
 
 def log_banner(mode: str, total: int) -> None:
-    print("春风动力签到")
+    print("🚀 春风动力签到")
     print("═" * 62)
     print(f"运行模式  {mode}")
     print(f"账号数量  {total}")
@@ -328,7 +422,9 @@ def log_task_summary(account_results: list[list[Result]], started: float, dry_ru
         print(f"[{NAME}] 汇总：{accounts} 个账号，无失败 {accounts - account_failed} 个，存在失败 {account_failed} 个。")
     body = "\n".join([*summary_lines, account_line, task_line, *task_lines])
     timeline("生成任务总结")
-    notification = notify(body, dry_run=dry_run)
+    footer, _ = random_text(dry_run=dry_run or bool(configuration_error)
+                            or any(item.service_stopped for item in results), timeout=3.0)
+    notification = notify(f"{body}\n{footer}", dry_run=dry_run)
     elapsed = round(time.monotonic() - started, 1)
     timeline(f"通知状态：{notification}", "└─")
     payload = {"status": status, "mode": "dry-run" if dry_run else "live", "accounts_total": accounts,
@@ -336,7 +432,13 @@ def log_task_summary(account_results: list[list[Result]], started: float, dry_ru
                "tasks_total": len(results), "tasks_success": counts["success"],
                "tasks_already_complete": counts["already_complete"], "tasks_skipped": counts["skipped"],
                "tasks_failed": counts["failed"], "task_details": per_task, "elapsed_seconds": elapsed,
-               "notification": notification}
+               "accountStatistics": {
+                   "total": accounts, "passed": sum(any(row.outcome in ("success", "already_complete") for row in rows)
+                                                     and not any(row.outcome == "failed" for row in rows)
+                                                     for rows in account_results),
+                   "skipped": sum(all(row.outcome == "skipped" for row in rows) for rows in account_results),
+                   "failed": account_failed},
+               "taskStatistics": {"total": len(results), **counts}, "notification": notification}
     print("\n" + "═" * 24 + " 任务统计 " + "═" * 24)
     print(body)
     print(f"通知状态  {notification}")
@@ -344,6 +446,7 @@ def log_task_summary(account_results: list[list[Result]], started: float, dry_ru
     print(f"完成时间  {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print("═" * 62)
     print("TASK_SUMMARY=" + json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+    print(footer)
     return account_failed
 
 
@@ -371,62 +474,17 @@ def bounded_number(name: str, default: int, minimum: int, maximum: int) -> int:
 
 def post_contents() -> list[str]:
     configured = os.getenv("CFMOTO_POST_CONTENTS", "")
-    values = [item.strip() for item in re.split(r"[|\n]+", configured) if item.strip()]
-    return values or list(DEFAULT_CONTENTS)
-
-
-def fetch_random_text(timeout: float = 8.0) -> tuple[str | None, str | None]:
-    """Fetch one public sentence without sending the CFMOTO account credential."""
-    request = urllib.request.Request(
-        TEXT_API_URL,
-        method="GET",
-        headers={"Accept": "application/json", "User-Agent": "qinglong-cfmoto-checkin/1.0"},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            raw = response.read(16_385)
-            if len(raw) > 16_384:
-                return None, "文案接口响应超过 16 KiB"
-            charset = response.headers.get_content_charset() or "utf-8"
-            payload = json.loads(raw.decode(charset, errors="strict"))
-    except urllib.error.HTTPError as error:
-        return None, f"HTTP {error.code}"
-    except urllib.error.URLError as error:
-        reason = getattr(error, "reason", None)
-        return None, "网络请求失败" + (f"（{type(reason).__name__}）" if reason else "")
-    except TimeoutError:
-        return None, "网络请求超时"
-    except (UnicodeError, json.JSONDecodeError):
-        return None, "接口未返回有效 JSON"
-
-    value = payload.get("hitokoto") if isinstance(payload, dict) else None
-    text = re.sub(r"\s+", " ", value).strip() if isinstance(value, str) else ""
-    if not text:
-        return None, "接口未返回有效文案"
-    source_value = payload.get("from") if isinstance(payload, dict) else None
-    author_value = payload.get("from_who") if isinstance(payload, dict) else None
-    source = re.sub(r"\s+", " ", source_value).strip() if isinstance(source_value, str) else ""
-    author = re.sub(r"\s+", " ", author_value).strip() if isinstance(author_value, str) else ""
-    if source and author:
-        text = f"{text} —— {author}《{source}》"
-    elif source:
-        text = f"{text} ——《{source}》"
-    elif author:
-        text = f"{text} —— {author}"
-    if len(text) > 280:
-        return None, "接口文案超过 280 字"
-    return text, None
+    return [item for item in re.split(r"[|\r\n]+", configured) if item.strip()]
 
 
 def activity_content(fallbacks: list[str], action: str, account_index: int) -> str:
-    remote, error = fetch_random_text()
-    if remote:
+    text, error = random_text(fallbacks)
+    if error:
+        timeline(f"账号 {account_index:02d}：! 文案接口不可用（{error}）", "├─")
+        timeline(f"账号 {account_index:02d}：已切换本地兜底文案", "↳")
+    else:
         timeline(f"账号 {account_index:02d}：✓ {action}使用接口随机文案", "├─")
-        return remote
-    fallback = random.choice(fallbacks)
-    timeline(f"账号 {account_index:02d}：! 文案接口不可用（{error or '未知错误'}）", "├─")
-    timeline(f"账号 {account_index:02d}：已切换本地兜底文案", "↳")
-    return fallback
+    return text
 
 
 def show(index: int, result: Result) -> None:
@@ -434,58 +492,91 @@ def show(index: int, result: Result) -> None:
     timeline(f"账号 {index:02d}：{icon} {result.message}", "└─")
 
 
+def account_phase(index: int, number: int, name: str) -> float:
+    timeline(f"账号 {index:02d} · 阶段 {number}/4 {name}")
+    return time.monotonic()
+
+
+def phase_finished(index: int, number: int, started: float, detail: str) -> None:
+    timeline(f"账号 {index:02d} · 阶段 {number}/4 {detail} · 耗时 {time.monotonic() - started:.3f} 秒", "└─")
+
+
 def run_account(ticket: str, index: int, activity_count: int, action_delay: int) -> list[Result]:
-    timeline(f"账号 {index:02d}：[1/4] 参数校验")
-    timeline(f"账号 {index:02d}：✓ ticket 字段有效（内容已隐藏）", "└─")
-    timeline(f"账号 {index:02d}：[2/4] 每日签到")
-    results = [replace(request_task(ticket, 8, "签到"), task_name="签到")]
-    show(index, results[-1])
-    contents = post_contents()
-    timeline(f"账号 {index:02d}：[3/4] 社区互动")
-    timeline(f"账号 {index:02d}：计划执行 {activity_count} 轮发帖、评论、点赞和分享", "└─")
+    stage = account_phase(index, 1, "参数校验")
+    phase_finished(index, 1, stage, "✅ 票据格式已核验")
+    results: list[Result] = []
+    active_task = "签到"
+    try:
+        stage = account_phase(index, 2, "每日签到")
+        results.append(replace(request_task(ticket, 8, "签到"), task_name="签到"))
+        show(index, results[-1])
+        phase_finished(index, 2, stage, OUTCOME_LABELS[results[-1].outcome])
+        contents = post_contents()
+        stage = account_phase(index, 3, "社区互动")
 
-    if not activity_count:
-        for task_name in TASK_NAMES[1:]:
-            result = Result(False, f"{task_name}未启用，已跳过", task_name=task_name, skipped=True)
-            results.append(result)
-            show(index, result)
+        def body_for(action: str) -> str:
+            if contents:
+                timeline(f"账号 {index:02d}：{action}使用显式配置的原文", "├─")
+                return random.choice(contents)
+            return activity_content(list(DEFAULT_CONTENTS), action, index)
 
-    for round_index in range(activity_count):
-        timeline(f"账号 {index:02d}：第 {round_index + 1}/{activity_count} 轮社区互动")
-        if action_delay:
-            time.sleep(action_delay)
-        content = activity_content(contents, "发帖", index)
-        publish_result, post_id = publish(ticket, content)
-        results.append(replace(publish_result, task_name="发帖"))
-        show(index, publish_result)
+        timeline(f"账号 {index:02d}：计划执行 {activity_count} 轮发帖、评论、点赞和分享", "└─")
 
-        if post_id:
-            if action_delay:
-                time.sleep(action_delay)
-            comment_content = activity_content(contents, "评论", index)
-            comment_result = comment(ticket, post_id, comment_content)
-            results.append(replace(comment_result, task_name="评论"))
-            show(index, comment_result)
-
-            if action_delay:
-                time.sleep(action_delay)
-            like_result = like(ticket, post_id)
-            results.append(replace(like_result, task_name="点赞"))
-            show(index, like_result)
-        else:
-            for task_name in ("评论", "点赞"):
-                result = Result(False, f"缺少帖子 ID，已跳过{task_name}", task_name=task_name, skipped=True)
+        if not activity_count:
+            for task_name in TASK_NAMES[1:]:
+                result = Result(False, f"{task_name}未启用，已跳过", task_name=task_name, skipped=True)
                 results.append(result)
                 show(index, result)
 
-        if action_delay:
-            time.sleep(action_delay)
-        share_result = request_task(ticket, 13, "分享")
-        results.append(replace(share_result, task_name="分享"))
-        show(index, share_result)
+        for round_index in range(activity_count):
+            timeline(f"账号 {index:02d}：第 {round_index + 1}/{activity_count} 轮社区互动")
+            if action_delay:
+                time.sleep(action_delay)
+            content = body_for("发帖")
+            active_task = "发帖"
+            publish_result, post_id = publish(ticket, content)
+            results.append(replace(publish_result, task_name="发帖"))
+            show(index, publish_result)
 
-    timeline(f"账号 {index:02d}：[4/4] 生成账号结果")
-    timeline(f"账号 {index:02d}：✓ 全部动作已处理", "└─")
+            if post_id:
+                if action_delay:
+                    time.sleep(action_delay)
+                comment_content = body_for("评论")
+                active_task = "评论"
+                comment_result = comment(ticket, post_id, comment_content)
+                results.append(replace(comment_result, task_name="评论"))
+                show(index, comment_result)
+
+                if action_delay:
+                    time.sleep(action_delay)
+                active_task = "点赞"
+                like_result = like(ticket, post_id)
+                results.append(replace(like_result, task_name="点赞"))
+                show(index, like_result)
+            else:
+                for task_name in ("评论", "点赞"):
+                    result = Result(False, f"缺少帖子 ID，已跳过{task_name}", task_name=task_name, skipped=True)
+                    results.append(result)
+                    show(index, result)
+
+            if action_delay:
+                time.sleep(action_delay)
+            active_task = "分享"
+            share_result = request_task(ticket, 13, "分享")
+            results.append(replace(share_result, task_name="分享"))
+            show(index, share_result)
+
+        phase_finished(index, 3, stage, format_task_counts(task_counts(results[1:])))
+        stage = account_phase(index, 4, "生成账号结果")
+        phase_finished(index, 4, stage, "全部动作已记录")
+    except ServiceStop as error:
+        failed = Result(False, str(error), task_name=active_task, service_stopped=True)
+        results.append(failed)
+        show(index, failed)
+        phase_finished(index, 2 if active_task == "签到" else 3, stage, "服务限制后续请求")
+        planned = ("签到",) + TASK_NAMES[1:] * max(1, activity_count)
+        results.extend(Result(False, "服务限制后续请求", task_name=task, skipped=True)
+                       for task in planned[len(results):])
     return results
 
 
@@ -501,7 +592,7 @@ def main() -> int:
         return 2
 
     try:
-        tickets = [ticket_from_account(account) for account in accounts]
+        tickets = list(dict.fromkeys(ticket_from_account(account) for account in accounts))
         delay = configured_delay()
         activity_count = bounded_number(
             "CFMOTO_ACTIVITY_COUNT", MAX_DAILY_ACTIVITIES, 0, MAX_DAILY_ACTIVITIES
@@ -516,33 +607,41 @@ def main() -> int:
 
     log_banner("预演" if dry_run else "正式执行", len(tickets))
     timeline(f"互动任务：{activity_count}/{MAX_DAILY_ACTIVITIES} 轮", "└─")
-    if delay:
+    if delay and not dry_run:
         timeline(f"随机延迟 {delay} 秒", "└─")
         time.sleep(delay)
 
     account_results: list[list[Result]] = []
+    service_stopped = False
     for index, ticket in enumerate(tickets, 1):
         account_started = time.monotonic()
         print()
         timeline(f"账号 {index:02d} 开始执行（{index}/{len(tickets)}）")
         if dry_run:
             planned = 1 + activity_count * 4
-            timeline(f"账号 {index:02d}：[1/4] 参数校验")
-            timeline(f"账号 {index:02d}：✓ ticket 字段有效（内容已隐藏）", "└─")
-            timeline(f"账号 {index:02d}：[2/4] 每日签到")
-            timeline(f"账号 {index:02d}：↳ 预演未发送请求", "└─")
-            timeline(f"账号 {index:02d}：[3/4] 社区互动")
-            timeline(f"账号 {index:02d}：↳ 计划 {planned - 1} 个互动请求，未发送", "└─")
-            timeline(f"账号 {index:02d}：[4/4] 生成账号结果")
-            timeline(f"预演完成，计划 {planned} 个请求，未发送任何请求", "└─")
+            for number, (name, detail) in enumerate((
+                ("参数校验", "票据格式已核验"),
+                ("每日签到", "预演未发送请求"),
+                ("社区互动", f"计划 {planned - 1} 个互动请求，未发送"),
+                ("生成账号结果", f"预演完成，计划 {planned} 个请求，未发送任何请求"),
+            ), 1):
+                stage = account_phase(index, number, name)
+                phase_finished(index, number, stage, detail)
             task_names = ("签到",) + TASK_NAMES[1:] * max(1, activity_count)
             results = [Result(False, "预演未发送请求", task_name=name, skipped=True) for name in task_names]
+        elif service_stopped:
+            planned = ("签到",) + TASK_NAMES[1:] * max(1, activity_count)
+            results = [Result(False, "服务限制后续请求", task_name=name, skipped=True) for name in planned]
+            timeline(f"⏭️ 账号 {index:02d} 跳过：服务要求暂停后续请求", "└─")
         else:
             results = run_account(ticket, index, activity_count, action_delay)
+            service_stopped = any(item.service_stopped for item in results)
         account_results.append(results)
         counts = task_counts(results)
         if dry_run:
             account_label = "↳ 预演"
+        elif counts["skipped"] == len(results):
+            account_label = "⏭️ 已跳过"
         elif counts["failed"]:
             account_label = "! 部分成功" if counts["success"] or counts["already_complete"] else "✗ 失败"
         else:

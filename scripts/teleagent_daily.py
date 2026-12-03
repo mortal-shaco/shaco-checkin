@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# name: TeleAgent 每日登录奖励
-# cron: 53 10 * * *
+# name: 星辰超级智能体 TeleAgent 每日任务
+# cron: 12,53 10 * * *
 # SPDX-License-Identifier: MIT
 # Upstream: L0NE-6/TeleAgent-Daily, teleagent_daily.py and its tests.
 #
@@ -21,7 +21,7 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
-"""查询 TeleAgent 每日登录奖励。显式开启领取后，回读任务状态和积分。"""
+"""星辰超级智能体的旧控制台与登录奖励，独立授权、原时点分流。"""
 
 from __future__ import annotations
 # qinglong-notification-policy: begin
@@ -50,7 +50,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 
-NAME = "TeleAgent 每日登录奖励"
+NAME = "星辰超级智能体 TeleAgent 每日任务"
 PROVIDER = "teleagent"
 CATALOG_ID = "5db8e35e0c0f374a"
 DEFAULT_BASE_URL = "https://agent.teleai.com.cn/meter/super-agent/user/portal"
@@ -82,6 +82,89 @@ CREDENTIAL_TEXT = re.compile(
     r"\bBearer\s+|\beyJ[\w-]+\.[\w-]+\.[\w-]+",
     re.IGNORECASE,
 )
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 
 class ConfigError(ValueError):
@@ -232,8 +315,8 @@ class HttpSession:
     def __init__(self):
         self.opener = build_opener(ProxyHandler({}), NoRedirect())
 
-    def request(self, method, url, *, headers, timeout, allow_redirects=False):
-        request = Request(url, headers=headers, method=method)
+    def request(self, method, url, *, headers, timeout, allow_redirects=False, data=None):
+        request = Request(url, headers=headers, method=method, data=data)
         try:
             with self.opener.open(request, timeout=timeout) as response:
                 if response.headers.get_content_type() == "text/html":
@@ -267,20 +350,24 @@ def request_json(session, base, path, account):
     response = session.request("GET", base + path, headers=headers_for(account),
                                timeout=TIMEOUT, allow_redirects=False)
     status = response.status_code
-    if status in (401, 403) or 300 <= status < 400:
-        raise APIError("AUTH_EXPIRED", f"登录凭据无效或过期（HTTP {status}）", status)
+    if status == 401:
+        raise APIError("AUTH_EXPIRED", "登录凭据无效或过期（HTTP 401）", status)
+    if status == 403 or 300 <= status < 400:
+        raise APIError("SERVICE_VERIFICATION", f"官方要求验证（HTTP {status}）", status)
     if status == 429:
         raise APIError("RATE_LIMITED", "请求频率受限（HTTP 429）", status)
     if not 200 <= status < 300:
         raise APIError("HTTP_ERROR", f"接口请求失败（HTTP {status}）", status)
     if re.search(r"<!doctype\s+html|<html\b", response.text[:500], re.IGNORECASE):
-        raise APIError("AUTH_EXPIRED", "接口返回登录页面", status)
+        raise APIError("SERVICE_VERIFICATION", "官方返回验证或登录界面", status)
     try:
         payload = response.json()
     except (ValueError, RecursionError):
         raise APIError("INVALID_JSON", "接口响应无法解析为 JSON", status) from None
     if not isinstance(payload, Mapping):
         raise APIError("INVALID_RESPONSE", "接口响应缺少 JSON 对象", status)
+    if contains_service_verification(payload):
+        raise APIError("SERVICE_VERIFICATION", "官方要求验证或提示频率限制，本轮停止", status)
     code = payload.get("code")
     code_ok = type(code) in (int, float, str) and str(code).strip() in {"0", "0.0"}
     success = payload.get("success")
@@ -444,7 +531,7 @@ def read_points(session, base, account, timeline, name, *, required=False):
             if balance is None:
                 raise APIError("POINTS_UNRECOGNIZED", "积分接口未返回有效余额", status)
         except APIError as exc:
-            if required:
+            if required or exc.result in STOP_CODES:
                 raise
             stage.outcome, stage.detail = "warning", str(exc)
             return None, str(exc)
@@ -671,6 +758,8 @@ def build_parser():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--query", "--status", action="store_true", help="只读查询奖励和积分")
     mode.add_argument("--claim", action="store_true", help="允许领取当日奖励并回读核验")
+    mode.add_argument("--console", action="store_true", help="运行旧控制台的显式路径任务")
+    mode.add_argument("--reward", action="store_true", help="运行登录奖励，遵循原 TELEAGENT_CLAIM 开关")
     parser.add_argument("--only", type=int, default=0, help="按原始配置序号选择账号，从 1 开始")
     return parser
 
@@ -685,7 +774,217 @@ def dry_run_account(account, mode, timeline):
     return result_for(account, "DRY_RUN", True, "离线预演通过")
 
 
-def main(argv=None, *, env=None, session_factory=HttpSession, output=emit):
+def contains_service_verification(payload):
+    nodes = (payload, payload.get('data'))
+    return any(re.search(r'验证码|身份验证|安全验证|操作频繁|风控|请求频率|captcha|verification required|too many requests',
+                         value[:500], re.IGNORECASE)
+               for node in nodes if isinstance(node, Mapping)
+               for field in ('message', 'msg', 'error', 'detail', 'errorMessage')
+               if isinstance(value := node.get(field), str))
+
+
+CONSOLE_BASE = 'https://agent.teleai.com.cn'
+CONSOLE_SUMMARY = '/console/api/user/resource/summary'
+CONSOLE_CAMPAIGNS = '/console/api/notifications/campaigns'
+STOP_CODES = {'RATE_LIMITED', 'SERVICE_VERIFICATION'}
+
+
+def unique_console_settings(env, only):
+    base = env.get('TELEAGENT_API_BASE', CONSOLE_BASE).strip().rstrip('/')
+    if base != CONSOLE_BASE:
+        raise ConfigError('控制台凭据仅支持星辰官方 HTTPS 域名')
+    tokens = [value.strip() for value in env.get('TELEAGENT_TOKEN', '').splitlines() if value.strip()]
+    if not tokens or not 0 <= only <= len(tokens):
+        raise ConfigError('请用 TELEAGENT_TOKEN 按行填写控制台会话，并核对 --only 的账号序号')
+    if any(re.fullmatch(r'[\x21-\x7e]+', token) is None for token in tokens):
+        raise ConfigError('控制台令牌必须为 HTTP 请求头允许的字符')
+    paths = list(dict.fromkeys(path.strip() for path in env.get('TELEAGENT_CLAIM_PATHS', '').split(',') if path.strip()))
+    if not paths or any(re.fullmatch(r'/console/api/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*', path) is None
+                        or path in {CONSOLE_SUMMARY, CONSOLE_CAMPAIGNS} for path in paths):
+        raise ConfigError('领取路径须填写本人官方控制台确认的 /console/api/ 领取路径')
+    selected = list(enumerate(tokens, 1))
+    return selected[only - 1:only] if only else selected, paths
+
+
+def console_request(session, method, path, token):
+    headers = {'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0 TeleAgent',
+               'Origin': CONSOLE_BASE, 'Referer': CONSOLE_BASE + '/',
+               'Authorization': 'Bearer ' + token, 'Auth-Token': 'Bearer ' + token}
+    body = b'{}' if method == 'POST' else None
+    if body is not None:
+        headers['Content-Type'] = 'application/json'
+    response = session.request(method, CONSOLE_BASE + path, headers=headers, timeout=TIMEOUT,
+                               allow_redirects=False, data=body)
+    status = response.status_code
+    if status == 429:
+        raise APIError('RATE_LIMITED', '官方请求限流，本轮停止', status)
+    if status == 403 or 300 <= status < 400 or '<html' in response.text[:500].casefold():
+        raise APIError('SERVICE_VERIFICATION', '官方要求验证，本轮停止', status)
+    if status in {404, 405}:
+        raise APIError('ROUTE_UNAVAILABLE', '已配置的官方路径暂不可用', status)
+    if not 200 <= status < 300:
+        raise APIError('HTTP_ERROR', f'控制台请求未确认（HTTP {status}）', status)
+    try:
+        payload = response.json()
+    except (ValueError, RecursionError):
+        raise APIError('INVALID_JSON', '控制台回执无法解析', status) from None
+    if not isinstance(payload, Mapping):
+        raise APIError('INVALID_RESPONSE', '控制台回执结构不明', status)
+    if contains_service_verification(payload):
+        raise APIError('SERVICE_VERIFICATION', '官方要求验证或提示频率限制，本轮停止', status)
+    code = payload.get('code')
+    valid_code = type(code) in {str, int} and str(code) in {'0', '200'}
+    if (code is not None and not valid_code) or payload.get('success') is False:
+        raise APIError('BUSINESS_ERROR', '控制台未确认业务通过', status)
+    if not valid_code and payload.get('success') is not True:
+        raise APIError('BUSINESS_ERROR', '控制台缺少明确业务成功标志', status)
+    return payload.get('data')
+
+
+def console_balance(data):
+    fields = ('points', 'point', 'balance', 'credits', 'credit', 'totalPoints', 'availablePoints', 'remainingPoints')
+    if not isinstance(data, Mapping):
+        return '资源查询已回读，无可展示数值'
+    amount = []
+    for item in [data, *(data.get(key) for key in ('resource', 'resources', 'summary', 'points', 'credits'))]:
+        if isinstance(item, Mapping):
+            for key in fields:
+                if (value := number(item.get(key))) is not None:
+                    amount.append(f'{key} {value}')
+    return '；'.join(dict.fromkeys(amount)) or '资源查询已回读，无可展示数值'
+
+
+def claim_console(session, token, paths):
+    for offset, path in enumerate(paths, 1):
+        try:
+            data = console_request(session, 'POST', path, token)
+            if data is False:
+                raise APIError('BUSINESS_ERROR', '领取结果未确认')
+            return f'领取路径 #{offset} 已确认受理'
+        except APIError as error:
+            if error.result != 'ROUTE_UNAVAILABLE':
+                raise
+            log(f'⏭️ 领取路径 #{offset} 已不可用')
+    raise APIError('ROUTE_UNAVAILABLE', '全部显式路径均不可用')
+
+
+def console_account(index, token, paths, dry, skip_reason, session_factory):
+    session = None
+    timeline = AccountLog(index, (token,))
+    outcome = 'skipped' if skip_reason else 'dry-run' if dry else 'success'
+    stopped = False
+    stages = ('查询本人控制台资源', '读取活动配置', '执行显式领取', '回读本人控制台资源')
+    detail = skip_reason or ('断网预演未发出请求' if dry else '完成')
+    try:
+        for position, name in enumerate(stages):
+            try:
+                with timeline.stage(name) as phase:
+                    if dry or outcome in {'failure', 'skipped'}:
+                        phase.outcome, phase.detail = 'skipped', detail
+                        continue
+                    if session is None:
+                        session = session_factory()
+                    if position in {0, 3}:
+                        phase.detail = console_balance(console_request(session, 'GET', CONSOLE_SUMMARY, token))
+                    elif position == 1:
+                        campaign = console_request(session, 'POST', CONSOLE_CAMPAIGNS, token)
+                        phase.detail = f'活动配置已核对，共 {len(campaign)} 项' if isinstance(campaign, (list, dict)) else '活动配置已核对'
+                    else:
+                        phase.detail = claim_console(session, token, paths)
+            except APIError as error:
+                outcome = 'failure'
+                stopped = error.result in STOP_CODES
+                detail = '官方要求安全停止' if stopped else '前置阶段失败，停止后续请求'
+            except Exception:
+                outcome = 'failure'
+                detail = '前置阶段未确认，停止后续请求'
+    finally:
+        close = getattr(session, 'close', None)
+        if callable(close):
+            try:
+                close()
+            except Exception:
+                log('⚠️ 请求会话清理失败')
+    display_outcome = 'DRY_RUN' if dry or skip_reason else outcome
+    timeline.finish({'result': display_outcome, 'ok': outcome == 'success', 'message': detail})
+    return outcome, timeline.counts, stopped
+
+
+def run_console(args, env, dry, started, session_factory):
+    statistics = Counter({key: 0 for key in ICONS})
+    outcomes = Counter()
+    stopped = False
+    try:
+        inputs, paths = unique_console_settings(env, args.only)
+    except ConfigError as error:
+        log(f'❌ 阶段 1 按控制台规则校验配置，{error}')
+        inputs, paths = [], []
+        outcomes['configuration-error'] += 1
+    seen = set()
+    log(f'运行模式 {"断网预演" if dry else "控制台"} · 账号 {len(inputs)}')
+    for index, token in inputs:
+        skip_reason = '官方已要求停止后续请求' if stopped else '同一控制台会话重复配置' if token in seen else ''
+        outcome, counts, halted = console_account(index, token, paths, dry, skip_reason, session_factory)
+        outcomes[outcome] += 1
+        statistics.update(counts)
+        stopped = stopped or halted
+        seen.add(token)
+    status = ('configuration-error' if outcomes['configuration-error'] else
+              'partial-failure' if outcomes['failure'] and outcomes['success'] else
+              'failure' if outcomes['failure'] else 'dry-run' if dry else 'success')
+    account_stats = (f'账号统计：总数 {len(inputs)}，成功 {outcomes["success"]}，失败 {outcomes["failure"]}，'
+                     f'跳过 {outcomes["skipped"]}，预演通过 {outcomes["dry-run"]}')
+    body = '\n'.join((f'状态 {status}', account_stats, count_text(statistics)))
+    footer, _ = random_text(dry_run=dry or stopped or not inputs, timeout=3)
+    try:
+        notification = notify(env, body + '\n' + footer, dry)
+    except Exception:
+        notification = '通知处理失败'
+    elapsed = round(time.monotonic() - started, 2)
+    log(account_stats)
+    log('任务统计：' + count_text(statistics))
+    log(f'最终状态 {status}，完成时间 {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %z}，耗时 {elapsed}秒；通知 {notification}')
+    exit_code = 2 if not inputs else 1 if outcomes['failure'] else 0
+    summary = {'status': status, 'mode': 'dry-run' if dry else 'live', 'workflow': 'console', 'accounts': len(inputs),
+               'success': outcomes['success'], 'failure': outcomes['failure'], 'skipped': outcomes['skipped'],
+               'dryRunPassed': outcomes['dry-run'], 'tasks': {'total': sum(statistics.values()), **statistics},
+               'seconds': elapsed, 'notification': notification, 'exitCode': exit_code}
+    print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')), flush=True)
+    print(footer, flush=True)
+    return exit_code
+
+
+def scheduled_workflow(args, env, now, dry):
+    if args.console:
+        return 'console'
+    if args.query or args.claim or args.reward or args.only or now is None:
+        return 'reward'
+    console_ready = bool(env.get('TELEAGENT_TOKEN', '').strip())
+    reward_ready = bool(env.get(ACCOUNTS_ENV, '').strip() or env.get(OPERATION_TOKEN_ENV, '').strip())
+    clock = (now.hour, now.minute)
+    if clock == (10, 12):
+        return 'console' if console_ready else 'skip'
+    if clock == (10, 53):
+        return 'reward' if reward_ready else 'skip'
+    if dry:
+        return 'console' if console_ready and not reward_ready else 'reward'
+    return 'skip'
+
+
+def schedule_skip(started, dry):
+    footer, _ = random_text(dry_run=True)
+    elapsed = round(time.monotonic() - started, 2)
+    log('阶段 1 调度校验：仅在原 10:12、10:53 运行对应已配置任务，其他时点请显式选择模式')
+    log('账号统计：0；任务统计：0；结果：已跳过')
+    log(f'完成时间 {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %z}，耗时 {elapsed:.2f} 秒')
+    summary = {'status': 'schedule-skip', 'mode': 'dry-run' if dry else 'schedule-skip', 'accounts': 0,
+               'tasks': {'total': 0}, 'seconds': elapsed, 'notification': 'skipped', 'exitCode': 0}
+    print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')), flush=True)
+    print(footer, flush=True)
+    return 0
+
+
+def main(argv=None, *, env=None, session_factory=HttpSession, output=emit, scheduled_now=None):
     env = os.environ if env is None else env
     started = time.monotonic()
     results = []
@@ -695,12 +994,17 @@ def main(argv=None, *, env=None, session_factory=HttpSession, output=emit):
     dry_run = env.get(DRY_RUN_ENV, "").strip().lower() in ON
     mode = "query"
     log(f"========== {NAME} ==========")
-    log(f"开始时间 {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %z}")
+    log(f"🚀 开始时间 {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %z}")
     log("阶段 1 校验配置")
     validation_started = time.monotonic()
     try:
         args = build_parser().parse_args(argv)
         dry_run = switch(env, DRY_RUN_ENV)
+        workflow = scheduled_workflow(args, env, scheduled_now, dry_run)
+        if workflow == 'console':
+            return run_console(args, env, dry_run, started, session_factory)
+        if workflow == 'skip':
+            return schedule_skip(started, dry_run)
         if args.claim or (not args.query and switch(env, CLAIM_ENV)):
             mode = "claim"
         rows, secrets = account_rows(env)
@@ -724,9 +1028,19 @@ def main(argv=None, *, env=None, session_factory=HttpSession, output=emit):
     mode_label = "领取并校验" if mode == "claim" else "只读查询"
     log(f"运行模式 {'离线预演 · ' if dry_run else ''}{mode_label}")
     log(f"账号总数 {selected_count}")
+    stopped = False
+    skipped = 0
+    seen_ids, seen_tokens = set(), set()
     if exit_code == 0:
         for index, account, error in rows:
             timeline = AccountLog(index, secrets)
+            if stopped or not error and (account.user_id in seen_ids or account.operation_token in seen_tokens):
+                detail = "官方已要求停止后续请求" if stopped else "同一凭据或用户重复配置"
+                with timeline.stage("检查是否继续处理") as stage:
+                    stage.outcome, stage.detail = "skipped", detail
+                total_steps.update(timeline.counts)
+                skipped += 1
+                continue
             if error:
                 with timeline.stage("校验账号凭据") as stage:
                     stage.outcome, stage.detail = "failed", error
@@ -736,6 +1050,10 @@ def main(argv=None, *, env=None, session_factory=HttpSession, output=emit):
             else:
                 result = check_account(account, mode=mode, base_url=base_url,
                                        session_factory=session_factory, timeline=timeline)
+            if not error:
+                seen_ids.add(account.user_id)
+                seen_tokens.add(account.operation_token)
+            stopped = stopped or result['result'] in STOP_CODES
             results.append(result)
             timeline.finish(result)
             total_steps.update(timeline.counts)
@@ -758,12 +1076,14 @@ def main(argv=None, *, env=None, session_factory=HttpSession, output=emit):
         "success": "成功", "dry-run": "离线预演通过", "failure": "失败",
         "partial-failure": "部分失败", "configuration-error": "配置错误",
     }[status]
-    account_stats = f"账号总数 {selected_count}，成功 {successes}，失败 {failures}"
+    account_stats = (f"账号统计：总数 {selected_count}，成功 {0 if dry_run else successes}，失败 {failures}，"
+                     f"跳过 {skipped}，预演通过 {successes if dry_run else 0}")
     body = f"状态 {status_label}\n{account_stats}\n{count_text(total_steps)}"
     log("阶段 2 处理青龙通知")
     notify_started = time.monotonic()
+    _ql_run_footer, _ = random_text(dry_run=dry_run or stopped or global_config_error, timeout=3.0)
     try:
-        notification = notify(env, body, dry_run)
+        notification = notify(env, (body + "\n" + _ql_run_footer), dry_run)
     except Exception:
         notification = "通知处理失败"
     log(f"阶段 2 处理青龙通知 · {notification} · {time.monotonic() - notify_started:.2f} 秒")
@@ -775,7 +1095,7 @@ def main(argv=None, *, env=None, session_factory=HttpSession, output=emit):
     log(f"最终状态 {status_label} · 通知 {notification}")
     machine = {
         "provider": PROVIDER, "status": status, "mode": mode, "dry_run": dry_run,
-        "accounts": selected_count, "success": successes, "failed": failures,
+        "accounts": selected_count, "success": successes, "failed": failures, "skipped": skipped,
         "configuration_error": global_config_error or status == "configuration-error",
         "claimed_now": summary["claimed_now"], "already_claimed": summary["already_claimed"],
         "steps": {key: total_steps[key] for key in ICONS}, "notification": notification,
@@ -783,6 +1103,7 @@ def main(argv=None, *, env=None, session_factory=HttpSession, output=emit):
         "exit_code": exit_code,
     }
     print("TASK_SUMMARY=" + json.dumps(machine, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 
@@ -790,4 +1111,4 @@ if __name__ == "__main__":
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    sys.exit(main())
+    sys.exit(main(scheduled_now=datetime.now().astimezone()))

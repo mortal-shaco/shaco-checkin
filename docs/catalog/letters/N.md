@@ -1,6 +1,6 @@
 # 字母索引 · N
 
-共 **10** 个脚本。返回 [`目录首页`](../README.md)。
+共 **9** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -21,14 +21,6 @@
 <td nowrap>37 10 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/naixi_qinglong.py.md">naixi_qinglong.py.md</a>（<code>docs/scripts/naixi_qinglong.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>NDNU第二课堂签到签退</td>
-<td><code>scripts/ndnu.py</code></td>
-<td><code>python3 scripts/ndnu.py</code></td>
-<td nowrap>*/5 7-22 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ndnu.py.md">ndnu.py.md</a>（<code>docs/scripts/ndnu.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>网易云全能打卡</td>
@@ -87,7 +79,7 @@
 <td><a href="../../scripts/nssctf_checkin.py.md">nssctf_checkin.py.md</a>（<code>docs/scripts/nssctf_checkin.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>塔吉多（异环）自动签到</td>
+<td nowrap>塔吉多游戏签到与奖励状态</td>
 <td><code>scripts/nte.py</code></td>
 <td><code>python3 scripts/nte.py</code></td>
 <td nowrap>0 1 * * *</td>

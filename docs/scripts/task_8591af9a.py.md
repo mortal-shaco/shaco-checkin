@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_8591af9a.py`
 - 青龙命令：`python3 scripts/task_8591af9a.py`
 - 建议 Cron：`29 9 * * *`
-- 发布哈希：`cbdf3a708305e4997459f40d694a230a2c867b35846acf67cf154b342d2aa042`
+- 发布哈希：`56e6d950fc7f85adb1606f4de5e857091dac534d4152b1fc8eadfe3d43032dae`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -15,6 +15,7 @@
 - 支持每行一个 accessToken 的多账号独立处理，任一账号失败时整体非零退出
 - 提供完全断网预演、时间轴脱敏日志、账号与任务统计及单行 TASK_SUMMARY
 - 按青龙全局开关发送脱敏通知，通知故障不改变业务退出码
+- 单行汇总分别报告账号与任务，预演通过与线上完成独立计数。
 
 ## 环境变量与参数
 
@@ -104,7 +105,7 @@ BD2_ACCESS_TOKEN（或兼容别名 BD2_TOKEN）每个非空行一个 accessToken
 
 ## 验证与兼容性
 
-SHA-256 `cbdf3a708305e4997459f40d694a230a2c867b35846acf67cf154b342d2aa042`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8591af9ab9d3293b`。
+SHA-256 `56e6d950fc7f85adb1606f4de5e857091dac534d4152b1fc8eadfe3d43032dae`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8591af9ab9d3293b`。
 
 ## 副作用与风险
 

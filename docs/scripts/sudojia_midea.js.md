@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/sudojia_midea.js`
 - 青龙命令：`node scripts/sudojia_midea.js`
 - 建议 Cron：`48 0 * * *`
-- 发布哈希：`de362a209fedab863296a91aa059406e8d56a68fb3d12b002652fdd075b72eac`
-- 许可证：`GPL-3.0`
+- 发布哈希：`12bf439b9bdaeecc8dd813c6a3cb98d0df8567ffb27cb77d0497f86fb14a9497`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -15,6 +15,9 @@
 - 换行多账号、独立错误处理及整体失败退出码
 - 完全断网预演、时间轴日志和单行 TASK_SUMMARY 统计
 - 通过青龙 sendNotify.js 发送脱敏任务摘要，通知异常保留业务退出码
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
+- 可使用 --auth-check 只读核验本人账号，跳过签到、抽奖和其他业务写入。
 
 ## 环境变量与参数
 
@@ -69,7 +72,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `de362a209fedab863296a91aa059406e8d56a68fb3d12b002652fdd075b72eac`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4d2bfc3b3a861962`。
+SHA-256 `12bf439b9bdaeecc8dd813c6a3cb98d0df8567ffb27cb77d0497f86fb14a9497`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4d2bfc3b3a861962`。
 
 ## 副作用与风险
 
@@ -78,4 +81,4 @@ SHA-256 `de362a209fedab863296a91aa059406e8d56a68fb3d12b002652fdd075b72eac`；基
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/wx_mini/sudojia_midea.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/4d2bfc3b3a861962/sudojia_midea.js`。

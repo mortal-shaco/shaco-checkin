@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_a4b5c493.py`
 - 青龙命令：`python3 scripts/task_a4b5c493.py`
 - 建议 Cron：`47 2 * * *`
-- 发布哈希：`0313935004e8bbd1bcfde2e9aedf38af79ae2e27e602d14fa25df597b33ac819`
+- 发布哈希：`193bfb6ddbf5897462eeb62c4d7e13b4750dbfe54580a6cb3f88b7f0447d269c`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -18,6 +18,8 @@
 - 支持每行一个账号，Cookie 与 User-Agent 合并配置
 - 完全断网预演、超时、业务成功校验、时间轴日志与单行 TASK_SUMMARY
 - 按青龙通知策略发送脱敏汇总，通知失败保留业务退出码
+- 评论使用显式配置的原文，留空才调用共享随机文案。无有效正文或超过长度上限时停止评论，遇服务验证或限流时停止后续业务请求。
+- 三组账号变量可同时使用。优先使用 FF14_RS_ACCOUNT，再处理两个逐行配对的旧配置组；按官方 ff14risingstones 会话值去重，忽略附加 Cookie 和其顺序。未经证实属于同一账号的不同会话分别执行。
 
 ## 环境变量与参数
 
@@ -30,7 +32,7 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：浏览器登录石之家官网后，在开发者工具网络面板中复制已登录请求的 Cookie 中 ff14risingstones=编码值，并复制与登录时一致的 User-Agent。每行一个账号，写成 Cookie|User-Agent；不要把凭据发给他人。
-- 填写格式：每个非空行一个账号。格式为 Cookie|User-Agent，仅在首个竖线处拆分，后续 User-Agent 原文保留。Cookie 可为完整 Cookie 头或 ff14risingstones=...；不使用 & 或 @ 分隔账号。
+- 填写格式：每个非空行一个账号。格式为 Cookie|User-Agent，仅在首个竖线处拆分，后续 User-Agent 原文保留。Cookie 可为完整 Cookie 头或 ff14risingstones=...；不使用 & 或 @ 分隔账号。 可与两组旧变量并用，相同会话保留本组优先。
 
 ### 可选参数
 
@@ -39,7 +41,7 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：兼容别名。未设置 FF14_RS_ACCOUNT 时，与 FF14_RS_USER_AGENT 按行一一配对使用。
-- 填写格式：每个非空行一个 Cookie；行数必须与 FF14_RS_USER_AGENT 相同。
+- 填写格式：每个非空行一个 Cookie；行数必须与 FF14_RS_USER_AGENT 相同。 与两个旧配置组按各自行号配对，排序在规范变量之后。
 
 ### `FF14_RS_USER_AGENT`
 
@@ -53,7 +55,7 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：上游风格兼容别名；仅在未设置 FF14_RS_ACCOUNT / FF14_RS_COOKIE 时，与 INPUT_USER_AGENT 按行配对。
-- 填写格式：每个非空行一个 Cookie。
+- 填写格式：每个非空行一个 Cookie。 与 INPUT_USER_AGENT 逐行配对，排序在另外两组之后。
 
 ### `INPUT_USER_AGENT`
 
@@ -122,8 +124,8 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：开启评论且一言不可用时的本地回退文案；也可在断网预演中使用。
-- 填写格式：不超过 280 字的纯文本；留空则使用内置短句。
+- 获取或设置：填写要公开提交的评论。保留字词、前后空格和换行，留空使用共享随机文案。
+- 填写格式：包含有效正文的纯文本，保留原样计数，最多 280 字。
 
 ### `FF14_RS_IMPERSONATE`
 
@@ -173,11 +175,11 @@
 
 ## 多账号
 
-每个非空行一个账号；规范变量 FF14_RS_ACCOUNT 使用 Cookie|User-Agent，仅拆首个竖线。账号独立执行，任一失败则整体非零退出。
+三组账号变量可同时使用。优先使用 FF14_RS_ACCOUNT，再处理两个逐行配对的旧配置组；按官方 ff14risingstones 会话值去重，忽略附加 Cookie 和其顺序。未经证实属于同一账号的不同会话分别执行。 每个有效账号单独执行，任一业务失败则整体非零退出。
 
 ## 验证与兼容性
 
-SHA-256 `0313935004e8bbd1bcfde2e9aedf38af79ae2e27e602d14fa25df597b33ac819`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a4b5c4930f657b54`。
+SHA-256 `193bfb6ddbf5897462eeb62c4d7e13b4750dbfe54580a6cb3f88b7f0447d269c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a4b5c4930f657b54`。
 
 ## 副作用与风险
 

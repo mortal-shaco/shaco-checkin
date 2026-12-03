@@ -1,126 +1,444 @@
+#!/usr/bin/env node
 // name: 图虫每日签到
 // cron: 2 0 * * *
-/**
- * name: 图虫每日签到
- * cron: 38 5 * * *
- * SPDX-License-Identifier: GPL-3.0
- * 原作者：Telegram@sudojia https://blog.imzjw.cn
- * 来源：sudojia/AutoTaskScript src/client/sudojia_tuchong.js
- * 基于上游维护，按 GPL-3.0 分发。
- * Node.js >=18，无第三方业务依赖。
- * TUC_ACCOUNTS：图虫 APP 注册并设置或重设密码，每行 手机号#密码。
- * 只在第一个 # 分割；密码中的 #、&、@ 保留，不支持 & 分隔账号。
- * TUC_DRY_RUN=1：完全断网预演；通知仅生成本地摘要，不调用外部发送器。
- * QINGLONG_NOTIFY=0 可关闭通知；QINGLONG_NOTIFY_DIR 可指定青龙通知模块目录。
- * 已移除随机点赞、关注及撤销操作，避免破坏账号原有关系。
- */
 'use strict';
+
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
+// qinglong-node-checkin: begin
+const {execFile} = require('node:child_process');
+const {existsSync} = require('node:fs');
 const https = require('node:https');
-const crypto = require('node:crypto');
-const fs = require('node:fs');
 const path = require('node:path');
-const {spawn} = require('node:child_process');
-const started = Date.now();
-const dry = process.env.TUC_DRY_RUN === '1';
-const lines = (process.env.TUC_ACCOUNTS || '').split(/\r?\n/).filter(x => x.trim().length > 0);
-const summary = {task:'图虫每日签到', mode:dry?'dry-run':'live', accounts:lines.length, success:0, failed:0, tasks:{total:0,success:0,alreadyComplete:0,skipped:0,failed:0}, notification:'pending'};
-const stamp = () => new Date().toTimeString().slice(0,8);
-const log = text => console.log(`[${stamp()}] ${text}`);
-const headers = {'User-Agent':'okhttp/3.12.2 com.ss.android.tuchong (Tuchong: 7391 7.39.1) (Android: 11 30)', 'Content-Type':'application/x-www-form-urlencoded', version:'7576',channel:'oppo',platform:'android','Accept-Encoding':'identity'};
-function request(url, method, token, form) {
-  if (dry) throw new Error('预演禁止网络请求');
-  return new Promise((resolve,reject) => {
-    const body = form ? new URLSearchParams(form).toString() : undefined;
-    const h = {...headers};
-    if(token) h.token=token;
-    if(body) h['Content-Length']=Buffer.byteLength(body);
-    let settled=false;
-    const finish=(err,value)=>{if(settled)return;settled=true;clearTimeout(timer);err?reject(err):resolve(value);};
-    const req=https.request(url,{method,headers:h},res=>{
-      if(res.statusCode<200||res.statusCode>=300){res.resume();finish(new Error('HTTP 状态异常'));return;}
-      let chunks=[],size=0;
-      res.on('data',chunk=>{size+=chunk.length;if(size>1048576){req.destroy();finish(new Error('响应过大'));}else chunks.push(chunk);});
-      res.on('error',()=>finish(new Error('响应读取失败')));
-      res.on('aborted',()=>finish(new Error('响应中断')));
-      res.on('end',()=>{try {const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!value||typeof value!=='object')throw 0;finish(null,value);}catch{finish(new Error('响应格式异常'));}});
-    });
-    const timer=setTimeout(()=>{req.destroy();finish(new Error('请求超时'));},15000);
-    req.on('error',()=>finish(new Error('网络请求失败')));
-    req.end(body);
-  });
-}
-function encrypt(phone){const c=crypto.createCipheriv('aes-128-ecb',Buffer.from('41343045353832423133303141423545','hex'),null);return c.update(phone,'utf8','base64')+c.final('base64');}
-function checked(data){if(data.result!=='SUCCESS')throw new Error('业务未明确成功');return data;}
-async function account(line,index){
-  const t=Date.now(),stats={total:4,success:0,alreadyComplete:0,skipped:0,failed:0};
-  let token,identity,loginOK=false;
-  log(`账号 ${index} 开始`);
-  const steps=[['登录',async()=>{
-    const pos=line.indexOf('#');
-    if(pos<1||!line.slice(pos+1)||!/^\+?\d{6,15}$/.test(line.slice(0,pos)))throw new Error('配置错误：需每行手机号#密码');
-    if(dry)return;
-    const data=await request('https://api.tuchong.com/accounts/login','POST',null,{account:encrypt(line.slice(0,pos)),password:line.slice(pos+1)});
-    if(data.account_status!==0||typeof data.token!=='string'||!data.token||!['string','number'].includes(typeof data.identity)||!String(data.identity))throw new Error('登录未明确成功或缺少令牌/身份');
-    token=data.token;identity=String(data.identity);
-  }],['账号身份查询',async()=>{
-    if(dry)return;
-    const data=checked(await request(`https://api.tuchong.com/2/sites/${encodeURIComponent(identity)}`,'GET',token));
-    if(!data.site||typeof data.site.name!=='string'||!['string','number'].includes(typeof data.site.site_id))throw new Error('缺少账号身份字段');
-    // 官方非秘密身份按返回值展示，不输出其他响应字段。
-    log(`账号 ${index} 昵称：${data.site.name}；公开 UID：${data.site.site_id}`);
-  }],['每日签到',async()=>{
-    if(dry)return;
-    checked(await request('https://api.tuchong.com/point/check-in','GET',token));
-  }],['积分与等级查询',async()=>{
-    if(dry)return;
-    const data=await request('https://m.tuchong.com/tuchonggapi/misc/point/v2/status?platform=android&version=7.57.6','GET',token);
-    if(data.result!==undefined&&data.result!=='SUCCESS')throw new Error('积分查询业务失败');
-    // 上游此接口以 status 字段为数据契约，未提供额外成功码。
-    const s=data.status;
-    if(!s||!Number.isFinite(Number(s.total_point))||s.total_point===null||s.total_point===''||typeof s.influence_level_text!=='string'||!s.influence_level_text)throw new Error('积分或等级字段缺失');
-    log(`账号 ${index} 当前积分：${Number(s.total_point)}；当前等级：${s.influence_level_text}`);
-  }]];
-  for(let n=0;n<steps.length;n++){
-    const [name,fn]=steps[n],s=Date.now();
-    if(n>0&&!loginOK){stats.skipped++;log(`账号 ${index} 阶段 ${n+1}/4 ${name} ⏭️ 登录失败，跳过；耗时 0ms`);continue;}
-    log(`账号 ${index} 阶段 ${n+1}/4 ${name} 开始`);
-    try{await fn();if(n===0)loginOK=true;stats.success++;log(`账号 ${index} 阶段 ${n+1}/4 ${name} ✅ ${dry?'预演通过，未发送请求':'成功'}；耗时 ${Date.now()-s}ms`);}
-    catch(e){stats.failed++;log(`账号 ${index} 阶段 ${n+1}/4 ${name} ❌ ${e.message}；耗时 ${Date.now()-s}ms`);}
+
+const TRUE_VALUES = new Set(['1', 'true', 'yes', 'on']);
+const FALSE_VALUES = new Set(['', '0', 'false', 'no', 'off']);
+const ICON = {success: '✅', alreadyComplete: '☑️', skipped: '⏭️', failed: '❌'};
+const LABEL = {success: '成功', alreadyComplete: '已完成', skipped: '跳过', failed: '失败'};
+const SERVICE_LIMIT = /验证码|人机验证|安全验证|风控|请求频繁|操作频繁|稍后再试|captcha|too many requests/i;
+
+class CheckinError extends Error {
+  constructor(message, stop = false) {
+    super(message);
+    this.stop = stop;
   }
-  for(const k of Object.keys(stats))summary.tasks[k]+=stats[k];
-  stats.failed?summary.failed++:summary.success++;
-  log(`账号 ${index} 统计：总任务 ${stats.total}，成功 ${stats.success}，已完成 ${stats.alreadyComplete}，跳过 ${stats.skipped}，失败 ${stats.failed}；耗时 ${Date.now()-t}ms`);
 }
-async function notify(body){
-  if(['0','false','no','off'].includes((process.env.QINGLONG_NOTIFY||'1').toLowerCase()))return 'disabled';
-  if(dry){log(`通知预演（断网，仅本地）：${body}`);return 'dry-run-local';}
-  const dirs=[process.env.QINGLONG_NOTIFY_DIR,'/ql/data/scripts','/ql/scripts'].filter(Boolean);
-  const file=dirs.map(d=>path.join(d,'sendNotify.js')).find(f=>fs.existsSync(f));
-  if(!file)return 'unavailable';
-  return new Promise(resolve=>{
-    // 隔离通知模块日志和异常，避免泄漏其配置；限时且不改变业务退出码。
-    const child=spawn(process.execPath,['-e',`Promise.resolve().then(()=>require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).then(()=>process.exit(0),()=>process.exit(1))`,file,'图虫每日签到',body],{stdio:'ignore'});
-    const timer=setTimeout(()=>child.kill('SIGKILL'),20000);
-    child.on('error',()=>{clearTimeout(timer);resolve('failed');});
-    child.on('close',code=>{clearTimeout(timer);resolve(code===0?'sent':'failed');});
+
+function publicIdentity(value, secrets) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = String(value);
+  if (secrets.some(secret => text.includes(secret))) return '';
+  return text.replace(/1[3-9]\d{9}|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}/g, '[联系方式已隐藏]')
+    .replace(/(?:password|session|cookie|token|access-token)\s*[:=]\s*\S+/gi, '[凭据已隐藏]')
+    .replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 100);
+}
+
+function numeric(value) {
+  return typeof value === 'number' ? Number.isFinite(value) && value >= 0
+    : typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value);
+}
+
+async function sendCheckinSummary(title, summary, dryRun, credentialName) {
+  if (dryRun) return 'dry-run';
+  if (!TRUE_VALUES.has((process.env.QINGLONG_NOTIFY || '').toLowerCase().trim())) return 'disabled';
+  const dirs = [process.env.QINGLONG_NOTIFY_DIR, '/ql/data/scripts', '/ql/scripts'].filter(Boolean);
+  const file = dirs.map(dir => path.resolve(dir, 'sendNotify.js')).find(existsSync);
+  if (!file) return 'unavailable';
+  const sender = 'const [file, title, body] = process.argv.slice(1); Promise.resolve().then(() => require(file).sendNotify(title, body)).then(result => { if (result === false) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });';
+  const env = {...process.env};
+  for (const key of [credentialName].flat().filter(Boolean)) delete env[key];
+  return new Promise(resolve => {
+    execFile(process.execPath, ['-e', sender, file, title, summary], {timeout: 20_000, killSignal: 'SIGKILL', env},
+      error => resolve(error ? 'failed' : 'sent'));
   });
 }
-async function main(){
-  log('========== 图虫每日签到 ==========');
-  log(`开始时间：${new Date(started).toISOString()}；模式：${summary.mode}；账号数：${lines.length}`);
-  if(!lines.length){summary.configurationError=true;log('❌ 配置错误：请设置 TUC_ACCOUNTS，每行手机号#密码');}
-  for(let i=0;i<lines.length;i++)await account(lines[i],i+1);
-  const failed=!!summary.configurationError||summary.failed>0;
-  summary.status=failed?(summary.success?'partial-failure':'failure'):(dry?'dry-run':'success');
-  const body=`模式 ${summary.mode}；账号总数 ${summary.accounts}，成功 ${summary.success}，失败 ${summary.failed}；子任务成功 ${summary.tasks.success}，失败 ${summary.tasks.failed}，跳过 ${summary.tasks.skipped}；状态 ${summary.configurationError?'configuration-error':summary.status}`;
-  try{summary.notification=await notify(body);}catch{summary.notification='failed';}
-  summary.durationMs=Date.now()-started;summary.finishedAt=new Date().toISOString();
-  log('----------------------------------------');log(body);
-  log(`子任务总数 ${summary.tasks.total}，已完成 ${summary.tasks.alreadyComplete}；通知状态 ${summary.notification}；总耗时 ${summary.durationMs}ms`);
-  log(`完成时间：${summary.finishedAt}；最终状态：${summary.status}`);
-  console.log('TASK_SUMMARY='+JSON.stringify(summary));process.exitCode=failed?1:0;
+
+function counters() {
+  return {total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0};
 }
-main();
+
+function countBy(rows, statusOf) {
+  const counts = counters();
+  for (const row of rows) {
+    counts[statusOf(row)]++;
+    counts.total++;
+  }
+  return counts;
+}
+
+function describe(counts) {
+  return Object.keys(LABEL).map(key => `${ICON[key]} ${LABEL[key]} ${counts[key]} 项`).join('\n');
+}
+
+function log(message) {
+  console.log(`[${new Date().toISOString()}] ${message}`);
+}
+
+function secretValues(cookie) {
+  return [cookie, ...cookie.split(';').map(field => field.trim()).filter(field => field.includes('='))
+    .map(field => field.slice(field.indexOf('=') + 1).trim())].filter(Boolean);
+}
+
+function checkServiceMessage(message) {
+  if (SERVICE_LIMIT.test(String(message || ''))) throw new CheckinError('服务要求人工验证或限制操作，已停止', true);
+}
+
+function requestJson(url, {method = 'GET', headers = {}, body} = {}) {
+  const payload = typeof body === 'string' ? body : body === undefined ? undefined : JSON.stringify(body);
+  return new Promise((resolve, reject) => {
+    const request = https.request(url, {method, headers: payload === undefined ? headers
+      : {...headers, 'Content-Length': Buffer.byteLength(payload)}}, response => {
+      if ([403, 429, 503].includes(response.statusCode)) {
+        reject(new CheckinError(`服务限制操作（HTTP ${response.statusCode}）`, true));
+        response.resume();
+        return;
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        reject(new CheckinError(`接口未确认请求（HTTP ${response.statusCode}）`));
+        response.resume();
+        return;
+      }
+      const parts = [];
+      let bytes = 0;
+      response.on('data', chunk => {
+        bytes += chunk.length;
+        if (bytes > 1_048_576) {
+          reject(new CheckinError('响应超过读取上限'));
+          request.destroy();
+        } else {
+          parts.push(chunk);
+        }
+      });
+      response.on('error', () => reject(new CheckinError('响应读取失败')));
+      response.on('end', () => {
+        const raw = Buffer.concat(parts).toString('utf8');
+        try {
+          const reply = JSON.parse(raw);
+          if (!reply || typeof reply !== 'object' || Array.isArray(reply)) throw new CheckinError('响应结构无效');
+          checkServiceMessage(reply.message ?? reply.msg ?? reply.respMsg);
+          resolve(reply);
+        } catch (error) {
+          if (error instanceof CheckinError) {
+            reject(error);
+          } else {
+            try { checkServiceMessage(raw); } catch (message) { reject(message); return; }
+            reject(new CheckinError('接口未返回符合约定的 JSON 响应'));
+          }
+        }
+      });
+    });
+    request.setTimeout(15_000, () => request.destroy());
+    request.on('error', () => reject(new CheckinError('网络异常或超时')));
+    request.on('close', () => reject(new CheckinError('连接已关闭')));
+    request.end(payload);
+  });
+}
+
+function cookieKey(value) {
+  const parts = value.split(';').map(field => field.trim()).filter(Boolean);
+  const names = parts.map(field => field.split('=', 1)[0].trim());
+  if (new Set(names).size !== names.length || parts.some(field => !field.includes('='))) return value;
+  return parts.map((field, i) => `${names[i]}=${field.slice(field.indexOf('=') + 1).trim()}`).sort().join(';');
+}
+
+function tag(value, secrets) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return '';
+  return ['nickname', 'Nickname', 'NickName', 'nickName', 'username', 'UserName', 'userName', 'displayName', 'DisplayName', 'publicUid', 'uid']
+    .map(name => publicIdentity(value[name], secrets)).find(Boolean) || '';
+}
+
+async function runCheckin(config, dependencies = {}) {
+  const sendNotice = dependencies.notice || config.notify || sendCheckinSummary;
+  const footerSource = dependencies.footer || qinglongRandomText;
+  const service = dependencies.request || requestJson;
+  const pause = dependencies.pause || (milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)));
+  const started = Date.now();
+  const startTime = new Date(started).toISOString();
+  const dryFlag = config.readDryFlag ? config.readDryFlag() : (process.env[config.dryName] || '').trim().toLowerCase();
+  const dryRun = !FALSE_VALUES.has(dryFlag);
+  const inputs = config.readInputs ? config.readInputs()
+    : {entries: (process.env[config.credential] || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)};
+  const entries = inputs.entries;
+  const unique = new Map();
+  for (const entry of entries) {
+    const key = config.cookie ? cookieKey(entry) : config.key ? config.key(entry) : entry;
+    if (!unique.has(key)) unique.set(key, entry);
+  }
+  const accounts = [...unique.values()];
+  const inputError = inputs.blockingError || (dryRun && !TRUE_VALUES.has(dryFlag) ? `${config.dryName} 须填写 1 或 0`
+    : !accounts.length ? `缺少 ${config.credential}，每行填写一个账号` : '');
+  const errors = [inputError, ...(inputs.warnings || [])].filter(Boolean);
+  const secrets = config.cookie ? accounts.flatMap(secretValues) : config.secrets ? accounts.flatMap(config.secrets) : accounts;
+  const stopped = new Set();
+  const results = [];
+  log(`🚀 ${config.title} | 开始时间 ${startTime} | ${dryRun ? '断网预演' : '正式执行'} | ${accounts.length} 个账号`);
+  for (const error of errors) log(`❌ ${error}`);
+  for (const [index, value] of (inputError ? [] : accounts).entries()) {
+    const accountNumber = index + 1;
+    const began = Date.now();
+    const workflow = config.workflow ? config.workflow(value) : '';
+    log(`──────── 账号 ${accountNumber}/${accounts.length} 开始${workflow ? ` | ${workflow}` : ''} ────────`);
+    const actor = {identity: `账号${accountNumber}`, authenticated: false};
+    const valid = config.valid(value);
+    const steps = config.steps(value, actor, service, secrets, pause);
+    const history = [];
+    for (const [index, {name, run, needsAuthentication, offlineSafe, delayAfter}] of steps.entries()) {
+      const begin = Date.now();
+      log(`🔄 账号 ${accountNumber} 阶段 ${index + 1}/${steps.length} ${name}`);
+      let status = 'success';
+      let detail;
+      let values;
+      try {
+        if (stopped.has(workflow)) {
+          status = 'skipped';
+          detail = '服务已停止后续请求';
+        } else if (!valid) {
+          status = index ? 'skipped' : 'failed';
+          detail = `${config.credential} 账号行格式错误`;
+        } else if (dryRun && !offlineSafe) {
+          status = 'skipped';
+          detail = 'DRY_RUN_OK 断网预演，未发出请求';
+        } else if (needsAuthentication && !actor.authenticated) {
+          status = 'skipped';
+          detail = '账号认证失败，跳过后续操作';
+        } else {
+          const result = await run();
+          status = result.status || 'success';
+          detail = result.detail;
+          values = result.values;
+        }
+      } catch (error) {
+        status = 'failed';
+        detail = error instanceof CheckinError ? error.message : '接口处理未完成，详情已隐藏';
+        if (error instanceof CheckinError && error.stop) stopped.add(workflow);
+      }
+      const elapsedMs = Date.now() - begin;
+      history.push({task: name, status, detail, elapsedMs, values});
+      log(`${ICON[status]} ${name} | ${detail} | ${elapsedMs}ms`);
+      if (!dryRun && status === 'success' && index < steps.length - 1 && delayAfter) await pause(delayAfter);
+    }
+    const totals = countBy(history, entry => entry.status);
+    const status = totals.failed ? 'failed' : dryRun || totals.skipped === totals.total ? 'skipped'
+      : totals.alreadyComplete ? 'alreadyComplete' : 'success';
+    const elapsedMs = Date.now() - began;
+    results.push({account: accountNumber, ...(workflow ? {workflow} : {}), identity: actor.identity, status, ok: !totals.failed,
+      elapsedMs, ...totals, subtasks: history});
+    log(`${ICON[status]} 账号 ${accountNumber}/${accounts.length} ${actor.identity} | ${LABEL[status]} | ${elapsedMs}ms`);
+    log(describe(totals));
+  }
+  const tasks = countBy(results.flatMap(row => row.subtasks), entry => entry.status);
+  const accountStatistics = countBy(results, row => row.status);
+  const failed = accountStatistics.failed;
+  const success = accountStatistics.success + accountStatistics.alreadyComplete + (dryRun ? accountStatistics.skipped : 0);
+  const status = errors.length ? 'configuration-error' : failed ? success ? 'partial-failure' : 'failure'
+    : dryRun ? 'dry-run' : 'success';
+  const exitCode = errors.length || failed ? 1 : 0;
+  const details = results.map(row => `${ICON[row.status]} ${row.identity} ${LABEL[row.status]}\n${row.subtasks.map(
+    item => `  ${ICON[item.status]} ${item.task} ${item.detail}`).join('\n')}`).join('\n');
+  const totals = `任务统计（${tasks.total} 项）\n${describe(tasks)}\n账号统计（${accountStatistics.total} 个）\n${describe(accountStatistics)}`;
+  const {text: footer} = await footerSource({dryRun: dryRun || Boolean(inputError) || stopped.size > 0, timeoutMs: 3000});
+  let notification = 'failed';
+  try { notification = await sendNotice(config.title, [...errors, details, totals, footer].filter(Boolean).join('\n'),
+    dryRun, config.notificationCredentials || config.credential); }
+  catch { log('⚠️ 通知模块运行失败'); }
+  log(totals);
+  const finishedAt = new Date().toISOString();
+  const elapsedMs = Date.now() - started;
+  log(`🏁 完成时间 ${finishedAt} | 耗时 ${elapsedMs}ms | 最终状态 ${status} | 通知 ${notification}`);
+  if (!exitCode && !dryRun && config.successMarker) log(config.successMarker);
+  const data = {task: config.title, catalogId: config.catalogId, mode: dryRun ? 'dry-run' : 'live', status,
+    accounts: accounts.length, accountStatistics, success, failed, configurationError: errors.length > 0, tasks, results,
+    notification, startTime, finishedAt, elapsedMs, durationMs: elapsedMs, exitCode};
+  config.summary?.(data);
+  console.log(`TASK_SUMMARY=${JSON.stringify(data)}`);
+  console.log(footer);
+  return exitCode;
+}
+// qinglong-node-checkin: end
+
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
+const {createCipheriv} = require('node:crypto');
+
+const LOGIN = 'https://api.tuchong.com/accounts/login';
+const PROFILE = 'https://api.tuchong.com/2/sites/';
+const SIGNIN = 'https://api.tuchong.com/point/check-in';
+const POINTS = 'https://m.tuchong.com/tuchonggapi/misc/point/v2/status?platform=android&version=7.57.6';
+const TUC_HEADERS = {
+  'User-Agent': 'okhttp/3.12.2 com.ss.android.tuchong (Tuchong: 7391 7.39.1) (Android: 11 30)',
+  'Content-Type': 'application/x-www-form-urlencoded',
+  version: '7576',
+  channel: 'oppo',
+  platform: 'android',
+  'Accept-Encoding': 'identity',
+};
+
+function pair(line) {
+  const separator = line.indexOf('#');
+  return separator > 0 ? [line.slice(0, separator).trim(), line.slice(separator + 1)] : ['', ''];
+}
+
+function validPair(line) {
+  const [phone, password] = pair(line);
+  return /^\+?\d{6,15}$/.test(phone) && Boolean(password) && !/[\x00-\x1f\x7f]/.test(password);
+}
+
+function tuchongPhone(phone) {
+  const clientFieldKey = Buffer.from('41343045353832423133303141423545', 'hex');
+  const cipher = createCipheriv('aes-128-ecb', clientFieldKey, null);
+  return Buffer.concat([cipher.update(phone, 'utf8'), cipher.final()]).toString('base64');
+}
+
+function verifyService(reply) {
+  checkServiceMessage(reply.message ?? reply.msg ?? reply.error_message);
+  if ([403, 412, 418, 429].includes(Number(reply.code))) {
+    throw new CheckinError('服务要求验证、限流或限制当前会话', true);
+  }
+  return reply;
+}
+
+function tuchongSteps(line, actor, request, credentials) {
+  const [phone, password] = pair(line);
+  let token;
+  let userId;
+  const authorized = async url => verifyService(await request(url, {headers: {...TUC_HEADERS, token}}));
+  return [
+    {name: '登录图虫', async run() {
+      const body = new URLSearchParams({account: tuchongPhone(phone), password}).toString();
+      const result = verifyService(await request(LOGIN, {method: 'POST', headers: TUC_HEADERS, body}));
+      const identity = result.identity;
+      if (result.account_status !== 0 || typeof result.token !== 'string' || !result.token
+        || !/^[\x20-\x7e]+$/.test(result.token) || !['string', 'number'].includes(typeof identity)
+        || !String(identity).trim()) {
+        throw new CheckinError('正常登录未取得已确认的图虫会话');
+      }
+      token = result.token;
+      userId = String(identity);
+      actor.authenticated = true;
+      return {detail: '登录取得本人会话'};
+    }},
+    {name: '账号身份', needsAuthentication: true, async run() {
+      const result = await authorized(PROFILE + encodeURIComponent(userId));
+      const site = result.site;
+      if (result.result !== 'SUCCESS' || typeof site?.name !== 'string' || !site.name.trim()
+        || !['string', 'number'].includes(typeof site.site_id)) {
+        throw new CheckinError('没有获得可验证的官方账号资料');
+      }
+      const secrets = [...credentials, token];
+      const name = publicIdentity(site.name, secrets);
+      const uid = publicIdentity(site.site_id, secrets);
+      if (name || uid) actor.identity = [name, uid && `公开 UID ${uid}`].filter(Boolean).join(' · ');
+      return {detail: '官方账号资料查询完成'};
+    }},
+    {name: '每日签到', needsAuthentication: true, async run() {
+      const result = await authorized(SIGNIN);
+      if (result.result !== 'SUCCESS') throw new CheckinError('服务端未明确确认签到成功');
+      return {detail: '服务端确认每日签到成功'};
+    }},
+    {name: '积分与等级', needsAuthentication: true, async run() {
+      const result = await authorized(POINTS);
+      if (result.result !== undefined && result.result !== 'SUCCESS') throw new CheckinError('积分查询未确认成功');
+      const status = result.status;
+      if (!numeric(status?.total_point) || typeof status.influence_level_text !== 'string'
+          || !status.influence_level_text.trim()) throw new CheckinError('积分或等级数据格式无效');
+      const points = Number(status.total_point);
+      if (!Number.isFinite(points)) throw new CheckinError('积分超出有效范围');
+      const level = publicIdentity(status.influence_level_text, [...credentials, token]);
+      return {detail: `当前积分 ${points}，等级 ${level || '无法展示'}`, values: {points, level}};
+    }},
+  ];
+}
+
+const config = {
+  title: '图虫每日签到',
+  catalogId: '0554aeea00a7519f',
+  credential: 'TUC_ACCOUNTS',
+  dryName: 'TUC_DRY_RUN',
+  valid: validPair,
+  key: line => validPair(line) ? pair(line)[0].replace(/^\+/, '') : line,
+  secrets: line => pair(line).filter(Boolean),
+  readInputs: () => ({entries: (process.env.TUC_ACCOUNTS || '').split(/\r?\n/).filter(line => line.trim())}),
+  steps: tuchongSteps,
+};
+
+if (require.main === module) {
+  runCheckin(config).then(code => { process.exitCode = code; });
+}
+
+module.exports = {config, runCheckin, requestJson, tuchongPhone};

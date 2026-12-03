@@ -54,6 +54,88 @@ from http.cookiejar import CookieJar
 from pathlib import Path
 from dataclasses import dataclass
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
 TITLE = "飞牛Nas论坛签到"
 BASE = "https://club.fnnas.com/"
 PAGE = BASE + "plugin.php?id=zqlj_sign"
@@ -154,6 +236,8 @@ def authorized_path(url):
         query = urllib.parse.parse_qs(target.query, keep_blank_values=True, strict_parsing=True)
     except ValueError:
         return ""
+    if target.path == "/" and not query:
+        return "home"
     ids = query.get("uid", [])
     if (target.path == "/home.php" and len(ids) == 1 and re.fullmatch(UID_PATTERN, ids[0])
             and query == {"mod": ["space"], "uid": ids, "do": ["profile"], "from": ["space"]}):
@@ -437,16 +521,19 @@ def profile_stats(client, uid):
     return rows
 
 
-def run_account(index, count, account, owners):
+def run_account(index, count, account, owners, auth_only=False, blocked=False):
     cookie = account.cookie
     stage_names = ["读取签到页及账号身份", "签到并读回结果", "读取我的打卡动态"]
     if account.extra_stats:
         stage_names.append("查询额外社区统计")
+    if auth_only:
+        stage_names = ["读取飞牛论坛本人登录状态"]
     stats = {"success": 0, "alreadyComplete": 0, "skipped": 0, "failed": 0}
     messages = []
     stage = 0
     begin = time.monotonic()
     tick = begin
+    stopped = False
     log(f"开始处理账号 {index}/{count}；{'断网预演' if account.dry else '正式运行'}")
     try:
         if account.error:
@@ -456,18 +543,29 @@ def run_account(index, count, account, owners):
             tick = time.monotonic()
             log(f"账号 {index} 阶段 {stage}/{len(stage_names)}：{name}")
             outcome = "success"
-            if account.dry:
+            if blocked:
+                outcome = "skipped"
+                log("⏭️ 官网已停止后续请求")
+            elif account.dry:
                 outcome = "skipped"
                 log("⏭️ 参数及流程有效，未发送请求")
             elif stage == 1:
                 client = Client(cookie)
-                page = client.get(PAGE)
+                page = client.get(BASE if auth_only else PAGE)
                 nickname, uid = identity(page, cookie)
+                if auth_only and not uid:
+                    raise TaskError("官方页面没有确认本人登录 UID")
+                if auth_only and uid in owners:
+                    outcome = "skipped"
+                    log("⏭️ 本轮已核对同一官方 UID")
+                if auth_only:
+                    owners.add(uid)
                 if nickname:
                     log(f"账号 {index} 官方昵称：{nickname}")
                 if account.extra_stats and uid:
                     log(f"账号 {index} 公开 UID：{uid}")
-                route, already = sign_link(page, account.source == "migrated")
+                if not auth_only:
+                    route, already = sign_link(page, account.source == "migrated")
             elif stage == 2:
                 if already:
                     outcome = "alreadyComplete"
@@ -514,29 +612,37 @@ def run_account(index, count, account, owners):
             stats[outcome] += 1
             icon = {"success": "✅", "alreadyComplete": "☑️", "skipped": "⏭️"}[outcome]
             log(f"{icon} 阶段完成；耗时 {time.monotonic()-tick:.2f} 秒")
-    except Exception:
+    except Exception as error:
+        stopped = isinstance(error, AccessRestricted)
         stats["failed"] += 1
         stats["skipped"] += len(stage_names) - stage
         log(f"❌ 账号 {index} 阶段 {stage}/{len(stage_names)} 失败；耗时 {time.monotonic()-tick:.2f} 秒；请核对登录状态和官网页面")
     for item in messages:
         log(f"{item['name']}: {item['value']}")
     log(f"账号 {index}/{count} 处理结束：总任务 {len(stage_names)}，成功 {stats['success']}，已完成 {stats['alreadyComplete']}，跳过 {stats['skipped']}，失败 {stats['failed']}，耗时 {time.monotonic()-begin:.2f} 秒")
-    return {"account": index, "ok": not stats["failed"], **stats}
+    return {"account": index, "ok": not (stats["failed"] or blocked), "stopped": stopped,
+            "status": "failed" if stats["failed"] else "success" if stats["success"] else "skipped", **stats}
 
 
-def main():
+def main(argv=None):
     started = time.monotonic()
+    auth_only = "--auth-check" in (sys.argv[1:] if argv is None else argv)
     global_dry = os.getenv("FNNASCLUB_DRY_RUN", "0").strip().lower() in ENABLED
     daily_dry = os.getenv("DAILY_DRY_RUN") == "1"
     old_dry = os.getenv("FN_NAS_DRY_RUN") == "1"
     accounts = load_accounts(global_dry, daily_dry, old_dry)
     dry = global_dry or (bool(accounts) and all(account.dry for account in accounts))
     log(f"========== {TITLE} ==========")
-    log(f"开始时间：{datetime.datetime.now().isoformat(timespec='seconds')}；模式：{'断网预演' if dry else '正式运行'}；账号数：{len(accounts)}")
+    log(f"🚀 开始时间：{datetime.datetime.now().isoformat(timespec='seconds')}；模式：{'断网预演' if dry else '只读账号检查' if auth_only else '正式运行'}；账号数：{len(accounts)}")
     if not accounts:
         log("❌ 配置错误：请设置 FNNASCLUB_COOKIE、FN_NAS_COOKIE，或沿用 DAILY_ACCOUNTS 的飞牛行")
     owners = set()
-    results = [run_account(index, len(accounts), account, owners) for index, account in enumerate(accounts, 1)]
+    results = []
+    stopped = False
+    for index, account in enumerate(accounts, 1):
+        result = run_account(index, len(accounts), account, owners, auth_only, stopped)
+        stopped = stopped or result["stopped"]
+        results.append(result)
     succeeded = sum(result["ok"] for result in results)
     failed = len(accounts) - succeeded
     status = ("configuration-error" if not accounts else "failure" if failed == len(accounts)
@@ -549,11 +655,15 @@ def main():
             f"子任务 {sum(totals.values())} · 成功 {totals['success']}，已完成 {totals['alreadyComplete']}，"
             f"跳过 {totals['skipped']}，失败 {totals['failed']}\n"
             f"业务耗时 {time.monotonic()-started:.2f} 秒 · 最终状态 {status}")
-    delivery = notify(body, dry)
+    footer, _ = random_text(dry_run=dry or stopped or not accounts, timeout=3.0)
+    delivery = notify(f"{body}\n{footer}", dry)
     log("----------------------------------------")
     log(body)
     log(f"完成时间：{datetime.datetime.now().isoformat(timespec='seconds')}；总耗时 {time.monotonic()-started:.2f} 秒；通知状态：{delivery}；最终状态：{status}")
-    print("TASK_SUMMARY=" + json.dumps({"task": TITLE, "mode": "dry-run" if dry else "live", "status": status, "accounts": len(accounts), "success": succeeded, "failed": failed, "statistics": totals, "notification": delivery, "exitCode": code}, ensure_ascii=False, separators=(",", ":")))
+    print("TASK_SUMMARY=" + json.dumps({"task": TITLE, "catalogId": "b5b4289ee7ca4222", "mode": "dry-run" if dry else "live",
+          "status": status, "accounts": len(accounts), "success": succeeded, "failed": failed, "statistics": totals,
+          "results": results, "notification": delivery, "exitCode": code}, ensure_ascii=False, separators=(",", ":")))
+    print(footer, flush=True)
     return code
 
 

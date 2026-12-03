@@ -4,15 +4,12 @@
 - 脚本路径：`scripts/qoder_airscript.js`
 - 青龙命令：`node scripts/qoder_airscript.js`
 - 建议 Cron：`17 8 * * *`
-- 发布哈希：`8ad7b1fabceee6ff8eaec44b0f2a334519d2072e0208cbd10b7432f220da1e3f`
+- 发布哈希：`b2ed66c0161c2521134de180a9fad36f36f5e78dc8d5144c2814febc3f44cad4`
 - 许可证：`MIT`
 
 ## 脚本功能
 
 - 规范 JSON 行多账号，兼容两套令牌字段命名、原账号开关及旧令牌环境变量，支持中国区、国际区及逐账号不同地区
-- 优先使用访问令牌，缺少时刷新；活动 HTTP 401、403 或业务码 105、10019901001 时续期并仅重试一次，兼容设备与任务令牌刷新路径
-- 保留带 forceRefresh=true 的活动列表查询，兼容顶层及 data 包装、device_token 和 campaignKey；中国区明确成功空列表时用来源四头协议无强制刷新补查一次
-- 逐项领取全部可领 CLAIM_BENEFIT 活动，累计 Credits，显示有效期；明确幂等重放和活动有效窗口内已领取识别，不把未知响应或任意 409 当成功
 - 中国区 Pro 活动及最多五项普通候选奖励面值只读核验；识别 Pro 后回读领取前后总剩余额度，区分领取确认与实际到账；额外非普通 Pro 活动必须明确启用
 - 可选在北京时间 10:00 至 10:30 有界等待活动下发，保留原计划和默认单轮运行
 - 保留仅刷新令牌、指定账号及关闭通知的环境变量和命令行方式
@@ -32,19 +29,20 @@
 - 兼容中国区纯访问令牌账号及裸令牌行，显式启用后领取 Credits，无需桌面文件或设备头
 - 领取后回查奖励状态，只有明确 CLAIMED 才显示奖励确认，面值不冒充到账
 - 兼容 data 数组活动包装和官方 user.name 身份，异常项目失败闭合
-- 显式重放有效窗口内已领取 Credits，可选按活动日保存脱敏记录，记录不替代官方核验
 - 在官方服务确认额度耗尽、每日计费次数上限或设备风控拒绝时，停止该账号本轮请求并继续其他账号。
 - 可选北京时间10:00至11:00的上游等待策略，保持原默认单轮及10:30策略；到窗口末尾停止重查。
 - 可显式在规范配置后追加独立旧双区账号，兼容备注加访问令牌格式，保留各自授权，可靠匹配时合并等效配置。
 - 按业务任务统一生成结构化统计和脱敏通知，支持青龙面板接口及兼容通知通道。
 - 同一轮内，同一区域的相同凭据只向同一活动提交一次领取请求，重复项记录为跳过。
 - 兼容 QODER_TOKEN 逐行导入中国区访问令牌和来源的 auto、status 命令，可显式与现有账号同时运行。
-- QODER_TOKEN 的只读活动查询在传输故障、HTTP 429 或 5xx 时有界重试，遵守服务端等待指示。--once 可关闭重试。
 - 提供 doctor 本地诊断，检查显式账号配置和已知令牌有效期，支持结构化输出。
 - 兼容原 qoder.js 的 QODER_ACCOUNTS 区域竖线 PAT 行。每账号仅兑换相应区域令牌，处理首个有效的每日签到活动。
 - 旧地区入口的国内区域为 cn，国际区域为 intl。JSON 账号继续沿用原格式和各自任务开关。
-- 沿用规范路径每天 08:17。原 qoder.js 独立任务若要保留 01:28，可用规范路径替换旧计划，避免同时启用两份相同账号的签到。
 - 每个通知接收地址在所有账号完成后只发一次；按地址归并对应账号的结果。账号和运行完成时的统计分行显示。
+- 本人 Qoder 账号可用中国区或国际区设备令牌、纯访问令牌或 PAT。兼容 AI IDE 和 AI 打卡机的旧帐号来源与已明确启用的私有缓存。按区域和账号身份去重。
+- 身份失效经正常续期流程刷新一次。遇服务验证、风控、HTTP 403 或 429 直接结束该账号任务，请在官方客户端处理。明确已领不重复提交。
+- 原 Qoder 每日 08:17 使用 `QODER_MODE=native node scripts/qoder_airscript.js`。原 11:00 AI IDE 及 10:54 旧 AI 签到使用 `QODER_MODE=ai-ide node scripts/qoder_airscript.js`。原 10:31 AI 打卡机的 Qoder 使用 `QODER_MODE=aidaka node scripts/qoder_airscript.js`。同一账号只保留一个相同动作的调度。
+- 用统一时间线输出账号、阶段、时长及收据状态。任务尾句和所有已选通知使用同一句随机文本。
 
 ## 环境变量与参数
 
@@ -58,6 +56,13 @@
 - 敏感：是
 - 获取或设置：在本人已登录的 Qoder 客户端授权请求中取得 Authorization 访问令牌及 Cosy-* 设备头，刷新令牌从本人登录凭据取得。仅处理本人账号，避免上传凭据。兼容原取号工具 JSON，但运行不依赖该工具。 PAT 也可在 https://qoder.cn/account/integrations 创建本人个人访问令牌，放在同一账号 JSON 的 personalToken 字段。
 - 填写格式：每非空行一个 JSON 对象。设备令牌模式：accessToken/access_token 与 refreshToken/refresh_token 至少一项，device 的 clientType、machineOS、machineHostname、machineId、machineToken、machineCode、machineType、version 八项非空单行字符串必填。PAT 模式：personalToken（兼容 pat/personal_token），仅中国区且不需要 device。enabled=true 或 qiandao=是 才执行兑换、领取或刷新。region 为 cn/global；可选 name、uid、serverchan、pushplus、qywx。只读及仅刷新使用原设备令牌模式。 兼容旧 JSON 数组、accounts 包装及 token、expires_at 别名；device 字段可由环境变量及显式配置补齐，仍须八项完整。可选 expiresAt 为秒、毫秒或 ISO 日期。 中国区纯访问令牌支持 authMode=credits 与 token，enabled=true 后仅领取 Credits，无需设备且不续期；也兼容每非空行一个裸 Token，须 QODER_ENABLED=1。 兼容旧 qoder.js 的 cn|本人 PAT 或 intl|本人 PAT；每行只处理首个符合原规则的每日活动。
+- 迁移别名
+  - `AI_IDE_ACCOUNTS`：保留本人旧 AI IDE 配置中的 Qoder 行。 格式：每行 JSON，service=qoder。沿用 token、machine_id、device、refresh_token、expires_at、excluded。
+  - `AI_CHECKIN_ACCOUNTS`：保留旧 AI 签到 Qoder 账号。 格式：每行 service=qoder 的 JSON；使用旧独立状态文件和筛选。
+  - `AIDAKA_ACCOUNTS`：保留本人旧 AI 打卡机的 Qoder 账号。 格式：每行 JSON 或 qoder|{JSON}。其余平台账号原样保留。
+  - `WPS_AIRSCRIPT_ACCOUNTS`：AI 打卡机的旧账号别名。 格式：每行 JSON 或 qoder|{JSON}；AIDAKA_ACCOUNTS 优先。
+  - `AIDAKA_CHECKIN_ACCOUNTS`：AI 打卡机的旧账号别名。 格式：每行 JSON 或 qoder|{JSON}；AIDAKA_ACCOUNTS 优先。
+  - `AIDAKA_ACCOUNTS_FILE`：保留显式配置的本人旧 AI 打卡机账号文件。 格式：当前用户所有、0600 的 JSONL 文件。设置后优先于相关变量，续期原子写回选中账号行。
 
 ### 可选参数
 
@@ -373,8 +378,8 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：自行选择是否重放已领取 Credits；等价于 --force。
-- 填写格式：1/true/yes/on 开启，默认关闭；仅有效窗口内 Credits，不绕过账号启用或 Pro 开关。 同时运行独立旧账号时，此重放开关只作用于规范账号。 QODER_TOKEN 账号不参与强制重放。
+- 获取或设置：可选强制刷新活动读取，等价于 --force。
+- 填写格式：1 表示开启；已确认领取项目只显示状态。
 
 ### `QODER_CHECKIN_DIR`
 
@@ -404,6 +409,90 @@
 - 获取或设置：仅需要复用主来源的较长重查窗口时自行设置，并另行启用 QODER_WINDOW_RETRY。
 - 填写格式：默认 maintained，使用北京时间10:00至10:30；可选 upstream，使用10:00至11:00，最多额外查询6次，默认间隔600秒。保留原计划及默认单轮运行。
 
+### `QODER_MODE`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：在命令中为不同的原有调度指定凭据来源。
+- 填写格式：all（默认）、native、ai-ide、aidaka。
+
+### `AI_IDE_SERVICES`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留原 AI IDE 产品筛选。
+- 填写格式：逗号分隔，含 qoder 代表选中。
+
+### `AI_CHECKIN_SERVICES`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留旧 AI 签到的产品筛选。
+- 填写格式：逗号分隔，含 qoder 代表选中。
+
+### `CHECKIN_REFRESH`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留旧 AI IDE 续期授权。
+- 填写格式：1 与本人私有 CHECKIN_STATE_FILE 一起启用续期。
+
+### `CHECKIN_STATE_FILE`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：原 AI IDE 的本人私有缓存。
+- 填写格式：当前用户所有、0600 的文件。
+
+### `CHECKIN_REFRESH_STATE`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：原旧 AI 签到的本人私有缓存。
+- 填写格式：当前用户所有、0600 的文件，沿用启用续期选项。
+
+### `CHECKIN_HTTP_TIMEOUT`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留原 AI IDE 接口超时设置。
+- 填写格式：单次请求超时 1 至 120 秒。
+
+### `CHECKIN_DRY_RUN`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留原 AI IDE 的离线预演。
+- 填写格式：1 表示启用，或设置 QODER_DRY_RUN=1。
+
+### `AI_CHECKIN_DRY_RUN`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留原旧 AI 签到的离线预演。
+- 填写格式：1 表示启用，或设置 QODER_DRY_RUN=1。
+
+### `AIDAKA_DRY_RUN`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留原 AI 打卡机断网预演。
+- 填写格式：1 表示启用，或设置 QODER_DRY_RUN=1。
+
+### `AIDAKA_TIMEOUT_MS`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留原 AI 打卡机网络超时配置。
+- 填写格式：1000 至 120000 毫秒。
+
+### `AIDAKA_ACCOUNT_GAP_MS`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留原 AI 打卡机账号分隔延迟。
+- 填写格式：0 至 60000 毫秒，默认 1500。
+
 ## 参数获取方法
 
 完整获取说明已写在上方各变量条目中。禁止使用来源不明的第三方提取页，或把凭据粘贴到聊天、Issue 与公开日志。
@@ -414,7 +503,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `8ad7b1fabceee6ff8eaec44b0f2a334519d2072e0208cbd10b7432f220da1e3f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e034e75509550071`。
+SHA-256 `b2ed66c0161c2521134de180a9fad36f36f5e78dc8d5144c2814febc3f44cad4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e034e75509550071`。
 
 ## 副作用与风险
 
@@ -424,8 +513,8 @@ SHA-256 `8ad7b1fabceee6ff8eaec44b0f2a334519d2072e0208cbd10b7432f220da1e3f`；基
 - 通知启用且非预演时向青龙通知渠道及配置的账号或全局渠道投递脱敏汇总
 - 显式启用的中国区 PAT 账号向官方兑换短期任务令牌，随后领取有效活动奖励；短期令牌仅存内存
 - 显式设置 QODER_LOG_FILE 且非预演时追加脱敏 JSON 行日志
-- 显式重放时再次提交有效窗口内已领取 Credits 的领取请求
 - 显式设置 QODER_CHECKIN_DIR 或 QODER_CHECKIN_LOG_DIR 时写入脱敏统计文件
+- 启用本人私有缓存的旧 AI IDE 会话和 AI 打卡机的显式私有账号文件续期后原子更新对应的账号记录。
 
 ## 许可证与来源
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// name: AI打卡机四平台签到
+// name: 腾讯 ima 签到
 // cron: 31 10 * * *
 /**
- * aidaka · AI 打卡机四平台每日签到 · 青龙独立维护版
+ * aidaka · 腾讯 ima 每日签到 · 青龙独立维护版
  *
  * 上游：a1007479270/aidaka · wps-airscript/checkin.js
  * 仓库：https://github.com/a1007479270/aidaka.git
@@ -12,24 +12,23 @@
  *
  * 功能盘点（主来源 checkin.js；相关 build.py 仅为 deploy.html 生成器，不作为账号任务）：
  * - ima（腾讯 AI 工作台）：refresh_token 换 access_token → 查活动 → 今日签到 → 满签奖励
- * - WorkBuddy / CodeBuddy CN：Bearer token 每日签到
- * - Qoder CN 个人版：设备头 + access/refresh → 查活动窗口 → 领取 Credits（建议 10:00 后）
- * - TraeWork 国内个人版：查签到状态 → claim Credits（9074 繁忙重试）
+ * - WorkBuddy 已进入 `python3 scripts/workbuddy_daily.py --aidaka-workbuddy`。
+ * - Qoder 已进入 scripts/qoder_airscript.js。原 31 10 * * * 调度及账号行用 QODER_MODE=aidaka 迁移。
+ * - TraeWork 已进入 `python3 scripts/trae_checkin.py --aidaka-trae`。
  * - 上游依赖金山文档表格读写、AirScript HTTP、Server酱/PushPlus/企微 Webhook
  *   → 维护版改为环境变量多账号、Node 标准库 HTTPS、青龙 notify；可选保留账号 JSON 内推送字段
- * - maintainedFeatureCoverage 为空，无已发布同产品完整重复覆盖
  *
  * AIDAKA_ACCOUNTS（必填）：每个非空行一个账号。推荐整行 JSON，须含 platform。
  * 也支持「platform|{json}」，只在首个 | 处拆分，后续 JSON 原文保留。
  * platform 取值：ima / workbuddy / qoder / traework（大小写不敏感）。
  * 账号 JSON 字段与上游一致：
  *   ima: ima_uid, uid_type, ima_guid, refresh_token, name
- *   workbuddy: token, uid, name
- *   qoder: name, refreshToken, accessToken, uid, device{...}
- *   traework: token, uid, device_id, name
+ *   workbuddy: 旧行在本入口显示迁移命令。
+ *   qoder: 旧行在本入口显示迁移命令，凭据由 Qoder 规范入口继续兼容。
+ *   traework: 旧行在本入口显示迁移命令。
  * 可选推送字段（兼容原 D/E/F 列）：serverchan / pushplus / qywx
  * 兼容别名：WPS_AIRSCRIPT_ACCOUNTS、AIDAKA_CHECKIN_ACCOUNTS（仅规范变量为空时读取）
- * AIDAKA_ACCOUNTS_FILE：可选私有 JSONL 文件路径；优先于环境变量；Qoder 刷新 token 后可原子写回
+ * AIDAKA_ACCOUNTS_FILE：可选私有 JSONL 文件路径；优先于环境变量；Qoder 规范入口需要读取同一文件时，须为当前用户所属的 0600 文件。
  * AIDAKA_DRY_RUN=1：完全断网预演，只校验参数并模拟阶段与通知摘要
  * AIDAKA_TIMEOUT_MS：单次 HTTP 超时毫秒，默认 30000（1000–120000）
  * AIDAKA_ACCOUNT_GAP_MS：账号间隔毫秒，默认 1500
@@ -58,19 +57,95 @@
  * SOFTWARE.
  */
 'use strict';
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
 
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
 
 const https = require('node:https');
-const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { URL } = require('node:url');
 const { execFile } = require('node:child_process');
 
-const TITLE = 'AI打卡机四平台签到';
+const TITLE = '腾讯 ima 签到';
 const CATALOG_ID = 'ea3ec6764f1fef21';
 const CREDENTIAL_ENV = 'AIDAKA_ACCOUNTS';
 const CREDENTIAL_ALIASES = ['WPS_AIRSCRIPT_ACCOUNTS', 'AIDAKA_CHECKIN_ACCOUNTS'];
@@ -79,7 +154,13 @@ const DRY_RUN_ENV = 'AIDAKA_DRY_RUN';
 const DEFAULT_TIMEOUT_MS = 30000;
 const MAX_RESPONSE_BYTES = 512 * 1024;
 const DEFAULT_ACCOUNT_GAP_MS = 1500;
-const PLATFORMS = new Set(['ima', 'workbuddy', 'qoder', 'traework']);
+const IMA_STAGES = ['刷新本人登录会话', '查询签到活动', '每日签到', '满签奖励'];
+const MIGRATIONS = {
+  workbuddy: 'python3 scripts/workbuddy_daily.py --aidaka-workbuddy',
+  qoder: 'QODER_MODE=aidaka node scripts/qoder_airscript.js',
+  traework: 'python3 scripts/trae_checkin.py --aidaka-trae',
+};
+const PLATFORMS = new Set(['ima', ...Object.keys(MIGRATIONS)]);
 
 const secrets = new Set();
 const stamp = () =>
@@ -176,7 +257,7 @@ function sleep(ms) {
 function notificationSelected() {
   if (disabled(process.env.QINGLONG_NOTIFY)) return false;
   if (enabled(process.env.QINGLONG_NOTIFY)) return true;
-  if (process.env.QINGLONG_NOTIFY_SCRIPTS === undefined) return false; /* listed-only default */
+  if (process.env.QINGLONG_NOTIFY_SCRIPTS === undefined) return true;
   const raw = process.env.QINGLONG_NOTIFY_SCRIPTS;
   if (String(raw).trim() === '') return false;
   const selectors = String(raw).split(/[,;\s]+/).filter(Boolean);
@@ -222,10 +303,9 @@ function httpRequest(urlString, { method = 'GET', headers = {}, body = null } = 
     } catch {
       return fail('invalid-url');
     }
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return fail('invalid-url');
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return fail('invalid-url');
     const remaining = deadline - Date.now();
     if (remaining <= 0) return fail('timeout');
-    const lib = parsed.protocol === 'https:' ? https : http;
     const payload = body == null ? null : Buffer.from(String(body), 'utf8');
     const reqHeaders = { ...headers };
     if (payload) {
@@ -237,13 +317,13 @@ function httpRequest(urlString, { method = 'GET', headers = {}, body = null } = 
     const options = {
       protocol: parsed.protocol,
       hostname: parsed.hostname,
-      port: parsed.port || (parsed.protocol === 'https:' ? 443 : 80),
+      port: parsed.port || 443,
       path: parsed.pathname + parsed.search,
       method,
       headers: reqHeaders,
       timeout: remaining,
     };
-    const req = lib.request(options, (res) => {
+    const req = https.request(options, (res) => {
       const parts = [];
       let size = 0;
       res.on('data', (chunk) => {
@@ -322,23 +402,6 @@ function readCredentialRaw() {
   return { raw: '', source: 'missing', filePath: '' };
 }
 
-function writeAccountsFile(filePath, accounts) {
-  if (!filePath) return false;
-  const lines = accounts.map((account) => {
-    const payload = { platform: account.platform, ...account.acc };
-    return JSON.stringify(payload);
-  });
-  const tmp = filePath + '.tmp';
-  fs.writeFileSync(tmp, lines.join('\n') + '\n', { encoding: 'utf8', mode: 0o600 });
-  fs.renameSync(tmp, filePath);
-  try {
-    fs.chmodSync(filePath, 0o600);
-  } catch {
-    /* ignore */
-  }
-  return true;
-}
-
 function parseAccountLine(line, index) {
   remember(line);
   let platform = '';
@@ -385,11 +448,10 @@ function parseAccountLine(line, index) {
     acc,
     valid: validation.ok,
     error: validation.error,
-    identityHint: sanitizeDisplayText(acc.name || acc.uid || acc.remark || ''),
+    identityHint: platform === 'ima' ? sanitizeDisplayText(acc.name || acc.remark || '') : '',
     serverchan: String(acc.serverchan || acc.sct || '').trim(),
     pushplus: String(acc.pushplus || acc.pp || '').trim(),
     qywx: String(acc.qywx || acc.wx || '').trim(),
-    tokenChanged: false,
   };
 }
 
@@ -398,27 +460,12 @@ function validateAccount(platform, acc) {
     return { ok: false, error: 'unknown-platform' };
   }
   if (platform === 'ima') {
-    if (!acc.refresh_token) return { ok: false, error: 'ima-missing-refresh' };
-    if (!acc.ima_uid) return { ok: false, error: 'ima-missing-uid' };
-    if (!acc.ima_guid) return { ok: false, error: 'ima-missing-guid' };
+    if (!cookiePart(acc.refresh_token)) return { ok: false, error: 'ima-missing-refresh' };
+    if (!cookiePart(acc.ima_uid)) return { ok: false, error: 'ima-missing-uid' };
+    if (!cookiePart(acc.ima_guid) || acc.uid_type && !cookiePart(acc.uid_type)) return { ok: false, error: 'ima-missing-guid' };
     return { ok: true, error: '' };
   }
-  if (platform === 'workbuddy') {
-    if (!acc.token) return { ok: false, error: 'workbuddy-missing-token' };
-    return { ok: true, error: '' };
-  }
-  if (platform === 'qoder') {
-    const hasToken = !!(acc.accessToken || acc.token || acc.refreshToken || acc.refresh_token);
-    if (!hasToken) return { ok: false, error: 'qoder-missing-token' };
-    const device = acc.device || {};
-    if (!device.machineToken) return { ok: false, error: 'qoder-missing-device' };
-    return { ok: true, error: '' };
-  }
-  if (platform === 'traework') {
-    if (!acc.token) return { ok: false, error: 'traework-missing-token' };
-    if (!acc.device_id) return { ok: false, error: 'traework-missing-device' };
-    return { ok: true, error: '' };
-  }
+  if (Object.hasOwn(MIGRATIONS,platform)) return { ok: true, error: '' };
   return { ok: false, error: 'unknown-platform' };
 }
 
@@ -438,11 +485,6 @@ function configErrorText(code) {
     'ima-missing-refresh': 'ima 缺少 refresh_token',
     'ima-missing-uid': 'ima 缺少 ima_uid',
     'ima-missing-guid': 'ima 缺少 ima_guid',
-    'workbuddy-missing-token': 'workbuddy 缺少 token',
-    'qoder-missing-token': 'qoder 缺少 accessToken 或 refreshToken',
-    'qoder-missing-device': 'qoder 缺少 device.machineToken',
-    'traework-missing-token': 'traework 缺少 token',
-    'traework-missing-device': 'traework 缺少 device_id',
     'file-missing': 'AIDAKA_ACCOUNTS_FILE 指定的文件不存在或不可读',
   };
   return map[code] || redact(code || '配置错误');
@@ -450,6 +492,12 @@ function configErrorText(code) {
 
 function reasonText(code) {
   const map = {
+    'ima-service-stop': '服务要求验证或已限流，请在腾讯 ima 客户端处理，本轮停止',
+    'ima-response': '官方请求失败或响应格式异常',
+    'ima-session': '官方未确认登录刷新，请重新从本人客户端获取凭据',
+    'ima-status': '签到状态未确认或活动暂未开放',
+    'ima-sign': '官方未确认每日签到成功',
+    'ima-reward': '官方未确认满签奖励领取成功',
     timeout: '请求超时',
     'response-too-large': '响应过大',
     'network-error': '网络请求失败',
@@ -461,452 +509,105 @@ function reasonText(code) {
   return redact(code || '请求失败');
 }
 
-async function imaCheckin(acc) {
-  const BASE = 'https://ima.qq.com';
-  const refreshBody = JSON.stringify({
-    userId: acc.ima_uid || '',
-    refreshToken: acc.refresh_token || '',
-    tokenType: -1,
-  });
-  const refreshHeaders = {
-    'Content-Type': 'application/json',
-    from_browser_ima: '1',
-    extension_version: '5.17.2',
-    'x-ima-cookie': 'IMA-GUID=' + (acc.ima_guid || '') + '; PLATFORM=H5',
-  };
-  const r1 = await httpRequest(BASE + '/cgi-bin/auth_login/refresh', {
-    method: 'POST',
-    headers: refreshHeaders,
-    body: refreshBody,
-  });
-  log(`ima 刷新登录 HTTP ${r1.statusCode}；长度 ${r1.text.length} 字节`);
-  const d1 = parseJsonSafe(r1.text) || {};
-  const token = d1.token || '';
-  if (token) remember(token);
-  if (d1.code !== 0 || !token) {
-    return {
-      status: 'error',
-      action: 'refresh_failed',
-      msg:
-        '刷新登录失败 code=' +
-        d1.code +
-        ' msg=' +
-        sanitizeDisplayText(d1.msg || '') +
-        '（refresh_token 可能已失效）',
-    };
-  }
-
-  const cookieParts = [
-    'IMA-UID=' + (acc.ima_uid || ''),
-    'IMA-TOKEN=' + token,
-    'IMA-REFRESH-TOKEN=' + (acc.refresh_token || ''),
-    'UID-TYPE=' + (acc.uid_type || '1'),
-    'IMA-GUID=' + (acc.ima_guid || ''),
-    'PLATFORM=H5',
-  ];
-  const authHeaders = () => ({
-    'Content-Type': 'application/json',
-    from_browser_ima: '1',
-    extension_version: '5.17.2',
-    'x-ima-cookie': cookieParts.join('; '),
-    'x-ima-bkn': String(bkn(token)),
-  });
-
-  const r2 = await httpRequest(BASE + '/cgi-bin/daily_login_activity/get_activity_info', {
-    method: 'POST',
-    headers: authHeaders(),
-    body: '{}',
-  });
-  log(`ima 查询活动 HTTP ${r2.statusCode}；长度 ${r2.text.length} 字节`);
-  const info = parseJsonSafe(r2.text) || {};
-  if (info.code !== 0) {
-    return {
-      status: 'error',
-      action: 'query_failed',
-      msg: '查询活动失败 code=' + info.code + ' msg=' + sanitizeDisplayText(info.msg || ''),
-    };
-  }
-  let today = null;
-  let bonus = null;
-  const infos = info.infos || [];
-  for (let i = 0; i < infos.length; i++) {
-    if (infos[i].top === '今日') today = infos[i];
-    if (infos[i].top === '满签奖励') bonus = infos[i];
-  }
-  if (!today) {
-    return { status: 'error', action: 'structure_changed', msg: '未找到今日条目，活动可能已改版' };
-  }
-
-  const result = { status: 'ok', action: '', msg: '', points: undefined };
-  const st = today.status;
-  if (st === 3) {
-    const r3 = await httpRequest(BASE + '/cgi-bin/daily_login_activity/check_in', {
-      method: 'POST',
-      headers: authHeaders(),
-      body: JSON.stringify({ type: 1 }),
-    });
-    log(`ima 签到 HTTP ${r3.statusCode}；长度 ${r3.text.length} 字节`);
-    const d3 = parseJsonSafe(r3.text) || {};
-    if (d3.code === 0) {
-      result.action = 'clicked';
-      result.points = d3.rewardReceived || today.reward;
-      result.msg = '签到成功';
-    } else if (/已签到|请明天/.test(JSON.stringify(d3))) {
-      result.action = 'skip_already_signed';
-      result.msg = '今天已签到';
-    } else {
-      result.status = 'error';
-      result.action = 'checkin_failed';
-      result.msg = 'code=' + d3.code + ' msg=' + sanitizeDisplayText(d3.msg || '');
-    }
-  } else if (st === 2) {
-    result.action = 'skip_already_signed';
-    result.msg = '今天已签到';
-  } else {
-    result.action = 'not_available';
-    result.msg = '今天不可签到 (status=' + st + ')';
-    result.status = 'error';
-  }
-
-  if (bonus && bonus.status === 3) {
-    const r4 = await httpRequest(BASE + '/cgi-bin/daily_login_activity/check_in', {
-      method: 'POST',
-      headers: authHeaders(),
-      body: JSON.stringify({ type: 2 }),
-    });
-    log(`ima 满签奖励 HTTP ${r4.statusCode}；长度 ${r4.text.length} 字节`);
-    const d4 = parseJsonSafe(r4.text) || {};
-    if (d4.code === 0) result.msg += '；满签奖励已领取';
-  }
-  return result;
+function cookiePart(value) {
+  return (typeof value==='string' || typeof value==='number') && /^[\x21-\x2b\x2d-\x3a\x3c-\x7e]{1,4096}$/.test(String(value));
 }
 
-async function wbCheckin(acc) {
-  const BASE = 'https://www.codebuddy.cn';
-  const headers = {
-    Authorization: 'Bearer ' + (acc.token || ''),
-    'Content-Type': 'application/json',
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) WorkBuddyCheckin/1.0',
-    Accept: 'application/json, text/plain, */*',
-    Origin: BASE,
-    Referer: BASE + '/',
-  };
-  const r = await httpRequest(BASE + '/v2/billing/meter/daily-checkin', {
-    method: 'POST',
-    headers,
-    body: '{}',
+async function imaRequest(path, headers, body) {
+  const response = await httpRequest('https://ima.qq.com' + path, {
+    method: 'POST', headers, body: JSON.stringify(body),
   });
-  log(`workbuddy 签到 HTTP ${r.statusCode}；长度 ${r.text.length} 字节`);
-  const body = parseJsonSafe(r.text) || {};
-  const text = JSON.stringify(body);
-  const msg = sanitizeDisplayText(body.msg || '');
-  if (/已签到|明天再来|请明天|already/i.test(text)) {
-    return { status: 'ok', action: 'skip_already_signed', msg: msg || '今天已签到' };
+  const data = parseJsonSafe(response.text);
+  const verification = /验证码|验证身份|需要验证|操作频繁|风控|captcha|required verification|too many requests/i;
+  if ([403,412,418,423,429].includes(response.statusCode) ||
+      verification.test(typeof data?.message === 'string' ? data.message : data?.msg || '') ||
+      !data && verification.test(response.text)) {
+    throw new Error('ima-service-stop');
   }
-  const code = body.code;
-  const data = body.data || {};
-  if (code === 0 || /^(OK|SUCCESS)$/i.test(msg) || /成功/.test(msg)) {
-    const points =
-      (data && (data.credit || data.points || data.point || data.reward)) ||
-      body.points ||
-      body.reward;
-    return { status: 'ok', action: 'clicked', points, msg: msg || '领取成功' };
+  if (response.statusCode !== 200 || !data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('ima-response');
   }
-  return {
-    status: 'error',
-    action: 'checkin_failed',
-    msg: 'HTTP ' + r.statusCode + ' 业务失败',
-  };
+  return data;
 }
 
-async function qoderCheckin(acc) {
-  const BASE = String(acc.base || 'https://openapi.qoder.com.cn').replace(/\/$/, '');
-  const COSY = {
-    clientType: 'Cosy-ClientType',
-    machineOS: 'Cosy-MachineOS',
-    machineHostname: 'Cosy-MachineHostname',
-    machineId: 'Cosy-MachineId',
-    machineToken: 'Cosy-MachineToken',
-    machineCode: 'Cosy-MachineCode',
-    machineType: 'Cosy-MachineType',
-    version: 'Cosy-Version',
-  };
-  const device = acc.device || {};
-  if (!device.machineToken) {
-    return {
-      status: 'error',
-      action: 'no_device',
-      msg: '缺少设备标识(Cosy-MachineToken)，活动接口不会下发活动',
-    };
-  }
-  function headers(token) {
-    const h = {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      'User-Agent': 'Qoder/claim',
-    };
-    for (const k of Object.keys(COSY)) {
-      if (device[k] !== undefined && device[k] !== null && String(device[k]) !== '') {
-        h[COSY[k]] = String(device[k]);
-      }
-    }
-    if (!h['Cosy-ClientType']) h['Cosy-ClientType'] = '10';
-    if (token) h.Authorization = 'Bearer ' + token;
-    return h;
-  }
-  async function refreshToken() {
-    const r = await httpRequest(BASE + '/api/v1/deviceToken/refresh', {
-      method: 'POST',
-      headers: headers(null),
-      body: JSON.stringify({ refresh_token: acc.refreshToken || acc.refresh_token || '' }),
-    });
-    log(`qoder 刷新 token HTTP ${r.statusCode}；长度 ${r.text.length} 字节`);
-    const d = parseJsonSafe(r.text) || {};
-    if (r.statusCode !== 200) {
-      return { token: null, err: '刷新失败 HTTP ' + r.statusCode, changed: false };
-    }
-    const tk = d.token || d.accessToken || d.access_token || '';
-    if (!tk) return { token: null, err: '刷新响应里没有 token', changed: false };
-    remember(tk);
-    acc.accessToken = tk;
-    if (d.refreshToken || d.refresh_token) {
-      const rt = d.refreshToken || d.refresh_token;
-      remember(rt);
-      acc.refreshToken = rt;
-    }
-    return { token: tk, err: '', changed: true };
-  }
-
-  let token = acc.accessToken || acc.token || '';
-  let tokenChanged = false;
-  if (!token) {
-    const rf = await refreshToken();
-    if (!rf.token) return { status: 'error', action: 'token_expired', msg: rf.err };
-    token = rf.token;
-    tokenChanged = true;
-  }
-
-  let r = await httpRequest(BASE + '/sash/api/v1/me/campaigns', {
-    method: 'GET',
-    headers: headers(token),
-  });
-  log(`qoder 活动列表 HTTP ${r.statusCode}；长度 ${r.text.length} 字节`);
-  let st = r.statusCode;
-  let data = parseJsonSafe(r.text) || {};
-  if (st === 401) {
-    const rf2 = await refreshToken();
-    if (!rf2.token) return { status: 'error', action: 'token_expired', msg: rf2.err };
-    token = rf2.token;
-    tokenChanged = true;
-    r = await httpRequest(BASE + '/sash/api/v1/me/campaigns', {
-      method: 'GET',
-      headers: headers(token),
-    });
-    log(`qoder 活动列表（续期后）HTTP ${r.statusCode}；长度 ${r.text.length} 字节`);
-    st = r.statusCode;
-    data = parseJsonSafe(r.text) || {};
-  }
-  if (st !== 200) {
-    return {
-      status: 'error',
-      action: 'campaign_failed',
-      msg: 'HTTP ' + st + ' 获取活动失败',
-      tokenChanged,
-    };
-  }
-  const campaigns = data.campaigns || [];
-  if (!campaigns.length) {
-    return {
-      status: 'ok',
-      action: 'no_campaign',
-      msg: '活动列表为空：可能未到10:00窗口、活动已下线，或设备头与客户端版本不符',
-      tokenChanged,
-    };
-  }
-
-  const now = Date.now();
-  const UNCLAIMED = ['UNCLAIMED', 'NOT_CLAIMED', 'PENDING', 'AVAILABLE', 'CLAIMABLE'];
-  const pending = [];
-  for (let i = 0; i < campaigns.length; i++) {
-    const c = campaigns[i];
-    if (!c.campaignId) continue;
-    const cst = String(c.claimStatus || '').toUpperCase();
-    if (cst === 'CLAIMED') continue;
-    const start = c.startAt || 0;
-    const end = c.endAt || 0;
-    const inWindow = (!start || now >= start) && (!end || now <= end);
-    if (UNCLAIMED.indexOf(cst) >= 0 || (inWindow && !cst)) pending.push(c);
-  }
-  if (!pending.length) {
-    return {
-      status: 'ok',
-      action: 'skip_already_claimed',
-      msg: '本轮已领',
-      tokenChanged,
-    };
-  }
-
-  let gained = 0;
-  const failed = [];
-  for (let j = 0; j < pending.length; j++) {
-    const c2 = pending[j];
-    const key = c2.campaignKey || c2.campaignId;
-    const expect = (c2.benefit || {}).amount || 0;
-    let r2 = await httpRequest(BASE + '/sash/api/v1/me/campaigns/' + c2.campaignId + '/claim', {
-      method: 'POST',
-      headers: headers(token),
-      body: '{}',
-    });
-    log(`qoder 领取 ${sanitizeDisplayText(key)} HTTP ${r2.statusCode}；长度 ${r2.text.length} 字节`);
-    let st2 = r2.statusCode;
-    let d2 = parseJsonSafe(r2.text) || {};
-    if (st2 === 401) {
-      const rf3 = await refreshToken();
-      if (!rf3.token) {
-        failed.push(key + ':token失效');
-        break;
-      }
-      token = rf3.token;
-      tokenChanged = true;
-      r2 = await httpRequest(BASE + '/sash/api/v1/me/campaigns/' + c2.campaignId + '/claim', {
-        method: 'POST',
-        headers: headers(token),
-        body: '{}',
-      });
-      st2 = r2.statusCode;
-      d2 = parseJsonSafe(r2.text) || {};
-    }
-    const claimStatus = String(d2.status || '').toUpperCase();
-    if (st2 === 200 && ['CLAIMED', 'REPLAYED', 'SUCCESS'].indexOf(claimStatus) >= 0) {
-      if (d2.replayed) continue;
-      gained += Number((d2.benefit || {}).amount || expect || 0);
-    } else {
-      failed.push(key + ':HTTP' + st2);
-    }
-  }
-  if (failed.length) {
-    return {
-      status: gained > 0 ? 'ok' : 'error',
-      action: 'claim_failed',
-      msg: failed.join('; ') + (gained ? '（已领 ' + gained + ' Credits）' : ''),
-      credits: gained || undefined,
-      tokenChanged,
-    };
-  }
-  return {
-    status: 'ok',
-    action: 'clicked',
-    credits: gained,
-    msg: '领取成功 ' + gained + ' Credits',
-    tokenChanged,
-  };
-}
-
-async function traeworkCheckin(acc) {
-  const BASE = 'https://api.trae.cn';
-  const token = acc.token || '';
-  const deviceId = acc.device_id || '';
-  const headers = () => ({
-    Authorization: 'Cloud-IDE-JWT ' + token,
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) TraeWorkCheckin/1.0',
-    'X-User-Region': 'CN',
-    'x-device-id': deviceId,
-  });
-  const r = await httpRequest(BASE + '/trae/api/v2/ug/checkin_credits/status', {
-    method: 'POST',
-    headers: headers(),
-    body: JSON.stringify({ req_source: 2 }),
-  });
-  log(`traework 状态 HTTP ${r.statusCode}；长度 ${r.text.length} 字节`);
-  const status = parseJsonSafe(r.text) || {};
-  if (r.statusCode !== 200 || status.checked_in === undefined) {
-    return {
-      status: 'error',
-      action: 'query_failed',
-      msg:
-        '查询签到状态失败（HTTP ' +
-        r.statusCode +
-        '）：' +
-        sanitizeDisplayText(status.message || ''),
-    };
-  }
-  if (status.checked_in) {
-    return {
-      status: 'ok',
-      action: 'skip_already_signed',
-      msg: '今天已签到',
-      credits: status.credits,
-    };
-  }
-  if (status.enable === false) {
-    return { status: 'ok', action: 'disabled', msg: '该账号未开启签到功能' };
-  }
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const r2 = await httpRequest(BASE + '/trae/api/v2/ug/checkin_credits/claim', {
-      method: 'POST',
-      headers: headers(),
-      body: JSON.stringify({ req_source: 2 }),
-    });
-    log(`traework 领取 HTTP ${r2.statusCode}；长度 ${r2.text.length} 字节（尝试 ${attempt + 1}）`);
-    const resp = parseJsonSafe(r2.text) || {};
-    if (r2.statusCode === 200 && resp.code === 0) {
-      const data = resp.data || {};
-      return {
-        status: 'ok',
-        action: 'clicked',
-        credits: data.credits !== undefined ? data.credits : status.credits,
-        msg: sanitizeDisplayText(resp.message || '签到成功'),
-      };
-    }
-    const bizCode = resp.code;
-    const msg = sanitizeDisplayText(resp.message || '');
-    if (bizCode === 9074 && attempt < 3) {
-      await sleep(5000);
-      continue;
-    }
-    let m = '签到失败（HTTP ' + r2.statusCode + '）：' + msg;
-    if (bizCode === 9074) m += '（服务端繁忙，已重试多次）';
-    if (bizCode === 9004) m += '；请重新获取带设备ID的账号配置';
-    return { status: 'error', action: 'claim_failed', msg: m };
-  }
-  return { status: 'error', action: 'claim_failed', msg: '重试后仍失败' };
-}
-
-async function runPlatform(account) {
-  const platform = account.platform;
+async function processAccount(account) {
   const acc = account.acc;
-  if (platform === 'ima') return imaCheckin(acc);
-  if (platform === 'workbuddy') return wbCheckin(acc);
-  if (platform === 'qoder') return qoderCheckin(acc);
-  if (platform === 'traework') return traeworkCheckin(acc);
-  return { status: 'error', action: 'unknown_platform', msg: '未知平台: ' + platform };
-}
-
-function classifyResult(res) {
-  if (!res || res.status !== 'ok') {
-    return { ok: false, state: 'failure', message: (res && res.msg) || '失败' };
+  const stages = {total:0, success:0, alreadyComplete:0, skipped:0, failure:0};
+  const safeName = sanitizeDisplayText(acc.name || '');
+  log(`账号 ${account.index}：ima${safeName ? ' · '+safeName : ''}`);
+  const stage = async (name, operation) => {
+    const started = Date.now();
+    stages.total += 1;
+    log(`账号 ${account.index} 阶段 ${stages.total}/4：${name} 开始`);
+    try {
+      const result = await operation();
+      stages[result.state] += 1;
+      const icon = {success:'✅', alreadyComplete:'☑️', skipped:'⏭️'}[result.state];
+      log(`${icon} ${result.message || name + '完成'} | 耗时 ${Date.now() - started}ms`);
+      return result.value;
+    } catch (error) {
+      stages.failure += 1;
+      log(`❌ ${name}：${reasonText(error.message)} | 耗时 ${Date.now() - started}ms`);
+      throw error;
+    }
+  };
+  const baseHeaders = {'Content-Type':'application/json', from_browser_ima:'1', extension_version:'5.17.2'};
+  let signed, points;
+  try {
+    const token = await stage('刷新本人登录会话', async () => {
+      const data = await imaRequest('/cgi-bin/auth_login/refresh', {
+        ...baseHeaders, 'x-ima-cookie': `IMA-GUID=${acc.ima_guid}; PLATFORM=H5`,
+      }, {userId:acc.ima_uid, refreshToken:acc.refresh_token, tokenType:-1});
+      if (data.code!==0 || !cookiePart(data.token)) throw new Error('ima-session');
+      remember(data.token);
+      return {state:'success', value:data.token};
+    });
+    const headers = {
+      ...baseHeaders,
+      'x-ima-cookie': `IMA-UID=${acc.ima_uid}; IMA-TOKEN=${token}; IMA-REFRESH-TOKEN=${acc.refresh_token}; UID-TYPE=${acc.uid_type || '1'}; IMA-GUID=${acc.ima_guid}; PLATFORM=H5`,
+      'x-ima-bkn': String(bkn(token)),
+    };
+    const {today, bonus} = await stage('查询签到活动', async () => {
+      const data = await imaRequest('/cgi-bin/daily_login_activity/get_activity_info', headers, {});
+      const today = Array.isArray(data.infos) && data.infos.find(item=>item?.top==='今日');
+      const bonus = Array.isArray(data.infos) && data.infos.find(item=>item?.top==='满签奖励');
+      if (data.code!==0 || !today || ![2,3].includes(today.status)) throw new Error('ima-status');
+      return {state:'success', value:{today,bonus}};
+    });
+    signed = await stage('每日签到', async () => {
+      if (today.status===2) return {state:'alreadyComplete', value:'already', message:'今日已签到'};
+      const data = await imaRequest('/cgi-bin/daily_login_activity/check_in', headers, {type:1});
+      if (data.code===0) {
+        const value = data.rewardReceived ?? today.reward;
+        if (typeof value === 'number' && Number.isFinite(value) && value >= 0) points = value;
+        return {state:'success', value:'signed', message:`签到已确认${points === undefined ? '' : `，奖励 ${points}`}`};
+      }
+      if (/^(?:您)?(?:今日|今天)?已(?:经)?签到(?:[，, ]请明天再来)?[。！! ]*$/.test(data.message || data.msg || '')) {
+        return {state:'alreadyComplete', value:'already', message:'官方已确认今日签到'};
+      }
+      throw new Error('ima-sign');
+    });
+    const fullReward = await stage('满签奖励', async () => {
+      if (bonus?.status===2) return {state:'alreadyComplete', value:false, message:'满签奖励已领取'};
+      if (bonus?.status!==3) return {state:'skipped', value:false, message:'未下发可领取的满签奖励'};
+      const data = await imaRequest('/cgi-bin/daily_login_activity/check_in', headers, {type:2});
+      if (data.code!==0) throw new Error('ima-reward');
+      return {state:'success', value:true, message:'满签奖励已领取'};
+    });
+    const already = signed==='already' && !fullReward;
+    const message = fullReward ? '满签奖励已领取' : already ? '今日已签到' : '签到已确认';
+    return {ok:true, alreadyComplete:already, stages, res:{action:already?'already-signed':'success',
+      msg:message + (points === undefined ? '' : `，当日奖励 ${points}`)}};
+  } catch (error) {
+    return {ok:false, stages, res:{action:'failure', msg:(signed ? '今日签到已确认；' : '')+reasonText(error.message)}};
   }
-  if (
-    res.action === 'skip_already_signed' ||
-    res.action === 'skip_already_claimed' ||
-    res.action === 'disabled' ||
-    res.action === 'no_campaign'
-  ) {
-    return { ok: true, state: 'alreadyComplete', message: res.msg || '已完成/无需领取' };
-  }
-  if (res.action === 'not_available') {
-    return { ok: false, state: 'failure', message: res.msg || '今日不可签到' };
-  }
-  return { ok: true, state: 'success', message: res.msg || '成功' };
 }
 
 async function sendLegacyChannelNotify(account, title, text, dryRun) {
   if (dryRun) return [];
   const sent = [];
-  const sct = account.serverchan;
-  const pp = account.pushplus;
+  const sct = /^[A-Za-z0-9_-]{1,128}$/.test(account.serverchan || '') ? account.serverchan : '';
+  const pp = /^[A-Za-z0-9_-]{1,128}$/.test(account.pushplus || '') ? account.pushplus : '';
   const wx = account.qywx;
   if (sct) {
     remember(sct);
@@ -937,7 +638,13 @@ async function sendLegacyChannelNotify(account, title, text, dryRun) {
   if (wx) {
     remember(wx);
     try {
-      const r3 = await httpRequest(wx, {
+      const webhook = new URL(wx);
+      const key = webhook.searchParams.get('key');
+      if (webhook.origin !== 'https://qyapi.weixin.qq.com' || webhook.pathname !== '/cgi-bin/webhook/send' || webhook.hash ||
+          webhook.username || webhook.password || webhook.searchParams.size !== 1 || !/^[A-Za-z0-9_-]{1,128}$/.test(key || '')) {
+        throw new Error('invalid-url');
+      }
+      const r3 = await httpRequest(webhook.toString(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ msgtype: 'text', text: { content: title + '\n' + text } }),
@@ -1014,50 +721,6 @@ else:
   return '通知不可用（未找到青龙 notify）';
 }
 
-async function processAccount(account) {
-  const stages = {
-    total: 0,
-    success: 0,
-    alreadyComplete: 0,
-    skipped: 0,
-    failure: 0,
-  };
-  const mark = (key) => {
-    stages.total += 1;
-    stages[key] += 1;
-  };
-
-  const identity =
-    account.identityHint ||
-    sanitizeDisplayText(account.acc.name || account.acc.uid || '') ||
-    '';
-  if (identity) log(`账号 ${account.index} 身份：${identity}（平台 ${account.platform}）`);
-  else log(`账号 ${account.index} 平台：${account.platform}`);
-
-  log(`账号 ${account.index} | 子阶段 1/1：${account.platform} 签到/领取`);
-  const stageStarted = Date.now();
-  const res = await runPlatform(account);
-  if (res.tokenChanged) account.tokenChanged = true;
-  const classified = classifyResult(res);
-  let detail = redact(classified.message);
-  if (res.points !== undefined && res.points !== null) detail += ` (+${res.points})`;
-  if (res.credits !== undefined && res.credits !== null) detail += ` (${res.credits} Credits)`;
-
-  if (classified.ok && classified.state === 'success') {
-    log(`✅ ${detail} | 耗时 ${Date.now() - stageStarted}ms`);
-    mark('success');
-    return { ok: true, alreadyComplete: false, stages, identity, res };
-  }
-  if (classified.ok && classified.state === 'alreadyComplete') {
-    log(`☑️ ${detail} | 耗时 ${Date.now() - stageStarted}ms`);
-    mark('alreadyComplete');
-    return { ok: true, alreadyComplete: true, stages, identity, res };
-  }
-  log(`❌ ${detail} | 耗时 ${Date.now() - stageStarted}ms`);
-  mark('failure');
-  return { ok: false, stages, identity, reason: classified.message, res };
-}
-
 async function main() {
   const started = Date.now();
   const dryRun = enabled(process.env[DRY_RUN_ENV]);
@@ -1070,13 +733,14 @@ async function main() {
     accounts: accounts.length,
     successfulAccounts: 0,
     failedAccounts: 0,
+    skippedAccounts: 0,
     tasks: { total: 0, success: 0, alreadyComplete: 0, skipped: 0, failure: 0 },
     status: '',
     notification: '',
   };
 
   console.log('========================================');
-  console.log(`【${TITLE}】`);
+  console.log(`🐉 【${TITLE}】`);
   console.log(`开始时间：${nowText()}`);
   console.log(`运行模式：${dryRun ? 'DRY_RUN（完全断网）' : 'LIVE'}`);
   console.log(`账号数量：${accounts.length}`);
@@ -1121,6 +785,8 @@ async function main() {
   );
 
   const legacyLines = [];
+  const seenIma = new Set();
+  const accountsStarted = Date.now();
 
   if (!configurationError) {
     log('阶段 2/3：账号签到');
@@ -1129,23 +795,34 @@ async function main() {
       const began = Date.now();
       log(`-------- 账号 ${account.index}/${accounts.length} --------`);
       try {
-        if (dryRun) {
+        if (Object.hasOwn(MIGRATIONS,account.platform)) {
           summary.tasks.total += 1;
           summary.tasks.skipped += 1;
+          summary.skippedAccounts += 1;
+          log(`⏭️ 账号 ${account.index} ${account.platform} 已迁移，请运行 ${MIGRATIONS[account.platform]} | 耗时 ${Date.now() - began}ms`);
+          log(`账号 ${account.index} 统计：总任务 1 | 成功 0 | 已完成 0 | 跳过 1 | 失败 0 | 耗时 ${Date.now() - began}ms`);
+        } else if ([String(account.acc.ima_uid), account.acc.refresh_token].some((value,index)=>seenIma.has(index + ':' + value))) {
+          summary.tasks.total += 1;
+          summary.tasks.skipped += 1;
+          summary.skippedAccounts += 1;
+          log(`⏭️ 账号 ${account.index} 与同一份账号名单中的 ima 凭据重复 | 耗时 ${Date.now() - began}ms`);
+          log(`账号 ${account.index} 统计：总任务 1 | 成功 0 | 已完成 0 | 跳过 1 | 失败 0 | 耗时 ${Date.now() - began}ms`);
+        } else if (dryRun) {
+          [String(account.acc.ima_uid), account.acc.refresh_token].forEach((value,index)=>seenIma.add(index + ':' + value));
+          summary.tasks.total += IMA_STAGES.length;
+          summary.tasks.skipped += IMA_STAGES.length;
           summary.successfulAccounts += 1;
           log(
             `⏭️ DRY_RUN_OK：平台 ${account.platform} 参数校验通过；未请求网络，未验证真实业务`
           );
-          log(
-            `账号 ${account.index} 统计：总任务 1 | 成功 0 | 已完成 0 | 跳过 1 | 失败 0 | 耗时 ${
-              Date.now() - began
-            }ms`
-          );
+          IMA_STAGES.forEach((name,index)=>log(`⏭️ 账号 ${account.index} 阶段 ${index+1}/${IMA_STAGES.length}：${name}，预演未执行 | 耗时 0ms`));
+          log(`账号 ${account.index} 统计：总任务 ${IMA_STAGES.length} | 成功 0 | 已完成 0 | 跳过 ${IMA_STAGES.length} | 失败 0 | 耗时 ${Date.now() - began}ms`);
           legacyLines.push({
             account,
             line: `[${account.platform}] ${account.identityHint || '#' + account.index} → dry-run`,
           });
         } else {
+          [String(account.acc.ima_uid), account.acc.refresh_token].forEach((value,index)=>seenIma.add(index + ':' + value));
           const result = await processAccount(account);
           summary.tasks.total += result.stages.total;
           summary.tasks.success += result.stages.success;
@@ -1184,15 +861,7 @@ async function main() {
       }
       if (!dryRun && i < accounts.length - 1) await sleep(accountGapMs());
     }
-
-    if (!dryRun && loaded.filePath && accounts.some((a) => a.tokenChanged)) {
-      try {
-        writeAccountsFile(loaded.filePath, accounts);
-        log('✅ Qoder token 已刷新并写回账号文件');
-      } catch {
-        log('⚠️ token 写回账号文件失败（不影响本次业务判定）');
-      }
-    }
+    log(`阶段 2 完成：成功账号 ${summary.successfulAccounts}，失败 ${summary.failedAccounts}，跳过 ${summary.skippedAccounts} | 耗时 ${Date.now() - accountsStarted}ms`);
   }
 
   const exitCode = configurationError || summary.failedAccounts ? 1 : 0;
@@ -1202,21 +871,24 @@ async function main() {
       ? summary.successfulAccounts
         ? 'partial-failure'
         : 'failure'
-      : dryRun
-        ? 'dry-run'
-        : 'success';
+      : summary.skippedAccounts === summary.accounts
+        ? 'migrated'
+        : dryRun
+          ? 'dry-run'
+          : 'success';
 
   const body =
     `状态：${summary.status}；账号总数：${summary.accounts}；成功数：${summary.successfulAccounts}；` +
-    `失败数：${summary.failedAccounts}；子任务成功：${summary.tasks.success}；已完成：${summary.tasks.alreadyComplete}；` +
+    `失败数：${summary.failedAccounts}；跳过账号 ${summary.skippedAccounts}；子任务成功：${summary.tasks.success}；已完成：${summary.tasks.alreadyComplete}；` +
     `预演跳过：${summary.tasks.skipped}`;
 
   log('阶段 3/3：脱敏总结通知');
   const notifyStarted = Date.now();
-  summary.notification = await sendNotify(body, dryRun);
+  const {text: _qlRunFooter} = await qinglongRandomText({dryRun: dryRun || configurationError || summary.status === 'migrated', timeoutMs: 3000});
+  summary.notification = summary.status === 'migrated' ? '旧账号已迁移' : await sendNotify(body + '\n' + _qlRunFooter, dryRun);
 
   if (!configurationError && !dryRun && notificationSelected()) {
-    const channels = {};
+    const channels = Object.create(null);
     for (const item of legacyLines) {
       const row = item.account;
       if (!row.serverchan && !row.pushplus && !row.qywx) continue;
@@ -1235,7 +907,7 @@ async function main() {
     for (const key of Object.keys(channels)) {
       const ch = channels[key];
       const fakeAccount = { serverchan: ch.sct, pushplus: ch.pp, qywx: ch.wx };
-      const sent = await sendLegacyChannelNotify(fakeAccount, title, ch.lines.join('\n'), dryRun);
+      const sent = await sendLegacyChannelNotify(fakeAccount, title, [...ch.lines, _qlRunFooter].join('\n'), dryRun);
       if (sent.length) log(`兼容推送：${sent.join(' ')}`);
     }
   }
@@ -1254,19 +926,22 @@ async function main() {
   );
   console.log('TASK_SUMMARY=' + JSON.stringify(summary));
   process.exitCode = exitCode;
+  console.log(_qlRunFooter);
 }
 
 if (require.main === module) {
-  main().catch(() => {
+  main().catch(async () => {
     process.exitCode = 1;
-    console.error('任务执行异常（已脱敏）');
+    log('❌ 任务执行异常（已脱敏）');
+    const {text} = await qinglongRandomText({dryRun:true});
+    console.log('TASK_SUMMARY='+JSON.stringify({task:TITLE,catalogId:CATALOG_ID,status:'failure',exitCode:1}));
+    console.log(text);
   });
 }
 
 module.exports = {
   parseAccounts,
   validateAccount,
-  classifyResult,
   CREDENTIAL_ENV,
   DRY_RUN_ENV,
 };

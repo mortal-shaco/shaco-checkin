@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/forum_download.py`
 - 青龙命令：`python3 scripts/forum_download.py`
 - 建议 Cron：`29 2 * * *`
-- 发布哈希：`18f2f8f3053cf8cd794cf0de51b3ebf7afd4734addf5be04df9a4d576ba33212`
+- 发布哈希：`23e7ba67bd41e17913e69f2f18384094d596fc811ef32c79d2b157b75ee7d7a9`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -17,6 +17,7 @@
 - 多账号独立运行、请求超时、同站重定向限制、明确业务成功检查、断网预演、脱敏通知和单行结构化任务汇总。
 - 显式 work 动作访问打工插件，最多点击八次，遇间隔限制停止点击，再领取奖励；只接受 messagetext 中明确成功或今日已完成提示。
 - 保留默认 visit,credits、账号 JSON 参数及每日 08:20 计划；与现有动作在同一规范脚本运行。
+- 在既有开始时间行显示启动图标，保留旧运行模式、统计字段和退出码。
 
 ## 环境变量与参数
 
@@ -92,7 +93,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `18f2f8f3053cf8cd794cf0de51b3ebf7afd4734addf5be04df9a4d576ba33212`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e60b615a6554e2b6`。
+SHA-256 `23e7ba67bd41e17913e69f2f18384094d596fc811ef32c79d2b157b75ee7d7a9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e60b615a6554e2b6`。
 
 ## 副作用与风险
 

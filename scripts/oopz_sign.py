@@ -44,7 +44,7 @@ OOPZ_ACCOUNTS：每个非空行一个账号。
   · 11 位手机号|密码 —— 密码登录并自动续期
 兼容单账号别名：OOPZ_TOKEN+OOPZ_UID，或 OOPZ_PHONE+OOPZ_PASSWORD（仅当 OOPZ_ACCOUNTS 为空）。
 OOPZ_ACTIONS：默认 sign,tasks（与上游 cron「签到 + 全部每日任务」一致）。
-OOPZ_LOCAL_TEXT：评论/发布在一言不可用时的本地正文覆盖（最多 280 字）。
+OOPZ_LOCAL_TEXT：显式评论和发帖正文，按原文发送。评论至少 8 字，待发布笔记至少 20 字，最多 280 字。配置后使用本地占位图，不附加第三方图片署名。
 OOPZ_TIMEOUT：单次 HTTPS 超时秒数，默认 25，范围 5..120。
 OOPZ_DRY_RUN=1：完全断网预演。
 建议 Cron：30 8 * * *。
@@ -81,8 +81,6 @@ TITLE = "Oopz每日签到与星辉任务"
 CATALOG_ID = "2d0eeee40adf7820"
 GATEWAY_HOST = "gateway.oopz.cn"
 GATEWAY = "https://gateway.oopz.cn"
-HITOKOTO_HOST = "v1.hitokoto.cn"
-HITOKOTO_URL = "https://v1.hitokoto.cn/?encode=json"
 BING_HOST = "cn.bing.com"
 PLATFORM = "windows"
 CHANNEL = "Web"
@@ -90,8 +88,6 @@ APP_VER = "88053"
 CLIENT_VERSION = "0.88.53"
 LOGIN_API = "/client/v1/login/v2/login"
 DEFAULT_TIMEOUT = 25
-HITOKOTO_TIMEOUT = 8
-HITOKOTO_LIMIT = 16384
 MAX_BYTES = 262144
 TRUE_VALUES = {"1", "true", "yes", "on"}
 FALSE_VALUES = {"0", "false", "no", "off"}
@@ -160,6 +156,89 @@ UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 )
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 
 class SafeError(Exception):
@@ -374,30 +453,21 @@ def business_message(payload: Any) -> str:
     return ""
 
 
-def format_hitokoto(payload: Any) -> str:
-    text = normalize_public_text(payload.get("hitokoto") if isinstance(payload, dict) else "")
-    if not text:
-        raise SafeError("文案缺失")
-    author = normalize_public_text(payload.get("from_who") if isinstance(payload, dict) else "")
-    source = normalize_public_text(payload.get("from") if isinstance(payload, dict) else "")
-    if author and source:
-        text = "{} —— {}《{}》".format(text, author, source)
-    elif source:
-        text = "{} ——《{}》".format(text, source)
-    elif author:
-        text = "{} —— {}".format(text, author)
-    text = normalize_public_text(text)
-    if not text:
-        raise SafeError("文案缺失")
-    if len(text) > 280:
-        raise SafeError("署名后的文案过长")
-    return text
+
+
+def configured_public_text(min_len: int) -> Optional[str]:
+    value = os.getenv("OOPZ_LOCAL_TEXT", "")
+    if not value:
+        return None
+    if len(value.strip()) < min_len or len(value) > 280 or any(
+        (ord(char) < 32 and char not in "\r\n\t") or ord(char) == 127 for char in value
+    ):
+        raise SafeError(f"OOPZ_LOCAL_TEXT 须有 {min_len} 至 280 个有效字符；未提交")
+    return value
 
 
 def local_public_text(min_len: int = 1) -> str:
-    override = normalize_public_text(env("OOPZ_LOCAL_TEXT"))
-    base = override or random.choice(LOCAL_TEXTS)
-    base = normalize_public_text(base) or LOCAL_TEXTS[0]
+    base = normalize_public_text(random.choice(LOCAL_TEXTS)) or LOCAL_TEXTS[0]
     while len(base) < min_len:
         extra = normalize_public_text(random.choice(LOCAL_TEXTS))
         base = normalize_public_text((base + " " + extra).strip())
@@ -703,27 +773,16 @@ class OopzClient:
         items = data.get("list") if isinstance(data.get("list"), list) else []
         return [item for item in items if isinstance(item, dict) and item.get("momentId")]
 
-    def published_text(self, min_len: int = 20) -> Tuple[str, str]:
+    def published_text(self, min_len: int = 20, *, explicit: Optional[str] = None) -> Tuple[str, str]:
+        if explicit is not None:
+            return explicit, "显式配置原文"
         fallback = local_public_text(min_len)
+        text, error = random_text([fallback], dry_run=self.dry_run, timeout=min(self.timeout, 8.0))
         if self.dry_run:
-            return fallback, "断网预演：不请求一言，使用本地文案"
-        try:
-            result = http_exchange(
-                HITOKOTO_URL,
-                method="GET",
-                timeout=min(self.timeout, HITOKOTO_TIMEOUT),
-                limit=HITOKOTO_LIMIT,
-                dry_run=False,
-                allow_hosts=(HITOKOTO_HOST,),
-            )
-            if result["status"] != 200 or not isinstance(result["json"], dict):
-                raise SafeError("文案接口响应不可用")
-            text = format_hitokoto(result["json"])
-            if len(text) < min_len:
-                text = normalize_public_text(text + " " + fallback)[:280]
-            return text, "使用一言文案，保留作者和作品署名"
-        except Exception:
-            return fallback, "一言不可用，使用本地发言文案"
+            return text, "断网预演：不请求一言，使用本地文案"
+        if len(text) < min_len:
+            text = normalize_public_text(text + " " + fallback)[:280]
+        return text, "一言不可用，使用本地发言文案" if error else "使用一言文案，保留作者和作品署名"
 
     def _bing_daily_image(self) -> Optional[Tuple[bytes, int, int, Dict[str, Any]]]:
         try:
@@ -845,6 +904,8 @@ class OopzClient:
 
     def run_daily_tasks(self) -> Tuple[str, str, Optional[Dict[str, Any]]]:
         before = self._task_status()
+        pub_done = (before.get(9) or ("", "", 0))[2] != 0
+        explicit = configured_public_text(8 if pub_done else 20)
         feed = self._fetch_feed(12)
         if not feed:
             raise SafeError("社区 feed 为空，无法执行每日任务")
@@ -874,12 +935,18 @@ class OopzClient:
                 liked += 1
             time.sleep(0.3)
         target = feed[0]
-        comment_text, comment_note = self.published_text(min_len=8)
+        comment_text, comment_note = self.published_text(min_len=8, explicit=explicit)
         comment = self.request(
             "/community/v1/moment/comment_commit",
             method="POST",
             body={"momentId": target.get("momentId"), "content": comment_text},
         )
+        reason = business_message(comment["json"]).lower()
+        if comment["status"] in (403, 412, 418, 428, 429) or any(
+            marker in reason for marker in ("验证码", "人机验证", "风控", "限流", "操作过快",
+                                            "rate limit", "too many requests", "captcha", "verification required")
+        ):
+            raise SafeError("平台要求验证或限制评论，已停止本账号的后续社区任务")
         comment_ok = business_ok(comment["status"], comment["json"])
         share = self.request(
             "/community/v1/share",
@@ -887,13 +954,12 @@ class OopzClient:
             body={"momentId": target.get("momentId"), "author": target.get("author")},
         )
         share_ok = business_ok(share["status"], share["json"])
-        pub_done = (before.get(9) or ("", "", 0))[2] != 0
         publish_ok = pub_done
         publish_note = "今日发布任务已完成，跳过"
         if not pub_done:
             title = random.choice(PUBLISH_TITLES)
-            note_content, text_note = self.published_text(min_len=20)
-            bing = self._bing_daily_image()
+            note_content, text_note = self.published_text(min_len=20, explicit=explicit)
+            bing = self._bing_daily_image() if explicit is None else None
             if bing:
                 bing_title = compact((bing[3].get("title") or ""), 40)
                 if bing_title and bing_title not in title:
@@ -903,16 +969,9 @@ class OopzClient:
                     note_content = normalize_public_text(
                         note_content + " 配图：今日必应每日一图 · " + copyright_text
                     )
-            try:
-                self._publish_note(title, note_content, bing_info=bing)
-                publish_ok = True
-                publish_note = "发布成功（{}）".format(text_note)
-            except SafeError:
-                time.sleep(2)
-                note_content2 = normalize_public_text(note_content + " 补充：祝大家游戏愉快！")
-                self._publish_note(title, note_content2, bing_info=bing)
-                publish_ok = True
-                publish_note = "发布重试成功（{}）".format(text_note)
+            self._publish_note(title, note_content, bing_info=bing)
+            publish_ok = True
+            publish_note = "发布成功（{}）".format(text_note)
         time.sleep(1.5)
         after = self._task_status()
         claimed = 0
@@ -1021,13 +1080,7 @@ def run_account(
         elif action == "tasks":
 
             def tasks_stage():
-                try:
-                    return client.run_daily_tasks()
-                except SafeError as error:
-                    if account["kind"] == "password" and "登录态失效" in str(error):
-                        client.login_password(account["phone"], account["password"])
-                        return client.run_daily_tasks()
-                    raise
+                return client.run_daily_tasks()
 
             try:
                 runner.stage(stage_no, "每日星辉任务", tasks_stage)
@@ -1214,6 +1267,8 @@ def main() -> int:
             raise SafeError("OOPZ_DRY_RUN 配置无效，停止执行")
         timeout = resolve_timeout()
         actions = parse_actions(env("OOPZ_ACTIONS"))
+        if "tasks" in actions:
+            configured_public_text(8)
         accounts_data = load_accounts()
         log(
             "运行模式：{}；账号数：{}；动作：{}；请求超时：{}秒".format(
@@ -1280,8 +1335,9 @@ def main() -> int:
     )
     log("阶段 通知：开始")
     notification_started = time.monotonic()
+    footer, _ = random_text(dry_run=dry_run or bool(config_error), timeout=3.0)
     try:
-        notification = notify(body, dry_run)
+        notification = notify(f"{body}\n{footer}", dry_run)
     except Exception:
         notification = "unavailable-or-failed"
         log("通知：⚠️ 适配器发现或调用失败；保留业务退出码")
@@ -1340,6 +1396,7 @@ def main() -> int:
         ),
         flush=True,
     )
+    print(footer, flush=True)
     return exit_code
 
 

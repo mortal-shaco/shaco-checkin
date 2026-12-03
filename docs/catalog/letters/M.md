@@ -1,6 +1,6 @@
 # 字母索引 · M
 
-共 **15** 个脚本。返回 [`目录首页`](../README.md)。
+共 **14** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -109,14 +109,6 @@
 <td nowrap>0 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/modelscope_daily.py.md">modelscope_daily.py.md</a>（<code>docs/scripts/modelscope_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>蘑菇钉实习打卡</td>
-<td><code>scripts/mogu_2_0.py</code></td>
-<td><code>python3 scripts/mogu_2_0.py</code></td>
-<td nowrap>1 18 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/mogu_2_0.py.md">mogu_2_0.py.md</a>（<code>docs/scripts/mogu_2_0.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>MonkeyCode 每日签到</td>

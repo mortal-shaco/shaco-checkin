@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # name: M-SEC 每日签到与积分查询
-# cron: 44 9 * * *
+# cron: 6,44 8,9 * * *
 # SPDX-License-Identifier: MIT
-# Upstream: crazy0x70/EZ-Checkin, main.py
-# https://github.com/crazy0x70/EZ-Checkin
-# Upstream input contains no additional copyright/license notice.
+# Sources: crazy0x70/EZ-Checkin and pip-in-head/EZ-Chicken-OCR.
+# Copyright (c) 2025 菜鸟
+# Copyright (c) 2025 crazy0x70
+# Copyright (c) 2025 dakeguo
 # MIT License
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -21,480 +22,624 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-"""M-SEC 独立维护版（Python 3.9+，仅标准库）。
-EZ_ACCOUNTS：每个非空行一个 JSON 对象，Authorization 为原样请求头值；
-可配套 username/password/CAPTCHA_TOKEN，不使用 & 或 @ 分隔账号。
-也兼容 --config-file 的 user* JSON 配置及旧 Authorization= 配置。
-密码登录仅在 EZ_PASSWORD_LOGIN=1 时启用，可能消耗云码额度；验证码服务
-强制使用 HTTPS（原 HTTP 接口不再发送令牌，HTTPS 可用性尚未联网核验）。
-默认不改写配置、不写积分历史；EZ_SAVE_TOKEN=1 / EZ_SAVE_STATE=1 显式启用。
-青龙按 cron 单次执行；--daemon 保留启动执行及每天本地时区 08:00 常驻模式。
-EZ_DRY_RUN=1 完全断网，不调用通知模块或写入业务文件。
-"""
+"""本人官网会话的 M-SEC 签到、只读核验和积分查询。"""
+from __future__ import annotations
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
+
 import argparse
+from datetime import date, datetime, timedelta
 import fnmatch
-import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime, timedelta
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from zoneinfo import ZoneInfo
 
-TITLE = 'M-SEC 每日签到与积分查询'
-CATALOG = '8381000e0a1ea0a9'
-BASE = 'https://msec.nsfocus.com/backend_api/'
-OCR = 'https://api.jfbym.com/api/YmServer/customApi'
-TRUE = {'1', 'true', 'yes', 'on'}
-FALSE = {'0', 'false', 'no', 'off'}
-SECRETS = set()
-LAST_LOGIN = 0.0
-TZ = ZoneInfo('Asia/Shanghai')
-DRY = False
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
 
-class Failure(Exception):
-    pass
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+TITLE = "M-SEC 每日签到与积分查询"
+CATALOG = "8381000e0a1ea0a9"
+BASE = "https://msec.nsfocus.com"
+DEFAULT_TZ = ZoneInfo("Asia/Shanghai")
+TRUE = {"1", "true", "yes", "on"}
+FALSE = {"", "0", "false", "no", "off"}
+COUNTS = ("success", "alreadyComplete", "skipped", "failed")
+ICON = {"success":"✅", "alreadyComplete":"☑️", "skipped":"⏭️", "failed":"❌"}
+WEBHOOK_KEYS = ("LARK_WEBHOOK", "FEISHU_WEBHOOK")
+WEBHOOK_HOSTS = {"LARK_WEBHOOK":"open.larksuite.com", "FEISHU_WEBHOOK":"open.feishu.cn"}
+SLOTS = {(8,6):"msec", (9,44):"ez"}
+
+def notice_selected(env):
+    mode = env.get("QINGLONG_NOTIFY", "").strip().lower()
+    if mode in TRUE:
+        return True
+    if mode in FALSE - {""} or mode not in {"", "auto"}:
+        return False
+    identities = (CATALOG, TITLE, "ez", "ez.py", "scripts/ez.py", "f37fb5e9e5ff6414", "task_f37fb5e9.py", "scripts/task_f37fb5e9.py")
+    return any(fnmatch.fnmatchcase(item.casefold(), pattern.casefold())
+               for pattern in re.split(r"[,;\s]+", env.get("QINGLONG_NOTIFY_SCRIPTS", "")) if pattern
+               for item in identities)
+
+
+def deliver(command, payload, env):
+    try:
+        result = subprocess.run(command, env=env, input=payload, text=True, timeout=20,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0
+
+
+def notice(env, body, offline):
+    if not notice_selected(env):
+        return "disabled"
+    if offline:
+        return "dry-run"
+    folders = [Path("/ql/data/scripts"), Path("/ql/scripts")]
+    if directory := env.get("QINGLONG_NOTIFY_DIR", "").strip():
+        folders.insert(0, Path(directory).resolve())
+    child_env = {key:value for key,value in env.items() if not key.upper().startswith(("MSEC_", "EZ_")) and key.upper() not in {*WEBHOOK_KEYS,"CAPTCHA_TOKEN"}}
+    payload = json.dumps({"title":TITLE,"body":body}, ensure_ascii=False)
+    runner = """
+import importlib.util
+import json
+import sys
+sys.path.insert(0, sys.argv[2])
+if sys.argv[1]:
+    spec=importlib.util.spec_from_file_location('qinglong_notify', sys.argv[1])
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+else:
+    import notify as module
+data=json.load(sys.stdin)
+if module.send(data['title'],data['body']) is False:
+    sys.exit(1)
+"""
+    hooks = dict.fromkeys(["", *(str(folder/"notify.py") for folder in folders if (folder/"notify.py").is_file())])
+    for hook in hooks:
+        if deliver([sys.executable,"-c",runner,hook,str(Path(__file__).resolve().parent)],payload,child_env):
+            return "sent"
+    node=shutil.which("node",path=env.get("PATH"))
+    if node:
+        sender=("const a=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+                "Promise.resolve(require(process.argv[1]).sendNotify(a.title,a.body))"
+                ".then(ok=>{if(ok===false)process.exitCode=1}).catch(()=>process.exitCode=1);")
+        for hook in dict.fromkeys(folder/"sendNotify.js" for folder in folders):
+            if hook.is_file() and deliver([node,"-e",sender,str(hook)],payload,child_env):
+                return "sent"
+    return "unavailable"
+
+
+
+class SafeError(Exception):
+    """One sanitized configuration or business problem."""
+
+
+class ServiceStop(SafeError):
+    """Authentication or traffic controls require the whole run to stop."""
+
 
 class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+    def redirect_request(self, *args, **kwargs):
+        raise ServiceStop("M-SEC 要求重新登录，已停止本次访问")
 
-class Parser(argparse.ArgumentParser):
-    def error(self, message):
-        raise Failure('命令行参数无效，请运行 --help 查看格式')
 
-def enabled(name):
-    return os.getenv(name, '').lower() in TRUE
+class Arguments(argparse.ArgumentParser):
+    def error(self, _message):
+        raise SafeError("命令行参数无效，请使用 --help 查看")
 
-def clean(value):
-    text = str(value)
-    for secret in sorted(SECRETS, key=len, reverse=True):
-        text = text.replace(secret, '[已隐藏]')
-    text = re.sub(r'(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)', '[手机号已隐藏]', text)
-    return ''.join(c if c >= ' ' else ' ' for c in text)
 
 def log(message):
-    print(f'[{datetime.now(TZ):%H:%M:%S}] {clean(message)}', flush=True)
-
-def remember(user):
-    for key in ('Authorization', 'authorization', 'password', 'CAPTCHA_TOKEN', 'LARK_WEBHOOK', 'FEISHU_WEBHOOK'):
-        value = user.get(key)
-        if isinstance(value, str) and value:
-            SECRETS.add(value)
-
-def request(url, payload, authorization='', headers=None):
-    if DRY:
-        raise Failure('预演禁止网络请求')
-    parsed = urlsplit(url)
-    if parsed.scheme != 'https' or parsed.username or parsed.password or parsed.port not in (None, 443):
-        raise Failure('仅允许无用户信息的 HTTPS 接口')
-    hdr = {'Accept': 'application/json', 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0'}
-    if parsed.hostname == 'msec.nsfocus.com':
-        hdr.update({'Origin': 'https://msec.nsfocus.com', 'Referer': 'https://msec.nsfocus.com/'})
-        if authorization:
-            hdr['Authorization'] = authorization
-    elif authorization:
-        raise Failure('禁止向其他服务发送账号凭据')
-    if headers:
-        hdr.update(headers)
-    try:
-        req = Request(url, data=json.dumps(payload).encode(), headers=hdr, method='POST')
-        try:
-            response = build_opener(NoRedirect()).open(req, timeout=30)
-        except HTTPError as exc:
-            if exc.code not in (400, 401, 403, 429):
-                exc.close()
-                raise Failure(f'HTTP 请求失败（{exc.code}）') from None
-            response = exc
-        with response:
-            raw = response.read(1024 * 1024 + 1)
-            http = response.code
-        if len(raw) > 1024 * 1024:
-            raise Failure('接口响应超过安全大小')
-        data = json.loads(raw)
-        if not isinstance(data, dict):
-            raise Failure('接口响应结构无效')
-        label = {
-            'checkin/checkin': '签到或确认', 'point/common/get': '积分查询',
-            'account/captcha': '获取验证码', 'account/login': '账号登录'
-        }.get(parsed.path.removeprefix('/backend_api/'), '云码识别' if url == OCR else '机器人通知')
-        code = data.get('status', data.get('code', data.get('StatusCode')))
-        code = code if type(code) is int else '缺失或非数字'
-        log(f'{label}响应：HTTP {http}，业务码 {code}')
-        return http, data
-    except Failure:
-        raise
-    except (URLError, TimeoutError, OSError, ValueError):
-        raise Failure('网络、超时或 JSON 响应错误（详情已脱敏）') from None
+    print(f"[{datetime.now(DEFAULT_TZ):%H:%M:%S}] {message}", flush=True)
 
 
-def accounts_from(args):
-    defaults = {}
-    users = []
-    if os.getenv('EZ_ACCOUNTS', '').strip():
-        lines = [line.strip() for line in os.environ['EZ_ACCOUNTS'].splitlines() if line.strip()]
-        for line in lines:
-            try:
-                value = json.loads(line)
-                if not isinstance(value, dict):
-                    raise ValueError()
-                users.append(value)
-            except ValueError:
-                users.append({'_invalid': True})
-    elif Path(args.config_file).is_file():
-        try:
-            content = Path(args.config_file).read_text(encoding='utf-8')
-            try:
-                cfg = json.loads(content)
-            except ValueError:
-                cfg = {}
-                for line in content.splitlines():
-                    if '=' in line and not line.lstrip().startswith('#'):
-                        k, v = line.split('=', 1)
-                        cfg[k.strip()] = v.strip()
-            if not isinstance(cfg, dict):
-                raise ValueError()
-            defaults = {k: cfg.get(k, '') for k in ('LARK_WEBHOOK', 'FEISHU_WEBHOOK', 'CAPTCHA_TOKEN')}
-            users = [v.copy() for k, v in cfg.items() if k.startswith('user') and isinstance(v, dict)]
-            if not users and cfg.get('Authorization'):
-                users = [{'Authorization': cfg['Authorization']}]
-        except (OSError, ValueError):
-            raise Failure('兼容配置文件无法读取或格式错误') from None
-    for user in users:
-        for key in ('Authorization', 'authorization', 'password', 'username', 'CAPTCHA_TOKEN', 'LARK_WEBHOOK', 'FEISHU_WEBHOOK'):
-            value = user.get(key, '')
-            if not isinstance(value, str):
-                user['_invalid'] = True
-                user[key] = ''
-        user['Authorization'] = user.get('Authorization') or user.get('authorization', '')
-        user['CAPTCHA_TOKEN'] = user.get('CAPTCHA_TOKEN') or defaults.get('CAPTCHA_TOKEN') or os.getenv('CAPTCHA_TOKEN', '')
-        for key, override in [('LARK_WEBHOOK', args.lark), ('FEISHU_WEBHOOK', args.feishu)]:
-            user[key] = override or user.get(key) or defaults.get(key) or os.getenv(key, '')
-        remember(user)
-    return users
+def flag(env, key, default="0"):
+    value = env.get(key, default).strip().lower()
+    if value in TRUE:
+        return True
+    if value in FALSE:
+        return False
+    raise SafeError(f"{key} 必须为布尔值")
 
 
-def atomic_json(path, value):
-    path = Path(path)
-    temp = None
-    try:
-        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as handle:
-            temp = handle.name
-            os.chmod(temp, 0o600)
-            json.dump(value, handle, ensure_ascii=False, indent=2)
-        os.replace(temp, path)
-    finally:
-        if temp and os.path.exists(temp):
-            os.unlink(temp)
-
-
-def persist_token(args, user, token):
-    if not enabled('EZ_SAVE_TOKEN'):
-        return
-    if os.getenv('EZ_ACCOUNTS', '').strip():
-        raise Failure('环境变量账号不支持 Token 写回；请关闭 EZ_SAVE_TOKEN')
-    try:
-        cfg = json.loads(Path(args.config_file).read_text(encoding='utf-8'))
-        matches = [v for k, v in cfg.items() if k.startswith('user') and isinstance(v, dict)
-                   and v.get('username') == user.get('username')]
-        if len(matches) != 1:
-            raise ValueError()
-        matches[0]['Authorization'] = token
-        atomic_json(args.config_file, cfg)
-        log('Token 已安全写回显式指定的兼容配置')
-    except (OSError, ValueError, AttributeError):
-        raise Failure('Token 写回失败；仅支持含唯一 username 的 user* JSON 配置') from None
-
-
-def identity(data):
-    obj = data.get('data')
-    if isinstance(obj, dict):
-        objects = [obj] + [obj[k] for k in ('user', 'userInfo') if isinstance(obj.get(k), dict)]
-        for item in objects:
-            for key in ('nickname', 'username', 'displayName', 'uid'):
-                if isinstance(item.get(key), (str, int)) and not isinstance(item.get(key), bool):
-                    log(f'官方账号身份：{item[key]}')
-
-
-def login(args, user):
-    global LAST_LOGIN
-    if not enabled('EZ_PASSWORD_LOGIN'):
-        raise Failure('缺少有效 Token；密码登录需要显式开启 EZ_PASSWORD_LOGIN=1')
-    if not all(user.get(k) for k in ('username', 'password', 'CAPTCHA_TOKEN')):
-        raise Failure('密码登录缺少 username、password 或 CAPTCHA_TOKEN')
-    wait = max(0, LAST_LOGIN + 10 - time.monotonic()) if LAST_LOGIN else 0
-    if wait:
-        time.sleep(wait)
-    LAST_LOGIN = time.monotonic()
-    # 默认只调用一次付费识别；避免上游十次重试产生不受控费用。
-    http, captcha = request(BASE + 'account/captcha', {})
-    obj = captcha.get('data')
-    if http != 200 or not isinstance(obj, dict) or not obj.get('id') or not isinstance(obj.get('captcha'), str):
-        raise Failure('获取验证码失败')
-    image = obj['captcha'].split(',')[-1]
-    http, recognized = request(OCR, {'token': user['CAPTCHA_TOKEN'], 'type': 10103, 'image': image})
-    answer = recognized.get('data', {})
-    answer = answer.get('data') if isinstance(answer, dict) else None
-    if http != 200 or recognized.get('code') != 10000 or not isinstance(answer, str) or len(answer) != 5:
-        raise Failure('云码识别失败；HTTPS 接口需自行确认可用，不回退明文 HTTP')
-    http, auth = request(BASE + 'account/login', {'captcha_answer': answer, 'captcha_id': obj['id'],
-                                                'username': user['username'], 'password': user['password']})
-    token = auth.get('data', {})
-    token = token.get('token') if isinstance(token, dict) else None
-    if http != 200 or auth.get('status') != 200 or not isinstance(token, str) or not token:
-        raise Failure('登录未通过业务成功检查')
-    SECRETS.add(token)
-    identity(auth)
-    user['Authorization'] = token
-    persist_token(args, user, token)
-    log('登录成功；验证码及 Token 不输出')
-    return token
-
-
-def check_result(http, data):
-    # 不接受仅包含“成功”的任意响应；已签到只接受上游明确的业务组合。
-    already = (http in (200, 400) and data.get('status') == 400 and
-               any(isinstance(data.get(k), str) and '已经签到' in data[k] for k in ('message', 'data')))
-    ok = http == 200 and data.get('status') == 200
-    return ok, already
-
-
-def webhook_url(value, brand):
-    if not value:
-        return ''
-    host = 'open.larksuite.com' if brand == 'LARK_WEBHOOK' else 'open.feishu.cn'
-    value = value.strip().strip('"\'')
-    if '://' not in value:
-        value = 'https://' + host + '/open-apis/bot/v2/hook/' + value.lstrip('/\\')
-    parsed = urlsplit(value)
-    if parsed.scheme != 'https' or parsed.hostname != host or parsed.username or parsed.password or not parsed.path.startswith('/open-apis/bot/v2/hook/'):
-        raise Failure('飞书/Lark Webhook 必须为官方 HTTPS 地址或机器人令牌')
-    return value
-
-
-def notify(body):
-    mode = os.getenv('QINGLONG_NOTIFY', 'auto').lower()
-    selectors = re.split(r'[,;\s]+', os.getenv('QINGLONG_NOTIFY_SCRIPTS', CATALOG).strip())
-    names = [CATALOG, Path(__file__).name, str(Path(__file__)).split('/scripts/')[-1]]
-    selected = any(s and any(fnmatch.fnmatch(n, s) for n in names) for s in selectors)
-    if mode in FALSE or (mode not in TRUE and not selected):
-        return '已关闭或未选中'
-    if DRY:
-        return '预演已抑制通知网络调用'
-    # 子进程隔离通知输出和异常，防止第三方模块打印凭据或更改业务退出码。
-    roots = [Path(os.getenv('QINGLONG_NOTIFY_DIR', '.')), Path('/ql/data/scripts'), Path('/ql/scripts')]
-    code = ('import importlib.util,sys; s=importlib.util.spec_from_file_location("notify",sys.argv[1]); '
-            'm=importlib.util.module_from_spec(s); s.loader.exec_module(m); m.send(sys.argv[2],sys.argv[3])')
-    paths = [root / 'notify.py' for root in roots]
-    try:
-        spec = importlib.util.find_spec('notify')
-        if spec and spec.origin:
-            paths.insert(0, Path(spec.origin))
-    except (ImportError, ValueError):
-        pass
-    commands = [[sys.executable, '-c', code, str(p.resolve()), TITLE, body] for p in paths if p.is_file()]
-    js = 'Promise.resolve(require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).catch(()=>process.exit(1))'
-    commands += [['node', '-e', js, str((root / 'sendNotify.js').resolve()), TITLE, body]
-                 for root in roots if (root / 'sendNotify.js').is_file()]
-    for cmd in commands:
-        try:
-            proc = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
-            if proc.returncode == 0:
-                return '已发送'
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-    return '通知模块不可用或发送失败（保留业务退出码）'
-
-
-def account_flow(args, user, index):
+def stage(stats, name, operation):
     started = time.monotonic()
-    stats = dict(total=3, success=0, alreadyComplete=0, skipped=0, failure=0)
-    def stage(number, title, action):
-        t = time.monotonic()
-        log(f'账号 {index} 阶段 {number}/3：{title}')
-        try:
-            result = action()
-        except Exception:
-            log(f'账号 {index} 阶段 {number}/3 失败，耗时 {time.monotonic()-t:.2f} 秒')
-            raise
-        log(f'账号 {index} 阶段 {number}/3 完成，耗时 {time.monotonic()-t:.2f} 秒')
+    state, detail = "failed", "操作未确认"
+    log(f"⏳ 阶段 {name}开始")
+    try:
+        state, detail, result = operation()
         return result
-    result = {'account': index, 'success': False, 'points': None, 'total_points': None}
+    except SafeError as error:
+        detail = str(error)
+        raise
+    except OSError:
+        detail = "本地文件操作失败，详情已隐藏"
+        raise SafeError(detail) from None
+    finally:
+        stats[state] += 1
+        log(f"{ICON[state]} 阶段 {name}；{detail}；耗时 {time.monotonic()-started:.2f} 秒")
+
+
+def limited_response(url, body, token="", timeout=20):
+    headers={"Accept":"application/json","Content-Type":"application/json"}
+    if token:
+        headers["Authorization"]=token
+        headers["Origin"]=BASE
+        headers["Referer"]=BASE+"/"
+    req=Request(url,data=json.dumps(body,separators=(",",":")).encode("utf-8"),headers=headers,method="POST")
     try:
-        if user.get('_invalid'):
-            raise Failure('账号行格式无效，需要单行 JSON 对象且凭据字段为字符串')
-        if not user.get('Authorization') and not (enabled('EZ_PASSWORD_LOGIN') and all(user.get(k) for k in ('username', 'password', 'CAPTCHA_TOKEN'))):
-            raise Failure('账号缺少 Authorization 或显式启用的完整密码登录参数')
-        if DRY:
-            for i, title in enumerate(['认证参数检查', '签到及已签到确认计划', '积分查询计划'], 1):
-                stage(i, title, lambda: log('DRY_RUN_OK：仅检查计划，不发送请求、不写入文件'))
-                stats['skipped'] += 1
-            result['success'] = True
-        else:
-            token = stage(1, '认证', lambda: user.get('Authorization') or login(args, user))
-            stats['success'] += 1
-            def sign():
-                nonlocal token
-                http, data = request(BASE + 'checkin/checkin', {}, token)
-                if http in (401, 403) or data.get('status') in (401, 403):
-                    token = login(args, user)
-                    http, data = request(BASE + 'checkin/checkin', {}, token)
-                identity(data)
-                ok, already = check_result(http, data)
-                if not already:
-                    time.sleep(1.2)
-                    for delay in [0, 1.5, 3.0, 5.0]:
-                        if delay:
-                            time.sleep(delay)
-                        ch, confirm = request(BASE + 'checkin/checkin', {}, token)
-                        _, confirmed = check_result(ch, confirm)
-                        if confirmed:
-                            already = not ok
-                            ok = True
-                            break
-                        if ch != 429 and confirm.get('status') != 429:
-                            break
-                if not (ok or already):
-                    raise Failure('签到及已签到确认均未通过业务成功检查')
-                return already
-            if stage(2, '签到及确认', sign):
-                stats['alreadyComplete'] += 1
-                log('☑️ 官方明确返回已经签到')
-            else:
-                stats['success'] += 1
-                log('✅ 签到成功')
-            def points():
-                http, data = request(BASE + 'point/common/get', {}, token)
-                obj = data.get('data')
-                if http != 200 or data.get('status') != 200 or not isinstance(obj, dict):
-                    raise Failure('积分查询未通过业务成功检查')
-                accrued, total = obj.get('accrued'), obj.get('total')
-                if any(isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0 for v in (accrued, total)):
-                    raise Failure('积分字段缺失或类型无效')
-                identity(data)
-                log(f'积分：当前 {total} ｜ 累计 {accrued}')
-                if enabled('EZ_SAVE_STATE'):
-                    path = Path(os.getenv('EZ_STATE_FILE', 'points_state.json'))
-                    state = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
-                    state[user.get('username') or f'账号{index}'] = {'current_points': accrued, 'total_points': total,
-                                                                   'last_update': datetime.now(TZ).isoformat()}
-                    atomic_json(path, state)
-                return accrued, total
-            result['points'], result['total_points'] = stage(3, '积分查询及可选历史记录', points)
-            stats['success'] += 1
-            result['success'] = True
-    except Exception as exc:
-        stats['failure'] += 1
-        stats['skipped'] = max(0, stats['total'] - stats['success'] - stats['alreadyComplete'] - stats['failure'])
-        log(f'❌ 账号 {index}：{exc if isinstance(exc, Failure) else "处理失败（异常详情已隐藏）"}')
-    stats['seconds'] = round(time.monotonic() - started, 2)
-    result['statistics'] = stats
-    log(f'账号 {index} 统计：总任务 {stats["total"]}，成功 {stats["success"]}，已完成 {stats["alreadyComplete"]}，跳过 {stats["skipped"]}，失败 {stats["failure"]}，耗时 {stats["seconds"]} 秒')
-    return result
+        with build_opener(ProxyHandler({}),NoRedirect()).open(req,timeout=timeout) as response:
+            raw=response.read(65_537)
+            status=response.status
+    except HTTPError as error:
+        status=error.code
+        raw=error.read(65_537) if error.fp is not None else b""
+        if error.fp is not None:
+            error.close()
+    except (URLError,OSError):
+        raise SafeError("服务网络错误或会话暂不可用") from None
+    if status in {401,403,412,418,429,503}:
+        raise ServiceStop(f"服务 HTTP {status}，请在官方网页核对会话或稍后办理")
+    if len(raw)>65_536:
+        raise SafeError("服务响应超过限制")
+    if raw.lstrip().startswith(b"<"):
+        raise ServiceStop("服务返回验证或登录网页")
+    try:
+        value=json.loads(raw)
+    except (ValueError,UnicodeError,RecursionError):
+        raise SafeError("服务响应不是有效 JSON") from None
+    if not isinstance(value,dict):
+        raise SafeError("服务回执结构不符")
+    return status,value
 
 
-def run(args, config_error=None):
-    started = time.monotonic()
-    log('=' * 44)
-    log(f'{TITLE} | 开始时间 {datetime.now(TZ):%Y-%m-%d %H:%M:%S %Z}')
-    log(f'模式：{"断网预演" if DRY else "正式执行"}')
-    users, results, error = [], [], config_error
-    if not error:
-        try:
-            users = accounts_from(args)
-            if not users:
-                raise Failure('未找到账号，请设置 EZ_ACCOUNTS 或提供兼容配置文件')
-        except Failure as exc:
-            error = str(exc)
-    log(f'账号总数：{len(users)}')
-    if error:
-        log(f'❌ 配置错误：{error}')
-    else:
-        for index, user in enumerate(users, 1):
-            results.append(account_flow(args, user, index))
-    success = sum(r['success'] for r in results)
-    failed = len(users) - success
-    status = 'configuration-error' if error else ('partial-failure' if success and failed else 'failure' if failed else 'dry-run' if DRY else 'success')
-    body = f'{TITLE}；账号总数 {len(users)}，成功 {success}，失败 {failed}；状态 {status}'
-    if error:
-        body += '；配置错误'
-    notification = notify(body)
-    if not DRY:
-        grouped = {}
-        for user, result in zip(users, results):
-            for brand in ('LARK_WEBHOOK', 'FEISHU_WEBHOOK'):
-                if user.get(brand):
-                    grouped.setdefault((brand, user[brand]), []).append(result)
-        for (brand, value), rows in grouped.items():
+def call(route, body, token, timeout):
+    status, reply=limited_response(BASE+"/backend_api"+route,body,token,timeout)
+    data=reply.get("data")
+    messages=[reply.get(key) for key in ("message","msg","tip","errorMsg")]
+    if isinstance(data,str):
+        messages.append(data)
+    code=reply.get("status")
+    if str(code) in {"401","403","412","418","429","503"} or any(
+        isinstance(msg,str) and re.search(r"captcha|验证码|安全验证|人机验证|重新登录|登录失效|请求频繁|限流|风控",msg,re.I)
+        for msg in messages
+    ):
+        raise ServiceStop("M-SEC 要求重新登录、完成验证或限制访问")
+    return status,code,data,messages
+
+
+def history(token, day, timeout):
+    body={"start_date":day.isoformat(),"days":1}
+    status,code,data,_=call("/checkin/history",body,token,timeout)
+    records=data.get("records_list") if isinstance(data,dict) else None
+    rows=records.get("list") if isinstance(records,dict) else None
+    if status!=200 or code!=200 or not isinstance(rows,list):
+        raise SafeError("签到历史回执无法确认，已跳过签到提交")
+    try:
+        dates=[date.fromisoformat(row["date"]) for row in rows]
+    except (KeyError,TypeError,ValueError):
+        raise SafeError("签到历史缺少有效日期") from None
+    return day in dates
+
+
+def submit_once(token, day, timeout):
+    status,code,_data,messages=call("/checkin/checkin",{},token,timeout)
+    if status in {200,400} and code==400 and any(isinstance(value,str) and "已经签到" in value for value in messages):
+        return "alreadyComplete","服务明确返回已完成签到","alreadyComplete"
+    if status!=200 or code!=200:
+        raise SafeError("签到提交回执没有确认成功")
+    if not history(token,day,timeout):
+        raise SafeError("签到写入后历史未确认；本轮已结束提交")
+    return "success","一次签到已由只读历史核验","success"
+
+
+def points(token,timeout):
+    status,code,data,_=call("/point/common/get",{},token,timeout)
+    if status!=200 or code!=200 or not isinstance(data,dict):
+        raise SafeError("积分回执没有确认成功")
+    total,accrued=data.get("total"),data.get("accrued")
+    if any(type(value) not in (int,float) or value<0 or (isinstance(value,float) and not math.isfinite(value))
+           for value in (total,accrued)):
+        raise SafeError("服务未返回有效当前与累计积分")
+    return total,accrued
+
+
+def parse_ez(accounts_raw,config_path):
+    if accounts_raw.strip():
+        rows=[]
+        for line in accounts_raw.splitlines():
+            if not line.strip():
+                continue
             try:
-                own_ok = sum(row['success'] for row in rows)
-                text = f'{TITLE}；账号总数 {len(rows)}，成功 {own_ok}，失败 {len(rows)-own_ok}'
-                for row in rows:
-                    text += f'；账号 {row["account"]} 当前积分 {row["total_points"]} 累计积分 {row["points"]}'
-                http, resp = request(webhook_url(value, brand), {'msg_type': 'text', 'content': {'text': text}})
-                code = resp.get('code', resp.get('StatusCode'))
-                log('附加机器人通知：' + ('已发送' if http == 200 and code == 0 else '业务发送失败'))
-            except Exception:
-                log('附加机器人通知失败（保留业务退出码）')
-    log('-' * 44)
-    log(body)
-    totals = {k: sum(r['statistics'][k] for r in results) for k in ('total', 'success', 'alreadyComplete', 'skipped', 'failure')}
-    log('子任务统计：' + json.dumps(totals, ensure_ascii=False))
-    log(f'通知：{notification}')
-    log(f'完成时间 {datetime.now(TZ):%Y-%m-%d %H:%M:%S %Z}；总耗时 {time.monotonic()-started:.2f} 秒；最终状态 {status}')
-    print('TASK_SUMMARY=' + json.dumps({'status': status, 'accounts': len(users), 'success': success, 'failed': failed,
-                                      'configurationErrors': int(bool(error)), 'tasks': totals, 'results': results,
-                                      'notification': notification}, ensure_ascii=False, separators=(',', ':')), flush=True)
-    return 1 if error or failed else 0
-
-
-def main():
-    global TZ, DRY
-    DRY = enabled('EZ_DRY_RUN')
-    parser = Parser(description=__doc__)
-    parser.add_argument('--config-file', default='config.json', help='可选兼容配置文件')
-    parser.add_argument('--lark', default='', help='可选 Lark 机器人令牌或 HTTPS 地址')
-    parser.add_argument('--feishu', default='', help='可选飞书机器人令牌或 HTTPS 地址')
-    parser.add_argument('--tz', default=os.getenv('TZ', 'Asia/Shanghai'), help='调度时区')
-    parser.add_argument('--daemon', action='store_true', help='启动执行并常驻，每天 08:00 再执行')
+                rows.append(json.loads(line))
+            except (ValueError,RecursionError):
+                rows.append(None)
+        return rows,{}
+    if not config_path.is_file():
+        return [],{}
     try:
-        args, unknown = parser.parse_known_args()
-        for arg in unknown:
-            if arg.startswith('lark='):
-                args.lark = args.lark or arg.split('=', 1)[1]
-            elif arg.startswith('feishu='):
-                args.feishu = args.feishu or arg.split('=', 1)[1]
+        with config_path.open("rb") as file:
+            raw=file.read(1_048_577)
+        if len(raw)>1_048_576:
+            raise ValueError
+        text=raw.decode()
+        try:
+            data=json.loads(text)
+        except ValueError:
+            data=dict(line.split("=",1) for line in text.splitlines()
+                      if "=" in line and not line.lstrip().startswith("#"))
+            data={key.strip():value.strip() for key,value in data.items()}
+        if not isinstance(data,dict):
+            raise ValueError
+    except (OSError,ValueError,UnicodeError,RecursionError):
+        raise SafeError("旧 JSON 配置无法读取") from None
+    rows=[value for key,value in data.items() if key.startswith("user") and isinstance(value,dict)]
+    if not rows and (data.get("Authorization") or data.get("authorization")):
+        rows=[data]
+    return rows,{key:data.get(key,"") for key in WEBHOOK_KEYS}
+
+
+def parse_msec(raw):
+    for row in raw.splitlines():
+        item=row.strip()
+        if not item or item.startswith("#"):
+            continue
+        if "|" not in item:
+            yield {"Authorization":item}
+        else:
+            fields=item.split("|",2)
+            yield {"username":fields[0],"Authorization":fields[2] if len(fields)==3 else ""}
+
+
+def account_key(token, username):
+    token_key=re.sub(r"^Bearer\s+","",token,flags=re.I).strip()
+    return {key for key in (("session",token_key),("username",username)) if key[1]}
+
+
+def accounts(env,profile,args):
+    default_hooks={}
+    ez_rows,msec_rows=[],[]
+    if profile in {"ez","all"}:
+        ez_rows,default_hooks=parse_ez(env.get("EZ_ACCOUNTS",""),Path(args.config_file).expanduser())
+    if profile in {"msec","all"}:
+        msec_rows=list(parse_msec(env.get("MSEC_ACCOUNTS","")))
+    items=[]
+    for label,collection in (("ez",ez_rows),("msec",msec_rows)):
+        for row in collection:
+            if not isinstance(row,dict):
+                items.append(None)
+                continue
+            token=row.get("Authorization") or row.get("authorization") or ""
+            user=row.get("username") or ""
+            if any(not isinstance(value,str) or any(ord(ch)<32 or ord(ch)>126 for ch in value)
+                   for value in (token,)) or not isinstance(user,str) or any(ord(ch)<32 or ord(ch)==127 for ch in user):
+                items.append(None)
+                continue
+            hooks={}
+            if label=="ez":
+                hooks={key:override or row.get(key) or default_hooks.get(key) or env.get(key,"")
+                       for key,override in zip(WEBHOOK_KEYS,(args.lark,args.feishu))}
+            items.append({"source":label,"token":token.strip(),"user":user.strip(),"hooks":hooks})
+    return items
+
+
+def state_record(state_path,record_key,total,accrued,when):
+    import fcntl
+    lock=state_path.with_name("."+state_path.name+".lock")
+    handle=os.open(lock,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    with os.fdopen(handle,"rb") as lock_file:
+        fcntl.flock(lock_file.fileno(),fcntl.LOCK_EX)
+        if state_path.is_symlink():
+            raise SafeError("本地积分记录是符号链接")
+        try:
+            state=json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
+        except (OSError,ValueError,UnicodeError,RecursionError):
+            raise SafeError("旧积分记录无法读取，已保留原文件") from None
+        if not isinstance(state,dict):
+            raise SafeError("旧积分记录结构错误，已保留原文件")
+        # Existing file keys intentionally retain the original EZ field-value mapping.
+        state[record_key]={"current_points":accrued,"total_points":total,"last_update":when.isoformat()}
+        temp=None
+        try:
+            with tempfile.NamedTemporaryFile("w",encoding="utf-8",dir=state_path.parent,delete=False) as stream:
+                temp=Path(stream.name)
+                json.dump(state,stream,ensure_ascii=False,indent=2)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temp,state_path)
+        finally:
+            if temp is not None:
+                temp.unlink(missing_ok=True)
+
+
+def webhook_target(value,brand):
+    host=WEBHOOK_HOSTS[brand]
+    prefix=f"https://{host}/open-apis/bot/v2/hook/"
+    if not isinstance(value,str):
+        raise SafeError("机器人目标格式无效")
+    short=value.removeprefix(prefix)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{8,200}",short):
+        raise SafeError("机器人目标仅接受官方同类 Webhook")
+    return prefix+short
+
+
+def notify_bots(grouped, footer, timeout):
+    for (brand,value), summaries in grouped.items():
+        try:
+            link=webhook_target(value,brand)
+            summary="\n".join([TITLE,*summaries,footer])
+            status,reply=limited_response(link,{"msg_type":"text","content":{"text":summary}},timeout=timeout)
+            ok=status==200 and reply.get("code",reply.get("StatusCode"))==0
+            log(f"📨 {brand} 通知{'已发送' if ok else '未确认成功'}")
+        except ServiceStop:
+            log("⏭️ 机器人服务要求验证或限流，已停止后续机器人通知")
+            return
+        except SafeError:
+            log("⚠️ 机器人通知失败，保留业务结果")
+
+
+def main(argv=None,env=None):
+    env=os.environ if env is None else env
+    began=time.monotonic()
+    started=datetime.now(DEFAULT_TZ)
+    dry=any(env.get(key,"").strip().lower() in TRUE for key in ("EZ_DRY_RUN","MSEC_DRY_RUN"))
+    rows,results,notices=[],[],{}
+    profile="scheduled"
+    error=""
+    stopped=False
+    skipped_window=False
+    try:
+        parser=Arguments(description=__doc__)
+        parser.add_argument("--mode",choices=("scheduled","all","ez","msec"),default="scheduled")
+        parser.add_argument("--config-file",default="config.json")
+        parser.add_argument("--lark",default="")
+        parser.add_argument("--feishu",default="")
+        parser.add_argument("--tz",default=env.get("TZ","Asia/Shanghai"))
+        parser.add_argument("--daemon",action="store_true")
+        args,extra=parser.parse_known_args(argv)
+        for value in extra:
+            if value.startswith("lark="):
+                args.lark=args.lark or value.split("=",1)[1]
+            elif value.startswith("feishu="):
+                args.feishu=args.feishu or value.split("=",1)[1]
             else:
-                raise Failure('存在未知命令行参数')
-        TZ = ZoneInfo(args.tz)
-    except Exception:
-        return run(None, '命令行参数或时区无效')
-    code = run(args)
-    if not args.daemon or DRY:
+                raise SafeError("命令行参数无效")
+        tz=ZoneInfo(args.tz)
+        started=datetime.now(tz)
+        configured_dry={"ez":flag(env,"EZ_DRY_RUN"),"msec":flag(env,"MSEC_DRY_RUN")}
+        profile=args.mode
+        if args.daemon and profile not in {"scheduled","ez"}:
+            raise SafeError("旧 --daemon 模式仅适用于原 EZ 配置")
+        if profile=="scheduled":
+            if args.daemon:
+                profile="ez"
+            else:
+                profile=SLOTS.get((started.hour,started.minute),"all" if dry else "")
+        if profile:
+            dry=any(configured_dry[key] for key in (("ez","msec") if profile=="all" else (profile,)))
+        timeout=float(env.get("MSEC_TIMEOUT","20"))
+        if not 5<=timeout<=60:
+            raise SafeError("MSEC_TIMEOUT 应在 5 至 60 秒之间")
+        use_state=flag(env,"EZ_SAVE_STATE")
+        if profile:
+            rows=accounts(env,profile,args)
+            if not rows:
+                raise SafeError("未配置所选模式的本人会话")
+        else:
+            skipped_window=True
+    except (ValueError,KeyError,OSError,SafeError) as problem:
+        timeout=20
+        error=str(problem) if isinstance(problem,SafeError) else "配置或时区不符合要求"
+
+    log(f"🚀 {TITLE}；开始时间 {started.isoformat(timespec='seconds')}；模式 {profile or '无定时任务'}；"
+        f"{'断网预演' if dry else '本人官网会话'}；账号 {len(rows)}")
+    if any(env.get(key) for key in ("EZ_PASSWORD_LOGIN","EZ_SAVE_TOKEN","CAPTCHA_TOKEN")):
+        log("⏭️ 旧密码、验证及自动令牌写回配置请改为在官网登录后提供本人会话")
+    if error:
+        log("❌ "+error)
+    seen=set()
+    for index,entry in enumerate(rows,1):
+        at=time.monotonic()
+        stats=dict.fromkeys(COUNTS,0)
+        record={"account":index,"status":"failed","tasks":stats}
+        results.append(record)
+        prefix=f"账号 {index}"
+        log(f"👤 {prefix}；脱敏会话序号")
+        if stopped:
+            stats["skipped"]+=1
+            record["status"]="skipped"
+            log(f"⏭️ {prefix}；服务限制后未启动")
+            continue
+        keys=account_key(entry["token"],entry["user"]) if entry else set()
+        try:
+            if entry is None:
+                raise SafeError("旧账号配置格式错误")
+            token=entry["token"]
+            if token and not keys.isdisjoint(seen):
+                stats["skipped"]+=1
+                record["status"]="duplicate"
+                log(f"⏭️ {prefix}；同一本人会话或显式账号已处理")
+                continue
+            if not token:
+                raise SafeError("请在 M-SEC 官网正常登录后更新本人 Authorization")
+            seen.update(keys)
+            stage(stats,f"{prefix} 本地配置",lambda:("success","本人会话格式通过",None))
+            if dry:
+                stats["skipped"]+=3
+                record["status"]="dry-run"
+                log(f"⏭️ {prefix}；断网预演通过，未访问历史、签到、积分")
+                continue
+            today=started.astimezone(DEFAULT_TZ).date()
+            is_signed=stage(stats,f"{prefix} 签到历史",
+                            lambda:("success","官方当天历史已核对",history(token,today,timeout)))
+            if is_signed:
+                sign_state=stage(stats,f"{prefix} 每日签到",lambda:("alreadyComplete","今日已签到","alreadyComplete"))
+            else:
+                sign_state=stage(stats,f"{prefix} 每日签到",lambda:submit_once(token,today,timeout))
+            total,accrued=stage(stats,f"{prefix} 积分查询",
+                                lambda:("success","当前与累计积分已核验",points(token,timeout)))
+            log(f"💰 {prefix} 当前积分 {total}；累计积分 {accrued}")
+            if use_state and entry["source"]=="ez":
+                def save_points():
+                    state_record(Path(env.get("EZ_STATE_FILE","points_state.json")),entry["user"] or f"账号{index}",total,accrued,started)
+                    return "success","原积分历史字段已更新",None
+                stage(stats,f"{prefix} 本地积分记录",save_points)
+            record.update(status=sign_state,points=total,accrued=accrued)
+            for key,value in entry["hooks"].items():
+                if isinstance(value,str) and value:
+                    notices.setdefault((key,value),[]).append(f"{prefix} 当前积分 {total}；累计积分 {accrued}")
+        except ServiceStop as problem:
+            stopped=True
+            if not stats["failed"]:
+                stats["failed"]+=1
+            log(f"❌ {prefix}；{problem}")
+        except SafeError as problem:
+            if not stats["failed"]:
+                stats["failed"]+=1
+            log(f"❌ {prefix}；{problem}")
+        finally:
+            record["durationSeconds"]=round(time.monotonic()-at,3)
+            log(f"📋 {prefix}；任务 {sum(stats.values())}；成功 {stats['success']}；已完成 {stats['alreadyComplete']}；"
+                f"跳过 {stats['skipped']}；失败 {stats['failed']}；耗时 {record['durationSeconds']:.3f} 秒")
+    per={status:sum(row["status"]==status for row in results) for status in
+         ("success","alreadyComplete","failed","duplicate","skipped","dry-run")}
+    stats={key:sum(row["tasks"][key] for row in results) for key in COUNTS}
+    code=int(bool(error or per["failed"]))
+    status=("configuration-error" if error else "service-stopped" if stopped else
+            ("partial-failure" if per["success"] or per["alreadyComplete"] else "failure") if code else
+            "dry-run" if dry else "skipped" if skipped_window else "success")
+    lines=[
+        f"任务 {sum(stats.values())}；成功 {stats['success']}；已完成 {stats['alreadyComplete']}；跳过 {stats['skipped']}；失败 {stats['failed']}",
+        f"账号 {len(rows)}；成功 {per['success']}；已完成 {per['alreadyComplete']}；"
+        f"跳过 {per['skipped']+per['duplicate']}；失败 {per['failed']}；预演 {per['dry-run']}",
+        f"最终状态 {status}",
+    ]
+    footer,_=random_text(dry_run=dry or stopped or bool(error) or skipped_window,timeout=3)
+    begin_notice=time.monotonic()
+    log("⏳ 通知汇总开始")
+    notification=notice(env,"\n".join([*lines,footer]),dry) if not skipped_window else "skipped"
+    if not (dry or stopped or error):
+        notify_bots(notices,footer,timeout)
+    log(f"📨 通知 {notification}；耗时 {time.monotonic()-begin_notice:.2f} 秒")
+    for detail in lines[:2]:
+        log("📊 "+detail)
+    ended=datetime.now(DEFAULT_TZ)
+    elapsed=round(time.monotonic()-began,3)
+    log(f"🏁 完成时间 {ended.isoformat(timespec='seconds')}；总耗时 {elapsed:.3f} 秒；状态 {status}")
+    print("TASK_SUMMARY="+json.dumps({"status":status,"mode":profile,"accounts":len(rows),"accountStatistics":per,
+        "tasks":stats,"results":results,"exitCode":code,"startedAt":started.isoformat(),"finishedAt":ended.isoformat(),
+        "durationSeconds":elapsed,"notification":notification},ensure_ascii=False,separators=(",",":")),flush=True)
+    print(footer,flush=True)
+    if error or dry or stopped or skipped_window or not args.daemon:
         return code
-    # 常驻仅显式启用；每轮一条 TASK_SUMMARY，任一轮失败保留非零退出码。
+    # Use the original explicitly selected long-running EZ mode only with the legacy daemon argument.
     try:
+        options=list(argv if argv is not None else sys.argv[1:])
+        options=[value for value in options if value!="--daemon"]
+        if "--mode" not in options and not any(value.startswith("--mode=") for value in options):
+            options+=["--mode","ez"]
         while True:
-            now = datetime.now(TZ)
-            target = now.replace(hour=8, minute=0, second=0, microsecond=0)
-            if target <= now:
-                target += timedelta(days=1)
-            while datetime.now(TZ) < target:
-                time.sleep(min(60, max(0, (target - datetime.now(TZ)).total_seconds())))
-            code = max(code, run(args))
+            current=datetime.now(tz)
+            target=current.replace(hour=8,minute=0,second=0,microsecond=0)
+            if target<=current:
+                target+=timedelta(days=1)
+            while datetime.now(tz)<target:
+                time.sleep(min(60,max(0,(target-datetime.now(tz)).total_seconds())))
+            code=max(code,main(options,env))
     except KeyboardInterrupt:
         return code
 
-if __name__ == '__main__':
-    sys.exit(main())
+
+if __name__=="__main__":
+    raise SystemExit(main())

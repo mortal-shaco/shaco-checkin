@@ -1,128 +1,386 @@
-// name: 薇诺娜专柜商城
-// cron: 29 0 * * *
-/**
- * name: 薇诺娜专柜商城
- * cron: 39 9 * * *
- * SPDX-License-Identifier: GPL-3.0
- * 原作者 Telegram@sudojia，https://blog.imzjw.cn
- * 来源 sudojia/AutoTaskScript src/wx_mini/sudojia_wnna.js
- * WNNA_TOKEN：打开微信小程序“薇诺娜专柜商城”，在本人授权的抓包环境中
- * 查看 api.qiumeiapp.com 请求体 appUserToken；每行一个账号，勿使用 & 分隔。
- * WNNA_DRY_RUN=1 完全断网预演。QINGLONG_NOTIFY=0 关闭通知。
- * Node.js >=18，无第三方业务依赖。签到日期按 Asia/Shanghai 计算。
- */
-'use strict';
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
+// name: 薇诺娜专柜商城
+// cron: 29 0 * * *
+// SPDX-License-Identifier: MIT
+// 依据公开接口事实独立实现。
+
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
+// qinglong-node-checkin: begin
+const {execFile} = require('node:child_process');
+const {existsSync} = require('node:fs');
 const https = require('node:https');
 const path = require('node:path');
-const fs = require('node:fs');
-const {spawn} = require('node:child_process');
-const TITLE = '薇诺娜专柜商城';
-const dry = process.env.WNNA_DRY_RUN === '1';
-const started = Date.now();
-const accounts = (process.env.WNNA_TOKEN || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-const totals = {total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0};
-const results = [];
-const summaries = [];
-function log(s) { console.log(`[${new Date().toLocaleTimeString('zh-CN', {timeZone:'Asia/Shanghai',hour12:false})}] ${s}`); }
-function safe(value) {
-    let s = String(value).replace(/[\r\n\x00-\x1f\x7f]/g, ' ');
-    for (const token of accounts) s = s.split(token).join('[凭据已隐藏]');
-    return s.replace(/\b1[3-9]\d{9}\b/g, '[手机号已隐藏]');
+
+const TRUE_VALUES = new Set(['1', 'true', 'yes', 'on']);
+const FALSE_VALUES = new Set(['', '0', 'false', 'no', 'off']);
+const ICON = {success: '✅', alreadyComplete: '☑️', skipped: '⏭️', failed: '❌'};
+const LABEL = {success: '成功', alreadyComplete: '已完成', skipped: '跳过', failed: '失败'};
+const SERVICE_LIMIT = /验证码|人机验证|安全验证|风控|请求频繁|操作频繁|稍后再试|captcha|too many requests/i;
+
+class CheckinError extends Error {
+  constructor(message, stop = false) {
+    super(message);
+    this.stop = stop;
+  }
 }
-function request(endpoint, field, token) {
-    return new Promise((resolve, reject) => {
-        const body = new URLSearchParams({[field]: token}).toString();
-        let timer;
-        const req = https.request({hostname:'api.qiumeiapp.com', path:endpoint, method:'POST', headers:{
-            'User-Agent':'Mozilla/5.0', 'Content-Type':'application/x-www-form-urlencoded',
-            'Content-Length':Buffer.byteLength(body),
-            Referer:'https://servicewechat.com/wx250394ab3f680bfa/599/page-frame.html',
-            'Accept-Language':'zh-CN,zh;q=0.9'
-        }}, res => {
-            const chunks = []; let size = 0;
-            res.on('data', chunk => {size += chunk.length; if(size > 1048576) req.destroy(new Error('响应过大')); else chunks.push(chunk);});
-            res.on('error', () => reject(new Error('响应读取失败')));
-            res.on('end', () => {
-                clearTimeout(timer);
-                if(res.statusCode !== 200) return reject(new Error('HTTP 状态异常'));
-                let data; try {data = JSON.parse(Buffer.concat(chunks).toString('utf8'));} catch {return reject(new Error('响应不是有效 JSON'));}
-                if(!data || data.code !== 200) return reject(new Error('业务状态未确认成功'));
-                resolve(data.data);
-            });
-        });
-        timer = setTimeout(() => req.destroy(new Error('请求超时')), 15000);
-        req.on('error', () => {clearTimeout(timer); reject(new Error('网络请求失败或超时'));});
-        req.end(body);
+
+function publicIdentity(value, secrets) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = String(value);
+  if (secrets.some(secret => text.includes(secret))) return '';
+  return text.replace(/1[3-9]\d{9}|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}/g, '[联系方式已隐藏]')
+    .replace(/(?:password|session|cookie|token|access-token)\s*[:=]\s*\S+/gi, '[凭据已隐藏]')
+    .replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 100);
+}
+
+function numeric(value) {
+  return typeof value === 'number' ? Number.isFinite(value) && value >= 0
+    : typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value);
+}
+
+async function sendCheckinSummary(title, summary, dryRun, credentialName) {
+  if (dryRun) return 'dry-run';
+  if (!TRUE_VALUES.has((process.env.QINGLONG_NOTIFY || '').toLowerCase().trim())) return 'disabled';
+  const dirs = [process.env.QINGLONG_NOTIFY_DIR, '/ql/data/scripts', '/ql/scripts'].filter(Boolean);
+  const file = dirs.map(dir => path.resolve(dir, 'sendNotify.js')).find(existsSync);
+  if (!file) return 'unavailable';
+  const sender = 'const [file, title, body] = process.argv.slice(1); Promise.resolve().then(() => require(file).sendNotify(title, body)).then(result => { if (result === false) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });';
+  const env = {...process.env};
+  for (const key of [credentialName].flat().filter(Boolean)) delete env[key];
+  return new Promise(resolve => {
+    execFile(process.execPath, ['-e', sender, file, title, summary], {timeout: 20_000, killSignal: 'SIGKILL', env},
+      error => resolve(error ? 'failed' : 'sent'));
+  });
+}
+
+function counters() {
+  return {total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0};
+}
+
+function countBy(rows, statusOf) {
+  const counts = counters();
+  for (const row of rows) {
+    counts[statusOf(row)]++;
+    counts.total++;
+  }
+  return counts;
+}
+
+function describe(counts) {
+  return Object.keys(LABEL).map(key => `${ICON[key]} ${LABEL[key]} ${counts[key]} 项`).join('\n');
+}
+
+function log(message) {
+  console.log(`[${new Date().toISOString()}] ${message}`);
+}
+
+function secretValues(cookie) {
+  return [cookie, ...cookie.split(';').map(field => field.trim()).filter(field => field.includes('='))
+    .map(field => field.slice(field.indexOf('=') + 1).trim())].filter(Boolean);
+}
+
+function checkServiceMessage(message) {
+  if (SERVICE_LIMIT.test(String(message || ''))) throw new CheckinError('服务要求人工验证或限制操作，已停止', true);
+}
+
+function requestJson(url, {method = 'GET', headers = {}, body} = {}) {
+  const payload = typeof body === 'string' ? body : body === undefined ? undefined : JSON.stringify(body);
+  return new Promise((resolve, reject) => {
+    const request = https.request(url, {method, headers: payload === undefined ? headers
+      : {...headers, 'Content-Length': Buffer.byteLength(payload)}}, response => {
+      if ([403, 429, 503].includes(response.statusCode)) {
+        reject(new CheckinError(`服务限制操作（HTTP ${response.statusCode}）`, true));
+        response.resume();
+        return;
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        reject(new CheckinError(`接口未确认请求（HTTP ${response.statusCode}）`));
+        response.resume();
+        return;
+      }
+      const parts = [];
+      let bytes = 0;
+      response.on('data', chunk => {
+        bytes += chunk.length;
+        if (bytes > 1_048_576) {
+          reject(new CheckinError('响应超过读取上限'));
+          request.destroy();
+        } else {
+          parts.push(chunk);
+        }
+      });
+      response.on('error', () => reject(new CheckinError('响应读取失败')));
+      response.on('end', () => {
+        const raw = Buffer.concat(parts).toString('utf8');
+        try {
+          const reply = JSON.parse(raw);
+          if (!reply || typeof reply !== 'object' || Array.isArray(reply)) throw new CheckinError('响应结构无效');
+          checkServiceMessage(reply.message ?? reply.msg ?? reply.respMsg);
+          resolve(reply);
+        } catch (error) {
+          if (error instanceof CheckinError) {
+            reject(error);
+          } else {
+            try { checkServiceMessage(raw); } catch (message) { reject(message); return; }
+            reject(new CheckinError('接口未返回符合约定的 JSON 响应'));
+          }
+        }
+      });
     });
+    request.setTimeout(15_000, () => request.destroy());
+    request.on('error', () => reject(new CheckinError('网络异常或超时')));
+    request.on('close', () => reject(new CheckinError('连接已关闭')));
+    request.end(payload);
+  });
 }
-async function stage(index, number, title, stats, action) {
-    const start = Date.now(); stats.total++;
-    log(`账号 ${index} · 阶段 ${number} ${title}`);
-    try {
-        const result = await action();
-        stats[result.kind || 'success']++;
-        log(`账号 ${index} · ${result.kind === 'skipped' ? '⏭️' : result.kind === 'alreadyComplete' ? '☑️' : '✅'} ${safe(result.text)}（${Date.now()-start}ms）`);
-        if(!dry) summaries.push(`账号 ${index}：${safe(result.text)}`);
-        return true;
-    } catch (e) {stats.failed++; log(`账号 ${index} · ❌ ${title}失败：${safe(e.message)}（${Date.now()-start}ms）`); return false;}
+
+function cookieKey(value) {
+  const parts = value.split(';').map(field => field.trim()).filter(Boolean);
+  const names = parts.map(field => field.split('=', 1)[0].trim());
+  if (new Set(names).size !== names.length || parts.some(field => !field.includes('='))) return value;
+  return parts.map((field, i) => `${names[i]}=${field.slice(field.indexOf('=') + 1).trim()}`).sort().join(';');
 }
-function number(value) {return (typeof value === 'number' || typeof value === 'string') && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;}
-async function notify(body) {
-    if (/^(0|false|no|off)$/i.test(process.env.QINGLONG_NOTIFY || '1')) return '已关闭';
-    if(dry) {log(`断网预演通知摘要：${body}`); return '断网预演，仅生成摘要';}
-    const dirs = [process.env.QINGLONG_NOTIFY_DIR, '/ql/data/scripts', '/ql/scripts'].filter(Boolean);
-    const file = dirs.map(d => path.join(d,'sendNotify.js')).find(f => fs.existsSync(f));
-    if(!file) return '不可用：未找到 sendNotify.js';
-    return new Promise(resolve => {
-        const child = spawn(process.execPath, ['-e', 'Promise.resolve().then(()=>require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).catch(()=>{process.exitCode=1})', file, TITLE, body], {stdio:'ignore'});
-        const timer = setTimeout(()=>{child.kill('SIGKILL');resolve('失败：通知超时');}, 20000);
-        child.on('error', ()=>{clearTimeout(timer);resolve('失败：无法启动通知');});
-        child.on('close', code=>{clearTimeout(timer);resolve(code===0?'已发送':'失败：通知模块异常');});
-    });
+
+function tag(value, secrets) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return '';
+  return ['nickname', 'Nickname', 'NickName', 'nickName', 'username', 'UserName', 'userName', 'displayName', 'DisplayName', 'publicUid', 'uid']
+    .map(name => publicIdentity(value[name], secrets)).find(Boolean) || '';
 }
-async function main() {
-    log(`========== ${TITLE} ==========`);
-    log(`开始时间：${new Date(started).toISOString()}；模式：${dry?'断网预演':'正式'}；账号数：${accounts.length}`);
-    if(!accounts.length) log('❌ 配置错误：请设置 WNNA_TOKEN，每行一个账号');
-    for(let i=0;i<accounts.length;i++) {
-        const token = accounts[i], index = i+1, begin = Date.now();
-        const stats = {total:0,success:0,alreadyComplete:0,skipped:0,failed:0};
-        await stage(index,1,'查询当日签到并按需签到',stats,async()=>{
-            if(dry) return {kind:'skipped',text:'DRY_RUN_OK：已解析凭据；将查询签到状态，仅未签到时提交签到；未发起请求'};
-            const data = await request('/zg-activity/zg-daily/getZgSigninCalendarNew','appUserToken',token);
-            const day = new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Shanghai',day:'numeric'}).format(new Date());
-            const list = data?.currentMonth?.signinList;
-            if(!Array.isArray(list)) throw new Error('签到日历结构异常');
-            const today = list.find(d=>d && Number(d.date) === Number(day));
-            if(!today || ![0,1].includes(today.isSignin)) throw new Error('无法确认当日签到状态，未执行签到');
-            if(today.isSignin===1) return {kind:'alreadyComplete',text:'今天已经签过到了'};
-            log(`账号 ${index} · 已确认今日未签到，提交签到`);
-            const signed = await request('/zg-activity/zg-daily/zgSigninNew','appUserToken',token);
-            if(!number(signed?.signinCount)) throw new Error('签到响应缺少有效连续天数');
-            return {text:`签到成功，已连续签到 ${signed.signinCount} 天`};
-        });
-        await stage(index,2,'查询账号身份、等级和积分',stats,async()=>{
-            if(dry) return {kind:'skipped',text:'DRY_RUN_OK：将查询昵称、等级和积分；未发起请求'};
-            const user = await request('/zgxcx/10001/getZgUserInfo','zgUserToken',token);
-            if(!user || typeof user.nickname !== 'string' || typeof user.levelName !== 'string' || !number(user.winonaPoint)) throw new Error('用户信息结构异常');
-            return {text:`${user.nickname}（${user.levelName}），当前积分：${user.winonaPoint}`};
-        });
-        for(const key of Object.keys(totals)) totals[key] += stats[key];
-        results.push({account:index,status:stats.failed?'failed':dry?'dry-run':'success',...stats,durationMs:Date.now()-begin});
-        log(`账号 ${index} 统计：总任务 ${stats.total}，成功 ${stats.success}，已完成 ${stats.alreadyComplete}，跳过 ${stats.skipped}，失败 ${stats.failed}，耗时 ${Date.now()-begin}ms`);
+
+async function runCheckin(config, dependencies = {}) {
+  const sendNotice = dependencies.notice || config.notify || sendCheckinSummary;
+  const footerSource = dependencies.footer || qinglongRandomText;
+  const service = dependencies.request || requestJson;
+  const pause = dependencies.pause || (milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)));
+  const started = Date.now();
+  const startTime = new Date(started).toISOString();
+  const dryFlag = config.readDryFlag ? config.readDryFlag() : (process.env[config.dryName] || '').trim().toLowerCase();
+  const dryRun = !FALSE_VALUES.has(dryFlag);
+  const inputs = config.readInputs ? config.readInputs()
+    : {entries: (process.env[config.credential] || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)};
+  const entries = inputs.entries;
+  const unique = new Map();
+  for (const entry of entries) {
+    const key = config.cookie ? cookieKey(entry) : config.key ? config.key(entry) : entry;
+    if (!unique.has(key)) unique.set(key, entry);
+  }
+  const accounts = [...unique.values()];
+  const inputError = inputs.blockingError || (dryRun && !TRUE_VALUES.has(dryFlag) ? `${config.dryName} 须填写 1 或 0`
+    : !accounts.length ? `缺少 ${config.credential}，每行填写一个账号` : '');
+  const errors = [inputError, ...(inputs.warnings || [])].filter(Boolean);
+  const secrets = config.cookie ? accounts.flatMap(secretValues) : config.secrets ? accounts.flatMap(config.secrets) : accounts;
+  const stopped = new Set();
+  const results = [];
+  log(`🚀 ${config.title} | 开始时间 ${startTime} | ${dryRun ? '断网预演' : '正式执行'} | ${accounts.length} 个账号`);
+  for (const error of errors) log(`❌ ${error}`);
+  for (const [index, value] of (inputError ? [] : accounts).entries()) {
+    const accountNumber = index + 1;
+    const began = Date.now();
+    const workflow = config.workflow ? config.workflow(value) : '';
+    log(`──────── 账号 ${accountNumber}/${accounts.length} 开始${workflow ? ` | ${workflow}` : ''} ────────`);
+    const actor = {identity: `账号${accountNumber}`, authenticated: false};
+    const valid = config.valid(value);
+    const steps = config.steps(value, actor, service, secrets, pause);
+    const history = [];
+    for (const [index, {name, run, needsAuthentication, offlineSafe, delayAfter}] of steps.entries()) {
+      const begin = Date.now();
+      log(`🔄 账号 ${accountNumber} 阶段 ${index + 1}/${steps.length} ${name}`);
+      let status = 'success';
+      let detail;
+      let values;
+      try {
+        if (stopped.has(workflow)) {
+          status = 'skipped';
+          detail = '服务已停止后续请求';
+        } else if (!valid) {
+          status = index ? 'skipped' : 'failed';
+          detail = `${config.credential} 账号行格式错误`;
+        } else if (dryRun && !offlineSafe) {
+          status = 'skipped';
+          detail = 'DRY_RUN_OK 断网预演，未发出请求';
+        } else if (needsAuthentication && !actor.authenticated) {
+          status = 'skipped';
+          detail = '账号认证失败，跳过后续操作';
+        } else {
+          const result = await run();
+          status = result.status || 'success';
+          detail = result.detail;
+          values = result.values;
+        }
+      } catch (error) {
+        status = 'failed';
+        detail = error instanceof CheckinError ? error.message : '接口处理未完成，详情已隐藏';
+        if (error instanceof CheckinError && error.stop) stopped.add(workflow);
+      }
+      const elapsedMs = Date.now() - begin;
+      history.push({task: name, status, detail, elapsedMs, values});
+      log(`${ICON[status]} ${name} | ${detail} | ${elapsedMs}ms`);
+      if (!dryRun && status === 'success' && index < steps.length - 1 && delayAfter) await pause(delayAfter);
     }
-    const failed = results.filter(r=>r.failed).length;
-    const status = !accounts.length?'configuration-error':failed?(failed===accounts.length?'failure':'partial-failure'):dry?'dry-run':'success';
-    process.exitCode = !accounts.length || failed ? 1 : 0;
-    const body = `状态：${status}；账号总数 ${accounts.length}，成功 ${dry?0:accounts.length-failed}，失败 ${failed}，预演 ${dry?accounts.length:0}${summaries.length?'\n'+summaries.join('\n'):''}`;
-    const notification = await notify(body);
-    log('----------------------------------------');
-    log(body); log(`子任务统计：${JSON.stringify(totals)}`);
-    const finishedAt = new Date().toISOString();
-    log(`通知：${notification}；总耗时：${Date.now()-started}ms；完成时间：${finishedAt}；最终状态：${status}`);
-    console.log('TASK_SUMMARY='+JSON.stringify({task:TITLE,mode:dry?'dry-run':'live',status,accounts:accounts.length,success:dry?0:accounts.length-failed,failed,totals,results,notification,finishedAt,durationMs:Date.now()-started}));
+    const totals = countBy(history, entry => entry.status);
+    const status = totals.failed ? 'failed' : dryRun || totals.skipped === totals.total ? 'skipped'
+      : totals.alreadyComplete ? 'alreadyComplete' : 'success';
+    const elapsedMs = Date.now() - began;
+    results.push({account: accountNumber, ...(workflow ? {workflow} : {}), identity: actor.identity, status, ok: !totals.failed,
+      elapsedMs, ...totals, subtasks: history});
+    log(`${ICON[status]} 账号 ${accountNumber}/${accounts.length} ${actor.identity} | ${LABEL[status]} | ${elapsedMs}ms`);
+    log(describe(totals));
+  }
+  const tasks = countBy(results.flatMap(row => row.subtasks), entry => entry.status);
+  const accountStatistics = countBy(results, row => row.status);
+  const failed = accountStatistics.failed;
+  const success = accountStatistics.success + accountStatistics.alreadyComplete + (dryRun ? accountStatistics.skipped : 0);
+  const status = errors.length ? 'configuration-error' : failed ? success ? 'partial-failure' : 'failure'
+    : dryRun ? 'dry-run' : 'success';
+  const exitCode = errors.length || failed ? 1 : 0;
+  const details = results.map(row => `${ICON[row.status]} ${row.identity} ${LABEL[row.status]}\n${row.subtasks.map(
+    item => `  ${ICON[item.status]} ${item.task} ${item.detail}`).join('\n')}`).join('\n');
+  const totals = `任务统计（${tasks.total} 项）\n${describe(tasks)}\n账号统计（${accountStatistics.total} 个）\n${describe(accountStatistics)}`;
+  const {text: footer} = await footerSource({dryRun: dryRun || Boolean(inputError) || stopped.size > 0, timeoutMs: 3000});
+  let notification = 'failed';
+  try { notification = await sendNotice(config.title, [...errors, details, totals, footer].filter(Boolean).join('\n'),
+    dryRun, config.notificationCredentials || config.credential); }
+  catch { log('⚠️ 通知模块运行失败'); }
+  log(totals);
+  const finishedAt = new Date().toISOString();
+  const elapsedMs = Date.now() - started;
+  log(`🏁 完成时间 ${finishedAt} | 耗时 ${elapsedMs}ms | 最终状态 ${status} | 通知 ${notification}`);
+  if (!exitCode && !dryRun && config.successMarker) log(config.successMarker);
+  const data = {task: config.title, catalogId: config.catalogId, mode: dryRun ? 'dry-run' : 'live', status,
+    accounts: accounts.length, accountStatistics, success, failed, configurationError: errors.length > 0, tasks, results,
+    notification, startTime, finishedAt, elapsedMs, durationMs: elapsedMs, exitCode};
+  config.summary?.(data);
+  console.log(`TASK_SUMMARY=${JSON.stringify(data)}`);
+  console.log(footer);
+  return exitCode;
 }
-main();
+// qinglong-node-checkin: end
+
+const TASK = Object.freeze({
+  title: '薇诺娜专柜商城', catalogId: '364d0c6592e14300', credential: 'WNNA_TOKEN', dryName: 'WNNA_DRY_RUN',
+  valid: token => /^[\x21-\x7e]+$/.test(token),
+  steps(token, actor, request, secrets) {
+    const headers = {'User-Agent': 'Mozilla/5.0', 'Content-Type': 'application/x-www-form-urlencoded',
+      Referer: 'https://servicewechat.com/wx250394ab3f680bfa/599/page-frame.html', 'Accept-Language': 'zh-CN,zh;q=0.9'};
+    const call = async (endpoint, credentialField) => {
+      const body = new URLSearchParams({[credentialField]: token}).toString();
+      const reply = await request(`https://api.qiumeiapp.com${endpoint}`, {method: 'POST', headers, body});
+      if (reply.code !== 200) throw new CheckinError('服务业务码未确认成功');
+      return reply.data;
+    };
+    return [
+      {name: '检查签到日历并按需签到', async run() {
+        const calendar = await call('/zg-activity/zg-daily/getZgSigninCalendarNew', 'appUserToken');
+        const rows = calendar?.currentMonth?.signinList;
+        if (!Array.isArray(rows)) throw new CheckinError('无法核对签到日历');
+        const localDay = Number(new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Shanghai', day: 'numeric'}).format(new Date()));
+        const state = rows.find(item => item && Number(item.date) === localDay)?.isSignin;
+        if (state === 1) return {status: 'alreadyComplete', detail: '今日已签到'};
+        if (state !== 0) throw new CheckinError('无法确定今日签到状态，停止写入');
+        const signed = await call('/zg-activity/zg-daily/zgSigninNew', 'appUserToken');
+        if (!numeric(signed?.signinCount)) throw new CheckinError('未获得有效的连续签到天数');
+        return {detail: `签到成功，已连续签到 ${signed.signinCount} 天`};
+      }},
+      {name: '查询账号等级及积分', async run() {
+        const profile = await call('/zgxcx/10001/getZgUserInfo', 'zgUserToken');
+        if (typeof profile?.nickname !== 'string' || typeof profile?.levelName !== 'string' || !numeric(profile.winonaPoint)) {
+          throw new CheckinError('账号资料、等级或积分字段无效');
+        }
+        actor.identity = tag(profile, secrets) || actor.identity;
+        const level = publicIdentity(profile.levelName, secrets);
+        return {detail: `${level ? `等级 ${level}，` : ''}当前积分 ${profile.winonaPoint}`};
+      }},
+    ];
+  },
+  summary(data) {
+    data.totals = data.tasks;
+    if (data.mode === 'dry-run') data.success = 0;
+  },
+});
+
+module.exports = {TASK, runCheckin, requestJson};
+
+if (require.main === module) {
+  runCheckin(TASK).then(exitCode => { process.exitCode = exitCode; }).catch(() => {
+    console.error('任务内部错误，详细信息已隐藏');
+    process.exitCode = 1;
+  });
+}

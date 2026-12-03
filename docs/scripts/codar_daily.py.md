@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/codar_daily.py`
 - 青龙命令：`python3 scripts/codar_daily.py`
 - 建议 Cron：`17 11 * * *`
-- 发布哈希：`84c5c034e26ed54bd5bff60e61d24a3341c3ee2d30ffe1a1893ad652aebee41b`
+- 发布哈希：`d539a39a2a403760a19c339ea4c6ac3d71d089cc4127b93d65466fdaff8dbe52`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -110,7 +110,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `84c5c034e26ed54bd5bff60e61d24a3341c3ee2d30ffe1a1893ad652aebee41b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/19236dfbb2b7bda1`。
+SHA-256 `d539a39a2a403760a19c339ea4c6ac3d71d089cc4127b93d65466fdaff8dbe52`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/19236dfbb2b7bda1`。
 
 ## 副作用与风险
 

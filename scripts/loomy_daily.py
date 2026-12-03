@@ -74,6 +74,89 @@ NO_NOTIFY = False
 FORCE_REFRESH = False
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 def log(msg):
     msg = redact(msg)
     print("%s %s" % (time.strftime("[%H:%M:%S]"), msg), flush=True)
@@ -659,10 +742,12 @@ def main():
     log("任务统计: 配置账号%d，执行账号%d，成功%d，失败%d，子任务成功%d，已完成%d，跳过%d，失败%d" %
         (len(accounts), len(results), success_count, failure_count, totals["success"], totals["alreadyComplete"], totals["skipped"], totals["failed"]))
     body = "账号总数%d，执行%d，成功%d，失败%d；状态%s；子任务成功%d，失败%d" % (len(accounts), len(results), success_count, failure_count, status, totals["success"], totals["failed"])
-    notification = notify_all("Loomy 每日积分与新手任务", body, args.no_notify if args else "--no-notify" in sys.argv)
+    _ql_run_footer, _ = random_text(dry_run=DRY_RUN, timeout=3.0)
+    notification = notify_all("Loomy 每日积分与新手任务", (body + "\n" + _ql_run_footer), args.no_notify if args else "--no-notify" in sys.argv)
     finished = time.strftime("%Y-%m-%d %H:%M:%S")
     log("完成时间: %s；总耗时 %.2f 秒；最终状态: %s；通知: %s" % (finished, time.monotonic() - started, status, notification))
     print("TASK_SUMMARY=" + json.dumps({"status": status, "mode": "dry-run" if DRY_RUN else "live", "accountCount": len(accounts), "executedAccounts": len(results), "successCount": success_count, "failureCount": failure_count, "configurationError": config_error, "statistics": totals, "accounts": results, "notification": notification, "finishTime": finished, "exitCode": exit_code}, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 

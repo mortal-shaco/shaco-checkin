@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/github_actions_checkin.py`
 - 青龙命令：`python3 scripts/github_actions_checkin.py`
 - 建议 Cron：`32 9 * * *`
-- 发布哈希：`41b654de3689e5a1d1b708dbd2b44c3e73d9b0300977301922967bd2b7028007`
+- 发布哈希：`566d3f0e9d38ec98d24ec0772e50c3201ccd1ef21b2b586a1427b302d4a41a27`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -76,7 +76,7 @@ MIRRORO3_ACCOUNTS 中每个非空行代表一个账号，格式为邮箱|密码�
 
 ## 验证与兼容性
 
-SHA-256 `41b654de3689e5a1d1b708dbd2b44c3e73d9b0300977301922967bd2b7028007`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fadf97b9ea306b1b`。
+SHA-256 `566d3f0e9d38ec98d24ec0772e50c3201ccd1ef21b2b586a1427b302d4a41a27`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fadf97b9ea306b1b`。
 
 ## 副作用与风险
 

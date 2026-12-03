@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/chatglm_daily.py`
 - 青龙命令：`python3 scripts/chatglm_daily.py`
 - 建议 Cron：`23 1 * * *`
-- 发布哈希：`b0cb8b26d904a1b5062830a63622999278f490ead867294ee3a295b0584c9ec1`
+- 发布哈希：`792896157ba5dac531b42bcc24e10b083660b450e5c3ff11f5b7106cd80828e0`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -156,7 +156,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b0cb8b26d904a1b5062830a63622999278f490ead867294ee3a295b0584c9ec1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/75a199c398e3576c`。
+SHA-256 `792896157ba5dac531b42bcc24e10b083660b450e5c3ff11f5b7106cd80828e0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/75a199c398e3576c`。
 
 ## 副作用与风险
 

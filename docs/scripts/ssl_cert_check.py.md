@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ssl_cert_check.py`
 - 青龙命令：`python3 scripts/ssl_cert_check.py`
 - 建议 Cron：`10 2 * * *`
-- 发布哈希：`bfcee5c800bbd410ab77725e8e26b0622ecf252d19bc021c989a3bb733159476`
+- 发布哈希：`e52ea3f62e340b991dabaaafbb81b2639b97e60514225dc791fadd6d4df01721`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -17,6 +17,7 @@
 - 保留每日零点计划及默认30天警告阈值；仅到期警告且验证成功时可返回零
 - 完全断网预演、带时间戳的分阶段日志、逐账号与整体统计及单行 TASK_SUMMARY JSON
 - 成功、部分失败、失败及配置错误均尝试通过青龙 notify.py 发送脱敏报告；支持全局开关及通知超时，预演仅记录摘要预览
+- 补齐已有运行的阶段标签、启动图标或真实任务统计，保留原汇总键和退出码。
 
 ## 环境变量与参数
 
@@ -113,7 +114,7 @@ SSL_ACCOUNTS 每个非空行一个完整 JSON 账号对象，认证与区域配�
 
 ## 验证与兼容性
 
-SHA-256 `bfcee5c800bbd410ab77725e8e26b0622ecf252d19bc021c989a3bb733159476`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/cf6fb60f0d69e9ed`。
+SHA-256 `e52ea3f62e340b991dabaaafbb81b2639b97e60514225dc791fadd6d4df01721`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/cf6fb60f0d69e9ed`。
 
 ## 副作用与风险
 

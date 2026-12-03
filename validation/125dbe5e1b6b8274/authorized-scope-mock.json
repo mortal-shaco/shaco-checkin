@@ -1,0 +1,43 @@
+{
+  "catalogId": "125dbe5e1b6b8274",
+  "publicPath": "scripts/sudojia_mawuwang.js",
+  "publicCron": "13 0 * * *",
+  "previousPublicSha256": "bb5c1f179da67679b5cc9c18d6bf5684386008cafa206a1498f1012108534842",
+  "candidateSha256": "eead311b863b699b5dcf8238aa70744510c240d735866e9d7b6cf4cfefd68b76",
+  "releaseSha256": "03a43330e9f20e7846e60402932968c43bd84f5fc7ae846a8d4bc94c53e79b1b",
+  "offlineMockCount": 4,
+  "applicationMocks": {
+    "existing-app-suite": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/125dbe5e1b6b8274/scripts/mock.log",
+      "logSha256": "3160eb29440446c63db80f9c4b6ff4b8d7bdf72cb5237acdf81d32c44f0f679d",
+      "case": "application",
+      "passed": 4
+    }
+  },
+  "packagedCli": {
+    "member-status": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/125dbe5e1b6b8274/scripts/cli-member-status.log",
+      "logSha256": "6940ee1e6ff820cb650d656bfbd769fc3097e5441f787262076522461072f731",
+      "case": "member-status"
+    },
+    "auth-check": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/125dbe5e1b6b8274/scripts/cli-auth-check.log",
+      "logSha256": "d74d5b5b33b42f42dee4cb45d374a0fd678c9a191ed0f4684b3491141e4cf108",
+      "case": "auth-check"
+    }
+  },
+  "networkAndWritesDenied": true,
+  "realAccountRequests": false,
+  "businessResult": "not-verified",
+  "verifiedFunctionalScope": [
+    "读取本人会员身份和资料",
+    "查询当日签到状态",
+    "读取本人积分及到期时间",
+    "显式 --auth-check 只读核验本人会话"
+  ],
+  "manualMigration": [
+    "每日实际签到在馬伍旺官方小程序中完成。"
+  ],
+  "schedulePreserved": true,
+  "validationBoundary": "offline-only"
+}

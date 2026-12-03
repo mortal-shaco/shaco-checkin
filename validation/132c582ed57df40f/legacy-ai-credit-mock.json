@@ -1,0 +1,137 @@
+{
+  "catalogId": "132c582ed57df40f",
+  "oldCatalogId": "ed929736b882170c",
+  "sourceCron": "25 8,11,14,17,20,23 * * *",
+  "canonicalCron": "59 7,12 * * *",
+  "candidateSha256": "55f44d4b1e6cc348d9724f6c6f76ad7085c5b17b8b9529bc82bbe2519230fc7a",
+  "releaseSha256": "26320ff06c3d97749d80a8196dae90ba9c1b0aeca70bf739f4e48b6fa5960e01",
+  "previousCandidateSha256": "c2e5d39afed293ebd467455dcab58d7cfe857e168b52b2f6d3c5b088bffffa61",
+  "previousPackagedSha256": "487c8dfeb7250d0d0890788b1fe1ee5691bf6964c2069a1d27bf5c9ea0d07477",
+  "isolatedMockVariants": [
+    "candidate",
+    "package"
+  ],
+  "cases": {
+    "unscoped-current-compatibility": {
+      "status": "success",
+      "accounts": 2,
+      "statusRequests": 2,
+      "claimRequests": 2,
+      "creditBreakdownRequests": 1,
+      "exitCode": 0,
+      "uniqueSummary": true
+    },
+    "scoped-auto": {
+      "status": "success",
+      "accounts": 1,
+      "statusRequests": 1,
+      "claimRequests": 1,
+      "creditBreakdownRequests": 1,
+      "exitCode": 0,
+      "uniqueSummary": true
+    },
+    "scoped-status-readonly": {
+      "status": "success",
+      "accounts": 1,
+      "statusRequests": 1,
+      "claimRequests": 0,
+      "creditBreakdownRequests": 1,
+      "exitCode": 0,
+      "uniqueSummary": true
+    },
+    "scoped-no-workbuddy-no-fallback": {
+      "status": "configuration-error",
+      "accounts": 0,
+      "statusRequests": 0,
+      "claimRequests": 0,
+      "creditBreakdownRequests": 0,
+      "exitCode": 1,
+      "uniqueSummary": true
+    },
+    "scoped-no-roster-no-fallback": {
+      "status": "configuration-error",
+      "accounts": 0,
+      "statusRequests": 0,
+      "claimRequests": 0,
+      "creditBreakdownRequests": 0,
+      "exitCode": 1,
+      "uniqueSummary": true
+    },
+    "scoped-credit-dry-preserved": {
+      "status": "dry-run",
+      "accounts": 1,
+      "statusRequests": 0,
+      "claimRequests": 0,
+      "creditBreakdownRequests": 0,
+      "exitCode": 0,
+      "uniqueSummary": true
+    },
+    "scoped-disabled-no-requests": {
+      "status": "skipped",
+      "accounts": 1,
+      "statusRequests": 0,
+      "claimRequests": 0,
+      "creditBreakdownRequests": 0,
+      "exitCode": 0,
+      "uniqueSummary": true
+    },
+    "scoped-rate-limit-no-mutation": {
+      "status": "failure",
+      "accounts": 1,
+      "statusRequests": 1,
+      "claimRequests": 0,
+      "creditBreakdownRequests": 0,
+      "exitCode": 1,
+      "uniqueSummary": true
+    },
+    "scoped-unsupported-mode": {
+      "status": "configuration-error",
+      "accounts": 0,
+      "statusRequests": 0,
+      "claimRequests": 0,
+      "creditBreakdownRequests": 0,
+      "exitCode": 1,
+      "uniqueSummary": true
+    },
+    "scoped-legacy-default-platform": {
+      "status": "success",
+      "accounts": 1,
+      "statusRequests": 1,
+      "claimRequests": 1,
+      "creditBreakdownRequests": 1,
+      "exitCode": 0,
+      "uniqueSummary": true
+    },
+    "scoped-malformed-does-not-fallback": {
+      "status": "failure",
+      "accounts": 1,
+      "statusRequests": 0,
+      "claimRequests": 0,
+      "creditBreakdownRequests": 0,
+      "exitCode": 1,
+      "uniqueSummary": true
+    }
+  },
+  "packageDryRuns": {
+    "auto": {
+      "accounts": 1,
+      "status": "dry-run",
+      "exitCode": 0,
+      "command": "python3 scripts/workbuddy_daily.py --wb-signin auto --legacy-ai-credit",
+      "log": ".cache/concentrated-release-20261202/workbuddy-ai-credit-scope/package-auto.log",
+      "logSha256": "fddd2705c3e21f38edf19dad651d58d52526036b8fc45778b0ecc4d41312a2b0"
+    },
+    "status": {
+      "accounts": 1,
+      "status": "dry-run",
+      "exitCode": 0,
+      "command": "python3 scripts/workbuddy_daily.py --wb-signin status --legacy-ai-credit",
+      "log": ".cache/concentrated-release-20261202/workbuddy-ai-credit-scope/package-status.log",
+      "logSha256": "9ae0dfdd6a3f9981ed01ceafc3f936fabfd765deaba4475b766bd19c8b7044e2"
+    }
+  },
+  "existingPackageTestSuite": "passed",
+  "businessResult": "not-verified",
+  "networkDenied": true,
+  "realAccountRequests": false
+}

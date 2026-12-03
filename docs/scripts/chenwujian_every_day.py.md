@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/chenwujian_every_day.py`
 - 青龙命令：`python3 scripts/chenwujian_every_day.py`
 - 建议 Cron：`1,11,41 6,12,18 * * *`
-- 发布哈希：`387f4f3813bff62ad8ecb0611c464f8efdb3df5aa9f631b4a5f85bea024f5fa3`
+- 发布哈希：`c1ef94c722a4896fecd44d420cc896ea5a33d9d7c947b5724a71fdad20cee23c`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -12,6 +12,7 @@
 - 在北京时间每天 06:01、12:11 和 18:41 执行西电晨午晚检。
 - 逐账号登录官方服务，使用当次确认的本人表单提交健康填报并校验业务结果。
 - 提供断网预演、分阶段日志、匿名任务汇总及可选的青龙通知。
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -73,7 +74,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `387f4f3813bff62ad8ecb0611c464f8efdb3df5aa9f631b4a5f85bea024f5fa3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/907a784c4da2bb9b`。
+SHA-256 `c1ef94c722a4896fecd44d420cc896ea5a33d9d7c947b5724a71fdad20cee23c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/907a784c4da2bb9b`。
 
 ## 副作用与风险
 

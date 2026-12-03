@@ -1,6 +1,6 @@
 # 字母索引 · A
 
-共 **38** 个脚本。返回 [`目录首页`](../README.md)。
+共 **34** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -21,14 +21,6 @@
 <td nowrap>15 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/a3asmr.js.md">a3asmr.js.md</a>（<code>docs/scripts/a3asmr.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>微博黄婷婷超话每日任务</td>
-<td><code>scripts/account2_daily.py</code></td>
-<td><code>python3 scripts/account2_daily.py</code></td>
-<td nowrap>28 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/account2_daily.py.md">account2_daily.py.md</a>（<code>docs/scripts/account2_daily.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>AcFun每日任务</td>
@@ -61,22 +53,6 @@
 <td nowrap>17 1 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/agentrouter.py.md">agentrouter.py.md</a>（<code>docs/scripts/agentrouter.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>安徽工业大学晚寝签到</td>
-<td><code>scripts/ahut.py</code></td>
-<td><code>python3 scripts/ahut.py</code></td>
-<td nowrap>20 21 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ahut.py.md">ahut.py.md</a>（<code>docs/scripts/ahut.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>AI IDE 每日签到</td>
-<td><code>scripts/ai_ide.py</code></td>
-<td><code>python3 scripts/ai_ide.py</code></td>
-<td nowrap>0 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ai_ide.py.md">ai_ide.py.md</a>（<code>docs/scripts/ai_ide.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>机场签到（速鹰666）</td>
@@ -130,7 +106,7 @@
 <td nowrap>AnyRouter 每日签到</td>
 <td><code>scripts/anyrouter_signin.py</code></td>
 <td><code>python3 scripts/anyrouter_signin.py</code></td>
-<td nowrap>6 9 * * *</td>
+<td nowrap>6,42 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/anyrouter_signin.py.md">anyrouter_signin.py.md</a>（<code>docs/scripts/anyrouter_signin.py.md</code>）</td>
 </tr>
@@ -191,14 +167,6 @@
 <td><a href="../../scripts/arknightsbanner.py.md">arknightsbanner.py.md</a>（<code>docs/scripts/arknightsbanner.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>库街区每日签到</td>
-<td><code>scripts/astrbot_plugin_kuro.py</code></td>
-<td><code>python3 scripts/astrbot_plugin_kuro.py</code></td>
-<td nowrap>31 7 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/astrbot_plugin_kuro.py.md">astrbot_plugin_kuro.py.md</a>（<code>docs/scripts/astrbot_plugin_kuro.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>中转站每日签到</td>
 <td><code>scripts/astrbot_plugin_relay.py</code></td>
 <td><code>python3 scripts/astrbot_plugin_relay.py</code></td>
@@ -247,7 +215,7 @@
 <td><a href="../../scripts/atxyq.py.md">atxyq.py.md</a>（<code>docs/scripts/atxyq.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>上海杨浦商城定时抢购</td>
+<td nowrap>上海杨浦积分与商城兑换</td>
 <td><code>scripts/auto_buy.py</code></td>
 <td><code>python3 scripts/auto_buy.py</code></td>
 <td nowrap>0 0 10 * * *</td>

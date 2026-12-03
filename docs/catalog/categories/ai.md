@@ -1,6 +1,6 @@
 # 分类索引 · AI服务
 
-共 **21** 个脚本。返回 [`目录首页`](../README.md)。
+共 **16** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -31,28 +31,12 @@
 <td><a href="../../scripts/atomcode_daily.py.md">atomcode_daily.py.md</a>（<code>docs/scripts/atomcode_daily.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>EUserv 自动续期</td>
-<td><code>scripts/ck_euserv.py</code></td>
-<td><code>python3 scripts/ck_euserv.py</code></td>
-<td nowrap>56 10 */7 * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_euserv.py.md">ck_euserv.py.md</a>（<code>docs/scripts/ck_euserv.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>CodeArts 每日福利领取</td>
 <td><code>scripts/codearts_daily.py</code></td>
 <td><code>python3 scripts/codearts_daily.py</code></td>
 <td nowrap>16 8 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/codearts_daily.py.md">codearts_daily.py.md</a>（<code>docs/scripts/codearts_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>今日校园信息收集</td>
-<td><code>scripts/dailycp.py</code></td>
-<td><code>python3 scripts/dailycp.py</code></td>
-<td nowrap>57 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/dailycp.py.md">dailycp.py.md</a>（<code>docs/scripts/dailycp.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>中国日报</td>
@@ -83,7 +67,7 @@
 <td><code>scripts/kuaishou_reward_status.py</code></td>
 <td><code>python3 scripts/kuaishou_reward_status.py</code></td>
 <td nowrap>22 8,14,20 * * *</td>
-<td nowrap>上架</td>
+<td nowrap>待检查</td>
 <td><a href="../../scripts/kuaishou_reward_status.py.md">kuaishou_reward_status.py.md</a>（<code>docs/scripts/kuaishou_reward_status.py.md</code>）</td>
 </tr>
 <tr>
@@ -135,28 +119,12 @@
 <td><a href="../../scripts/raccoon_daily.py.md">raccoon_daily.py.md</a>（<code>docs/scripts/raccoon_daily.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>今日校园问卷</td>
-<td><code>scripts/task_9de2360b.py</code></td>
-<td><code>python3 scripts/task_9de2360b.py</code></td>
-<td nowrap>36 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_9de2360b.py.md">task_9de2360b.py.md</a>（<code>docs/scripts/task_9de2360b.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>RatioWatch 模型定价与分组监控</td>
 <td><code>scripts/task_eb138ac2.py</code></td>
 <td><code>python3 scripts/task_eb138ac2.py</code></td>
 <td nowrap>54 * * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/task_eb138ac2.py.md">task_eb138ac2.py.md</a>（<code>docs/scripts/task_eb138ac2.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>TeleAgent 每日登录奖励</td>
-<td><code>scripts/teleagent_daily.py</code></td>
-<td><code>python3 scripts/teleagent_daily.py</code></td>
-<td nowrap>53 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/teleagent_daily.py.md">teleagent_daily.py.md</a>（<code>docs/scripts/teleagent_daily.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>Vortexa 免费主机检查与领取</td>
@@ -167,15 +135,7 @@
 <td><a href="../../scripts/vortexa_free_claim.js.md">vortexa_free_claim.js.md</a>（<code>docs/scripts/vortexa_free_claim.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>我在校园日检日报</td>
-<td><code>scripts/wzxy_dailyreport.py</code></td>
-<td><code>python3 scripts/wzxy_dailyreport.py</code></td>
-<td nowrap>32 8,12,20 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/wzxy_dailyreport.py.md">wzxy_dailyreport.py.md</a>（<code>docs/scripts/wzxy_dailyreport.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>ZCode 国内版领套餐</td>
+<td nowrap>ZCode 套餐领取（国内及国际版）</td>
 <td><code>scripts/zcode_cn_daily.py</code></td>
 <td><code>python3 scripts/zcode_cn_daily.py</code></td>
 <td nowrap>1 9 * * *</td>

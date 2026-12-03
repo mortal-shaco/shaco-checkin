@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/zodgame_test.py`
 - 青龙命令：`python3 scripts/zodgame_test.py`
 - 建议 Cron：`35 2 * * *`
-- 发布哈希：`dbc77f41dbd4d87a0a46d0a103f4ec9944108b7b212e279ee86d5e7df314b687`
+- 发布哈希：`a765c54f561dd474c046aaff84245b37bbb92b23fa2aca1f8f0a1d735a49db6c`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -87,7 +87,7 @@ ZODGAME_COOKIE 每个非空行一个账号，Cookie 内部保留分号和后续�
 
 ## 验证与兼容性
 
-SHA-256 `dbc77f41dbd4d87a0a46d0a103f4ec9944108b7b212e279ee86d5e7df314b687`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/eb4bfbfde0f17e39`。
+SHA-256 `a765c54f561dd474c046aaff84245b37bbb92b23fa2aca1f8f0a1d735a49db6c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/eb4bfbfde0f17e39`。
 
 ## 副作用与风险
 

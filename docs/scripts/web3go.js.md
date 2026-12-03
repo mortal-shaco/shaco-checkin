@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/web3go.js`
 - 青龙命令：`node scripts/web3go.js`
 - 建议 Cron：`48 8 * * *`
-- 发布哈希：`c6df6b93319ee0cafc4a0c1f5e1c7cb0ecd8b99beb601af9d6ad2ea89371ee87`
+- 发布哈希：`7e68a7fcedca684ac55e0c4942560a6fb22d9fd41068bfb6996ce4f6263322c7`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -105,7 +105,7 @@ WEB3GO_PRIVATE_KEY（或兼容别名 WEB3GO_PRIVATE_KEYS / WEB3GO_WALLETS）每�
 
 ## 验证与兼容性
 
-SHA-256 `c6df6b93319ee0cafc4a0c1f5e1c7cb0ecd8b99beb601af9d6ad2ea89371ee87`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/be421593e7049fc0`。
+SHA-256 `7e68a7fcedca684ac55e0c4942560a6fb22d9fd41068bfb6996ce4f6263322c7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/be421593e7049fc0`。
 
 ## 副作用与风险
 

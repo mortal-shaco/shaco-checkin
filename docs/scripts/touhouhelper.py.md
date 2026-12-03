@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/touhouhelper.py`
 - 青龙命令：`python3 scripts/touhouhelper.py`
 - 建议 Cron：`50 8 * * *`
-- 发布哈希：`3c3379bdcb806650ed7557e73b19898381e8cf5462d4bddfad1d26b58919f165`
+- 发布哈希：`ebf0ab2a1118beec0bdfe0249f45044b686daeb63b951d40097c2bd26ef8dc03`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -91,7 +91,7 @@ TOUHOU_ACCOUNTS 每个非空行一个账号，格式为邮箱|密码，仅拆首
 
 ## 验证与兼容性
 
-SHA-256 `3c3379bdcb806650ed7557e73b19898381e8cf5462d4bddfad1d26b58919f165`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7a1ca78b42cf5fd4`。
+SHA-256 `ebf0ab2a1118beec0bdfe0249f45044b686daeb63b951d40097c2bd26ef8dc03`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7a1ca78b42cf5fd4`。
 
 ## 副作用与风险
 

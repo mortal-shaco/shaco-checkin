@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/autoclaw_cn_daily.py`
 - 青龙命令：`python3 scripts/autoclaw_cn_daily.py`
 - 建议 Cron：`15 8 * * *`
-- 发布哈希：`acde6b8b3ae6fb2f9682807305ef196dabf16d38f667a8d921af41f5836b9fed`
+- 发布哈希：`3efc5558d0d82197e9cddd5e908bbfd924636c81924295e1aa741f9a3aa7262a`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -166,7 +166,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `acde6b8b3ae6fb2f9682807305ef196dabf16d38f667a8d921af41f5836b9fed`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3813c988ddc0c592`。
+SHA-256 `3efc5558d0d82197e9cddd5e908bbfd924636c81924295e1aa741f9a3aa7262a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3813c988ddc0c592`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sophnet_checkin.py`
 - 青龙命令：`python3 scripts/sophnet_checkin.py`
 - 建议 Cron：`3 10 * * *`
-- 发布哈希：`d89543eec80be4e93948842e957d940cf8bca8a093bc78ad9f17cad54e2f3075`
+- 发布哈希：`187a45dd0804e206cb69a767009c21dc0d6ed0b5e6dd888707a631a509eee0d7`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -17,6 +17,7 @@
 - 每日 10:03 执行，每行一个账号，独立处理；任一账号执行失败则整体非零退出。
 - 支持请求超时、显式代理、脱敏调试和完全断网预演，使用 Python 标准库处理业务请求。
 - 输出分阶段日志、账号统计和单行 TASK_SUMMARY。通知启用时通过青龙渠道统一发送脱敏汇总。
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -113,7 +114,7 @@ SOPHNET_REFRESH_TOKEN 每个非空行一个账号，整行作为该账号刷新�
 
 ## 验证与兼容性
 
-SHA-256 `d89543eec80be4e93948842e957d940cf8bca8a093bc78ad9f17cad54e2f3075`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/da2b7014b2824de3`。
+SHA-256 `187a45dd0804e206cb69a767009c21dc0d6ed0b5e6dd888707a631a509eee0d7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/da2b7014b2824de3`。
 
 ## 副作用与风险
 

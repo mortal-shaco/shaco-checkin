@@ -25,16 +25,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-参数：MYBT_ACCOUNTS 每个非空行一个 JSON 对象；推荐字段 token，或 username、
-password。可同时提供两种登录方式，自动登录失败后回退 token。可选字段 cookie、
-user_id、turnstile_token、secret。不要使用 & 或 @ 分隔账号。
+参数：MYBT_ACCOUNTS 每个非空行一个 JSON 对象；优先使用本人官网会话 token。
+普通 Casdoor 登录可使用 username、password。可选字段为 cookie、user_id、secret。
 也支持 username|password，每行仅在第一个 | 分割，密码里的 | 保留。
-Token/Cookie 从本人登录 mybt 后的开发者工具网络请求中获取；账号密码为本人
-Casdoor 账号；验证码令牌须从本人交互式验证获取，过期后重新验证，不绕过验证。
+Token/Cookie 从本人登录 mybt 后的本站请求中获取。遇人机验证、限流或风控即
+停止本站后续请求，在官网完成验证后用正常会话运行。
 旧环境变量 MYBT_TOKEN、MYBT_USERNAME/MYBT_PASSWORD（兼容 CASDOOR_*）等
 仅在未设置 MYBT_ACCOUNTS 时作为单账号输入。详细字段见同包 contract.json。
 MYBT_DO_VISIT 默认 1；MYBT_DRY_RUN=1 完全断网，只检查配置，不声明业务成功。
-上游没有 cron 元数据；这里建议每日 08:00，按青龙服务器时区运行。
+沿用已上架计划，每日 08:02，按青龙服务器时区运行。
 不自动注册、修改资料、发帖、消费积分或保存新令牌。
 """
 from __future__ import annotations
@@ -67,8 +66,137 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 MAX_BYTES = 1024 * 1024
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 class TaskError(Exception):
     """仅承载脚本生成的安全错误，不包含响应、URL 或凭据。"""
+
+
+class VerificationRequired(TaskError):
+    """站点要求人工操作或暂停，结束本站本轮请求。"""
+
+
+class SessionExpired(TaskError):
+    """会话已明确失效，可使用普通登录。"""
+
+
+VERIFICATION_FIELDS = ("requireCaptcha", "captchaRequired", "needCaptcha", "requireMfa", "mfaRequired", "needMfa")
+VERIFICATION_TERMS = (
+    "captcha", "turnstile", "turing test", "人机", "验证码", "图灵测试", "双重验证", "二次验证", "多因素",
+    "too many requests", "too many failed", "rate limit", "risk control", "请求过于频繁", "尝试次数过多", "风控", "限流",
+    "multi-factor", "two-factor", "mfa required", "access temporarily denied",
+)
+
+
+def stop_for_verification(message="服务要求人工验证或触发风控"):
+    raise VerificationRequired(message + "，已停止本站本轮请求；请在官网核对")
+
+
+def check_verification(result):
+    _, status, headers, raw = result
+    if status == 429:
+        stop_for_verification("服务返回 HTTP 429 限流")
+    if status == 403:
+        stop_for_verification("服务返回 HTTP 403 拒绝访问")
+    if any(key.lower() == "cf-mitigated" and value.lower() == "challenge" for key, value in headers.items()):
+        stop_for_verification()
+    html = raw[:8192].lower()
+    if b"/cdn-cgi/challenge-platform/" in html or b"<title>just a moment" in html:
+        stop_for_verification()
+
+
+def check_payload_verification(payload):
+    if not isinstance(payload, dict):
+        return
+    if any(payload.get(key) is True for key in VERIFICATION_FIELDS):
+        stop_for_verification()
+    if str(payload.get("code")) in {"403", "429"}:
+        stop_for_verification()
+    for key in ("error", "message", "msg", "status", "code"):
+        value = payload.get(key)
+        if isinstance(value, str) and any(term in value.casefold() for term in VERIFICATION_TERMS):
+            stop_for_verification()
 
 
 def env(name, default=""):
@@ -162,12 +290,20 @@ class HTTP:
 
 def object_response(result):
     _, status, _, raw = result
-    if not 200 <= status < 300:
-        raise TaskError(f"接口返回 HTTP {status}，未确认业务成功")
+    check_verification(result)
     try:
         value = json.loads(raw)
     except (ValueError, UnicodeError):
+        if status == 401:
+            raise SessionExpired("站点会话已失效，请在官网登录后更新 Token") from None
+        if not 200 <= status < 300:
+            raise TaskError(f"接口返回 HTTP {status}，未确认业务成功") from None
         raise TaskError("响应不是有效 JSON，未确认业务成功") from None
+    check_payload_verification(value)
+    if status == 401:
+        raise SessionExpired("站点会话已失效，请在官网登录后更新 Token")
+    if not 200 <= status < 300:
+        raise TaskError(f"接口返回 HTTP {status}，未确认业务成功")
     if not isinstance(value, dict):
         raise TaskError("响应结构不符，未确认业务成功")
     return value
@@ -214,12 +350,15 @@ class CasdoorLogin:
                 urllib.parse.parse_qs(p.fragment).get(key) or [""])[0].strip()
 
     def finish(self, result):
+        check_verification(result)
         url, status, headers, body = result
         if not 200 <= status < 400:
             raise TaskError(f"登录回调 HTTP {status}")
         location = headers.get("Location") or headers.get("location")
         if location:
             url = urllib.parse.urljoin(url, location)
+        if self.param(url, "error") in {"interaction_required", "consent_required"}:
+            stop_for_verification("Casdoor 要求在官网继续授权")
         if origin(url) != origin(self.base):
             return ""
         token = self.param(url, "token")
@@ -268,21 +407,25 @@ class CasdoorLogin:
         if app_json.get("status") != "ok" or not isinstance(app_json.get("data"), dict):
             raise TaskError("Casdoor 未返回有效应用信息")
         app = app_json["data"]
+        check_payload_verification(app)
+        for item in app.get("providers") or []:
+            if not isinstance(item, dict) or item.get("rule") not in {"Always", "Internet-Only"}:
+                continue
+            provider = item.get("provider") or item
+            if isinstance(provider, dict) and provider.get("category") == "Captcha":
+                stop_for_verification("Casdoor 要求官网交互式验证")
         payload = {"application": app.get("name") or "KiteYuan KiteMagnet",
                    "organization": app.get("organization") or "KiteYuan Users Organization",
                    "username": self.account["username"], "password": self.account["password"],
                    "autoSignin": True, "type": "code", "signinMethod": "Password"}
-        if self.account.get("turnstile_token"):
-            payload.update(captchaType="Cloudflare Turnstile", captchaToken=self.account["turnstile_token"],
-                           captchaCode=self.account["turnstile_token"])
         result = self.http.request(self.auth + "/api/login" + suffix, "POST", payload,
                                    {"Origin": self.auth, "Referer": authorize_url})
         data = object_response(result)
         if data.get("status") != "ok":
-            message = str(data.get("msg") or data.get("message") or "").lower()
-            if any(s in message for s in ("captcha", "turnstile", "人机")):
-                raise TaskError("登录需要重新完成本人验证码验证；请更新验证码令牌或使用有效 Token")
             raise TaskError("Casdoor 登录被拒绝，请检查账号密码及验证要求")
+        auth_data = data.get("data")
+        if auth_data in ("NextMfa", "RequiredMfa") or (isinstance(auth_data, dict) and auth_data.get("required") is True):
+            stop_for_verification("Casdoor 要求在官网继续授权")
         code = ""
         for value in (data.get("data"), data.get("data2")):
             if isinstance(value, dict):
@@ -349,11 +492,13 @@ class MybtClient:
 
     def action(self, name):
         result = self.request("POST", "/auth/points/tasks/" + name, {})
+        check_verification(result)
         _, status, _, raw = result
         try:
             data = json.loads(raw)
         except (ValueError, UnicodeError):
             raise TaskError("任务响应不是有效 JSON，未确认成功") from None
+        check_payload_verification(data)
         if not isinstance(data, dict):
             raise TaskError("任务响应结构异常，未确认成功")
         message = str(data.get("error") or data.get("message") or data.get("msg") or "").strip().lower()
@@ -383,6 +528,8 @@ def load_accounts():
                     item = {"username": username, "password": password}
                 else:
                     raise ValueError()
+                if isinstance(item, dict):
+                    item.pop("turnstile_token", None)
                 accounts.append(item if isinstance(item, dict) else {"_invalid": True})
             except ValueError:
                 accounts.append({"_invalid": True})
@@ -390,13 +537,13 @@ def load_accounts():
     item = {
         "token": env("MYBT_TOKEN"), "username": env("MYBT_USERNAME") or env("CASDOOR_USERNAME"),
         "password": env("MYBT_PASSWORD") or env("CASDOOR_PASSWORD"), "cookie": env("MYBT_COOKIE"),
-        "user_id": env("MYBT_USER_ID"), "turnstile_token": env("MYBT_TURNSTILE_TOKEN"),
+        "user_id": env("MYBT_USER_ID"),
     }
     return [item] if any(item.values()) else []
 
 
 def validate_account(item):
-    allowed = {"token", "username", "password", "cookie", "user_id", "turnstile_token", "secret"}
+    allowed = {"token", "username", "password", "cookie", "user_id", "secret"}
     if set(item) - allowed:
         raise TaskError("账号行不是有效对象或含未知字段，请按契约填写")
     if any(not isinstance(value, str) or any(c in value for c in "\r\n\x00") for value in item.values()):
@@ -415,6 +562,7 @@ def public_value(value, secrets):
     for secret in sorted((s for s in secrets if isinstance(s, str) and s), key=len, reverse=True):
         text = text.replace(secret, "[凭据已隐藏]")
     text = re.sub(r"(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)", "[手机号已隐藏]", text)
+    text = re.sub(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", "[邮箱已隐藏]", text)
     text = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]", " ", text)
     return text
 
@@ -434,6 +582,8 @@ class AccountRun:
     def __init__(self, number, dry):
         self.number, self.dry = number, dry
         self.started = time.monotonic()
+        self.stopped = False
+        self.blocked = False
         self.stats = dict(total=0, success=0, already=0, skipped=0, failed=0)
 
     def stage(self, title, call=None, skip=False):
@@ -442,7 +592,9 @@ class AccountRun:
         started = time.monotonic()
         log(f"账号 {self.number} · 阶段 {stage} · {title} · 开始")
         try:
-            if skip:
+            if self.stopped or self.blocked:
+                outcome, message, value = "skipped", "⏭️ 已停止本站请求", None
+            elif skip:
                 outcome, message, value = "skipped", "⏭️ 已按配置跳过", None
             elif self.dry and call is None:
                 outcome, message, value = "skipped", "⏭️ 断网预演：仅展示计划，未执行业务请求", None
@@ -451,8 +603,9 @@ class AccountRun:
                 outcome, message = value if isinstance(value, tuple) else ("success", "✅ 阶段校验通过")
             self.stats[outcome] += 1
             log(f"账号 {self.number} · 阶段 {stage} · {message} · 耗时 {time.monotonic() - started:.2f} 秒")
-            return True, value
+            return not (self.stopped or self.blocked), value
         except Exception as exc:
+            self.stopped = isinstance(exc, VerificationRequired)
             self.stats["failed"] += 1
             message = str(exc) if isinstance(exc, TaskError) else "内部处理失败（详情已隐藏），请检查接口契约"
             log(f"账号 {self.number} · 阶段 {stage} · ❌ {message} · 耗时 {time.monotonic() - started:.2f} 秒")
@@ -460,25 +613,32 @@ class AccountRun:
 
     def finish(self):
         elapsed = round(time.monotonic() - self.started, 3)
-        ok = not self.stats["failed"]
+        ok = not self.stats["failed"] and not self.blocked
         log(f"账号 {self.number} 统计：总任务 {self.stats['total']}，成功 {self.stats['success']}，"
             f"已完成 {self.stats['already']}，跳过 {self.stats['skipped']}，失败 {self.stats['failed']}，"
-            f"耗时 {elapsed:.2f} 秒，状态 {'预演通过' if self.dry and ok else '成功' if ok else '失败'}")
-        return {"account": self.number, "ok": ok, "tasks": self.stats, "seconds": elapsed}
+            f"耗时 {elapsed:.2f} 秒，状态 {'安全停止' if self.stopped or self.blocked else '预演通过' if self.dry and ok else '成功' if ok else '失败'}")
+        return {"account": self.number, "ok": ok, "tasks": self.stats, "seconds": elapsed,
+                "verificationStopped": self.stopped or self.blocked}
 
 
-def run_account(number, item, base, auth, dry, do_visit):
+def run_account(number, item, base, auth, dry, do_visit, seen_configs, seen_accounts):
     run = AccountRun(number, dry)
     valid, _ = run.stage("配置校验", lambda: validate_account(item))
     if not valid:
         return run.finish()
+    token = item.get("token", "").removeprefix("Bearer ").strip()
+    account_config = ("token", token) if token else ("login", item["username"].casefold())
+    if account_config in seen_configs:
+        run.stage("同账号重复配置", skip=True)
+        return {**run.finish(), "duplicate": True}
+    seen_configs.add(account_config)
     if dry:
-        for title in ("Casdoor 续期及 Token 兜底计划", "账号与签名密钥校验", "每日签到"):
+        for title in ("官网会话或普通 Casdoor 登录计划", "账号与签名密钥校验", "每日签到"):
             run.stage(title)
         run.stage("访问积分", skip=not do_visit)
         run.stage("完成后积分查询")
         return run.finish()
-    secrets = [item.get(key, "") for key in ("token", "password", "cookie", "turnstile_token", "secret")]
+    secrets = [item.get(key, "") for key in ("token", "username", "password", "cookie", "secret")]
     secrets.append(env("MYBT_SECRET"))
     secrets.append(item.get("token", "").removeprefix("Bearer ").strip())
     for part in item.get("cookie", "").split(";"):
@@ -486,28 +646,39 @@ def run_account(number, item, base, auth, dry, do_visit):
             secrets.append(part.split("=", 1)[1].strip())
 
     def authenticate():
-        token = item.get("token", "")
-        if item.get("username") and item.get("password"):
+        if token:
+            client = MybtClient(base, token, item)
             try:
-                token = CasdoorLogin(base, auth, item).login()
-                log("✅ Casdoor 登录成功，令牌仅在内存使用")
-            except Exception as exc:
-                detail = str(exc) if isinstance(exc, TaskError) else "登录流程异常，详情已隐藏"
-                if not token:
-                    raise TaskError(detail + "；无备用 Token，请检查账号密码或验证码") from None
-                log(f"⚠️ {detail}；回退已有 Token，后续接口将核验其有效性")
-        if not token.removeprefix("Bearer ").strip():
-            raise TaskError("未获取有效令牌")
-        secrets.append(token)
-        secrets.append(token.removeprefix("Bearer ").strip())
-        return MybtClient(base, token, item)
+                user = client.me()
+            except SessionExpired:
+                if not (item.get("username") and item.get("password")):
+                    raise
+                log("⚠️ 站点会话已失效，尝试一次普通 Casdoor 登录")
+            else:
+                log("✅ 本人官网会话通过校验")
+                return {"client": client, "user": user}
+        active_token = CasdoorLogin(base, auth, item).login()
+        secrets.extend((active_token, active_token.removeprefix("Bearer ").strip()))
+        log("✅ Casdoor 登录成功，令牌仅在内存使用")
+        return {"client": MybtClient(base, active_token, item), "user": None}
 
-    ok, client = run.stage("Casdoor 续期及 Token 兜底", authenticate)
+    ok, auth_result = run.stage("官网会话或普通 Casdoor 登录", authenticate)
     if ok:
-        ok, user = run.stage("账号与签名密钥校验", client.me)
+        client = auth_result["client"]
+        ok, user = run.stage("账号与签名密钥校验", lambda: auth_result["user"] or client.me())
         if ok:
             secrets.append(client.secret)
             show_user(user, secrets)
+            account_key = next((("username" if key == "username" else "uid", str(user[key]).casefold())
+                                for key in ("id", "uid", "username")
+                                if type(user.get(key)) in (str, int) and user[key] != ""), None)
+            if account_key and account_key in seen_accounts:
+                for title in ("每日签到", "访问积分", "完成后积分查询"):
+                    run.stage(title, skip=True)
+                log("⏭️ 本人官网账户已在本轮处理，跳过重复任务")
+                return {**run.finish(), "duplicate": True}
+            if account_key:
+                seen_accounts.add(account_key)
     else:
         run.stage("账号与签名密钥校验", skip=True)
     if not ok:
@@ -633,8 +804,8 @@ def main():
     # 错写预演开关时也禁止错误收尾意外联网；flag 随后报告配置错误。
     dry = "MYBT_DRY_RUN" in os.environ and env("MYBT_DRY_RUN").lower() not in FALSE
     configured, interrupted = True, False
-    log("========== " + TITLE + " ==========")
-    log("开始时间：" + start_time)
+    log("📋 ========== " + TITLE + " ==========")
+    log("🕒 开始时间：" + start_time)
     try:
         accounts = load_accounts()
         dry = flag("MYBT_DRY_RUN")
@@ -644,16 +815,25 @@ def main():
         do_visit = flag("MYBT_DO_VISIT", True)
         if not accounts:
             raise TaskError("未配置账号，请设置 MYBT_ACCOUNTS；兼容旧单账号凭据变量")
+        seen_configs, seen_accounts = set(), set()
+        stopped = False
         for number, item in enumerate(accounts, 1):
-            try:
-                result = run_account(number, item, base, auth, dry, do_visit)
-            except Exception:
-                failed_run = AccountRun(number, dry)
-                def account_error():
-                    raise TaskError("账号处理异常，详情已隐藏；继续其他账号")
-                failed_run.stage("账号处理", account_error)
-                result = failed_run.finish()
+            if stopped:
+                blocked_run = AccountRun(number, dry)
+                blocked_run.blocked = True
+                blocked_run.stage("账号处理")
+                result = blocked_run.finish()
+            else:
+                try:
+                    result = run_account(number, item, base, auth, dry, do_visit, seen_configs, seen_accounts)
+                except Exception:
+                    failed_run = AccountRun(number, dry)
+                    def account_error():
+                        raise TaskError("账号处理异常，详情已隐藏；继续其他账号")
+                    failed_run.stage("账号处理", account_error)
+                    result = failed_run.finish()
             results.append(result)
+            stopped = result["verificationStopped"]
     except KeyboardInterrupt:
         interrupted = True
         log("❌ 用户中断，未完成的账号不能视为成功")
@@ -661,26 +841,28 @@ def main():
         configured = False
         log("❌ 配置错误：" + (str(exc) if isinstance(exc, TaskError) else "配置处理失败，详情已隐藏"))
         log(f"运行模式：{'断网预演' if dry else '未执行'}；账号总数：{len(accounts)}")
-    successes = sum(item["ok"] for item in results)
-    failures = len(accounts) - successes
+    duplicates = sum(item.get("duplicate", False) for item in results)
+    successes = sum(item["ok"] and not item.get("duplicate", False) for item in results)
+    failures = len(accounts) - successes - duplicates
     exit_code = 130 if interrupted else 2 if not configured else 1 if failures else 0
     status = ("configuration-error" if not configured else "failure" if interrupted else
               "partial-failure" if failures and successes else "failure" if failures else "dry-run" if dry else "success")
     totals = {key: sum(item["tasks"][key] for item in results) for key in ("total", "success", "already", "skipped", "failed")}
     log("--------------------------------------------------")
     body = (f"状态：{status}；模式：{'断网预演，未执行业务' if dry else '正式执行'}；"
-            f"账号总数：{len(accounts)}，成功数：{successes}，失败数：{failures}；"
+            f"账号总数：{len(accounts)}，成功数：{successes}，失败数：{failures}，重复跳过：{duplicates}；"
             f"子任务总数：{totals['total']}，成功：{totals['success']}，已完成：{totals['already']}，"
             f"跳过：{totals['skipped']}，失败：{totals['failed']}")
     log(body)
     notification = "已禁用"
+    _ql_run_footer, _ = random_text(dry_run=dry, timeout=3.0)
     try:
         if notification_selected():
             if dry:
                 notification = "断网预演：已生成脱敏通知摘要，未发送通知"
             else:
-                notification = qinglong_notify(body)
-                legacy_notifications(exit_code == 0, body)
+                notification = qinglong_notify((body + "\n" + _ql_run_footer))
+                legacy_notifications(exit_code == 0, (body + "\n" + _ql_run_footer))
     except Exception:
         notification = "通知异常（不改变业务退出码）"
     log("通知状态：" + notification)
@@ -692,10 +874,11 @@ def main():
     elif exit_code == 0:
         log("MYBT_DRY_RUN_OK：配置校验通过，未执行网络请求或业务操作")
     summary = {"applicationKey": "mybt", "status": status, "mode": "dry-run" if dry else "live",
-               "accounts": len(accounts), "succeeded": successes, "failed": failures, "tasks": totals,
+               "accounts": len(accounts), "succeeded": successes, "failed": failures, "duplicate": duplicates, "tasks": totals,
                "accountResults": results, "startTime": start_time, "finishTime": finish_time,
                "seconds": elapsed, "notification": notification, "exitCode": exit_code}
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 

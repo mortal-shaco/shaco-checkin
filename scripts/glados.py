@@ -47,7 +47,7 @@ GLADOS_EXCHANGE_PLAN=plan100|plan200|plan500 启用可选积分兑换；默认 n
 启用兑换时会查询积分，积分不足则跳过兑换而不计失败。上游默认自动兑换不会恢复。
 未显式设置 GLADOS_USER_AGENT 时，若签到返回 device-mismatch，会按 loginDevice
 切换平台 UA 重试一次；已手动指定 UA 时不擅自改写。
-GLADOS_RETRIES=0..5 为可选签到重试次数，默认 0，不重试登录失效或拒绝访问。
+GLADOS_RETRIES=0..5 仅用于只读网络故障，默认 0。验证、风控或限流停止本站操作。
 GLADOS_USER_AGENT 可覆盖浏览器标识；CHECKIN_PROXY_URL 可配置 HTTP(S) 代理。
 GLADOS_DRY_RUN=1 完全断网，仅检查配置并生成摘要，不执行通知或签到。
 QINGLONG_NOTIFY=off 关闭通知；其余通知选择和发现规则见导入契约。
@@ -96,37 +96,11 @@ STATUS_URL = "https://glados.rocks/api/user/status"
 REFERER = "https://glados.rocks/console/checkin"
 ORIGIN = "https://glados.rocks"
 SITE_KEY = "rocks"
-USER_AGENT = (
+DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
 )
-USER_AGENT_OVERRIDE = False
-PLATFORM_UA = {
-    "Windows": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    ),
-    "macOS": (
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    ),
-    "Linux": (
-        "Mozilla/5.0 (X11; Linux x86_64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    ),
-    "iPhone": (
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
-        "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
-    ),
-    "iOS": (
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
-        "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
-    ),
-    "Android": (
-        "Mozilla/5.0 (Linux; Android 14; Pixel 8) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
-    ),
-}
+USER_AGENT = DEFAULT_USER_AGENT
 MAX_RESPONSE_BYTES = 1024 * 1024
 TRUE_VALUES = {"1", "true", "yes", "on"}
 FALSE_VALUES = {"0", "false", "no", "off"}
@@ -187,7 +161,7 @@ def parse_legacy_sites() -> List[str]:
 def configure() -> None:
     global CHECKIN_URL, STATUS_URL, POINTS_URL, EXCHANGE_URL, REFERER, ORIGIN, SITE_KEY, LEGACY_SITES
     LEGACY_SITES = parse_legacy_sites()
-    global CHECKIN_TOKEN, USER_AGENT, USER_AGENT_OVERRIDE, POINTS_ENABLED, EXCHANGE_PLAN, RETRIES, PROXY_URL
+    global CHECKIN_TOKEN, USER_AGENT, POINTS_ENABLED, EXCHANGE_PLAN, RETRIES, PROXY_URL
     site = os.getenv("GLADOS_SITE", "rocks").strip().lower()
     if site not in ("rocks", "cloud", "railgun"):
         raise ValueError("GLADOS_SITE 只能是 rocks、cloud 或 railgun")
@@ -228,12 +202,7 @@ def configure() -> None:
     if not 0 <= RETRIES <= 5:
         raise ValueError("GLADOS_RETRIES 必须是 0 到 5 的整数")
     override = os.getenv("GLADOS_USER_AGENT", "").strip()
-    if override:
-        USER_AGENT = override
-        USER_AGENT_OVERRIDE = True
-    else:
-        USER_AGENT_OVERRIDE = False
-        USER_AGENT = PLATFORM_UA["Windows"]
+    USER_AGENT = override or DEFAULT_USER_AGENT
     if any(ord(c) < 32 or ord(c) == 127 for c in USER_AGENT):
         raise ValueError("GLADOS_USER_AGENT 不能包含控制字符")
     PROXY_URL = os.getenv("CHECKIN_PROXY_URL", "").strip()
@@ -309,10 +278,25 @@ def safe_business_text(value: Any, limit: int = 160) -> str:
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise RuntimeError("接口重定向已阻止，未转发凭据")
+        return None
 
 
-def request_json(
+class ServiceProtection(RuntimeError):
+    pass
+
+
+class ServicePaused(RuntimeError):
+    pass
+
+
+class TransientRead(RuntimeError):
+    pass
+
+
+PROTECTED_DOMAINS = set()
+
+
+def request_json_once(
     method: str,
     url: str,
     cookie: str,
@@ -323,6 +307,9 @@ def request_json(
 ) -> Dict[str, Any]:
     origin = ORIGIN
     referer = REFERER
+    host = urllib.parse.urlsplit(url).hostname
+    if cookie and host in PROTECTED_DOMAINS:
+        raise ServicePaused("站点已停止后续操作")
     if legacy_form:
         parsed = urllib.parse.urlsplit(url)
         if (parsed.scheme != "https" or parsed.netloc not in LEGACY_SITES
@@ -357,27 +344,63 @@ def request_json(
             handlers.append(urllib.request.ProxyHandler({"http": PROXY_URL, "https": PROXY_URL}))
         with urllib.request.build_opener(*handlers).open(request, timeout=timeout) as response:
             status = getattr(response, "status", 200)
+            if cookie and response.headers.get("cf-mitigated","").lower() == "challenge":
+                PROTECTED_DOMAINS.add(host)
+                raise ServiceProtection("站点要求人工验证，请在官网完成")
             body = response.read(MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as exc:
-        raise RuntimeError("接口返回 HTTP {}".format(exc.code))
+        if cookie and (exc.code in {403,412,418,429,451,503} or 300 <= exc.code < 400):
+            PROTECTED_DOMAINS.add(host)
+            raise ServiceProtection(f"站点限制请求（HTTP {exc.code}），请在官方入口确认") from None
+        if exc.code in {408,500,502,503,504}:
+            if cookie and (exc.headers or {}).get("cf-mitigated","").lower() == "challenge":
+                PROTECTED_DOMAINS.add(host)
+                raise ServiceProtection("站点要求人工验证，请在官网完成") from None
+            raise TransientRead(f"接口返回 HTTP {exc.code}") from None
+        raise RuntimeError("接口返回 HTTP {}".format(exc.code)) from None
     except urllib.error.URLError as exc:
         reason = getattr(exc, "reason", None)
         reason_name = type(reason).__name__ if reason is not None else "网络错误"
-        raise RuntimeError("网络请求失败（{}）".format(reason_name))
+        raise TransientRead("网络请求失败（{}）".format(reason_name)) from None
     except TimeoutError:
-        raise RuntimeError("网络请求超时")
+        raise TransientRead("网络请求超时") from None
 
     if status < 200 or status >= 300:
         raise RuntimeError("接口返回 HTTP {}".format(status))
     if len(body) > MAX_RESPONSE_BYTES:
         raise RuntimeError("接口响应超过 1 MiB 安全上限")
+    if cookie and body.lstrip().startswith(b"<") and re.search(rb"challenge-platform|cf-chl-|turnstile|just a moment",body,re.I):
+        PROTECTED_DOMAINS.add(host)
+        raise ServiceProtection("站点要求人工验证，请在官网处理")
     try:
         result = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise RuntimeError("接口未返回有效 JSON")
     if not isinstance(result, dict):
         raise RuntimeError("接口 JSON 顶层结构无效")
+    message = str(result.get("message") or result.get("msg") or "")
+    if cookie and (is_device_mismatch(result) or str(result.get("code")) in {"403","429"}
+                   or re.search(r"人机验证|设备验证|访问受限|请求频繁|captcha",message,re.I)):
+        PROTECTED_DOMAINS.add(host)
+        raise ServiceProtection("站点要求核验登录设备、验证或限制请求，请在官方入口处理")
     return result
+
+
+def request_json(method, url, cookie, timeout, payload=None, user_agent=None, legacy_form=False):
+    attempts = RETRIES + 1 if method == "GET" and cookie else 1
+    for attempt in range(attempts):
+        try:
+            return request_json_once(method,url,cookie,timeout,payload,user_agent,legacy_form)
+        except TransientRead as error:
+            if attempt + 1 == attempts:
+                raise
+            log(f"只读请求暂不可用（{error}），等待后重试")
+            time.sleep(min(attempt+1,3))
+
+
+def mask_identity(name):
+    name = str(name or "")
+    return name[0]+"***" if re.fullmatch(r"[A-Za-z\u3400-\u9fff][A-Za-z0-9 _\u3400-\u9fff]{1,40}",name) else "已确认"
 
 
 def is_device_mismatch(response: Dict[str, Any]) -> bool:
@@ -450,7 +473,7 @@ def parse_status(response: Dict[str, Any]) -> Tuple[str, str]:
         raise RuntimeError("账号身份含敏感内容或控制字符，已禁止输出")
     if data.get("leftDays") is None:
         raise RuntimeError("状态响应缺少剩余天数")
-    return identity, str(numeric(data["leftDays"], "剩余天数"))
+    return mask_identity(identity), str(numeric(data["leftDays"], "剩余天数"))
 
 
 def parse_points(response: Dict[str, Any]) -> Dict[str, int]:
@@ -470,39 +493,9 @@ def parse_points(response: Dict[str, Any]) -> Dict[str, int]:
 
 
 def perform_checkin(cookie: str, timeout: float) -> Tuple[str, str, Dict[str, Any]]:
-    current_ua = USER_AGENT
-    device_retried = False
-    for attempt in range(RETRIES + 1):
-        try:
-            response = request_json(
-                "POST", CHECKIN_URL, cookie, timeout, {"token": CHECKIN_TOKEN}, user_agent=current_ua
-            )
-            if is_device_mismatch(response) and not device_retried:
-                device = str(response.get("loginDevice") or "")
-                if USER_AGENT_OVERRIDE:
-                    raise RuntimeError(
-                        "登录设备不匹配（loginDevice={}）；已使用配置的 GLADOS_USER_AGENT，请改为提取 Cookie 时浏览器的 User-Agent".format(
-                            device or "未知"
-                        )
-                    )
-                recover_ua = PLATFORM_UA.get(device)
-                if recover_ua and recover_ua != current_ua:
-                    log("设备平台不匹配（loginDevice={}），切换 UA 重试一次".format(device or "未知"))
-                    device_retried = True
-                    current_ua = recover_ua
-                    response = request_json(
-                        "POST", CHECKIN_URL, cookie, timeout, {"token": CHECKIN_TOKEN}, user_agent=current_ua
-                    )
-                # 若仍不匹配，交由 classify_checkin 抛出明确错误。
-            outcome, message = classify_checkin(response)
-            return outcome, message, response
-        except Exception as exc:
-            message = safe_business_text(exc)
-            if attempt == RETRIES or any(marker in message for marker in ("登录", "拒绝", "设备", "HTTP 401", "HTTP 403", "重定向")):
-                raise
-            log("签到重试 {}/{}：{}".format(attempt + 1, RETRIES, message))
-            time.sleep(min(attempt + 1, 3))
-    raise RuntimeError("签到未取得结果")
+    response = request_json("POST",CHECKIN_URL,cookie,timeout,{"token":CHECKIN_TOKEN},user_agent=USER_AGENT)
+    outcome,message = classify_checkin(response)
+    return outcome,message,response
 
 
 def perform_exchange(cookie: str, timeout: float, points_balance: Optional[int]) -> Tuple[str, str]:
@@ -574,6 +567,16 @@ def run_account(index: int, cookie: str, timeout: float, dry_run: bool) -> Dict[
             else:
                 stats["already" if outcome == "already" else "success"] += 1
                 log("{} {} {}（{:.2f}秒）".format(prefix, "☑️" if outcome == "already" else "✅", message, time.monotonic() - stage_started))
+        except ServicePaused as error:
+            stats["skipped"] += 1
+            log(f"{prefix} ⏭️ {error}（{time.monotonic()-stage_started:.2f}秒）")
+        except TransientRead as error:
+            stats["failed"] += 1
+            errors.append(str(error))
+            log(f"{prefix} ❌ {error}（{time.monotonic()-stage_started:.2f}秒）")
+            if name == "签到请求" and EXCHANGE_PLAN != "none":
+                metrics.clear()
+                checkin_metrics.clear()
         except Exception as exc:
             stats["failed"] += 1
             # 所有内部异常仅打印已知错误，未知异常不输出原文。
@@ -647,24 +650,11 @@ def legacy_perform_checkin(
     domain: str,
     cookie: str,
     timeout: float,
-    ua_cache: Dict[str, str],
-) -> Tuple[str, str, str, str]:
+) -> Tuple[str, str, str]:
     url = "https://{}/api/user/checkin".format(domain)
     form = {"token": domain}
-    start_ua = ua_cache.get("_last") or USER_AGENT
-    payload = legacy_request_json("POST", url, cookie, timeout, form=form, user_agent=start_ua)
-    if payload.get("code") in (4, "4") and payload.get("reason") == "device-mismatch":
-        login_device = str(payload.get("loginDevice") or "")
-        recover = ua_cache.get(login_device) or PLATFORM_UA.get(login_device)
-        if recover and recover != start_ua and not USER_AGENT_OVERRIDE:
-            if login_device in PLATFORM_UA:
-                ua_cache[login_device] = PLATFORM_UA[login_device]
-            payload = legacy_request_json("POST", url, cookie, timeout, form=form, user_agent=recover)
-            start_ua = recover
-    outcome, message, points = legacy_classify_checkin(payload)
-    if outcome in ("success", "alreadyComplete"):
-        ua_cache["_last"] = start_ua
-    return outcome, message, points, start_ua
+    payload = legacy_request_json("POST",url,cookie,timeout,form=form,user_agent=USER_AGENT)
+    return legacy_classify_checkin(payload)
 
 
 def legacy_query_points(domain: str, cookie: str, timeout: float, ua: str) -> str:
@@ -722,6 +712,9 @@ def legacy_run_stage(
         icon = ICONS.get(outcome, ICONS["success"])
         log("{} {} {}（{:.2f}秒）".format(prefix, icon, message, time.monotonic() - started))
         return outcome, message
+    except ServicePaused as exc:
+        log("{} {} {}（{:.2f}秒）".format(prefix,ICONS["skipped"],exc,time.monotonic()-started))
+        return "skipped",str(exc)
     except RuntimeError as exc:
         message = safe_business_text(exc)
         log("{} {} {}（{:.2f}秒）".format(prefix, ICONS["failure"], message, time.monotonic() - started))
@@ -752,7 +745,6 @@ def legacy_run_account(
     stage_no = 0
 
     for domain in sites:
-        ua_cache: Dict[str, str] = {}
         current_ua = USER_AGENT
         log("[账号{}] 站点 {} 开始".format(index, domain))
 
@@ -764,8 +756,8 @@ def legacy_run_account(
             days, found = legacy_query_status(domain, cookie, timeout, ua)
             nonlocal identity
             if found:
-                identity = found
-                return "success", "身份：{}；剩余：{}".format(found, days)
+                identity = mask_identity(found)
+                return "success", "身份：{}；剩余：{}".format(identity, days)
             return "success", "剩余：{}".format(days)
 
         outcome, message = legacy_run_stage(prefix, "查询剩余天数", dry_run, status_action)
@@ -776,7 +768,7 @@ def legacy_run_account(
         else:
             stats["failed"] += 1
             errors.append("{}:{}".format(domain, message))
-            # 状态失败不阻断签到
+            # 普通状态故障保留后续签到；站点验证由请求层停止。
 
         stage_no += 1
         prefix = "[账号{}][{}/{}]".format(index, stage_no, total_stages)
@@ -784,9 +776,8 @@ def legacy_run_account(
         checkin_outcome = "failure"
 
         def checkin_action(domain=domain):
-            nonlocal current_ua, checkin_outcome
-            outcome_local, msg, points, used_ua = legacy_perform_checkin(domain, cookie, timeout, ua_cache)
-            current_ua = used_ua
+            nonlocal checkin_outcome
+            outcome_local, msg, points = legacy_perform_checkin(domain,cookie,timeout)
             checkin_outcome = outcome_local
             detail = msg if points in ("0", "") else "{}，获得 {} 积分".format(msg, points)
             return outcome_local, detail
@@ -794,7 +785,8 @@ def legacy_run_account(
         outcome, message = legacy_run_stage(prefix, "执行签到", dry_run, checkin_action)
         if outcome == "skipped":
             stats["skipped"] += 1
-            domain_ok += 1
+            if dry_run:
+                domain_ok += 1
         elif outcome == "alreadyComplete":
             stats["already"] += 1
             domain_ok += 1
@@ -1030,25 +1022,110 @@ def print_summary(summary: Dict[str, Any]) -> None:
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 def main() -> int:
+    PROTECTED_DOMAINS.clear()
     overall_started = time.monotonic()
     started_at = now_text()
     dry_run = truthy("GLADOS_DRY_RUN") or os.getenv("GLADOS_RAILGUN_DRY_RUN", "").strip().lower() in TRUE_VALUES | {"y"}
     print("=" * 56)
     print("{} | 独立维护版".format(TASK_NAME))
-    print("开始时间：{}".format(started_at))
+    print("🚀 开始时间：{}".format(started_at))
     print("运行模式：{}".format("DRY_RUN（完全断网）" if dry_run else "LIVE"))
     print("=" * 56, flush=True)
 
     try:
         configure()
         timeout = parse_timeout()
-        accounts = load_accounts()
+        accounts = list(dict.fromkeys(load_accounts()))
     except ValueError as exc:
         log("账号数量：0")
         log("[0/0] ❌ 配置错误：{}".format(safe_business_text(exc)))
         body = "账号总数：0；成功：0；失败：1；状态：配置错误"
-        notify_state = notify_summary(TASK_NAME, body, dry_run)
+        footer, _ = random_text(dry_run=True,timeout=3.0)
+        notify_state = notify_summary(TASK_NAME, body + "\n" + footer, dry_run)
         finished_at = now_text()
         print("-" * 56)
         print("账号结果：总数 0，成功 0，失败 1")
@@ -1066,6 +1143,7 @@ def main() -> int:
             "startedAt": started_at,
             "finishedAt": finished_at,
         })
+        print(footer,flush=True)
         return 2
 
     log("账号数量：{}".format(len(accounts)))
@@ -1082,8 +1160,9 @@ def main() -> int:
                    for i, cookie in enumerate(accounts, 1)]
     else:
         results = [run_account(i, cookie, timeout, dry_run) for i, cookie in enumerate(accounts, 1)]
-    account_success = sum(1 for item in results if item["ok"])
-    account_failed = len(results) - account_success
+    account_skipped = sum(not dry_run and item["stats"]["total"] == item["stats"]["skipped"] for item in results)
+    account_success = sum(item["ok"] and (dry_run or item["stats"]["total"] != item["stats"]["skipped"]) for item in results)
+    account_failed = len(results) - account_success - account_skipped
     task_stats = {
         key: sum(item["stats"][key] for item in results)
         for key in ("total", "success", "already", "skipped", "failed")
@@ -1101,14 +1180,14 @@ def main() -> int:
         status = "failure"
         exit_code = 1
 
-    body = "账号总数：{}；成功：{}；失败：{}；状态：{}".format(
-        len(results), account_success, account_failed, status
-    )
-    notify_state = notify_summary(TASK_NAME, body, dry_run)
+    body = "账号总数：{}；成功：{}；失败：{}；跳过：{}；状态：{}".format(
+        len(results),account_success,account_failed,account_skipped,status)
+    footer, _ = random_text(dry_run=dry_run or bool(PROTECTED_DOMAINS),timeout=3.0)
+    notify_state = notify_summary(TASK_NAME,body+"\n"+footer,dry_run)
     finished_at = now_text()
     elapsed = time.monotonic() - overall_started
     print("\n" + "-" * 56)
-    print("账号结果：总数 {}，成功 {}，失败 {}".format(len(results), account_success, account_failed))
+    print("账号结果：总数 {}，成功 {}，失败 {}，跳过 {}".format(len(results),account_success,account_failed,account_skipped))
     print(
         "子任务结果：总数 {total}，成功 {success}，已完成 {already}，跳过 {skipped}，失败 {failed}".format(
             **task_stats
@@ -1121,7 +1200,7 @@ def main() -> int:
     print_summary({
         "status": status,
         "mode": "dry-run" if dry_run else "live",
-        "accounts": {"total": len(results), "success": account_success, "failed": account_failed},
+        "accounts": {"total":len(results),"success":account_success,"failed":account_failed,"skipped":account_skipped},
         "tasks": {
             "total": task_stats["total"],
             "success": task_stats["success"],
@@ -1134,6 +1213,7 @@ def main() -> int:
         "startedAt": started_at,
         "finishedAt": finished_at,
     })
+    print(footer,flush=True)
     return exit_code
 
 

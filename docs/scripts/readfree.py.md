@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/readfree.py`
 - 青龙命令：`python3 scripts/readfree.py`
 - 建议 Cron：`26 10 * * *`
-- 发布哈希：`579a1d3c238a288fc78a22a2bed97cf130e167b266fc2a48a833ae3fd313f782`
+- 发布哈希：`f705cb6073b192f9bdaa7ad34e035c2ed0ca2594bdd5e243836453b907dc7543`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -75,7 +75,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `579a1d3c238a288fc78a22a2bed97cf130e167b266fc2a48a833ae3fd313f782`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1aac1845bed1f454`。
+SHA-256 `f705cb6073b192f9bdaa7ad34e035c2ed0ca2594bdd5e243836453b907dc7543`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1aac1845bed1f454`。
 
 ## 副作用与风险
 

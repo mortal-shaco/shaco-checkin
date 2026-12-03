@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/sudojia_wnna.js`
 - 青龙命令：`node scripts/sudojia_wnna.js`
 - 建议 Cron：`29 0 * * *`
-- 发布哈希：`a050e3a9198a989d1b7e04de4c802aa14589e274b0aed7b159af5a51a93c17b5`
-- 许可证：`GPL-3.0`
+- 发布哈希：`930b1356a64e505223c5eca3d86d890c0fcfe28951cb2d7c263669ce06b3c581`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -15,6 +15,8 @@
 - 换行多账号独立执行，失败闭合并汇总退出状态
 - 完全断网预演、分阶段脱敏日志和单行结构化任务汇总
 - 青龙通知摘要，通知不可用不改变业务退出码
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
 
 ## 环境变量与参数
 
@@ -69,7 +71,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `a050e3a9198a989d1b7e04de4c802aa14589e274b0aed7b159af5a51a93c17b5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/364d0c6592e14300`。
+SHA-256 `930b1356a64e505223c5eca3d86d890c0fcfe28951cb2d7c263669ce06b3c581`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/364d0c6592e14300`。
 
 ## 副作用与风险
 
@@ -78,4 +80,4 @@ SHA-256 `a050e3a9198a989d1b7e04de4c802aa14589e274b0aed7b159af5a51a93c17b5`；基
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/wx_mini/sudojia_wnna.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/364d0c6592e14300/sudojia_wnna.js`。

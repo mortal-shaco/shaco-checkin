@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/cf_workers.js`
 - 青龙命令：`node scripts/worker.js`
 - 建议 Cron：`42 10 * * *`
-- 发布哈希：`4ba6e2e092fdc116a1c9413aadbf1ec2ccf2c3851b6c562eeef70df3477708cb`
+- 发布哈希：`3891b30f451d4355d68bcb5dd8e88c6db8602b67472c8d1e4bea1c1b5f904a6d`
 - 许可证：`Apache-2.0`
 
 ## 脚本功能
@@ -14,6 +14,8 @@
 - 青龙定时和终端手动执行、多账号独立处理与旧参数兼容
 - 断网预演、业务成功校验、超时及脱敏结构化日志
 - 按青龙通知策略发送汇总，可选官方 Telegram 通知
+- 在既有开始时间行显示启动图标，保留旧运行模式、统计字段和退出码。
+- 把原有各阶段真实结果汇总为独立任务统计，保留原机器摘要键与退出码。
 
 ## 环境变量与参数
 
@@ -124,7 +126,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `4ba6e2e092fdc116a1c9413aadbf1ec2ccf2c3851b6c562eeef70df3477708cb`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a497ca3639ff7639`。
+SHA-256 `3891b30f451d4355d68bcb5dd8e88c6db8602b67472c8d1e4bea1c1b5f904a6d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a497ca3639ff7639`。
 
 ## 副作用与风险
 

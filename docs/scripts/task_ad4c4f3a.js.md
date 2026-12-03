@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_ad4c4f3a.js`
 - 青龙命令：`node scripts/task_ad4c4f3a.js`
 - 建议 Cron：`39 8 * * *`
-- 发布哈希：`b2b322f66f1c6cfe6964b0e4660cb9f14ba64418344c1bb628436ad63bac9eb1`
+- 发布哈希：`85acb421578b4483587043420ded6336b90c61a3e885652cf1aa29e31bce059f`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -91,7 +91,7 @@ ABYSSWORLD_TOKEN（或兼容 TOKEN）每个非空行一个账号 Token；可选�
 
 ## 验证与兼容性
 
-SHA-256 `b2b322f66f1c6cfe6964b0e4660cb9f14ba64418344c1bb628436ad63bac9eb1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ad4c4f3ab8ede7e1`。
+SHA-256 `85acb421578b4483587043420ded6336b90c61a3e885652cf1aa29e31bce059f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ad4c4f3ab8ede7e1`。
 
 ## 副作用与风险
 

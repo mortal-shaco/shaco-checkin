@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/isvoro_checkin.py`
 - 青龙命令：`python3 scripts/isvoro_checkin.py`
 - 建议 Cron：`6 10 * * *`
-- 发布哈希：`835448bf0e955145dbb47a29856be1f7f65263098164403eaf339cdc3c7156b9`
+- 发布哈希：`98391c0ff02083464bd9d93dde53f1cd1607f052d12628e1bea67eb5e2ebb93f`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -106,7 +106,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `835448bf0e955145dbb47a29856be1f7f65263098164403eaf339cdc3c7156b9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1459eae4ec890c40`。
+SHA-256 `98391c0ff02083464bd9d93dde53f1cd1607f052d12628e1bea67eb5e2ebb93f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1459eae4ec890c40`。
 
 ## 副作用与风险
 

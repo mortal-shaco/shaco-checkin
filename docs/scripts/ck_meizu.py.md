@@ -4,17 +4,15 @@
 - 脚本路径：`scripts/ck_meizu.py`
 - 青龙命令：`python3 scripts/ck_meizu.py`
 - 建议 Cron：`30 1 * * *`
-- 发布哈希：`650579e26283ca3a4053e6b12357ecca4be9ed382a9f40a5cf63d9326f9013ce`
+- 发布哈希：`76dce030d465c8d356b4f585bc4ea558d3daeb2e2b02f6be26b6b9befffeee10`
 - 许可证：`MIT`
 
 ## 脚本功能
 
-- 每日社区签到及今日已签到识别，无法确认的响应按失败处理。
-- 查询并显示官方返回的公开 UID；接口返回昵称、用户名或显示名称时一并显示。
-- 显式设置次数后执行活动编号 2 的连续抽奖，保留五秒间隔及逐次奖励结果，默认不抽奖。
-- 逐行多账号独立处理，任一账号失败则非零退出。
-- 完全断网预演、分阶段脱敏日志、账号与任务统计、单行结构化汇总。
-- 通过青龙通知模块发送脱敏结果并支持全局关闭；断网预演仅展示通知预览。
+- 每日签到，用官方明确状态区分今日已完成与本次成功。
+- 查询活动账号并显示官方 UID 尾号。
+- 仅 MEIZU_DRAW_COUNT 大于零时，每账号分次执行活动编号 2。保留五秒间隔和奖励名单，对异常回执停止。
+- 统一输出脱敏账号、模式和逐阶段耗时，分别统计任务与账号；已列入的通知和终端共用尾句。
 
 ## 环境变量与参数
 
@@ -76,7 +74,7 @@ MEIZU_COOKIE 每个非空行一个账号，逐个独立执行；同行完整 Coo
 
 ## 验证与兼容性
 
-SHA-256 `650579e26283ca3a4053e6b12357ecca4be9ed382a9f40a5cf63d9326f9013ce`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/92c9eab51e75cca3`。
+SHA-256 `76dce030d465c8d356b4f585bc4ea558d3daeb2e2b02f6be26b6b9befffeee10`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/92c9eab51e75cca3`。
 
 ## 副作用与风险
 
@@ -86,4 +84,4 @@ SHA-256 `650579e26283ca3a4053e6b12357ecca4be9ed382a9f40a5cf63d9326f9013ce`；基
 
 ## 许可证与来源
 
-上游 `yuxian158/check` / `dailycheckin_scripts/ck_meizu.py` / `723c834f121ff4eef2dec7afe521071a7efff1a9`。
+作者自有来源 `candidates/92c9eab51e75cca3/ck_meizu.py`。

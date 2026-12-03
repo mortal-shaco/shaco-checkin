@@ -2,6 +2,7 @@
 # name: 2cycdx自动签到
 # cron: 45 0 * * *
 # publish-path: scripts/2cycdx.py
+# qinglong-notification-tasks: 核验账号配置,论坛签到
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2024 Tgkkez
 # Copyright (c) 2023 Ripple
@@ -47,6 +48,89 @@ import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 import argparse
 import fnmatch
 import json
@@ -65,6 +149,9 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 TITLE = "二次元虫洞论坛签到"
+ACCOUNT_STEPS = ("核验账号配置", "论坛签到")
+SUMMARY_LABELS = {"success": "✅ 成功", "already_complete": "☑️ 已完成",
+                  "skipped": "⏭️ 跳过", "failed": "❌ 失败"}
 PUBLISH_PATH = "scripts/2cycdx.py"
 OLD = "2cycd"
 NEW = "2cycdx"
@@ -73,7 +160,6 @@ NEW_ORIGIN = "https://www.2cycdx.com"
 CREDENTIAL_FIELDS = {OLD: "CYCD_COOKIE", NEW: "CYCDX_COOKIE"}
 PAGE_PATH = "/plugin.php?id=dc_signin"
 SIGN_PATH = "/plugin.php?id=dc_signin:sign&inajax=1"
-HITOKOTO_URL = "https://v1.hitokoto.cn/?encode=json"
 DEFAULT_TEXT = "记上一笔，hold住我的快乐！"
 OLD_USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -361,24 +447,8 @@ def forum_request(site, cookie, data=None, charset="utf-8"):
 
 
 def signin_text(site):
-    try:
-        raw, _ = request_text(
-            HITOKOTO_URL, headers={"Accept": "application/json", "User-Agent": "Mozilla/5.0"},
-            timeout=min(site.timeout, 8.0), limit=16384, redirects=site.name == NEW,
-        )
-        quote = json.loads(raw)
-        text = normalized(quote.get("hitokoto"))
-        attribution = normalized(quote.get("from_who"))
-        source = normalized(quote.get("from"))
-        if source:
-            attribution += f"《{source}》"
-        separator = " —— " if normalized(quote.get("from_who")) else " ——"
-        result = text + separator + attribution if attribution else text
-        if text and len(result) <= 280:
-            return result
-    except (HTTPError, URLError, TimeoutError, ValueError, AttributeError, OSError):
-        pass
-    return site.fallback
+    text, _ = random_text([site.fallback], timeout=min(site.timeout, 8.0))
+    return text
 
 
 def preflight(site, cookie):
@@ -473,49 +543,82 @@ def main(argv=None, env=None):
     selected = args.site if args.site is not None else env.get("CYCD_SITE", "").strip()
     dry = env.get("CYCD_DRY_RUN", "").strip().lower() in ON
     started = time.monotonic()
+    log(f"========== {TITLE} ==========")
+    log(f"🕐 开始时间 {datetime.now():%Y-%m-%d %H:%M:%S} · 运行模式 {'断网预演' if dry else '正式运行'}")
     success = already = skipped = failed = 0
+    tasks = {step: dict.fromkeys(SUMMARY_LABELS, 0) for step in ACCOUNT_STEPS}
+    account_results = []
     try:
         if selected and selected not in CREDENTIAL_FIELDS:
             raise ConfigError("站点只能设置为 2cycd 或 2cycdx")
         groups = configurations(env, selected)
     except ConfigError as exc:
-        log(f"配置错误 {exc}")
+        log(f"❌ 配置错误 · {exc}")
         groups = []
+    account_count = sum(len(accounts) for _, accounts in groups)
+    log(f"📋 账号总数 {account_count}")
+    processed = 0
     for site, accounts in groups:
         for index, cookie in enumerate(accounts, 1):
+            processed += 1
             label = f"{site.name} 账号 {index}"
             account_started = time.monotonic()
-            log(f"{label} · {'断网预演' if dry else '读取今日签到状态'}")
+            log(f"==== 账号 {processed}/{account_count} 开始 · {label} ====")
+            log(f"{label} · 阶段 1/2 {ACCOUNT_STEPS[0]} · ✅ 站点与凭据归属已核验 · "
+                f"耗时 {time.monotonic() - account_started:.2f} 秒")
+            tasks[ACCOUNT_STEPS[0]]["success"] += 1
+            phase_started = time.monotonic()
+            log(f"{label} · 阶段 2/2 {ACCOUNT_STEPS[1]} · 开始")
             if dry:
-                skipped += 1
-                log(f"{label} · 预演通过，未请求网络")
-                continue
-            try:
-                outcome, detail = sign_account(site, cookie)
-            except ConfigError as exc:
-                outcome, detail = "failed", str(exc)
-            except (URLError, OSError, Unconfirmed):
-                outcome, detail = "failed", "网络或签到页面异常"
+                outcome, detail = "skipped", "预演通过，未请求网络"
+            else:
+                try:
+                    outcome, detail = sign_account(site, cookie)
+                except ConfigError as exc:
+                    outcome, detail = "failed", str(exc)
+                except (URLError, OSError, Unconfirmed):
+                    outcome, detail = "failed", "网络或签到页面异常"
             success += outcome == "success"
             already += outcome == "already"
+            skipped += outcome == "skipped"
             failed += outcome == "failed"
-            log(f"{label} · {detail}，耗时 {time.monotonic() - account_started:.2f} 秒")
+            state = "already_complete" if outcome == "already" else outcome
+            tasks[ACCOUNT_STEPS[1]][state] += 1
+            elapsed = time.monotonic() - account_started
+            log(f"{label} · 阶段 2/2 {ACCOUNT_STEPS[1]} · {SUMMARY_LABELS[state]} · {detail} · "
+                f"耗时 {time.monotonic() - phase_started:.2f} 秒")
+            account_results.append({"index": processed, "site": site.name, "status": state, "elapsedSeconds": round(elapsed, 3)})
+            log(f"📊 {label} · 签到统计 · {SUMMARY_LABELS[state]}")
+            log(f"==== 账号 {processed} 结束 · 耗时 {elapsed:.2f} 秒 ====")
+            log(f"📊 账号进度 {processed}/{account_count} ({100 * processed / account_count:.1f}%)")
 
     total = success + already + skipped + failed
     status = "configuration-error" if not groups else (
         "partial-failure" if failed and failed < total else "failure" if failed else "dry-run" if dry else "success"
     )
     code = 2 if not groups else int(failed > 0)
-    body = f"状态 {status}，共 {total} 个账号，成功 {success}，已完成 {already}，跳过 {skipped}，失败 {failed}"
-    delivery = notify(env, dry, body)
-    log(f"{body}，通知 {delivery}，耗时 {time.monotonic() - started:.2f} 秒")
+    totals = (success, already, skipped, failed)
+    body_lines = [f"📋 共 {total} 个账号 · 状态 {status}",
+                  *(f"{label} {count}" for label, count in zip(SUMMARY_LABELS.values(), totals)),
+                  *(step + " · " + "，".join(f"{SUMMARY_LABELS[state]} {count}" for state, count in counts.items())
+                    for step, counts in tasks.items()),
+                  *(f"账号 {row['index']} · {row['site']} · {SUMMARY_LABELS[row['status']]} · 耗时 {row['elapsedSeconds']:.2f} 秒"
+                    for row in account_results)]
+    body = "\n".join(body_lines)
+    footer, _ = random_text(dry_run=dry or not groups, timeout=3.0)
+    delivery = notify(env, dry, f"{body}\n{footer}")
+    log("========== 签到统计汇总 ==========")
+    for line in body_lines:
+        log(line)
+    log(f"完成时间 {datetime.now():%Y-%m-%d %H:%M:%S} · 通知 {delivery} · 耗时 {time.monotonic() - started:.2f} 秒")
     summary = {
         "task": TITLE, "mode": "dry-run" if dry else "live", "status": status, "accounts": total,
         "success": success + already, "failed": failed,
         "tasks": {"total": total, "success": success, "alreadyComplete": already, "skipped": skipped, "failed": failed},
-        "notification": delivery, "exitCode": code,
+        "accountResults": account_results, "task_details": tasks, "notification": delivery, "exitCode": code,
     }
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
+    print(footer)
     return code
 
 

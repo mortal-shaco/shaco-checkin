@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/jc_checkin.py`
 - 青龙命令：`python3 scripts/jc_checkin.py`
 - 建议 Cron：`45 2 * * *`
-- 发布哈希：`f9cec2788662c5764834e4aab46aab7e1d3944f28c10a8618b4f1559fb20e68e`
+- 发布哈希：`fe17f8c0d31318d6fc9a88293061823e9710e9b6a07e72136de29f890374f1dd`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -16,6 +16,7 @@
 - HTTPS 证书校验、请求超时、响应大小限制和拒绝重定向
 - 断网预演、阶段统计及单行 TASK_SUMMARY 汇总
 - 青龙脱敏通知及显式开启的 HTTPS PushPlus 兼容推送
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -105,7 +106,7 @@ JC_ACCOUNTS 每个非空行一个邮箱|密码，仅按首个 | 分割；密码�
 
 ## 验证与兼容性
 
-SHA-256 `f9cec2788662c5764834e4aab46aab7e1d3944f28c10a8618b4f1559fb20e68e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fd9b2a23e39332a5`。
+SHA-256 `fe17f8c0d31318d6fc9a88293061823e9710e9b6a07e72136de29f890374f1dd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fd9b2a23e39332a5`。
 
 ## 副作用与风险
 

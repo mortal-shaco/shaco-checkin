@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/punch.py`
 - 青龙命令：`python3 scripts/punch.py`
 - 建议 Cron：`24 11 * * *`
-- 发布哈希：`e7d3ac53d4504876cd6d3b8a9734bfd3a26e5ec40eab208fbbf6d27601b4f460`
+- 发布哈希：`197dd72d90a2f3388e0d2e690eca938a8304f1e3464924b383692c7d098e1520`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -140,7 +140,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e7d3ac53d4504876cd6d3b8a9734bfd3a26e5ec40eab208fbbf6d27601b4f460`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b5e39961b8952301`。
+SHA-256 `197dd72d90a2f3388e0d2e690eca938a8304f1e3464924b383692c7d098e1520`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b5e39961b8952301`。
 
 ## 副作用与风险
 

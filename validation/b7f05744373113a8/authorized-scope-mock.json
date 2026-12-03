@@ -1,0 +1,57 @@
+{
+  "catalogId": "b7f05744373113a8",
+  "publicPath": "scripts/hykb_gamesign.js",
+  "publicCron": "50 1 * * *",
+  "previousPublicSha256": "5dea01fa7511e94d8c073c723b31e93fab79474f0a74c8f65dda0bb2069927ae",
+  "candidateSha256": "8aacf46fd1d0b66c64e711b8bb7ce4b39fac78cf95538e3ef0a99f271b5d2a8e",
+  "releaseSha256": "1d1928016c60b8a49c1a9edaedb7c2ff2b95519a28404f8b874f555f445cfff2",
+  "offlineMockCount": 5,
+  "applicationMocks": {
+    "normal": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/b7f05744373113a8/scripts/mock-normal.log",
+      "logSha256": "06b4b4dcd6a8770867e35068dd3db1e9d8e7455a2971c1055b417ba0e7bbbddf",
+      "case": "normal"
+    },
+    "manual": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/b7f05744373113a8/scripts/mock-manual.log",
+      "logSha256": "171071e8f79efea66269bbcb1c83c5714e9567b17a3481e2558affffeb29f418",
+      "case": "manual"
+    },
+    "protected": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/b7f05744373113a8/scripts/mock-protected.log",
+      "logSha256": "ff37d4f588e3f03ac5c25e334a8cd92bd71623054edb1be7e6797674251f42e5",
+      "case": "protected"
+    },
+    "rate": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/b7f05744373113a8/scripts/mock-rate.log",
+      "logSha256": "035dfcbee8a0a8ac3d7457b4f80aa3040d0e770669b562b70ff704dd749acf35",
+      "case": "rate"
+    },
+    "dry": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/b7f05744373113a8/scripts/mock-dry.log",
+      "logSha256": "3c67ca97c3f5a458e38c73fb0683be1da12a76844a56f9f6a0efc3473039f201",
+      "case": "dry"
+    }
+  },
+  "packagedCli": {
+    "default": {
+      "path": ".cache/concentrated-release-20261202/approved-safe-fallbacks/b7f05744373113a8/scripts/cli-default.log",
+      "logSha256": "b3f379ca80ebe50c9d70b701f0452fabe8844d7cd9e0596e16ddc39a9ae23d2b",
+      "case": "default"
+    }
+  },
+  "networkAndWritesDenied": true,
+  "realAccountRequests": false,
+  "businessResult": "not-verified",
+  "verifiedFunctionalScope": [
+    "读取官方活动列表",
+    "用本人会话核验活动身份",
+    "提交普通活动每日签到",
+    "区分成功和已签到回执"
+  ],
+  "manualMigration": [
+    "旧试玩和分享开关保留为指引。符合活动要求的实际试玩、分享及保护验证由本人在好游快爆官方 App 完成。"
+  ],
+  "schedulePreserved": true,
+  "validationBoundary": "offline-only"
+}

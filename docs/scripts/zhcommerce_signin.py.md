@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/zhcommerce_signin.py`
 - 青龙命令：`python3 scripts/zhcommerce_signin.py`
 - 建议 Cron：`45 7 * * *`
-- 发布哈希：`2480c082b291516d07e13ccb38a54a7e3ff184f0a6167ee1600de93b88e25e47`
+- 发布哈希：`da426a2bf94ca6848a79cd23a592c3d7bc4efa40c9988d717f62a945e84fb48a`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -118,7 +118,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2480c082b291516d07e13ccb38a54a7e3ff184f0a6167ee1600de93b88e25e47`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/cc47f2a2bfb54455`。
+SHA-256 `da426a2bf94ca6848a79cd23a592c3d7bc4efa40c9988d717f62a945e84fb48a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/cc47f2a2bfb54455`。
 
 ## 副作用与风险
 

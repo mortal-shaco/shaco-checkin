@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/jingyiluntan_sign.py`
 - 青龙命令：`python3 scripts/jingyiluntan_sign.py`
 - 建议 Cron：`2 2 * * *`
-- 发布哈希：`b5c50c2df8f93469c49b92a1c2ab0a2f4a6f7508013ba35f3a4111f0c5804e87`
+- 发布哈希：`4b7d3e9ba9d7f1c20ea876047045411310f90a26699c426c2df672799926feba`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -16,6 +16,7 @@
 - 多账号独立执行、超时和明确业务成功校验
 - 完全断网预演、脱敏时间轴日志和单行 TASK_SUMMARY 结构化统计
 - 成功、部分失败、失败、配置错误及预演均生成脱敏通知摘要；预演仅模拟通知
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -84,7 +85,7 @@ JYLT_Cookie 每个非空行一个账号，按行独立登录和执行；任一�
 
 ## 验证与兼容性
 
-SHA-256 `b5c50c2df8f93469c49b92a1c2ab0a2f4a6f7508013ba35f3a4111f0c5804e87`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c2696f744222baac`。
+SHA-256 `4b7d3e9ba9d7f1c20ea876047045411310f90a26699c426c2df672799926feba`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c2696f744222baac`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/screen_logger.py`
 - 青龙命令：`python3 scripts/screen_logger.py`
 - 建议 Cron：`49 * * * *`
-- 发布哈希：`a3ed98500215c08adbe327fc79f4013df722ee28626f7714032421ca725a1578`
+- 发布哈希：`4b7e90297b03be1370d6a7786585359376813759d09bf0087ff74f89714ae3c7`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -135,7 +135,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `a3ed98500215c08adbe327fc79f4013df722ee28626f7714032421ca725a1578`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f5dda6d90f455cf3`。
+SHA-256 `4b7e90297b03be1370d6a7786585359376813759d09bf0087ff74f89714ae3c7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f5dda6d90f455cf3`。
 
 ## 副作用与风险
 

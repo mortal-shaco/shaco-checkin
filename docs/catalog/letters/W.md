@@ -1,6 +1,6 @@
 # 字母索引 · W
 
-共 **18** 个脚本。返回 [`目录首页`](../README.md)。
+共 **14** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -55,14 +55,6 @@
 <td><a href="../../scripts/webvpn_fixed_api.py.md">webvpn_fixed_api.py.md</a>（<code>docs/scripts/webvpn_fixed_api.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>微博超话网页签到评论</td>
-<td><code>scripts/weibo_checkin.py</code></td>
-<td><code>python3 scripts/weibo_checkin.py</code></td>
-<td nowrap>28 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/weibo_checkin.py.md">weibo_checkin.py.md</a>（<code>docs/scripts/weibo_checkin.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>蔚来APP每日签到</td>
 <td><code>scripts/weilai_auto_checkin.js</code></td>
 <td><code>node scripts/weilai_auto_checkin.js</code></td>
@@ -71,7 +63,7 @@
 <td><a href="../../scripts/weilai_auto_checkin.js.md">weilai_auto_checkin.js.md</a>（<code>docs/scripts/weilai_auto_checkin.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>华润通文体未来荟签到</td>
+<td nowrap>华润通文体未来荟场馆签到</td>
 <td><code>scripts/wentiweilaihui.py</code></td>
 <td><code>python3 scripts/wentiweilaihui.py</code></td>
 <td nowrap>31 1 1 1 1</td>
@@ -95,14 +87,6 @@
 <td><a href="../../scripts/wnflb.js.md">wnflb.js.md</a>（<code>docs/scripts/wnflb.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>WorkBuddy签到</td>
-<td><code>scripts/workbuddy.py</code></td>
-<td><code>python3 scripts/workbuddy.py</code></td>
-<td nowrap>45 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/workbuddy.py.md">workbuddy.py.md</a>（<code>docs/scripts/workbuddy.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>WorkBuddy 国内版日常维护</td>
 <td><code>scripts/workbuddy_daily.py</code></td>
 <td><code>python3 scripts/workbuddy_daily.py</code></td>
@@ -119,20 +103,12 @@
 <td><a href="../../scripts/worker.js.md">worker.js.md</a>（<code>docs/scripts/worker.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>AI打卡机四平台签到</td>
+<td nowrap>腾讯 ima 签到</td>
 <td><code>scripts/wps_airscript.js</code></td>
 <td><code>node scripts/wps_airscript.js</code></td>
 <td nowrap>31 10 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/wps_airscript.js.md">wps_airscript.js.md</a>（<code>docs/scripts/wps_airscript.js.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>WPS打卡活动信息</td>
-<td><code>scripts/wps_clock_in.py</code></td>
-<td><code>python3 scripts/wps_clock_in.py</code></td>
-<td nowrap>43 1 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/wps_clock_in.py.md">wps_clock_in.py.md</a>（<code>docs/scripts/wps_clock_in.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>WPS 灵犀每日签到</td>
@@ -149,14 +125,6 @@
 <td nowrap>42 1 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/wyycg.py.md">wyycg.py.md</a>（<code>docs/scripts/wyycg.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>我在校园日检日报</td>
-<td><code>scripts/wzxy_dailyreport.py</code></td>
-<td><code>python3 scripts/wzxy_dailyreport.py</code></td>
-<td nowrap>32 8,12,20 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/wzxy_dailyreport.py.md">wzxy_dailyreport.py.md</a>（<code>docs/scripts/wzxy_dailyreport.py.md</code>）</td>
 </tr>
 </tbody>
 </table>

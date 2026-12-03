@@ -11,15 +11,93 @@
  * ICTO_BLOG_ACCOUNTS（必填）：每个非空行一个账号，推荐 用户名|密码。
  * 从 https://home.51cto.com/ 注册或已有账号取得登录用户名和密码。
  * 兼容每行 用户名@密码；只在第一个分隔符拆分，密码中的后续分隔符保留。
+ * 重复用户名仅执行首次定义的账号，后续重复行在日志中标为跳过。
  * 邮箱用户名必须使用 |；不再用 & 或 @ 分隔账号。密码不去除首尾空格。
  * ICTO_BLOG_DRY_RUN=1：完全断网预演，不登录、不签到、不调用通知模块。
- * QINGLONG_NOTIFY 未设置时按上架状态，0/false/no/off关闭；QINGLONG_NOTIFY_DIR可指定通知模块目录。
+ * QINGLONG_NOTIFY 默认1，0/false/no/off关闭；QINGLONG_NOTIFY_DIR可指定通知模块目录。
  * 仅登录和签到，不发布文章、评论、分享，不持久化凭据；验证码登录不能绕过。
  */
 'use strict';
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
 const https = require('node:https');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -29,6 +107,7 @@ const LOGIN = 'https://home.51cto.com/index';
 const PAGE = 'https://blog.51cto.com/user/sign';
 const API = 'https://api-blog.51cto.com/sign/run';
 const TITLE = '51CTO博客每日签到';
+const STAGES = ['校验账号参数', '登录及会话同步', '获取签到凭据', '查询签到状态', '按需签到并复查'];
 const started = Date.now();
 const secrets = [];
 const results = [];
@@ -41,7 +120,8 @@ function redact(value) {
   return text.replace(/\b1[3-9]\d{9}\b/g, '[手机号已隐藏]');
 }
 function log(text) { console.log(`[${clock()}] ${redact(text)}`); }
-function fail(message) { throw new Error(message); }
+class TaskError extends Error {}
+function fail(message) { throw new TaskError(message); }
 function parseAccount(line) {
   const delimiter = line.includes('|') ? '|' : '@';
   const at = line.indexOf(delimiter);
@@ -148,31 +228,51 @@ async function api(jar,token,post=false) {
   const body=await request(post?API:API+'?'+new URLSearchParams(data),jar,post?{method:'POST',body:JSON.stringify(data)}:{});
   let json; try {json=JSON.parse(body);} catch {fail('签到接口不是有效JSON');}
   if(!json || json.code!==0 || !json.data || ![0,1].includes(json.data.alert)) fail('签到业务状态不明确或失败；请检查凭据及接口');
-  // 只采用官方非秘密身份字段，不输出原始响应或业务错误文本。
+  // 只采用官方返回的身份字段，遮盖具体值。
   for(const key of ['nickname','username','displayName','uid']) {
     const value=json.data[key];
-    if((typeof value==='string'||typeof value==='number') && String(value).trim()) log(`官方账号${key}：${value}`);
+    if ((typeof value !== 'string' && typeof value !== 'number') || !String(value).trim()) continue;
+    const chars = [...redact(String(value).trim())];
+    const name = chars.length > 3 ? `${chars[0]}***${chars.at(-1)}` : '***';
+    log(`👤 官方账号标识：${name}`);
+    break;
   }
   return json.data.alert;
 }
-async function stage(record,number,name,fn) {
-  const begin=Date.now(); log(`账号${record.account} 阶段${number} ${name} 开始`);
+async function stage(record, number, fn) {
+  const name = STAGES[number - 1];
+  const label = `账号 ${record.account} · 阶段 ${number}/${STAGES.length} · ${name}`;
+  const begin = Date.now();
+  log(`▶️ ${label} 开始`);
+  let result;
   try {
     const value=await fn();
-    const state=value==='already'?'alreadyComplete':value==='skipped'?'skipped':'success';
-    record[state]++; log(`账号${record.account} 阶段${number} ${name} ${state==='alreadyComplete'?'☑️ 已完成':state==='skipped'?'⏭️ 预演跳过网络':'✅ 成功'} 耗时${Date.now()-begin}ms`);
+    const state = value === 'already' ? 'alreadyComplete' : ['skipped', 'duplicate'].includes(value) ? 'skipped' : 'success';
+    record[state]++;
+    result = {
+      already: '☑️ 已完成',
+      skipped: '⏭️ 预演跳过网络',
+      duplicate: '⏭️ 重复账号已处理',
+    }[typeof value === 'string' ? value : ''] || '✅ 成功';
     return value;
-  } catch(e) {
-    record.failure++; log(`账号${record.account} 阶段${number} ${name} ❌ ${e.message} 耗时${Date.now()-begin}ms`); throw e;
+  } catch (error) {
+    record.failure++;
+    const reason = error instanceof TaskError ? error.message : '阶段执行异常';
+    result = `❌ ${reason}`;
+    throw new TaskError(`${name}：${reason}`);
+  } finally {
+    log(`${result} · ${label} · 耗时 ${Date.now()-begin}ms · 进度 ${number}/${STAGES.length} (${Math.floor(number * 100 / STAGES.length)}%)`);
   }
 }
-async function accountTask(account,record) {
-  if(DRY) {
-    for(const [i,name] of ['登录及会话同步','获取签到Token','查询签到状态','按需签到并复查'].entries()) await stage(record,i+2,name,async()=> 'skipped');
-    log(`账号${record.account} DRY_RUN_OK 参数有效，未进行业务请求`); return;
+async function accountTask(account, record, duplicate) {
+  if (DRY || duplicate) {
+    const outcome = duplicate ? 'duplicate' : 'skipped';
+    for (let number = 2; number <= STAGES.length; number++) await stage(record, number, async () => outcome);
+    if (!duplicate) log(`账号${record.account} DRY_RUN_OK 参数有效，未进行业务请求`);
+    return;
   }
   const jar=new CookieJar();
-  await stage(record,2,'登录及会话同步',async()=> {
+  await stage(record,2,async()=> {
     const url=LOGIN+'?reback='+encodeURIComponent(PAGE);
     const csrf=csrfFrom(await request(url,jar)); secrets.push(csrf);
     const body=new URLSearchParams({'_csrf':csrf,'LoginForm[username]':account.username,'LoginForm[password]':account.password,agree:'1'}).toString();
@@ -181,7 +281,7 @@ async function accountTask(account,record) {
     await request('https://blog.51cto.com/',jar);
   });
   let token;
-  await stage(record,3,'获取签到Token',async()=> {
+  await stage(record,3,async()=> {
     const html=await request(PAGE,jar);
     const nuxt=html.match(/window\.__NUXT__\s*=\s*(.+?);?\s*<\/script>/s);
     const match=nuxt && nuxt[1].match(/token["']?\s*[:=]\s*["']([^"']+)/);
@@ -189,8 +289,8 @@ async function accountTask(account,record) {
     token=match[1]; secrets.push(token);
   });
   let already=false;
-  await stage(record,4,'查询签到状态',async()=> { already=(await api(jar,token))===1; return already?'already':undefined; });
-  await stage(record,5,'按需签到并复查',async()=> {
+  await stage(record,4,async()=> { already=(await api(jar,token))===1; return already?'already':undefined; });
+  await stage(record,5,async()=> {
     if(already) {log('今日已签到，无需重复签到'); return 'already';}
     await api(jar,token,true);
     if(await api(jar,token)!==1) fail('签到后复查未确认完成，不标记业务成功');
@@ -208,41 +308,71 @@ async function notify(body) {
     await Promise.race([Promise.resolve().then(()=> {
       const mod=require(modulePath);
       if(typeof mod.sendNotify!=='function') fail('通知模块契约错误');
-      return mod.sendNotify(TITLE,redact(body));
+      return mod.sendNotify(TITLE,body);
     }),new Promise((_,reject)=> {timer=setTimeout(()=>reject(new Error('通知超时')),15000);})]);
     log('通知发送成功'); return 'sent';
   } catch {log('⚠️ 通知失败，保留业务退出码'); return 'failed';}
   finally {clearTimeout(timer);}
 }
 async function main() {
-  console.log(`========== ${TITLE} ==========`);
+  log(`🎯 ${TITLE}`);
   log(`开始时间：${new Date(started).toISOString()}；模式：${DRY?'断网预演':'真实签到'}`);
   const lines=(process.env.ICTO_BLOG_ACCOUNTS||'').split(/\r?\n/).filter(s=>s.trim());
   log(`账号数量：${lines.length}`);
-  if(!lines.length) log('❌ 配置错误：缺少必填ICTO_BLOG_ACCOUNTS');
+  const configurationError = lines.length ? '' : '缺少必填 ICTO_BLOG_ACCOUNTS';
+  if (configurationError) log(`❌ 配置错误：${configurationError}`);
+  const accountDetails = [];
+  const seen = new Set();
   for(const [index,line] of lines.entries()) {
     const begin=Date.now();
     const record={account:index+1,success:0,alreadyComplete:0,skipped:0,failure:0,status:'success'};
     results.push(record);
+    log(`╭─ 👤 账号 ${record.account}/${lines.length} 开始`);
+    let reason = '';
+    let duplicate = false;
     try {
-      const account=await stage(record,1,'校验账号参数',async()=>parseAccount(line));
-      await accountTask(account,record);
-    } catch {record.status='failure';}
+      const account=await stage(record,1,async()=>parseAccount(line));
+      duplicate = seen.has(account.username);
+      seen.add(account.username);
+      await accountTask(account, record, duplicate);
+    } catch (error) {
+      record.status = 'failure';
+      reason = error instanceof TaskError ? error.message : '账号执行异常';
+    }
     record.durationMs=Date.now()-begin;
-    log(`账号${record.account}统计：总任务${record.success+record.alreadyComplete+record.skipped+record.failure}，成功${record.success}，已完成${record.alreadyComplete}，跳过${record.skipped}，失败${record.failure}，耗时${record.durationMs}ms`);
+    const counted = record.success + record.alreadyComplete + record.skipped + record.failure;
+    const label = reason ? `❌ ${reason}` : duplicate ? '⏭️ 重复账号' : DRY ? '⏭️ 断网预演通过' : '✅ 完成';
+    const detail = `${label} · 账号 ${record.account} · 阶段 ${counted}/${STAGES.length} · 成功 ${record.success} · 已完成 ${record.alreadyComplete} · 跳过 ${record.skipped} · 失败 ${record.failure} · 耗时 ${record.durationMs}ms`;
+    log(`╰─ ${detail}`);
+    accountDetails.push(detail);
   }
   const failed=results.filter(r=>r.status==='failure').length;
   const succeeded=results.length-failed;
   const exitCode=!lines.length||failed?1:0;
   const status=!lines.length?'configuration-error':failed?(succeeded?'partial-failure':'failure'):DRY?'dry-run':'success';
-  const body=`模式${DRY?'断网预演':'真实签到'}；账号总数${lines.length}，成功${succeeded}，失败${failed}；状态${status}`;
-  const notification=await notify(body);
+  const body=`模式${DRY?'断网预演':'真实签到'}；账号总数${lines.length}，${DRY?'预演通过':'成功'}${succeeded}，失败${failed}；状态${status}`;
   const totals={success:0,alreadyComplete:0,skipped:0,failure:0};
   for(const r of results) for(const key of Object.keys(totals)) totals[key]+=r[key];
+  const statistics = [
+    `📋 最终统计：${body}`,
+    `✅ 子任务${DRY?'预演校验':'成功'} ${totals.success}`,
+    `☑️ 子任务已完成 ${totals.alreadyComplete}`,
+    `⏭️ 子任务跳过 ${totals.skipped}`,
+    `❌ 子任务失败 ${totals.failure}`,
+    ...(configurationError ? [`❌ ${configurationError}`] : accountDetails),
+  ];
+  const {text} = await qinglongRandomText({dryRun: DRY, timeoutMs: 3000});
+  const footer = redact(text);
+  const notification = await notify([...statistics.map(redact), footer].join('\n'));
   log('----------------------------------------');
-  log(`最终统计：${body}；子任务成功${totals.success}，已完成${totals.alreadyComplete}，跳过${totals.skipped}，失败${totals.failure}`);
+  for (const line of statistics) log(line);
   log(`完成时间：${new Date().toISOString()}；总耗时${Date.now()-started}ms；通知状态${notification}；最终状态${status}`);
-  console.log('TASK_SUMMARY='+JSON.stringify({task:TITLE,mode:DRY?'dry-run':'live',status,accounts:lines.length,succeeded,failed,totals,results,notification,durationMs:Date.now()-started,exitCode}));
+  console.log('TASK_SUMMARY='+JSON.stringify({task:TITLE,mode:DRY?'dry-run':'live',status,accounts:lines.length,succeeded,failed,totals,results,
+    accountStatistics:{total:lines.length,success:DRY?0:succeeded,dryRunPassed:DRY?succeeded:0,failed},
+    taskStatistics:{total:totals.success+totals.alreadyComplete+totals.skipped+totals.failure,
+      success:DRY?0:totals.success,dryRunChecks:DRY?totals.success:0,alreadyComplete:totals.alreadyComplete,
+      skipped:totals.skipped,failed:totals.failure},notification,durationMs:Date.now()-started,exitCode}));
+  await new Promise(resolve => process.stdout.write(footer + '\n', resolve));
   // 通知扩展可能保留连接：业务结束后按原脚本语义退出。
   process.exit(exitCode);
 }

@@ -105,6 +105,89 @@ API = {
 }
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 class SafeError(Exception):
     """只允许固定的脱敏说明进入日志。"""
 
@@ -130,6 +213,8 @@ def redact(text: str, secrets: List[str]) -> str:
         if len(secret) >= 2:
             out = out.replace(secret, "[敏感值]")
     out = re.sub(r"(?<!\d)1[3-9]\d{9}(?!\d)", "[手机号]", out)
+    out = re.sub(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "[邮箱]", out)
+    out = re.sub(r"(?i)\bbearer[ \t]+[^;\s]+", "Bearer [敏感值]", out)
     out = re.sub(
         r"(?i)(sessionid|csrftoken|authorization|token|cookie)=([^;\s]+)",
         r"\1=[敏感值]",
@@ -248,27 +333,6 @@ def nested(data: Any, *paths: Tuple[Any, ...], default: Any = None) -> Any:
         if ok and value is not None:
             return value
     return default
-
-
-def extract_identity(payload: Any) -> Optional[str]:
-    if not isinstance(payload, dict):
-        return None
-    candidates = [
-        nested(payload, ("data", "user_info", "name")),
-        nested(payload, ("data", "user_info", "nickname")),
-        nested(payload, ("data", "user_info", "user_name")),
-        nested(payload, ("data", "user_name")),
-        nested(payload, ("data", "name")),
-        nested(payload, ("data", "nickname")),
-        payload.get("user_name") if isinstance(payload.get("user_name"), str) else None,
-        payload.get("nickname") if isinstance(payload.get("nickname"), str) else None,
-    ]
-    for value in candidates:
-        if isinstance(value, (str, int)) and not isinstance(value, bool):
-            text = str(value).strip()
-            if text and not re.fullmatch(r"1[3-9]\d{9}", text):
-                return text
-    return None
 
 
 def cookie_header_from_jar(jar: http.cookiejar.CookieJar) -> str:
@@ -505,11 +569,13 @@ class AccountResult:
         self.stats = {key: 0 for key in STATES}
         self.started = time.monotonic()
         self.message = ""
-        self.attended: List[str] = []
 
 
-def secrets_for(account: AccountSpec) -> List[str]:
-    return [account["username"], account["password"]]
+def secrets_for(account: AccountSpec, client: Optional[ApiClient]) -> List[str]:
+    values = [account["username"], account["password"]]
+    if client is not None:
+        values.extend(cookie.value for cookie in client.jar if cookie.value)
+    return values
 
 
 def run_account(
@@ -520,7 +586,6 @@ def run_account(
     poll_rounds: int,
     poll_interval: int,
 ) -> None:
-    secrets = secrets_for(account)
     stages = [
         (1, "密码登录长江雨课堂"),
         (2, "查询进行中课堂并签到"),
@@ -546,26 +611,7 @@ def run_account(
         try:
             if index == 1:
                 client = ApiClient(timeout)
-                payload = client.login(account["username"], account["password"])
-                identity = extract_identity(payload)
-                if identity:
-                    result.identity = identity
-                    log("账号 {} 官方身份：{}".format(result.number, identity))
-                else:
-                    # 不回显可能为手机号的用户名
-                    if re.fullmatch(r"1[3-9]\d{9}", account["username"]):
-                        log(
-                            "账号 {}：未返回公开身份，使用序号标识".format(
-                                result.number
-                            )
-                        )
-                    else:
-                        result.identity = account["username"]
-                        log(
-                            "账号 {} 使用登录名标识：{}".format(
-                                result.number, result.identity
-                            )
-                        )
+                client.login(account["username"], account["password"])
                 result.stats["success"] += 1
                 log(
                     "{} 登录成功并已建立会话；耗时 {:.2f} 秒".format(
@@ -606,17 +652,10 @@ def run_account(
                         seen_ids.add(lesson_id)
                         if course_name not in attended_names:
                             attended_names.append(course_name)
-                        log(
-                            "{} 签到成功：{}".format(
-                                ICONS["success"], course_name
-                            )
-                        )
-                result.attended = attended_names
+                        log("{} 课堂 {} 签到成功".format(ICONS["success"], len(seen_ids)))
                 if attended_names:
                     result.stats["success"] += 1
-                    detail = "已签到 {} 门：{}".format(
-                        len(attended_names), "、".join(attended_names)
-                    )
+                    detail = "已签到 {} 门".format(len(attended_names))
                     log(
                         "{} {}；耗时 {:.2f} 秒".format(
                             ICONS["success"], detail, time.monotonic() - tick
@@ -646,7 +685,7 @@ def run_account(
                     )
                 )
             result.status = "failure"
-            result.message = redact(str(error), secrets)
+            result.message = redact(str(error), secrets_for(account, client))
             log(
                 "{} 账号 {} 阶段 {} 失败：{}；耗时 {:.2f} 秒".format(
                     ICONS["failure"],
@@ -710,7 +749,7 @@ def main() -> int:
 
     log("========== {} ==========".format(TITLE))
     log(
-        "开始时间：{}；运行模式：{}；账号数：待解析".format(
+        "🚀 开始时间：{}；运行模式：{}；账号数：待解析".format(
             started_at, "断网预演" if dry_run else "真实执行"
         )
     )
@@ -781,8 +820,9 @@ def main() -> int:
     )
     log("阶段 通知：开始")
     notification_started = time.monotonic()
+    _ql_run_footer, _ = random_text(dry_run=dry_run, timeout=3.0)
     try:
-        notification = notify(body, dry_run)
+        notification = notify((body + "\n" + _ql_run_footer), dry_run)
     except Exception:
         notification = "unavailable-or-failed"
         log("通知：⚠️ 适配器发现或调用失败；保留业务退出码")
@@ -848,6 +888,7 @@ def main() -> int:
         ),
         flush=True,
     )
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 

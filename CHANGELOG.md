@@ -1,5 +1,11 @@
 # Changelog
 
+## concentrated-20261202
+
+- 更新 362 个规范脚本，合并 50 个重复入口，下架 49 个旧入口。
+- 新运行日志汇总分阶段耗时、任务和账号结果，并用同一句随机文案收尾。
+- 原排期、替代命令和手工办理入口见 [青龙定时任务迁移](docs/migration-concentrated-20261202.md)。
+
 ## 1.0.2 - 2026-10-15
 
 - 将 `scripts/ssl.py` 迁移为 `scripts/ssl_cert_check.py`。

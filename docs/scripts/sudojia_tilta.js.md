@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/sudojia_tilta.js`
 - 青龙命令：`node scripts/sudojia_tilta.js`
 - 建议 Cron：`24 1 * * *`
-- 发布哈希：`4191e08fed2b1a1b3db18cd21af11364e314f6015f1b917b4391a3d93bcfe70b`
-- 许可证：`GPL-3.0`
+- 发布哈希：`6df882bfa85d27cc0d72330da95108fa5485d705eff9405d4ca57cfc20eafa65`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -18,6 +18,8 @@
 - 排除订单评价，未知任务不自动执行且标记失败
 - 支持每行一个账号及完全断网预演
 - 分阶段脱敏日志、账号统计、单行结构化汇总和青龙通知
+- 识别授权失效、服务验证与限流；验证或限流后停止本轮后续业务请求。
+- 归一化后重复的凭据仅运行一次；日志和已上架通知使用同一条汇总尾句。
 
 ## 环境变量与参数
 
@@ -79,7 +81,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `4191e08fed2b1a1b3db18cd21af11364e314f6015f1b917b4391a3d93bcfe70b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8a2853d90ebdcb0c`。
+SHA-256 `6df882bfa85d27cc0d72330da95108fa5485d705eff9405d4ca57cfc20eafa65`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8a2853d90ebdcb0c`。
 
 ## 副作用与风险
 
@@ -90,4 +92,4 @@ SHA-256 `4191e08fed2b1a1b3db18cd21af11364e314f6015f1b917b4391a3d93bcfe70b`；基
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/wx_mini/sudojia_tilta.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/8a2853d90ebdcb0c/sudojia_tilta.js`。

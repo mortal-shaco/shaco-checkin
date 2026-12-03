@@ -1,6 +1,6 @@
 # 分类索引 · 其他
 
-共 **32** 个脚本。返回 [`目录首页`](../README.md)。
+共 **23** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -71,20 +71,12 @@
 <td><a href="../../scripts/ciba.js.md">ciba.js.md</a>（<code>docs/scripts/ciba.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>FreeNom 域名续期维护</td>
-<td><code>scripts/ck_freenom.py</code></td>
-<td><code>python3 scripts/ck_freenom.py</code></td>
-<td nowrap>30 7 */10 * *</td>
+<td nowrap>EUserv 续期状态检查</td>
+<td><code>scripts/ck_euserv.py</code></td>
+<td><code>python3 scripts/ck_euserv.py</code></td>
+<td nowrap>56 10 */7 * *</td>
 <td nowrap>待检查</td>
-<td><a href="../../scripts/ck_freenom.py.md">ck_freenom.py.md</a>（<code>docs/scripts/ck_freenom.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>小米运动</td>
-<td><code>scripts/ck_mimotion.py</code></td>
-<td><code>python3 scripts/ck_mimotion.py</code></td>
-<td nowrap>1 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/ck_mimotion.py.md">ck_mimotion.py.md</a>（<code>docs/scripts/ck_mimotion.py.md</code>）</td>
+<td><a href="../../scripts/ck_euserv.py.md">ck_euserv.py.md</a>（<code>docs/scripts/ck_euserv.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>加密货币 INR 报价监控</td>
@@ -117,14 +109,6 @@
 <td nowrap>11 8 * * 6</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/epicfreegames.py.md">epicfreegames.py.md</a>（<code>docs/scripts/epicfreegames.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>今日校园同学列表</td>
-<td><code>scripts/find_student.py</code></td>
-<td><code>python3 scripts/find_student.py</code></td>
-<td nowrap>59 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/find_student.py.md">find_student.py.md</a>（<code>docs/scripts/find_student.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>HelloGitHub月刊提醒</td>
@@ -167,14 +151,6 @@
 <td><a href="../../scripts/screen_logger.py.md">screen_logger.py.md</a>（<code>docs/scripts/screen_logger.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>成都大学ISP每日登记</td>
-<td><code>scripts/services.js</code></td>
-<td><code>node scripts/services.js</code></td>
-<td nowrap>1 7 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/services.js.md">services.js.md</a>（<code>docs/scripts/services.js.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>SSL证书检查</td>
 <td><code>scripts/ssl_cert_check.py</code></td>
 <td><code>python3 scripts/ssl_cert_check.py</code></td>
@@ -199,52 +175,12 @@
 <td><a href="../../scripts/taker.js.md">taker.js.md</a>（<code>docs/scripts/taker.js.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>昆明医科大疫情健康填报</td>
-<td><code>scripts/task_4f815667.py</code></td>
-<td><code>python3 scripts/task_4f815667.py</code></td>
-<td nowrap>43 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_4f815667.py.md">task_4f815667.py.md</a>（<code>docs/scripts/task_4f815667.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>工软校园健康填报</td>
-<td><code>scripts/task_64f5e3fd.py</code></td>
-<td><code>python3 scripts/task_64f5e3fd.py</code></td>
-<td nowrap>47 8 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_64f5e3fd.py.md">task_64f5e3fd.py.md</a>（<code>docs/scripts/task_64f5e3fd.py.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>奥波莱大学Moodle作业监控</td>
 <td><code>scripts/task_6bed5fef.py</code></td>
 <td><code>python3 scripts/task_6bed5fef.py</code></td>
 <td nowrap>*/5 * * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/task_6bed5fef.py.md">task_6bed5fef.py.md</a>（<code>docs/scripts/task_6bed5fef.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>昆医大疫情防控填报</td>
-<td><code>scripts/task_8f8ad2c5.py</code></td>
-<td><code>python3 scripts/task_8f8ad2c5.py</code></td>
-<td nowrap>53 7,15 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_8f8ad2c5.py.md">task_8f8ad2c5.py.md</a>（<code>docs/scripts/task_8f8ad2c5.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>昆明医科大学健康登记</td>
-<td><code>scripts/task_eddc6997.py</code></td>
-<td><code>python3 scripts/task_eddc6997.py</code></td>
-<td nowrap>49 10 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/task_eddc6997.py.md">task_eddc6997.py.md</a>（<code>docs/scripts/task_eddc6997.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>统一茄皇集市抽奖</td>
-<td><code>scripts/tyqhdraw.py</code></td>
-<td><code>python3 scripts/tyqhdraw.py</code></td>
-<td nowrap>0 0 0 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/tyqhdraw.py.md">tyqhdraw.py.md</a>（<code>docs/scripts/tyqhdraw.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>掌瓦每日商店推送</td>
@@ -261,14 +197,6 @@
 <td nowrap>11 2 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/wangchao.py.md">wangchao.py.md</a>（<code>docs/scripts/wangchao.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>阴阳师绘卷时间获取</td>
-<td><code>scripts/yyshuijuantime.py</code></td>
-<td><code>python3 scripts/yyshuijuantime.py</code></td>
-<td nowrap>39 2 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/yyshuijuantime.py.md">yyshuijuantime.py.md</a>（<code>docs/scripts/yyshuijuantime.py.md</code>）</td>
 </tr>
 </tbody>
 </table>

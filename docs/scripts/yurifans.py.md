@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/yurifans.py`
 - 青龙命令：`python3 scripts/yurifans.py`
 - 建议 Cron：`32 10 * * *`
-- 发布哈希：`5b73bd69bd711b3bf2fd31d3035d991d5d9a716927fe3fab361a24df2cb0a78b`
+- 发布哈希：`b02d8d43ca751e6bb135214b94dd9d087482e22cbe574de8a506391db2f173e7`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -16,6 +16,7 @@
 - 执行每日签到并再次查询状态验证成功
 - 完全断网预演、阶段耗时与账号及任务统计、单行 TASK_SUMMARY 汇总
 - 遵循全局开关和选择器发送青龙脱敏通知，通知故障保留业务退出码
+- 在既有开始时间行显示启动图标，保留旧运行模式、统计字段和退出码。
 
 ## 环境变量与参数
 
@@ -91,7 +92,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `5b73bd69bd711b3bf2fd31d3035d991d5d9a716927fe3fab361a24df2cb0a78b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b1ca5d9bad50645c`。
+SHA-256 `b02d8d43ca751e6bb135214b94dd9d087482e22cbe574de8a506391db2f173e7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b1ca5d9bad50645c`。
 
 ## 副作用与风险
 

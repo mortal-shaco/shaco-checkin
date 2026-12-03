@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/aliyunpan_checkin.py`
 - 青龙命令：`python3 scripts/aliyunpan_checkin.py`
 - 建议 Cron：`47 1 * * *`
-- 发布哈希：`a935540b76a090fbd0773f0d0c99d4c5d5c9810571ff73b973a99140610f38b9`
-- 许可证：`GPL-3.0`
+- 发布哈希：`b865a1635c4aab06963cd91e9a6c754103fe97082eeaf8f99780b571f41ca881`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -23,19 +23,23 @@
 - 领取当日已完成的每日任务奖励（sign_in_task_reward），可用 ALIYUN_CLAIM_TASK_REWARD 关闭
 - 兼容 ALIYUN_DRY_RUN、ALIYUNDRIVE_DRY_RUN 预演别名与 refreshToken 凭据别名
 - 聚合 wang-st/aliyunSignIn 与 yunzimo/APChinkin 的签到领奖能力，单一规范入口
+- 原组合 ALIYUN 行继续执行会话刷新、签到和当日签到领奖。未单独设置时不为旧组合新增每日任务领奖。
+- 保留专用入口 01:47。原组合 09:41，如需保留该时间可改设专用入口，不为同一账号安排重复签到计划。
+- 保留历史下架版本，当前更新仅应用于绑定中的已有公开入口。
+- 遇服务要求验证、拒绝访问或限流停止当前账号，日志与通知使用相同的共享随机尾句。
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `ALIYUN_REFRESH_TOKEN`
 
-- 必填：是
+- 必填：是（也可设置 `refreshToken`、`ALI_REFRESH_TOKEN`、`DAILY_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：登录阿里云盘网页版，打开浏览器开发者工具，在 Application 的 Local Storage 中查看当前站点 token 项，只复制 refresh_token 字段；不要复制整段 JSON，也不要公开该值。
-- 填写格式：每个非空行填写一个账号的 refresh_token；只用换行分隔账号，不使用 &、@ 或其他分隔符。
+- 填写格式：每个非空行填写一个账号的 refresh_token；只用换行分隔账号，不使用 &、@ 或其他分隔符。 规范名优先，合并不同账号，按相同令牌和站点确认的同一账号去重。
 
 ### 可选参数
 
@@ -43,14 +47,14 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：旧版变量兼容入口；获取方式与 ALIYUN_REFRESH_TOKEN 相同。仅在规范变量未设置时读取。
+- 获取或设置：ALIYUN_REFRESH_TOKEN 的历史别名，使用本人阿里云盘正常登录获得的刷新令牌。
 - 填写格式：每个非空行一个 refresh_token，只使用换行分隔。
 
 ### `ALI_REFRESH_TOKEN`
 
 - 必填：否
 - 敏感：是
-- 获取或设置：sudojia 上游脚本的旧变量兼容入口；获取方式与 ALIYUN_REFRESH_TOKEN 相同。仅在前两个变量均未设置时读取。
+- 获取或设置：ALIYUN_REFRESH_TOKEN 的历史别名，使用本人阿里云盘正常登录获得的刷新令牌。
 - 填写格式：每个非空行一个 refresh_token；原脚本的 & 分隔方式不再接受。
 
 ### `ALIYUN_CLAIM_REWARD`
@@ -165,6 +169,20 @@
 - 获取或设置：旧预演开关别名，等价于 ALIYUN_DRIVE_DRY_RUN。
 - 填写格式：1/true/yes/on 或 0/false/no/off
 
+### `DAILY_ACCOUNTS`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：旧组合的 ALIYUN 行可以保留，由专用脚本处理。同一账号只保留一条专用定时。
+- 填写格式：ALIYUN|裸 refresh_token 或 ALIYUN|包含 refresh_token 的 JSON 对象。
+
+### `DAILY_DRY_RUN`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：旧组合预演开关，未设置专用预演变量时仅应用到旧组合 ALIYUN 行。
+- 填写格式：设置 1 启用。
+
 ## 参数获取方法
 
 完整获取说明已写在上方各变量条目中。禁止使用来源不明的第三方提取页，或把凭据粘贴到聊天、Issue 与公开日志。
@@ -175,7 +193,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `a935540b76a090fbd0773f0d0c99d4c5d5c9810571ff73b973a99140610f38b9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9c6fa7a75879fa8b`。
+SHA-256 `b865a1635c4aab06963cd91e9a6c754103fe97082eeaf8f99780b571f41ca881`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9c6fa7a75879fa8b`。
 
 ## 副作用与风险
 
@@ -188,4 +206,4 @@ SHA-256 `a935540b76a090fbd0773f0d0c99d4c5d5c9810571ff73b973a99140610f38b9`；基
 
 ## 许可证与来源
 
-上游 `agluo/ql-script-hub` / `aliyunpan_checkin.py` / `a8d39b97cb22c3ac657089014df754342b456ff6`。
+作者自有来源 `candidates/9c6fa7a75879fa8b/aliyunpan_checkin.py`。

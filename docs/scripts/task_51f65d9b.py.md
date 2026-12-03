@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_51f65d9b.py`
 - 青龙命令：`python3 scripts/task_51f65d9b.py`
 - 建议 Cron：`30 10 * * *`
-- 发布哈希：`e02cde1321e7db5abe2106c1077a7b14dcf1b0f9cb0131003818a5da582bcf29`
+- 发布哈希：`1a9b61a18a450aa9c81fb94ee8e6497c0dcec76fea5086b0425f2a1c34ed6fcf`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -15,6 +15,7 @@
 - 完全断网预演、分阶段脱敏日志和单行结构化统计。
 - 若接口返回昵称、用户名、显示名称或公开 UID，直接显示以便核对账号。
 - 正式运行可通过青龙通知助手发送成功、部分失败、失败、配置错误或预演摘要。
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -69,7 +70,7 @@ BD_ZHIDAO_COOKIE 每个非空行一个账号 Cookie，逐个独立签到；任�
 
 ## 验证与兼容性
 
-SHA-256 `e02cde1321e7db5abe2106c1077a7b14dcf1b0f9cb0131003818a5da582bcf29`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/51f65d9bd2e5a68f`。
+SHA-256 `1a9b61a18a450aa9c81fb94ee8e6497c0dcec76fea5086b0425f2a1c34ed6fcf`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/51f65d9bd2e5a68f`。
 
 ## 副作用与风险
 

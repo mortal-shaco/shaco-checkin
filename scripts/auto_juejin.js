@@ -85,12 +85,89 @@ const { validateHeaderValue } = require('node:http');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
 const TITLE = '掘金每日签到';
 const CATALOG = '9e33a705da89cfd6';
 const LEGACY_USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/92.0.4515.131 Safari/537.36 Edg/92.0.902.67';
 const enabledValues = ['1', 'true', 'yes', 'on'];
 const disabledValues = ['0', 'false', 'no', 'off'];
-const taskNames = ['凭据格式检查', '每日签到', '沾喜气', '查询免费抽奖次数', '免费抽奖', '收集 Bug', '签到天数', '当前矿石', '幸运值'];
+const taskNames = ['凭据格式检查', '账号身份', '每日签到', '沾喜气', '查询免费抽奖次数', '免费抽奖', '收集 Bug', '签到天数', '当前矿石', '幸运值'];
 const taskStatus = { success: 'success', alreadyComplete: 'already_complete', skipped: 'skipped', failed: 'failed' };
 const credentialKeys = ['JUEJIN_COOKIE', 'JUEJIN_ACCOUNTS', 'juejin_sessionid', 'JUEJIN_LOTTERY_HISTORY_ID', 'JUEJIN_LUCKY_HISTORY_ID', 'JJ_COOKIE', 'SERVER_KEY'];
 const isEnabled = value => enabledValues.includes((value || '').trim().toLowerCase());
@@ -142,6 +219,33 @@ function parseAccount(rawLine, legacyOnly) {
     valid: /^\d+$/.test(left) && !!session && !/[;\s\x00-\x1f\x7f]/.test(session) && validCookieHeader(cookie) };
 }
 
+function browserAccount(line, suffix, env) {
+  const split = line.indexOf('#');
+  const inline = split > 0 && /(?:^|&)(?:uuid|msToken|a_bogus)=/.test(line.slice(split + 1));
+  const tokenFields = { uuid: 'JUEJIN_UUID', msToken: 'JUEJIN_MSTOKEN', a_bogus: 'JUEJIN_A_BOGUS' };
+  const hasBrowserFields = Object.values(tokenFields).some(name => env[name + suffix]);
+  if (!inline && !hasBrowserFields && !suffix) return null;
+  const credential = inline ? line.slice(0, split).trim() : line.trim();
+  const input = inline ? new URLSearchParams(line.slice(split + 1)) : new URLSearchParams();
+  if (!inline) {
+    input.set('aid', env['JUEJIN_AID' + suffix] || env.JUEJIN_AID || '2608');
+    input.set('spider', '0');
+    for (const [key, name] of Object.entries(tokenFields)) input.set(key, env[name + suffix] || '');
+  }
+  const fields = Object.fromEntries(['aid', 'spider', ...Object.keys(tokenFields)].map(key => {
+    const values = input.getAll(key);
+    return [key, values.length === 1 && /^[^\s\p{Cc}\ufffd]{1,2048}$/u.test(values[0]) ? values[0] : ''];
+  }));
+  if (!input.has('aid')) fields.aid = '2608';
+  let cookie = credential;
+  if (!credential.includes('=') && /^[^;\s\p{Cc}]+$/u.test(credential)) {
+    cookie = `sessionid=${credential}; sessionid_ss=${credential}; sid_tt=${credential}`;
+  }
+  const valid = fields.aid === '2608' && Boolean(fields.spider && fields.uuid && fields.msToken && fields.a_bogus)
+    && validCookieHeader(cookie) && /(?:^|;\s*)(?:sessionid|sessionid_ss|sid_tt)=[^;]+/.test(cookie);
+  return { cookie, valid, browserQuery: fields };
+}
+
 function accountsFrom(env, legacyOnly) {
   const rows = [];
   const readRows = value => (value || '').split(/\r?\n/).filter(line => line.trim());
@@ -149,12 +253,16 @@ function accountsFrom(env, legacyOnly) {
     const cookies = readRows(env.JUEJIN_COOKIE);
     for (const line of cookies) {
       const cookie = line.trim();
-      rows.push({ cookie, valid: validCookieHeader(cookie) });
+      rows.push(browserAccount(cookie, '', env) || { cookie, valid: validCookieHeader(cookie) });
     }
     // 不用其他维护版变量静默填补显式留空的规范变量。
     if (!cookies.length) rows.push({ valid: false });
   }
   if (!legacyOnly) {
+    for (let index = 2; index <= 5; index++) {
+      const suffix = `_${index}`;
+      for (const row of readRows(env[`JUEJIN_COOKIE${suffix}`])) rows.push(browserAccount(row, suffix, env));
+    }
     for (const line of readRows(env.JJ_COOKIE)) {
       const cookie = line.trim();
       rows.push({ cookie, valid: validCookieHeader(cookie), fromJj: true });
@@ -172,7 +280,7 @@ function accountsFrom(env, legacyOnly) {
   const bySession = new Map();
   const groups = [];
   for (const account of rows) {
-    const mode = account.fromJj ? 'jj' : account.signedQuery ? 'legacy' : 'canonical';
+    const mode = account.fromJj ? 'jj' : account.signedQuery ? 'legacy' : account.browserQuery ? 'browser' : 'canonical';
     let key;
     if (account.valid) {
       const sessionIds = new Set(account.cookie.split(';').map(field => field.trim())
@@ -180,7 +288,10 @@ function accountsFrom(env, legacyOnly) {
       if (sessionIds.size > 1) account.valid = false;
       if (account.valid && sessionIds.size === 1 && !sessionIds.has('')) {
         key = `session:${sessionIds.values().next().value}`;
-      } else if (account.valid) key = `cookie:${account.cookie}`;
+      } else if (account.valid) {
+        const alias = account.cookie.split(';').map(field => field.trim()).find(field => /^(?:sessionid_ss|sid_tt)=.+$/.test(field));
+        key = alias ? `session:${alias.slice(alias.indexOf('=') + 1)}` : `cookie:${account.cookie}`;
+      }
     }
     const prior = key && bySession.get(key);
     if (prior) {
@@ -194,6 +305,7 @@ function accountsFrom(env, legacyOnly) {
   return { groups, rows };
 }
 const endpoint = {
+  identity: ['POST', 'get_info_pack', 'user_api/v1/user'],
   status: ['GET', 'get_today_status'],
   checkIn: ['POST', 'check_in'],
   counts: ['GET', 'get_counts'],
@@ -221,17 +333,24 @@ function request(account, key, config, body) {
   const { cookie, aid, uuid, signature, signedQuery } = account;
   const { dryRun, historyId, luckySource } = config;
   if (dryRun) throw new TaskError('预演模式禁止网络请求');
-  const [method, route, prefix = 'growth_api/v1'] = endpoint[key];
+  const captured = account.browserQuery;
+  const browserRoutes = { pendingBugs: ['GET', 'bugfix/not_collect'], collectBug: ['POST', 'bugfix/collect'] };
+  const [method, route, prefix = 'growth_api/v1'] = (captured && browserRoutes[key]) || endpoint[key];
   const url = new URL(`https://api.juejin.cn/${prefix}/${route}`);
   if (aid) url.searchParams.set('aid', aid);
   if (uuid) url.searchParams.set('uuid', uuid);
+  if (captured) {
+    const fields = ['status', 'counts', 'identity'].includes(key) ? ['aid'] : Object.keys(captured);
+    for (const name of fields) url.searchParams.set(name, captured[name]);
+    if (key === 'identity') body = { pack_req: { user: true, user_counter: true, user_growth_info: true } };
+  }
   if (signature && ['checkIn', 'lottery'].includes(key)) url.searchParams.set('_signature', signature);
   // 维护版指定编号模式通过查询串传参，公开记录及新兼容模式使用 JSON。
   if (key === 'dip') {
     if (luckySource === 'configured') url.searchParams.set('lottery_history_id', historyId);
     else body = { lottery_history_id: historyId };
   }
-  const payload = body === undefined ? undefined : JSON.stringify(body);
+  const payload = method === 'GET' || body === undefined ? undefined : JSON.stringify(body);
   const timeout = signedQuery ? 12000 : 15000;
   const headers = { Accept: 'application/json', Cookie: cookie,
     'User-Agent': signedQuery ? LEGACY_USER_AGENT : 'Mozilla/5.0' };
@@ -288,7 +407,11 @@ function request(account, key, config, body) {
           return;
         }
         const code = response?.err_no;
-        const verified = key === 'collectBug'
+        if ([401, 403, 412, 429].includes(Number(code))) {
+          finish(new AccessRestricted('服务要求验证、重新登录或降低请求频率'));
+          return;
+        }
+        const verified = key === 'collectBug' && !captured
           ? response?.err_msg === 'success' && (code === undefined || code === 0 || code === '0')
           : code === 0 || (signedQuery && code === '0');
         if (!verified) {
@@ -385,15 +508,17 @@ async function collectBugs(read, stageLog) {
       }
     }
   } catch (error) {
+    if (error instanceof AccessRestricted) throw error;
     const reason = error instanceof TaskError ? error.message : '领取未完成';
     throw new TaskError(`${reason}，已确认领取 ${collected} 项`);
   }
 }
-async function runAccount(group, index, settings, dryRun, secrets) {
+async function runAccount(group, index, settings, dryRun, secrets, verifiedUids) {
   let freeCount = null;
   let signConfirmed = false;
   let newlySigned = false;
   let accessStopped = false;
+  let duplicate = false;
   const ready = {};
   const errors = [];
   for (const [mode, account] of Object.entries(group)) {
@@ -401,7 +526,8 @@ async function runAccount(group, index, settings, dryRun, secrets) {
     else if (settings[mode].error) errors.push(settings[mode].error);
     else ready[mode] = { account, ...settings[mode] };
   }
-  const { canonical: maintained, legacy, jj } = ready;
+  const { canonical: normal, browser, legacy, jj } = ready;
+  const maintained = browser || normal;
   const canonical = maintained || jj;
   const standaloneJj = Boolean(jj && !maintained && !legacy);
   const valid = Boolean(canonical || legacy);
@@ -414,12 +540,12 @@ async function runAccount(group, index, settings, dryRun, secrets) {
     const stageLog = message => log(`账号 ${index} 阶段 ${stats.total} ${name} ${message}`);
     stageLog('开始');
     try {
-      const outcome = accessStopped
-        ? { kind: 'skipped', message: '⏭️ 官方访问受限，本账号后续请求已停止' }
+      const outcome = accessStopped || duplicate
+        ? { kind: 'skipped', message: duplicate ? '⏭️ 同一官方账号已执行' : '⏭️ 官方访问受限，本账号后续请求已停止' }
         : await action(stageLog);
       const kind = outcome.kind || 'success';
       stats[kind]++;
-      stats.tasks.push({ name, status: taskStatus[kind], detail: outcome.message });
+      stats.tasks.push({ name, status: taskStatus[kind], detail: outcome.message, elapsedMs: Date.now() - stepStart });
       stageLog(`${outcome.message}，耗时 ${Date.now() - stepStart} 毫秒`);
       // 兼容旧阶段输出。统计从独立的阶段状态读取。
       console.log(JSON.stringify({ result: true, msg: outcome.message }));
@@ -427,7 +553,7 @@ async function runAccount(group, index, settings, dryRun, secrets) {
       if (error instanceof AccessRestricted) accessStopped = true;
       stats.failed++;
       const message = error instanceof TaskError ? error.message : '处理未完成';
-      stats.tasks.push({ name, status: 'failed', detail: message });
+      stats.tasks.push({ name, status: 'failed', detail: message, elapsedMs: Date.now() - stepStart });
       stageLog(`❌ ${message}，耗时 ${Date.now() - stepStart} 毫秒`);
       console.log(JSON.stringify({ result: false, msg: message }));
     }
@@ -452,10 +578,31 @@ async function runAccount(group, index, settings, dryRun, secrets) {
     log(`账号 ${index} 统计 总任务 1，成功 0，已完成 0，跳过 0，失败 1，耗时 ${stats.durationMs}ms`);
     return { stats, valid };
   }
+  await stage('账号身份', async () => {
+    if (dryRun) return { kind: 'skipped', message: '⏭️ 预演不读取官方身份' };
+    let info;
+    try {
+      info = await read(browser || legacy || maintained || jj, 'identity', {
+        pack_req: { user: true, user_counter: true, user_growth_info: true },
+      });
+    } catch (error) {
+      if (error instanceof AccessRestricted) throw error;
+      return { kind: 'skipped', message: '⏭️ 站点未返回账号 UID，保留按会话去重' };
+    }
+    const value = info?.user_basic?.user_id ?? info?.user?.user_id ?? info?.user_id;
+    const uid = typeof value === 'string' && /^\d{1,24}$/.test(value) ? value
+      : Number.isSafeInteger(value) && value > 0 ? String(value) : '';
+    if (!uid) return { kind: 'skipped', message: '⏭️ 站点未返回可核验 UID，保留按会话去重' };
+    duplicate = verifiedUids.has(uid);
+    verifiedUids.add(uid);
+    if (duplicate) return { kind: 'skipped', message: '⏭️ 与已处理账号重复' };
+    const safeName = safeResponseText(info?.user_basic?.user_name, secrets);
+    return { message: `✅ 官方账号已确认${safeName ? ` · ${safeName.slice(0, 60)}` : ` · UID 尾号 ${uid.slice(-4)}`}` };
+  });
   await stage('每日签到', async () => {
     if (dryRun) return { kind: 'skipped', message: '⏭️ 预演，计划确认今日状态并仅在未签到时签到' };
     // A denied request never switches to another configured authorization route.
-    const profile = legacy || maintained || jj;
+    const profile = browser || legacy || maintained || jj;
     const status = await read(profile, 'status');
     if (typeof status !== 'boolean') throw new TaskError('签到状态字段异常，未提交签到');
     if (status) {
@@ -502,7 +649,7 @@ async function runAccount(group, index, settings, dryRun, secrets) {
       if (dryRun) return { kind: 'skipped', message: `⏭️ 预演，计划${plan}沾喜气` };
       let { historyId } = profile;
       if (luckySource === 'global') {
-        const history = await read(profile, 'history', fromLegacy ? { page_no: 1, page_size: 5 } : undefined);
+        const history = await read(profile, 'history', fromLegacy || profile === browser ? { page_no: 1, page_size: 5 } : undefined);
         historyId = verifiedHistory(history, fromLegacy);
         if (!historyId && smallFallback) {
           stageLog('主中奖列表为空，查询备用中奖记录');
@@ -571,7 +718,7 @@ async function runAccount(group, index, settings, dryRun, secrets) {
         stageLog(detail);
       }
     } catch (error) {
-      if (!rewards.length) throw error;
+      if (!rewards.length || error instanceof AccessRestricted) throw error;
       const reason = error instanceof TaskError ? error.message : '抽奖未完成';
       throw new TaskError(`${reason}，已核验 ${rewards.length} 抽，${rewards.join('；')}`);
     }
@@ -579,9 +726,20 @@ async function runAccount(group, index, settings, dryRun, secrets) {
   });
   if (!dipBeforeDraw) await dipStage();
   await stage('收集 Bug', async stageLog => {
-    if (!legacy?.bugfix) return { kind: 'skipped', message: '⏭️ 开关未开启' };
+    if (!legacy?.bugfix && !browser?.bugfix) return { kind: 'skipped', message: '⏭️ 开关未开启' };
     if (dryRun) return { kind: 'skipped', message: '⏭️ 预演，计划查询待领取 Bug 并在次数限制内领取' };
     if (!signConfirmed) return { kind: 'skipped', message: '⏭️ 签到尚未确认' };
+    if (browser?.bugfix) {
+      const entries = await read(browser, 'pendingBugs');
+      if (!Array.isArray(entries)) throw new TaskError('未收集 Bug 列表格式异常');
+      if (!entries.length) return { kind: 'alreadyComplete', message: '☑️ 没有待领取的 Bug' };
+      const type = entries[0]?.bug_type;
+      if (!bugField(type)) throw new TaskError('Bug 类型字段异常');
+      await read(browser, 'collectBug', { bug_type: type });
+      const after = await read(browser, 'pendingBugs');
+      if (!Array.isArray(after) || after.some(item => item?.bug_type === type)) throw new TaskError('Bug 回读未确认');
+      return { message: '✅ 已领取一项 Bug 并回读确认' };
+    }
     return collectBugs((key, body) => read(legacy, key, body), stageLog);
   });
   await stage('签到天数', async () => {
@@ -600,6 +758,7 @@ async function runAccount(group, index, settings, dryRun, secrets) {
     return { message: `✅ 当前矿石 ${points}` };
   });
   await stage('幸运值', async () => {
+    if (browser && !browser.luckyQuery) return { kind: 'skipped', message: '⏭️ 旧幸运值查询已关闭' };
     if (!maintained && !legacy?.queryStats) return { kind: 'skipped', message: '⏭️ 开关未开启' };
     if (dryRun) return { kind: 'skipped', message: '⏭️ 预演，计划读取幸运值' };
     const lucky = await read(canonical || legacy, 'lucky');
@@ -608,7 +767,7 @@ async function runAccount(group, index, settings, dryRun, secrets) {
     return { message: `✅ 累计幸运值 ${value}/6000` };
   });
   stats.durationMs = Date.now() - begin;
-  stats.status = stats.failed ? 'failure' : dryRun ? 'dry-run' : 'success';
+  stats.status = stats.failed ? 'failure' : dryRun ? 'dry-run' : duplicate ? 'skipped' : 'success';
   log(`账号 ${index} 统计 总任务 ${stats.total}，成功 ${stats.success}，已完成 ${stats.alreadyComplete}，跳过 ${stats.skipped}，失败 ${stats.failed}，耗时 ${stats.durationMs}ms`);
   return { stats, valid };
 }
@@ -620,7 +779,7 @@ function notifySelected() {
   if (process.env.QINGLONG_NOTIFY_SCRIPTS === undefined) return true;
   const selectors = (process.env.QINGLONG_NOTIFY_SCRIPTS || '').split(/[,;\s]+/).filter(Boolean);
   const current = __filename.replace(/\\/g, '/');
-  const names = [CATALOG, 'c2801fee6b1b75bf', 'task_c2801fee.py', 'scripts/task_c2801fee.py', '012f027cd2f3c11b', '428b6cfe6c4ed62e', '05d13c6c34361c4d',
+  const names = [CATALOG, '0e52328dae82c7d9', 'task_0e52328d.py', 'scripts/task_0e52328d.py', 'f86741e6210934e9', 'sudojia_juejin.js', 'scripts/sudojia_juejin.js', 'c2801fee6b1b75bf', 'task_c2801fee.py', 'scripts/task_c2801fee.py', '012f027cd2f3c11b', '428b6cfe6c4ed62e', '05d13c6c34361c4d',
     'task_428b6cfe.js', 'scripts/task_428b6cfe.js', 'task_05d13c6c', 'task_05d13c6c.js', 'scripts/task_05d13c6c.js',
     'juejin.js', 'scripts/juejin.js', path.basename(__filename), 'auto_juejin.js', 'scripts/auto_juejin.js', current];
   return selectors.some(selector => {
@@ -684,12 +843,12 @@ async function notify(body, dryRun) {
   return 'unavailable';
 }
 
-function notifyServerChan(key, summary) {
+function notifyServerChan(key, summary, footer) {
   if (!/^[A-Za-z0-9_-]{1,150}$/.test(key)) return Promise.resolve('configuration-error');
   // Server酱 Turbo public SendKey API accepts form fields title and desp.
   const form = new URLSearchParams({
     title: TITLE,
-    desp: `状态 ${summary.status}；账号 ${summary.accounts}；完成 ${summary.success}；失败 ${summary.failed}`,
+    desp: `状态 ${summary.status}；账号 ${summary.accounts}；完成 ${summary.success}；失败 ${summary.failed}\n${footer}`,
   }).toString();
   return new Promise(resolve => {
     let request;
@@ -840,9 +999,14 @@ async function run(legacyOnly = false) {
   const jjDrySwitch = (process.env.JJ_DRY_RUN || '').trim().toLowerCase();
   const dryRun = isDryRun(drySwitch) || isDryRun(jjDrySwitch);
   const { groups, rows } = accountsFrom(process.env, legacyOnly);
-  const hasCanonical = groups.some(group => group.canonical || group.jj);
+  const hasCanonical = groups.some(group => group.canonical || group.browser || group.jj);
   const hasJj = groups.some(group => group.jj?.valid);
   const settings = { canonical: loadSettings(canonicalSettings, process.env), legacy: loadSettings(legacySettings, process.env),
+    browser: loadSettings(env => ({ ...canonicalSettings({ ...env,
+      JUEJIN_LUCKY_SOURCE: env.JUEJIN_LUCKY_SOURCE ?? (env.JUEJIN_LOTTERY_HISTORY_ID ? 'configured' : 'global'),
+    }), bugfix: optionalSwitch(env, 'JUEJIN_BUGFIX') || optionalSwitch(env, 'JUEJIN_BUG_FIX'),
+      luckyQuery: env.JUEJIN_LUCKY_QUERY === undefined || optionalSwitch(env, 'JUEJIN_LUCKY_QUERY'),
+    }), process.env),
     jj: loadSettings(env => ({ lottery: optionalSwitch(env, 'JJ_LOTTERY'), drawLimit: 1 }), process.env) };
   console.log(`========== ${TITLE} ==========`);
   log(`开始时间｜${new Date(started).toISOString()}`);
@@ -862,7 +1026,8 @@ async function run(legacyOnly = false) {
   if (hasCanonical && notifySwitch && !['auto', ...enabledValues, ...disabledValues].includes(notifySwitch)) {
     configurationError = 'QINGLONG_NOTIFY 的开关值无效';
   }
-  const secrets = rows.flatMap(({ cookie, uuid, signature }) => [uuid, signature,
+  const secrets = rows.flatMap(({ cookie, uuid, signature, browserQuery }) => [uuid, signature,
+    ...(browserQuery ? [browserQuery.uuid, browserQuery.msToken, browserQuery.a_bogus] : []),
     ...(typeof cookie === 'string' ? [cookie.trim(), ...cookie.split(';').map(part => part.slice(part.indexOf('=') + 1).trim())] : [])
   ]).concat(settings.canonical.historyId, settings.legacy.historyId).filter(value => typeof value === 'string' && value);
   const results = [];
@@ -871,10 +1036,12 @@ async function run(legacyOnly = false) {
     log(`阶段 0 参数检查｜❌ ${configurationError}`);
   }
   const activeSettings = configurationError
-    ? { canonical: { error: configurationError }, legacy: { error: configurationError }, jj: { error: configurationError } } : settings;
+    ? { canonical: { error: configurationError }, browser: { error: configurationError }, legacy: { error: configurationError }, jj: { error: configurationError } } : settings;
+  const verifiedUids = new Set();
   for (const [index, group] of groups.entries()) {
-    const { stats, valid } = await runAccount(group, index + 1, activeSettings, dryRun, secrets);
+    const { stats, valid } = await runAccount(group, index + 1, activeSettings, dryRun, secrets, verifiedUids);
     results.push(stats);
+    log(`📊 账号进度 ${index + 1}/${groups.length} (${(100 * (index + 1) / groups.length).toFixed(1)}%)`);
     validAccounts += Number(valid);
   }
   const failed = results.filter(item => item.failed > 0).length;
@@ -888,18 +1055,20 @@ async function run(legacyOnly = false) {
   }
   const summary = {
     name: TITLE, status, mode: dryRun ? 'dry-run' : 'live', accounts: groups.length,
-    success, failed, dryRunAccounts: results.filter(item => item.status === 'dry-run').length,
+    success, failed, skippedAccounts: results.filter(item => item.status === 'skipped').length, dryRunAccounts: results.filter(item => item.status === 'dry-run').length,
     configurationError: Boolean(configurationError), results, task_details: taskDetails,
     startTime: new Date(started).toISOString()
   };
+  const { text: footer } = await qinglongRandomText({ dryRun: dryRun || Boolean(configurationError), timeoutMs: 3000 });
   try {
-    const body = notificationBody(summary, configurationError);
+    const body = notificationBody(summary, configurationError) + '\n' + footer;
     if (dryRun) log(`通知预演\n${body}`);
     else log(`通知摘要 ${body.split('\n', 1)[0]}`);
-    summary.notification = await notify(body, dryRun);
+    const browserOnly = groups.length > 0 && groups.every(group => group.browser && !group.canonical && !group.legacy && !group.jj);
+    summary.notification = browserOnly && process.env.JUEJIN_NOTIFY === 'false' ? 'disabled' : await notify(body, dryRun);
     const serverKey = (process.env.SERVER_KEY || '').trim();
     if (!dryRun && hasJj && !settings.jj.error && serverKey && notifySelected()) {
-      summary.serverChan = await notifyServerChan(serverKey, summary);
+      summary.serverChan = await notifyServerChan(serverKey, summary, footer);
     }
   } catch { summary.notification = 'failed'; }
   summary.durationMs = Date.now() - started;
@@ -917,7 +1086,340 @@ async function run(legacyOnly = false) {
   log(`最终状态 ${status}${status === 'success' ? ' 掘金任务全部完成' : status === 'dry-run' ? ' DRY_RUN_OK' : ''}`);
   const result = legacyOnly ? legacySummary(summary) : summary;
   console.log(`TASK_SUMMARY=${JSON.stringify(result)}`);
+  console.log(footer);
   return result;
+}
+
+const FRIENDS_MAIN = 'https://api.juejin.cn';
+const IMAGEX = 'https://imagex.bytedanceapi.com/';
+const FRIENDS_LIMIT = 5_000_000;
+const FRIENDS_TITLE = '掘金好好生活计划打卡';
+const FRIENDS_STAGES = ['校验本人 Cookie', '核验登录身份', '检查今日发布记录', '生成公开文案', '准备配图', '发布活动沸点'];
+
+function friendsRequest(url, method, { headers = {}, body, limit = 2_000_000, empty = false } = {}) {
+  const target = new URL(url);
+  if (target.protocol !== 'https:' || target.username || target.password || target.port ||
+      !/(^|\.)(?:juejin\.cn|bytedanceapi\.com|byteimg\.com|volces\.com|bytecdn\.cn)$/.test(target.hostname)) {
+    throw new TaskError('请求目标不是已知的掘金或 ImageX 服务');
+  }
+  return new Promise((resolve, reject) => {
+    let timer;
+    const failure = error => { clearTimeout(timer); reject(error); };
+    const req = https.request(target, { method, headers: { Accept:'application/json', ...headers,
+      ...(body === undefined ? {} : { 'Content-Length': Buffer.byteLength(body) }) } }, response => {
+      const status = response.statusCode;
+      if ([401, 403, 412, 418, 429, 451].includes(status) || (status >= 300 && status < 400)) {
+        failure(new AccessRestricted(`服务要求登录、验证或降低频率（HTTP ${status}）`));
+        response.destroy();
+        return;
+      }
+      if (status !== 200) {
+        failure(new TaskError(`站点返回 HTTP ${status}`));
+        response.destroy();
+        return;
+      }
+      const chunks = [];
+      let size = 0;
+      response.on('data', chunk => {
+        size += chunk.length;
+        if (size <= limit) chunks.push(chunk);
+        else { failure(new TaskError('响应超过大小限制')); response.destroy(); }
+      });
+      response.on('error', () => failure(new TaskError('响应读取失败')));
+      response.on('aborted', () => failure(new TaskError('响应提前结束')));
+      response.on('end', () => {
+        clearTimeout(timer);
+        const text = Buffer.concat(chunks).toString('utf8');
+        if (!text.trim() && empty) { resolve({}); return; }
+        let result;
+        try { result = JSON.parse(text); }
+        catch {
+          reject(RESTRICTED_MESSAGE.test(text) ? new AccessRestricted('服务要求在官网完成验证')
+            : new TaskError('响应格式异常'));
+          return;
+        }
+        if (!result || typeof result !== 'object' || Array.isArray(result)) {
+          reject(new TaskError('站点未返回对象回执'));
+          return;
+        }
+        const code = result.err_no ?? result.code;
+        const explicit = [401, 403, 412, 418, 429, 451].includes(Number(code));
+        if (explicit || [result.err_msg, result.message, result.error?.message].some(
+          message => typeof message === 'string' && RESTRICTED_MESSAGE.test(message))) {
+          reject(new AccessRestricted('服务要求在官网登录或验证，当前账号停止'));
+          return;
+        }
+        resolve(result);
+      });
+    });
+    req.on('error', () => failure(new TaskError('请求未能确认，请检查网络和服务状态')));
+    timer = setTimeout(() => { failure(new TaskError('请求超时')); req.destroy(); }, 15000);
+    req.end(body);
+  });
+}
+
+function friendsAccepted(payload) {
+  if (payload.err_no !== 0) throw new TaskError('站点未明确确认业务成功');
+  return payload.data;
+}
+
+function imagexHeaders(query, token) {
+  const crypto = require('node:crypto');
+  const date = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const descriptors = ['cn-north-1', 'imagex', 'aws4_request'];
+  const day = date.slice(0, 8);
+  const scope = [day, ...descriptors].join('/');
+  const signed = 'x-amz-date;x-amz-security-token';
+  const hash = value => crypto.createHash('sha256').update(value).digest('hex');
+  const hmac = (key, value) => crypto.createHmac('sha256', key).update(value).digest();
+  const signedHeaders = `x-amz-date:${date}\nx-amz-security-token:${token.SessionToken}\n`;
+  const request = ['GET', '/', query, signedHeaders, signed, hash('')].join('\n');
+  const signingKey = [day, ...descriptors].reduce(hmac, `AWS4${token.SecretAccessKey}`);
+  const signature = hmac(signingKey, ['AWS4-HMAC-SHA256', date, scope, hash(request)].join('\n')).toString('hex');
+  return { 'x-amz-date': date, 'x-amz-security-token': token.SessionToken,
+    Authorization: `AWS4-HMAC-SHA256 Credential=${token.AccessKeyId}/${scope}, SignedHeaders=${signed}, Signature=${signature}` };
+}
+
+function imageChecksum(buffer) {
+  let crc = -1;
+  for (const octet of buffer) {
+    crc ^= octet;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return ((crc ^ -1) >>> 0).toString(16).padStart(8, '0');
+}
+
+async function friendsImage(cookie, filename) {
+  if (!path.isAbsolute(filename)) throw new TaskError('配图须使用本人有权发布的绝对文件路径');
+  const handle = await fs.promises.open(filename, 'r');
+  let image;
+  try {
+    const stats = await handle.stat();
+    if (!stats.isFile() || stats.size < 12 || stats.size > FRIENDS_LIMIT) throw new TaskError('图片文件大小须在 5 MB 以内');
+    const data = Buffer.alloc(FRIENDS_LIMIT + 1);
+    const { bytesRead } = await handle.read(data, 0, data.length, 0);
+    image = data.subarray(0, bytesRead);
+    if (bytesRead !== stats.size || (!image.subarray(0, 3).equals(Buffer.from([255, 216, 255])) &&
+        !image.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) &&
+        !(image.toString('ascii', 0, 4) === 'RIFF' && image.toString('ascii', 8, 12) === 'WEBP'))) {
+      throw new TaskError('只接受读取完整的 JPEG、PNG 或 WebP 图片');
+    }
+  } finally { await handle.close(); }
+  const access = friendsAccepted(await friendsRequest(`${FRIENDS_MAIN}/imagex/gen_token?client=web`, 'GET', { headers:{Cookie:cookie} }));
+  const token = access?.token;
+  if (!['AccessKeyId', 'SecretAccessKey', 'SessionToken'].every(field => typeof token?.[field] === 'string' &&
+     /^[^\s\p{Cc}]{1,4096}$/u.test(token[field]))) throw new TaskError('站点未返回有效的本人临时上传授权');
+  const query = new URLSearchParams({ Action:'ApplyImageUpload', ServiceId:'k3u1fbpfcp', Version:'2018-08-01',
+    s:require('node:crypto').randomBytes(6).toString('hex') });
+  query.sort();
+  const serialized = query.toString();
+  const session = await friendsRequest(`${IMAGEX}?${serialized}`, 'GET', { headers:imagexHeaders(serialized, token) });
+  const address = session?.Result?.UploadAddress;
+  const store = address?.StoreInfos?.[0];
+  const host = address?.UploadHosts?.[0];
+  if (typeof host !== 'string' || !/^[\w.-]+$/.test(host) || typeof store?.StoreUri !== 'string' ||
+      !/^[-.\w/]{1,400}$/.test(store.StoreUri) || store.StoreUri.split('/').some(part => part === '.' || part === '..') || typeof store.Auth !== 'string' || !store.Auth) {
+    throw new TaskError('站点未返回可核验的签名上传地址');
+  }
+  const upload = `https://${host}/${store.StoreUri}`;
+  await friendsRequest(`${upload}?uploads`, 'POST', { empty:true, headers:{ Authorization:store.Auth } });
+  await friendsRequest(upload, 'PUT', { body:image, empty:true, headers:{ Authorization:store.Auth,
+    'Content-Type':'application/octet-stream', 'Content-Crc32':imageChecksum(image) } });
+  const imageUrl = new URL('/imagex/get_img_url', FRIENDS_MAIN);
+  imageUrl.searchParams.set('uri', store.StoreUri);
+  const listed = friendsAccepted(await friendsRequest(imageUrl, 'GET'));
+  const addressUrl = new URL(listed?.main_url);
+  if (addressUrl.protocol !== 'https:' || addressUrl.username || addressUrl.password) {
+    throw new TaskError('站点未返回有效图片地址');
+  }
+  return [addressUrl.href];
+}
+
+function friendsConfig(env) {
+  const dry = ['JUEJIN_DRY_RUN', 'JUEJIN_FRIENDS_DRY_RUN'].map(name => optionalSwitch(env, name)).some(Boolean);
+  const rows = (env.JUEJIN_FRIENDS_COOKIE || env.JUEJIN_COOKIE || '').split(/\r?\n/).map(item => item.trim()).filter(Boolean);
+  if (!rows.length) throw new TaskError('好好生活模式需要配置本人掘金 Cookie');
+  const theme = env.JUEJIN_FRIENDS_THEME_ID?.trim() || '7163537723910225960';
+  const tag = env.JUEJIN_FRIENDS_THEME_TAG || 'JUEJIN FRIENDS 好好生活计划';
+  const date = Object.fromEntries(new Intl.DateTimeFormat('en', { timeZone:'Asia/Shanghai', year:'numeric', month:'2-digit', day:'2-digit' })
+    .formatToParts().map(({type, value}) => [type, value]));
+  const today = `${date.year}${date.month}${date.day}`;
+  const day = env.JUEJIN_FRIENDS_DAY || today;
+  const text = env.JUEJIN_FRIENDS_TEXT || env.JUEJIN_FRIENDS_LOCAL_TEXT || '';
+  if (!/^\d{4,24}$/.test(theme) || /[#\]\p{Cc}]/u.test(tag) || !tag.trim() || Array.from(tag).length > 75 ||
+      /[\p{Cc}]/u.test(day) || !day.trim() || Array.from(day).length > 30 || Array.from(text).length > 200) {
+    throw new TaskError('主题编号、标签、日期或指定文案格式有误');
+  }
+  const imageFile = env.JUEJIN_FRIENDS_IMAGE_FILE || '';
+  const attach = env.JUEJIN_FRIENDS_UPLOAD_IMAGE === undefined ? Boolean(imageFile) : optionalSwitch(env, 'JUEJIN_FRIENDS_UPLOAD_IMAGE');
+  const folder = env.JUEJIN_FRIENDS_STATE_DIR || path.join(env.QL_DIR || '/ql/data', 'config', 'juejin-friends');
+  if (!path.isAbsolute(folder)) throw new TaskError('好好生活记录目录必须使用绝对路径');
+  return { dry, rows, theme, tag, day, today, text, imageFile, attach, folder };
+}
+
+async function friendsState(settings, uid) {
+  const file = require('node:crypto').createHash('sha256').update(`${uid}|${settings.theme}|${settings.today}`).digest('hex');
+  await fs.promises.mkdir(settings.folder, { recursive:true, mode:0o700 });
+  return path.join(settings.folder, file + '.json');
+}
+
+function postState(location) {
+  try {
+    const previous = JSON.parse(fs.readFileSync(location, 'utf8'));
+    if (previous?.published === true) return '✅ 今日主题沸点已经发布';
+    return '⏭️ 今日已有未确认的发布请求，未重复提交';
+  } catch (error) {
+    if (error?.code === 'ENOENT') return '';
+    return '⏭️ 今日发布状态无法核对，未重复提交';
+  }
+}
+
+async function reserveFriendsPost(location) {
+  try {
+    await fs.promises.writeFile(location, '{"published":false}\n', { flag:'wx', mode:0o600 });
+    return true;
+  } catch (error) {
+    if (error.code === 'EEXIST') return false;
+    throw new TaskError('未能保存私人去重记录，未提交发布');
+  }
+}
+
+async function friendsAccount(index, row, settings, used, secrets) {
+  const started = Date.now();
+  const tasks = [];
+  let next = 0;
+  let hold = '';
+  let cookie = row.replace(/#(?=[^#]*(?:msToken|a_bogus|uuid)=).*$/, '');
+  const stage = async action => {
+    const title = FRIENDS_STAGES[next++];
+    const tick = Date.now();
+    log(`🔄 账号 ${index} 阶段 ${next}/${FRIENDS_STAGES.length} · ${title}`);
+    let status = 'skipped';
+    let detail = hold || '断网预演未执行';
+    let result;
+    if (!hold && action) {
+      try {
+        const outcome = await action();
+        status = outcome.status || 'success';
+        detail = outcome.detail;
+        result = outcome.value;
+      } catch (error) {
+        status = 'failed';
+        detail = error instanceof TaskError ? error.message : '配置、文件或网络结果未确认';
+        hold = detail;
+      }
+    }
+    const icons = { success:'✅', already_complete:'☑️', skipped:'⏭️', failed:'❌' };
+    const elapsedMs = Date.now() - tick;
+    tasks.push({ name:title, status, detail, elapsedMs });
+    log(`${icons[status]} ${title} · ${detail} · 耗时 ${elapsedMs} 毫秒`);
+    return result;
+  };
+  log(`════ 账号 ${index}/${settings.rows.length} 开始 · 凭据已隐藏 ════`);
+  await stage(() => {
+    const session = cookie.split(';').map(part => part.trim()).find(part => /^(sessionid|sessionid_ss|sid_tt)=.+$/.test(part));
+    if (!session || !validCookieHeader(cookie)) throw new TaskError('Cookie 未包含合法的本人登录会话');
+    const key = session.slice(session.indexOf('=') + 1);
+    if (used.has(key)) { hold = '同一账号会话已列出'; return { status:'skipped', detail:hold }; }
+    used.add(key);
+    return { detail:'已校验本人会话格式' };
+  });
+  const uid = await stage(settings.dry ? null : async () => {
+    const info = friendsAccepted(await friendsRequest(`${FRIENDS_MAIN}/user_api/v1/user/get`, 'GET', { headers:{Cookie:cookie} }));
+    const user = info?.user_id_str || info?.user_id;
+    if (!(/^\d{1,24}$/.test(String(user)) && (typeof user === 'string' || Number.isSafeInteger(user)))) {
+      throw new TaskError('站点未返回可核验的账号身份，略过公开发布');
+    }
+    const key = 'uid:' + user;
+    if (used.has(key)) { hold = '同一官方账号已执行'; return { status:'skipped', detail:hold }; }
+    used.add(key);
+    const name = safeResponseText(info?.user_name, secrets).slice(0, 60);
+    return { value:String(user), detail:`官方账号 ${name || `UID 尾号 ${String(user).slice(-4)}`}` };
+  });
+  const location = await stage(settings.dry ? null : async () => {
+    const file = await friendsState(settings, uid);
+    const state = postState(file);
+    if (state) {
+      hold = state;
+      return { status:state.startsWith('✅') ? 'already_complete':'skipped', detail:state };
+    }
+    return { value:file, detail:'本日主题尚无本地发布记录' };
+  });
+  const publicText = await stage(async () => {
+    if (settings.text) {
+      if (secrets.some(value => value.length >= 4 && settings.text.includes(value))) throw new TaskError('正文含账号凭据');
+      return { value:settings.text, detail:'保留显式配置的正文' };
+    }
+    const { text, error } = await qinglongRandomText({ dryRun:settings.dry, timeoutMs:3000,
+      fallbacks:['每日打卡，好好生活。'], maxLength:200 });
+    return { value:text, detail:error ? '使用共享本地文案' : '已取得共享随机文案' };
+  });
+  const pics = await stage(settings.dry ? null : async () => {
+    if (!settings.attach || !settings.imageFile) return { status:'skipped', value:[], detail:'未指定本人有权发布的图片' };
+    try {
+      return { value:await friendsImage(cookie, settings.imageFile), detail:'配图上传回执已确认' };
+    } catch (error) {
+      if (error instanceof AccessRestricted) throw error;
+      return { status:'skipped', value:[], detail:'配图未获确认，按原规则只发布文字' };
+    }
+  });
+  await stage(settings.dry ? null : async () => {
+    if (!await reserveFriendsPost(location)) return { status:'skipped', detail:'已有并发发布或历史记录' };
+    const content = `[${settings.theme}#${settings.tag}#] ${publicText} day${settings.day}`;
+    const response = await friendsRequest(`${FRIENDS_MAIN}/content_api/v1/short_msg/publish`, 'POST', {
+      headers:{Cookie:cookie, 'Content-Type':'application/json'},
+      body:JSON.stringify({ content, pic_list:pics || [], theme_id:settings.theme, sync_to_org:false }),
+    });
+    friendsAccepted(response);
+    try { await fs.promises.writeFile(location, '{"published":true}\n', { mode:0o600 }); }
+    catch { return { detail:'站点已确认发布，私人去重记录待核验' }; }
+    return { detail:'公开活动沸点已获明确成功回执' };
+  });
+  const counts = Object.fromEntries(Object.values(taskStatus).map(state => [state, tasks.filter(item => item.status === state).length]));
+  const elapsedMs = Date.now() - started;
+  log(`📋 账号 ${index} 任务总数 ${tasks.length} · ${formatTaskCounts(counts)} · 耗时 ${elapsedMs} 毫秒`);
+  log(`════ 账号 ${index} 结束 ════`);
+  log(`📊 账号进度 ${index}/${settings.rows.length} (${(100 * index / settings.rows.length).toFixed(1)}%)`);
+  return { account:index, tasks, counts, elapsedMs };
+}
+
+async function runFriends() {
+  const startTime = new Date().toISOString();
+  const started = Date.now();
+  let settings;
+  let configuration = '';
+  try { settings = friendsConfig(process.env); }
+  catch (error) { configuration = error instanceof TaskError ? error.message : '配置校验异常'; }
+  const dry = !settings || settings.dry;
+  log(`🕐 ${FRIENDS_TITLE} · 开始时间 ${startTime} · 运行模式 ${dry ? '断网预演':'正式执行'} · 计划账号 ${settings?.rows.length || 0}`);
+  const used = new Set();
+  const results = [];
+  const secrets = (settings?.rows || []).flatMap(row => [row, ...row.split(';').map(part => part.trim().split('=').slice(1).join('='))]).filter(Boolean);
+  for (const [index, row] of (settings?.rows || []).entries()) results.push(await friendsAccount(index + 1, row, settings, used, secrets));
+  const failures = results.filter(row => row.counts.failed > 0).length;
+  const completed = results.filter(row => row.tasks.at(-1)?.status === 'success').length;
+  const already = results.filter(row => row.counts.already_complete > 0).length;
+  const skipped = results.length - failures - completed - already;
+  const taskStats = Object.fromEntries(Object.values(taskStatus).map(state => [state,
+    results.reduce((total, row) => total + row.counts[state], 0)]));
+  const status = configuration ? 'configuration-error' : failures ? completed ? 'partial-failure' : 'failure' :
+    dry ? 'dry-run' : completed || already ? 'success' : 'skipped';
+  const content = [`📊 账号总数 ${results.length} · 成功 ${completed} · 已完成 ${already} · 跳过 ${skipped} · 失败 ${failures}`,
+    `📊 子任务总数 ${Object.values(taskStats).reduce((a,b)=>a+b,0)} · ${formatTaskCounts(taskStats)}`];
+  if (configuration) content.push('❌ ' + configuration);
+  for (const row of results) content.push(...row.tasks.map(item => `账号 ${row.account} · ${item.name} · ${item.detail} · ${item.elapsedMs} 毫秒`));
+  const { text:footer } = await qinglongRandomText({dryRun:dry, timeoutMs:3000});
+  const notification = await notify(content.join('\n') + '\n' + footer, dry);
+  const finishedAt = new Date().toISOString();
+  for (const line of content) log(line);
+  log(`🏁 完成时间 ${finishedAt} · 耗时 ${Date.now() - started} 毫秒 · ${status} · ${notification}`);
+  const exitCode = Number(Boolean(failures || configuration));
+  const summary = { name:FRIENDS_TITLE, status, mode:dry ? 'dry-run':'live', accounts:results.length,
+    success:completed, failed:failures, accountStatistics:{success:completed, already_complete:already, skipped, failed:failures},
+    taskStatistics:taskStats, results, notification, startTime, finishedAt, durationMs:Date.now()-started, exitCode };
+  console.log(`TASK_SUMMARY=${JSON.stringify(summary)}`);
+  console.log(footer);
+  return summary;
 }
 
 async function main() {
@@ -928,4 +1430,8 @@ async function main() {
 }
 exports.main = main;
 exports.signIn = async () => run(true);
-if (require.main === module) main();
+exports.friends = runFriends;
+if (require.main === module) {
+  if (process.argv.includes('--friends')) runFriends().then(({exitCode}) => { process.exitCode = exitCode; });
+  else main();
+}

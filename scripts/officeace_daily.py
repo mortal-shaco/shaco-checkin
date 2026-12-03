@@ -30,6 +30,88 @@ import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 import argparse
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 import asyncio
 import builtins
 from contextlib import redirect_stderr, redirect_stdout
@@ -73,6 +155,10 @@ class TaskError(Exception):
     pass
 
 
+class ServiceStop(TaskError):
+    pass
+
+
 class SafeArgumentParser(argparse.ArgumentParser):
     def error(self, message):
         # argparse 的默认错误包含原始输入，未知参数可能误带凭据。
@@ -81,7 +167,7 @@ class SafeArgumentParser(argparse.ArgumentParser):
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise TaskError("拒绝重定向，避免凭据传往其他地址")
+        raise ServiceStop("拒绝重定向，停止当前账号")
 
 
 def enabled(name):
@@ -319,8 +405,8 @@ def request_json(url, method='GET', body=None, headers=None):
                 raise TaskError('HTTP 状态异常')
             raw = response.read(MAX_RESPONSE + 1)
     except urllib.error.HTTPError as exc:
-        if exc.code in (401, 403):
-            raise TaskError('控制面凭据无效或过期，请重新获取临时凭据') from None
+        if exc.code in (301,302,303,307,308,401,403,412,429):
+            raise ServiceStop(f'官方要求重新登录、核验或降低频率（HTTP {exc.code}）') from None
         raise TaskError('HTTP 请求失败，状态 %d' % exc.code) from None
     except (urllib.error.URLError, TimeoutError, OSError):
         raise TaskError('网络连接失败或超时') from None
@@ -335,6 +421,10 @@ def request_json(url, method='GET', body=None, headers=None):
 def validate_subscription(data):
     if not isinstance(data, dict):
         raise TaskError('订阅响应格式不匹配')
+    if any(str(data.get(field)) in ('401','403','412','429') for field in ('code','status_code','error_code')) or any(
+            isinstance(data.get(field),str) and re.search(r'验证码|风控|安全验证|操作频繁|captcha', data[field], re.I)
+            for field in ('message','msg','error')):
+        raise ServiceStop('官方要求重新登录、核验或降低频率')
     # 只接受已知成功码；HTTP 200 不能替代业务成功检查。
     for key in ('code', 'status_code'):
         if key in data and (isinstance(data[key], bool) or str(data[key]) not in ('0', '200')):
@@ -482,8 +572,9 @@ def notification_body(summary):
     return '\n'.join(lines)
 
 
-def notify_summary(summary, dry):
-    body = notification_body(summary)
+def notify_summary(summary, dry, footer):
+    details = notification_body(summary)
+    body = details + '\n' + footer
     if dry:
         log('通知预演：脱敏总结已生成，预演不调用通知组件')
         return '离线预演'
@@ -515,7 +606,12 @@ def notify_summary(summary, dry):
                 key = key.split('key=', 1)[-1]
                 url = 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=' + urllib.parse.quote(key, safe='')
                 raw = body.encode('utf-8')
-                text = body if len(raw) <= 1800 else raw[:1770].decode('utf-8', 'ignore') + '\n其余明细见日志'
+                if len(raw) <= 1800:
+                    text = body
+                else:
+                    notice = '\n其余明细见日志\n' + footer
+                    remaining = 1800 - len(notice.encode('utf-8'))
+                    text = details.encode('utf-8')[:remaining].decode('utf-8','ignore') + notice
                 payload = {'msgtype': 'text', 'text': {'content': TITLE + '\n' + text}}
                 response_code, success_code = 'errcode', '0'
             else:
@@ -545,6 +641,8 @@ def claim_with_retries(credential, base, retries):
     for attempt in range(retries + 1):
         try:
             return control(credential, base, claim=True)
+        except ServiceStop:
+            raise
         except TaskError:
             if attempt == retries:
                 raise
@@ -606,6 +704,8 @@ def run_account(index, line, query, dry, retries):
                 receipt = stage(3, '提交每日奖励和新人礼领取请求',
                                 lambda: claim_with_retries(credential, base, retries))
                 show_identity(receipt, credential, base)
+            except ServiceStop:
+                raise
             except Exception as error:
                 request_error = error_text(error)
 
@@ -645,7 +745,7 @@ def run_account(index, line, query, dry, retries):
 def main():
     started = time.monotonic()
     dry = enabled('OFFICEACE_DRY_RUN')
-    log('════════ ' + TITLE + ' ════════')
+    log('🍎 ════════ ' + TITLE + ' ════════')
     log('开始时间：' + time.strftime('%Y-%m-%d %H:%M:%S'))
     log('运行模式：' + ('离线预演' if dry else '实时执行'))
 
@@ -671,8 +771,10 @@ def main():
             raise TaskError('--only 账号序号超出范围')
         selected = [(i, line) for i, line in enumerate(lines, 1) if args.only is None or args.only == i]
         log('账号数：%d' % len(selected))
-        for index, line in selected:
+        for numbered, (index, line) in enumerate(selected, 1):
+            log('════ 账号 %d/%d 开始 · 凭据已隐藏 ════' % (numbered,len(selected)))
             account_details.append(run_account(index, line, args.query, dry, retries))
+            log('📊 账号进度 %d/%d (%.1f%%)' % (numbered,len(selected),100*numbered/len(selected)))
     except TaskError as error:
         config_error = str(error)
         log('账号数：0')
@@ -704,17 +806,19 @@ def main():
     else:
         status = 'dry-run' if dry else 'success'
 
+    already = sum(any(task['state']=='already_complete' for task in row['tasks'].values()) for row in account_details)
     summary = {
-        'accounts': len(account_details), 'success': 0 if dry else passed,
+        'accounts': len(account_details), 'success': 0 if dry else passed - already, 'alreadyAccounts': already,
         'skippedAccounts': passed if dry else 0, 'failed': failed,
-        'tasks': {'success': counts['success'], 'alreadyComplete': counts['already_complete'],
+        'tasks': {'total': sum(counts.values()), 'success': counts['success'], 'alreadyComplete': counts['already_complete'],
                   'skipped': counts['skipped'], 'failed': counts['failed']},
         'task_details': task_details, 'account_details': account_details,
         'dryRun': dry, 'status': status,
     }
     if config_error:
         summary['configurationError'] = config_error
-    summary['notification'] = notify_summary(summary, dry)
+    footer, _ = random_text(dry_run=dry or bool(config_error) or help_only, timeout=3)
+    summary['notification'] = notify_summary(summary, dry or bool(config_error), footer)
     summary['elapsedSeconds'] = round(time.monotonic() - started, 2)
     summary['finishTime'] = time.strftime('%Y-%m-%d %H:%M:%S')
     log('----------------------------------------')
@@ -729,6 +833,7 @@ def main():
         print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')), flush=True)
     except UnicodeEncodeError:
         print('TASK_SUMMARY=' + json.dumps(summary, separators=(',', ':')), flush=True)
+    print(footer, flush=True)
     return 1 if config_error or failed else 0
 
 

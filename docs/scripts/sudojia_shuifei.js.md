@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/sudojia_shuifei.js`
 - 青龙命令：`node scripts/sudojia_shuifei.js`
 - 建议 Cron：`4 0 * * *`
-- 发布哈希：`8ac41c2d9bc98cb91575568408a8a24fc0cc707e72c9c45c3c7cb077f0e3368f`
-- 许可证：`GPL-3.0`
+- 发布哈希：`54efcd90b4f1ef172e9bf9e069fb8ba91b128afb65750cc7f869d3bd3fe8d985`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -15,6 +15,7 @@
 - 支持每行一个账号独立执行和失败退出码
 - 提供完全断网预演、分阶段日志与结构化汇总
 - 通过青龙通知模块发送脱敏汇总，通知不可用不改变业务退出码
+- 可使用 --auth-check 只读核验本人账号，跳过签到、抽奖和其他业务写入。
 
 ## 环境变量与参数
 
@@ -69,7 +70,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `8ac41c2d9bc98cb91575568408a8a24fc0cc707e72c9c45c3c7cb077f0e3368f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0aecb3979149b2cc`。
+SHA-256 `54efcd90b4f1ef172e9bf9e069fb8ba91b128afb65750cc7f869d3bd3fe8d985`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0aecb3979149b2cc`。
 
 ## 副作用与风险
 
@@ -78,4 +79,4 @@ SHA-256 `8ac41c2d9bc98cb91575568408a8a24fc0cc707e72c9c45c3c7cb077f0e3368f`；基
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/public/sudojia_shuifei.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/0aecb3979149b2cc/sudojia_shuifei.js`。

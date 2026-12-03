@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/dailynewscn.js`
 - 青龙命令：`node scripts/dailynewscn.js`
 - 建议 Cron：`0 15 9 * * *`
-- 发布哈希：`ad30aee4ccf9518ea92d91cc6011670c4ddcd6164a873f8869f566792944e31c`
+- 发布哈希：`a237e711837e238747dde5d071b772abbe4b1c9ac640a385965ead30a1ecab76`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -220,7 +220,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `ad30aee4ccf9518ea92d91cc6011670c4ddcd6164a873f8869f566792944e31c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f3d5ae90c3c979bf`。
+SHA-256 `a237e711837e238747dde5d071b772abbe4b1c9ac640a385965ead30a1ecab76`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f3d5ae90c3c979bf`。
 
 ## 副作用与风险
 

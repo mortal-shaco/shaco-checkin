@@ -2,16 +2,16 @@
 # -*- coding: utf-8 -*-
 # name: SF轻小说签到
 # cron: 16 9 * * *
-# publish-path: scripts/sfacg_checkin.py
-"""SF轻小说（SFACG / 菠萝包）每日签到与日常任务（独立维护版）。
+# publish-path: scripts/illustar0_sf_autocheckin.py
+"""SF轻小说（SFACG / 菠萝包）每日签到（独立维护版）。
 
-发布路径（产品专属，勿使用 scripts/sf.py）：
-  scripts/sfacg_checkin.py
+发布路径：
+  scripts/illustar0_sf_autocheckin.py
 
 功能：
-  - 校验登录会话并展示昵称、火券余额、VIP 等级
+  - 校验登录会话并展示脱敏身份、火券余额、VIP 等级
   - 调用 newSignInfo 完成每日签到（已签视为成功）
-  - 上报阅读/听书时长，领取并完成日常任务 4/5/17
+  - 阅读及听书任务请在菠萝包 App 内使用并领取
   - 支持多账号、完全断网预演、时间轴日志与青龙通知
 
 环境变量：
@@ -21,9 +21,8 @@
                        同一账号若需单独 sfsecurity，可写成：
                        Cookie值|sfsecurity完整值
                        （仅按第一个 | 分割，Cookie 内的 ; = 不用于分账号）。
-  SFACG_AUTHORIZATION  可选。App 客户端 Basic 鉴权头；缺省使用上游公开客户端值。
-  SFACG_SFSECURITY     可选。全局 sfsecurity；账号行未附带时使用。
-                       均未配置时按上游固定 nonce/device/sign 并刷新 timestamp。
+  SFACG_AUTHORIZATION  可选。本人正常 App 会话中的 Authorization 头。
+  SFACG_SFSECURITY     可选。本人同一会话的 sfsecurity 原值；账号行可覆盖。
   SFACG_DRY_RUN        1/true/yes/on 开启完全断网预演。
   SFACG_TIMEOUT        单次请求超时秒数，默认 20，范围 5~60。
   QINGLONG_NOTIFY / QINGLONG_NOTIFY_SCRIPTS / QINGLONG_NOTIFY_DIR 见通知策略
@@ -61,6 +60,88 @@ import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
 import fnmatch
 import json
 import os
@@ -77,16 +158,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 CATALOG_ID = "11d080ed77bec3d2"
 TASK_NAME = "SF轻小说签到"
-PUBLISH_PATH = "scripts/sfacg_checkin.py"
-PUBLISH_FILENAME = "sfacg_checkin.py"
+PUBLISH_PATH = "scripts/illustar0_sf_autocheckin.py"
+PUBLISH_FILENAME = "illustar0_sf_autocheckin.py"
 API_BASE = "https://api.sfacg.com"
-DEFAULT_AUTHORIZATION = "Basic YW5kcm9pZHVzZXI6MWEjJDUxLXl0Njk7KkFjdkBxeHE="
-DEFAULT_NONCE = "EE94F4D4-CC0B-43B6-BFF2-6CB72CE8698B"
-DEFAULT_DEVICE = "F632BBEC-F075-39B5-A2C8-3234F5CBF99D"
-DEFAULT_SIGN = "7778A67648C9D95483E466D9D341FEA1"
-USER_AGENT = "boluobao/4.6.36(android;22)/OPPO"
+USER_AGENT = "qinglong-sfacg-checkin/1.0"
 ACCEPT = "application/vnd.sfacg.api+json;version=1"
-TASK_IDS = (4, 5, 17)
 MAX_RESPONSE_BYTES = 256 * 1024
 TRUE_VALUES = {"1", "true", "yes", "on"}
 FALSE_VALUES = {"0", "false", "no", "off"}
@@ -166,20 +242,22 @@ def remember_secret(value: str) -> None:
             SECRETS.append(part)
 
 
-def build_sfsecurity(override: Optional[str] = None) -> str:
-    raw = (override or "").strip()
-    if raw:
-        # 若含 timestamp= 则刷新为当前秒级时间戳，保留其余字段
-        if "timestamp=" in raw:
-            ts = str(int(time.time()))
-            return re.sub(r"timestamp=\d+", "timestamp=" + ts, raw, count=1)
-        return raw
-    ts = str(int(time.time()))
-    return (
-        "nonce={}&timestamp={}&devicetoken={}&sign={}".format(
-            DEFAULT_NONCE, ts, DEFAULT_DEVICE, DEFAULT_SIGN
-        )
-    )
+class ServiceStop(RuntimeError):
+    pass
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ServiceStop("接口要求跳转，请在菠萝包 App 检查登录")
+
+
+def require_normal_session(code: Any, message: str = "") -> None:
+    if str(code) in {"401", "403", "429"} or MSG_NEED_LOGIN in message or re.search(
+        r"验证码|安全验证|验证后|验证失败|频率限制|访问频繁|风控|限流|登录过期|captcha|challenge|rate limit",
+        message,
+        re.IGNORECASE,
+    ):
+        raise ServiceStop("服务要求重新登录、验证或暂缓访问，请在菠萝包 App 确认")
 
 
 def load_accounts() -> List[Dict[str, str]]:
@@ -191,6 +269,7 @@ def load_accounts() -> List[Dict[str, str]]:
         )
     global_security = os.getenv("SFACG_SFSECURITY", "").strip()
     accounts: List[Dict[str, str]] = []
+    seen = set()
     for line in lines:
         if "|" in line:
             cookie, security = line.split("|", 1)
@@ -199,14 +278,15 @@ def load_accounts() -> List[Dict[str, str]]:
         else:
             cookie = line
             security = global_security
-        if "session_APP=" not in cookie and "session_APP" not in cookie.lower():
-            # 宽松提示：仍允许完整 Cookie 字符串
-            if ".SFCommunity=" not in cookie and "SFCommunity=" not in cookie:
-                raise ValueError(
-                    "SFACG_COOKIE 行缺少 session_APP / SFCommunity，请重新从 App 抓包复制"
-                )
-        if len(cookie) < 12:
-            raise ValueError("SFACG_COOKIE 长度过短，请确认复制了完整 Cookie")
+        cookies = dict(item.strip().split("=", 1) for item in cookie.split(";") if "=" in item)
+        if not any(cookies.get(name) for name in ("session_APP", ".SFCommunity", "SFCommunity")):
+            raise ValueError("SFACG_COOKIE 缺少已登录会话字段，请从菠萝包 App 检查")
+        if len(cookie) < 12 or any(ord(char) < 32 or ord(char) == 127 for char in cookie + security):
+            raise ValueError("SFACG_COOKIE 或 sfsecurity 格式无效，请提供本人会话原值")
+        session = next(cookies[key] for key in ("session_APP", ".SFCommunity", "SFCommunity") if cookies.get(key))
+        if session in seen:
+            continue
+        seen.add(session)
         remember_secret(cookie)
         if security:
             remember_secret(security)
@@ -214,27 +294,20 @@ def load_accounts() -> List[Dict[str, str]]:
     return accounts
 
 
-def authorization_header() -> str:
-    value = os.getenv("SFACG_AUTHORIZATION", "").strip() or DEFAULT_AUTHORIZATION
-    remember_secret(value)
-    if value.lower().startswith("basic "):
-        return value
-    return "Basic " + value
-
-
 def build_headers(cookie: str, sfsecurity: Optional[str], *, json_body: bool = False) -> Dict[str, str]:
-    headers = {
-        "Host": "api.sfacg.com",
-        "accept-charset": "UTF-8",
-        "authorization": authorization_header(),
-        "accept": ACCEPT,
-        "user-agent": USER_AGENT,
-        "sfsecurity": build_sfsecurity(sfsecurity),
-        "accept-encoding": "gzip",
-        "Cookie": cookie,
-    }
+    headers = {"Accept": ACCEPT, "User-Agent": USER_AGENT, "Cookie": cookie}
+    authorization = os.getenv("SFACG_AUTHORIZATION", "").strip()
+    if authorization:
+        if any(ord(char) < 32 or ord(char) == 127 for char in authorization):
+            raise ValueError("SFACG_AUTHORIZATION 含控制字符")
+        remember_secret(authorization)
+        headers["Authorization"] = (
+            authorization if " " in authorization else "Basic " + authorization
+        )
+    if sfsecurity:
+        headers["sfsecurity"] = sfsecurity
     if json_body:
-        headers["content-type"] = "application/json; charset=UTF-8"
+        headers["Content-Type"] = "application/json; charset=UTF-8"
     return headers
 
 
@@ -246,22 +319,25 @@ def request_json(
     timeout: float,
     data: Optional[bytes] = None,
 ) -> Dict[str, Any]:
-    url = API_BASE + path if path.startswith("/") else path
+    url = API_BASE + path
     headers = build_headers(cookie, sfsecurity, json_body=data is not None)
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=timeout) as response:
             status = getattr(response, "status", 200)
             body = response.read(MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as exc:
-        raw = exc.read(MAX_RESPONSE_BYTES + 1) if hasattr(exc, "read") else b""
-        if raw:
+        require_normal_session(exc.code)
+        if exc.code == 400:
             try:
-                payload = json.loads(raw.decode("utf-8", errors="replace"))
-                if isinstance(payload, dict):
-                    return payload
-            except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
-                pass
+                failure = json.loads(exc.read(MAX_RESPONSE_BYTES + 1))
+            except (UnicodeDecodeError, ValueError):
+                failure = {}
+            if isinstance(failure, dict):
+                message = status_msg(failure)
+                require_normal_session(status_http(failure), message)
+                if path == "/user/newSignInfo" and (MSG_ALREADY in message or "已经签过" in message):
+                    return failure
         raise RuntimeError("接口返回 HTTP {}".format(exc.code)) from exc
     except urllib.error.URLError as exc:
         reason = getattr(exc, "reason", None)
@@ -269,17 +345,20 @@ def request_json(
         raise RuntimeError("网络请求失败（{}）".format(reason_name)) from exc
     except TimeoutError as exc:
         raise RuntimeError("网络请求超时") from exc
+    require_normal_session(status)
     if status < 200 or status >= 300:
-        # SFACG 部分业务码也走 2xx；非 2xx 仍尝试解析
-        pass
+        raise RuntimeError("接口返回 HTTP {}".format(status))
     if len(body) > MAX_RESPONSE_BYTES:
         raise RuntimeError("接口响应超过安全上限")
+    if body.lstrip().startswith(b"<"):
+        raise ServiceStop("接口返回网页，请在菠萝包 App 确认登录及验证状态")
     try:
         payload = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise RuntimeError("接口未返回有效 JSON") from exc
     if not isinstance(payload, dict):
         raise RuntimeError("接口 JSON 顶层结构无效")
+    require_normal_session(status_http(payload), status_msg(payload))
     return payload
 
 
@@ -310,7 +389,7 @@ def extract_identity(user_payload: Dict[str, Any]) -> Optional[str]:
             continue
         text = str(value).strip()
         if text and redact(text, len(text)) == text:
-            return text
+            return text[:1] + "***"
     return None
 
 
@@ -337,15 +416,16 @@ def classify_sign(payload: Dict[str, Any]) -> Tuple[str, str]:
     http_code = status_http(payload)
     if http_code is not None and http_code >= 400:
         raise RuntimeError("签到业务失败：{}".format(redact(msg or ("HTTP " + str(http_code)))))
-    # 上游对其他 msg 继续执行任务，视为签到成功
-    return "success", msg or "签到成功"
+    if http_code == 200 or payload.get("success") is True:
+        return "success", msg or "签到成功"
+    raise RuntimeError("未收到明确签到结果，请在菠萝包 App 查询")
 
 
-def reading_payload(entity_type: int) -> bytes:
+def sign_payload() -> bytes:
     body = {
-        "seconds": 3605,
+        "seconds": 0,
         "readingDate": beijing_date(),
-        "entityType": entity_type,
+        "entityType": 2,
     }
     return json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
@@ -370,6 +450,8 @@ def verify_login(
     try:
         money = request_json("GET", "/user/money", cookie, sfsecurity, timeout)
         summary = money_summary(money)
+    except ServiceStop:
+        raise
     except Exception as exc:
         log(
             "{} 火券信息查询跳过：{}".format(
@@ -380,282 +462,47 @@ def verify_login(
     return identity, summary
 
 
-def run_daily_tasks(cookie: str, sfsecurity: Optional[str], timeout: float) -> Tuple[str, str]:
-    """上报时长并领取/完成任务。返回 (outcome, message)。"""
-    listen_data = reading_payload(3)
-    read_data = reading_payload(2)
-    errors: List[str] = []
-
-    try:
-        resp = request_json(
-            "PUT", "/user/readingtime", cookie, sfsecurity, timeout, data=listen_data
-        )
-        msg = status_msg(resp)
-        if MSG_NEED_LOGIN in msg:
-            raise RuntimeError("鉴权失败：Cookie 无效或已过期")
-    except Exception as exc:
-        errors.append("听书时长：" + (redact(exc) if isinstance(exc, RuntimeError) else type(exc).__name__))
-
-    for task_id in TASK_IDS:
-        try:
-            request_json(
-                "POST",
-                "/user/tasks/{}".format(task_id),
-                cookie,
-                sfsecurity,
-                timeout,
-                data=listen_data,
-            )
-        except Exception as exc:
-            errors.append(
-                "领取任务{}：{}".format(
-                    task_id,
-                    redact(exc) if isinstance(exc, RuntimeError) else type(exc).__name__,
-                )
-            )
-
-    for _ in range(3):
-        try:
-            request_json(
-                "PUT", "/user/readingtime", cookie, sfsecurity, timeout, data=read_data
-            )
-        except Exception as exc:
-            errors.append(
-                "阅读时长："
-                + (redact(exc) if isinstance(exc, RuntimeError) else type(exc).__name__)
-            )
-            break
-        time.sleep(0.5)
-        for task_id in (5, 4, 17):
-            try:
-                request_json(
-                    "PUT",
-                    "/user/tasks/{}".format(task_id),
-                    cookie,
-                    sfsecurity,
-                    timeout,
-                    data=listen_data,
-                )
-            except Exception as exc:
-                errors.append(
-                    "完成任务{}：{}".format(
-                        task_id,
-                        redact(exc) if isinstance(exc, RuntimeError) else type(exc).__name__,
-                    )
-                )
-
-    if errors:
-        # 任务为签到后续增强；部分失败记 warning，不单独整账失败（与上游尽量继续一致）
-        return "warning", "日常任务部分异常：" + "；".join(errors[:3])
-    return "success", "日常任务已提交"
-
-
-def run_account(
-    index: int,
-    account: Dict[str, str],
-    dry_run: bool,
-    timeout: float,
-) -> Dict[str, Any]:
+def run_account(index: int, account: Dict[str, str], dry_run: bool, timeout: float) -> Dict[str, Any]:
     started = time.monotonic()
-    stages = ["登录校验", "每日签到", "日常任务"]
-    total = len(stages)
-    stats = {"total": total, "success": 0, "already": 0, "skipped": 0, "failed": 0}
+    stages = ("登录及余额", "每日签到", "阅读和听书任务")
+    stats = {"total": len(stages), "success": 0, "already": 0, "skipped": 0, "failed": 0}
     identity = "账号{}".format(index)
     errors: List[str] = []
-    cookie = account["cookie"]
-    sfsecurity = account.get("sfsecurity") or None
-
-    print("\n========== 账号{} ==========".format(index), flush=True)
-
-    # Stage 1: login
-    stage_started = time.monotonic()
-    prefix = "[账号{}][1/{}]".format(index, total)
-    log("{} 登录校验开始".format(prefix))
-    if dry_run:
-        stats["skipped"] += 1
-        log(
-            "{} {} 已校验 Cookie 配置，未发起网络请求（{:.2f}秒）".format(
-                prefix, ICONS["skipped"], time.monotonic() - stage_started
-            )
-        )
-    else:
+    cookie, sfsecurity = account["cookie"], account.get("sfsecurity") or None
+    stopped = False
+    log("👤 账号{} 开始".format(index))
+    for step, stage in enumerate(stages, 1):
+        stage_started = time.monotonic()
+        prefix = "[账号{}][{}/{}] {}".format(index, step, len(stages), stage)
+        log("🔹 {} 开始".format(prefix))
         try:
-            found, money_text = verify_login(cookie, sfsecurity, timeout)
-            identity = found
-            stats["success"] += 1
-            extra = "；{}".format(money_text) if money_text else ""
-            log(
-                "{} {} 身份={}{}（{:.2f}秒）".format(
-                    prefix,
-                    ICONS["success"],
-                    identity,
-                    extra,
-                    time.monotonic() - stage_started,
-                )
-            )
-        except Exception as exc:
-            stats["failed"] += 1
-            message = redact(exc) if isinstance(exc, RuntimeError) else "登录校验失败"
-            errors.append(message)
-            log(
-                "{} {} {}（{:.2f}秒）".format(
-                    prefix, ICONS["failure"], message, time.monotonic() - stage_started
-                )
-            )
-            elapsed = time.monotonic() - started
-            log(
-                "[账号{}] 结果=FAILED；身份={}；总任务={}，成功={}，已完成={}，跳过={}，失败={}，耗时={:.2f}秒".format(
-                    index,
-                    identity,
-                    stats["total"],
-                    stats["success"],
-                    stats["already"],
-                    stats["skipped"],
-                    stats["failed"],
-                    elapsed,
-                )
-            )
-            return {
-                "index": index,
-                "identity": identity,
-                "ok": False,
-                "stats": stats,
-                "elapsed": elapsed,
-                "errors": errors,
-            }
-
-    # Stage 2: sign
-    stage_started = time.monotonic()
-    prefix = "[账号{}][2/{}]".format(index, total)
-    log("{} 每日签到开始".format(prefix))
-    sign_outcome = "skipped"
-    if dry_run:
-        stats["skipped"] += 1
-        log(
-            "{} {} 断网预演：跳过签到请求（{:.2f}秒）".format(
-                prefix, ICONS["skipped"], time.monotonic() - stage_started
-            )
-        )
-    else:
-        try:
-            payload = request_json(
-                "PUT",
-                "/user/newSignInfo",
-                cookie,
-                sfsecurity,
-                timeout,
-                data=reading_payload(2),
-            )
-            sign_outcome, message = classify_sign(payload)
-            if sign_outcome == "already":
-                stats["already"] += 1
-                icon = ICONS["alreadyComplete"]
+            if dry_run or stopped or step == 3:
+                outcome = "skipped"
+                if dry_run:
+                    message = "断网预演"
+                elif stopped:
+                    message = "当前账号已停止"
+                else:
+                    message = "请在菠萝包 App 内完成真实阅读或听书并领取"
+            elif step == 1:
+                identity, balance = verify_login(cookie, sfsecurity, timeout)
+                outcome, message = "success", "身份={} {}".format(identity, balance)
             else:
-                stats["success"] += 1
-                icon = ICONS["success"]
-            log(
-                "{} {} {}（{:.2f}秒）".format(
-                    prefix, icon, redact(message), time.monotonic() - stage_started
-                )
-            )
-        except Exception as exc:
-            stats["failed"] += 1
-            sign_outcome = "failure"
-            message = redact(exc) if isinstance(exc, RuntimeError) else "签到失败"
+                payload = request_json("PUT", "/user/newSignInfo", cookie, sfsecurity, timeout, data=sign_payload())
+                outcome, message = classify_sign(payload)
+        except (RuntimeError, ValueError) as exc:
+            stopped = step == 1 or isinstance(exc, ServiceStop)
+            outcome, message = "failed", redact(exc)
             errors.append(message)
-            log(
-                "{} {} {}（{:.2f}秒）".format(
-                    prefix, ICONS["failure"], message, time.monotonic() - stage_started
-                )
-            )
-
-    # Stage 3: daily tasks — 与上游一致：仅在“新鲜签到成功”后执行；已签则跳过
-    stage_started = time.monotonic()
-    prefix = "[账号{}][3/{}]".format(index, total)
-    log("{} 日常任务开始".format(prefix))
-    if dry_run:
-        stats["skipped"] += 1
-        log(
-            "{} {} 断网预演：跳过日常任务（{:.2f}秒）".format(
-                prefix, ICONS["skipped"], time.monotonic() - stage_started
-            )
-        )
-    elif sign_outcome == "success":
-        try:
-            outcome, message = run_daily_tasks(cookie, sfsecurity, timeout)
-            if outcome == "warning":
-                stats["success"] += 1
-                log(
-                    "{} {} {}（{:.2f}秒）".format(
-                        prefix,
-                        ICONS["warning"],
-                        redact(message),
-                        time.monotonic() - stage_started,
-                    )
-                )
-            else:
-                stats["success"] += 1
-                log(
-                    "{} {} {}（{:.2f}秒）".format(
-                        prefix,
-                        ICONS["success"],
-                        redact(message),
-                        time.monotonic() - stage_started,
-                    )
-                )
-        except Exception as exc:
-            stats["failed"] += 1
-            message = redact(exc) if isinstance(exc, RuntimeError) else "日常任务失败"
-            errors.append(message)
-            log(
-                "{} {} {}（{:.2f}秒）".format(
-                    prefix, ICONS["failure"], message, time.monotonic() - stage_started
-                )
-            )
-    elif sign_outcome == "already":
-        stats["skipped"] += 1
-        log(
-            "{} {} 今日已签到，按上游逻辑跳过日常任务（{:.2f}秒）".format(
-                prefix, ICONS["skipped"], time.monotonic() - stage_started
-            )
-        )
-    else:
-        stats["skipped"] += 1
-        log(
-            "{} {} 签到未成功，跳过日常任务（{:.2f}秒）".format(
-                prefix, ICONS["skipped"], time.monotonic() - stage_started
-            )
-        )
-
+        stats[outcome] += 1
+        icon = ICONS[{"already": "alreadyComplete", "failed": "failure"}.get(outcome, outcome)]
+        log("{} {} {}（{:.2f}秒）".format(prefix, icon, redact(message), time.monotonic() - stage_started))
     elapsed = time.monotonic() - started
-    ok = stats["failed"] == 0
-    if dry_run and ok:
-        result_label = "DRY_RUN"
-    elif ok:
-        result_label = "SUCCESS"
-    else:
-        result_label = "FAILED"
-    log(
-        "[账号{}] 结果={}；身份={}；总任务={}，成功={}，已完成={}，跳过={}，失败={}，耗时={:.2f}秒".format(
-            index,
-            result_label,
-            identity,
-            stats["total"],
-            stats["success"],
-            stats["already"],
-            stats["skipped"],
-            stats["failed"],
-            elapsed,
-        )
-    )
-    return {
-        "index": index,
-        "identity": identity,
-        "ok": ok,
-        "stats": stats,
-        "elapsed": elapsed,
-        "errors": errors,
-    }
+    log("[账号{}] 身份={}；任务总数={}，成功={}，已完成={}，跳过={}，失败={}，耗时={:.2f}秒".format(
+        index, identity, stats["total"], stats["success"], stats["already"], stats["skipped"], stats["failed"], elapsed
+    ))
+    return {"index": index, "identity": identity, "ok": stats["failed"] == 0,
+            "stats": stats, "elapsed": elapsed, "errors": errors}
 
 
 def notification_selected() -> bool:
@@ -673,6 +520,8 @@ def notification_selected() -> bool:
         "CheckIn.py",
         PUBLISH_FILENAME,
         PUBLISH_PATH,
+        "scripts/sfacg_checkin.py",
+        "sfacg_checkin.py",
         script_path,
     }
     for selector in selectors:
@@ -802,12 +651,15 @@ def finish_config_error(
 ) -> int:
     log("账号数量：0")
     log("[0/0] {} 配置错误：{}".format(ICONS["failure"], message))
-    body = "账号总数：0；成功：0；失败：1；状态：配置错误"
-    notify_state = send_notification(TASK_NAME, body, dry_run)
+    account_line = "账号统计：总数 0，成功 0，失败 0，配置错误 1"
+    task_line = "子任务统计：总数 0，成功 0，已完成 0，跳过 0，失败 0"
+    body = f"{account_line}\n{task_line}\n状态：配置错误"
+    footer, _ = random_text(dry_run=dry_run)
+    notify_state = send_notification(TASK_NAME, f"{body}\n{footer}", dry_run)
     finished_at = now_text()
     print("-" * 56, flush=True)
-    print("账号结果：总数 0，成功 0，失败 1", flush=True)
-    print("子任务结果：总数 0，成功 0，已完成 0，跳过 0，失败 0", flush=True)
+    print(account_line, flush=True)
+    print(task_line, flush=True)
     print("总耗时：{:.2f}秒".format(time.monotonic() - overall_started), flush=True)
     print("完成时间：{}".format(finished_at), flush=True)
     print("通知状态：{}".format(notify_state), flush=True)
@@ -829,6 +681,7 @@ def finish_config_error(
             "finishedAt": finished_at,
         }
     )
+    print(footer)
     return 1
 
 
@@ -838,7 +691,7 @@ def main() -> int:
     dry_run = truthy("SFACG_DRY_RUN")
 
     print("=" * 56, flush=True)
-    print("{} | 独立维护版".format(TASK_NAME), flush=True)
+    print("📚 {} | 独立维护版".format(TASK_NAME), flush=True)
     print("开始时间：{}".format(started_at), flush=True)
     print(
         "运行模式：{}".format("DRY_RUN（完全断网）" if dry_run else "LIVE"),
@@ -881,29 +734,20 @@ def main() -> int:
         summary_status = "partial-failure"
         exit_code = 1
 
-    body = "账号总数：{}；成功：{}；失败：{}；状态：{}".format(
-        len(results), success_accounts, failed_accounts, final_status
+    account_outcome = "预演通过" if dry_run else "成功"
+    account_line = f"账号统计：总数 {len(results)}，{account_outcome} {success_accounts}，失败 {failed_accounts}"
+    task_line = (
+        "子任务统计：总数 {total}，成功 {success}，已完成 {already}，跳过 {skipped}，失败 {failed}"
+        .format(**task_totals)
     )
-    notify_state = send_notification(TASK_NAME, body, dry_run)
+    body = f"{account_line}\n{task_line}\n状态：{final_status}"
+    footer, _ = random_text(dry_run=dry_run)
+    notify_state = send_notification(TASK_NAME, f"{body}\n{footer}", dry_run)
     finished_at = now_text()
 
     print("-" * 56, flush=True)
-    print(
-        "账号结果：总数 {}，成功 {}，失败 {}".format(
-            len(results), success_accounts, failed_accounts
-        ),
-        flush=True,
-    )
-    print(
-        "子任务结果：总数 {}，成功 {}，已完成 {}，跳过 {}，失败 {}".format(
-            task_totals["total"],
-            task_totals["success"],
-            task_totals["already"],
-            task_totals["skipped"],
-            task_totals["failed"],
-        ),
-        flush=True,
-    )
+    print(account_line, flush=True)
+    print(task_line, flush=True)
     print("总耗时：{:.2f}秒".format(time.monotonic() - overall_started), flush=True)
     print("完成时间：{}".format(finished_at), flush=True)
     print("通知状态：{}".format(notify_state), flush=True)
@@ -929,6 +773,7 @@ def main() -> int:
             "finishedAt": finished_at,
         }
     )
+    print(footer)
     return exit_code
 
 

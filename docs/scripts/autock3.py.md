@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/autock3.py`
 - 青龙命令：`python3 scripts/autock3.py`
 - 建议 Cron：`50 10 * * *`
-- 发布哈希：`7f362329d880577478eb0cacf64927d14b6cbfed91ec19a8eed0b8725ecc16dc`
+- 发布哈希：`ca63d101ecdeb8dcd46a561e27f180a3b528173ffb4bb03cae45d98aa1d53d0b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -16,6 +16,7 @@
 - 完全断网预演、带时间戳的分阶段日志、账号及子任务统计、单条 TASK_SUMMARY 汇总。
 - 显示官方返回的非敏感昵称、用户名、显示名称或公开 UID；不输出邮箱、手机号、凭据或原始响应。
 - 遵守青龙全局通知开关与脚本选择器，通知内容为脱敏统计；预演只模拟通知，通知不可用时保留业务退出码。
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -77,7 +78,7 @@ AUTOCK3_ACCOUNTS 每个非空行填写一个邮箱|密码，只在第一个竖�
 
 ## 验证与兼容性
 
-SHA-256 `7f362329d880577478eb0cacf64927d14b6cbfed91ec19a8eed0b8725ecc16dc`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d853362aaeebaf00`。
+SHA-256 `ca63d101ecdeb8dcd46a561e27f180a3b528173ffb4bb03cae45d98aa1d53d0b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d853362aaeebaf00`。
 
 ## 副作用与风险
 

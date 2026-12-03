@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/dalanshu_checkin.js`
 - 青龙命令：`node scripts/dalanshu_checkin.js`
 - 建议 Cron：`24 9 * * *`
-- 发布哈希：`63bf8efec4318b7c9be42dcc427f53b022344360d46db1c96135934218d55d51`
+- 发布哈希：`a3bc6e95a68f48289e27c31105baf2502489cfae66add68be7dc17bbf9bf03a4`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -74,7 +74,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `63bf8efec4318b7c9be42dcc427f53b022344360d46db1c96135934218d55d51`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8ddb25965a21948f`。
+SHA-256 `a3bc6e95a68f48289e27c31105baf2502489cfae66add68be7dc17bbf9bf03a4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8ddb25965a21948f`。
 
 ## 副作用与风险
 

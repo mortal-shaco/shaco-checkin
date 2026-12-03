@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/startup.py`
 - 青龙命令：`python3 scripts/startup.py`
 - 建议 Cron：`*/5 8-18 * * 1-5`
-- 发布哈希：`0be15929bf017c366b292e9d60184e6bed4b27c0ea8712559f0048f3b7cb82e8`
+- 发布哈希：`9227161fb28d0f0fbef204f5c6cda17692a2ad2701facc631200b4a5f6657428`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -15,6 +15,8 @@
 - 可选短轮询（默认单次，配合上课时段 Cron）
 - 完全断网预演、时间轴日志与单行 TASK_SUMMARY
 - 青龙脱敏通知及全局通知开关
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
+- 日志按账号及课堂序号报告阶段、耗时和结果，课程完成仅汇总数量。登录名、会话值、回执身份和课程名保持隐私；通知沿用脱敏统计。
 
 ## 环境变量与参数
 
@@ -97,7 +99,7 @@ YUKETANG_ACCOUNTS 中每个非空行是一个独立账号，格式 username|pass
 
 ## 验证与兼容性
 
-SHA-256 `0be15929bf017c366b292e9d60184e6bed4b27c0ea8712559f0048f3b7cb82e8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/dfe95bcc2e664575`。
+SHA-256 `9227161fb28d0f0fbef204f5c6cda17692a2ad2701facc631200b4a5f6657428`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/dfe95bcc2e664575`。
 
 ## 副作用与风险
 

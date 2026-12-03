@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/sudojia_beiyinmei.js`
 - 青龙命令：`node scripts/sudojia_beiyinmei.js`
 - 建议 Cron：`25 2 * * *`
-- 发布哈希：`85cd9bafa8d5796990ea07ce35f32748ab6d0e89e6d97d852ef3145a0fb238d9`
-- 许可证：`GPL-3.0`
+- 发布哈希：`1e337d6bc71849e3a406430ba4630455d47b2fac8b906285dc32cc0b0df52264`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -68,7 +68,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `85cd9bafa8d5796990ea07ce35f32748ab6d0e89e6d97d852ef3145a0fb238d9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e09c8b13ee16c8db`。
+SHA-256 `1e337d6bc71849e3a406430ba4630455d47b2fac8b906285dc32cc0b0df52264`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e09c8b13ee16c8db`。
 
 ## 副作用与风险
 
@@ -77,4 +77,4 @@ SHA-256 `85cd9bafa8d5796990ea07ce35f32748ab6d0e89e6d97d852ef3145a0fb238d9`；基
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/wx_mini/sudojia_beiyinmei.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/e09c8b13ee16c8db/sudojia_beiyinmei.js`。

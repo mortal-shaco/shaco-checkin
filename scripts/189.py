@@ -94,6 +94,89 @@ DRAW_FAILURE = re.compile(
 )
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 class TaskError(Exception):
     """只允许使用固定的脱敏错误描述。"""
 
@@ -331,9 +414,8 @@ def send_python_notification(module_path, title, body):
 
 
 def summary_body(summary):
-    records = summary.get('results', [])
-    keys = ('total', 'success', 'already', 'skipped', 'failure')
-    totals = {key: sum(row[key] for row in records) for key in keys}
+    records = summary['results']
+    totals = summary['taskStatistics']
 
     def describe(values):
         return (f'共 {values["total"]} 项，成功 {values["success"]}，已完成 {values["already"]}，'
@@ -351,7 +433,7 @@ def summary_body(summary):
     return '\n'.join(lines)
 
 
-def notify(summary, dry):
+def notify(summary, dry, *, _ql_footer=""):
     value = os.environ.get('QINGLONG_NOTIFY', 'auto').strip().lower() or 'auto'
     if value in FALSE:
         return '已关闭'
@@ -377,7 +459,7 @@ def notify(summary, dry):
     if dry:
         log('通知预演：已生成脱敏摘要；断网模式不调用通知传输')
         return '断网模拟'
-    body = summary_body(summary)
+    body = (summary_body(summary) + ("\n" + _ql_footer if _ql_footer else ""))
     dirs = [Path(p) for p in [os.environ.get('QINGLONG_NOTIFY_DIR', ''),
                              str(Path(__file__).resolve().parent),
                              '/ql/data/scripts', '/ql/scripts'] if p]
@@ -582,7 +664,7 @@ def run_timed_account(number, job, seconds):
 def main():
     started = time.monotonic()
     log(f'========== {TITLE} ==========')
-    log(f'开始时间：{dt.datetime.now().isoformat(timespec="seconds")}')
+    log(f'🚀 开始时间：{dt.datetime.now().isoformat(timespec="seconds")}')
     dry = True
     records, config_errors = [], 0
     jobs = []
@@ -636,10 +718,13 @@ def main():
     summary = {'applicationKey': '189', 'mode': 'dry-run' if dry else 'live', 'status': status,
                'accounts': len(jobs), 'succeeded': ok, 'failed': failed, 'blockedAccounts': blocked_accounts,
                'configurationErrors': config_errors, 'results': records, 'exitCode': exit_code}
+    task_keys = ('total', 'success', 'already', 'skipped', 'failure')
+    summary['taskStatistics'] = {key: sum(record[key] for record in records) for key in task_keys}
     summary['seconds'] = round(time.monotonic()-started, 2)
     summary['finishedAt'] = dt.datetime.now().isoformat(timespec='seconds')
+    _ql_run_footer, _ = random_text(dry_run=dry, timeout=3.0)
     try:
-        summary['notification'] = notify(summary, dry)
+        summary['notification'] = notify(summary, dry, _ql_footer=_ql_run_footer)
     except Exception:
         log('⚠️ 通知执行异常，保留业务退出码')
         summary['notification'] = '发送失败'
@@ -651,6 +736,7 @@ def main():
     log(f'总耗时：{summary["seconds"]} 秒；完成时间：{summary["finishedAt"]}')
     log(f'通知状态：{summary["notification"]}；最终状态：{status}；退出码：{exit_code}')
     print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')), flush=True)
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 

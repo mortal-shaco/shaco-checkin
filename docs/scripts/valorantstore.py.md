@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/valorantstore.py`
 - 青龙命令：`python3 scripts/valorantstore.py`
 - 建议 Cron：`10 0 * * *`
-- 发布哈希：`8f954c91049a2f14f8545e11b00a6f48a10cc9f095c6b8a6e79cf89ad34766b0`
+- 发布哈希：`ac66458c63bdfd49cd16662dc22186bede3c85bf9644794151c38dd602aa37b3`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -91,7 +91,7 @@ VALORANT_COOKIE 每个非空行一个完整账号 Cookie，ct 与该账号其他
 
 ## 验证与兼容性
 
-SHA-256 `8f954c91049a2f14f8545e11b00a6f48a10cc9f095c6b8a6e79cf89ad34766b0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1153449ac9321744`。
+SHA-256 `ac66458c63bdfd49cd16662dc22186bede3c85bf9644794151c38dd602aa37b3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1153449ac9321744`。
 
 ## 副作用与风险
 

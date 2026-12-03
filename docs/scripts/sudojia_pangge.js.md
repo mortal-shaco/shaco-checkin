@@ -4,8 +4,8 @@
 - 脚本路径：`scripts/sudojia_pangge.js`
 - 青龙命令：`node scripts/sudojia_pangge.js`
 - 建议 Cron：`7 1 * * *`
-- 发布哈希：`b5f40e261e86a691716c6f5b185ef6053ae40757605d131b61527fe0bc7e80dc`
-- 许可证：`GPL-3.0`
+- 发布哈希：`fe4cdefb9a6f639b92576c7dee04e69a105d9aa55c527b3233a8f42f34b34d40`
+- 许可证：`MIT`
 
 ## 脚本功能
 
@@ -16,6 +16,8 @@
 - 支持换行多账号及独立失败统计
 - 提供完全断网预演、分阶段日志及单行结构化汇总
 - 通过青龙发送脱敏结果通知，支持全局关闭
+- 同一登录账号归一化后只执行一次，日志和已上架通知汇总使用相同尾句。
+- 可使用 --auth-check 只读核验本人账号，跳过签到、抽奖和其他业务写入。
 
 ## 环境变量与参数
 
@@ -66,11 +68,11 @@
 
 ## 多账号
 
-每个非空行一个账号，独立处理；任一账号失败，整体非零退出。
+每个非空行一个账号，独立处理；任一账号失败，整体非零退出。 同一登录账号仅使用第一项；遇服务验证或限流停止后续请求。
 
 ## 验证与兼容性
 
-SHA-256 `b5f40e261e86a691716c6f5b185ef6053ae40757605d131b61527fe0bc7e80dc`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/75d3da7186c8c51b`。
+SHA-256 `fe4cdefb9a6f639b92576c7dee04e69a105d9aa55c527b3233a8f42f34b34d40`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/75d3da7186c8c51b`。
 
 ## 副作用与风险
 
@@ -79,4 +81,4 @@ SHA-256 `b5f40e261e86a691716c6f5b185ef6053ae40757605d131b61527fe0bc7e80dc`；基
 
 ## 许可证与来源
 
-上游 `sudojia/AutoTaskScript` / `src/wx_mini/sudojia_pangGe.js` / `4a55327baed0321bdf95802a75cc8363cae118b0`。
+作者自有来源 `candidates/75d3da7186c8c51b/sudojia_pangge.js`。

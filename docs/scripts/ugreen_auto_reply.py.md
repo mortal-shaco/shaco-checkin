@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ugreen_auto_reply.py`
 - 青龙命令：`python3 scripts/ugreen_auto_reply.py`
 - 建议 Cron：`2 10 * * *`
-- 发布哈希：`971b163bc52b689e398aba632cff7ae9ed34d0b1fd57faaa82feb4ac65f56356`
+- 发布哈希：`0e0c01c3bf8e32ff681dfd99153f66bf57fc923f66f5cdb67517ecf953a099db`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -16,6 +16,8 @@
 - 支持 UGREEN_COOKIE 每行一个账号的多账号独立处理，任一账号失败时整体非零退出
 - 提供完全断网预演、时间轴脱敏日志、账号与任务统计及单行 TASK_SUMMARY
 - 按青龙全局开关发送脱敏通知，通知故障不改变业务退出码
+- 单行汇总分别报告账号与任务，预演通过与线上完成独立计数。
+- 填写 UGREEN_LOCAL_TEXT 时逐字保留用户原文，未填写才自动填共享随机文案。
 
 ## 环境变量与参数
 
@@ -64,8 +66,8 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：可选。覆盖一言失败或 dry-run 时使用的本地回退文案；不填写则从内置语料随机选取。
-- 填写格式：不超过 280 字的纯文本。
+- 获取或设置：可选。填写显式回复原文时直接使用，保留原空白和换行。空值使用共享随机文案。
+- 填写格式：不超过 280 字的纯文本；空值使用共享随机文案。
 
 ### `QINGLONG_NOTIFY`
 
@@ -98,7 +100,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `971b163bc52b689e398aba632cff7ae9ed34d0b1fd57faaa82feb4ac65f56356`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a941733da99ecdb7`。
+SHA-256 `0e0c01c3bf8e32ff681dfd99153f66bf57fc923f66f5cdb67517ecf953a099db`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a941733da99ecdb7`。
 
 ## 副作用与风险
 

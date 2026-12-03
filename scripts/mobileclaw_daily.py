@@ -516,7 +516,7 @@ class Timeline:
 
 def _statistics(counts):
     return (
-        f"子任务共 {sum(counts.values())}，成功 {counts['success']}，"
+        f"子任务统计：共 {sum(counts.values())}，成功 {counts['success']}，"
         f"已完成 {counts['already']}，跳过 {counts['skipped']}，失败 {counts['failed']}"
     )
 
@@ -746,6 +746,89 @@ def build_parser():
     return parser
 
 
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+
 def main(argv=None, *, env=None, session_factory=make_session, output=emit):
     settings = os.environ if env is None else env
     dry_run = settings.get(DRY_RUN_ENV, "").strip().lower() in ENABLED
@@ -793,9 +876,11 @@ def main(argv=None, *, env=None, session_factory=make_session, output=emit):
             exit_code, status, label = 0, "success", "成功"
 
     counts = {key: sum(timeline.counts[key] for timeline in timelines) for key in ICONS}
-    account_stats = f"账号共 {total}，成功 {success}，失败 {failed}"
+    account_outcome = "预演通过" if dry_run else "成功"
+    account_stats = f"账号统计：共 {total}，{account_outcome} {success}，失败 {failed}"
     body = f"{label}。{'断网预演。' if dry_run else ''}{account_stats}。{_statistics(counts)}。"
-    notification = _notify(settings, body, dry_run)
+    footer, _ = random_text(dry_run=dry_run or not accounts, timeout=3.0)
+    notification = _notify(settings, f"{body}\n{footer}", dry_run)
     finished = _now()
     elapsed = round(monotonic() - started, 2)
     if verbose:
@@ -814,6 +899,8 @@ def main(argv=None, *, env=None, session_factory=make_session, output=emit):
         }
         print("TASK_SUMMARY=" + encode_json(summary), flush=True)
     output(build_summary(results))
+    if verbose:
+        print(footer, flush=True)
     return exit_code
 
 

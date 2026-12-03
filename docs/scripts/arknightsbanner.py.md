@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/arknightsbanner.py`
 - 青龙命令：`python3 scripts/arknightsbanner.py`
 - 建议 Cron：`29 1 * * *`
-- 发布哈希：`78b154a1b6fda19a3998a22d2f4ecd2ec98cfe7e03ee76bab97586818ba04245`
+- 发布哈希：`5a5bfa4cf6d8752996dcd69004388c991a9c841f7cc57c5a148ba7d03ce1446d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -79,7 +79,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `78b154a1b6fda19a3998a22d2f4ecd2ec98cfe7e03ee76bab97586818ba04245`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/918364c17c412528`。
+SHA-256 `5a5bfa4cf6d8752996dcd69004388c991a9c841f7cc57c5a148ba7d03ce1446d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/918364c17c412528`。
 
 ## 副作用与风险
 

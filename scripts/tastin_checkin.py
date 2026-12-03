@@ -2,6 +2,7 @@
 # name: 塔斯汀每日签到
 # cron: 4 11 * * *
 # publish-path: scripts/tastin_checkin.py
+# qinglong-notification-tasks: 参数校验,凭据验证及积分查询,会员详情及手机号获取,活动发现,活动状态查询,每日签到,签到后积分查询
 # SPDX-License-Identifier: MIT
 """塔斯汀小程序每日签到，Python 3.9+，仅标准库。
 来源：syx-love-you/tastin-checkin / tastin_checkin.py，MIT。
@@ -56,6 +57,7 @@ import math
 import os
 from pathlib import Path
 import re
+import random
 import smtplib
 import ssl
 import subprocess
@@ -66,6 +68,89 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
 
 BASE_URL = "https://sss-web.tastientech.com"
 CONFIG_PATH = Path(__file__).resolve().with_name("config.json")
@@ -79,10 +164,16 @@ MEMBER_PATH = "/api/intelligence/member/getMemberDetail/sign"
 BANNER_PATH = "/api/minic/shop/intelligence/banner/c/list/sign"
 DETAIL_PATH = "/api/sign/member/signInfoV2"
 SIGN_PATH = "/api/sign/member/signV2/sign"
+LEGACY_MEMBER_PATH = "/api/intelligence/member/getMemberDetail"
+LEGACY_BANNER_PATH = "/api/minic/shop/intelligence/banner/c/list"
+LEGACY_SIGN_PATH = "/api/sign/member/signV2"
 READ_ROUTES = {("POST", POINT_PATH), ("GET", MEMBER_PATH), ("POST", BANNER_PATH), ("POST", DETAIL_PATH)}
+LEGACY_ROUTES = {("GET", LEGACY_MEMBER_PATH), ("POST", LEGACY_BANNER_PATH), ("POST", LEGACY_SIGN_PATH)}
+STEP_NAMES = ("参数校验", "凭据验证及积分查询", "会员详情及手机号获取", "活动发现", "活动状态查询", "每日签到", "签到后积分查询")
+STEP_LABELS = {"success": "✅ 成功", "alreadyComplete": "☑️ 已完成", "skipped": "⏭️ 跳过", "failed": "❌ 失败"}
 SAFE_ENV_DROP = {
     "TASTIN_ACCOUNTS", "TASTIN_USER_TOKEN", "TASTIN_MEMBER_PHONE", "TASTIN_PROXY",
-    "SMTP_PASS", "SMTP_USER", "SMTP_TO",
+    "SMTP_PASS", "SMTP_USER", "SMTP_TO", "tsthbck",
 }
 ALREADY_MESSAGE = re.compile(r"(?:(?:今[天日])?(?:您)?(?:已经|已)(?:签到|签过(?:到)?)(?:了)?)[。！.!]?$")
 ACCESS_MESSAGE = re.compile(
@@ -152,10 +243,12 @@ def proxy_settings():
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise TaskError("接口重定向，已阻止凭据转发")
+        raise AccessRestricted("接口要求跳转，请在本人官方小程序核对")
 
 
 def build_headers(cfg: dict) -> dict:
+    if cfg.get("legacy"):
+        return {"Content-Type": "application/json", "user-token": cfg["token"], "version": "1.46.8", "channel": "1"}
     return {
         "Content-Type": "application/json",
         "user-token": cfg["token"],
@@ -177,21 +270,31 @@ def build_headers(cfg: dict) -> dict:
 
 def check_access(result):
     code = str(result.get("code", ""))
-    if code in {"401", "403"}:
-        raise AuthUnavailable("官方拒绝当前凭据，请通过官方客户端更新")
-    if code in {"418", "429", "451"}:
+    if code in {"403", "418", "429", "451"}:
         raise AccessRestricted("官方限制请求，等待限制解除后再处理")
     messages = [result.get(key) for key in ("msg", "message", "error")]
+    nested = result.get("result")
+    if isinstance(nested, dict):
+        nested_code = str(nested.get("code", ""))
+        if nested.get("requiresVerification") is True or nested_code in {"403", "418", "429", "451"}:
+            raise AccessRestricted("官方要求验证或限制请求，请在本人官方小程序核对")
+        messages.extend(nested.get(key) for key in ("msg", "message", "error"))
+    if result.get("requiresVerification") is True:
+        raise AccessRestricted("官方要求验证，请在本人官方小程序核对")
     if any(isinstance(value, str) and ACCESS_MESSAGE.search(value) for value in messages):
-        if any(isinstance(value, str) and re.search(r"登录|token|session|unauthori", value, re.I) for value in messages):
-            raise AuthUnavailable("官方未确认授权，请通过官方客户端核对")
-        raise AccessRestricted("官方限制请求，请通过官方客户端处理后再运行")
+        if any(isinstance(value, str) and re.search(r"验证|验证码|风险|风控|频繁|限流|captcha|too many|forbidden", value, re.I)
+               for value in messages):
+            raise AccessRestricted("官方限制请求，请通过官方客户端处理后再运行")
+        raise AuthUnavailable("官方未确认授权，请通过官方客户端核对")
+    if code == "401" or (isinstance(nested, dict) and nested_code == "401"):
+        raise AuthUnavailable("官方拒绝当前凭据，请通过官方客户端更新")
 
 
 def request(cfg, method, path, body=None):
     if enabled("TASTIN_DRY_RUN"):
         raise TaskError("离线预演禁止 HTTP 请求")
-    if (method, path) not in READ_ROUTES and (method, path) != ("POST", SIGN_PATH):
+    allowed = LEGACY_ROUTES if cfg.get("legacy") else READ_ROUTES | {("POST", SIGN_PATH)}
+    if (method, path) not in allowed:
         raise TaskError("请求路径不在已核验的塔斯汀 HTTPS 范围")
     req = urllib.request.Request(
         BASE_URL + path,
@@ -204,6 +307,8 @@ def request(cfg, method, path, body=None):
             raw = resp.read(1048577)
         if len(raw) > 1048576:
             raise TaskError("响应过大")
+        if raw.lstrip().startswith(b"<"):
+            raise AccessRestricted("官方接口返回网页，请在本人官方小程序完成验证")
         result = json.loads(raw)
         if not isinstance(result, dict):
             raise TaskError("响应结构异常")
@@ -212,10 +317,10 @@ def request(cfg, method, path, body=None):
     except urllib.error.HTTPError as exc:
         code = exc.code
         exc.close()
-        if code in {401, 403}:
+        if code == 401:
             raise AuthUnavailable("官方拒绝当前凭据，请通过官方客户端更新") from None
-        if code in {418, 429, 451}:
-            raise AccessRestricted("官方限制请求，停止当前账号") from None
+        if code in {403, 418, 429, 451, 503}:
+            raise AccessRestricted("官方限制请求，停止后续任务") from None
         raise TaskError(f"HTTP 错误 {code}，未展示响应内容") from None
     except (urllib.error.URLError, TimeoutError, OSError):
         raise TaskError("网络请求失败或超时") from None
@@ -232,9 +337,11 @@ def checked(res):
 
 def identity(result):
     if isinstance(result, dict):
-        for key in ("nickName", "nickname", "userName", "username", "displayName", "publicUid"):
-            if result.get(key) is not None and str(result[key]):
-                log(f"账号身份（{key}）：{result[key]}")
+        for key in ("nickName", "nickname", "userName", "username", "displayName"):
+            name = result.get(key)
+            if isinstance(name, str) and name.strip() and name.strip()[0].isalpha():
+                log(f"👤 本人会员昵称：{name.strip()[0]}***")
+                break
 
 
 def points(cfg):
@@ -247,7 +354,7 @@ def points(cfg):
 
 def member(cfg, *, required=True):
     try:
-        result = checked(request(cfg, "GET", MEMBER_PATH))
+        result = checked(request(cfg, "GET", LEGACY_MEMBER_PATH if cfg.get("legacy") else MEMBER_PATH))
     except (AccessRestricted, AuthUnavailable):
         raise
     except TaskError:
@@ -261,6 +368,8 @@ def member(cfg, *, required=True):
     issued = [result.get(field) for field in ("phone", "phoneEncrypted")]
     issued = [value for value in issued if isinstance(value, str) and value and not re.search(r"[\x00-\x1f\x7f]", value)]
     SECRETS.extend(issued)
+    if cfg.get("phone") and issued and cfg["phone"] not in issued:
+        raise TaskError("配置的 memberPhone 与本人会员资料不一致")
     if not cfg.get("phone") and issued:
         cfg["phone"] = issued[0]
         log("已自动取得本人 memberPhone（不显示内容）")
@@ -268,17 +377,12 @@ def member(cfg, *, required=True):
         if required:
             raise TaskError("缺少本账号的 memberPhone，已停止签到准备")
         return
-    plain = result.get("phone")
-    public_uid = result.get("publicUid")
+    public_uid = result.get("publicUid") or result.get("uid") or result.get("memberId")
     cfg["official_identity"] = {
-        (kind, value) for kind, value in (("uid", str(public_uid)), ("phone", plain))
-        if type(value) is str and (
-            re.fullmatch(r"[1-9][0-9]{3,19}", value) if kind == "uid" else re.fullmatch(r"1[3-9][0-9]{9}", value)
-        )
+        ("phone", value) for value in issued if re.fullmatch(r"[0-9A-Za-z+/=_-]{8,128}", value)
     }
-    if re.fullmatch(r"1[3-9]\d{9}", cfg["phone"]) and isinstance(plain, str) and re.fullmatch(r"1[3-9]\d{9}", plain):
-        if cfg["phone"] != plain:
-            raise TaskError("配置的 memberPhone 与本人会员资料不一致")
+    if re.fullmatch(r"[1-9][0-9]{3,19}", str(public_uid)):
+        cfg["official_identity"].add(("uid", str(public_uid)))
 
 
 def activity_info(cfg, aid):
@@ -388,6 +492,8 @@ def sign(cfg, activity, seen_owners=None):
         raise TaskError("官方活动时间或签到开关未确认，停止提交")
     identities = cfg.get("official_identity", set())
     if seen_owners is not None:
+        if not identities:
+            raise TaskError("未确认本人会员标识，停止签到")
         if seen_owners.intersection(identities):
             log("本人官方账号已在本轮处理，跳过重复签到")
             return "skipped"
@@ -425,28 +531,101 @@ def sign(cfg, activity, seen_owners=None):
         raise TaskError(f"{exc}；本轮不会再次提交") from None
 
 
+def legacy_activity(cfg):
+    received = checked(request(cfg, "POST", LEGACY_BANNER_PATH, {
+        "shopId": "", "birthday": "", "gender": 0, "nickName": None, "phone": "",
+    }))
+    if not isinstance(received, list):
+        raise TaskError("旧活动列表格式未确认")
+    choices = {True: {}, False: {}}
+    for entry in received:
+        if not isinstance(entry, dict):
+            continue
+        name = str(entry.get("bannerName", "")).strip()
+        daily = "每日签到" in name
+        if not daily and name not in {"签到", "签到有礼"}:
+            continue
+        try:
+            detail = entry.get("jumpPara")
+            detail = json.loads(detail) if isinstance(detail, str) else detail
+            activity = detail["activityId"]
+            if type(activity) is bool or not re.fullmatch(r"[1-9]\d{0,15}", str(activity)):
+                continue
+            choices[daily].setdefault(str(activity), activity)
+        except (ValueError, KeyError, TypeError, RecursionError):
+            continue
+    selected = choices[True] or choices[False]
+    if len(selected) != 1:
+        raise TaskError("旧活动列表未确认唯一签到活动")
+    activity = next(iter(selected.values()))
+    log(f"已从旧活动列表确认签到入口 {activity}")
+    return activity
+
+
+def legacy_sign(cfg, activity, seen_owners):
+    if not activity:
+        raise TaskError("未确认旧签到活动")
+    identities = cfg.get("official_identity", set())
+    if not identities:
+        raise TaskError("未确认本人会员标识，停止签到")
+    if seen_owners.intersection(identities):
+        log("本人官方账号已在本轮处理，跳过重复签到")
+        return "skipped"
+    seen_owners.update(identities)
+    response = request(cfg, "POST", LEGACY_SIGN_PATH, {
+        "activityId": activity, "memberName": "", "memberPhone": cfg["phone"],
+    })
+    check_access(response)
+    msg = response.get("msg", "")
+    if isinstance(msg, str) and ALREADY_MESSAGE.fullmatch(msg.strip()) and not response.get("error"):
+        return "alreadyComplete"
+    result = checked(response)
+    if msg not in ("签到成功", "签到成功！", "签到成功。") and (
+        not isinstance(result, dict) or result.get("success") is False or result.get("error")
+        or not (type(result.get("continuousNum")) is int or isinstance(result.get("rewardInfoList"), list))
+    ):
+        raise TaskError("旧接口回执未明确确认签到成功")
+    if isinstance(result, dict):
+        rewards = result.get("rewardInfoList")
+        if isinstance(rewards, list):
+            for reward in rewards:
+                if isinstance(reward, dict):
+                    log(f"奖励：{reward.get('rewardName') or reward.get('point') or '已发放'}")
+    return "success"
+
+
 def accounts(args):
     defaults = {"shop_id": os.getenv("TASTIN_SHOP_ID", "28416"),
                 "version": os.getenv("TASTIN_VERSION", "3.78.0"),
                 "activity_id": os.getenv("TASTIN_ACTIVITY_ID", "74")}
+    mode = os.getenv("TASTIN_ACCOUNT_SOURCE", "all").strip().lower()
+    if mode not in {"all", "current", "legacy"}:
+        raise TaskError("账号来源须为 all、current 或 legacy")
+    protocol = os.getenv("TASTIN_PROTOCOL", "current").strip().lower()
+    if protocol not in {"current", "legacy"}:
+        raise TaskError("签到接口须为 current 或 legacy")
     rows = []
     if args.token:
-        rows = [{"token": args.token, "phone": args.phone or ""}]
-    elif os.getenv("TASTIN_ACCOUNTS", "").strip():
-        for line in os.environ["TASTIN_ACCOUNTS"].splitlines():
-            if line.strip():
-                token, _, phone = line.strip().partition("|")
-                rows.append({"token": token.strip(), "phone": phone})
-    elif os.getenv("TASTIN_USER_TOKEN", "").strip():
-        rows = [{"token": os.environ["TASTIN_USER_TOKEN"], "phone": os.getenv("TASTIN_MEMBER_PHONE", "")}]
-    elif CONFIG_PATH.exists():
-        try:
-            row = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-            if not isinstance(row, dict):
-                raise ValueError()
-            rows = [row]
-        except (OSError, ValueError):
-            raise TaskError("旧 config.json 无法读取；建议改用 TASTIN_ACCOUNTS") from None
+        rows = [{"token": args.token, "phone": args.phone or "", "legacy": protocol == "legacy"}]
+    else:
+        if mode != "legacy":
+            for line in os.getenv("TASTIN_ACCOUNTS", "").splitlines():
+                if line.strip():
+                    token, _, phone = line.strip().partition("|")
+                    rows.append({"token": token.strip(), "phone": phone, "legacy": protocol == "legacy"})
+            if os.getenv("TASTIN_USER_TOKEN", "").strip():
+                rows.append({"token": os.environ["TASTIN_USER_TOKEN"], "phone": os.getenv("TASTIN_MEMBER_PHONE", ""),
+                             "legacy": protocol == "legacy"})
+        if mode != "current":
+            rows.extend({"token": line, "legacy": True} for line in os.getenv("tsthbck", "").splitlines() if line.strip())
+        if not rows and mode != "legacy" and CONFIG_PATH.exists():
+            try:
+                row = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+                if not isinstance(row, dict):
+                    raise ValueError()
+                rows = [{**row, "legacy": protocol == "legacy"}]
+            except (OSError, ValueError):
+                raise TaskError("旧 config.json 无法读取；建议改用 TASTIN_ACCOUNTS") from None
     if not rows:
         raise TaskError("缺少 TASTIN_ACCOUNTS 或旧单账号变量，请提供本人 user-token")
     if args.phone and len(rows) != 1:
@@ -490,20 +669,25 @@ def accounts(args):
     return output
 
 
-def notify(summary, dry):
+def notification_selected():
     switch = os.getenv("QINGLONG_NOTIFY", "auto").strip().lower()
     selection = os.getenv("QINGLONG_NOTIFY_SCRIPTS")
     selected = True  # 本任务属于需通知的已列出账号任务。
     if selection is not None:
         p = Path(__file__).resolve().as_posix()
         aliases = [CATALOG_ID, Path(__file__).name, p, "tastin_checkin.py", "scripts/tastin_checkin.py",
-                   "b2b2643c2ae50051", "tastin_sign.py", "scripts/tastin_sign.py", "tastin_sign"]
+                   "b2b2643c2ae50051", "tastin_sign.py", "scripts/tastin_sign.py", "tastin_sign",
+                   "82616d06df4e5f53", "tsthb_checkin.py", "scripts/tsthb_checkin.py", "tsthb_checkin"]
         if "/scripts/" in p:
             aliases.append(p.split("/scripts/", 1)[1])
         selected = any(fnmatch.fnmatch(alias, pattern)
                        for pattern in re.split(r"[,;\s]+", selection.strip()) if pattern
                        for alias in aliases)
-    if switch in FALSE or (switch not in TRUE and not selected):
+    return switch not in FALSE and (switch in TRUE or selected)
+
+
+def notify(summary, dry):
+    if not notification_selected():
         return "已关闭"
     if dry:
         log("通知阶段：离线预演，仅展示脱敏通知摘要，不加载通知组件")
@@ -548,7 +732,7 @@ with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.St
 
 
 def smtp_notify(summary, dry, auth_alert):
-    if dry or not (auth_alert or enabled("SMTP_NOTIFY_SIGN")):
+    if dry or not notification_selected() or not (auth_alert or enabled("SMTP_NOTIFY_SIGN")):
         return "未请求"
     host = os.getenv("SMTP_HOST", "").strip()
     if not host:
@@ -589,16 +773,44 @@ class Parser(argparse.ArgumentParser):
         raise TaskError("命令行参数错误，请使用 --help 查看参数说明")
 
 
+def legacy_delay():
+    raw = os.getenv("MAX_RANDOM_DELAY", "3600")
+    try:
+        delay_max = int(raw)
+    except ValueError:
+        raise TaskError("MAX_RANDOM_DELAY 必须为非负整数") from None
+    if delay_max < 0:
+        raise TaskError("MAX_RANDOM_DELAY 必须为非负整数")
+    if os.getenv("RANDOM_SIGNIN", "true").strip().lower() != "true":
+        return
+    remaining = random.randint(0, delay_max)
+    while remaining:
+        log(f"🕐 旧入口随机等待 · 剩余 {remaining} 秒")
+        interval = min(60, remaining)
+        time.sleep(interval)
+        remaining -= interval
+
+
+def show_totals(counts):
+    return [f"📋 总数 {counts['total']}", *(f"{label} {counts[key]}" for key, label in STEP_LABELS.items())]
+
+
 def main():
     begin = time.monotonic()
+    started_at = now()
     dry = enabled("TASTIN_DRY_RUN")
     summary = {"task": TITLE, "mode": "dry-run" if dry else "live", "accounts": 0,
-               "success": 0, "failed": 0, "results": []}
-    log(f"=== {TITLE} ===")
-    log(f"开始时间：{now():%Y-%m-%d %H:%M:%S %z}；运行模式：{summary['mode']}")
+               "success": 0, "alreadyComplete": 0, "failed": 0, "skippedAccounts": 0, "dryRunAccounts": 0,
+               "results": [], "startedAt": started_at.isoformat(timespec="seconds")}
+    log(f"🍔 {TITLE} · 开始时间 {started_at:%Y-%m-%d %H:%M:%S %z} · 运行模式 {summary['mode']}")
     config_error = False
     auth_alert = False
+    restricted = False
     seen_owners = set()
+    step_counts = {name: dict.fromkeys(("success", "already_complete", "skipped", "failed"), 0)
+                   for name in STEP_NAMES}
+    delay_checked = False
+    delay_error = None
     try:
         ap = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
         ap.add_argument("--token", help="旧版单账号 user-token，仅使用、不保存")
@@ -608,79 +820,139 @@ def main():
         args = ap.parse_args()
         rows = accounts(args)
         summary["accounts"] = len(rows)
-        log(f"账号数：{len(rows)}")
+        old_dry = enabled("TSTHB_DRY_RUN")
+        if old_dry and all(cfg.get("legacy") for cfg in rows):
+            dry = True
+            summary["mode"] = "dry-run"
+        log(f"账号数：{len(rows)} · 实际模式 {summary['mode']}")
         for index, cfg in enumerate(rows, 1):
+            if restricted:
+                summary["skippedAccounts"] += 1
+                log(f"⏭️ 账号 {index}/{len(rows)}，官方限制访问，停止后续任务")
+                continue
             started = time.monotonic()
             stats = {"account": index, "total": 0, "success": 0, "alreadyComplete": 0,
                      "skipped": 0, "failed": 0}
+            legacy = cfg.get("legacy")
+            account_dry = dry or (legacy and old_dry)
             readonly = args.status or enabled("TASTIN_STATUS")
-            steps = [("参数校验", lambda: None), ("凭据验证及积分查询", lambda: points(cfg)),
-                     ("会员详情及手机号获取", lambda: member(cfg, required=not readonly)),
-                     ("活动发现", lambda: discover(cfg))]
+            signing_state = "skipped"
+            log(f"==== 账号 {index}/{len(rows)} 开始 · {'旧版' if legacy else '现版'} ====")
+            if legacy and not readonly and not account_dry and not delay_checked:
+                try:
+                    legacy_delay()
+                except TaskError as error:
+                    delay_error = str(error)
+                delay_checked = True
             aid = None
-            steps += [("活动状态查询" if readonly else "每日签到",
-                       lambda: status(aid) if readonly else sign(cfg, aid, seen_owners))]
-            if not readonly:
-                steps.append(("签到后积分查询", lambda: points(cfg)))
+            steps = [("参数校验", lambda: None)]
+            if not legacy:
+                steps.append(("凭据验证及积分查询", lambda: points(cfg)))
+            steps.extend((
+                ("会员详情及手机号获取", lambda: member(cfg, required=not readonly)),
+                ("活动发现", lambda: legacy_activity(cfg) if legacy else discover(cfg)),
+            ))
+            if readonly:
+                steps.append(("活动状态查询", lambda: log(f"旧版活动编号 {aid}") if legacy else status(aid)))
+            elif legacy:
+                steps.append(("每日签到", lambda: legacy_sign(cfg, aid, seen_owners)))
+            else:
+                steps.extend((("每日签到", lambda: sign(cfg, aid, seen_owners)),
+                              ("签到后积分查询", lambda: points(cfg))))
             for number, (name, action) in enumerate(steps, 1):
                 stats["total"] += 1
                 tick = time.monotonic()
-                log(f"账号 {index} / 阶段 {number}：{name}")
+                log(f"账号 {index} · 阶段 {number}/{len(steps)} {name} · 开始")
+                key = "failed"
                 try:
+                    if legacy and not readonly and not account_dry and delay_error:
+                        raise TaskError(delay_error)
                     if cfg.get("invalid"):
                         raise TaskError("账号参数无效，请核对 token、门店及活动 ID")
-                    if dry:
+                    if account_dry:
+                        key = "skipped"
                         log("⏭️ DRY_RUN_OK：已校验任务计划，不请求接口、不执行签到、不保存凭据")
                         stats["skipped"] += 1
                     else:
                         result = action()
-                        if number == 4:
+                        if name == "活动发现":
                             aid = result
                         key = result if result in ("alreadyComplete", "skipped") else "success"
+                        if name == "每日签到":
+                            signing_state = key
                         stats[key] += 1
                         log({"alreadyComplete": "☑️ 已完成", "skipped": "⏭️ 按官方活动状态跳过", "success": "✅ 阶段完成"}[key])
                 except TaskError as exc:
                     auth_alert = auth_alert or isinstance(exc, AuthUnavailable)
+                    restricted = restricted or isinstance(exc, AccessRestricted)
                     stats["failed"] += 1
                     log(f"❌ {exc}")
                 except Exception:
                     stats["failed"] += 1
                     log("❌ 响应处理异常（不展示原始数据）")
-                log(f"阶段耗时：{time.monotonic() - tick:.2f} 秒")
+                step_counts[name]["already_complete" if key == "alreadyComplete" else key] += 1
+                log(f"账号 {index} · 阶段 {number}/{len(steps)} {name} · 耗时 {time.monotonic() - tick:.2f} 秒")
+                log(f"📊 账号 {index} · 进度 {number}/{len(steps)} ({100 * number / len(steps):.1f}%)")
                 if stats["failed"]:
+                    for skipped_name, _ in steps[number:]:
+                        step_counts[skipped_name]["skipped"] += 1
                     stats["skipped"] += len(steps) - number
                     stats["total"] += len(steps) - number
                     break
             stats["seconds"] = round(time.monotonic() - started, 2)
             summary["results"].append(stats)
-            summary["failed" if stats["failed"] else "success"] += 1
-            log(f"账号 {index} 统计：总任务 {stats['total']}，成功 {stats['success']}，已完成 {stats['alreadyComplete']}，跳过 {stats['skipped']}，失败 {stats['failed']}，耗时 {stats['seconds']} 秒")
+            outcome = ("failed" if stats["failed"] else "dryRunAccounts" if account_dry else
+                       "success" if readonly or signing_state == "success" else
+                       "alreadyComplete" if signing_state == "alreadyComplete" else "skippedAccounts")
+            summary[outcome] += 1
+            log(f"📊 账号 {index} 统计汇总")
+            for line in show_totals(stats):
+                log(line)
+            log(f"==== 账号 {index} 结束 · 耗时 {stats['seconds']} 秒 ====")
     except TaskError as exc:
         config_error = True
         log(f"❌ 配置错误：{exc}")
         log(f"账号数：{summary['accounts']}")
     code = 1 if config_error or summary["failed"] else 0
+    confirmed = summary["success"] or summary["alreadyComplete"]
     summary["status"] = ("configuration-error" if config_error else
-                         "partial-failure" if summary["failed"] and summary["success"] else
-                         "failure" if summary["failed"] else "dry-run" if dry else "success")
+                         "partial-failure" if summary["failed"] and confirmed else
+                         "failure" if summary["failed"] else "dry-run" if dry else
+                         "skipped" if not confirmed and summary["skippedAccounts"] else "success")
     summary["subtasks"] = {k: sum(r[k] for r in summary["results"])
                            for k in ("total", "success", "alreadyComplete", "skipped", "failed")}
+    summary.update(steps=summary["subtasks"], configurationError=config_error, exitCode=code)
     log("----------------------------------------")
-    body = f"账号总数 {summary['accounts']}，成功 {summary['success']}，失败 {summary['failed']}；状态 {summary['status']}"
+    summary["task_details"] = step_counts
+    body = "\n".join([
+        f"账号总数 {summary['accounts']}，通过 {summary['success']}，已完成 {summary['alreadyComplete']}，"
+        f"预演 {summary['dryRunAccounts']}，跳过 {summary['skippedAccounts']}，失败 {summary['failed']}；状态 {summary['status']}",
+        *show_totals(summary["subtasks"]),
+        *(name + " · " + "，".join(
+            f"{STEP_LABELS['alreadyComplete' if key == 'already_complete' else key]} {value}"
+            for key, value in counts.items()
+        ) for name, counts in step_counts.items() if any(counts.values())),
+        *(f"账号 {row['account']} · 成功 {row['success']} · 已完成 {row['alreadyComplete']} · "
+          f"跳过 {row['skipped']} · 失败 {row['failed']} · 耗时 {row['seconds']:.2f} 秒"
+          for row in summary["results"]),
+    ])
+    footer, _ = random_text(dry_run=dry or config_error or restricted, timeout=3.0)
+    notice = f"{body}\n{footer}"
     try:
-        summary["notification"] = notify(body, dry)
+        summary["notification"] = notify(notice, dry)
     except Exception:
         summary["notification"] = "通知失败（保留业务退出码）"
-    summary["smtpNotification"] = smtp_notify(body, dry, auth_alert)
+    summary["smtpNotification"] = smtp_notify(notice, dry, auth_alert)
     summary["seconds"] = round(time.monotonic() - begin, 2)
     summary["finishedAt"] = now().isoformat(timespec="seconds")
-    log(body)
-    log(f"子任务统计：{json.dumps(summary['subtasks'], ensure_ascii=False)}")
+    for line in body.splitlines():
+        log(line)
     log(f"总耗时：{summary['seconds']} 秒；通知状态：{summary['notification']}")
     log(f"完成时间：{summary['finishedAt']}；最终状态：{summary['status']}")
     if summary["smtpNotification"] not in {"未请求", "未配置"}:
         log(f"邮件提醒：{summary['smtpNotification']}")
     print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
+    print(footer)
     return code
 
 

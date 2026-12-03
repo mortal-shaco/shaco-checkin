@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/trae_checkin.py`
 - 青龙命令：`python3 scripts/trae_checkin.py`
 - 建议 Cron：`7,23,37 * * * *`
-- 发布哈希：`928805437ea81f6f8f6cd898de6adb35f7c5d8c6c64862ba987090531a577abf`
+- 发布哈希：`b0b1f89c2af9fef5e81bfc24ba9f5e56d1945db2f2577ce0aa9aff4ff182ec76`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -22,10 +22,40 @@
 - 兼容 Worker 的 TRAE_TOKEN 换行账号格式和 JWT 到期提示，缺少本人真实设备号时失败。
 - 官方余额成功响应提供权益包时，显示各包名称、总额、已用及剩余；保留原有汇总优先级及全部备用接口。
 - 可选 WxPusher 汇总通知，与青龙、企业微信及 PushPlus 一样遵守全局开关和名单；通知失败不改变业务退出码。
+- 独立 status 或 --status-only 查询官方签到状态及余额，不领取、不写签到状态；未签或活动关闭不影响查询成功，接口错误仍失败。
+- 兼容 --login 和 --no-delay；后者仅本次跳过错峰等待，保持原默认调度及全部旧参数。
+- 显式 refresh 命令或 TRAE_TASK=refresh：按同账号原有网页与桌面备用链刷新凭据并安全保存，不领取、不查余额；缺少刷新来源失败。
+- 兼容上游 all 命令为规范 checkin 全流程；原有四个检查点可在青龙为同一脚本配置。
+- 兼容当前上游的桌面设备证明字段和显式存储中的下划线格式令牌，沿用本人同设备的原有续期链。
+- 官方响应提供本设备签到状态时将其显示在账号状态旁，继续以账号维度核验签到是否成功。
+- 显式 doctor 断网核验本地凭据、访问令牌的已知有效期及设备号；支持多账号或 --storage 指定本人存储文件，预演仍仅校验占位配置。
+- 普通 Trae 桌面加密会话在未安装 cryptography 时可用标准库校验并解密；保留已支持加密格式的 cryptography 路径。
+- 兼容 auto 命令执行规范签到与余额流程，支持 --dry-run 开启断网预演。
+- 统一 Trae 中国区桌面和网页签到。官方网页登录、本人长效会话续期和明确的同账号桌面回退按原配置执行。服务要求验证码、验证、风控或限流时停止当前账号。
+- 同一账号本轮只发一次领取。领取成功或已签业务码均回读确认。可选重复查询只读状态；CLAIM_TRIES 范围 1 至 5，用于一次领取加最多四次状态回读。
+- 读取旧 Trae Work 和组合任务凭据。用户明确停领、产品筛选及规范参数优先级继续有效。需要本人官方客户端实际设备号；AI 组合里缺少该字段的账户须补填。
+- 可选查询本人网页资料、网页权益包通用与 Work 专属积分及当天到账。仅旧 Trae Work 配置时沿用余额开关；正式青龙通知按上架状态和原定开关发送。
+- 保持规范定时 `7,23,37 * * * *`。旧 Trae Work 定时 `21 11 * * *` 可后续通过同一脚本 `checkin` 或 `status` 保留。各账号只安排一个相同行为的任务。
+- 日志输出每阶段状态与耗时、账号与任务分项、唯一 TASK_SUMMARY，并在通知及终端最后一行使用同一句文案。
+- 旧 Trae Work 的飞书、Bark 与钉钉收件设置继续按原通知开关生效，复用同一份脱敏汇总与尾句。
+- 继续按北京时间估算网页登录会话年龄，以官方响应判断实际会话状态。保留成对编号和显式允许跳号。
+- 旧 11:21 Trae Work 命令迁到 `python3 scripts/trae_checkin.py checkin`，只读可用 `status`。沿用原 11:21 Cron 或使用规范小时调度，同一账号只留一处领取。
+- 原每日积分签到按 11:30（30 11 * * *）运行时，可保留原定时，将命令改为 `python3 scripts/trae_checkin.py checkin`。混合旧账号名单用 DAILY_CHECKIN_PRODUCT=trae 运行，停用旧 daily_checkin.js 命令。
+- 显式配置 CHECKIN_BASE_DIR 时保留每日积分签到的脱敏 lastRun 状态。断网预演不读写旧状态。
+- 旧 AI 积分签到可保留 25 分的原工作时段（25 8,11,14,17,20,23 * * *），改用 `python3 scripts/trae_checkin.py checkin`。原只读模式用 `status`，每个相同账号只保留一个同动作调度。
+- 旧 AI 积分 Trae 账号领取前后读取余额，以实测余额差优先展示新增积分；保留服务端的确认回执。
+- 旧 WorkBuddy 与 Trae 任务原 11:22（22 11 * * *）可继续运行 `python3 scripts/trae_checkin.py checkin`；只读选 `status`。同一账号仅保留一个对应写入调度。
+- 继续读取已授权的旧 CHECKIN_REFRESH_DIR 私有会话，按同账号续期并在本地回写轮换结果。
+- 旧 AI IDE 的可访问私有会话缓存按原账号键只读导入，启用原续期规则时后续写入 TRAE_TOKEN_CACHE。需要本人实际设备号。
+- 原 AI IDE 11:00 调度迁移使用 `python3 scripts/trae_checkin.py checkin`，原账号行可沿用。相同账号仅保留一处领取。
+- 原 AI 打卡机 TraeWork 可保留每日 10:31，迁移命令 `python3 scripts/trae_checkin.py --aidaka-trae`。原混合名单、超时、账号间隔及已启用的通知渠道可沿用；同一账号只保留同一签到安排。
+- 旧名单模式仅执行原签到能力，验证、拒绝、服务繁忙或限流时安全停止。
+- 旧 AI 积分排期使用 checkin --legacy-ai-credit，只查询用 status --legacy-ai-credit。原排期 25 8,11,14,17,20,23 * * *，仅执行 AICREDIT_ACCOUNTS 的 Trae 行。
+- 保留独立 AI 积分旧排期时，规范青龙任务可用 `AICREDIT_ACCOUNTS= python3 scripts/trae_checkin.py`，仅本任务屏蔽旧账号名单。旧任务使用 --legacy-ai-credit，保留其原排期。
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
@@ -34,7 +64,14 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：在本人官方客户端登录请求中获取 accessToken、同账号真实 x-device-id；可在本人已登录 www.trae.cn 的浏览器开发工具应用面板复制 X-Cloudide-Session 或 sessionid 的 Cookie Value。刷新证明取自同设备 storage.json；不分享、不提交这些值。
-- 填写格式：每个非空行一个 JSON 对象：accessToken 或 refreshToken 或 session/sessionid，配套 deviceId 为 12 至 20 位数字；可含 deviceKeyPem、devicePubPem、machineId、fingerprint、uid、name、expiresAt、authPath、storagePath、icubeAuth。兼容旧 JSON 数组；正式签到可显式使用本人凭据文件，预演必须提供占位明文凭据。
+- 填写格式：每个非空行一个 JSON 对象：accessToken 或 refreshToken 或 session/sessionid，配套 deviceId 为 12 至 20 位数字；可含 deviceKeyPem、devicePubPem、machineId、fingerprint、uid、name、expiresAt、authPath、storagePath、icubeAuth。兼容旧 JSON 数组；正式运行可显式使用本人凭据文件，预演必须提供占位明文凭据。桌面凭据兼容 devicePrivateKeyPEM、devicePublicKeyPEM、deviceMachineId。私钥、公钥、机器标识和真实设备号须取自同一设备。
+- 迁移别名
+  - `TRAE_WORK_ACCOUNTS`：可保留旧 Trae Work 的逐行配置。 格式：每个非空行一个 JSON 对象，网页使用 session、设备号。桌面使用 token 或 accessToken、deviceId、原配套字段。
+  - `DAILY_CHECKIN_ACCOUNTS`：可保留旧每日积分组合中的 trae 行。 格式：每行 `trae|` 加 JSON；其他产品行不参与 Trae。
+  - `CHECKIN_ACCOUNTS`：可保留旧 WorkBuddy 与 Trae 组合中的 trae 行。 格式：每行 `trae|` 加 JSON。
+  - `AICREDIT_ACCOUNTS`：保留原 AI 积分账号列表。显式旧排期模式只处理此变量里的 Trae 账号。 格式：每行 JSON，platform 为 trae；enabled 为 false 的账号停用。账目继续按原授权凭据核验。
+  - `AI_IDE_ACCOUNTS`：可保留旧 AI IDE 组合的 Trae 对象。 格式：每行 JSON，service 为 trae，并补充本人实际设备号。
+  - `AI_CHECKIN_ACCOUNTS`：可保留旧 AI 签到组合的 Trae 对象。 格式：每行 JSON，service 为 trae，并补充本人实际设备号。
 
 ### 可选参数
 
@@ -50,14 +87,18 @@
 - 必填：否
 - 敏感：否
 - 获取或设置：根据本轮需要设置。
-- 填写格式：checkin 默认签到与余额；credits 只查余额；login 显式本地交互授权；支持同名命令参数。
+- 填写格式：checkin 默认签到与余额，all 和 auto 等价 checkin；credits 只查余额；status 只查签到状态和余额，允许认证续期；refresh 刷新并安全缓存凭据，桌面账号需 refreshToken，网页账号需 session 或 sessionid；login 显式本地授权；doctor 离线核验凭据结构、令牌已知有效期及设备号，可用 --storage 指定本人的 storage.json。支持同名命令、--status-only、--login、--dry-run 和仅本次跳过错峰的 --no-delay。
 
 ### `TRAE_DRY_RUN`
 
 - 必填：否
 - 敏感：否
 - 获取或设置：断网验证时设置为 1。
-- 填写格式：1 启用，0 关闭；默认 0；不联网、不读取真实凭据文件、不写入文件。
+- 填写格式：1 启用，0 关闭，默认 0；也可传入 --dry-run。预演不联网、不读取真实凭据文件、不写入文件；doctor 预演请用 TRAE_ACCOUNTS 提供占位明文凭据。
+- 迁移别名
+  - `TRAE_WORK_DRY_RUN`：规范 TRAE_DRY_RUN 未配置时兼容旧入口的断网开关。 格式：1 开启。
+  - `DAILY_CHECKIN_DRY_RUN`：未配置规范断网开关时保留旧每日积分签到开关。 格式：1 开启。
+  - `AICREDIT_DRY_RUN`：原 AI 积分专用模式使用此断网开关。默认合并模式仍在未配置 TRAE_DRY_RUN 时兼容此开关。 格式：1 启用；命令行 --dry-run 仍可强制断网预演。
 
 ### `WXPUSHER_APP_TOKEN`
 
@@ -113,14 +154,14 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：可选提供本人安全上传的官方客户端 storage.json。
-- 填写格式：显式本地文件路径；不自动扫描；加密内容需公开依赖 cryptography。
+- 填写格式：显式本地文件路径，不扫描。可读取本人同设备的注册设备号、设备证明和登录凭据；普通桌面加密会话可用标准库解密，其他已支持的加密格式或超过 64 KiB 的密文需可选公共包 cryptography。
 
 ### `TRAE_ICUBE_AUTH`
 
 - 必填：否
 - 敏感：是
 - 获取或设置：可选从本人官方客户端存储中获取 iCubeAuth 内容。
-- 填写格式：加密存储值或 JSON；加密解密需 cryptography；不扫描客户端。
+- 填写格式：本人同一设备的加密存储值或 JSON，可包含真实设备号及下划线格式的令牌字段。普通桌面加密会话可用标准库解密，其他已支持的加密格式或超过 64 KiB 的密文需可选公共包 cryptography。
 
 ### `TRAE_DEVICE_KEY_PEM`
 
@@ -183,7 +224,7 @@
 - 必填：否
 - 敏感：否
 - 获取或设置：根据需要配置北京时间早窗。
-- 填写格式：默认 0；保留原有小时解析规则。
+- 填写格式：北京时间，默认 0；支持单个小时、逗号分隔的小时列表和小时范围，如 0-1。
 
 ### `TRAE_BATCH`
 
@@ -245,8 +286,8 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：通常保持一次；仅需要额外限流重试时配置。
-- 填写格式：1 至 5，默认 1；保持同账号同设备。
+- 获取或设置：控制领取后的额外只读状态回查次数。
+- 填写格式：1 至 5，默认 1。实际只领取一次，额外只读回查数为值减 1。
 
 ### `RANDOM_SIGNIN`
 
@@ -596,35 +637,259 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：可选从本人企业微信机器人或 PushPlus 后台取得；受全局通知策略控制。
-- 填写格式：企业微信兼容 key 或完整 webhook；PushPlus 三个旧别名按 PLUSPLUS_TOKEN、PLUSHPLUS_TOKEN、PUSHPLUS_TOKEN 优先；不影响业务退出码。
+- 填写格式：企业微信群机器人 Webhook 密钥或完整地址；优先使用 QYWX_TOKEN。受青龙通知开关和名单控制。
 
 ### `WECHAT_WEBHOOK`
 
 - 必填：否
 - 敏感：是
 - 获取或设置：可选从本人企业微信机器人或 PushPlus 后台取得；受全局通知策略控制。
-- 填写格式：企业微信兼容 key 或完整 webhook；PushPlus 三个旧别名按 PLUSPLUS_TOKEN、PLUSHPLUS_TOKEN、PUSHPLUS_TOKEN 优先；不影响业务退出码。
+- 填写格式：企业微信群机器人 Webhook 密钥或完整地址；优先使用 QYWX_TOKEN。受青龙通知开关和名单控制。
 
 ### `PLUSPLUS_TOKEN`
 
 - 必填：否
 - 敏感：是
 - 获取或设置：可选从本人企业微信机器人或 PushPlus 后台取得；受全局通知策略控制。
-- 填写格式：企业微信兼容 key 或完整 webhook；PushPlus 三个旧别名按 PLUSPLUS_TOKEN、PLUSHPLUS_TOKEN、PUSHPLUS_TOKEN 优先；不影响业务退出码。
+- 填写格式：PushPlus 令牌；按 PLUSPLUS_TOKEN、PLUSHPLUS_TOKEN、PUSHPLUS_TOKEN 优先级取第一个非空值。受青龙通知开关和名单控制。
 
 ### `PLUSHPLUS_TOKEN`
 
 - 必填：否
 - 敏感：是
 - 获取或设置：可选从本人企业微信机器人或 PushPlus 后台取得；受全局通知策略控制。
-- 填写格式：企业微信兼容 key 或完整 webhook；PushPlus 三个旧别名按 PLUSPLUS_TOKEN、PLUSHPLUS_TOKEN、PUSHPLUS_TOKEN 优先；不影响业务退出码。
+- 填写格式：PushPlus 令牌；按 PLUSPLUS_TOKEN、PLUSHPLUS_TOKEN、PUSHPLUS_TOKEN 优先级取第一个非空值。受青龙通知开关和名单控制。
 
 ### `PUSHPLUS_TOKEN`
 
 - 必填：否
 - 敏感：是
 - 获取或设置：可选从本人企业微信机器人或 PushPlus 后台取得；受全局通知策略控制。
-- 填写格式：企业微信兼容 key 或完整 webhook；PushPlus 三个旧别名按 PLUSPLUS_TOKEN、PLUSHPLUS_TOKEN、PUSHPLUS_TOKEN 优先；不影响业务退出码。
+- 填写格式：PushPlus 令牌；按 PLUSPLUS_TOKEN、PLUSHPLUS_TOKEN、PUSHPLUS_TOKEN 优先级取第一个非空值。受青龙通知开关和名单控制。
+
+### `TRAE_STORAGE_FILE`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：从本人已登录的 Trae CN 客户端用户数据目录导出 User/globalStorage/storage.json，并保存在仅本人可读的位置。
+- 填写格式：仅用于 doctor 的显式本地文件路径。命令行 --storage 优先；配置 TRAE_ACCOUNTS 时优先使用其账号对象。
+
+### `TRAE_WORK_REFRESH_BEFORE_EXPIRY`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留旧 Trae Work 临期续期开关。
+- 填写格式：1 开启，默认关闭。
+
+### `TRAE_WORK_REFRESH_ON_401`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留旧 Trae Work 过期续期开关。
+- 填写格式：1 开启，默认关闭。
+
+### `TRAE_WORK_REFRESH_ON_AUTH_CODE`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留旧 Trae Work 业务过期续期开关。
+- 填写格式：1 开启，默认关闭。
+
+### `TRAE_WORK_REFRESH_ON_CLAIM_AUTH`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留旧 Trae Work 领取确认过期后的凭据更新开关。
+- 填写格式：1 开启，默认关闭。
+
+### `TRAE_WORK_RETRY_CLAIM_STATUS`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留旧 Trae Work 额外只读回查开关。
+- 填写格式：1 开启，默认关闭。
+
+### `TRAE_WORK_BALANCE`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留旧 Trae Work 权益包余额核验开关。
+- 填写格式：1 开启，默认关闭。
+
+### `TRAE_WORK_WEB_PROFILE`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留旧 Trae Work 本人网页资料开关。
+- 填写格式：1 开启，默认关闭。
+
+### `TRAE_WORK_STATUS_ONLY`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留旧 Trae Work 只读状态开关。
+- 填写格式：1 开启，默认关闭。
+
+### `TRAE_WORK_LEGACY_SPARSE`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留旧 Trae Work 旧编号会话跳号开关。
+- 填写格式：1 开启，默认关闭。
+
+### `FEISHU_WEBHOOK`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：在有权管理的飞书或 Lark 群中添加接收文本的自定义机器人，复制其官方 HTTPS 地址，并按青龙通知开关或名单启用脚本通知。
+- 填写格式：填写 open.feishu.cn 或 open.larksuite.com 上以 /open-apis/bot/v2/hook/ 或 /open-apis/bot/hook/ 开头的完整机器人地址。默认留空。断网预演不投递。
+
+### `BARK_URL`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：在本人 Bark 客户端中复制带接收密钥的 HTTPS 推送基础地址，并按青龙通知开关或名单启用脚本通知。
+- 填写格式：填写包含接收密钥路径的 HTTPS 基础地址。可使用本人已配置的 Bark 服务，保留地址原有路径编码。默认留空，断网预演不投递。
+
+### `DINGTALK_WEBHOOK`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：在有权管理的钉钉群中添加自定义机器人并复制官方 Webhook 地址，再按青龙全局开关或名单启用脚本通知。
+- 填写格式：填写主机为 oapi.dingtalk.com、路径为 /robot/send 且含 access_token 查询参数的完整 HTTPS 地址。机器人开启加签时另填 DINGTALK_SECRET。默认留空，断网预演不投递。
+
+### `DINGTALK_SECRET`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：从同一个钉钉自定义机器人的加签安全设置复制签名密钥，与其 Webhook 配套保存在青龙环境变量中。
+- 填写格式：只填写机器人签名密钥。脚本仅在配置钉钉 Webhook 并发送通知时使用该密钥签名。默认留空。
+
+### `TRAE_SESSION_DATE`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：记录本人在 Trae 网页登录并取得对应 X-Cloudide-Session 时的北京时间日期。每次更换会话时同步更新其日期。
+- 填写格式：填 YYYY-MM-DD。旧版 TRAE_SESSION 对应 TRAE_SESSION_DATE，TRAE_SESSION_2 对应 TRAE_SESSION_DATE_2，后续依此类推。仅在使用旧版变量时读取。按 13 天估算，剩余不超过 3 天时提示。无效或未来日期只记录提示并忽略。
+
+### `TRAE_SESSION_1`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：从本人已登录的 Trae 网页开发者工具中复制 X-Cloudide-Session 的值，与同账号真实设备号一并配置。
+- 填写格式：仅在 TRAE_WORK_ACCOUNTS 没有非空行且 TRAE_SESSION 留空时，用作旧版首个账号。只填会话值并保留原有编码，必须配套填写 TRAE_DEVICE_ID_1。
+
+### `TRAE_DEVICE_ID_1`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：在浏览器开发者工具的网络面板，从同一 Trae 网页账号的官方签到请求头复制 x-device-id。
+- 填写格式：使用 TRAE_SESSION_1 时必填本人真实的 16 位数字设备号。仅从同后缀变量读取。
+
+### `TRAE_SESSION_DATE_1`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：记录本人登录 Trae 网页并取得 TRAE_SESSION_1 对应会话时的北京时间日期，更新会话时同步更新日期。
+- 填写格式：填 YYYY-MM-DD，只用于估算该会话有效期。按 13 天估算，剩余不超过 3 天时提示。无效或未来日期只记录提示并忽略。
+
+### `DAILY_CHECKIN_PRODUCT`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：沿用旧每日积分签到的产品筛选。
+- 填写格式：workbuddy 或 trae；只影响 Daily 旧账号行。
+
+### `CHECKIN_BASE_DIR`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：如原来配置了每日积分签到本地状态目录，可继续使用。
+- 填写格式：本人指定目录，正式签到更新脱敏 state.json 的 lastRun，保留其他数据。
+
+### `CHECKIN_REFRESH_DIR`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留旧 WorkBuddy 与 Trae 任务显式指定的本人后台会话缓存目录。
+- 填写格式：本人拥有且权限为 0700 的原目录；沿用原按账号分文件、0600 和并发锁。只读模式不刷新。
+
+### `CHECKIN_STATE_FILE`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：指定本人原 AI IDE 私有缓存。
+- 填写格式：0600 文件。按原账号键读取旧会话，后续使用 TRAE_TOKEN_CACHE。
+
+### `CHECKIN_REFRESH_STATE`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：指定本人原 AI_CHECKIN 私有缓存。
+- 填写格式：0600 文件。保留原合法续期设置。
+
+### `CHECKIN_REFRESH`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：保留原 AI IDE 续期选择。
+- 填写格式：1 表示与本人旧 CHECKIN_STATE_FILE 一同启用。
+
+### `TRAE_USER_ID`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：旧 TRAE_TOKEN 配套用户编号。
+- 填写格式：逐行对应原 TRAE_TOKEN；并提供本人真实 TRAE_DEVICE_ID。
+
+### `AIDAKA_ACCOUNTS`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：保留本人旧混合名单中的 TraeWork 中国区本人 token 和配套 device_id。
+- 填写格式：每行一个 JSON 对象或 platform|JSON，旧名单内其他 App 行仍可保留。
+
+### `WPS_AIRSCRIPT_ACCOUNTS`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：旧 AI 打卡机备用账号变量。
+- 填写格式：与 AIDAKA_ACCOUNTS 格式相同。
+
+### `AIDAKA_CHECKIN_ACCOUNTS`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：旧 AI 打卡机备用账号变量。
+- 填写格式：与 AIDAKA_ACCOUNTS 格式相同。
+
+### `AIDAKA_ACCOUNTS_FILE`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：显式提供本人原混合名单文件，优先于三个账号变量。
+- 填写格式：当前用户拥有的 0600 私有 JSONL 文件。
+
+### `AIDAKA_DRY_RUN`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：沿用原 AI 打卡机断网预演开关。
+- 填写格式：1 表示启用。
+
+### `AIDAKA_TIMEOUT_MS`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：沿用原单请求超时。
+- 填写格式：1000 至 120000 毫秒，默认 30000。
+
+### `AIDAKA_ACCOUNT_GAP_MS`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：沿用原账号间隔。
+- 填写格式：0 至 60000 毫秒，默认 1500。
 
 ## 参数获取方法
 
@@ -636,7 +901,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `928805437ea81f6f8f6cd898de6adb35f7c5d8c6c64862ba987090531a577abf`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/71de90498a3a6ded`。
+SHA-256 `b0b1f89c2af9fef5e81bfc24ba9f5e56d1945db2f2577ce0aa9aff4ff182ec76`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/71de90498a3a6ded`。
 
 ## 副作用与风险
 
@@ -646,6 +911,7 @@ SHA-256 `928805437ea81f6f8f6cd898de6adb35f7c5d8c6c64862ba987090531a577abf`；基
 - 显式 login 动作建立官方授权会话，监听本机回调并在核验后写入权限 0600 的本人授权文件。
 - 通知策略选中且启用时，通过本人配置的青龙、企业微信或 PushPlus 渠道发送脱敏摘要；预演禁止网络投递及通知器文件写入。
 - 显式配置 WxPusher 且通知策略允许时向本人接收 UID 发送脱敏汇总。
+- 已上架时按旧配置可发送飞书、Bark 或钉钉消息。
 
 ## 许可证与来源
 

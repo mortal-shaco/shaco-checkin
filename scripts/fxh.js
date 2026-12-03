@@ -1,179 +1,408 @@
-// name: 芬享汇每日签到
-// cron: 18 1 * * *
-// @Time    : 2024-05-12 01:10
-// @Author  : Sirius
-// 上游：xingly-cn/QLPanelScript，fxh.js，version = 1.0.0
-// wx小程序：芬享汇；每天签到积分，可换取5元jd E卡（兑换需自行操作）。
-// fxhOpenId：打开芬享汇小程序，用自己的合法抓包工具读取
-// scrm.ocheng.me/v2/api/member/info 请求中的 miniProgramOpenId，或签到路径中的 OpenId。
-// 每个非空行一个账号，不使用 @ 或 & 分隔。不要提供 Cookie、手机号或整个请求 URL。
-// FXH_DRY_RUN=1：完全断网预演；QINGLONG_NOTIFY=0：关闭通知。
-// Node.js >= 16，无第三方业务依赖；通知可使用青龙 sendNotify.js 或 notify.py。
-/*
-MIT License (上游许可由任务元数据声明；保留上游作者署名)
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-*/
-'use strict';
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
-const https = require('https');
-const fs = require('fs');
-const path = require('path');
-const { spawn } = require('child_process');
-const title = '芬享汇每日签到';
-const started = Date.now();
-const dry = process.env.FXH_DRY_RUN === '1';
-const headers = {
-  'User-Agent': 'Mozilla/5.0 (iPad; CPU OS 16_6_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.48(0x18003030) NetType/WIFI Language/zh_CN miniProgram/',
-  'X-Channel-Type': '1', 'X-Channel': '40'
-};
-function log(message) { console.log(`[${new Date().toTimeString().slice(0, 8)}] ${message}`); }
-function request(url, method) {
-  if (dry) throw new Error('预演禁止网络请求');
+// name: 芬享汇每日签到
+// cron: 18 1 * * *
+// SPDX-License-Identifier: MIT
+
+
+// qinglong-node-checkin: begin
+const {execFile} = require('node:child_process');
+const {existsSync} = require('node:fs');
+const https = require('node:https');
+const path = require('node:path');
+
+const TRUE_VALUES = new Set(['1', 'true', 'yes', 'on']);
+const FALSE_VALUES = new Set(['', '0', 'false', 'no', 'off']);
+const ICON = {success: '✅', alreadyComplete: '☑️', skipped: '⏭️', failed: '❌'};
+const LABEL = {success: '成功', alreadyComplete: '已完成', skipped: '跳过', failed: '失败'};
+const SERVICE_LIMIT = /验证码|人机验证|安全验证|风控|请求频繁|操作频繁|稍后再试|captcha|too many requests/i;
+
+class CheckinError extends Error {
+  constructor(message, stop = false) {
+    super(message);
+    this.stop = stop;
+  }
+}
+
+function publicIdentity(value, secrets) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = String(value);
+  if (secrets.some(secret => text.includes(secret))) return '';
+  return text.replace(/1[3-9]\d{9}|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}/g, '[联系方式已隐藏]')
+    .replace(/(?:password|session|cookie|token|access-token)\s*[:=]\s*\S+/gi, '[凭据已隐藏]')
+    .replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 100);
+}
+
+function numeric(value) {
+  return typeof value === 'number' ? Number.isFinite(value) && value >= 0
+    : typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value);
+}
+
+async function sendCheckinSummary(title, summary, dryRun, credentialName) {
+  if (dryRun) return 'dry-run';
+  if (!TRUE_VALUES.has((process.env.QINGLONG_NOTIFY || '').toLowerCase().trim())) return 'disabled';
+  const dirs = [process.env.QINGLONG_NOTIFY_DIR, '/ql/data/scripts', '/ql/scripts'].filter(Boolean);
+  const file = dirs.map(dir => path.resolve(dir, 'sendNotify.js')).find(existsSync);
+  if (!file) return 'unavailable';
+  const sender = 'const [file, title, body] = process.argv.slice(1); Promise.resolve().then(() => require(file).sendNotify(title, body)).then(result => { if (result === false) process.exitCode = 1; }).catch(() => { process.exitCode = 1; });';
+  const env = {...process.env};
+  for (const key of [credentialName].flat().filter(Boolean)) delete env[key];
+  return new Promise(resolve => {
+    execFile(process.execPath, ['-e', sender, file, title, summary], {timeout: 20_000, killSignal: 'SIGKILL', env},
+      error => resolve(error ? 'failed' : 'sent'));
+  });
+}
+
+function counters() {
+  return {total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0};
+}
+
+function countBy(rows, statusOf) {
+  const counts = counters();
+  for (const row of rows) {
+    counts[statusOf(row)]++;
+    counts.total++;
+  }
+  return counts;
+}
+
+function describe(counts) {
+  return Object.keys(LABEL).map(key => `${ICON[key]} ${LABEL[key]} ${counts[key]} 项`).join('\n');
+}
+
+function log(message) {
+  console.log(`[${new Date().toISOString()}] ${message}`);
+}
+
+function secretValues(cookie) {
+  return [cookie, ...cookie.split(';').map(field => field.trim()).filter(field => field.includes('='))
+    .map(field => field.slice(field.indexOf('=') + 1).trim())].filter(Boolean);
+}
+
+function checkServiceMessage(message) {
+  if (SERVICE_LIMIT.test(String(message || ''))) throw new CheckinError('服务要求人工验证或限制操作，已停止', true);
+}
+
+function requestJson(url, {method = 'GET', headers = {}, body, acceptedStatuses = [], includeStatus = false} = {}) {
+  const payload = typeof body === 'string' ? body : body === undefined ? undefined : JSON.stringify(body);
   return new Promise((resolve, reject) => {
-    let settled = false;
-    let req;
-    const timer = setTimeout(() => { finish(new Error('请求超时')); if (req) req.destroy(); }, 15000);
-    function finish(error, value) {
-      if (settled) return;
-      settled = true; clearTimeout(timer);
-      if (error) reject(error); else resolve(value);
-    }
-    const body = method === 'POST' ? '{}' : null;
-    req = https.request(url, { method, headers: { ...headers, ...(body ? {
-      'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body)
-    } : {}) } }, res => {
-      const chunks = []; let bytes = 0;
-      res.on('data', chunk => {
+    const request = https.request(url, {method, headers: payload === undefined ? headers
+      : {...headers, 'Content-Length': Buffer.byteLength(payload)}}, response => {
+      if ([403, 412, 418, 429, 451, 503].includes(response.statusCode)) {
+        reject(new CheckinError(`服务限制操作（HTTP ${response.statusCode}）`, true));
+        response.resume();
+        return;
+      }
+      if ((response.statusCode < 200 || response.statusCode >= 300) && !acceptedStatuses.includes(response.statusCode)) {
+        reject(new CheckinError(`接口未确认请求（HTTP ${response.statusCode}）`));
+        response.resume();
+        return;
+      }
+      const parts = [];
+      let bytes = 0;
+      response.on('data', chunk => {
         bytes += chunk.length;
-        if (bytes > 262144) { finish(new Error('响应超过大小限制')); res.destroy(); }
-        else chunks.push(chunk);
-      });
-      res.on('error', () => finish(new Error('响应读取失败')));
-      res.on('aborted', () => finish(new Error('响应中断')));
-      res.on('end', () => {
-        const status = res.statusCode;
-        if (status !== 200 && !(method === 'POST' && status === 400)) {
-          finish(new Error(`HTTP ${status}，未验证业务成功`)); return;
+        if (bytes > 1_048_576) {
+          reject(new CheckinError('响应超过读取上限'));
+          request.destroy();
+        } else {
+          parts.push(chunk);
         }
-        try { finish(null, { status, data: JSON.parse(Buffer.concat(chunks).toString('utf8')) }); }
-        catch { finish(new Error('响应不是有效 JSON')); }
+      });
+      response.on('error', () => reject(new CheckinError('响应读取失败')));
+      response.on('end', () => {
+        const raw = Buffer.concat(parts).toString('utf8');
+        try {
+          const reply = JSON.parse(raw);
+          if (!reply || typeof reply !== 'object' || Array.isArray(reply)) throw new CheckinError('响应结构无效');
+          checkServiceMessage(reply.message ?? reply.msg ?? reply.respMsg);
+          resolve(includeStatus ? {status: response.statusCode, payload: reply} : reply);
+        } catch (error) {
+          if (error instanceof CheckinError) {
+            reject(error);
+          } else {
+            try { checkServiceMessage(raw); } catch (message) { reject(message); return; }
+            reject(new CheckinError('接口未返回符合约定的 JSON 响应'));
+          }
+        }
       });
     });
-    req.on('error', () => finish(new Error('网络请求失败')));
-    if (body) req.write(body);
-    req.end();
+    request.setTimeout(15_000, () => request.destroy());
+    request.on('error', () => reject(new CheckinError('网络异常或超时')));
+    request.on('close', () => reject(new CheckinError('连接已关闭')));
+    request.end(payload);
   });
 }
-// 只展示官方非敏感身份；拒绝控制字符、凭据片段及手机号，绝不输出原始响应。
-function identity(member, secret) {
-  for (const key of ['nickname', 'nickName', 'username', 'displayName', 'publicUid']) {
-    const value = member && member[key];
-    if ((typeof value === 'string' || typeof value === 'number') && String(value) &&
-        !/[\r\n\x00-\x1f\x7f]/.test(String(value)) && !String(value).includes(secret) &&
-        !/(?:token|cookie|session|1\d{10})/i.test(String(value))) log(`官方身份：${value}`);
-  }
+
+function cookieKey(value) {
+  const parts = value.split(';').map(field => field.trim()).filter(Boolean);
+  const names = parts.map(field => field.split('=', 1)[0].trim());
+  if (new Set(names).size !== names.length || parts.some(field => !field.includes('='))) return value;
+  return parts.map((field, i) => `${names[i]}=${field.slice(field.indexOf('=') + 1).trim()}`).sort().join(';');
 }
-async function notify(body) {
-  if (/^(0|false|no|off)$/i.test(process.env.QINGLONG_NOTIFY || '1')) return '已关闭';
-  if (dry) return '预演模拟发送（断网）';
-  const dirs = [process.env.QINGLONG_NOTIFY_DIR, '/ql/data/scripts', '/ql/scripts'].filter(Boolean);
-  let file, python = false;
-  for (const dir of dirs) {
-    for (const name of ['sendNotify.js', 'notify.py']) {
-      const candidate = path.resolve(dir, name);
-      if (fs.existsSync(candidate)) { file = candidate; python = name === 'notify.py'; break; }
-    }
-    if (file) break;
-  }
-  if (!file) return '不可用：未找到青龙通知模块';
-  // 子进程隔离通知模块输出，避免模块报错输出凭据；通知失败不改业务退出码。
-  return new Promise(resolve => {
-    const js = "console.log=console.error=console.warn=()=>{}; Promise.resolve(require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).then(()=>process.exit(0),()=>process.exit(1));";
-    const py = 'import importlib.util,sys\ns=importlib.util.spec_from_file_location("notify",sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); m.send(sys.argv[2],sys.argv[3])';
-    let child;
-    try { child = spawn(python ? 'python3' : process.execPath, [python ? '-c' : '-e', python ? py : js, file, title, body], { stdio: 'ignore' }); }
-    catch { resolve('发送失败'); return; }
-    const timer = setTimeout(() => { child.kill('SIGKILL'); resolve('发送超时'); }, 20000);
-    child.on('error', () => { clearTimeout(timer); resolve('发送失败'); });
-    child.on('close', code => { clearTimeout(timer); resolve(code === 0 ? '已发送' : '发送失败'); });
-  });
+
+function tag(value, secrets) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return '';
+  return ['nickname', 'Nickname', 'NickName', 'nickName', 'username', 'UserName', 'userName', 'displayName', 'DisplayName', 'publicUid', 'uid']
+    .map(name => publicIdentity(value[name], secrets)).find(Boolean) || '';
 }
-async function main() {
-  const accounts = (process.env.fxhOpenId || '').split(/\r?\n/).map(v => v.trim()).filter(Boolean);
+
+async function runCheckin(config, dependencies = {}) {
+  const sendNotice = dependencies.notice || config.notify || sendCheckinSummary;
+  const footerSource = dependencies.footer || qinglongRandomText;
+  const service = dependencies.request || requestJson;
+  const pause = dependencies.pause || (milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)));
+  const started = Date.now();
+  const startTime = new Date(started).toISOString();
+  const dryFlag = config.readDryFlag ? config.readDryFlag() : (process.env[config.dryName] || '').trim().toLowerCase();
+  const dryRun = !FALSE_VALUES.has(dryFlag);
+  const inputs = config.readInputs ? config.readInputs()
+    : {entries: (process.env[config.credential] || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)};
+  const entries = inputs.entries;
+  const unique = new Map();
+  for (const entry of entries) {
+    const key = config.cookie ? cookieKey(entry) : config.key ? config.key(entry) : entry;
+    if (!unique.has(key)) unique.set(key, entry);
+  }
+  const accounts = [...unique.values()];
+  const inputError = inputs.blockingError || (dryRun && !TRUE_VALUES.has(dryFlag) ? `${config.dryName} 须填写 1 或 0`
+    : !accounts.length ? `缺少 ${config.credential}，每行填写一个账号` : '');
+  const errors = [inputError, ...(inputs.warnings || [])].filter(Boolean);
+  const secrets = config.cookie ? accounts.flatMap(secretValues) : config.secrets ? accounts.flatMap(config.secrets) : accounts;
+  const stopped = new Set();
   const results = [];
-  log(`========== ${title} ==========`);
-  log(`开始时间：${new Date(started).toISOString()}；模式：${dry ? '断网预演' : '实际执行'}；账号数：${accounts.length}`);
-  let configError = accounts.length === 0;
-  if (configError) log('❌ 配置错误：请配置 fxhOpenId，每行一个账号');
-  for (let i = 0; i < accounts.length; i++) {
-    const secret = accounts[i];
-    const accountStart = Date.now();
-    const stats = { account: i + 1, total: 2, success: 0, alreadyComplete: 0, skipped: 0, failed: 0 };
-    log(`账号 ${i + 1} 开始`);
-    let stage = 1;
-    let stageStart = Date.now();
-    try {
-      if (!/^[A-Za-z0-9_-]+$/.test(secret)) throw new Error('账号参数格式错误：只接受单个 OpenId，每行一个账号');
-      log('阶段 1/2：查询当前积分');
-      const info = dry ? { status: 200, data: { success: true, data: { memberMultiBrandDO: { memberPoints: 0, nickname: '预演账号' } } } } :
-        await request(`https://scrm.ocheng.me/v2/api/member/info?miniProgramOpenId=${encodeURIComponent(secret)}`, 'GET');
-      const member = info.data && info.data.data && info.data.data.memberMultiBrandDO;
-      const points = member && member.memberPoints;
-      if (info.status !== 200 || info.data.success !== true || !member ||
-          !['string', 'number'].includes(typeof points) || !/^\d+(?:\.\d+)?$/.test(String(points)))
-        throw new Error('积分查询业务失败或响应契约不匹配');
-      identity(member, secret);
-      log(`✅ 当前积分：${points}；阶段 1 耗时 ${Date.now() - stageStart}ms${dry ? '（模拟）' : ''}`);
-      stats.success++;
-      stage = 2; stageStart = Date.now();
-      log('阶段 2/2：每日签到（会改变签到状态并发放积分）');
-      const attendance = dry ? { status: 200, data: { success: true, data: { awardInfo: 1 } } } :
-        await request(`https://scrm.ocheng.me/v2/api/marketing/attendance/68/${encodeURIComponent(secret)}?openIdType=2`, 'POST');
-      const data = attendance.data;
-      if (data && data.code === 0x2693d) {
-        stats.alreadyComplete++; log(`☑️ 今日已签到！；阶段 2 耗时 ${Date.now() - stageStart}ms`);
-      } else if (attendance.status === 200 && data && data.success === true) {
-        stats.success++; log(`✅ 签到成功！；阶段 2 耗时 ${Date.now() - stageStart}ms${dry ? '（模拟）' : ''}`);
-        const award = data.data && data.data.awardInfo;
-        if (['number', 'string'].includes(typeof award) && /^\d+(?:\.\d+)?$/.test(String(award))) log(`获得${award}积分`);
-      } else throw new Error('签到业务失败：未返回明确成功或已签到代码');
-    } catch (error) {
-      // 本文件仅抛出固定脱敏错误，不将网络异常或业务响应拼入日志。
-      stats.failed++; stats.skipped = stage === 1 ? 1 : 0;
-      log(`❌ 阶段 ${stage}：${['账号参数格式错误：只接受单个 OpenId，每行一个账号', '积分查询业务失败或响应契约不匹配', '签到业务失败：未返回明确成功或已签到代码', '请求超时', '响应超过大小限制', '响应读取失败', '响应中断', '响应不是有效 JSON', '网络请求失败'].includes(error.message) || /^HTTP \d{3}，未验证业务成功$/.test(error.message) ? error.message : '请求或内部处理失败'}；耗时 ${Date.now() - stageStart}ms`);
-      if (stats.skipped) log('⏭️ 阶段 2/2：积分查询未通过，跳过签到');
+  log(`🚀 ${config.title} | 开始时间 ${startTime} | ${dryRun ? '断网预演' : '正式执行'} | ${accounts.length} 个账号`);
+  for (const error of errors) log(`❌ ${error}`);
+  for (const [index, value] of (inputError ? [] : accounts).entries()) {
+    const accountNumber = index + 1;
+    const began = Date.now();
+    const workflow = config.workflow ? config.workflow(value) : '';
+    log(`──────── 账号 ${accountNumber}/${accounts.length} 开始${workflow ? ` | ${workflow}` : ''} ────────`);
+    const actor = {identity: `账号${accountNumber}`, authenticated: false};
+    const valid = config.valid(value);
+    const steps = config.steps(value, actor, service, secrets, pause);
+    const history = [];
+    for (const [index, {name, run, needsAuthentication, offlineSafe, delayAfter}] of steps.entries()) {
+      const begin = Date.now();
+      log(`🔄 账号 ${accountNumber} 阶段 ${index + 1}/${steps.length} ${name}`);
+      let status = 'success';
+      let detail;
+      let values;
+      try {
+        if (stopped.has(workflow)) {
+          status = 'skipped';
+          detail = '服务已停止后续请求';
+        } else if (!valid) {
+          status = index ? 'skipped' : 'failed';
+          detail = `${config.credential} 账号行格式错误`;
+        } else if (dryRun && !offlineSafe) {
+          status = 'skipped';
+          detail = 'DRY_RUN_OK 断网预演，未发出请求';
+        } else if (needsAuthentication && !actor.authenticated) {
+          status = 'skipped';
+          detail = '账号认证失败，跳过后续操作';
+        } else {
+          const result = await run();
+          status = result.status || 'success';
+          detail = result.detail;
+          values = result.values;
+        }
+      } catch (error) {
+        status = 'failed';
+        detail = error instanceof CheckinError ? error.message : '接口处理未完成，详情已隐藏';
+        if (error instanceof CheckinError && error.stop) stopped.add(workflow);
+      }
+      const elapsedMs = Date.now() - begin;
+      history.push({task: name, status, detail, elapsedMs, values});
+      log(`${ICON[status]} ${name} | ${detail} | ${elapsedMs}ms`);
+      if (!dryRun && status === 'success' && index < steps.length - 1 && delayAfter) await pause(delayAfter);
     }
-    stats.durationMs = Date.now() - accountStart;
-    stats.status = stats.failed ? 'failure' : (dry ? 'dry-run' : 'success');
-    results.push(stats);
-    log(`账号 ${i + 1}：总任务 ${stats.total}，成功 ${stats.success}，已完成 ${stats.alreadyComplete}，跳过 ${stats.skipped}，失败 ${stats.failed}；耗时 ${stats.durationMs}ms`);
+    const totals = countBy(history, entry => entry.status);
+    const status = totals.failed ? 'failed' : dryRun || totals.skipped === totals.total ? 'skipped'
+      : totals.alreadyComplete ? 'alreadyComplete' : 'success';
+    const elapsedMs = Date.now() - began;
+    results.push({account: accountNumber, ...(workflow ? {workflow} : {}), identity: actor.identity, status, ok: !totals.failed,
+      elapsedMs, ...totals, subtasks: history});
+    log(`${ICON[status]} 账号 ${accountNumber}/${accounts.length} ${actor.identity} | ${LABEL[status]} | ${elapsedMs}ms`);
+    log(describe(totals));
   }
-  const failed = results.filter(r => r.failed).length;
-  const successful = results.length - failed;
-  const status = configError ? 'configuration-error' : failed ? (successful ? 'partial-failure' : 'failure') : dry ? 'dry-run' : 'success';
-  process.exitCode = configError || failed ? 1 : 0;
-  const subTasks = { total: 0, success: 0, alreadyComplete: 0, skipped: 0, failed: 0 };
-  for (const r of results) for (const k of Object.keys(subTasks)) subTasks[k] += r[k];
-  const notification = await notify(`模式：${dry ? '断网预演' : '实际执行'}；账号总数 ${accounts.length}，成功 ${successful}，失败 ${failed}；状态 ${status}；子任务成功 ${subTasks.success}，已完成 ${subTasks.alreadyComplete}，跳过 ${subTasks.skipped}，失败 ${subTasks.failed}`).catch(() => '发送失败');
-  log('----------------------------------------');
-  log(`账号总数 ${accounts.length}；成功 ${successful}；失败 ${failed}；子任务 ${JSON.stringify(subTasks)}`);
-  log(`完成时间：${new Date().toISOString()}；总耗时 ${Date.now() - started}ms；通知：${notification}；最终状态：${status}`);
-  console.log('TASK_SUMMARY=' + JSON.stringify({ task: title, mode: dry ? 'dry-run' : 'live', status, accounts: accounts.length, successful, failed, subTasks, results, notification, durationMs: Date.now() - started, exitCode: process.exitCode }));
+  const tasks = countBy(results.flatMap(row => row.subtasks), entry => entry.status);
+  const accountStatistics = countBy(results, row => row.status);
+  const failed = accountStatistics.failed;
+  const success = accountStatistics.success + accountStatistics.alreadyComplete + (dryRun ? accountStatistics.skipped : 0);
+  const status = errors.length ? 'configuration-error' : failed ? success ? 'partial-failure' : 'failure'
+    : dryRun ? 'dry-run' : 'success';
+  const exitCode = errors.length || failed ? 1 : 0;
+  const details = results.map(row => `${ICON[row.status]} ${row.identity} ${LABEL[row.status]}\n${row.subtasks.map(
+    item => `  ${ICON[item.status]} ${item.task} ${item.detail}`).join('\n')}`).join('\n');
+  const totals = `任务统计（${tasks.total} 项）\n${describe(tasks)}\n账号统计（${accountStatistics.total} 个）\n${describe(accountStatistics)}`;
+  const {text: footer} = await footerSource({dryRun: dryRun || Boolean(inputError) || stopped.size > 0, timeoutMs: 3000});
+  let notification = 'failed';
+  try { notification = await sendNotice(config.title, [...errors, details, totals, footer].filter(Boolean).join('\n'),
+    dryRun, config.notificationCredentials || config.credential); }
+  catch { log('⚠️ 通知模块运行失败'); }
+  log(totals);
+  const finishedAt = new Date().toISOString();
+  const elapsedMs = Date.now() - started;
+  log(`🏁 完成时间 ${finishedAt} | 耗时 ${elapsedMs}ms | 最终状态 ${status} | 通知 ${notification}`);
+  if (!exitCode && !dryRun && config.successMarker) log(config.successMarker);
+  const data = {task: config.title, catalogId: config.catalogId, mode: dryRun ? 'dry-run' : 'live', status,
+    accounts: accounts.length, accountStatistics, success, failed, configurationError: errors.length > 0, tasks, results,
+    notification, startTime, finishedAt, elapsedMs, durationMs: elapsedMs, exitCode};
+  config.summary?.(data);
+  console.log(`TASK_SUMMARY=${JSON.stringify(data)}`);
+  console.log(footer);
+  return exitCode;
 }
-main().catch(() => { process.exitCode = 1; log('❌ 内部执行异常，未验证业务成功'); });
+// qinglong-node-checkin: end
+
+
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
+
+const memberHost = 'https://scrm.ocheng.me';
+const contextHeaders = {
+  'Accept': 'application/json',
+  'Content-Type': 'application/json',
+  'X-Channel-Type': '1',
+  'X-Channel': '40',
+};
+
+const config = {
+  title: '芬享汇每日签到',
+  catalogId: '825e404e9590b589',
+  credential: 'FXH_OPEN_ID',
+  dryName: 'FXH_DRY_RUN',
+  notificationCredentials: ['FXH_OPEN_ID', 'fxhOpenId'],
+  readInputs() {
+    return {entries: ['FXH_OPEN_ID', 'fxhOpenId'].flatMap(name =>
+      (process.env[name] || '').split(/\r?\n/).map(value => value.trim()).filter(Boolean))};
+  },
+  valid: value => /^[A-Za-z0-9_-]+$/.test(value),
+  steps(openID, actor, service, secrets) {
+    const accountKey = encodeURIComponent(openID);
+    return [
+      {
+        name: '本人会员积分',
+        async run() {
+          const result = await service(memberHost + '/v2/api/member/info?miniProgramOpenId=' + accountKey,
+            {headers: contextHeaders});
+          const member = result.data?.memberMultiBrandDO;
+          const points = numeric(member?.memberPoints);
+          if (result.success !== true || points === undefined || points === null)
+            throw new CheckinError('官方会员积分未确认');
+          const identity = publicIdentity(member.nickname || member.nickName, secrets);
+          if (/^[A-Za-z\u3400-\u9fff][A-Za-z0-9 _\u3400-\u9fff]{1,29}$/.test(identity))
+            actor.identity = Array.from(identity)[0] + '***';
+          actor.authenticated = true;
+          return {detail: '本人会员积分 ' + points, values:{points}};
+        },
+      },
+      {
+        name: '每日签到',
+        needsAuthentication: true,
+        async run() {
+          const receipt = await service(memberHost + '/v2/api/marketing/attendance/68/' + accountKey + '?openIdType=2',
+            {method: 'POST', headers: contextHeaders, body: {}, acceptedStatuses: [400], includeStatus: true});
+          if (receipt.payload.code === 0x2693d)
+            return {status: 'alreadyComplete', detail: '官方确认今日已签到'};
+          if (receipt.status !== 200 || receipt.payload.success !== true)
+            throw new CheckinError('签到业务未得到明确成功回执');
+          const points = numeric(receipt.payload.data?.awardInfo);
+          return points === undefined || points === null ? {detail:'取得官方签到回执'}
+            : {detail:'取得官方签到回执 · 奖励 ' + points + ' 积分', values:{awarded:points}};
+        },
+      },
+    ];
+  },
+};
+
+async function main(dependencies = {}) {
+  return runCheckin(config, dependencies);
+}
+
+if (require.main === module) {
+  main().then(code => {process.exitCode = code;}).catch(() => {
+    console.error('❌ 运行配置异常，凭据和响应已隐藏');
+    console.log('TASK_SUMMARY={"task":"芬享汇每日签到","status":"failure","exitCode":1}');
+    qinglongRandomText({dryRun:true}).then(({text}) => console.log(text));
+    process.exitCode = 1;
+  });
+}
+module.exports = {config, main, requestJson, CheckinError};

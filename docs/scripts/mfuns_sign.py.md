@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/mfuns_sign.py`
 - 青龙命令：`python3 scripts/mfuns_sign.py`
 - 建议 Cron：`9 9 * * *`
-- 发布哈希：`6b16c66b54eebf40409e65f54cc057ce8644979febb7beb27684c061886e1a9c`
+- 发布哈希：`23f0b91519dcb25feb21a6c4a4321a3fb310b0d202933c7ef528d484ced4b1b3`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -16,6 +16,7 @@
 - 支持按行多账号，独立统计并在任一失败时整体非零退出
 - 完全断网预演、时间轴分阶段日志、账号与任务统计，以及单行 TASK_SUMMARY
 - 按青龙通知名单与全局开关调用 notify.py 或 sendNotify.js；预演仅生成脱敏摘要
+- 单行汇总分别报告账号与任务，预演通过与线上完成独立计数。
 
 ## 环境变量与参数
 
@@ -70,7 +71,7 @@ NEKO_MFUNS_COOKIE 每个非空行表示一个账号的 Authorization 值；账�
 
 ## 验证与兼容性
 
-SHA-256 `6b16c66b54eebf40409e65f54cc057ce8644979febb7beb27684c061886e1a9c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/bacc70efebb57480`。
+SHA-256 `23f0b91519dcb25feb21a6c4a4321a3fb310b0d202933c7ef528d484ced4b1b3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/bacc70efebb57480`。
 
 ## 副作用与风险
 

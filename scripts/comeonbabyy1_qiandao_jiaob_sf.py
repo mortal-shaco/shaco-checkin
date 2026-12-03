@@ -1,42 +1,18 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # name: 顺丰快递积分任务
 # cron: 56 9 * * *
-"""顺丰快递积分任务。SF_ACCOUNTS 每行一个 JSON 账号对象，沿用上游字段。
-Author: ZaiZaiCat
-Date: 2025-01-20
-来源: comeonbabyy1/qiandao-jiaob/script/sf/{main.py,api.py,code.js}
-维护版采用 Python 标准库实现 HTTP、MD5 签名及 SW8，无需 JavaScript 执行器。
-上游未指定 cron，维护版默认每日 08:00。任务完成须通过 SF_TASK_CODES 显式允许。
+# SPDX-License-Identifier: MIT
+# qinglong-notification-tasks: 核验账号,获取会话,签到礼包,积分任务,领取积分,查询余额,丰蜜,会员日
 
-MIT License
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-"""
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
-
-import base64
-import fnmatch
-import hashlib
+from base64 import b64encode
+from datetime import datetime, timedelta, timezone
+from fnmatch import fnmatchcase
+from hashlib import md5
+from http.cookiejar import CookieJar
 import json
 import os
 from pathlib import Path
@@ -45,376 +21,943 @@ import re
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
-import uuid
-from datetime import datetime
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
+from urllib.request import Request, HTTPRedirectHandler, HTTPCookieProcessor, ProxyHandler, build_opener
+from uuid import uuid4
 
-TITLE = "顺丰快递积分任务"
-BASE = "https://mcs-mimp-web.sf-express.com"
-CATALOG = "c1b75e3c541294ce"
-TRUE = {"1", "true", "yes", "on"}
-FALSE = {"0", "false", "no", "off"}
-UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) "
-      "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1")
-PATHS = {
-    "sign": "/mcs-mimp/commonPost/~memberNonactivity~integralTaskSignPlusService~automaticSignFetchPackage",
-    "query": "/mcs-mimp/commonPost/~memberNonactivity~integralTaskStrategyService~queryPointTaskAndSignFromES",
-    "finish": "/mcs-mimp/commonPost/~memberEs~taskRecord~finishTask",
-    "reward": "/mcs-mimp/commonNoLoginPost/~memberNonactivity~integralTaskStrategyService~fetchTasksReward",
-}
-SECRETS = []
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
+
+TITLE = '顺丰快递积分任务'
+ORIGIN = 'https://mcs-mimp-web.sf-express.com'
+APP_UA = 'SFMainland_Store_Pro/9.86.0.5 CFNetwork/3860.200.71 Darwin/25.1.0'
+WEB_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'
+SYSTEM = 'MCS-MIMP-CORE'
+SIGN_GIFT = '/mcs-mimp/commonPost/~memberNonactivity~integralTaskSignPlusService~automaticSignFetchPackage'
+LIST_DAILY = '/mcs-mimp/commonPost/~memberNonactivity~integralTaskStrategyService~queryPointTaskAndSignFromES'
+FINISH_DAILY = '/mcs-mimp/commonPost/~memberEs~taskRecord~finishTask'
+REDEEM = '/mcs-mimp/commonNoLoginPost/~memberNonactivity~integralTaskStrategyService~fetchTasksReward'
+POINTS = '/mcs-mimp/commonPost/~memberIntegral~userInfoService~personalInfoNew'
+SHARE_LOGIN = '/mcs-mimp/share/app/shareLogin'
+LOGIN_URL_PATHS = {'/mcs-mimp/share/weChat/shareGiftReceiveRedirect', '/mcs-mimp/share/app/shareRedirect'}
+MINI_UA = 'Mozilla/5.0 MicroMessenger/7.0 MiniProgram'
+MINI_FINISH = '/mcs-mimp/commonRoutePost/memberEs/taskRecord/finishTask'
+MINI_REWARD = '/mcs-mimp/commonPost/~memberNonactivity~integralTaskStrategyService~fetchIntegral'
+SKIP_POINT_TITLES = {'用行业模板寄件下单', '去新增一个收件偏好', '参与积分活动'}
+SKIP_MEMBER_TYPES = {'SEND_SUCCESS', 'INVITEFRIENDS_PARTAKE_ACTIVITY', 'OPEN_SVIP', 'OPEN_NEW_EXPRESS_CARD',
+                     'OPEN_FAMILY_CARD', 'CHARGE_NEW_EXPRESS_CARD', 'INTEGRAL_EXCHANGE', 'OPEN_SUPER_CARD'}
+ON = {'1', 'true', 'yes', 'on'}
+OFF = {'0', 'false', 'no', 'off'}
+STATES = {'success': '✅ 成功', 'alreadyComplete': '☑️ 已完成', 'skipped': '⏭️ 跳过', 'failed': '❌ 失败'}
+BEIJING = timezone(timedelta(hours=8))
+SELECTORS = ('c1b75e3c541294ce', 'c231dec461782853', '19b2285cc7b8a82e', TITLE, 'sf', 'sf.py', 'scripts/sf.py',
+             'sfsu', 'sfsu_checkin.py', 'scripts/sfsu_checkin.py', '顺丰速运签到',
+             'comeonbabyy1_qiandao_jiaob_sf.py', 'scripts/comeonbabyy1_qiandao_jiaob_sf.py')
 
 
 class TaskError(Exception):
-    """仅携带可安全输出的固定错误。"""
+    """Public-safe task failure."""
+
+
+class ServiceStop(TaskError):
+    def __init__(self, message, rate_limited=False):
+        super().__init__(message)
+        self.rate_limited = rate_limited
+
+
+class RefuseRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class SFLoginRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if valid_sf_url(newurl):
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+        return None
+
+
+def valid_sf_url(value):
+    try:
+        parts = urlsplit(value)
+        return parts.scheme == 'https' and parts.netloc == urlsplit(ORIGIN).netloc and not parts.fragment
+    except ValueError:
+        return False
 
 
 def log(message):
-    print(f"[{datetime.now():%H:%M:%S}] {message}", flush=True)
+    print(f'[{datetime.now():%H:%M:%S}] {message}', flush=True)
 
 
-def safe_text(value):
-    text = str(value)
-    for secret in sorted(set(SECRETS), key=len, reverse=True):
-        if secret:
-            text = text.replace(secret, "[已隐藏]")
-    text = re.sub(r"(?<!\d)1[3-9]\d{9}(?!\d)", "[手机号已隐藏]", text)
-    return " ".join(text.split())[:280]
-
-
-def register_secrets(account):
-    for key in ("cookies", "user_id", "device_id"):
-        value = account.get(key)
-        if isinstance(value, str) and value:
-            SECRETS.append(value)
-            if key == "cookies":
-                for part in value.split(";"):
-                    if "=" in part:
-                        SECRETS.append(part.split("=", 1)[1].strip())
-
-
-def parse_account(line):
+def load_rows(env):
+    configured = env.get('SF_ACCOUNTS', '').strip()
+    rows = [line for line in configured.splitlines() if line.strip()]
+    rows.extend({'login_url': line.strip()} for line in env.get('sfsyUrl', '').splitlines() if line.strip())
+    previous_file = env.get('SF_CONFIG', '').strip()
+    if not previous_file:
+        return rows
     try:
-        account = json.loads(line)
-    except (ValueError, TypeError):
-        raise TaskError("账号必须为单行 JSON 对象") from None
+        data = json.loads(Path(previous_file).read_text(encoding='utf-8'))['sf']['accounts']
+    except (OSError, KeyError, TypeError, ValueError):
+        return [*rows, TaskError('无法读取 SF_CONFIG 中的 sf.accounts')]
+    if not isinstance(data, list):
+        return [*rows, TaskError('SF_CONFIG 的 sf.accounts 须为数组')]
+    return rows + data
+
+
+def parse_account(raw):
+    if isinstance(raw, TaskError):
+        raise raw
+    try:
+        account = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        raise TaskError('每个账号须为单行 JSON 对象') from None
     if not isinstance(account, dict):
-        raise TaskError("账号必须为单行 JSON 对象")
-    register_secrets(account)
-    for key in ("cookies", "user_id"):
-        if not isinstance(account.get(key), str) or not account[key].strip():
-            raise TaskError("账号缺少 cookies 或 user_id")
-    for key in ("cookies", "user_id", "device_id", "user_agent", "channel"):
+        raise TaskError('每个账号须为 JSON 对象')
+    fields = {}
+    for key in ('cookies', 'user_id', 'sign', 'channel', 'device_id', 'user_agent', 'login_url'):
         value = account.get(key)
-        if value is not None and (not isinstance(value, str) or any(ord(c) < 32 or ord(c) == 127 for c in value)):
-            raise TaskError("账号字段必须为无控制字符的字符串")
-    for key in ("cookies", "user_agent", "channel", "device_id"):
+        if value is None:
+            value = ''
+        if not isinstance(value, str) or any(ord(char) < 32 or ord(char) == 127 for char in value):
+            raise TaskError(f'{key} 必须为无控制字符的文本')
+        if key not in {'sign', 'user_id'} and not all(ord(char) <= 255 for char in value):
+            raise TaskError(f'{key} 须使用原始 HTTP 请求字段')
+        fields[key] = value.strip()
+    if url := fields['login_url']:
+        if not url.startswith('https://'):
+            url = unquote(url)
+        if (any(ord(char) <= 32 or ord(char) == 127 for char in url) or not valid_sf_url(url)
+                or urlsplit(url).path not in LOGIN_URL_PATHS or not urlsplit(url).query):
+            raise TaskError('login_url 须为顺丰官方登录分享地址')
+        fields['login_url'] = url
+        return fields, False
+    if fields['cookies'] and fields['user_id']:
+        return fields, False
+    if all(fields[key] for key in ('sign', 'channel', 'device_id')):
+        return fields, True
+    raise TaskError('请提供 cookies 与 user_id、分享登录的 sign、channel 与 device_id，或 login_url')
+
+
+def request_signature(timestamp, mini=False):
+    prefix = 'token=' if mini else ''
+    material = f'{prefix}wwesldfs29aniversaryvdld29&timestamp={timestamp}&sysCode={SYSTEM}'
+    return md5(material.encode()).hexdigest()
+
+
+def trace_header(route):
+    trace = (str(uuid4()), str(uuid4()), None, 'fb40817085be4e398e0b6f4b08177746', 'web', '/n/ryqq/toplist/4', route)
+    return '-'.join(['1', *(b64encode(part.encode()).decode() if part is not None else '0' for part in trace)])
+
+
+def non_negative(value):
+    if isinstance(value, (str, int)) and not isinstance(value, bool) and re.fullmatch(r'\d{1,15}', str(value)):
+        return int(value)
+    return None
+
+
+def verified_points(value):
+    amount = non_negative(value)
+    if amount is None:
+        raise TaskError('积分回执缺少有效数值')
+    return amount
+
+
+class Session:
+    def __init__(self, fields, share):
+        self.fields = fields
+        self.share = share
+        self.mini = bool(fields['login_url'])
+        self.user_id = '' if share or self.mini else fields['user_id']
+        self.jar = CookieJar()
+        self.http = build_opener(ProxyHandler({}), RefuseRedirect(), HTTPCookieProcessor(self.jar))
+        self.secrets = {fields[key] for key in ('cookies', 'sign', 'device_id', 'user_id', 'login_url') if fields[key]}
+        self.secrets.update(part.split('=', 1)[1].strip() for part in fields['cookies'].split(';') if '=' in part)
+
+    def safe(self, data):
+        if not isinstance(data, (str, int)):
+            return ''
+        value = str(data)
+        for secret in sorted(self.secrets, key=len, reverse=True):
+            if secret:
+                value = value.replace(secret, '[已隐藏]')
+        value = re.sub(r'(?<!\d)1[3-9]\d{9}(?!\d)', '[已隐藏]', value)
+        value = re.sub(r'https?://\S+|\bTASK_SUMMARY=', '[已隐藏]', value)
+        value = re.sub(r'(?i)\b(?:cookie|token|sign(?:ature)?|authorization)\s*[:=]\s*\S+', '[已隐藏]', value)
+        return ' '.join(value.split())[:140]
+
+    def remember_private_fields(self, obj):
+        for key in ('nickname', 'nickName', 'username', 'userName', 'displayName', 'userId'):
+            if isinstance(value := obj.get(key), (str, int)) and str(value).strip():
+                self.secrets.add(str(value).strip())
+
+    def fetch(self, route, headers, payload=None):
+        body = None if payload is None else json.dumps(payload).encode()
+        request = Request(ORIGIN + route, data=body, headers=headers, method='POST' if body is not None else 'GET')
         try:
-            (account.get(key) or "").encode("latin-1")
-        except UnicodeEncodeError:
-            raise TaskError("HTTP 请求头字段必须使用原始抓包值") from None
-    return account
-
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise TaskError("接口发生重定向，已阻止转发凭据")
-
-
-class SFExpressAPI:
-    def __init__(self, account, dry_run=False):
-        self.account = account
-        self.dry_run = dry_run
-        self.opener = urllib.request.build_opener(NoRedirect)
-
-    def call(self, action, payload):
-        if self.dry_run:
-            raise TaskError("预演禁止调用 HTTP")
-        timestamp = str(int(time.time() * 1000))
-        path = PATHS[action]
-        encode = lambda text: base64.b64encode(text.encode()).decode()
-        sw8 = "-".join(["1", encode(str(uuid.uuid4())), encode(str(uuid.uuid4())), "0",
-                        encode("fb40817085be4e398e0b6f4b08177746"), encode("web"),
-                        encode("/n/ryqq/toplist/4"), encode(path)])
-        headers = {
-            "User-Agent": self.account.get("user_agent") or UA,
-            "Cookie": self.account["cookies"], "Content-Type": "application/json",
-            "Accept": "application/json, text/plain, */*", "Accept-Encoding": "identity",
-            "timestamp": timestamp,
-            "signature": hashlib.md5(("wwesldfs29aniversaryvdld29&timestamp=" + timestamp
-                                      + "&sysCode=MCS-MIMP-CORE").encode()).hexdigest(),
-            "syscode": "MCS-MIMP-CORE", "platform": "SFAPP", "sw8": sw8,
-            "Origin": BASE, "Referer": BASE + "/superWelfare?citycode=&cityname=&tab=0",
-            "Accept-Language": "zh-CN,zh;q=0.9", "Cache-Control": "no-cache", "Pragma": "no-cache",
-        }
-        if self.account.get("channel"):
-            headers["channel"] = self.account["channel"]
-        if action == "sign":
-            headers["Referer"] = BASE + "/superWelfare?" + urllib.parse.urlencode({
-                "userId": self.account["user_id"], "path": "/superWelfare",
-                "supportShare": "YES", "from": "appIndex", "tab": "1",
-            })
-            if self.account.get("device_id"):
-                headers["deviceid"] = self.account["device_id"]
-        if action == "finish":
-            headers["Referer"] = BASE + "/home?from=qqjrwzx515&WC_AC_ID=111&WC_REPORT=111"
-        request = urllib.request.Request(BASE + path, json.dumps(payload).encode(), headers, method="POST")
-        try:
-            with self.opener.open(request, timeout=30) as response:
-                raw = response.read(1048577)
-                if len(raw) > 1048576:
-                    raise TaskError("接口响应超出大小限制")
+            with self.http.open(request, timeout=30) as response:
+                raw = response.read(1_048_577)
+                if response.status != 200 or len(raw) > 1_048_576:
+                    raise TaskError('HTTP 状态或回执大小异常')
                 result = json.loads(raw)
-        except (urllib.error.URLError, OSError, ValueError):
-            raise TaskError("HTTP、网络或 JSON 解析失败，未输出响应内容") from None
-        if not isinstance(result, dict) or result.get("success") is not True:
-            raise TaskError("接口未明确返回 success=true，业务失败")
-        return result
+        except HTTPError as error:
+            code = error.code
+            if error.fp is not None:
+                error.close()
+            if code == 429:
+                raise ServiceStop('服务限流（HTTP 429），本轮停止请求', rate_limited=True) from None
+            if code in (401, 403, 412):
+                raise ServiceStop(f'服务要求登录或验证（HTTP {code}），停止此账号') from None
+            raise TaskError(f'请求失败（HTTP {code}）') from None
+        except (OSError, ValueError):
+            raise TaskError('请求或回执解析失败') from None
+        self.secrets.update(cookie.value for cookie in self.jar)
+        if not isinstance(result, dict):
+            raise TaskError('回执格式异常')
+        if result.get('success') is not True:
+            message = self.safe(result.get('errorMessage'))
+            code = str(result.get('errorCode', ''))
+            if code == '429' or any(text in message for text in ('频繁', '请求过多', '限流')):
+                raise ServiceStop('服务提示请求过于频繁，本轮停止请求', rate_limited=True)
+            if code in {'401', '403', '412'} or any(text in message for text in ('风控', '验证码', '验证后', '重新登录', '没有资格参与活动')):
+                raise ServiceStop('服务需要登录、验证或活动资格，停止此账号')
+            raise TaskError(message or '接口未确认业务成功')
+        obj = result.get('obj')
+        if isinstance(obj, dict):
+            if isinstance(obj.get('token'), str):
+                self.secrets.add(obj['token'])
+            self.remember_private_fields(obj)
+        return obj
 
-    def common_payload(self):
-        return {"channelType": "1", "deviceId": self.account.get("device_id")}
+    def open_session(self):
+        if self.mini:
+            return self.open_login_url()
+        if not self.share:
+            return 'success', '复用已配置的账户 Cookie'
+        params = urlencode({'bizCode': '622', 'source': 'SFAPP', 'sign': unquote(self.fields['sign'])})
+        obj = self.fetch(f'{SHARE_LOGIN}?{params}', {
+            'User-Agent': self.fields['user_agent'] or APP_UA, 'Accept-Language': 'zh-CN,zh-Hans;q=0.9',
+            'Content-Type': 'application/json', 'priority': 'u=3, i',
+        })
+        identity = obj.get('userId') if isinstance(obj, dict) else None
+        if not isinstance(identity, (int, str)) or not str(identity).strip() or not list(self.jar):
+            raise TaskError('分享登录未返回用户编号和有效会话')
+        self.user_id = str(identity).strip()
+        self.secrets.add(self.user_id)
+        return 'success', '分享登录已确认'
 
-
-def reveal_identity(result):
-    obj = result.get("obj")
-    if not isinstance(obj, dict):
-        return
-    containers = [obj]
-    containers.extend(obj[key] for key in ("userInfo", "memberInfo") if isinstance(obj.get(key), dict))
-    for data in containers:
-        for key in ("nickname", "nickName", "username", "displayName", "publicUid"):
-            if isinstance(data.get(key), (str, int)) and not isinstance(data[key], bool):
-                log("官方账号身份 " + safe_text(data[key]))
-
-
-def number(value):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
-        raise TaskError("积分或天数响应格式异常")
-    return value
-
-
-class AccountRun:
-    def __init__(self, index):
-        self.index = index
-        self.start = time.monotonic()
-        self.stats = dict(total=0, success=0, alreadyComplete=0, skipped=0, failed=0)
-        self.sign_success = False
-        self.sign_days = 0
-        self.points = 0
-
-    def stage(self, name, operation):
-        self.stats["total"] += 1
-        started = time.monotonic()
-        label = f"账号{self.index} 阶段{self.stats['total']} {name}"
-        log(label + " 开始")
+    def open_login_url(self):
+        opener = build_opener(ProxyHandler({}), SFLoginRedirect(), HTTPCookieProcessor(self.jar))
+        req = Request(self.fields['login_url'], headers={'User-Agent': self.fields['user_agent'] or MINI_UA,
+                                                         'platform': 'MINI_PROGRAM'})
         try:
-            outcome, detail = operation()
-            self.stats[outcome] += 1
-            icon = {"success": "✅", "alreadyComplete": "☑️", "skipped": "⏭️"}[outcome]
-            log(f"{label} {icon} {detail} 耗时 {time.monotonic() - started:.2f}秒")
-            return True
-        except Exception as error:
-            self.stats["failed"] += 1
-            message = str(error) if isinstance(error, TaskError) else "执行异常，已隐藏详细信息"
-            log(f"{label} ❌ {message} 耗时 {time.monotonic() - started:.2f}秒")
-            return False
+            with opener.open(req, timeout=30):
+                pass
+        except HTTPError as error:
+            code = error.code
+            if error.fp is not None:
+                error.close()
+            if code == 429:
+                raise ServiceStop('顺丰登录限流，本轮停止请求', rate_limited=True) from None
+            if code in (401, 403, 412):
+                raise ServiceStop('顺丰登录要求验证，停止此账号') from None
+            raise TaskError(f'登录分享地址未完成（HTTP {code}）') from None
+        except (OSError, ValueError):
+            raise TaskError('登录分享地址失败，请从本人顺丰账号重新获取') from None
+        cookies = {cookie.name: cookie.value for cookie in self.jar if cookie.domain.lstrip('.') in {
+            'mcs-mimp-web.sf-express.com', 'sf-express.com',
+        }}
+        self.user_id = cookies.get('_login_user_id_', '').strip()
+        if not self.user_id or not cookies.get('_login_mobile_'):
+            raise TaskError('顺丰分享地址未返回完整登录会话')
+        self.secrets.update(cookies.values())
+        return 'success', '已确认微信小程序会话'
+
+    def post(self, route, body, *, activity=False):
+        if self.mini:
+            timestamp = str(time.time_ns() // 1_000_000)
+            headers = {'User-Agent': self.fields['user_agent'] or MINI_UA, 'Accept': 'application/json, text/plain, */*',
+                       'Content-Type': 'application/json;charset=UTF-8', 'platform': 'MINI_PROGRAM',
+                       'sysCode': SYSTEM, 'timestamp': timestamp, 'signature': request_signature(timestamp, mini=True)}
+            if activity:
+                headers['channel'] = 'wxwdsj'
+            return self.fetch(route, headers, body)
+        referer = '/superWelfare?citycode=&cityname=&tab=0'
+        if route == SIGN_GIFT:
+            referer = '/superWelfare?' + urlencode({'userId': self.user_id, 'path': '/superWelfare',
+                                                    'supportShare': 'YES', 'from': 'appIndex', 'tab': '1'})
+        elif route == FINISH_DAILY:
+            referer = '/home?from=qqjrwzx515&WC_AC_ID=111&WC_REPORT=111'
+        elif route == POINTS:
+            referer = '/home?' + urlencode({'redirectUri': '/myPoints', 'userId': self.user_id, 'from': 'appqiandao'})
+        timestamp = str(time.time_ns() // 1_000_000)
+        headers = {'User-Agent': self.fields['user_agent'] or WEB_UA, 'Content-Type': 'application/json',
+                   'Accept': 'application/json, text/plain, */*', 'Accept-Encoding': 'identity',
+                   'timestamp': timestamp, 'signature': request_signature(timestamp), 'sw8': trace_header(route),
+                   'syscode': SYSTEM, 'platform': 'SFAPP', 'Origin': ORIGIN, 'Referer': ORIGIN + referer,
+                   'Cache-Control': 'no-cache', 'Accept-Language': 'zh-CN,zh;q=0.9', 'Pragma': 'no-cache'}
+        if not self.share:
+            headers['Cookie'] = self.fields['cookies']
+        if channel := ('appqiandao' if route == POINTS else self.fields['channel']):
+            headers['channel'] = channel
+        if route in (SIGN_GIFT, POINTS) and self.fields['device_id']:
+            headers['deviceid'] = self.fields['device_id']
+        return self.fetch(route, headers, body)
+
+    def task_fields(self):
+        return {'channelType': '1', 'deviceId': self.fields['device_id'] or None}
+
+
+def daily_code(task):
+    direct = task.get('taskCode')
+    if isinstance(direct, (int, str)) and str(direct):
+        return str(direct)
+    redirect = task.get('buttonRedirect')
+    if not isinstance(redirect, str):
+        return ''
+    for candidate in (redirect, unquote(redirect)):
+        try:
+            params = parse_qs(urlsplit(candidate).query)
+        except ValueError:
+            continue
+        encoded = params.get('_ug_view_param', [''])[0]
+        if not encoded:
+            _, _, encoded = candidate.partition('_ug_view_param=')
+        raw = unquote(encoded)
+        try:
+            data = json.loads(raw)
+            if isinstance(data, dict) and isinstance(data.get('taskId'), (int, str)):
+                return str(data['taskId'])
+        except ValueError:
+            match = re.search(r'"taskId"\s*:\s*"([^"\r\n]+)"', raw)
+            if match:
+                return match[1]
+    return ''
+
+
+class Report:
+    def __init__(self, account_index, total_accounts):
+        self.index = account_index
+        self.started = time.monotonic()
+        self.counts = dict.fromkeys(STATES, 0)
+        self.points = 0
+        self.balance = None
+        self.streak = 0
+        self.stopped = False
+        self.rate_limited = False
+        self.duplicate = False
+        self.results = []
+        log(f'👤 开始账号 {account_index}/{total_accounts}')
+
+    def step(self, label, operation):
+        started = time.monotonic()
+        number = sum(self.counts.values()) + 1
+        log(f'▶️ 账号 {self.index} · 阶段 {number} · {label}')
+        if self.stopped:
+            flag, detail = 'skipped', '服务限制后已停止请求'
+        else:
+            try:
+                flag, detail = operation()
+            except ServiceStop as error:
+                self.stopped = True
+                self.rate_limited = error.rate_limited
+                flag, detail = 'failed', str(error)
+            except TaskError as error:
+                flag, detail = 'failed', str(error)
+        self.counts[flag] += 1
+        elapsed = round(time.monotonic() - started, 3)
+        self.results.append({'stage': label, 'status': flag, 'detail': detail, 'durationSeconds': elapsed})
+        log(f'{STATES[flag]} · {detail} · 耗时 {elapsed:.2f} 秒')
+        return flag != 'failed'
 
     def summary(self):
-        result = {"account": self.index, **self.stats, "sign_success": self.sign_success,
-                  "sign_days": self.sign_days, "total_points": self.points,
-                  "duration": round(time.monotonic() - self.start, 2)}
-        log(f"账号{self.index} 统计 总任务 {result['total']} 成功 {result['success']} "
-            f"已完成 {result['alreadyComplete']} 跳过 {result['skipped']} 失败 {result['failed']} "
-            f"连续签到 {self.sign_days}天 积分 {self.points} 耗时 {result['duration']}秒")
-        return result
+        phases = sum(self.counts.values())
+        log(f'📊 账号 {self.index} 统计 · 阶段共 {phases} · 连续签到 {self.streak} 天 · 新增积分 {self.points}')
+        for status, count in self.counts.items():
+            log(f'{STATES[status]} {count}')
+        return {'account': self.index, 'total': phases, **self.counts, 'streakDays': self.streak,
+                'earnedPoints': self.points, 'balance': self.balance, 'duplicate': self.duplicate,
+                'stages': self.results,
+                'durationSeconds': round(time.monotonic() - self.started, 3)}
 
 
-def run_account(run, account, codes, dry):
-    api = SFExpressAPI(account, dry)
-    if dry:
-        run.stage("断网预演", lambda: ("success", "DRY_RUN_OK 参数有效；计划签到、查询、领取奖励；仅执行明确允许的任务；未发送请求"))
+def run_steps(report, row, dry, processed, allowed, scope, coupon):
+    def parse():
+        nonlocal fields, share
+        fields, share = parse_account(row)
+        if fields['login_url']:
+            return 'success', '使用微信小程序登录分享地址'
+        return 'success', '使用分享登录凭据' if share else '使用 Cookie 和用户编号'
+
+    fields, share = None, False
+    if not report.step('核验账号配置', parse):
         return
+    identity = (fields['login_url'], unquote(fields['sign']), fields['user_id'], fields['cookies'])
+    if identity in processed['credentials']:
+        report.duplicate = True
+        report.step('同凭据去重', lambda: ('skipped', '本轮已处理相同凭据'))
+        return
+    processed['credentials'].add(identity)
+    if scope == 'activities' and not fields['login_url']:
+        report.duplicate = True
+        report.step('选择功能', lambda: ('skipped', '该账号无微信小程序活动凭据'))
+        return
+    if dry:
+        preview = ['签到礼包、积分任务与查询'] if scope != 'activities' else []
+        if share and preview:
+            preview.append('含分享登录及查询余额')
+        if fields['login_url'] and scope != 'points':
+            preview.extend(('丰蜜任务及领取', '每月 26 至 28 日会员日任务'))
+            if coupon:
+                preview.append('已显式允许生活特权免费券')
+        for label in preview:
+            report.step(label, lambda: ('skipped', f'DRY_RUN_OK {label}，未联网'))
+        return
+    session = Session(fields, share)
+    if not report.step('建立登录会话', session.open_session):
+        return
+    plan = {
+        'points': scope != 'activities',
+        'activities': scope != 'points' and session.mini,
+        'balance': scope != 'activities' and (session.mini or share),
+    }
+    active = [kind for kind, enabled in plan.items() if enabled and session.user_id not in processed[kind]]
+    if not active:
+        report.duplicate = True
+        report.step('同账号去重', lambda: ('skipped', '本轮已覆盖此账号的相同功能'))
+        return
+    for kind in active:
+        processed[kind].add(session.user_id)
+    if 'points' in active:
+        run_points(report, session, allowed)
+    if 'balance' in active and not report.stopped:
+        def balance():
+            obj = session.post(LIST_DAILY, session.task_fields()) if session.mini else session.post(POINTS, {})
+            field = 'totalPoint' if session.mini else 'availablePoints'
+            report.balance = verified_points(obj.get(field) if isinstance(obj, dict) else None)
+            return 'success', f'当前积分余额 {report.balance}'
+        report.step('查询当前积分余额', balance)
+    if 'activities' in active and not report.stopped:
+        run_honey(report, session, coupon)
+        if not report.stopped:
+            run_member_day(report, session)
+
+
+def run_points(report, session, allowed):
 
     def sign():
-        result = api.call("sign", {"comeFrom": "vioin", "channelFrom": "SFAPP"})
-        reveal_identity(result)
-        obj = result.get("obj")
+        obj = session.post(SIGN_GIFT, {'comeFrom': 'vioin', 'channelFrom': 'WEIXIN' if session.mini else 'SFAPP'})
         if not isinstance(obj, dict):
-            raise TaskError("签到响应缺少 obj 对象")
-        run.sign_days = number(obj.get("countDay", 0))
-        packages = obj.get("integralTaskSignPackageVOList", [])
-        if not isinstance(packages, list):
-            raise TaskError("签到礼包响应格式异常")
-        run.sign_success = True
-        for package in packages:
-            if isinstance(package, dict):
-                log("签到礼包 " + safe_text(package.get("commodityName", "未命名礼包"))
-                    + " 有效期 " + safe_text(package.get("invalidDate", "未提供")))
-        return ("alreadyComplete" if obj.get("hasFinishSign") == 1 else "success",
-                f"签到已验证，连续 {run.sign_days} 天，礼包 {len(packages)} 个")
+            raise TaskError('签到回执缺少结果对象')
+        packages = obj.get('integralTaskSignPackageVOList', [])
+        if not isinstance(packages, list) or any(not isinstance(pack, dict) for pack in packages):
+            raise TaskError('签到礼包回执格式异常')
+        report.streak = non_negative(obj.get('countDay')) or 0
+        for pack in packages:
+            name = session.safe(pack.get('commodityName')) or '未提供'
+            expiry = session.safe(pack.get('invalidDate')) or '未提供'
+            log(f'🎁 签到礼包 {name} · 有效期 {expiry}')
+        if session.mini:
+            report.streak += 1
+        flag = 'alreadyComplete' if obj.get('hasFinishSign') == 1 or (session.mini and not packages) else 'success'
+        return flag, f'官方签到回执已确认 · 连续 {report.streak} 天 · 礼包 {len(packages)} 个'
 
-    run.stage("签到领取礼包", sign)
-    time.sleep(random.uniform(2, 5))
-    tasks = []
+    def list_daily():
+        obj = session.post(LIST_DAILY, session.task_fields())
+        tasks = obj.get('taskTitleLevels') if isinstance(obj, dict) else None
+        if not isinstance(tasks, list) or any(not isinstance(task, dict) for task in tasks):
+            raise TaskError('每日积分任务回执结构异常')
+        items.extend(tasks)
+        if session.mini:
+            return 'success', f'查到 {len(tasks)} 项积分任务 · 当前积分 {verified_points(obj.get("totalPoint"))}'
+        return 'success', f'查到 {len(tasks)} 项积分任务'
 
-    def query():
-        result = api.call("query", api.common_payload())
-        reveal_identity(result)
-        obj = result.get("obj")
-        if not isinstance(obj, dict) or not isinstance(obj.get("taskTitleLevels"), list):
-            raise TaskError("任务列表响应结构异常")
-        tasks.extend(obj["taskTitleLevels"])
-        if any(not isinstance(task, dict) for task in tasks):
-            raise TaskError("任务条目响应结构异常")
-        return "success", f"已验证任务列表，共 {len(tasks)} 项"
+    def finish(code):
+        session.post(MINI_FINISH if session.mini else FINISH_DAILY, {'taskCode': code})
+        return 'success', '官方确认完成允许的每日任务'
 
-    if not run.stage("查询每日积分任务", query):
+    def reward():
+        obj = session.post(REDEEM, session.task_fields())
+        if not isinstance(obj, list) or any(not isinstance(row, dict) for row in obj):
+            raise TaskError('积分领取回执格式异常')
+        report.points = sum(verified_points(row.get('point', 0)) for row in obj)
+        return 'success', f'官方确认领取 {report.points} 积分'
+
+    def mini_reward(task, code):
+        task_id, strategy = task.get('taskId'), task.get('strategyId')
+        if not code or not task_id or not strategy:
+            raise TaskError('积分奖励回执缺少任务与策略编号')
+        session.post(MINI_REWARD, {'taskCode': code, 'taskId': task_id, 'strategyId': strategy,
+                                   'deviceId': session.fields['device_id'] or None})
+        return 'success', '官方确认积分领取'
+
+    def invalid_daily():
+        raise TaskError('每日任务状态或编号与约定不符')
+
+    report.step('签到并领取礼包', sign)
+    if report.stopped:
         return
-    reward_needed = False
-    for task in tasks:
-        title = safe_text(task.get("title", "未命名任务"))
-        if task.get("taskPeriod") != "D":
-            run.stage(title, lambda: ("skipped", "非日常任务，保持原周期"))
-        elif task.get("status") == 3:
-            run.stage(title, lambda: ("alreadyComplete", "官方标记已完成"))
-        elif task.get("status") == 2:
-            reward_needed = True
-            run.stage(title, lambda: ("alreadyComplete", "任务已完成，等待统一领取奖励"))
-        elif task.get("status") != 1:
-            def invalid_status():
-                raise TaskError("未知任务状态，停止该任务操作")
-            run.stage(title, invalid_status)
-        elif not isinstance(task.get("taskCode"), str) or not task["taskCode"]:
-            def missing_code():
-                raise TaskError("任务缺少 taskCode")
-            run.stage(title, missing_code)
-        elif task["taskCode"] not in codes:
-            run.stage(title, lambda: ("skipped", "未列入 SF_TASK_CODES，未执行完成操作"))
-        else:
-            time.sleep(random.uniform(10, 15))
-            def finish():
-                api.call("finish", {"taskCode": task["taskCode"]})
-                return "success", "完成接口明确确认成功"
-            if run.stage(title, finish):
-                reward_needed = True
-    if reward_needed:
-        def reward():
-            result = api.call("reward", api.common_payload())
-            items = result.get("obj")
-            if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
-                raise TaskError("奖励响应格式异常")
-            points = sum(number(item.get("point")) for item in items)
-            run.points += points
-            return "success", f"领取奖励已验证，本次积分 {points}"
-        run.stage("领取任务积分", reward)
-    else:
-        run.stage("领取任务积分", lambda: ("skipped", "没有已确认可领取的任务"))
-
-
-def notify(summary, dry):
-    switch = os.environ.get("QINGLONG_NOTIFY", "auto").lower()
-    if switch in FALSE:
-        return "已关闭"
-    if switch not in TRUE | {"auto"}:
-        return "开关无效，未发送"
-    selectors = os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
-    if switch == "auto" and selectors is not None:
-        patterns = re.split(r"[,;\s]+", selectors.strip())
-        names = [CATALOG, "script/sf/main.py", "candidate.py", Path(__file__).name]
-        if not any(fnmatch.fnmatchcase(name, pattern) for name in names for pattern in patterns if pattern):
-            return "未选中"
-    if dry:
-        log("通知预演 已生成脱敏摘要，断网模式不调用通知模块")
-        return "断网预演"
-    body = (f"状态 {summary['status']}\n账号总数 {summary['accounts']}\n成功数 {summary['succeeded']}"
-            f"\n失败数 {summary['failed']}\n子任务 {json.dumps(summary['tasks'], ensure_ascii=False)}")
-    # 在限时子进程加载青龙通知，隔离第三方输出，不改变业务退出码。
-    code = '''import importlib.util, json, os, sys
-from pathlib import Path
-title, body = json.loads(sys.stdin.read())
-try:
-    from notify import send
-except ImportError:
-    paths = []
-    if os.environ.get("QINGLONG_NOTIFY_DIR"):
-        paths.append(Path(os.environ["QINGLONG_NOTIFY_DIR"]) / "notify.py")
-    paths.extend([Path("/ql/data/scripts/notify.py"), Path("/ql/scripts/notify.py")])
-    module = None
-    for path in paths:
-        if path.is_file():
-            spec = importlib.util.spec_from_file_location("ql_notify", path)
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            break
-    if module is None:
-        sys.exit(3)
-    send = module.send
-if send(title, body) is False:
-    sys.exit(4)
-'''
-    try:
-        result = subprocess.run([sys.executable, "-c", code], input=json.dumps([TITLE, body]),
-                                text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
-        return "已调用青龙通知" if result.returncode == 0 else "通知不可用或失败，保留业务退出码"
-    except (OSError, subprocess.TimeoutExpired):
-        return "通知不可用或超时，保留业务退出码"
-
-
-def main():
-    started = time.monotonic()
-    dry_value = os.environ.get("SF_DRY_RUN", "0").lower()
-    dry = dry_value in TRUE
-    lines = [line.strip() for line in os.environ.get("SF_ACCOUNTS", "").splitlines() if line.strip()]
-    log("=" * 56)
-    log(TITLE + f" 开始时间 {datetime.now():%Y-%m-%d %H:%M:%S}")
-    log(f"模式 {'断网预演' if dry else '正式执行'} 账号数 {len(lines)}")
-    codes = {code.strip() for code in os.environ.get("SF_TASK_CODES", "").split(",") if code.strip()}
-    results = []
-    config_error = not lines or dry_value not in TRUE | FALSE
-    if not lines:
-        log("❌ 配置错误，SF_ACCOUNTS 至少需要一行账号")
-    if dry_value not in TRUE | FALSE:
-        log("❌ 配置错误，SF_DRY_RUN 必须使用布尔开关值")
-    if not config_error:
-        for index, line in enumerate(lines, 1):
-            run = AccountRun(index)
-            parsed = []
-            if run.stage("校验账号配置", lambda: (parsed.append(parse_account(line)) or ("success", "必需字段有效，凭据已隐藏"))):
-                try:
-                    run_account(run, parsed[0], codes, dry)
-                except Exception:
-                    def unexpected():
-                        raise TaskError("账号执行异常，继续处理其他账号")
-                    run.stage("账号异常处理", unexpected)
+    time.sleep(random.uniform(2, 5))
+    items = []
+    needed = False
+    submitted = set()
+    if report.step('查询每日积分任务', list_daily):
+        for task in items:
+            if report.stopped:
+                return
+            title = session.safe(task.get('title')) or '未命名任务'
+            status = task.get('status')
+            code = daily_code(task)
+            if (not session.mini and task.get('taskPeriod') != 'D') or (session.mini and title in SKIP_POINT_TITLES):
+                report.step(title, lambda: ('skipped', '非日常任务'))
+            elif type(status) is not int:
+                report.step(title, invalid_daily)
+            elif status == 3:
+                report.step(title, lambda: ('alreadyComplete', '任务及奖励已完成'))
+            elif status == 2:
+                if session.mini:
+                    report.step(title, lambda: mini_reward(task, code))
+                else:
+                    needed = True
+                    report.step(title, lambda: ('alreadyComplete', '任务已完成，等待领取'))
+            elif status != 1 or not code:
+                report.step(title, invalid_daily)
+            elif code not in allowed or code in submitted:
+                report.step(title, lambda: ('skipped', '不在允许清单或本轮已执行'))
             else:
-                config_error = True
-            results.append(run.summary())
-            if not dry and index < len(lines):
-                time.sleep(random.uniform(3, 8))
-    failed = sum(result["failed"] > 0 for result in results)
-    succeeded = len(results) - failed
-    exit_code = 1 if config_error or failed else 0
-    status = ("configuration-error" if config_error else
-              "partial-failure" if failed and succeeded else "failure" if failed else
-              "dry-run" if dry else "success")
-    summary = {"status": status, "mode": "dry-run" if dry else "live", "accounts": len(lines),
-               "succeeded": succeeded, "failed": failed if results else (len(lines) if config_error else 0),
-               "tasks": {key: sum(result[key] for result in results)
-                         for key in ("total", "success", "alreadyComplete", "skipped", "failed")},
-               "results": results, "exitCode": exit_code}
-    summary["notification"] = notify(summary, dry)
-    summary["duration"] = round(time.monotonic() - started, 2)
-    summary["finishTime"] = datetime.now().isoformat(timespec="seconds")
-    log("-" * 56)
-    log(f"任务统计 账号总数 {summary['accounts']} 成功 {succeeded} 失败 {summary['failed']}")
-    log("子任务统计 " + json.dumps(summary["tasks"], ensure_ascii=False))
-    log(f"通知状态 {summary['notification']} 总耗时 {summary['duration']}秒")
-    log(f"完成时间 {summary['finishTime']} 最终状态 {status}")
-    print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
-    return exit_code
+                submitted.add(code)
+                time.sleep(random.uniform(10, 15))
+                if report.step(title, lambda: finish(code)):
+                    if session.mini:
+                        report.step(title + '奖励', lambda: mini_reward(task, code))
+                    else:
+                        needed = True
+        if session.mini:
+            return
+        if needed:
+            report.step('领取已完成任务积分', reward)
+        else:
+            report.step('领取已完成任务积分', lambda: ('skipped', '没有已确认可领取的奖励'))
 
 
-if __name__ == "__main__":
+def activity_route(service, action):
+    return f'/mcs-mimp/commonPost/~memberNonactivity~{service}~{action}'
+
+
+def require_records(value, label):
+    if isinstance(value, list) and all(isinstance(row, dict) for row in value):
+        return value
+    raise TaskError(f'{label}回执格式异常')
+
+
+def require_object(value, label):
+    if isinstance(value, dict):
+        return value
+    raise TaskError(f'{label}回执格式异常')
+
+
+def confirmed(session, route, payload, label):
+    obj = session.post(route, payload, activity=True)
+    product = session.safe(obj.get('productName')) if isinstance(obj, dict) else ''
+    return 'success', f'{label} · {product}' if product else label
+
+
+def run_honey(report, session, coupon):
+    service = 'receiveExchangeIndexService'
+    index = activity_route(service, 'indexData')
+    tasks = []
+    rewards = []
+
+    def list_honey():
+        obj = require_object(session.post(activity_route(service, 'taskDetail'), {}, activity=True), '丰蜜任务')
+        tasks.extend(require_records(obj.get('list', []), '丰蜜任务'))
+        return 'success', f'查到 {len(tasks)} 项丰蜜任务'
+
+    def read_honey(collect=False):
+        obj = require_object(session.post(index, {'inviteUserId': ''}, activity=True), '丰蜜首页')
+        amount = verified_points(obj.get('usableHoney'))
+        if collect:
+            rewards.extend(require_records(obj.get('taskDetail', []), '丰蜜奖励'))
+        deadline = session.safe(obj.get('activityEndTime'))
+        return 'success', f'当前丰蜜 {amount}' + (f' · 活动截止 {deadline}' if deadline else '')
+
+    def receive(kind):
+        route = activity_route(service, 'receiveHoney')
+        try:
+            return confirmed(session, route, {'taskType': kind}, '已领取丰蜜奖励')
+        except ServiceStop:
+            raise
+        except TaskError as error:
+            if str(error) in {'已领取', '该任务已领取', '奖励已领取', '任务奖励已领取'}:
+                return 'alreadyComplete', '官方回执显示已领取丰蜜'
+            raise
+
+    if report.step('查询丰蜜任务', list_honey):
+        submitted = set()
+        for item in tasks:
+            if report.stopped:
+                return
+            kind = item.get('taskType')
+            code = item.get('taskCode')
+            label = '丰蜜 · ' + (session.safe(kind) or '未命名任务')
+            if item.get('status') == 3:
+                report.step(label, lambda: ('alreadyComplete', '任务已完成'))
+            elif kind == 'BEES_GAME_TASK_TYPE':
+                report.step(label, lambda: ('skipped', '请在顺丰客户端完成大冒险，脚本领取服务端已确认的奖励'))
+            elif kind == 'DAILY_VIP_TASK_TYPE' and coupon:
+                report.step(label, lambda: take_coupon(session, code))
+            elif kind == 'DAILY_VIP_TASK_TYPE':
+                report.step(label, lambda: ('skipped', '生活特权券未授权（SF_AUTO_COUPON=1）'))
+            elif isinstance(code, (str, int)) and code and code not in submitted:
+                submitted.add(code)
+                report.step(label, lambda: confirmed(session, FINISH_DAILY, {'taskCode': code}, '已完成丰蜜任务'))
+            else:
+                report.step(label, lambda: ('skipped', '无可用任务编号或已提交'))
+    if report.stopped:
+        return
+    if report.step('查询当前丰蜜及可领取奖励', lambda: read_honey(True)):
+        for kind in dict.fromkeys(item['type'] for item in rewards if isinstance(item.get('type'), str) and item['type']):
+            if report.stopped:
+                return
+            report.step('领取丰蜜 · ' + session.safe(kind), lambda: receive(kind))
+        if rewards and not report.stopped:
+            report.step('复核丰蜜余额', read_honey)
+
+
+def take_coupon(session, code):
+    if not isinstance(code, (str, int)) or not code:
+        raise TaskError('生活特权券缺少任务编号')
+    route = '/mcs-mimp/commonPost/~memberGoods~mallGoodsLifeService~list'
+    query = {'memGrade': 2, 'categoryCode': 'SHTQ', 'showCode': 'SHTQWNTJ'}
+    groups = require_records(session.post(route, query, activity=True), '生活特权券列表')
+    for group in groups:
+        for item in require_records(group.get('goodsList', []), '生活特权券'):
+            left = non_negative(item.get('exchangeTimesLimit')) or 0
+            cost = non_negative(item.get('exchangePoints'))
+            if left and cost == 0 and item.get('goodsNo'):
+                order = {'from': 'Point_Mall', 'orderSource': 'POINT_MALL_EXCHANGE', 'goodsNo': item['goodsNo'],
+                         'quantity': 1, 'taskCode': code}
+                return confirmed(session, '/mcs-mimp/commonPost/~memberGoods~pointMallService~createOrder', order,
+                                 '免费生活特权券领取成功')
+    return 'skipped', '没有能确认需零积分的生活特权券'
+
+
+def run_member_day(report, session):
+    if not 26 <= datetime.now(BEIJING).day <= 28:
+        report.step('会员日日期', lambda: ('skipped', '北京时间每月 26 至 28 日执行'))
+        return
+    info = {}
+    tasks = []
+    index = 'memberDayIndexService'
+    activity = 'activityTaskService'
+    context = {'activityCode': 'MEMBER_DAY', 'channelType': 'MINI_PROGRAM'}
+
+    def read_index():
+        obj = session.post(activity_route(index, 'index'), {'inviteUserId': ''}, activity=True)
+        info.update(require_object(obj, '会员日活动'))
+        return 'success', '会员日活动可用'
+
+    def task_list():
+        rows = session.post(activity_route(activity, 'taskList'), context, activity=True)
+        tasks.extend(require_records(rows, '会员日任务'))
+        return 'success', f'查到 {len(tasks)} 项会员日任务'
+
+    if not report.step('查询会员日', read_index):
+        return
+    if info.get('canReceiveInviteAward') is True:
+        report.step('领取会员日可用邀请奖励', lambda: confirmed(session, activity_route(index, 'receiveInviteAward'),
+                                                         {'inviteUserId': ''}, '已领取会员日邀请奖励'))
+    draws = non_negative(info.get('lotteryNum')) or 0
+    for number in range(min(draws, 100)):
+        if report.stopped or not report.step(f'会员日抽奖 {number + 1}/{draws}', lambda: confirmed(
+                session, activity_route('memberDayLotteryService', 'lottery'), {}, '会员日抽奖完成')):
+            break
+    if report.step('查询会员日任务', task_list):
+        for task in tasks:
+            if report.stopped:
+                return
+            run_member_task(report, session, task, context)
+    if not report.stopped:
+        run_member_packets(report, session)
+
+
+def run_member_task(report, session, task, context):
+    title = '会员日 · ' + (session.safe(task.get('taskName')) or '未命名任务')
+    kind = task.get('taskType')
+    state = task.get('status')
+    if not isinstance(kind, str) or not kind or kind in SKIP_MEMBER_TYPES:
+        report.step(title, lambda: ('skipped', '缺少任务类型或需真实消费/邀请'))
+        return
+    if state not in (1, 2):
+        report.step(title, lambda: ('alreadyComplete', '该任务当前无需执行或领取'))
+        return
+    repeats = (non_negative(task.get('restFinishTime')) or 0) if state == 2 else 0
+    code = task.get('taskCode') or kind
+    for index in range(min(repeats, 100)):
+        if not report.step(f'{title} {index + 1}/{repeats}', lambda: confirmed(
+                session, FINISH_DAILY, {'taskCode': code}, '会员日任务已完成')):
+            return
+    report.step(title + '奖励', lambda: confirmed(session, activity_route('activityTaskService', 'fetchMixTaskReward'),
+                                            {**context, 'taskType': kind}, '会员日任务奖励已领取'))
+
+
+def run_member_packets(report, session):
+    service = 'memberDayPacketService'
+    counts = {}
+
+    def read_packets():
+        obj = session.post(activity_route(service, 'redPacketStatus'), {}, activity=True)
+        packets = require_records(require_object(obj, '会员日红包').get('packetList', []), '会员日红包')
+        for packet in packets:
+            level, count = non_negative(packet.get('level')), non_negative(packet.get('count'))
+            if level is None or not 1 <= level <= 8 or count is None or count > 256:
+                raise TaskError('会员日红包级别或数量异常')
+            counts[level] = count
+        return 'success', '红包余额 ' + ('、'.join(f'{k} 级 {v} 个' for k, v in sorted(counts.items())) or '无')
+
+    if not report.step('查询会员日红包', read_packets):
+        return
+    for level in range(1, 8):
+        while counts.get(level, 0) >= 2:
+            if report.stopped or not report.step(f'合成会员日 {level} 级红包', lambda: confirmed(
+                    session, activity_route(service, 'redPacketMerge'), {'level': level, 'num': 2}, '红包已合成')):
+                break
+            counts[level] -= 2
+            counts[level + 1] = counts.get(level + 1, 0) + 1
+    if report.stopped:
+        return
+    if counts.get(8, 0):
+        report.step('提取会员日 8 级红包', lambda: confirmed(session, activity_route(service, 'redPacketDraw'),
+                                                     {'level': '8'}, '已提取会员日红包'))
+    else:
+        report.step('提取会员日 8 级红包', lambda: ('skipped', '暂无 8 级红包可提取'))
+
+
+PYTHON_NOTIFICATION = '''import importlib.util
+from pathlib import Path
+import sys
+file, title = sys.argv[1:]
+if file:
+    sys.path.insert(0, str(Path(file).parent))
+    spec = importlib.util.spec_from_file_location("ql_sf_notify", file)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    send = module.send
+else:
+    try:
+        from notify import send
+    except ImportError:
+        raise SystemExit(3)
+raise SystemExit(1 if send(title, sys.stdin.read()) is False else 0)
+'''
+JS_NOTIFICATION = '''
+const {sendNotify} = require(process.argv[1]);
+const body = require('node:fs').readFileSync(0, 'utf8');
+Promise.resolve().then(() => sendNotify(process.argv[2], body))
+  .then(result => { if (result === false) process.exitCode = 1; })
+  .catch(() => { process.exitCode = 1; });
+'''
+
+
+def send_summary(env, body, dry):
+    mode = env.get('QINGLONG_NOTIFY', 'auto').strip().lower() or 'auto'
+    if mode in OFF:
+        return '已关闭'
+    if mode not in ON | {'auto'}:
+        return '通知开关无效'
+    if mode == 'auto' and 'QINGLONG_NOTIFY_SCRIPTS' in env:
+        selectors = re.split(r'[,;\s]+', env['QINGLONG_NOTIFY_SCRIPTS'])
+        if not any(fnmatchcase(name, selector) for name in SELECTORS for selector in selectors if selector):
+            return '未选中'
+    if dry:
+        return '断网预演'
+    return qinglong_push(env, body)
+
+
+def qinglong_push(env, body):
+    directories = [Path('/ql/data/scripts'), Path('/ql/scripts'), Path(__file__).resolve().parent]
+    if custom := env.get('QINGLONG_NOTIFY_DIR'):
+        directories.insert(0, Path(custom))
+    py_files = [str(folder / 'notify.py') for folder in directories if (folder / 'notify.py').is_file()] + ['']
+    js_files = [str(folder / 'sendNotify.js') for folder in directories if (folder / 'sendNotify.js').is_file()]
+    child_env = {key: value for key, value in env.items() if not key.startswith('SF_') and key != 'sfsyUrl'}
+    jobs = [[sys.executable, '-c', PYTHON_NOTIFICATION, path, TITLE] for path in py_files]
+    jobs += [['node', '-e', JS_NOTIFICATION, path, TITLE] for path in js_files]
+    for job in jobs:
+        try:
+            proc = subprocess.run(job, env=child_env, input=body, text=True, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, timeout=20, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if proc.returncode == 0:
+            return '已发送'
+    return '不可用或失败'
+
+
+def main(env=None):
+    env = os.environ if env is None else env
+    started = time.monotonic()
+    started_at = datetime.now(BEIJING).isoformat(timespec='seconds')
+    mode = env.get('SF_DRY_RUN', env.get('SFSU_DRY_RUN', '0')).strip().lower()
+    dry = mode in ON
+    coupon = env.get('SF_AUTO_COUPON', '0').strip().lower() in ON
+    scope = env.get('SF_MODE', 'all').strip().lower()
+    allowed = {code.strip() for code in env.get('SF_TASK_CODES', '').split(',') if code.strip()}
+    problem = ''
+    rows = load_rows(env)
+    try:
+        delay_max = max(0, min(int(env.get('SF_RANDOM_DELAY_MAX', '0').strip() or '0'), 86400))
+    except ValueError:
+        delay_max, problem = 0, 'SF_RANDOM_DELAY_MAX 须为整数秒数'
+    if not problem and not rows:
+        problem = '请填写 SF_ACCOUNTS，或提供旧配置 SF_CONFIG / sfsyUrl'
+    if mode not in ON | OFF:
+        problem = 'SF_DRY_RUN 须为布尔开关'
+    if scope not in {'all', 'points', 'activities'}:
+        problem = 'SF_MODE 须为 all、points 或 activities'
+    log(f'📋 {TITLE} · {"断网预演" if dry else "正式执行"} · 功能 {scope if not problem else "配置待核对"} · 配置账号 {len(rows)}')
+    log(f'🕒 开始时间 {started_at}')
+    outcomes = []
+    processed = {key: set() for key in ('credentials', 'points', 'activities', 'balance')}
+    rate_limited = False
+    if problem:
+        log(f'❌ 配置 · {problem}')
+    else:
+        if delay_max and not dry:
+            delay = random.randint(0, delay_max)
+            log(f'⏳ 启动随机延迟 {delay} 秒')
+            time.sleep(delay)
+        for index, row in enumerate(rows, 1):
+            report = Report(index, len(rows))
+            if rate_limited:
+                report.duplicate = True
+                report.step('安全停止', lambda: ('skipped', '顺丰服务限流，后续账号本轮跳过'))
+            else:
+                run_steps(report, row, dry, processed, allowed, scope, coupon)
+                rate_limited = report.rate_limited
+            outcomes.append(report.summary())
+    failed = sum(bool(outcome['failed']) for outcome in outcomes)
+    skipped = sum(not outcome['failed'] and outcome['duplicate'] for outcome in outcomes)
+    already = sum(not outcome['failed'] and not outcome['duplicate'] and bool(outcome['alreadyComplete'])
+                  and all(item['status'] in {'skipped', 'alreadyComplete'} for item in outcome['stages'][2:])
+                  for outcome in outcomes)
+    succeeded = len(outcomes) - failed - skipped - already
+    if problem:
+        status = 'configuration-error'
+    elif failed:
+        status = 'partial-failure' if succeeded or already else 'failure'
+    else:
+        status = 'dry-run' if dry else 'success'
+    phases = {key: sum(outcome[key] for outcome in outcomes) for key in STATES}
+    points = sum(outcome['earnedPoints'] for outcome in outcomes)
+    account_outcome = '预演通过' if dry else '成功'
+    lines = [f'📊 {TITLE} · {status} · 账号 {len(rows)}', f'🕒 开始时间 {started_at}',
+             f'账号统计 · ✅ {account_outcome} {succeeded} · ☑️ 已完成 {already} · ⏭️ 跳过 {skipped} · ❌ 失败 {failed}',
+             f'任务统计 · 阶段共 {sum(phases.values())}', *[f'任务 · {STATES[key]} {value}' for key, value in phases.items()],
+             f'本轮新增积分 {points}']
+    for result in outcomes:
+        if result['balance'] is not None:
+            lines.append(f'账号 {result["account"]} · 当前积分 {result["balance"]}')
+        for item in result['stages']:
+            if item['status'] == 'failed':
+                lines.append(f'账号 {result["account"]} · {item["stage"]} · {item["detail"]}')
+    if problem:
+        lines.append(f'配置 · {problem}')
+    footer, _ = random_text(dry_run=dry or bool(problem) or rate_limited)
+    notified = send_summary(env, '\n'.join([*lines, footer]), dry or bool(problem))
+    for line in lines:
+        log(line)
+    elapsed = round(time.monotonic() - started, 3)
+    log(f'🏁 完成 · 耗时 {elapsed:.2f} 秒 · 通知 {notified}')
+    record = {'task': TITLE, 'mode': 'dry-run' if dry else 'live', 'status': status, 'accounts': len(rows),
+              'failedAccounts': failed, 'accountCounts': {'success': succeeded, 'alreadyComplete': already,
+                                                         'skipped': skipped, 'failed': failed},
+              'configurationErrors': int(bool(problem)), 'stages': phases,
+              'accountResults': outcomes, 'earnedPoints': points, 'notification': notified, 'durationSeconds': elapsed}
+    print('TASK_SUMMARY=' + json.dumps(record, ensure_ascii=False, separators=(',', ':')), flush=True)
+    print(footer, flush=True)
+    return int(bool(problem or failed))
+
+
+if __name__ == '__main__':
     sys.exit(main())

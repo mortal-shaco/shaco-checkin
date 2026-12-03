@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # name: AnyRouter 每日签到
-# cron: 6 9 * * *
+# cron: 6,42 9 * * *
 from __future__ import annotations
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
@@ -72,6 +72,10 @@ import os
 import re
 import shutil
 import subprocess
+import ssl
+import smtplib
+from email.mime.text import MIMEText
+from datetime import datetime
 import sys
 import time
 import urllib.error
@@ -83,7 +87,7 @@ from typing import Any, Dict, List, Optional, Tuple
 TITLE = "AnyRouter 每日签到"
 CATALOG_ID = "71b8e4efd81a4495"
 BASE_URL = "https://anyrouter.top"
-LOGIN_PATH = "/api/user/login?turnstile="
+LOGIN_PATH = "/api/user/login"
 SIGN_PATH = "/api/user/sign_in"
 DEFAULT_TIMEOUT = 20
 MAX_BYTES = 65536
@@ -122,36 +126,103 @@ IDENTITY_KEYS = (
     "id",
 )
 
-# 上游 WAF（acw_sc__v2）常量
-_UNSBOX_TABLE = [
-    7, 29, 35, 32, 34, 19, 31, 24, 10, 9,
-    20, 39, 18, 25, 1, 6, 33, 22, 11, 23,
-    26, 15, 16, 4, 17, 28, 14, 36, 3, 30,
-    12, 27, 5, 37, 2, 40, 38, 8, 21, 13,
-]
-_XOR_KEY = "3000176000856006061501533003690027800375"
-
 BROWSER_HEADERS = {
-    "accept": "application/json, text/plain, */*",
+    "accept": "application/json",
     "accept-language": "zh-CN,zh;q=0.9,en;q=0.8",
     "cache-control": "no-store",
-    "origin": BASE_URL,
-    "sec-ch-ua": '"Not:A-Brand";v="99", "Microsoft Edge";v="145", "Chromium";v="145"',
-    "sec-ch-ua-mobile": "?0",
-    "sec-ch-ua-platform": '"macOS"',
-    "sec-fetch-dest": "empty",
-    "sec-fetch-mode": "cors",
-    "sec-fetch-site": "same-origin",
-    "user-agent": (
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0"
-    ),
+    "user-agent": "AnyRouter-Qinglong/1.0",
 }
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 
 class SafeError(Exception):
     """只允许固定的脱敏说明进入日志。"""
+
+
+class ServiceStop(SafeError):
+    pass
 
 
 def clock() -> str:
@@ -242,36 +313,6 @@ def parse_accounts(raw: str, cookie_alias: bool = False) -> List[Dict[str, str]]
     return accounts
 
 
-def extract_identity(payload: Any) -> str:
-    if not isinstance(payload, dict):
-        return ""
-    data = payload.get("data")
-    candidates: List[Any] = []
-    if isinstance(data, dict):
-        candidates.append(data)
-        user = data.get("user") or data.get("userInfo") or data.get("profile")
-        if isinstance(user, dict):
-            candidates.append(user)
-    candidates.append(payload)
-    for mapping in candidates:
-        if not isinstance(mapping, dict):
-            continue
-        for key in IDENTITY_KEYS:
-            value = mapping.get(key)
-            if isinstance(value, (str, int, float)) and not isinstance(value, bool):
-                text = str(value).strip()
-                if not text:
-                    continue
-                if key.lower() in {"token", "password"}:
-                    continue
-                if any(ord(ch) < 32 or ord(ch) == 127 for ch in text):
-                    continue
-                if re.search(r"(?<!\d)1[3-9]\d{9}(?!\d)", text):
-                    continue
-                return text
-    return ""
-
-
 def business_message(payload: Any) -> str:
     if not isinstance(payload, dict):
         return ""
@@ -311,10 +352,9 @@ class AccountRunner:
         self.started = time.monotonic()
         self.stats = dict.fromkeys(STATES, 0)
         self.status = "failure"
-        self.identity = ""
 
     def display(self) -> str:
-        return self.identity or "账号{}".format(self.number)
+        return str(self.number)
 
     def stage(self, number: int, name: str, operation):
         started = time.monotonic()
@@ -360,30 +400,16 @@ class AccountRunner:
         )
 
 
-def _solve_acw_sc_v2(arg1: str) -> str:
-    if not re.fullmatch(r"[0-9A-Fa-f]{40}", arg1):
-        raise SafeError("WAF 挑战格式不支持")
-    unshuffled = [""] * len(arg1)
-    for index, char in enumerate(arg1):
-        unshuffled[_UNSBOX_TABLE[index] - 1] = char
-    arg2 = "".join(unshuffled)
-    return "".join(
-        format(int(arg2[index], 16) ^ int(_XOR_KEY[index], 16), "x")
-        for index in range(len(arg2))
-    )
-
-
 class OfficialRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        parsed = urllib.parse.urlsplit(newurl)
-        if parsed.scheme != "https" or parsed.netloc != "anyrouter.top":
-            raise SafeError("阻止向非官方地址重定向凭据")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        raise ServiceStop("官方 API 返回跳转，停止本轮后续请求，请在官网核对登录状态")
 
 
 class AnyRouterClient:
-    def __init__(self, timeout: float) -> None:
+    def __init__(self, timeout: float, base_url: str = BASE_URL) -> None:
         self.timeout = timeout
+        self.base_url = base_url
+        self.hostname = urllib.parse.urlsplit(base_url).hostname
         self.cookies = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(self.cookies),
@@ -398,7 +424,7 @@ class AnyRouterClient:
             value=value,
             port=None,
             port_specified=False,
-            domain="anyrouter.top",
+            domain=self.hostname,
             domain_specified=False,
             domain_initial_dot=False,
             path="/",
@@ -436,8 +462,14 @@ class AnyRouterClient:
                 raw = b""
             finally:
                 error.close()
-        except Exception as exc:
-            raise SafeError("网络、超时或连接失败") from exc
+        except ServiceStop:
+            raise
+        except urllib.error.URLError as exc:
+            if isinstance(exc.reason, ssl.SSLError):
+                raise ServiceStop("官方 HTTPS 握手未通过，停止本轮后续请求") from None
+            raise SafeError("网络、超时或连接失败") from None
+        except (OSError, ValueError):
+            raise SafeError("网络、超时或连接失败") from None
         if len(raw) > MAX_BYTES:
             raise SafeError("响应超过大小限制")
         return status, content_type, raw
@@ -449,10 +481,10 @@ class AnyRouterClient:
         method: str = "POST",
         headers: Optional[Dict[str, str]] = None,
         payload: Optional[Dict[str, Any]] = None,
-        allow_waf_retry: bool = True,
     ) -> Tuple[int, Any]:
-        url = BASE_URL + path
+        url = self.base_url + path
         request_headers = dict(BROWSER_HEADERS)
+        request_headers['origin'] = self.base_url
         if headers:
             request_headers.update(headers)
         body = None
@@ -462,16 +494,10 @@ class AnyRouterClient:
         status, content_type, raw = self._request_once(
             url, method=method, headers=request_headers, body=body
         )
-        if allow_waf_retry and "text/html" in content_type.lower():
-            text = raw.decode("utf-8", errors="replace")
-            match = re.search(r"var\s+arg1='([0-9A-Fa-f]+)'", text)
-            if match:
-                cookie_value = _solve_acw_sc_v2(match.group(1))
-                self._set_cookie("acw_sc__v2", cookie_value)
-                log("检测到 WAF 挑战，已在进程内求解并重试（不输出挑战值）")
-                status, content_type, raw = self._request_once(
-                    url, method=method, headers=request_headers, body=body
-                )
+        if status in {403, 429} or 300 <= status < 400:
+            raise ServiceStop(f"服务要求验证或限制访问（HTTP {status}），停止后续请求")
+        if "text/html" in content_type.lower() or raw.lstrip()[:15].lower().startswith((b"<html", b"<!doctype")):
+            raise ServiceStop("服务返回登录或验证页面，请在官网办理，停止后续请求")
         if not raw:
             return status, None
         if "application/json" not in content_type.lower() and not raw.lstrip().startswith(
@@ -479,16 +505,20 @@ class AnyRouterClient:
         ):
             raise SafeError("响应不是可解析的业务 JSON")
         try:
-            return status, json.loads(raw.decode("utf-8"))
+            result = json.loads(raw.decode("utf-8"))
         except (ValueError, UnicodeError) as exc:
             raise SafeError("响应不是合法 JSON") from exc
+        if re.search(r"验证码|安全验证|需要验证|验证身份|访问限制|操作频繁|风控|captcha|verification required|too many requests",
+                     business_message(result), re.IGNORECASE):
+            raise ServiceStop("服务要求验证或限流，请在官网办理，停止后续请求")
+        return status, result
 
 
-def do_login(client: AnyRouterClient, username: str, password: str) -> Tuple[str, str]:
+def do_login(client: AnyRouterClient, username: str, password: str) -> str:
     headers = {
         "content-type": "application/json",
         "new-api-user": "-1",
-        "referer": BASE_URL + "/login",
+        "referer": client.base_url + "/login",
     }
     status, result = client.request_json(
         LOGIN_PATH,
@@ -511,13 +541,12 @@ def do_login(client: AnyRouterClient, username: str, password: str) -> Tuple[str
     user_id = data.get("id") if isinstance(data, dict) else None
     if user_id is None or (isinstance(user_id, bool) or not str(user_id).strip()):
         raise SafeError("登录成功但未返回可公开用户标识")
-    identity = extract_identity(result) or str(user_id)
-    return str(user_id), identity
+    return str(user_id)
 
 
 def do_sign(client: AnyRouterClient, user_id: str = "") -> Tuple[str, str]:
     headers = {
-        "referer": BASE_URL + "/console",
+        "referer": client.base_url + "/console",
         "content-type": "application/json",
     }
     if user_id:
@@ -529,10 +558,6 @@ def do_sign(client: AnyRouterClient, user_id: str = "") -> Tuple[str, str]:
         raise SafeError("签到凭据无效或会话已过期")
     if status != 200:
         raise SafeError("签到请求失败（HTTP {}）".format(status))
-    identity = extract_identity(result)
-    if identity and callable(getattr(client, "identity_callback", None)):
-        client.identity_callback(identity)
-        log("官方公开账号身份：{}".format(identity))
     state, detail = classify_sign(result)
     if state == "failure":
         raise SafeError(detail)
@@ -540,7 +565,7 @@ def do_sign(client: AnyRouterClient, user_id: str = "") -> Tuple[str, str]:
 
 
 def run_account(runner: AccountRunner, item: Dict[str, str], timeout: float,
-                dry_run: bool) -> None:
+                dry_run: bool, seen_users: set, base_url: str = BASE_URL) -> None:
     def parameter_check():
         if "error" in item:
             raise SafeError(item["error"])
@@ -555,7 +580,7 @@ def run_account(runner: AccountRunner, item: Dict[str, str], timeout: float,
         log("账号 {}：断网预演通过；未验证真实凭据或业务结果".format(runner.display()))
         return
 
-    client = AnyRouterClient(timeout)
+    client = AnyRouterClient(timeout, base_url)
     user_box: Dict[str, str] = {}
     if "cookie" in item:
         for pair in item["cookie"].split(";"):
@@ -567,19 +592,23 @@ def run_account(runner: AccountRunner, item: Dict[str, str], timeout: float,
         runner.skip(3, "公开身份", "等待签到响应中的官方公开身份")
     else:
         def login_stage():
-            user_id, identity = do_login(client, item["username"], item["password"])
+            user_id = do_login(client, item["username"], item["password"])
             user_box["user_id"] = user_id
-            runner.identity = identity
-            return "success", "登录成功；公开身份：{}".format(identity), user_id
+            return "success", "官方已确认本人会话", user_id
         runner.stage(2, "登录获取会话", login_stage)
-        runner.stage(3, "公开身份", lambda: (
-            "success", "公开账号身份：{}".format(runner.display()), None))
+        runner.stage(3, "核对账号状态", lambda: ("success", "官方返回有效账号标识", None))
+
+    user_id = user_box["user_id"]
+    if user_id and user_id in seen_users:
+        runner.skip(4, "提交每日签到", "规范变量和旧配置中的同一账户已处理")
+        runner.status = "skipped"
+        return
+    if user_id:
+        seen_users.add(user_id)
 
     def sign_stage():
-        state, detail = do_sign(client, user_box["user_id"])
+        state, detail = do_sign(client, user_id)
         return state, detail, None
-    # 在接口解析处保留官方身份，不输出原始响应。
-    client.identity_callback = lambda identity: setattr(runner, "identity", identity)
     runner.stage(4, "提交每日签到", sign_stage)
     runner.status = "alreadyComplete" if runner.stats["alreadyComplete"] else "success"
 
@@ -764,7 +793,134 @@ def notify_telegram(body: str, dry_run: bool) -> None:
         log("Telegram 通知：⚠️ 投递失败；保留业务退出码")
 
 
-def main() -> int:
+def legacy_config():
+    explicit = env('ANYROUTER_CONFIG')
+    path = Path(explicit).expanduser() if explicit else Path(__file__).with_name('config.json')
+    if not explicit and not path.is_file():
+        return {}
+    try:
+        with path.open(encoding='utf-8') as stream:
+            raw = stream.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            raise ValueError
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError
+        return data
+    except (OSError, ValueError, RecursionError):
+        raise SafeError('旧账号配置文件不可读或格式无效') from None
+
+
+def legacy_base(data):
+    value = env('ANYROUTER_BASE_URL') if 'ANYROUTER_BASE_URL' in os.environ else data.get('base_url')
+    if not isinstance(value, str):
+        raise SafeError('旧任务须填写本人可信 HTTPS 站点根地址')
+    address = value.strip().rstrip('/')
+    try:
+        shape = urllib.parse.urlsplit(address)
+        valid = (shape.scheme == 'https' and shape.hostname and not shape.username and not shape.password
+                 and not shape.path and not shape.query and not shape.fragment and not re.search(r'[\s\\]', address))
+        _ = shape.port
+    except ValueError:
+        valid = False
+    if not valid:
+        raise SafeError('旧任务地址须为无账号、路径、查询或片段的 HTTPS 根地址')
+    return address
+
+
+def legacy_accounts(data):
+    if 'ANYROUTER_COOKIES' in os.environ:
+        return parse_accounts(env('ANYROUTER_COOKIES'), cookie_alias=True)
+    accounts = data.get('accounts', [])
+    if not isinstance(accounts, list):
+        raise SafeError('旧账号配置应填写 accounts 数组')
+    valid = []
+    for account in accounts:
+        try:
+            if not isinstance(account, dict) or not isinstance(account.get('cookie'), str):
+                raise SafeError('旧账号项须填写完整 Cookie')
+            cookie = account['cookie'].strip()
+            if '=' not in cookie or cookie.lower().startswith('cookie:'):
+                raise SafeError('旧账号项须填写完整 Cookie，省略 Cookie: 前缀')
+            valid.append({'cookie': normalize_cookie(cookie), 'uid': ''})
+        except SafeError as error:
+            valid.append({'error': str(error)})
+    return valid
+
+
+def send_legacy_email(data, body, dry):
+    config = data.get('email', {})
+    if not notification_enabled()[0] or not isinstance(config, dict) or config.get('enabled') is not True:
+        return '邮件未启用'
+    if dry:
+        return '预演跳过邮件'
+    keys = ('smtp_user', 'smtp_pass', 'recipient')
+    if not all(isinstance(config.get(key), str) and config[key].strip() for key in keys):
+        return '邮件配置不完整'
+    try:
+        message = MIMEText(body, 'plain', 'utf-8')
+        message['Subject'] = TITLE + '报告'
+        message['From'] = config['smtp_user']
+        message['To'] = config['recipient']
+        with smtplib.SMTP_SSL(config.get('smtp_server', 'smtp.qq.com'), int(config.get('smtp_port', 465)),
+                              timeout=15, context=ssl.create_default_context()) as server:
+            server.login(config['smtp_user'], config['smtp_pass'])
+            server.send_message(message, from_addr=config['smtp_user'], to_addrs=[config['recipient']])
+        return '邮件发送完成'
+    except Exception:
+        return '邮件发送失败，保留业务退出码'
+
+
+def official_accounts():
+    canonical = env('ANYROUTER_ACCOUNTS')
+    legacy = env('COOKIES')
+    accounts = parse_accounts(canonical) if canonical else []
+    if legacy:
+        accounts.extend(parse_accounts(legacy, cookie_alias=True))
+    return accounts
+
+
+def account_key(item):
+    if 'username' in item:
+        return 'password', item['username'].casefold()
+    if 'cookie' in item:
+        pairs = tuple(sorted(stripped for part in item['cookie'].split(';') if (stripped := part.strip())))
+        return 'cookie', pairs
+    return None
+
+
+def select_workflow(argv, when, dry):
+    if argv in (('--official',), ('--legacy',)):
+        return argv[0][2:]
+    if argv:
+        raise SafeError('参数可用 --official 或 --legacy')
+    legacy_ready = bool(env('ANYROUTER_COOKIES') or env('ANYROUTER_CONFIG') or Path(__file__).with_name('config.json').is_file())
+    if when is None:
+        return 'official'
+    time_of_day = (when.hour, when.minute)
+    if time_of_day == (9, 6):
+        return 'official' if official_accounts() else 'skip'
+    if time_of_day == (9, 42):
+        return 'legacy' if legacy_ready else 'skip'
+    if dry:
+        return 'legacy' if legacy_ready and not official_accounts() else 'official'
+    return 'skip'
+
+
+def skip_schedule(dry, started):
+    elapsed = time.monotonic() - started
+    log('⏭️ 阶段 1 调度校验：当前时点无对应账号或任务；手工可指定 --official / --legacy')
+    log('📊 账号统计：0；子任务统计：0；结果：已跳过')
+    log(f'🏁 完成时间 {clock()}，耗时 {elapsed:.2f}秒')
+    footer, _ = random_text(dry_run=True)
+    result = {'task': TITLE, 'status': 'schedule-skip', 'mode': 'dry-run' if dry else 'schedule-skip',
+              'accounts': 0, 'tasks': dict.fromkeys(STATES, 0), 'durationSeconds': elapsed, 'notification': 'skipped'}
+    print('TASK_SUMMARY=' + json.dumps(result, ensure_ascii=False, separators=(',', ':')), flush=True)
+    print(footer, flush=True)
+    return 0
+
+
+def main(argv=(), scheduled_at=None) -> int:
     started = time.monotonic()
     started_at = clock()
     dry_setting = env("ANYROUTER_DRY_RUN", "0").lower()
@@ -772,10 +928,14 @@ def main() -> int:
     accounts_data: List[Dict[str, str]] = []
     timeout = float(DEFAULT_TIMEOUT)
     config_error: Optional[str] = None
+    base_url = BASE_URL
+    mode = 'configuration'
+    mail_config = {}
+    disabled_keys = set()
 
     log("========== {} ==========".format(TITLE))
     log(
-        "开始时间：{}；运行模式：{}；账号数：待解析".format(
+        "🚀 开始时间：{}；运行模式：{}；账号数：待解析".format(
             started_at, "断网预演" if dry_run else "真实执行"
         )
     )
@@ -784,21 +944,26 @@ def main() -> int:
         if dry_setting not in TRUE_VALUES | FALSE_VALUES | {""}:
             raise SafeError("ANYROUTER_DRY_RUN 配置无效，停止执行")
         timeout = resolve_timeout()
-        if env("BASE_URL", BASE_URL).rstrip("/") != BASE_URL:
-            raise SafeError("BASE_URL 仅允许 https://anyrouter.top；停止向第三方发送凭据")
-        canonical_set = "ANYROUTER_ACCOUNTS" in os.environ
-        raw_accounts = env("ANYROUTER_ACCOUNTS") if canonical_set else env("COOKIES")
-        if not raw_accounts:
-            raise SafeError(
-                "未配置 ANYROUTER_ACCOUNTS；请按每个非空行 用户名|密码 填写"
-            )
-        accounts_data = parse_accounts(raw_accounts, cookie_alias=not canonical_set)
+        mode = select_workflow(tuple(argv), scheduled_at, dry_run)
+        if mode == 'skip':
+            return skip_schedule(dry_run, started)
+        if mode == 'legacy':
+            mail_config = legacy_config()
+            base_url = legacy_base(mail_config)
+            accounts_data = legacy_accounts(mail_config)
+            parsed = urllib.parse.urlsplit(base_url)
+            if parsed.hostname == 'anyrouter.top' and parsed.port in (None, 443):
+                disabled_keys = {account_key(row) for row in official_accounts() if 'cookie' in row}
+        else:
+            if env("BASE_URL", BASE_URL).rstrip("/") != BASE_URL:
+                raise SafeError("BASE_URL 仅允许 https://anyrouter.top；停止向第三方发送凭据")
+            accounts_data = official_accounts()
         if not accounts_data:
             raise SafeError("ANYROUTER_ACCOUNTS 没有有效账号行")
         log(
-            "运行模式：{}；账号数：{}；请求超时：{}秒".format(
+            "运行模式：{} · {}；账号数：{}；请求超时：{}秒".format(
                 "断网预演" if dry_run else "真实执行",
-                len(accounts_data),
+                "旧配置模式" if mode == 'legacy' else "官方账号模式", len(accounts_data),
                 int(timeout) if timeout.is_integer() else timeout,
             )
         )
@@ -807,17 +972,25 @@ def main() -> int:
         log("阶段 0 参数配置：❌ " + config_error)
 
     accounts: List[AccountRunner] = []
+    seen_users, seen_config = set(), set()
+    stopped = False
     if config_error is None:
         for number, item in enumerate(accounts_data, 1):
             runner = AccountRunner(number)
             accounts.append(runner)
+            key = account_key(item)
             try:
-                run_account(
-                    runner,
-                    item,
-                    timeout,
-                    dry_run,
-                )
+                if stopped or key and (key in seen_config or key in disabled_keys):
+                    reason = "服务要求验证或限制访问" if stopped else "同账号已有规范配置，跳过重复任务"
+                    runner.skip(1, "检查是否继续", reason)
+                    runner.status = "skipped"
+                else:
+                    if key:
+                        seen_config.add(key)
+                    run_account(runner, item, timeout, dry_run, seen_users, base_url)
+            except ServiceStop:
+                stopped = True
+                runner.status = "failure"
             except SafeError:
                 runner.status = "failure"
             except Exception:
@@ -825,13 +998,13 @@ def main() -> int:
                 log("账号 {}：❌ 未预期的本地错误，详情已抑制".format(number))
             finally:
                 runner.finish()
-            if not dry_run and number != len(accounts_data):
+            if not stopped and not dry_run and number != len(accounts_data):
                 time.sleep(1)
 
     account_total = len(accounts_data)
     counts = {
         state: sum(a.status == state for a in accounts)
-        for state in ("success", "alreadyComplete", "failure", "dry-run")
+        for state in ("success", "alreadyComplete", "failure", "dry-run", "skipped")
     }
     succeeded = counts["success"] + counts["alreadyComplete"]
     failed = account_total if config_error else counts["failure"]
@@ -844,24 +1017,32 @@ def main() -> int:
         status = "failure"
     elif dry_run:
         status = "dry-run"
+    elif counts['skipped'] and not succeeded:
+        status = "skipped"
     else:
         status = "success"
     tasks = {key: sum(account.stats[key] for account in accounts) for key in STATES}
     body = (
-        "状态：{}；账号总数：{}；成功数：{}；失败数：{}；预演数：{}；配置错误：{}。".format(
+        "状态：{}；账号总数：{}；成功数：{}；失败数：{}；预演数：{}；跳过：{}；配置错误：{}。".format(
             status,
             account_total,
             succeeded,
             failed,
             counts["dry-run"],
+            counts["skipped"],
             "是" if config_error else "否",
         )
     )
     log("阶段 通知：开始")
     notification_started = time.monotonic()
+    _ql_run_footer, _ = random_text(dry_run=dry_run or stopped or bool(config_error), timeout=3.0)
     try:
-        notification = notify(body, dry_run)
-        notify_telegram(body, dry_run)
+        notification_body = body + "\n" + _ql_run_footer
+        notification = notify(notification_body, dry_run)
+        if mode == 'legacy':
+            log('通知：'+send_legacy_email(mail_config, notification_body, dry_run))
+        else:
+            notify_telegram(notification_body, dry_run)
     except Exception:
         notification = "unavailable-or-failed"
         log("通知：⚠️ 适配器发现或调用失败；保留业务退出码")
@@ -901,11 +1082,13 @@ def main() -> int:
                 "task": TITLE,
                 "mode": "dry-run" if dry_run else "live",
                 "status": status,
+                "workflow": mode,
                 "accounts": account_total,
                 "success": succeeded,
                 "alreadyComplete": counts["alreadyComplete"],
                 "failure": failed,
                 "dryRun": counts["dry-run"],
+                "skippedAccounts": counts["skipped"],
                 "configurationError": bool(config_error),
                 "tasks": tasks,
                 "notification": notification,
@@ -919,8 +1102,9 @@ def main() -> int:
         ),
         flush=True,
     )
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:], datetime.now().astimezone()))

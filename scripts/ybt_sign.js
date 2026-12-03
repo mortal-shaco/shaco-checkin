@@ -43,6 +43,83 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
 const TITLE = 'YBT签到';
 const CATALOG = '3460aa0a0b9700db';
 const API = 'https://api-v2.ybt.one/api/user/sign';
@@ -56,6 +133,11 @@ const today = () => new Intl.DateTimeFormat('en-CA', {
 const finite = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const cacheKey = username => crypto.createHash('sha256').update(username).digest('hex');
 const affirmative = value => ['1', 'true', 'yes', 'on'].includes(String(value).toLowerCase());
+
+class ServiceStop extends Error {}
+
+const LIMIT_STATUS = new Set([403,412,418,429,503]);
+const LIMIT_MESSAGE = /验证码|人机验证|安全验证|风控|请求频繁|操作频繁|限流|captcha|too many requests/i;
 
 // 绝不将响应正文、服务器 message 或异常堆栈写入日志。
 function requestSign(username) {
@@ -77,6 +159,11 @@ function requestSign(username) {
                 'Content-Length': Buffer.byteLength(body)
             }
         }, res => {
+            if (LIMIT_STATUS.has(res.statusCode)) {
+                res.resume();
+                finish(new ServiceStop('服务要求验证或限制请求，停止后续账号'));
+                return;
+            }
             const chunks = [];
             let bytes = 0;
             res.on('error', () => finish(new Error('响应读取失败')));
@@ -97,7 +184,11 @@ function requestSign(username) {
                 }
                 try {
                     const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-                    finish(null, { status: res.statusCode, data });
+                    if (LIMIT_STATUS.has(Number(data?.code)) || LIMIT_MESSAGE.test(String(data?.message ?? data?.msg ?? ''))) {
+                        finish(new ServiceStop('服务要求验证或限制请求，停止后续账号'));
+                    } else {
+                        finish(null, { status: res.statusCode, data });
+                    }
                 } catch (_) { finish(new Error('响应不是有效JSON')); }
             });
         });
@@ -204,11 +295,11 @@ function notificationEnabled() {
     });
 }
 
-async function notify(summary, results, dry) {
+async function notify(summary, results, dry, footer) {
     if (!notificationEnabled()) return '已关闭';
     const body = `账号总数：${summary.accounts}，成功：${summary.success}，失败：${summary.failed}\n状态：${summary.status}\n` +
         results.map((r, i) => `账号${i + 1}${r.identity ? '（' + r.identity + '）' : ''}：${r.message}` +
-            (r.success && !r.skipped ? `；累计签到${r.sign_count}天；获得流量${r.get_traffic === undefined ? '需首次签到获取' : r.get_traffic + ' MB'}；总流量${r.total_traffic === undefined ? '需首次签到获取' : r.total_traffic + ' MB'}；数据来源${r.dataSource}` : '')).join('\n');
+            (r.success && !r.skipped ? `；累计签到${r.sign_count}天；获得流量${r.get_traffic === undefined ? '需首次签到获取' : r.get_traffic + ' MB'}；总流量${r.total_traffic === undefined ? '需首次签到获取' : r.total_traffic + ' MB'}；数据来源${r.dataSource}` : '')).join('\n') + '\n' + footer;
     if (dry) { log(`⏭️ 离线通知预演：${body.replace(/\n/g, ' | ')}；不调用通知模块`); return '预演'; }
     const dirs = [process.env.QINGLONG_NOTIFY_DIR, __dirname, '/ql/data/scripts', '/ql/scripts'].filter(Boolean);
     for (const directory of [...new Set(dirs)]) {
@@ -227,21 +318,24 @@ async function notify(summary, results, dry) {
 async function main() {
     const started = Date.now();
     const dry = affirmative(process.env.YBT_DRY_RUN);
-    const users = (process.env.YBT_USERS || '').split(/\r?\n/).map(user => user.trim()).filter(Boolean);
+    const users = [...new Set((process.env.YBT_USERS || '').split(/\r?\n/).map(user => user.trim()).filter(Boolean))];
     const results = [];
     log(`========== ${TITLE} ==========`);
-    log(`开始时间：${new Date(started).toISOString()}；模式：${dry ? '离线预演' : '正式签到'}；账号数：${users.length}`);
+    log(`🚀 开始时间：${new Date(started).toISOString()}；模式：${dry ? '离线预演' : '正式签到'}；账号数：${users.length}`);
     log('阶段1 配置检查');
     if (!users.length) log('❌ 配置错误：请设置 YBT_USERS，每个非空行一个用户名');
     const filename = process.env.YBT_CACHE_FILE || path.join(__dirname, 'ybt_sign_cache.json');
     const cache = !dry && users.length ? readCache(filename) : {};
     log(`阶段1结束：配置${users.length ? '有效' : '缺失'}；耗时${Date.now() - started}毫秒`);
+    let serviceStopped = false;
     for (let index = 0; index < users.length; index++) {
         const accountStarted = Date.now();
         log(`账号${index + 1} / 阶段2 ${dry ? '预演签到' : '请求签到'}`);
         let result;
         try {
-            if (dry) {
+            if (serviceStopped) {
+                result = { success: true, skipped: true, message: '服务限制，未请求此账号', dataSource: 'service-stop' };
+            } else if (dry) {
                 result = { success: true, skipped: true, message: '离线预演通过', dataSource: 'dry-run' };
                 log('⏭️ 将使用POST表单提交用户名；跳过网络、重试等待及缓存写入');
             } else {
@@ -252,28 +346,33 @@ async function main() {
                     writeCache(filename, cache);
                 }
             }
-        } catch (_) { result = { success: false, message: '签到失败：网络异常、超时或响应无效', dataSource: 'error' }; }
+        } catch (error) {
+            serviceStopped = error instanceof ServiceStop;
+            const message = serviceStopped ? error.message : '签到失败：网络异常、超时或响应无效';
+            result = { success: false, message, dataSource: 'error' };
+        }
         results.push(result);
         if (result.identity) log(`官方账号身份：${result.identity}`);
         log(`${result.success ? (result.skipped ? '⏭️' : '✅') : '❌'} ${result.message}；数据来源：${result.dataSource}`);
-        if (!dry && result.success) {
+        if (!dry && result.success && !result.skipped) {
             log(`累计签到：${result.sign_count}天；获得流量：${result.get_traffic === undefined ? '需首次签到获取' : result.get_traffic + ' MB'}；总流量：${result.total_traffic === undefined ? '需首次签到获取' : result.total_traffic + ' MB'}`);
         }
         log(`账号${index + 1}统计：总任务1，成功${result.success && !result.skipped && result.isFirstSign ? 1 : 0}，已完成${result.success && !result.skipped && !result.isFirstSign ? 1 : 0}，跳过${result.skipped ? 1 : 0}，失败${result.success ? 0 : 1}；阶段2耗时${Date.now() - accountStarted}毫秒`);
-        if (!dry && index < users.length - 1) await sleep(1000);
+        if (!dry && !serviceStopped && index < users.length - 1) await sleep(1000);
     }
     const failed = results.filter(result => !result.success).length;
     const exitCode = users.length ? (failed ? 1 : 0) : 1;
     const summary = { task: TITLE, mode: dry ? 'dry-run' : 'live', accounts: users.length,
-        success: results.length - failed, failed, tasks: results.length,
+        success: results.filter(row => row.success && row.dataSource !== 'service-stop').length, failed, tasks: results.length,
         firstSign: results.filter(r => r.isFirstSign).length,
         alreadyComplete: results.filter(r => r.success && !r.skipped && !r.isFirstSign).length,
         cached: results.filter(r => r.dataSource === 'cache').length,
         skipped: results.filter(r => r.skipped).length,
-        status: !users.length ? 'configuration-error' : failed ? (failed === users.length ? 'failure' : 'partial-failure') : dry ? 'dry-run' : 'success', exitCode };
+        status: !users.length ? 'configuration-error' : failed ? (results.some(row => row.success && !row.skipped) ? 'partial-failure' : 'failure') : dry ? 'dry-run' : 'success', exitCode };
     const notifyStarted = Date.now();
     log('阶段3 汇总与通知');
-    try { summary.notification = await notify(summary, results, dry); }
+    const {text: footer} = await qinglongRandomText({dryRun: dry || serviceStopped || !users.length, timeoutMs: 3000});
+    try { summary.notification = await notify(summary, results, dry, footer); }
     catch (_) { summary.notification = '不可用或失败'; log('⚠️ 通知失败，保留业务退出码'); }
     log(`阶段3结束：通知${summary.notification}；耗时${Date.now() - notifyStarted}毫秒`);
     summary.durationMs = Date.now() - started;
@@ -283,6 +382,7 @@ async function main() {
     log(`子任务结果：总数${summary.tasks}，成功${summary.firstSign}，已完成${summary.alreadyComplete}，跳过${summary.skipped}，失败${summary.failed}；缓存${summary.cached}`);
     log(`总耗时：${summary.durationMs}毫秒；完成时间：${summary.finishedAt}；通知：${summary.notification}；最终状态：${summary.status}`);
     console.log('TASK_SUMMARY=' + JSON.stringify(summary));
+    console.log(footer);
     process.exitCode = exitCode;
     return summary;
 }

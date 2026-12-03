@@ -110,10 +110,6 @@ ACCOUNT_DELAY_ENV = "ELANTRAN_ACCOUNT_DELAY_SEC"
 BASE_URL = "https://elantran.vintro.cn"
 API_HOST = "elantran.vintro.cn"
 FORUM_ID = "e51bcafdf3f8b55bae08b4bcb816faa9"
-HITOKOTO_URL = "https://v1.hitokoto.cn/?encode=json"
-HITOKOTO_HOST = "v1.hitokoto.cn"
-HITOKOTO_TIMEOUT = 8
-HITOKOTO_MAX_BYTES = 16384
 HTTP_TIMEOUT = 30
 MAX_RESPONSE_BYTES = 512 * 1024
 UA = (
@@ -141,6 +137,89 @@ LOCAL_FALLBACK_TEXTS = [
     "周末愉快，记得按时保养爱车。",
     "来签个到，顺便看看大家最近都在聊什么。",
 ]
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 
 class SafeError(Exception):
@@ -204,11 +283,6 @@ def compact(text: str, limit: int = 160) -> str:
     if len(cleaned) <= limit:
         return cleaned
     return cleaned[: max(0, limit - 1)] + "…"
-
-
-def normalize_public_text(text: Any) -> str:
-    value = re.sub(r"\s+", " ", str(text or "")).strip()
-    return value
 
 
 def parse_accounts(raw: str) -> List[str]:
@@ -355,63 +429,29 @@ def business_message(payload: Any) -> str:
     return "业务响应格式无效"
 
 
-def format_hitokoto(payload: Any) -> str:
-    raw_text = payload.get("hitokoto") if isinstance(payload, dict) else None
-    if not isinstance(raw_text, str):
-        raise SafeError("文案格式无效")
-    text = normalize_public_text(raw_text)
-    if not text:
-        raise SafeError("文案缺失")
-    author = normalize_public_text(payload.get("from_who") if isinstance(payload, dict) else "")
-    source = normalize_public_text(payload.get("from") if isinstance(payload, dict) else "")
-    if author and source:
-        text = f"{text} —— {author}《{source}》"
-    elif source:
-        text = f"{text} ——《{source}》"
-    elif author:
-        text = f"{text} —— {author}"
-    text = normalize_public_text(text)
-    if not text:
-        raise SafeError("文案缺失")
-    if len(text) > 280:
-        raise SafeError("署名后的文案过长")
-    return text
 
 
-def local_public_text() -> str:
-    override = normalize_public_text(env_raw(LOCAL_TEXT_ENV))
-    if override:
-        return override[:280]
-    return random.choice(LOCAL_FALLBACK_TEXTS)
+def configured_text() -> str:
+    value = env_raw(LOCAL_TEXT_ENV)
+    if not value.strip():
+        return ""
+    if len(value) > 280 or any(ord(char) < 32 and char not in "\r\n\t" for char in value):
+        raise SafeError("ELANTRAN_LOCAL_TEXT 需要有效文字，不超过 280 字")
+    return value
 
 
 def fetch_public_text(*, dry_run: bool, timeout: float) -> Tuple[str, str]:
-    if dry_run:
-        return local_public_text(), "dry-run-local"
-    try:
-        result = http_json(
-            HITOKOTO_URL,
-            method="GET",
-            body=None,
-            timeout=min(timeout, HITOKOTO_TIMEOUT),
-            dry_run=False,
-            allow_hosts=(HITOKOTO_HOST,),
-            max_bytes=HITOKOTO_MAX_BYTES,
-        )
-        if result["status"] != 200 or not isinstance(result["json"], dict):
-            raise SafeError("http-error")
-        return format_hitokoto(result["json"]), "一言"
-    except SafeError:
-        return local_public_text(), "local-fallback"
-    except Exception:
-        return local_public_text(), "local-fallback"
+    configured = configured_text()
+    if configured:
+        return configured, "显式配置"
+    text, error = random_text(LOCAL_FALLBACK_TEXTS, dry_run=dry_run, timeout=min(timeout, 8.0))
+    return text, "dry-run-local" if dry_run else "local-fallback" if error else "一言"
+
 
 
 def render_post_payload(title: str, content: str) -> Dict[str, Any]:
     title = (title or "").strip()[:30] or "来冒个泡"
-    paragraphs = [p.strip() for p in (content or "").split("\n") if p.strip()]
-    if not paragraphs:
-        paragraphs = ["冒个泡"]
+    paragraphs = (content or "冒个泡").split("\n")
     html_parts = []
     ops: List[Any] = []
     for para in paragraphs:
@@ -756,8 +796,8 @@ def run_account_dry(
     plan: Dict[str, bool],
 ) -> Dict[str, Any]:
     started = time.monotonic()
-    ok_token, token_msg, name, uid = check_token_local(token)
-    identity = name or (f"UID:{uid}" if uid else f"账号{index}")
+    ok_token, token_msg, _, _ = check_token_local(token)
+    identity = f"账号{index}"
     log(f"—— 账号 {index}/{total}（{identity}）——")
     stats = {
         "success": 0,
@@ -803,11 +843,6 @@ def run_account_dry(
             "stats": stats,
         }
 
-    if name:
-        log(f"公开身份: {name}" + (f" / UID {uid}" if uid else ""))
-    elif uid:
-        log(f"公开身份: UID {uid}")
-
     stage(2, "签到状态", "success", "dry-run 跳过真实查询")
     stage(3, "执行签到", "success", "dry-run 模拟签到成功")
     if plan["like"]:
@@ -815,13 +850,13 @@ def run_account_dry(
     else:
         stage(4, "点赞互动", "skipped", f"{weekday_name()}不执行点赞")
     if plan["post"]:
-        text, source = fetch_public_text(dry_run=True, timeout=HTTP_TIMEOUT)
-        stage(5, "发帖", "success", f"dry-run 使用{source}文案（{compact(text, 40)}）")
+        _, source = fetch_public_text(dry_run=True, timeout=HTTP_TIMEOUT)
+        stage(5, "发帖", "success", f"dry-run 使用{source}文案，未提交")
     else:
         stage(5, "发帖", "skipped", f"{weekday_name()}不执行发帖")
     if plan["comment"]:
-        text, source = fetch_public_text(dry_run=True, timeout=HTTP_TIMEOUT)
-        stage(6, "评论", "success", f"dry-run 使用{source}文案（{compact(text, 40)}）")
+        _, source = fetch_public_text(dry_run=True, timeout=HTTP_TIMEOUT)
+        stage(6, "评论", "success", f"dry-run 使用{source}文案，未提交")
     else:
         stage(6, "评论", "skipped", f"{weekday_name()}不执行评论")
     stage(7, "积分查询", "skipped", "dry-run 不查询积分")
@@ -1108,6 +1143,8 @@ def main() -> int:
         account_delay_sec = float(int_env(ACCOUNT_DELAY_ENV, 3, 0, 600))
         skip_social = env_truthy(SKIP_SOCIAL_ENV, False)
         plan = weekday_plan(skip_social)
+        if plan["post"] or plan["comment"]:
+            configured_text()
         log(
             "互动计划: "
             f"点赞={'开' if plan['like'] else '关'} / "
@@ -1188,7 +1225,7 @@ def main() -> int:
 
     print("-" * 56, flush=True)
     log("任务统计")
-    log(f"  账号结果: 总数={total_accounts} 成功={ok_count} 失败={fail_count}")
+    log(f"  账号结果: 总数={total_accounts} {'预演通过' if dry else '成功'}={ok_count} 失败={fail_count}")
     sub_success = sum(int((a.get("stats") or {}).get("success") or 0) for a in account_results)
     sub_fail = sum(int((a.get("stats") or {}).get("failed") or 0) for a in account_results)
     sub_skip = sum(int((a.get("stats") or {}).get("skipped") or 0) for a in account_results)
@@ -1196,7 +1233,7 @@ def main() -> int:
         int((a.get("stats") or {}).get("alreadyComplete") or 0) for a in account_results
     )
     log(
-        f"  子任务结果: 成功={sub_success} 已完成={sub_done} "
+        f"  子任务结果: {'预演校验' if dry else '成功'}={sub_success} 已完成={sub_done} "
         f"跳过={sub_skip} 失败={sub_fail}"
     )
     log(f"  总耗时: {elapsed_ms}ms")
@@ -1218,7 +1255,7 @@ def main() -> int:
         f"模式: {mode}",
         f"事件: {event}",
         f"账号总数: {total_accounts if not config_error else 0}",
-        f"成功: {ok_count}",
+        f"{'预演通过' if dry else '成功'}: {ok_count}",
         f"失败: {fail_count}",
         f"状态: {summary_status}",
     ]
@@ -1226,7 +1263,8 @@ def main() -> int:
         lines.append(
             f"- {redact(a.get('identity'))}: {a.get('status')} / {redact(compact(str(a.get('message', '')), 120))}"
         )
-    notify_status = send_notification(SCRIPT_NAME, "\n".join(lines))
+    footer, _ = random_text(dry_run=dry or summary_status == "configuration-error", timeout=3.0)
+    notify_status = send_notification(SCRIPT_NAME, "\n".join([*lines, footer]))
     log(f"通知状态: {notify_status}")
 
     final_status = summary_status
@@ -1242,6 +1280,11 @@ def main() -> int:
         log(f"{STATUS_ICONS['failure']} 最终状态: {summary_status}")
 
     task_summary = {
+        "accountStatistics": {"total": total_accounts, "success": 0 if dry else ok_count,
+                              "dryRunPassed": ok_count if dry else 0, "failed": fail_count},
+        "taskStatistics": {"total": sub_success + sub_done + sub_skip + sub_fail,
+                           "success": 0 if dry else sub_success, "dryRunChecks": sub_success if dry else 0,
+                           "alreadyComplete": sub_done, "skipped": sub_skip, "failed": sub_fail},
         "catalogId": CATALOG_ID,
         "script": SCRIPT_FILENAME,
         "task": SCRIPT_NAME,
@@ -1260,6 +1303,7 @@ def main() -> int:
         + json.dumps(task_summary, ensure_ascii=False, separators=(",", ":")),
         flush=True,
     )
+    print(footer, flush=True)
     return exit_code
 
 

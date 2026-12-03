@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/raccoon_daily.py`
 - 青龙命令：`python3 scripts/raccoon_daily.py`
 - 建议 Cron：`2 9 * * *`
-- 发布哈希：`4b8a9fca07588567d2f87789f31b60bb4f029c80a127a0c4edcf88bee894b567`
+- 发布哈希：`6463df162bddc84caaa9d1a9cbc0ab7f2d000c9a0fb77dd7ec6021b66533d3da`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -18,6 +18,7 @@
 - 显示官方返回的非秘密昵称、用户名、显示名或公开 UID；按账号输出带时间戳的编号阶段、耗时、统计和唯一 TASK_SUMMARY 机器记录。
 - 青龙全局通知开关与任务名单选择，覆盖成功、部分失败、失败、配置错误和预演；兼容 Python、JavaScript 及原有 PushPlus、Bark、企业微信、钉钉加签、青龙接口后备链，通知异常不改变业务退出码。
 - 完全断网且不读写业务文件的预演，通知仅模拟；独立 Python 标准库实现，正常校验 TLS、禁止重定向、限制响应大小和请求超时。
+- 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
 
 ## 环境变量与参数
 
@@ -142,7 +143,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `4b8a9fca07588567d2f87789f31b60bb4f029c80a127a0c4edcf88bee894b567`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d4bfc257a45d9e8d`。
+SHA-256 `6463df162bddc84caaa9d1a9cbc0ab7f2d000c9a0fb77dd7ec6021b66533d3da`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d4bfc257a45d9e8d`。
 
 ## 副作用与风险
 

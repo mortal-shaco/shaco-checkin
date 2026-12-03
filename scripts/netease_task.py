@@ -1,204 +1,220 @@
-# -*- coding: utf-8 -*-
+#!/usr/bin/env python3
 # name: 网易云全能打卡
 # cron: 53 1 * * *
 # SPDX-License-Identifier: MIT
-# 来源：Han-cy77/Qinglong_auto，netease_task.py
-# 合并来源：deeplee/personal-scripts，netease_music_checkin.py
-# 合并提交：c8c7c0f4fd1802df86c32a86c26b5c26cfef5023（MIT）
-# 原始提交：4bac7c4f709db60a648c4bd498e99f9c7e66b63b
-# 新合并来源：Tsuki-polaris/qinglong-netease-full-sign--，ql_netease_full_sign.js
-# 原来源声明：@author Your Name；@version 1.0.0；@license MIT
-# 原来源免责声明：本脚本仅供学习交流使用，请勿用于商业用途；
-# 使用本脚本造成的任何后果由使用者自行承担；本脚本不存储、不上传任何用户数据；
-# 使用前请确认遵守网易云音乐用户服务条款。
-"""网易云全能打卡（独立 Python 标准库版本）。
-
-NETEASE_COOKIE：登录网易云音乐网页版，在浏览器开发者工具的网络请求中
-复制本账号 Cookie，至少保留 MUSIC_U 和 __csrf；每个非空行为一个账号，
-Cookie 内的分号、&、@ 原样保留，禁止跨行拼接账号。
-NETEASE_API_BASE：显式配置已信任、兼容网易云 Node.js API 接口的 HTTPS
-服务地址。该服务会接收 Cookie；本脚本不安装或调用任何外部应用。
-每天 09:30 执行签到、已完成任务奖励领取和等级查询。
-NETEASE_SCROBBLE=1 才提交模拟听歌记录（最多 300 首）；默认关闭，避免
-未经选择修改播放历史。接口接受记录不代表实际听歌、升级或经验已到账。
-NETEASE_DRY_RUN=1 完全断网预演，包括通知和 Bark 都只模拟，不验证账号。
-QINGLONG_NOTIFY 默认开启；设为 0/false/no/off 关闭。可选
-QINGLONG_NOTIFY_DIR 指向青龙通知模块所在目录，BARK_URL 保留兼容。
-日志仅写标准输出，不创建上游的账号昵称日志文件。
-兼容 NETEASE_COOKIES（设置时优先于 NETEASE_COOKIE）；每行完整 Cookie，
-支持空行、# 注释和包裹整行的引号，不以 & 或 @ 分割账号。
-NETEASE_WEB_SIGN_WEAPI=1 使用官方 weapi 网页签到并显示积分，需安装公开
-包 pycryptodome；默认仍使用已有 API 网页签到，其他任务保持原有接口。
-主来源的连签奖励、云贝余额、黑胶乐签、VIP 每日任务和成长值详情通过
-网易云官方 weapi 请求，需安装同一公开包 pycryptodome。若缺少包，这些
-阶段明确失败，不会被当作业务成功。
-兼容 NETEASE_MUSIC_U：仅在未设置 NETEASE_COOKIE/NETEASE_COOKIES 时
-使用；每行仅填写同一账号的 MUSIC_U 值。完整 Cookie 仍是维护版首选。
-登录网页 music.163.com 后，F12 → Application → Cookies，复制 MUSIC_U
-及 __csrf（同一账号）；API 服务请使用自行信任的兼容 HTTPS 服务，该服务
-将接收 Cookie。不能使用来源不明的公共服务。
-通知兼容 PUSHPLUS_TOKEN（PushPlus 官网个人中心获取）、SENDKEY
-（Server酱官网登录后获取），青龙不可用时依次尝试，Bark 保持独立通知。
-默认定时保持 30 9 * * *；原签到订阅为 15 9 * * *，可在面板覆盖为此时间，
-不要同时建立两份相同任务。NETEASE_SCROBBLE 只接受 1 开启。
-功能盘点：原来源网页签到与维护版网页签到相同，补入直接 weapi 传输、
-积分显示、旧 Cookie 解析、PushPlus 与 Server酱通知；维护版全部八个阶段、
-四榜单听歌链路、VIP 批量及按 ID 备用链路、Bark 和成功判定均保留。
-本次加入上游原有的连签奖励、云贝余额、黑胶乐签、VIP 逐项奖励与成长值
-详情，沿用每日 09:30 定时；上游原定时为每日 09:00。
-
-MIT License
-Copyright notice: upstream source contains no explicit copyright notice.
-Attribution: Han-cy77/Qinglong_auto
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-"""
+"""网易云音乐个人账号签到与可领取的任务奖励。"""
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
+
 import base64
 import datetime
+from contextlib import redirect_stderr, redirect_stdout
 import fnmatch
+import hashlib
+from http.cookiejar import CookieJar
 import importlib.util
+import io
 import json
 import os
+from pathlib import Path
 import random
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
 
-# 青龙容器可能使用 ASCII locale，确保中文日志仍可输出。
-if hasattr(sys.stdout, 'reconfigure'):
-    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 TITLE = '网易云全能打卡'
 DISABLED = {'0', 'false', 'no', 'off'}
-LIMIT = 2 * 1024 * 1024
 SECRETS = []
 
 
-def log(text, public_uid=False):
+def safe_log_text(text):
     text = str(text)
-    for secret in sorted(SECRETS, key=len, reverse=True):
-        if secret:
+    for secret in sorted(set(SECRETS), key=len, reverse=True):
+        if len(secret) >= 4:
             text = text.replace(secret, '[凭据已隐藏]')
-    if not public_uid:
-        text = re.sub(r'1[3-9]\d{9}', '[手机号已隐藏]', text)
-    text = ''.join(c if c >= ' ' else ' ' for c in text)
-    print(f'[{time.strftime("%H:%M:%S")}] {text}', flush=True)
+    text = re.sub(r'(?<![0-9])1[0-9]{10}(?![0-9])', '[手机号已隐藏]', text)
+    return ''.join(char if char >= ' ' else ' ' for char in text)
 
 
-def nested(data, *paths, default=None):
+def log(text):
+    print(f'[{time.strftime("%H:%M:%S")}] {safe_log_text(text)}', flush=True)
+
+
+class RequestFailure(Exception):
+    """A fixed error that may be written to logs."""
+
+
+class StopAccount(Exception):
+    """A service access or verification error requiring a stop for this account."""
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, status, message, headers, newurl):
+        return None
+
+
+def nested(value, *paths, default=None):
     for path in paths:
-        value = data
-        for key in path:
-            value = value.get(key) if isinstance(value, dict) else None
-        if value is not None:
-            return value
+        item = value
+        for field in path:
+            item = item.get(field) if isinstance(item, dict) else None
+        if item is not None:
+            return item
     return default
-
-
-def code(data):
-    return nested(data, ('code',), ('data', 'code'))
-
-
-def good(data):
-    return code(data) in (0, 200)
 
 
 def number(value):
     try:
         return int(value)
-    except (ValueError, TypeError):
+    except (ValueError, OverflowError, TypeError):
         return 0
 
 
-class RequestFailure(Exception):
-    pass
+def code(response):
+    return nested(response, ('code',), ('data', 'code'))
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, status, msg, headers, newurl):
-        return None  # 不把 Cookie 通过重定向转交其他节点
+def response_messages(response):
+    return [str(message) for record in (response, response.get('data')) if isinstance(record, dict)
+            for field in ('msg', 'message', 'error') if (message := record.get(field))]
+
+
+def good(response):
+    negative = r'暂不支持|不支持|未登录|请登录|失效|失败|异常|错误|unsupported|not supported|unauthorized|not logged|invalid|failed|error'
+    return code(response) in (0, 200) and not any(re.search(negative, message, re.I) for message in response_messages(response))
 
 
 def secure_url(value):
-    url = urllib.parse.urlsplit(value)
-    if url.scheme != 'https' or not url.hostname or url.username or url.password or url.query or url.fragment:
-        raise ValueError('需配置不含认证信息、查询参数或片段的 HTTPS 地址')
+    parsed = urllib.parse.urlsplit(value)
+    if (parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or
+            parsed.query or parsed.fragment):
+        raise ValueError('服务地址必须使用 HTTPS，且不能含凭据、查询或片段')
     return value.rstrip('/')
 
 
-def http_json(url, values, timeout=15, as_json=False, headers=None):
-    body = json.dumps(values).encode() if as_json else urllib.parse.urlencode(values).encode()
-    request = urllib.request.Request(url, data=body, headers={
-        'Content-Type': 'application/json' if as_json else 'application/x-www-form-urlencoded',
-        'User-Agent': 'Qinglong-Netease-Maintained/1.0',
-        **(headers or {}),
-    })
+def http_json(url, fields, timeout=15, as_json=False, headers=None, opener=None):
+    if os.getenv('NETEASE_DRY_RUN') == '1':
+        raise RequestFailure('断网预演不执行请求')
+    if as_json:
+        data = json.dumps(fields, ensure_ascii=False).encode('utf-8')
+        content_type = 'application/json; charset=utf-8'
+    else:
+        data = urllib.parse.urlencode(fields).encode('ascii')
+        content_type = 'application/x-www-form-urlencoded'
+    request = urllib.request.Request(url, data=data, headers={'Content-Type': content_type,
+                                     'User-Agent': 'Qinglong-Netease-Maintained/1.0', **(headers or {})}, method='POST')
+    connection = opener if opener is not None else urllib.request.build_opener(NoRedirect())
     try:
-        with urllib.request.build_opener(NoRedirect()).open(request, timeout=timeout) as response:
-            raw = response.read(LIMIT + 1)
-            if len(raw) > LIMIT:
-                raise RequestFailure('响应超过大小上限')
-            value = json.loads(raw)
-        if not isinstance(value, dict):
-            raise RequestFailure('响应不是 JSON 对象')
-        return value
-    except RequestFailure:
-        raise
-    except Exception as exc:
-        # 异常文本可能含 URL、Cookie 或服务器内容，禁止输出。
-        raise RequestFailure(f'网络或响应异常（{type(exc).__name__}）') from None
-
-
-def walk(data):
-    if isinstance(data, dict):
-        yield data
-        for child in data.values():
-            yield from walk(child)
-    elif isinstance(data, list):
-        for child in data:
-            yield from walk(child)
-
-
-def collect_task_items(data):
-    return list({str(item['userTaskId']): item for item in walk(data)
-                 if item.get('userTaskId') is not None}.values())
-
-
-def collect_unget_ids(data):
-    ids = []
-    for item in walk(data):
-        value = item.get('unGetIds', [])
-        if isinstance(value, str):
-            value = value.split(',')
-        if isinstance(value, list):
-            ids.extend(str(v).strip() for v in value if str(v).strip())
-    return list(dict.fromkeys(ids))
-
-
-def claimable(task):
-    status = task.get('taskStatus', task.get('status', task.get('taskStatusCode')))
-    return task.get('needReceive') is True or str(status).strip().lower() in {
-        '1', '2', '20', 'completed', 'done', 'finished'}
+        with connection.open(request, timeout=timeout) as response:
+            payload = response.read(2_097_153)
+    except urllib.error.HTTPError as failure:
+        with failure:
+            status = failure.code
+            if status in (401, 403, 412, 429):
+                raise StopAccount(f'服务拒绝请求或限流（HTTP {status}）') from None
+            raise RequestFailure(f'服务返回 HTTP {status}') from None
+    except (OSError, ValueError):
+        raise RequestFailure('请求未能完成，请检查网络和站点状态') from None
+    if len(payload) > 2_097_152:
+        raise RequestFailure('响应超过 2 MiB')
+    try:
+        document = json.loads(payload)
+    except (ValueError, RecursionError):
+        raise RequestFailure('响应无法解析为 JSON') from None
+    if not isinstance(document, dict):
+        raise RequestFailure('响应应为 JSON 对象')
+    challenge = r'验证码|人机验证|风控|操作过于频繁|rate limit|captcha'
+    if code(document) in (301, 401, 403, 407, 412, 429) or any(
+            re.search(challenge, message, re.I) for message in response_messages(document)):
+        raise StopAccount('服务要求验证、拒绝访问或限制频率，请在官方客户端确认')
+    return document
 
 
 MODULUS = (
@@ -208,58 +224,41 @@ MODULUS = (
     "575cce10b424d813cfe4875d3e82047b97ddef52741d546b8e289dc6935b"
     "3ece0462db0a22b8e7"
 )
-PUBKEY = "010001"
-_NONCE = b"0CoJUm6Qyw8W8jud"
-_IV = b"0102030405060708"
 
 
-def _aes_encrypt(plaintext, key, iv):
-    """AES-128-CBC 加密,带 PKCS7 填充,返回 bytes"""
-    padlen = 16 - (len(plaintext) % 16)
-    plaintext = plaintext + bytes([padlen]) * padlen
-    from Crypto.Cipher import AES
-    cipher = AES.new(key, AES.MODE_CBC, iv)
-    return cipher.encrypt(plaintext)
-
-
-def _rsa_encrypt(text):
-    """原始 RSA 公钥加密(weapi 专用: 反转字节 → int → pow → 256 hex)"""
-    c = pow(int.from_bytes(text[::-1], "big"), int(PUBKEY, 16), int(MODULUS, 16))
-    return format(c, "x").zfill(256)
-
-
-def weapi_encrypt(plain_dict):
-    """weapi 加密: 双层 AES-128-CBC + RSA,返回 {'params','encSecKey'}
-    第1层: 加密原始 JSON → 输出 base64 字符串
-    第2层: 加密第1层的 base64 字符串(utf-8 字节,同样 PKCS7 填充)→ 输出 base64
-    """
-    data = json.dumps(plain_dict, separators=(",", ":")).encode("utf-8")
-    secret = base64.b64encode(os.urandom(16)).decode()[:16].encode()  # 16字节随机key
-    inner_b64 = base64.b64encode(_aes_encrypt(data, _NONCE, _IV)).decode()
-    params = base64.b64encode(
-        _aes_encrypt(inner_b64.encode("utf-8"), secret, _IV)
-    ).decode()
-    return {
-        "params": params,
-        "encSecKey": _rsa_encrypt(secret),
-    }
-
+def weapi_encrypt(fields):
+    try:
+        from Crypto.Cipher import AES
+        from Crypto.Util.Padding import pad
+    except ImportError:
+        raise RequestFailure('官方接口需要在青龙依赖管理安装 pycryptodome') from None
+    nonce = b'0CoJUm6Qyw8W8jud'
+    iv = b'0102030405060708'
+    session_key = base64.b64encode(os.urandom(12))
+    payload = json.dumps(fields, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    for key in (nonce, session_key):
+        payload = base64.b64encode(AES.new(key, AES.MODE_CBC, iv).encrypt(pad(payload, AES.block_size)))
+    reverse_key = int.from_bytes(session_key, 'little')
+    rsa_number = pow(reverse_key, 65537, int(MODULUS, 16))
+    return {'params': payload.decode('ascii'), 'encSecKey': f'{rsa_number:0256x}'}
 
 
 def parse_accounts():
-    raw = os.getenv('NETEASE_COOKIES', '').strip() or os.getenv('NETEASE_COOKIE', '')
-    legacy_music_u = not raw.strip()
-    if legacy_music_u:
-        raw = os.getenv('NETEASE_MUSIC_U', '')
-    accounts = []
-    for line in raw.splitlines():
-        line = line.strip()
-        if len(line) >= 2 and line[0] == line[-1] and line[0] in ('"', "'"):
-            line = line[1:-1].strip()
-        if line and not line.startswith('#'):
-            # 上游仅接受 MUSIC_U 值。分号属于 Cookie 字段分隔，不能作为账号分隔。
-            accounts.append('MUSIC_U=' + line + '; os=pc; appver=2.10.6;' if legacy_music_u else line)
-    return accounts
+    for name in ('NETEASE_COOKIE', 'NETEASE_COOKIES', 'NETEASE_MUSIC_U', 'NETEASE_PHONE_ACCOUNTS', 'WYY_ACCOUNTS'):
+        for line in os.getenv(name, '').splitlines():
+            line = line.strip()
+            if len(line) >= 2 and line[0] == line[-1] and line[0] in ('"', "'"):
+                line = line[1:-1].strip()
+            if not line or line.startswith('#'):
+                continue
+            if name in ('NETEASE_PHONE_ACCOUNTS', 'WYY_ACCOUNTS'):
+                legacy_dry = os.getenv('WYY_DRY_RUN', '').strip().lower() in {'1', 'true', 'yes', 'on'}
+                dry = os.getenv('NETEASE_DRY_RUN', '').strip() == '1' or legacy_dry
+                yield 'phone', line, dry, False
+            else:
+                legacy = name == 'NETEASE_MUSIC_U'
+                cookie = 'MUSIC_U=' + line + '; os=pc; appver=2.10.6;' if legacy else line
+                yield 'cookie', cookie, os.getenv('NETEASE_DRY_RUN', '0') == '1', legacy
 
 
 def cookie_fields(cookie):
@@ -267,391 +266,536 @@ def cookie_fields(cookie):
                 for k, v in [part.split('=', 1)])
 
 
+MUSIC_WEB = 'https://music.163.com'
+MUSIC_MOBILE = 'https://interface3.music.163.com'
+PLAYLISTS = (3778678, 3779629, 19723756, 2884035)
+VIP_REQUIRED = '普通账号没有该 VIP 功能'
+
+
+def dictionary_rows(document):
+    pending = [document]
+    while pending:
+        branch = pending.pop()
+        if isinstance(branch, dict):
+            yield branch
+            pending.extend(reversed(tuple(branch.values())))
+        elif isinstance(branch, list):
+            pending.extend(reversed(branch))
+
+
+def verified_list(value, name):
+    if not isinstance(value, list):
+        raise RequestFailure(f'{name}未返回可核验的列表')
+    return [item for item in value if isinstance(item, dict)]
+
+
+def confirmed_number(result, fields, label):
+    value = nested(result, *fields)
+    if type(value) is int:
+        return value
+    if isinstance(value, str) and re.fullmatch(r'-?\d{1,16}', value):
+        return int(value)
+    raise RequestFailure(label + '未返回有效数值')
+
+
+def run_claims(label, available, claim):
+    if not available:
+        return 'alreadyComplete', f'当前无可领取{label}'
+    approved = 0
+    for index, item in enumerate(available, 1):
+        started = time.monotonic()
+        try:
+            claim(item)
+        except RequestFailure as failure:
+            log(f'❌ {label} {index}/{len(available)} · {failure} · {time.monotonic() - started:.2f} 秒')
+        else:
+            approved += 1
+            log(f'✅ {label} {index}/{len(available)} · 领取已确认 · {time.monotonic() - started:.2f} 秒')
+    message = f'{label}可领取 {len(available)} 项，已确认 {approved} 项'
+    return ('success' if approved == len(available) else 'failure'), message
+
+
 class Account:
     def __init__(self, index, cookie, base):
         self.index, self.cookie, self.base = index, cookie, base
         self.stats = dict(success=0, alreadyComplete=0, skipped=0, failure=0)
-        self.stage = 0
+        self.stages = []
+        self.stop = False
+        self.uid = None
+        self.vip = False
 
-    def api(self, path, **values):
-        return http_json(self.base + path, {'cookie': self.cookie, **values})
+    def gateway(self, route, **fields):
+        return http_json(self.base + route, {'cookie': self.cookie, **fields})
 
-    def weapi(self, host, path, values=None):
-        if host not in {'music.163.com', 'interface3.music.163.com'}:
-            raise RequestFailure('官方接口主机无效')
-        fields = dict(values or {})
-        fields.setdefault('csrf_token', cookie_fields(self.cookie).get('__csrf', ''))
-        try:
-            encrypted = weapi_encrypt(fields)
-        except ImportError:
-            raise RequestFailure('官方 weapi 阶段缺少公开依赖 pycryptodome，请在青龙依赖管理中安装') from None
-        return http_json('https://' + host + path, encrypted, headers={
-            'Cookie': self.cookie, 'Origin': 'https://music.163.com',
-            'Referer': 'https://music.163.com/', 'User-Agent': 'Mozilla/5.0',
+    def official_route(self, route, fields=None, *, mobile=False):
+        values = dict(fields or {})
+        if route.startswith('/weapi/'):
+            values['csrf_token'] = cookie_fields(self.cookie).get('__csrf', '')
+            values = weapi_encrypt(values)
+        return http_json((MUSIC_MOBILE if mobile else MUSIC_WEB) + route, values, headers={
+            'Cookie': self.cookie, 'Referer': MUSIC_WEB + '/', 'Origin': MUSIC_WEB,
+            'Accept': 'application/json',
         })
 
-    def require(self, data):
-        if not good(data):
-            raise RequestFailure('接口未返回约定成功码 0/200')
-        return data
+    @staticmethod
+    def require(response):
+        if not good(response):
+            raise RequestFailure('站点未确认业务成功')
+        return response
 
-    def step(self, title, action):
-        self.stage += 1
+    def step(self, title, action=None, reason='前置验证未通过'):
+        index = len(self.stages) + 1
         start = time.monotonic()
-        log(f'账号 {self.index} 阶段 {self.stage}：{title}')
-        try:
-            status, detail = action()
-        except Exception as exc:
-            status = 'failure'
-            detail = str(exc) if isinstance(exc, RequestFailure) else f'处理异常（{type(exc).__name__}）'
+        log(f'🔄 账号 {self.index} · 阶段 {index} · {title}')
+        if action is not None:
+            try:
+                status, detail = action()
+            except (RequestFailure, StopAccount) as exc:
+                self.stop = isinstance(exc, StopAccount)
+                status, detail = 'failure', str(exc)
+            except Exception as exc:
+                status, detail = 'failure', f'处理异常（{type(exc).__name__}）'
+        else:
+            status, detail = 'skipped', reason
         self.stats[status] += 1
         icon = {'success': '✅', 'alreadyComplete': '☑️', 'skipped': '⏭️', 'failure': '❌'}[status]
-        log(f'{icon} {title}：{detail}；耗时 {time.monotonic() - start:.2f} 秒')
-        return status != 'failure'
+        elapsed = round(time.monotonic() - start, 3)
+        self.stages.append(dict(name=title, status=status, message=safe_log_text(detail), elapsedSeconds=elapsed))
+        log(f'{icon} {title}：{detail} · 耗时 {elapsed:.3f} 秒')
+        return status
 
     def login(self):
-        res = self.require(self.api('/login/status'))
-        profile = nested(res, ('data', 'profile'), ('profile',))
+        response = self.require(self.gateway('/login/status'))
+        data = response.get('data')
+        profile = (data.get('profile') if isinstance(data, dict) else None) or response.get('profile')
         if not isinstance(profile, dict) or not profile:
-            raise RequestFailure('登录未确认，请重新获取 MUSIC_U 和 __csrf')
+            raise StopAccount('会话失效，请从已登录的官方页面更新 Cookie')
+        uid = str(profile.get('userId', ''))
+        self.uid = uid if re.fullmatch(r'[1-9]\d{0,19}', uid) else None
         self.vip = number(profile.get('vipType')) > 0
-        name = profile.get('nickname') or profile.get('username') or profile.get('displayName')
-        identity = name or profile.get('userId') or f'账号 {self.index}'
-        log(f'账号 {self.index} 官方身份：{identity}；会员：{"是" if self.vip else "否"}',
-            public_uid=not name and profile.get('userId') is not None)
-        return 'success', '登录状态已确认'
+        public_name = next((profile[key][:50] for key in ('nickname', 'username', 'displayName')
+                            if isinstance(profile.get(key), str) and profile[key]), '')
+        identity = public_name or (f'UID 尾号 {self.uid[-4:]}' if self.uid else '站点未返回身份字段')
+        log(f'账号 {self.index} · 官方身份 {identity} · {"VIP 会员" if self.vip else "普通账号"}')
+        return 'success', '站点登录状态已确认'
 
     def sign(self, kind):
-        if kind == 1 and os.getenv('NETEASE_WEB_SIGN_WEAPI', '0') == '1':
-            try:
-                values = weapi_encrypt({'type': 1, 'csrf_token': cookie_fields(self.cookie).get('__csrf', '')})
-            except ImportError:
-                raise RequestFailure('官方 weapi 模式缺少公开依赖 pycryptodome，请在青龙依赖管理中安装') from None
-            result = http_json('https://music.163.com/weapi/point/dailyTask', values, headers={
-                'Cookie': self.cookie, 'Origin': 'https://music.163.com',
-                'Referer': 'https://music.163.com/',
-                'User-Agent': 'Mozilla/5.0',
-            })
-        else:
-            result = self.api('/daily_signin', type=kind)
-        if code(result) == -2:
+        response = (self.official_route('/weapi/point/dailyTask', {'type': kind})
+                    if kind == 1 and os.getenv('NETEASE_WEB_SIGN_WEAPI') == '1'
+                    else self.gateway('/daily_signin', type=kind))
+        if code(response) == -2:
             return 'alreadyComplete', '今日已签到'
-        self.require(result)
-        points = nested(result, ('point',), ('data', 'point'))
-        return 'success', '签到接口已确认成功' + (f'，新增积分 {number(points)}' if points is not None else '')
+        self.require(response)
+        points = nested(response, ('point',), ('data', 'point'))
+        shown = f' · 本次积分 {points}' if type(points) is int and points >= 0 else ''
+        return 'success', '签到完成' + shown
 
     def yunbei_sign(self):
-        result = self.require(self.api('/yunbei/sign'))
-        points = number(nested(result, ('point',), ('data', 'point'), default=0))
-        return 'success', f'签到接口已确认成功，新增云贝 {points}'
+        result = self.require(self.gateway('/yunbei/sign'))
+        points = nested(result, ('point',), ('data', 'point'))
+        return 'success', f'云贝签到完成 · 新增 {points}' if type(points) is int and points >= 0 else '云贝签到完成'
 
     def yunbei_progress(self):
-        result = self.require(self.weapi('music.163.com', '/weapi/pointmall/user/sign/progress'))
-        configs = nested(result, ('data', 'lotteryConfig'))
-        if not isinstance(configs, list):
-            raise RequestFailure('连签奖励列表缺失或格式无效')
-        eligible = [item for item in configs if isinstance(item, dict)
-                    and number(item.get('baseLotteryId')) > 0
-                    and number(item.get('baseLotteryStatus')) == 1]
-        received = 0
-        failed = 0
-        for item in eligible:
-            try:
-                claim = self.require(self.weapi('music.163.com',
-                    '/weapi/pointmall/user/lottery/get',
-                    {'userLotteryId': str(item['baseLotteryId'])}))
-                if 'data' not in claim or claim['data'] is None:
-                    raise RequestFailure('领取响应缺少奖励数据')
-                received += 1
-                log(f'连签奖励 {received + failed}/{len(eligible)}：✅ 领取已确认')
-            except RequestFailure:
-                failed += 1
-                log(f'连签奖励 {received + failed}/{len(eligible)}：❌ 领取未确认')
-        if failed:
-            return 'failure', f'可领取 {len(eligible)}，成功 {received}，失败 {failed}'
-        if not eligible:
-            return 'alreadyComplete', '当前没有可领取的连签奖励'
-        return 'success', f'可领取 {len(eligible)}，成功 {received}'
+        result = self.require(self.official_route('/weapi/pointmall/user/sign/progress'))
+        records = verified_list(nested(result, ('data', 'lotteryConfig')), '云贝连续签到')
+        ids = list(dict.fromkeys(str(record['baseLotteryId']) for record in records
+                                 if number(record.get('baseLotteryStatus')) == 1 and number(record.get('baseLotteryId')) > 0))
+
+        def receive(lottery_id):
+            result = self.require(self.official_route('/weapi/pointmall/user/lottery/get', {'userLotteryId': lottery_id}))
+            if result.get('data') is None:
+                raise RequestFailure('服务未返回领取详情')
+
+        return run_claims('云贝连签奖励', ids, receive)
 
     def yunbei_balance(self):
-        result = self.require(self.weapi('music.163.com', '/weapi/v1/user/info'))
-        balance = nested(result, ('userPoint', 'balance'), ('data', 'userPoint', 'balance'))
-        if balance is None:
-            raise RequestFailure('云贝余额字段缺失')
-        return 'success', f'当前云贝余额 {number(balance)}'
+        result = self.require(self.official_route('/weapi/v1/user/info'))
+        value = confirmed_number(result, [('userPoint', 'balance'), ('data', 'userPoint', 'balance')], '云贝余额')
+        return 'success', f'当前云贝余额 {value}'
 
     def yunbei_tasks(self):
-        tasks = collect_task_items(self.require(self.api('/yunbei/tasks/todo')))
-        ready = [task for task in tasks if claimable(task)]
-        received, failed = 0, 0
-        for task in ready:
-            values = {'userTaskId': str(task['userTaskId'])}
-            if task.get('depositCode') is not None:
-                values['depositCode'] = str(task['depositCode'])
-            try:
-                self.require(self.api('/yunbei/task/finish', **values))
-                received += 1
-                log(f'云贝奖励 {received + failed}/{len(ready)}：✅ 领取已确认')
-            except RequestFailure:
-                failed += 1
-                log(f'云贝奖励 {received + failed}/{len(ready)}：❌ 领取未确认')
-        return ('failure' if failed else 'success'), f'任务 {len(tasks)}，可领取 {len(ready)}，成功 {received}，失败 {failed}'
+        result = self.require(self.gateway('/yunbei/tasks/todo'))
+        items = {}
+        for record in dictionary_rows(result):
+            identity = record.get('userTaskId')
+            state = next((record[key] for key in ('taskStatus', 'status', 'taskStatusCode') if key in record), None)
+            if identity is None or (record.get('needReceive') is not True and str(state).casefold() not in {
+                    '1', '2', '20', 'completed', 'done', 'finished'}):
+                continue
+            args = {'userTaskId': str(identity)}
+            if record.get('depositCode') is not None:
+                args['depositCode'] = str(record['depositCode'])
+            items[str(identity)] = args
+        return run_claims('云贝任务奖励', list(items.values()),
+                          lambda args: self.require(self.gateway('/yunbei/task/finish', **args)))
 
     def vip_growth(self):
         if not self.vip:
-            return 'skipped', '普通账号无 VIP 专属任务'
-        tasks = None
+            return 'skipped', VIP_REQUIRED
+        task_state = None
         try:
-            tasks = self.require(self.api('/vip/tasks'))
+            task_state = self.require(self.gateway('/vip/tasks'))
         except RequestFailure:
-            log('⚠️ VIP 任务查询失败，继续尝试批量领取接口')
+            log('⚠️ VIP 任务查询未确认')
         try:
-            res = self.require(self.api('/vip/growthpoint/getall'))
+            result = self.require(self.gateway('/vip/growthpoint/getall'))
         except RequestFailure:
-            if tasks is None:
-                raise RequestFailure('VIP 查询及批量领取均失败，无法确认成长值')
-            ids = collect_unget_ids(tasks)
+            if task_state is None:
+                raise RequestFailure('VIP 任务清单及批量领取均未确认') from None
+            ids = {}
+            for item in dictionary_rows(task_state):
+                values = item.get('unGetIds')
+                if isinstance(values, str):
+                    values = values.split(',')
+                if isinstance(values, list):
+                    for key in values:
+                        if isinstance(key, (str, int)) and str(key).strip():
+                            ids[str(key).strip()] = None
             if not ids:
-                return 'alreadyComplete', '任务查询已确认，无待领取成长值'
-            log('⚠️ 批量领取失败，尝试按任务 ID 领取备用接口')
-            res = self.require(self.api('/vip/growthpoint/get', ids=','.join(ids)))
-        value = number(nested(res, ('growthPoint',), ('score',), ('point',),
-                              ('data', 'growthPoint'), ('data', 'score'), ('data', 'point'), default=0))
-        return 'success', f'成长值领取接口已确认，新增 {value}'
+                return 'alreadyComplete', '站点任务清单无待领取成长值'
+            log('⚠️ 批量领取未确认，按明确的待领取任务 ID 调用原备用接口')
+            result = self.require(self.gateway('/vip/growthpoint/get', ids=','.join(ids)))
+        keys = ('growthPoint', 'score', 'point')
+        points = nested(result, *((key,) for key in keys), *(('data', key) for key in keys))
+        return 'success', f'成长值领取已确认 · 新增 {points}' if type(points) is int else '成长值领取已确认'
 
     def vip_sign(self):
         if not self.vip:
-            return 'skipped', '普通账号无黑胶乐签资格'
-        result = self.require(self.weapi('interface3.music.163.com',
-                                         '/weapi/vip-center-bff/task/sign'))
-        if result.get('data') is True:
-            return 'success', '黑胶乐签已确认成功，预计新增 3 成长值'
-        if result.get('data') is False:
-            return 'alreadyComplete', '黑胶乐签今日已完成'
-        raise RequestFailure('黑胶乐签响应缺少明确结果')
+            return 'skipped', VIP_REQUIRED
+        result = self.require(self.official_route('/weapi/vip-center-bff/task/sign', mobile=True))
+        sign = result.get('data')
+        if type(sign) is not bool:
+            raise RequestFailure('黑胶乐签未返回布尔签到状态')
+        verify = self.require(self.official_route('/api/vipnewcenter/app/level/user/checkin/history/detail',
+                                                  {'signDayTime': time.time_ns() // 1_000_000, 'type': 1}))
+        if code(verify) != 200 or not verify.get('data'):
+            raise RequestFailure('站点未能验证今天的黑胶乐签记录')
+        return ('success', '黑胶乐签与当日记录已确认') if sign else ('alreadyComplete', '黑胶乐签今日已完成')
+
+    def vip_official_rewards(self):
+        if not self.vip:
+            return 'skipped', VIP_REQUIRED
+        response = self.require(self.official_route('/api/vipnewcenter/app/level/task/reward/getall'))
+        if code(response) != 200 or nested(response, ('data', 'result')) is not True:
+            raise RequestFailure('官方成长值批量领取缺少明确确认')
+        return 'success', '官方批量领取已确认'
 
     def vip_missions(self):
         if not self.vip:
-            return 'skipped', '普通账号无 VIP 成长任务'
-        result = self.require(self.weapi('interface3.music.163.com',
-            '/weapi/middle/vip/mission/user/progress/list'))
-        missions = result.get('data')
-        if not isinstance(missions, list):
-            raise RequestFailure('VIP 成长任务列表缺失或格式无效')
-        eligible = []
+            return 'skipped', VIP_REQUIRED
+        result = self.require(self.official_route('/weapi/middle/vip/mission/user/progress/list', mobile=True))
+        missions = verified_list(result.get('data'), 'VIP 成长任务')
+        rewards = {}
         for mission in missions:
-            if not isinstance(mission, dict):
+            progress = mission.get('stageProgressDTOS')
+            if not isinstance(progress, list):
                 continue
-            stages = mission.get('stageProgressDTOS')
-            if not isinstance(stages, list):
-                continue
-            eligible.extend(stage for stage in stages if isinstance(stage, dict)
-                            and number(stage.get('stageStatus')) == 100
-                            and stage.get('userRewardId') and stage.get('userProgressId'))
-        received = 0
-        failed = 0
-        growth = 0
-        for stage in eligible:
-            try:
-                self.require(self.weapi('interface3.music.163.com',
-                    '/weapi/middle/vip/mission/user/reward/receive', {
-                        'userRewardId': str(stage['userRewardId']),
-                        'userProgressId': str(stage['userProgressId']),
-                    }))
-                received += 1
-                growth += number(stage.get('worth') or stage.get('rewardCount'))
-                log(f'VIP 每日奖励 {received + failed}/{len(eligible)}：✅ 领取已确认')
-            except RequestFailure:
-                failed += 1
-                log(f'VIP 每日奖励 {received + failed}/{len(eligible)}：❌ 领取未确认')
-        if failed:
-            return 'failure', f'可领取 {len(eligible)}，成功 {received}，失败 {failed}'
-        if not eligible:
-            return 'alreadyComplete', '当前没有可领取的 VIP 每日奖励'
-        return 'success', f'领取 {received} 项，预计新增成长值 {growth}'
+            for row in progress:
+                if not isinstance(row, dict) or number(row.get('stageStatus')) != 100:
+                    continue
+                reward, progress_id = row.get('userRewardId'), row.get('userProgressId')
+                if reward and progress_id:
+                    rewards[str(reward), str(progress_id)] = {'userRewardId': str(reward), 'userProgressId': str(progress_id)}
+        return run_claims('VIP 每日奖励', list(rewards.values()), lambda fields: self.require(self.official_route(
+            '/weapi/middle/vip/mission/user/reward/receive', fields, mobile=True)))
 
     def vip_info(self):
         if not self.vip:
-            return 'skipped', '普通账号无 VIP 成长值详情'
-        result = self.require(self.weapi('music.163.com',
-            '/weapi/vipnewcenter/app/level/growhpoint/basic'))
-        info = nested(result, ('data', 'userLevel'), ('data',))
-        if not isinstance(info, dict) or info.get('growthPoint') is None:
-            raise RequestFailure('VIP 成长值详情缺失')
-        level = info.get('levelName') or ('Lv.' + str(info['level']) if info.get('level') is not None else '未知')
-        return 'success', f'VIP 等级 {level}；成长值 {number(info["growthPoint"])}；昨日新增 {number(info.get("yesterdayPoint"))}'
+            return 'skipped', VIP_REQUIRED
+        result = self.require(self.official_route('/weapi/vipnewcenter/app/level/growhpoint/basic'))
+        profile = nested(result, ('data', 'userLevel'), ('data',))
+        value = confirmed_number(profile, [('growthPoint',)], 'VIP 成长值')
+        level = profile.get('levelName') or profile.get('level') or '未知'
+        previous = profile.get('yesterdayPoint')
+        return 'success', f'VIP 等级 {level} · 成长值 {value} · 昨日新增 {previous if type(previous) is int else "未知"}'
 
     def scrobble(self):
-        if os.getenv('NETEASE_SCROBBLE', '0') != '1':
-            return 'skipped', '未显式开启模拟听歌，播放历史不变'
-        songs = set()
-        for playlist in [3778678, 3779629, 19723756, 2884035]:
+        if os.getenv('NETEASE_SCROBBLE') != '1':
+            return 'skipped', '未开启模拟播放'
+        tracks = {}
+        for playlist in PLAYLISTS:
             try:
-                res = self.require(self.api('/playlist/track/all', id=playlist))
-                values = nested(res, ('songs',), ('data', 'songs'), default=[])
-                if not isinstance(values, list):
-                    raise RequestFailure('榜单歌曲字段无效')
-                songs.update(str(s['id']) for s in values if isinstance(s, dict) and s.get('id') is not None)
-            except RequestFailure:
-                log('⚠️ 榜单读取失败，尝试后续榜单')
-            if len(songs) >= 300:
+                result = self.require(self.gateway('/playlist/track/all', id=playlist))
+                songs = verified_list(nested(result, ('songs',), ('data', 'songs')), '榜单歌曲')
+            except RequestFailure as failure:
+                log(f'⚠️ 榜单读取未确认 · {failure}')
+                continue
+            for track in songs:
+                if track.get('id') is not None:
+                    tracks[str(track['id'])] = None
+            if len(tracks) >= 300:
                 break
-        selected = list(songs)
-        random.shuffle(selected)
-        selected = selected[:300]
-        if not selected:
-            raise RequestFailure('未获取可提交的歌曲')
-        ok = 0
-        for i, song in enumerate(selected, 1):
+        if not tracks:
+            raise RequestFailure('站点未返回可提交的歌曲')
+        selected = random.sample(list(tracks), min(300, len(tracks)))
+        sent = 0
+        for index, track in enumerate(selected, 1):
+            begin = time.monotonic()
             try:
-                self.require(self.api('/scrobble', id=song, sourceid='al', time=random.randint(60, 250)))
-                ok += 1
-                log(f'播放记录 {i}/{len(selected)}：✅ 接口接受')
+                self.require(self.gateway('/scrobble', id=track, sourceid='al', time=random.randint(60, 250)))
             except RequestFailure:
-                log(f'播放记录 {i}/{len(selected)}：❌ 未确认')
+                status = '❌ 未确认'
+            else:
+                sent += 1
+                status = '✅ 记录已接受'
+            log(f'播放记录 {index}/{len(selected)} · {status} · {time.monotonic() - begin:.2f} 秒')
             time.sleep(0.15)
-        status = 'success' if ok == 300 else 'failure'
-        return status, f'已接受 {ok}/300，获取 {len(selected)} 首；不代表真实听歌或经验到账'
+        return ('success' if sent == 300 else 'failure'), f'站点接受 {sent}/300 条记录'
 
     def level(self):
-        res = self.require(self.api('/user/level'))
-        data = res.get('data')
-        if not isinstance(data, dict) or 'level' not in data:
-            raise RequestFailure('等级数据缺失')
-        count = nested(data, ('nowPlayCount',), ('playCount',), default='未知')
-        return 'success', f'当前等级 Lv.{number(data["level"])}；累计听歌 {number(count) if count != "未知" else count} 首'
+        result = self.require(self.gateway('/user/level'))
+        level = confirmed_number(result, [('data', 'level')], '账号等级')
+        plays = nested(result, ('data', 'nowPlayCount'), ('data', 'playCount'))
+        return 'success', f'账号等级 Lv.{level} · 站点累计播放 {number(plays) if plays is not None else "未知"} 首'
 
 
-def notify(summary, dry):
-    switch = os.getenv('QINGLONG_NOTIFY', 'auto').lower().strip()
-    if switch in DISABLED:
+class PhoneAccount(Account):
+    """The former WYY task used the official account login and mobile sign-in only."""
+
+    def __init__(self, index, credentials):
+        super().__init__(index, '', '')
+        self.phone, _, self.password = credentials.partition('|')
+        self.phone = self.phone.strip()
+        self.jar = CookieJar()
+        self.opener = None
+
+    def configured(self):
+        return re.fullmatch(r'1[0-9]{10}', self.phone) and bool(self.password.strip())
+
+    def official(self, route, fields):
+        origin = 'https://music.163.com'
+        try:
+            data = weapi_encrypt(fields)
+        except ImportError:
+            raise RequestFailure('官方登录模式缺少依赖 pycryptodome') from None
+        return http_json(origin + route, data, timeout=10, opener=self.opener, headers={
+            'Origin': origin, 'Referer': origin + '/', 'User-Agent': 'Mozilla/5.0',
+        })
+
+    def login(self):
+        self.opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(self.jar))
+        result = self.require(self.official('/weapi/login/cellphone', {
+            'phone': self.phone, 'countrycode': '86',
+            'password': hashlib.md5(self.password.encode('utf-8')).hexdigest(), 'rememberLogin': 'true',
+        }))
+        uid = number(nested(result, ('profile', 'userId'), ('account', 'id')))
+        if uid <= 0:
+            raise RequestFailure('登录后未获得可核验的账号身份')
+        if not any(cookie.name == 'MUSIC_U' and cookie.value for cookie in self.jar):
+            raise RequestFailure('登录回执未建立有效会话')
+        self.uid = str(uid)
+        log(f'账号 {self.index} 官方身份：UID 尾号 {self.uid[-4:]}')
+        return 'success', '登录状态已确认'
+
+    def mobile_sign(self):
+        csrf = next((cookie.value for cookie in self.jar if cookie.name == '__csrf'), '')
+        result = self.official('/weapi/point/dailyTask', {'type': 0, 'csrf_token': csrf})
+        if code(result) == -2:
+            return 'alreadyComplete', '今日已签到'
+        self.require(result)
+        points = result.get('point')
+        if type(points) is not int or not 0 <= points <= 100_000:
+            raise RequestFailure('签到回执未提供有效经验值')
+        return 'success', f'签到成功，经验 +{points}'
+
+
+def qinglong_sender():
+    try:
+        from notify import send
+    except Exception:
+        pass
+    else:
+        if callable(send):
+            yield send
+    custom = os.getenv('QINGLONG_NOTIFY_DIR')
+    paths = [Path(custom)] if custom else []
+    paths.extend([Path('/ql/data/scripts'), Path('/ql/scripts')])
+    for directory in paths:
+        path = directory / 'notify.py'
+        if not path.is_file():
+            continue
+        try:
+            spec = importlib.util.spec_from_file_location('qinglong_notify', path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            if callable(getattr(module, 'send', None)):
+                yield module.send
+        except Exception:
+            continue
+
+
+def send_channel(name, callback):
+    try:
+        if callback():
+            log(f'✅ {name} 已确认送达')
+            return True
+    except Exception:
+        pass
+    log(f'⚠️ {name} 未确认送达')
+    return False
+
+
+def notify(summary, dry, footer):
+    if os.getenv('QINGLONG_NOTIFY', 'auto').strip().casefold() in DISABLED:
         return '已关闭'
     selection = os.getenv('QINGLONG_NOTIFY_SCRIPTS')
-    if selection is not None:
-        selectors = re.split(r'[,;\s]+', selection.strip()) if selection.strip() else []
-        names = {'6509b5485be83574', 'a8a311f3f5aaa2e6', 'candidate.py',
-                 'netease_task.py', 'scripts/netease_task.py'}
-        if not any(fnmatch.fnmatch(name, pattern) for name in names for pattern in selectors):
-            return '未列入通知名单'
+    names = {'6509b5485be83574', 'ac91e814235a5576', 'a8a311f3f5aaa2e6', 'candidate.py',
+             'netease_task.py', 'scripts/netease_task.py', '2066e906a13b0cdc', 'task_2066e906.py', 'scripts/task_2066e906.py'}
+    if selection is not None and not any(fnmatch.fnmatchcase(name, pattern) for name in names
+                                         for pattern in re.split(r'[,;\s]+', selection) if pattern):
+        return '未列入通知名单'
     if dry:
-        log('⏭️ 通知预演：青龙、PushPlus、Server酱与 Bark 均不联网')
+        log('⏭️ 通知预演已生成，未发送')
         return '断网预演'
-    body = f'账号总数 {summary["accounts"]}，成功 {summary["succeeded"]}，失败 {summary["failed"]}；状态 {summary["status"]}'
+    body = '\n'.join([*summary_lines(summary), footer])
     delivered = False
-    try:
-        import notify as ql_notify
-        ql_notify.send(TITLE, body)
-        delivered = True
-    except Exception:
-        roots = [os.getenv('QINGLONG_NOTIFY_DIR', ''), '/ql/data/scripts', '/ql/scripts']
-        for root in roots:
-            if not root:
-                continue
-            path = Path(root) / 'notify.py'
-            if not path.is_file():
-                continue
+    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+        for send in qinglong_sender():
             try:
-                spec = importlib.util.spec_from_file_location('qinglong_notify', path)
-                module = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(module)
-                module.send(TITLE, body)
-                delivered = True
-                break
+                send(TITLE, body)
             except Exception:
                 continue
-    if not delivered:
-        token = os.getenv('PUSHPLUS_TOKEN', '').strip()
-        if token:
-            try:
-                result = http_json('https://www.pushplus.plus/send',
-                                   {'token': token, 'title': TITLE, 'content': body}, as_json=True)
-                delivered = result.get('code') == 200
-                log('✅ PushPlus 已确认送达' if delivered else '⚠️ PushPlus 未确认送达')
-            except Exception:
-                log('⚠️ PushPlus 不可用，不改变业务退出码')
-    if not delivered:
-        key = os.getenv('SENDKEY', '').strip()
-        if key:
-            try:
-                result = http_json('https://sctapi.ftqq.com/' + urllib.parse.quote(key, safe='') + '.send',
-                                   {'title': TITLE, 'desp': body})
-                delivered = result.get('code') == 0
-                log('✅ Server酱已确认送达' if delivered else '⚠️ Server酱未确认送达')
-            except Exception:
-                log('⚠️ Server酱不可用，不改变业务退出码')
-    bark = os.getenv('BARK_URL', '').strip()
+            delivered = True
+            break
+    pushplus, sendkey, bark = (os.getenv(var, '').strip() for var in ('PUSHPLUS_TOKEN', 'SENDKEY', 'BARK_URL'))
+    if not delivered and pushplus:
+        delivered = send_channel('PushPlus', lambda: http_json('https://www.pushplus.plus/send',
+                                 {'token': pushplus, 'title': TITLE, 'content': body}, as_json=True).get('code') == 200)
+    if not delivered and sendkey:
+        address = 'https://sctapi.ftqq.com/' + urllib.parse.quote(sendkey, safe='') + '.send'
+        delivered = send_channel('Server酱', lambda: http_json(address, {'title': TITLE, 'desp': body}).get('code') == 0)
     if bark:
-        try:
-            secure_url(bark)
-            http_json(bark, {'title': TITLE, 'body': body, 'group': '网易云打卡'}, as_json=True)
-            log('✅ Bark 通知已送达')
-        except Exception:
-            log('⚠️ Bark 通知不可用，不改变业务退出码')
-    if not delivered:
-        log('⚠️ 青龙通知不可用或发送失败，不改变业务退出码')
+        send_channel('Bark', lambda: http_json(secure_url(bark), {'title': TITLE, 'body': body,
+                     'group': '网易云打卡'}, as_json=True).get('code') in (0, 200))
     return '已发送' if delivered else '不可用或失败'
+
+
+STATUS_LABELS = {'success': '✅ 成功', 'alreadyComplete': '☑️ 已完成',
+                 'skipped': '⏭️ 跳过', 'failure': '❌ 失败'}
+
+
+def count_lines(values):
+    return [f'📋 总数 {sum(values.values())}', *(f'{text} {values[key]}' for key, text in STATUS_LABELS.items())]
+
+
+def summary_lines(summary):
+    rows = summary['accountResults']
+    lines = ['📊 账号统计', *count_lines(summary['accountStatistics']),
+             '📊 任务统计', *count_lines(summary['taskStatistics'])]
+    for row in rows:
+        lines.append(f'账号 {row["index"]} · {row["mode"]} · {row["elapsedSeconds"]:.3f} 秒')
+        lines.extend(f'  {STATUS_LABELS[stage["status"]]} {stage["name"]} · {stage["message"]}' for stage in row['stages'])
+    return lines
 
 
 def main():
     started = time.monotonic()
-    dry = os.getenv('NETEASE_DRY_RUN', '0') == '1'
-    legacy_alias = not (os.getenv('NETEASE_COOKIES', '').strip() or os.getenv('NETEASE_COOKIE', '').strip())
-    cookies = parse_accounts()
-    SECRETS.extend(os.getenv(key, '').strip() for key in ('PUSHPLUS_TOKEN', 'SENDKEY', 'BARK_URL'))
-    for cookie in cookies:
-        SECRETS.append(cookie)
-        SECRETS.extend(part.split('=', 1)[1].strip() for part in cookie.split(';') if '=' in part)
-    log(f'===== {TITLE} =====')
-    log(f'开始时间：{datetime.datetime.now().isoformat(timespec="seconds")}；模式：{"断网预演" if dry else "正式"}；账号数：{len(cookies)}')
-    results = []
-    configuration_error = not cookies
+    started_at = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+    accounts = list(parse_accounts())
+    if accounts:
+        dry = all(row[2] for row in accounts)
+    else:
+        dry = os.getenv('NETEASE_DRY_RUN', '0') == '1'
+    mode = 'dry-run' if dry else 'mixed' if any(row[2] for row in accounts) else 'live'
+    labels = {'dry-run': '断网预演', 'mixed': '混合执行（按账号）', 'live': '正式执行'}
+    log(f'🎵 {TITLE} · 开始时间 {started_at} · 运行模式 {labels[mode]} · 计划账号 {len(accounts)}')
+    SECRETS[:] = [os.getenv(key, '').strip() for key in ('PUSHPLUS_TOKEN', 'SENDKEY', 'BARK_URL')]
+    for kind, credential, _, _ in accounts:
+        SECRETS.append(credential)
+        if kind == 'cookie':
+            SECRETS.extend(cookie_fields(credential).values())
+        else:
+            SECRETS.extend(credential.split('|', 1))
+    results, seen_uids, seen_credentials = [], set(), set()
     base = ''
-    if not cookies:
-        log('❌ 配置错误：缺少必填 NETEASE_COOKIE；兼容 NETEASE_COOKIES 或 NETEASE_MUSIC_U，每行一个账号')
-    if not dry:
+    configuration_error = not accounts
+    if not accounts:
+        log('❌ 请设置 NETEASE_COOKIE 或 NETEASE_PHONE_ACCOUNTS；兼容旧配置')
+    if any(kind == 'cookie' and not preview for kind, _, preview, _ in accounts):
         try:
             base = secure_url(os.getenv('NETEASE_API_BASE', '').strip())
         except ValueError:
             configuration_error = True
-            log('❌ 配置错误：请显式设置可信 NETEASE_API_BASE HTTPS 服务地址')
-    for index, cookie in enumerate(cookies, 1):
-        account = Account(index, cookie, base)
+            log('❌ Cookie 模式须设置可信的 NETEASE_API_BASE HTTPS 地址')
+    account_totals = dict.fromkeys(STATUS_LABELS, 0)
+    for index, (kind, credential, preview, legacy) in enumerate(accounts, 1):
         before = time.monotonic()
-        if configuration_error:
-            account.step('配置检查', lambda: ('failure', '全局 API 地址无效，未发送请求'))
-        elif not cookie_fields(cookie).get('MUSIC_U') or (
-            not legacy_alias and not cookie_fields(cookie).get('__csrf')):
-            account.step('凭据格式检查', lambda: ('failure', '缺少 MUSIC_U 或 __csrf；未发送请求'))
-        elif dry:
-            for title in ['登录状态', '手机签到', '网页签到', '云贝签到', '云贝连签奖励',
-                          '云贝奖励领取', '云贝余额', '黑胶乐签', 'VIP 每日奖励',
-                          'VIP 成长值及备用接口', 'VIP 成长值详情', '模拟听歌开关', '等级查询']:
-                account.step(title, lambda: ('skipped', 'DRY_RUN_OK：未发送请求，未执行副作用，不验证业务成功'))
-        elif account.step('登录状态', account.login):
-            for title, action in [('手机签到', lambda: account.sign(0)), ('网页签到', lambda: account.sign(1)),
-                                  ('云贝签到', account.yunbei_sign), ('云贝连签奖励', account.yunbei_progress),
-                                  ('云贝奖励领取', account.yunbei_tasks), ('云贝余额', account.yunbei_balance),
-                                  ('黑胶乐签', account.vip_sign), ('VIP 每日奖励', account.vip_missions),
-                                  ('VIP 成长值', account.vip_growth), ('VIP 成长值详情', account.vip_info),
-                                  ('模拟听歌', account.scrobble), ('等级查询', account.level)]:
-                account.step(title, action)
-        elapsed = round(time.monotonic() - before, 2)
-        log(f'账号 {index} 统计：总任务 {sum(account.stats.values())}，成功 {account.stats["success"]}，已完成 {account.stats["alreadyComplete"]}，跳过 {account.stats["skipped"]}，失败 {account.stats["failure"]}；耗时 {elapsed} 秒')
-        results.append({'index': index, **account.stats, 'elapsedSeconds': elapsed})
-    failed = sum(r['failure'] > 0 for r in results)
-    exit_code = 1 if configuration_error or failed else 0
-    status = 'configuration-error' if configuration_error else ('partial-failure' if failed and failed < len(cookies) else 'failure') if failed else 'dry-run' if dry else 'success'
-    summary = {'task': TITLE, 'mode': 'dry-run' if dry else 'live', 'status': status,
-               'accounts': len(cookies), 'succeeded': len(cookies) - failed if not configuration_error else 0,
-               'failed': len(cookies) if configuration_error else failed, 'accountResults': results,
+        profile_label = '手机号签到' if kind == 'phone' else 'Cookie 全能任务'
+        log(f'════ 账号 {index}/{len(accounts)} 开始 · {profile_label} · {"断网预演" if preview else "正式"} ════')
+        if kind == 'phone':
+            account = PhoneAccount(index, credential)
+            configured = account.configured()
+            signature = (kind, account.phone)
+            tasks = [('手机签到', account.mobile_sign)]
+        else:
+            account = Account(index, credential, base)
+            fields = cookie_fields(credential)
+            configured = fields.get('MUSIC_U') and (legacy or fields.get('__csrf')) and (preview or base)
+            signature = (kind, fields.get('MUSIC_U'))
+            tasks = [('手机签到', lambda: account.sign(0)), ('网页签到', lambda: account.sign(1)),
+                     ('云贝签到', account.yunbei_sign), ('云贝连签奖励', account.yunbei_progress),
+                     ('云贝奖励领取', account.yunbei_tasks), ('云贝余额', account.yunbei_balance),
+                     ('黑胶乐签', account.vip_sign), ('VIP 每日奖励', account.vip_missions),
+                     ('VIP 成长值', account.vip_growth), ('官方批量领取 VIP 成长值', account.vip_official_rewards),
+                     ('VIP 成长值详情', account.vip_info),
+                     ('模拟听歌', account.scrobble), ('等级查询', account.level)]
+        ready = False
+        reason = '前置验证未通过'
+        if not configured:
+            account.step('凭据检查', lambda: ('failure', '凭据格式或 API 配置不符合要求'))
+            account.step('登录状态')
+        elif signature in seen_credentials:
+            reason = '同一凭据已列出'
+            account.step('登录状态', reason=reason)
+        elif preview:
+            seen_credentials.add(signature)
+            reason = 'DRY_RUN_OK：凭据格式通过，未发出网络请求'
+            account.step('登录状态', reason=reason)
+        else:
+            seen_credentials.add(signature)
+            def login():
+                status, detail = account.login()
+                if account.uid and account.uid in seen_uids:
+                    return 'skipped', '同一网易云音乐账号已执行'
+                if account.uid:
+                    seen_uids.add(account.uid)
+                return status, detail
+            login_state = account.step('登录状态', login)
+            ready = login_state == 'success'
+            if login_state == 'skipped':
+                reason = '同一网易云音乐账号已执行'
+        for title, action in tasks:
+            account.step(title, action if ready and not account.stop else None,
+                         '服务保护已触发' if account.stop else reason)
+        outcome = ('failure' if account.stats['failure'] else 'skipped' if not ready else
+                   'alreadyComplete' if kind == 'phone' and account.stats['alreadyComplete'] else 'success')
+        account_totals[outcome] += 1
+        elapsed = round(time.monotonic() - before, 3)
+        for line in count_lines(account.stats):
+            log(line)
+        log(f'════ 账号 {index} 结束 · {STATUS_LABELS[outcome]} · 耗时 {elapsed:.3f} 秒 ════')
+        log(f'📊 账号进度 {index}/{len(accounts)} ({100 * index / len(accounts):.1f}%)')
+        results.append({'index': index, **account.stats, 'elapsedSeconds': elapsed,
+                        'mode': profile_label, 'status': outcome, 'stages': account.stages})
+    failed = account_totals['failure']
+    exit_code = int(configuration_error or failed > 0)
+    status = ('configuration-error' if configuration_error else
+              ('partial-failure' if failed < len(accounts) else 'failure') if failed else
+              'dry-run' if dry else 'success')
+    summary = {'task': TITLE, 'mode': mode, 'status': status, 'startTime': started_at,
+               'accounts': len(accounts), 'succeeded': account_totals['success'] + account_totals['alreadyComplete'],
+               'failed': failed, 'accountResults': results, 'accountStatistics': account_totals,
+               'taskStatistics': {key: sum(row[key] for row in results) for key in STATUS_LABELS},
                'exitCode': exit_code}
-    summary['notification'] = notify(summary, dry)
-    summary['elapsedSeconds'] = round(time.monotonic() - started, 2)
-    log('----------------------------------------')
-    log(f'最终状态：{status}；账号总数 {len(cookies)}，成功 {summary["succeeded"]}，失败 {summary["failed"]}')
-    log('子任务统计：' + '，'.join(f'{key}={sum(r[key] for r in results)}' for key in ['success', 'alreadyComplete', 'skipped', 'failure']))
-    log(f'总耗时 {summary["elapsedSeconds"]} 秒；通知：{summary["notification"]}；完成时间：{datetime.datetime.now().isoformat(timespec="seconds")}')
+    footer, _ = random_text(dry_run=dry or not accounts, timeout=3)
+    summary['notification'] = notify(summary, dry, footer)
+    summary['elapsedSeconds'] = round(time.monotonic() - started, 3)
+    summary['finishTime'] = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+    for line in summary_lines(summary):
+        log(line)
+    log(f'🏁 完成时间 {summary["finishTime"]} · 总耗时 {summary["elapsedSeconds"]:.3f} 秒 · {status} · 通知 {summary["notification"]}')
     print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+    print(footer)
     return exit_code
 
 

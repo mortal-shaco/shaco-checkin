@@ -21,6 +21,9 @@ ACTIVITY_CHECKIN_ACCOUNTS：每个非空行一个账号。推荐 JSON：
 「|数字用户ID」或「|site_hint」字段，可再追加；site_hint 须为上述关键字。
 在浏览器登录本人站点，使用自己的用户名与密码；user_id 可从 /api/user/self
 的 data.id 或请求头 New-Api-User 取得，不能凭用户名猜测。
+auto 只在明确识别活动中心状态后执行白银签到；星河与晚晚舟分别显式选择
+xingya 或 wanwanzhou。活动中心接口不存在时显示配置指引。站点需要验证或限流时
+立即停止该站点。旧明文站点以及跨站跳转需改用本人查证的官方 HTTPS 入口。
 ACTIVITY_CHECKIN_TIMEOUT：单次请求超时秒数，默认 30，范围 5..120。
 ACTIVITY_CHECKIN_DRY_RUN=1：完全断网预演，只校验配置，不声明业务成功。
 QINGLONG_NOTIFY=auto/1/0；QINGLONG_NOTIFY_SCRIPTS 与 QINGLONG_NOTIFY_DIR 见契约。
@@ -79,15 +82,107 @@ ICONS = {
     "warning": "⚠️",
     "failure": "❌",
 }
-USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-)
+USER_AGENT = "Qinglong-NewAPI-Activities/1"
 MAX_RESPONSE_BYTES = 1024 * 1024
+
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 
 class SafeError(Exception):
     """只允许固定的脱敏说明进入日志。"""
+
+
+class ServiceStop(SafeError):
+    """该站点要求交互或明确限制访问。"""
+
+
+class UncertainResponse(SafeError):
+    """网络或响应中断，无法确定服务端写入状态。"""
+
+
+class DuplicateAction(SafeError):
+    """该业务在此次运行已发送一次写请求。"""
 
 
 def clock():
@@ -126,11 +221,13 @@ def normalize_base_url(raw):
         raise SafeError("站点地址格式错误")
     try:
         parsed = urllib.parse.urlsplit(value)
+        port = parsed.port
     except ValueError as exc:
         raise SafeError("站点地址无法解析") from exc
-    if parsed.scheme not in ("https", "http") or not parsed.hostname:
-        raise SafeError("站点地址须为 http(s) 根地址且含主机名")
-    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+    if (parsed.scheme != "https" or not parsed.hostname or port == 0 or "\\" in value
+            or not value.isascii() or any(ord(char) < 32 or ord(char) == 127 for char in value)):
+        raise SafeError("站点地址须为本人确认的 HTTPS 根地址")
+    if parsed.username is not None or parsed.password is not None or "?" in value or "#" in value:
         raise SafeError("站点地址不能包含嵌入凭据、查询参数或片段")
     if parsed.path not in ("", "/"):
         raise SafeError("请填写站点根地址，不要带业务路径")
@@ -239,6 +336,40 @@ def load_accounts():
     return [parse_account_line(line, index) for index, line in enumerate(lines, 1)]
 
 
+def site_key(url):
+    parsed = urllib.parse.urlsplit(url)
+    return parsed.hostname, parsed.port or 443
+
+
+def check_service_stop(status, headers=None, payload=None, text=""):
+    if status in (403, 409, 423, 429) or (status == 503 and headers and headers.get("Retry-After")):
+        raise ServiceStop("站点拒绝访问、会话已满或限制请求；请在站点本人处理")
+    if headers and headers.get("cf-mitigated", "").lower() == "challenge":
+        raise ServiceStop("站点要求交互验证；请在站点本人处理")
+    fields = [payload]
+    if isinstance(payload, dict):
+        fields.extend((payload.get("error"), payload.get("data")))
+    for field in fields:
+        if isinstance(field, str):
+            text += " " + field.lower()
+        if isinstance(field, dict):
+            text += " " + " ".join(str(field[key]).lower() for key in
+                                   ("message", "msg", "code", "detail", "reason", "error_code")
+                                   if isinstance(field.get(key), (str, int)))
+            if any(field.get(key) is True for key in
+                   ("require_2fa", "require_mfa", "require_captcha", "require_verification",
+                    "requires_verification", "captcha_required", "require_pow", "pow_required")):
+                raise ServiceStop("站点要求交互验证；请在站点本人处理")
+    markers = ("captcha", "turnstile", "cf-challenge", "challenge-platform", "just a moment",
+               "proof of work", "工作量证明", "challenge_required", "verification_required",
+               "verification required", "mfa_required", "2fa_required", "人机验证", "验证码",
+               "人工验证", "二次验证", "安全验证", "身份验证", "限流", "请求频繁", "操作频繁",
+               "稍后再试", "会话数已满", "rate limit", "rate_limit", "too many requests",
+               "auth_session_limit", "auth_session_issuance_limit", "login session limit")
+    if any(marker in text for marker in markers) or re.search(r"(?<![a-z])pow(?![a-z])", text):
+        raise ServiceStop("站点要求验证或限制请求；请在站点本人处理")
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -248,6 +379,7 @@ class HttpClient:
     def __init__(self, timeout, dry_run=False):
         self.timeout = timeout
         self.dry_run = dry_run
+        self.sent_actions = set()
         self.opener = urllib.request.build_opener(
             urllib.request.ProxyHandler({}), NoRedirect()
         )
@@ -272,19 +404,24 @@ class HttpClient:
                 status = response.getcode()
                 raw = response.read(MAX_RESPONSE_BYTES + 1)
                 location = response.headers.get("Location", "")
+                response_headers = response.headers
         except urllib.error.HTTPError as error:
             status = error.code
-            location = error.headers.get("Location", "") if error.headers else ""
+            response_headers = error.headers
+            location = response_headers.get("Location", "") if response_headers else ""
             try:
                 raw = error.read(MAX_RESPONSE_BYTES + 1)
             except Exception:
                 raw = b""
             finally:
                 error.close()
-            if allow_redirect_location and status in (301, 302, 303, 307, 308):
-                return status, None, location
         except Exception as exc:
-            raise SafeError("网络、超时或 TLS 校验失败") from exc
+            raise UncertainResponse("网络、超时或 TLS 校验失败") from exc
+        check_service_stop(status, headers=response_headers)
+        if 300 <= status < 400:
+            if allow_redirect_location and status in (307, 308):
+                return status, None, location
+            raise ServiceStop("站点登录或业务发生非授权重定向；请在站点本人处理")
         if len(raw) > MAX_RESPONSE_BYTES:
             raise SafeError("响应超过大小限制")
         if not raw:
@@ -292,9 +429,21 @@ class HttpClient:
         try:
             text = raw.decode("utf-8")
             data = json.loads(text)
-        except (UnicodeError, ValueError):
+        except (UnicodeError, ValueError, RecursionError):
             data = None
+            check_service_stop(status, text=raw.decode("utf-8", errors="replace").lower())
+        check_service_stop(status, payload=data)
         return status, data, location
+
+    def claim_once(self, url, headers, body=None):
+        account = headers["New-Api-User"]
+        if not re.fullmatch(r"0*[1-9][0-9]{0,17}", account):
+            raise SafeError("缺少可核实的本人数字 UID，暂未提交")
+        key = (site_key(url), int(account), urllib.parse.urlsplit(url).path)
+        if key in self.sent_actions:
+            raise DuplicateAction("同一站点和账号本轮已发送此项写请求")
+        self.sent_actions.add(key)
+        return self.request(url, method="POST", headers=headers, body=body)
 
 
 def auth_headers(base_url, jwt, user_id, referer_path="/activities/checkin"):
@@ -342,25 +491,22 @@ def jwt_login(http, base_url, username, password):
     )
     if status in (401, 403):
         raise SafeError("登录凭据无效")
-    if isinstance(data, dict):
+    if status == 200 and isinstance(data, dict):
         token = (
             (data.get("data") or {}).get("access_token")
             if isinstance(data.get("data"), dict)
             else None
         )
-        if isinstance(token, str) and token:
+        if not reported_failure(data) and isinstance(token, str) and token and token.isascii() and not any(
+                char.isspace() or ord(char) < 32 or ord(char) == 127 for char in token):
             user = (data.get("data") or {}).get("user") if isinstance(data.get("data"), dict) else {}
             if not isinstance(user, dict):
                 user = {}
             return token, user
         message = extract_message(data)
         if is_session_limit_message(data.get("code"), message):
-            raise SafeError(
-                "登录会话数已满（AUTH_SESSION_LIMIT）：账号密码正确，但别处仍有登录会话占名额。"
-                "请在已登录设备打开「登录会话」并退出其他会话；无法进入时重置密码使全部会话失效后重试"
-            )
-        if status == 200:
-            raise SafeError("登录失败：{}".format(redact_text(message, [])))
+            raise ServiceStop("登录会话数已满，请在已登录设备查看「登录会话」")
+        raise SafeError("登录业务失败，请核对官方会话或账号")
     if status != 200 or not isinstance(data, dict):
         raise SafeError("登录失败（HTTP {}）".format(status))
     raise SafeError("登录失败：未返回 JWT")
@@ -376,232 +522,200 @@ def identity_from_user(user, secrets):
     return ""
 
 
-def query_activity_today(http, base_url, headers, today=None):
-    """只读复查活动中心今日签到：返回 (state_or_None, detail, silver)。"""
-    status, payload, _ = http.request(
-        "{}/api/user/activities/status".format(base_url), headers=headers
-    )
-    if status == 404:
-        return None, "该站没有活动中心接口", 0
-    if status in (401, 403):
-        raise SafeError("活动中心状态查询凭据无效")
-    if status != 200 or not isinstance(payload, dict):
-        raise SafeError("活动中心状态查询失败（HTTP {}）".format(status))
-    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
-    checkin = data.get("checkin") if isinstance(data.get("checkin"), dict) else {}
-    if not checkin:
-        return None, "该站无活动中心数据", 0
-    day = today if today is not None else data.get("today")
-    calendar = checkin.get("calendar") if isinstance(checkin.get("calendar"), list) else []
-    records = [item for item in calendar if isinstance(item, dict) and item.get("day") == day]
-    if records:
-        silver = records[0].get("silver", 0)
-        if not isinstance(silver, (int, float)) or isinstance(silver, bool):
-            silver = 0
-        return "alreadyComplete", "今日已签到（+{} 白银）".format(int(silver)), int(silver)
-    return False, "活动中心显示今日未签到", 0
+def activity_data(status, payload):
+    if (status != 200 or not isinstance(payload, dict) or reported_failure(payload)
+            or not isinstance(payload.get("data"), dict)):
+        raise SafeError("活动中心未确认有效签到状态")
+    data = payload["data"]
+    checkin = data.get("checkin")
+    today = data.get("today")
+    if (not isinstance(checkin, dict) or not isinstance(checkin.get("calendar"), list)
+            or not isinstance(today, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", today)):
+        raise SafeError("活动中心今日日期或签到日历缺少有效状态")
+    return data
+
+
+def activity_today(data, expected_day=None):
+    if expected_day is not None and data["today"] != expected_day:
+        raise SafeError("签到状态复查时服务端日期已改变")
+    for item in data["checkin"]["calendar"]:
+        if isinstance(item, dict) and item.get("day") == data["today"]:
+            silver = item.get("silver")
+            return True, silver if type(silver) is int and silver >= 0 else None
+    return False, None
+
+
+def query_activity_today(http, base_url, headers, today):
+    status, payload, _ = http.request(f"{base_url}/api/user/activities/status", headers=headers)
+    return activity_today(activity_data(status, payload), expected_day=today)
+
+
+def silver_detail(state, silver):
+    return f"{state}（+{silver} 白银）" if silver is not None else state
 
 
 def looks_like_already_done(message):
-    text = str(message or "")
-    low = text.lower()
-    return "already" in low or "已签到" in text or "已领取" in text
+    text = str(message or "").strip().lower()
+    return any(marker in text for marker in
+               ("今日已签到", "今天已签到", "已完成今日签到", "今日已领取", "今天已领取",
+                "already checked in", "already signed in", "already claimed"))
 
 
-def checkin_activity_center(http, base_url, jwt, user_id):
-    headers = auth_headers(base_url, jwt, user_id)
-    status, payload, _ = http.request(
-        "{}/api/user/activities/status".format(base_url), headers=headers
-    )
-    if status in (401, 403):
-        raise SafeError("活动中心状态查询凭据无效")
-    if status != 200 or not isinstance(payload, dict):
-        raise SafeError("活动中心状态查询失败（HTTP {}）".format(status))
-    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
-    checkin = data.get("checkin") if isinstance(data.get("checkin"), dict) else {}
-    today = data.get("today")
-    calendar = checkin.get("calendar") if isinstance(checkin.get("calendar"), list) else []
-    today_records = [item for item in calendar if isinstance(item, dict) and item.get("day") == today]
-    if today_records:
-        silver = today_records[0].get("silver", 0)
-        if not isinstance(silver, (int, float)) or isinstance(silver, bool):
-            silver = 0
-        return "alreadyComplete", "今日已签到（+{} 白银）".format(int(silver))
+def checkin_activity_center(http, base_url, headers, data):
+    checked, silver = activity_today(data)
+    if checked:
+        return "alreadyComplete", silver_detail("今日已签到", silver)
+    config = data.get("config")
+    if data.get("paused") or (isinstance(config, dict) and config.get("enabled") is False):
+        return "skipped", "活动中心签到未启用或已暂停"
 
-    config = data.get("config") if isinstance(data.get("config"), dict) else {}
-    if data.get("paused") or not config.get("enabled", True):
-        raise SafeError("活动中心签到未启用或已暂停")
-
-    request_id = str(uuid.uuid4())
     try:
-        status, result, _ = http.request(
-            "{}/api/user/activities/command".format(base_url),
-            method="POST",
-            headers=headers,
-            body={"kind": "checkin", "target": None, "request_id": request_id},
+        status, result, _ = http.claim_once(
+            f"{base_url}/api/user/activities/command", headers,
+            {"kind": "checkin", "target": None, "request_id": str(uuid.uuid4())},
         )
-    except SafeError as error:
-        # 超时/连接重置不等于未入账：短暂等待后只读复查。
-        detail = str(error)
-        if "网络" in detail or "超时" in detail or "TLS" in detail:
-            time.sleep(2)
-            try:
-                state, why, _silver = query_activity_today(http, base_url, headers, today=today)
-            except SafeError:
-                raise SafeError("签到命令异常，且复查失败：{}".format(detail)) from None
-            if state == "alreadyComplete":
-                return state, "签到请求超时，复查确认{}".format(why)
-        raise
+    except UncertainResponse:
+        time.sleep(2)
+        checked, silver = query_activity_today(http, base_url, headers, data["today"])
+        if checked:
+            return "alreadyComplete", silver_detail("写请求响应不明，复查确认今日已签到", silver)
+        raise SafeError("签到写请求结果未确认；本轮停止，未重发") from None
 
-    if status in (401, 403):
-        raise SafeError("签到命令凭据无效")
-    if not isinstance(result, dict):
-        raise SafeError("签到命令响应无效（HTTP {}）".format(status))
-    if not result.get("success"):
-        message = extract_message(result)
-        if looks_like_already_done(message):
-            try:
-                state, why, silver = query_activity_today(http, base_url, headers, today=today)
-            except SafeError:
-                return "alreadyComplete", redact_text(message, [])[:120]
-            if state == "alreadyComplete":
-                return state, why
-            return "alreadyComplete", redact_text(message, [])[:120]
-        raise SafeError("活动中心签到失败：{}".format(redact_text(message, [])))
-
-    silver = 0
-    try:
-        state, why, silver = query_activity_today(http, base_url, headers, today=today)
-        if state == "alreadyComplete":
-            return "success", "签到成功（+{} 白银）".format(silver)
-    except SafeError:
-        silver = 0
-    return "success", "签到成功（+{} 白银）".format(silver)
+    if status != 200 or not isinstance(result, dict):
+        raise SafeError("活动中心签到未确认有效回执")
+    success = result.get("success") is True
+    if not success and not looks_like_already_done(extract_message(result)):
+        raise SafeError("活动中心签到业务失败")
+    checked, silver = query_activity_today(http, base_url, headers, data["today"])
+    if not checked:
+        raise SafeError("签到回执未得到今日状态复查确认")
+    state = "success" if success else "alreadyComplete"
+    detail = "签到成功" if success else "今日已签到"
+    return state, silver_detail(detail, silver)
 
 
 def checkin_xingya(http, base_url, jwt, user_id):
     headers = auth_headers(base_url, jwt, user_id, referer_path="/personal")
-    status, result, _ = http.request(
-        "{}/api/user/xingya-daily-claim".format(base_url),
-        method="POST",
-        headers=headers,
-    )
-    if status in (401, 403):
-        raise SafeError("星河领取凭据无效")
-    if not isinstance(result, dict):
-        raise SafeError("星河领取响应无效（HTTP {}）".format(status))
+    status, result, _ = http.claim_once(f"{base_url}/api/user/xingya-daily-claim", headers)
+    if status != 200 or not isinstance(result, dict):
+        raise SafeError("星河领取未确认有效回执")
     data = result.get("data") if isinstance(result.get("data"), dict) else {}
-    if result.get("success") or data:
-        quota = data.get("quota_awarded", 0)
-        if not isinstance(quota, (int, float)) or isinstance(quota, bool):
-            quota = 0
-        if data.get("already_claimed"):
-            return "alreadyComplete", "今日已领取（{} 额度）".format(int(quota))
-        return "success", "签到成功（+{} 额度）".format(int(quota))
-    message = extract_message(result)
-    if looks_like_already_done(message):
-        return "alreadyComplete", redact_text(message, [])[:120]
-    raise SafeError("星河领取失败：{}".format(redact_text(message, [])))
+    if reported_failure(result):
+        if looks_like_already_done(extract_message(result)) and result.get("success") is False:
+            return "alreadyComplete", "今日已领取"
+        raise SafeError("星河领取业务失败")
+    if data.get("already_claimed") is True:
+        return "alreadyComplete", "今日已领取"
+    quota = data.get("quota_awarded")
+    if type(quota) is not int or quota < 0:
+        raise SafeError("星河领取回执缺少有效的奖励额度")
+    if result.get("success") is not True and data.get("already_claimed") is not False:
+        raise SafeError("星河领取回执缺少明确业务结果")
+    return "success", f"签到成功（+{quota} 额度）"
 
 
-def is_activity_center_site(http, base_url, jwt, user_id):
-    headers = auth_headers(base_url, jwt, user_id)
-    try:
-        status, _, _ = http.request(
-            "{}/api/user/activities/status".format(base_url), headers=headers
-        )
-    except SafeError:
-        return False
-    return status != 404
 
 
-def checkin_wanwanzhou(http, base_url, username, password):
+def checkin_wanwanzhou(http, base_url, username, password, expected_uid):
     login_body = {"username": username, "email": username, "password": password}
     headers = {"Content-Type": "application/json"}
+    login_path = "/api/v1/auth/login"
+    login_url = base_url + login_path
     status, data, location = http.request(
-        "{}/api/v1/auth/login".format(base_url),
-        method="POST",
-        headers=headers,
-        body=login_body,
-        allow_redirect_location=True,
+        login_url, method="POST", headers=headers, body=login_body, allow_redirect_location=True,
     )
-    current_base = base_url
-    if status in (301, 302, 303, 307, 308):
-        if not isinstance(location, str) or not location.startswith("https://"):
-            raise SafeError("登录重定向目标不安全，已停止")
-        parsed = urllib.parse.urlsplit(location)
-        current_base = "{}://{}".format(parsed.scheme, parsed.netloc)
-        status, data, _ = http.request(
-            location,
-            method="POST",
-            headers=headers,
-            body=login_body,
-        )
-    if status in (401, 403):
-        raise SafeError("晚晚舟登录凭据无效")
-    if not isinstance(data, dict):
-        raise SafeError("晚晚舟登录失败（HTTP {}）".format(status))
-    token = (data.get("data") or {}).get("access_token") if isinstance(data.get("data"), dict) else None
-    if not isinstance(token, str) or not token:
-        raise SafeError("晚晚舟登录失败：{}".format(redact_text(extract_message(data), [])))
-    user = (data.get("data") or {}).get("user") if isinstance(data.get("data"), dict) else {}
-    if not isinstance(user, dict):
-        user = {}
-    user_id = user.get("id")
+    if status in (307, 308):
+        if not location:
+            raise ServiceStop("晚晚舟登录重定向缺少目标")
+        target = urllib.parse.urljoin(login_url, location)
+        try:
+            parsed = urllib.parse.urlsplit(target)
+            safe = parsed.scheme == "https" and site_key(target) == site_key(base_url)
+        except ValueError:
+            safe = False
+        if (not safe or parsed.path != login_path + "/" or parsed.username is not None
+                or parsed.password is not None or "?" in target or "#" in target
+                or "\\" in target or any(char.isspace() for char in target)):
+            raise ServiceStop("晚晚舟登录跳转离开本人站点的认证入口；已停止")
+        status, data, _ = http.request(target, method="POST", headers=headers, body=login_body)
+    if status != 200 or reported_failure(data):
+        raise SafeError("晚晚舟登录失败，未确认本人会话")
+    details = data.get("data") if isinstance(data.get("data"), dict) else {}
+    token = details.get("access_token")
+    if not isinstance(token, str) or not token or not token.isascii() or any(
+            char.isspace() or ord(char) < 32 or ord(char) == 127 for char in token):
+        raise SafeError("晚晚舟登录回执缺少有效会话")
+    user = details.get("user") if isinstance(details.get("user"), dict) else {}
+    user_id = resolve_user_id(expected_uid, user.get("id"))
     auth = {
-        "Authorization": "Bearer {}".format(token),
-        "New-Api-User": str(user_id or ""),
+        "Authorization": f"Bearer {token}",
+        "New-Api-User": user_id,
         "Content-Type": "application/json",
     }
-    status, status_payload, _ = http.request(
-        "{}/api/v1/user/checkin".format(current_base), headers=auth
-    )
-    if status in (401, 403):
-        raise SafeError("晚晚舟状态查询凭据无效")
-    if not isinstance(status_payload, dict):
-        raise SafeError("晚晚舟状态查询失败（HTTP {}）".format(status))
-    sdata = status_payload.get("data") if isinstance(status_payload.get("data"), dict) else {}
+    url = base_url + "/api/v1/user/checkin"
+    status, status_payload, _ = http.request(url, headers=auth)
+    if status != 200 or reported_failure(status_payload) or not isinstance(status_payload.get("data"), dict):
+        raise SafeError("晚晚舟未确认有效签到状态")
+    sdata = status_payload["data"]
+    checked = sdata.get("checked_in_today")
+    if type(checked) is not bool:
+        raise SafeError("晚晚舟未确认今日签到标记")
     identity = identity_from_user(user, [password, token, username])
-    if sdata.get("checked_in_today"):
+    if checked:
         return "alreadyComplete", "今日已签到", identity
-    if not sdata.get("unlocked", True):
-        need = sdata.get("invites_needed", 0)
-        if not isinstance(need, int):
-            need = 0
-        raise SafeError("签到未解锁：还需邀请 {} 人".format(need))
-
-    status, result, _ = http.request(
-        "{}/api/v1/user/checkin".format(current_base),
-        method="POST",
-        headers=auth,
-    )
-    if status in (401, 403):
-        raise SafeError("晚晚舟签到凭据无效")
-    if not isinstance(result, dict):
-        raise SafeError("晚晚舟签到响应无效（HTTP {}）".format(status))
+    if sdata.get("unlocked") is not True:
+        need = sdata.get("invites_needed")
+        if type(need) is int and need > 0:
+            raise SafeError(f"晚晚舟签到未解锁，站点显示还需邀请 {need} 人")
+        raise SafeError("晚晚舟未确认签到已解锁")
+    status, result, _ = http.claim_once(url, auth)
+    if status != 200 or not wanwanzhou_ok(result):
+        raise SafeError("晚晚舟签到业务失败或回执未确认")
     rdata = result.get("data") if isinstance(result.get("data"), dict) else {}
-    if result.get("code") == 0 or rdata:
-        if rdata.get("already_checked_in"):
-            return "alreadyComplete", "今日已签到", identity
-        message = rdata.get("message")
-        if isinstance(message, str) and message.strip():
-            detail = "签到成功（{}）".format(redact_text(message.strip(), [password, token])[:80])
-        else:
-            detail = "签到成功"
-        return "success", detail, identity
-    raise SafeError("晚晚舟签到失败：{}".format(redact_text(extract_message(result), [])))
+    if rdata.get("already_checked_in") is True:
+        return "alreadyComplete", "今日已签到", identity
+    status, confirmed, _ = http.request(url, headers=auth)
+    if (status != 200 or reported_failure(confirmed) or not isinstance(confirmed.get("data"), dict)
+            or confirmed["data"].get("checked_in_today") is not True):
+        raise SafeError("晚晚舟写回执未得到今日状态复查确认")
+    return "success", "签到成功", identity
+
+
+def reported_failure(payload):
+    if not isinstance(payload, dict) or payload.get("success") is False:
+        return True
+    code = payload.get("code")
+    return code is not None and not (type(code) is int and code in (0, 200) or code in ("0", "200"))
+
+
+def wanwanzhou_ok(payload):
+    if reported_failure(payload):
+        return False
+    return payload.get("success") is True or type(payload.get("code")) is int and payload["code"] == 0
+
+
+def resolve_user_id(expected, observed):
+    expected = str(expected or "")
+    observed = str(observed or "")
+    valid = r"0*[1-9][0-9]{0,17}"
+    if re.fullmatch(valid, observed):
+        if expected and (not re.fullmatch(valid, expected) or int(expected) != int(observed)):
+            raise SafeError("登录返回的本人 UID 和配置不一致")
+        return observed
+    if re.fullmatch(valid, expected):
+        return expected
+    raise SafeError("登录未返回可核实的本人数字 UID")
 
 
 def run_activity_flow(http, account, jwt, user_id):
-    hint = account["site_hint"]
+    base_url, hint = account["url"], account["site_hint"]
     if hint == "xingya":
-        return checkin_xingya(http, account["url"], jwt, user_id)
-    if hint == "activity_center":
-        return checkin_activity_center(http, account["url"], jwt, user_id)
-    if is_activity_center_site(http, account["url"], jwt, user_id):
-        return checkin_activity_center(http, account["url"], jwt, user_id)
-    state, detail = checkin_xingya(http, account["url"], jwt, user_id)
-    return state, detail
+        return checkin_xingya(http, base_url, jwt, user_id)
+    headers = auth_headers(base_url, jwt, user_id)
+    status, payload, _ = http.request(f"{base_url}/api/user/activities/status", headers=headers)
+    if status == 404 and hint == "auto":
+        raise SafeError("站点未提供活动中心状态；查明官网业务后显式设置 site_hint")
+    return checkin_activity_center(http, base_url, headers, activity_data(status, payload))
 
 
 class AccountRunner:
@@ -681,13 +795,16 @@ def run_account(runner, account, http, dry_run):
 
     if account["site_hint"] == "wanwanzhou":
         def wanwanzhou():
-            state, detail, identity = checkin_wanwanzhou(
-                http, account["url"], account["username"], account["password"]
-            )
-            return state, detail, identity
+            try:
+                state, detail, identity = checkin_wanwanzhou(
+                    http, account["url"], account["username"], account["password"], account["user_id"]
+                )
+            except DuplicateAction as error:
+                state, detail, identity = "skipped", str(error), ""
+            return state, detail, (state, identity)
 
         runner.skip(2, "账号密码登录", "晚晚舟流程内嵌登录，随后统一提取公开身份")
-        identity = runner.stage(3, "识别站点并签到", wanwanzhou)
+        state, identity = runner.stage(3, "识别站点并签到", wanwanzhou)
         if identity:
             runner.identity = identity
             runner.stage(
@@ -697,9 +814,7 @@ def run_account(runner, account, http, dry_run):
             )
         else:
             runner.skip(4, "公开身份提取", "登录响应未提供可显示公开身份，使用账号序号")
-        runner.status = (
-            "alreadyComplete" if runner.stats["alreadyComplete"] else "success"
-        )
+        runner.status = state
         return
 
     def login():
@@ -720,14 +835,15 @@ def run_account(runner, account, http, dry_run):
     else:
         runner.skip(3, "公开身份提取", "登录响应未提供可显示公开身份，使用账号序号")
 
-    user_id = account["user_id"] or (str(user.get("id")) if isinstance(user.get("id"), (int, str)) else None)
-
     def checkin():
-        state, detail = run_activity_flow(http, account, token, user_id)
-        return state, detail, None
+        uid = resolve_user_id(account["user_id"], user.get("id"))
+        try:
+            state, detail = run_activity_flow(http, account, token, uid)
+        except DuplicateAction as error:
+            state, detail = "skipped", str(error)
+        return state, detail, state
 
-    runner.stage(4, "识别站点并签到", checkin)
-    runner.status = "alreadyComplete" if runner.stats["alreadyComplete"] else "success"
+    runner.status = runner.stage(4, "识别站点并签到", checkin)
 
 
 PY_NOTIFY_RUNNER = r'''
@@ -892,6 +1008,8 @@ def main():
     accounts = []
     parsed = []
     config_error = None
+    stopped_sites = set()
+    processed_accounts = set()
     log("========== {} ==========".format(TITLE))
     try:
         if dry_setting not in TRUE_VALUES | FALSE_VALUES:
@@ -914,8 +1032,20 @@ def main():
         for number, account in enumerate(parsed, 1):
             runner = AccountRunner(number)
             accounts.append(runner)
+            site = site_key(account["url"])
+            identity = (site, account["username"], account["site_hint"])
             try:
-                run_account(runner, account, http, dry_run)
+                if not dry_run and (site in stopped_sites or identity in processed_accounts):
+                    runner.status = "skipped"
+                    reason = ("站点先前要求验证或限制请求，已停止该站点" if site in stopped_sites
+                              else "此次运行已处理相同站点、账号和业务模式")
+                    runner.skip(1, "核对站点和账号", reason)
+                else:
+                    processed_accounts.add(identity)
+                    run_account(runner, account, http, dry_run)
+            except ServiceStop:
+                stopped_sites.add(site)
+                runner.status = "failure"
             except SafeError:
                 runner.status = "failure"
             except Exception:
@@ -928,7 +1058,7 @@ def main():
 
     counts = {
         state: sum(item.status == state for item in accounts)
-        for state in ("success", "alreadyComplete", "failure", "dry-run")
+        for state in ("success", "alreadyComplete", "failure", "skipped", "dry-run")
     }
     account_total = len(parsed) if not config_error else 0
     succeeded = counts["success"] + counts["alreadyComplete"]
@@ -946,6 +1076,8 @@ def main():
         if failed
         else "dry-run"
         if dry_run
+        else "skipped"
+        if not succeeded and counts["skipped"]
         else "success"
     )
     tasks = {key: sum(account.stats[key] for account in accounts) for key in STATES}
@@ -957,10 +1089,15 @@ def main():
         counts["dry-run"],
         "是" if config_error else "否",
     )
+    body += "跳过账号 {}。阶段任务总数 {}，成功 {}，已完成 {}，跳过 {}，失败 {}。".format(
+        counts["skipped"], sum(tasks.values()), tasks["success"], tasks["alreadyComplete"],
+        tasks["skipped"], tasks["failure"],
+    )
     log("阶段 5 通知：开始")
     notification_started = time.monotonic()
+    _ql_run_footer, _ = random_text(dry_run=dry_run or bool(stopped_sites), timeout=3.0)
     try:
-        notification = notify(body, dry_run)
+        notification = notify((body + "\n" + _ql_run_footer), dry_run)
     except Exception:
         notification = "unavailable-or-failed"
         log("通知：⚠️ 适配器发现或调用失败；保留业务退出码")
@@ -969,12 +1106,13 @@ def main():
     elapsed = round(time.monotonic() - started, 2)
     log("--------------------------------------------------------")
     log(
-        "任务统计：账号 {}，成功 {}（含已完成 {}），失败 {}，预演 {}".format(
+        "任务统计：账号 {}，成功 {}（含已完成 {}），失败 {}，预演 {}，跳过 {}".format(
             account_total if not config_error else 0,
             succeeded,
             counts["alreadyComplete"],
             failed,
             counts["dry-run"],
+            counts["skipped"],
         )
     )
     log(
@@ -1004,6 +1142,7 @@ def main():
                 "alreadyComplete": counts["alreadyComplete"],
                 "failure": failed,
                 "dryRun": counts["dry-run"],
+                "skippedAccounts": counts["skipped"],
                 "configurationError": bool(config_error),
                 "tasks": tasks,
                 "notification": notification,
@@ -1017,6 +1156,7 @@ def main():
         ),
         flush=True,
     )
+    print(_ql_run_footer, flush=True)
     return exit_code
 
 

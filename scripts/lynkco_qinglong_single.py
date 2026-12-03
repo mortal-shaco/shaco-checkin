@@ -2,38 +2,16 @@
 # -*- coding: utf-8 -*-
 # name: 领克App每日签到分享
 # cron: 51 9 * * *
-"""
-领克App独立维护版；来源 zhaosongbing/LynkCoHelper-QingLong，MIT 许可。
-合并来源 zcc0077/lynkco-daily（MIT）。作者：小八；抖音：小八的03；官网：https://xbcars.cn
-保留原生网关签名、AppCode→HMAC续期、静态令牌回退、签到、积分及文章分享。
-原始文件未附独立版权声明；原作者署名及 MIT 许可在本文件保留。
-
-参数：LYNKCO_ACCOUNTS 每个非空行是一个 JSON 对象：
-  refreshToken、deviceId 配套，或 token；可同时设置 token 作续期失败回退。
-从本人领克App登录/刷新请求中获取 centerTokenDto.token、refreshToken 与 deviceId。
-LYNKCO_APP_SECRETS 是 JSON 对象，字段 nativeAppKey、nativeAppSecret、
-nativeAppCode、glDevId；从本人合法获取的App配置/请求头取得，不提供内置密钥。
-兼容旧 LYNKCO_REFRESH_TOKEN、LYNKCO_DEVICE_ID、LYNKCO_TOKEN，每行一个值，
-按行配对；不以 & 或 @ 分账号，不广播单个设备标识到多个账号。
-LYNKCO_ENV_FILE 仅在显式设置时读取旧配置，不回写；多账号不读取其 user 段。
-LYNKCO_DO_SHARE 默认1，设0只签到和查积分；分享只上报文章，不发布文本。
-LYNKCO_SHARE_MODE 默认simple，设full使用完整三步链，需 LYNKCO_CONTENT_ID；
-simple失败且提供CONTENT_ID时保留完整链回退。可用LYNKCO_ARTICLE_ID固定文章。
-LYNKCO_TIMEOUT默认30秒，LYNKCO_ENERGY_DELAY默认5秒。
-LYNKCO_DRY_RUN=1完全断网，检查配置与演练步骤，不宣称真实业务成功。
-QINGLONG_NOTIFY默认auto，按清单选择；兼容LYNKCO_QL_NOTIFY。可选Bark通知变量保留。
-LYNKCO_TASK_MODE默认daily；status只查状态、积分、任务列表和成长值（配置刷新令牌时仍续期）。
-LYNKCO_QUERY_TASKS、LYNKCO_QUERY_GROWTH默认0，可在daily模式分别启用额外查询。
-LYNKCO_LATEST_ARTICLE_LIMIT默认0，设1至50可在原有五页查找基础上按详情时间选文章。
-LYNKCO_SHARE_DELAY_SECONDS默认0，显式配置时在签到后、分享前等待（0至3600秒）。
-LYNKCO_SHARE_URL可指定本人从App复制的HTTPS分享链接，支持文章、动态、活动、商品、专题。
-LYNKCO_BUSINESS_NO、LYNKCO_FIRST_CLASSIFICATION、LYNKCO_SECOND_CLASSIFICATION可显式覆盖链接字段。
-LYNKCO_SHARE_CODE可提供一次性分享码，仅影响显式目标的简化链；完整链仍重新取码。
-非文章目标必须提供匹配的分享链接；未设置新参数时保留原有文章查询及回退链。
-LYNKCO_FETCH_ACCOUNT_NAME默认0，设1从/auth/user/info查询官方账号身份。
-LYNKCO_APP_CODE、LYNKCO_CA_KEY、LYNKCO_CA_SECRET兼容为对应原生配置别名。
-额外查询接口来自上游源码，尚未做在线核验；启用后查询失败会使账号失败。
-不自动安装依赖，不运行ADB或交互短信登录/验证码服务器，不缓存或写入凭据。
+"""领克账号签到、能量及成长任务。本人正常登录领克 App 后配置同账号令牌。
+LYNKCO_ACCOUNTS 每行 JSON，字段 token 或 refreshToken、deviceId，旧 LYNKCO_* 变量可沿用。
+LYNKCO_APP_SECRETS 填写本人已授权的领克网关参数，兼容已显式设置的旧 LYNK_* 签名名。
+原每日 09:51 使用本文件。旧 ql_lynk.py 的 10:56 使用 LYNKCO_MODE=legacy 运行本文件；
+旧 LYNK_ACCOUNTS、LYNK_REFRESH_TOKEN、LYNK_DEVICE_ID、LYNK_TOKEN_B 和命令参数仍可使用。
+旧模式保留本人私有轮换缓存、本人配置的分享参与账号及手工分享链接。
+需要短信、极验和设备校验时请在领克官方 App 完成，随后使用本人有效会话。
+LYNKCO_TASK_MODE=status 只查询业务状态；daily 保留签到与已授权分享。
+LYNKCO_SHARE_URL 可填本人从领克 App 复制的合法分享链接，或通过 LYNKCO_SHARE_CODE 填本人有效码。
+LYNKCO_DRY_RUN=1 或 LYNK_DRY_RUN=1 完全断网预演。正式通知遵守原选择及开关。
 """
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
@@ -56,22 +34,110 @@ _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 # THE SOFTWARE.
 
+import argparse
 import base64
+import fnmatch
+import fcntl
+import re
+import stat
+import tempfile
 import hashlib
 import hmac
 import importlib.util
 import json
-import re
-import fnmatch
 import os
 import socket
 import subprocess
 import sys
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
-from urllib.parse import urlencode, quote, urlsplit, parse_qsl
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+# qinglong-random-text: begin
+import json as _ql_text_json
+import random as _ql_text_random
+import re as _ql_text_re
+import urllib.error as _ql_text_error
+import urllib.request as _ql_text_request
+
+_QL_RANDOM_TEXT_URL = "https://v1.hitokoto.cn/?encode=json"
+_QL_RANDOM_TEXT_FALLBACKS = (
+    "保持热爱，奔赴山海。",
+    "一路向前，沿途都是风景。",
+    "今天也是元气满满的一天。",
+    "心中有方向，脚下有力量。",
+    "享受旅程，也享受抵达。",
+)
+
+
+def _ql_text_one_line(value):
+    if not isinstance(value, str):
+        return ""
+    return _ql_text_re.sub(r"[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", value).strip()
+
+
+def fetch_random_text(timeout=8.0, max_length=280):
+    """Read a public sentence without sending account headers or parameters."""
+    req = _ql_text_request.Request(
+        _QL_RANDOM_TEXT_URL,
+        method="GET",
+        headers={"Accept": "application/json", "User-Agent": "qinglong-random-text/1.0"},
+    )
+    try:
+        with _ql_text_request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(16_385)
+            if len(raw) > 16_384:
+                return None, "文案接口响应超过 16 KiB"
+            charset = response.headers.get_content_charset() or "utf-8"
+            payload = _ql_text_json.loads(raw.decode(charset))
+    except _ql_text_error.HTTPError as error:
+        code = error.code
+        if error.fp is not None:
+            error.close()
+        return None, f"HTTP {code}"
+    except TimeoutError:
+        return None, "文案请求超时"
+    except OSError:
+        return None, "文案网络请求失败"
+    except (ValueError, LookupError, RecursionError):
+        return None, "文案接口未返回有效 JSON"
+
+    if not isinstance(payload, dict):
+        return None, "文案响应格式无效"
+    text = _ql_text_one_line(payload.get("hitokoto"))
+    if not text or text.startswith("TASK_SUMMARY="):
+        return None, "接口未返回有效文案"
+    source = _ql_text_one_line(payload.get("from"))
+    author = _ql_text_one_line(payload.get("from_who"))
+    if source and author:
+        text = f"{text} —— {author}《{source}》"
+    elif source:
+        text = f"{text} ——《{source}》"
+    elif author:
+        text = f"{text} —— {author}"
+    if len(text) > max_length:
+        return None, f"接口文案超过 {max_length} 字"
+    return text, None
+
+
+def random_text(fallbacks=(), *, dry_run=False, timeout=8.0, max_length=280):
+    """Return one line and an optional reason for using a local fallback."""
+    if dry_run:
+        error = "断网预演"
+    else:
+        text, error = fetch_random_text(timeout=timeout, max_length=max_length)
+        if text:
+            return text, None
+    options = [_ql_text_one_line(value) for value in fallbacks]
+    local = [value for value in options if value and len(value) <= max_length and not value.startswith("TASK_SUMMARY=")]
+    if not local:
+        local = [value[:max_length] for value in _QL_RANDOM_TEXT_FALLBACKS]
+    return _ql_text_random.choice(local), error
+# qinglong-random-text: end
 
 BASE_URL = "https://app-api-gw-toc.lynkco.com"
 NATIVE_BASE_URL = "https://app-services.lynkco.com.cn"
@@ -94,11 +160,33 @@ H5_SHARE_ORIGIN = "https://h5.lynkco.com"
 SECRETS = {}
 TIMEOUT = 30
 DRY_RUN = False
-TASK_MODE = "daily"
-DETAIL_LIMIT = 0
+TASK_MODE = 'daily'
+SCHEDULE_MODE = 'all'
+ARGS = None
+SEEN_TOKENS = set()
+SEEN_HELPERS = set()
+EP_GROWTH = '/app/energy/my/growth'
+EP_TASKS = '/up/api/v1/userReward/getTaskList'
+EP_NAME = '/auth/user/info'
+LEGACY_ARTICLE = '2072260486405246976'
 
 class TaskError(Exception):
     pass
+
+
+class ServiceStop(TaskError):
+    pass
+
+
+def service_check(code, payload=None, text=''):
+    if code in (401, 403, 412, 418, 423, 429, 468):
+        raise ServiceStop(f'领克服务拒绝、要求验证或已限流（HTTP {code}），请在官方 App 处理')
+    payload = payload if isinstance(payload, dict) else {}
+    data = payload.get('data') if isinstance(payload.get('data'), dict) else {}
+    message = ' '.join(value for key in ('msg','message','error') if isinstance((value := payload.get(key)), str))
+    if (any(str(body.get('code', '')).lower() in ('401', '403', '429', 'risk_blocked', 'captcha_required', 'verify_required') for body in (payload, data))
+            or re.search(r'验证码未通过|需要验证码|请完成(?:安全|人机)?验证|频繁|风控|captcha required|invalid captcha|verify you are human|<title>\s*just a moment', message or text, re.I)):
+        raise ServiceStop('领克服务需要官方 App 验证或已限制请求，本轮停止')
 
 
 def enabled(name, default="1"):
@@ -112,7 +200,7 @@ def log(message):
 def _get_secret(name):
     keys = {"NATIVE_APP_KEY": "nativeAppKey", "NATIVE_APP_SECRET": "nativeAppSecret",
             "NATIVE_APP_CODE": "nativeAppCode", "LOGIN_APP_CODE": "loginAppCode",
-            "NATIVE_GL_DEV_ID": "glDevId"}
+            "NATIVE_GL_DEV_ID": "glDevId", "H5_APP_KEY": "h5AppKey", "H5_APP_SECRET": "h5AppSecret"}
     value = SECRETS.get(keys[name])
     if not isinstance(value, str) or not value.strip():
         raise TaskError("签名配置缺少 " + keys[name])
@@ -126,10 +214,13 @@ def _format_gmt_date():
 
 
 def device_headers():
-    return {"gl_dev_name": "sdk_gphone64_arm64", "gl_dev_model": "sdk_gphone64_arm64",
-            "gl_dev_brand": "Google", "gl_dev_platform": "android", "gl_os_version": "33",
-            "gl_app_version": APP_VERSION, "gl_app_build": ANDROID_APP_BUILD,
-            "gl_dev_id": _get_secret("NATIVE_GL_DEV_ID")}
+    headers = {'gl_app_version': APP_VERSION, 'gl_app_build': ANDROID_APP_BUILD}
+    device = ACTIVE_ACCOUNT.get('deviceId') or SECRETS.get('glDevId')
+    if device:
+        if not isinstance(device, str) or not re.fullmatch(r'[A-Za-z0-9._:-]{1,128}', device):
+            raise TaskError('请核对本人领克设备值')
+        headers['gl_dev_id'] = device
+    return headers
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -155,13 +246,26 @@ def http(method, url, headers=None, params=None, data=None):
     safe_headers = {k: v for k, v in (headers or {}).items() if not k.startswith("_")}
     try:
         req = Request(url, data=data, headers=safe_headers, method=method)
-        with build_opener(NoRedirect).open(req, timeout=TIMEOUT) as response:
+        try:
+            response = build_opener(NoRedirect).open(req, timeout=TIMEOUT)
+        except HTTPError as error:
+            response = error
+        with response:
+            if url.startswith((BASE_URL + "/", NATIVE_BASE_URL + "/")):
+                service_check(response.status)
             if not 200 <= response.status < 300:
                 raise TaskError("HTTP请求失败")
             payload = response.read(1024 * 1024 + 1)
         if len(payload) > 1024 * 1024:
             raise TaskError("响应超过大小限制")
-        result = json.loads(payload.decode("utf-8"))
+        try:
+            result = json.loads(payload.decode('utf-8'))
+        except ValueError:
+            if url.startswith((BASE_URL + '/', NATIVE_BASE_URL + '/')):
+                service_check(response.status, text=payload[:65536].decode(errors='replace'))
+            raise
+        if url.startswith((BASE_URL + '/', NATIVE_BASE_URL + '/')):
+            service_check(response.status, result)
         if not isinstance(result, dict):
             raise TaskError("响应结构异常")
         return Response(result)
@@ -177,12 +281,11 @@ def accepted(value, kind="code"):
         return False
     if value.get("success") is False:
         return False
-    if kind == "sign":
-        return value.get("success") is True
-    return str(value.get("code")) in ("success", "200") or value.get("success") is True
+    return str(value.get("code")) in ("success", "0", "200") or value.get("success") is True
 
 
 def checked(value, kind="code"):
+    service_check(200, value)
     if not accepted(value, kind):
         raise TaskError("接口未确认业务成功")
     return value
@@ -192,15 +295,18 @@ class ClientBase:
     def __init__(self, token):
         if not token:
             raise TaskError("缺少账号令牌")
-        self.token = token if token.startswith("bearer") else "bearer" + token
+        self.token = token if ACTIVE_ACCOUNT.get('_legacy') or token.lower().startswith("bearer") else "bearer" + token
 
     def _request(self, method, path, **kwargs):
         extra = kwargs.pop("extra_headers", {})
         body = kwargs.pop("json", None)
         body = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode() if body is not None else None
-        headers = build_native_signature(method, path, query=kwargs.get("params"),
-            content_type="application/json; charset=utf-8",
-            signature_headers_order="x-ca-nonce,x-ca-key,x-ca-timestamp", body=body)
+        if ACTIVE_ACCOUNT.get('_legacy') and SECRETS.get('h5AppKey') and SECRETS.get('h5AppSecret'):
+            headers = legacy_h5_headers(method, path, kwargs.get('params'))
+        else:
+            headers = build_native_signature(method, path, query=kwargs.get("params"),
+                content_type="application/json; charset=utf-8",
+                signature_headers_order="x-ca-nonce,x-ca-key,x-ca-timestamp", body=body)
         headers.update({"token": self.token, "ca_version": "1", "x-requiretoken": "false",
                         "User-Agent": NATIVE_ANDROID_UA})
         if isinstance(self, LynkCoShareClient):
@@ -312,133 +418,9 @@ def build_native_signature(method: str, path: str, query: dict = None,
     result["_timestamp"] = timestamp
     return result
 
-def _find_article(value) -> dict:
-    """递归查找广场文章流中第一个“文章”类型内容，返回 {"articleId", "title"}，未找到则返回空 dict。"""
-    if isinstance(value, dict):
-        article_id = value.get("articleId")
-        content_type = value.get("contentType") or value.get("contentTypeCode")
-        if article_id and (not content_type or content_type in ("文章", "article")):
-            return {"articleId": str(article_id), "title": value.get("title") if isinstance(value.get("title"), str) else ""}
-        for child in value.values():
-            found = _find_article(child)
-            if found:
-                return found
-    elif isinstance(value, list):
-        for item in value:
-            found = _find_article(item)
-            if found:
-                return found
-    return {}
-
-def configured_share_target():
-    url = os.getenv("LYNKCO_SHARE_URL", "").strip()
-    business = os.getenv("LYNKCO_BUSINESS_NO", "").strip()
-    first = os.getenv("LYNKCO_FIRST_CLASSIFICATION", "").strip()
-    second = os.getenv("LYNKCO_SECOND_CLASSIFICATION", "").strip()
-    share_code = os.getenv("LYNKCO_SHARE_CODE", "").strip()
-    content_type = 1
-    if url:
-        parsed = urlsplit(url)
-        if (parsed.scheme != "https" or parsed.netloc != "h5.lynkco.com"
-                or parsed.fragment or any(ord(ch) < 32 for ch in url)):
-            raise TaskError("分享链接必须是无片段的领克官方HTTPS链接")
-        query = dict(parse_qsl(parsed.query, keep_blank_values=True))
-        inferred, content_type = "", 0
-        routes = (
-            ("/exploration/article/index", "文章", 1),
-            ("/shop-mall/lynk-shop-page/article/page-web", "文章", 5),
-            ("/dynamic/page-dynamic", "动态", 2),
-            ("/activityDetail/page-activityDetail", "活动", 3),
-            ("/shop-mall/lynk-shop-page/series/page-detail", "活动", 5),
-            ("/shop-mall/goods/page-info", "商品", 5),
-            ("/exploration/activity/page-special-info", "专题", 10),
-        )
-        for route, label, kind in routes:
-            if route in parsed.path:
-                inferred, content_type = label, kind
-                break
-        if not inferred:
-            raise TaskError("分享链接类型不受支持，请使用App内的文章、动态、活动、商品或专题链接")
-        from_url = next((query[key] for key in ("id", "dynamicId", "articleId", "goodId") if query.get(key)), "")
-        if business and from_url and business != from_url:
-            raise TaskError("分享链接编号与LYNKCO_BUSINESS_NO不一致")
-        if first and first != inferred:
-            raise TaskError("分享分类与链接类型不一致")
-        business = business or from_url
-        first = first or inferred
-        second = second or query.get("typeCode", "")
-        share_code = share_code or query.get("shareCode", "")
-        if not business:
-            raise TaskError("分享链接缺少内容编号")
-    first = first or "文章"
-    if first not in ("文章", "动态", "活动", "商品", "专题"):
-        raise TaskError("分享分类必须是文章、动态、活动、商品或专题")
-    if first != "文章" and not url:
-        raise TaskError("非文章分享必须提供匹配的LYNKCO_SHARE_URL")
-    if (second or share_code) and not (business or url):
-        raise TaskError("分类或分享码必须配套明确的分享目标")
-    return {"url": url, "business": business, "first": first, "second": second,
-            "shareCode": share_code, "contentType": content_type}
-
-
 class LynkCoShareClient(ClientBase):
-    def get_share_code(self, article_id: str = None, account_id: str = None, target=None) -> dict:
-            """
-            获取本次分享专属的一次性 shareCode（GET /app/v1/task/getShareCode，走原生
-            AppKey 签名）。请求头 risk_request_info 里携带了被分享文章的 id，之后必须原样
-            作为 businessNo 传给 share_reporting()，网关会校验两者一致，否则虽返回 success
-            但不会真正加分。
-
-            参数:
-                article_id: 被分享文章/内容的 id，不传则用 DEFAULT_SHARE_ARTICLE_ID 兜底（推荐
-                    通过 do_share() 调用，会自动取最新文章）。
-                account_id: 当前账号 accountId，用于填充 gl_user_id 风控头，不传则留空。
-            """
-            article_id = article_id or DEFAULT_SHARE_ARTICLE_ID
-            share_content_url = (
-                "https://h5.lynkco.com/app-h5/dist/web/pages/exploration/article/index.html"
-                f"?id={article_id}&isShare=lynkco%3A%2F%2Fwx%2F%3FrouteUrl%3D%2Fpages%2Fexploration%2Farticle%2Findex.js%3Fid%3D{article_id}"
-            )
-            if target and target["url"]:
-                share_content_url = target["url"]
-            risk_request_info = json.dumps(
-                {
-                    "openTimeStamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-                    "shareContentType": target["contentType"] if target else 1,
-                    "shareContentURL": share_content_url,
-                },
-                ensure_ascii=False,
-                separators=(",", ":"),
-            )
-            sweet_security_info = json.dumps(
-                {
-                    "appVersion": APP_VERSION, "platform": "android", "battery": "100",
-                    "isCharging": "4", "isSetProxy": "true", "isUsbDebug": "false",
-                    "isMockLocation": "false", "isRoot": "false",
-                    "appSignature": "4F8393A255313DE42799571ABDF33A60",
-                    # channel 为 URL-encoded 后的值（"%E5%90%89%E5%88%A9" = 吉利），
-                    # HTTP 头只能是 ASCII 字符，直接放中文会被 requests 库报编码错。
-                    "channel": "%E5%90%89%E5%88%A9", "screenResolution": "2400*1080", "brand": "google",
-                    "model": "sdk_gphone64_arm64",
-                    "geelyDeviceId": _get_secret("NATIVE_GL_DEV_ID"), "os": "android",
-                    "osVersion": "13", "androidVersion": "33", "networkType": "WIFI",
-                    "ip": "10.0.2.16", "wifiName": "AndroidWifi", "wifiSignalLevel": "-50",
-                    "isLbsEnabled": "true", "lbsLatitude": "", "lbsLongitude": "",
-                    "deviceToken": "",
-                },
-                ensure_ascii=False,
-                separators=(",", ":"),
-            )
-            extra_headers = {
-                "risk_type": "1",
-                "risk_request_info": risk_request_info,
-                "sweet_security_info": sweet_security_info,
-                "os": "13",
-            }
-            if account_id:
-                extra_headers["gl_user_id"] = account_id
-            resp = self._native_request("GET", EP_GET_SHARE_CODE, extra_headers=extra_headers)
-            return resp.json()
+    def get_share_code(self):
+        return self._request('GET', EP_GET_SHARE_CODE).json()
 
     def share_reporting(self, share_code: str, business_no: str = None,
                              first_classification: str = "文章", second_classification: str = "") -> dict:
@@ -478,217 +460,374 @@ class LynkCoShareClient(ClientBase):
             resp = self._request("POST", EP_SHARE_REPORT, json={"contentId": content_id, "shareCode": share_code})
             return resp.json()
 
-    def get_latest_article(self):
-        candidates = []
-        for page in range(1, 6):
-            try:
-                response = checked(self._request("POST", EP_EXPLORE_SQUARE_INDEX,
-                    json={"dynamicSort": "new", "uniqueId": "", "refreshType": "MORE", "pageNo": page}).json())
-                if DETAIL_LIMIT:
-                    collect_articles(response.get("data"), candidates)
-                    if len(candidates) >= DETAIL_LIMIT:
-                        break
-                    continue
-                found = _find_article(response.get("data"))
-                if found:
-                    log(f"文章查询：第{page}页找到可分享文章")
-                    return found
-                log(f"文章查询：第{page}页未找到文章")
-            except TaskError:
-                log(f"文章查询：第{page}页失败，继续分页")
-        if candidates:
-            best = None
-            for item in candidates[:DETAIL_LIMIT]:
-                merged = dict(item)
-                try:
-                    detail = checked(self._request("GET", "/app/explore/home-page/article/content/" + quote(str(item["articleId"]), safe="")).json()).get("data")
-                    if isinstance(detail, dict) and isinstance(detail.get("data"), dict):
-                        detail = detail["data"]
-                    if isinstance(detail, dict):
-                        merged.update(detail)
-                except TaskError:
-                    log("⚠️ 文章详情查询失败，保留信息流文章及原有备用链")
-                merged["articleId"] = str(item["articleId"])
-                if best is None or article_time(merged) > article_time(best):
-                    best = merged
-            log(f"文章查询：按详情时间比较{min(len(candidates), DETAIL_LIMIT)}篇文章")
-            return {"articleId": best["articleId"], "title": best.get("title", "")}
-        log("⚠️ 动态文章不可用，使用上游备用文章")
-        return {}
-
-    def do_share(self, article_id=None, account_id=None, content_id=None, use_simple=True):
-        target = configured_share_target()
-        article_id = target["business"] or article_id
-        article = self.get_latest_article() if not article_id else {}
-        article_id = article_id or article.get("articleId") or DEFAULT_SHARE_ARTICLE_ID
-        def code():
-            info = checked(self.get_share_code(article_id, account_id, target=target))
-            value = info.get("data")
-            if not isinstance(value, str) or not value:
-                raise TaskError("接口没有返回有效分享码")
-            return value
+    def do_share(self, article_id=None, content_id=None, use_simple=True):
+        target = shared_target(article_id, content_id)
+        article = latest_article(self) if not target['article'] and not target['code'] else {}
+        article_id = target['article'] or article.get('articleId') or DEFAULT_SHARE_ARTICLE_ID
+        code = target['code'] or share_code(self)
         if use_simple:
-            try:
-                checked(self.share_reporting(target["shareCode"] or code(), business_no=article_id,
-                    first_classification=target["first"], second_classification=target["second"]))
-                return {"ok": True, "via": "simple", "articleId": article_id,
-                        "articleTitle": article.get("title", "")}
-            except TaskError:
-                if not content_id:
-                    raise TaskError("分享两步链失败；未配置完整链所需内容编号") from None
-                log("⚠️ 简化分享失败，回退完整三步链")
-        if not content_id:
-            raise TaskError("完整分享链需要 LYNKCO_CONTENT_ID")
-        share_code = code()
-        checked(self.share_lookup(share_code))
-        checked(self.share_check(content_id, share_code))
-        checked(self.share_report(content_id, share_code))
-        return {"ok": True, "via": "full", "articleId": article_id,
-                "articleTitle": article.get("title", "")}
+            checked(self.share_reporting(code, target['business'] or article_id, target['first'], target['second']))
+            return {'via': 'simple', 'articleId': article_id, 'articleTitle': article.get('title','')}
+        if not target['content']:
+            raise TaskError('完整分享链需要本人分享内容的编号')
+        complete_share(self,target['content'],code)
+        return {'via':'full', 'articleId':article_id, 'articleTitle':article.get('title','')}
 
 
-def parse_refresh(data):
-    if data.get("code") != "success":
-        raise TaskError("续期接口未确认成功")
-    payload = data.get("data")
-    if not isinstance(payload, dict):
-        raise TaskError("续期响应字段结构异常")
-    dto = payload.get("centerTokenDto") or {}
-    if not isinstance(dto, dict):
-        raise TaskError("续期响应字段结构异常")
-    if not isinstance(dto.get("token"), str) or not dto["token"]:
-        raise TaskError("续期接口没有返回令牌")
-    identity(data)
-    return dto["token"]
+def legacy_h5_headers(method, path, params=None):
+    fields = {'X-Ca-Key':_get_secret('H5_APP_KEY'), 'X-Ca-Nonce':str(uuid.uuid4()).upper(),
+              'X-Ca-Signature-Method':'HmacSHA256', 'X-Ca-Timestamp':str(int(time.time() * 1000))}
+    path = path + '?' + urlencode(sorted(params.items())) if params else path
+    statement = '\n'.join([method.upper(), '*/*', '', 'application/json', '',
+                            *(f'{key}:{value}' for key,value in fields.items()), path])
+    signature = hmac.new(_get_secret('H5_APP_SECRET').encode(), statement.encode(), hashlib.sha256).digest()
+    return {**fields, 'X-Ca-Signature-Headers':','.join(fields), 'X-Ca-Signature':base64.b64encode(signature).decode(),
+            'Accept':'*/*', 'Content-Type':'application/json'}
+
+
+def shared_target(article=None, content=None):
+    url = os.getenv('LYNKCO_SHARE_URL', '').strip()
+    business = os.getenv('LYNKCO_BUSINESS_NO', '').strip()
+    first = os.getenv('LYNKCO_FIRST_CLASSIFICATION', '').strip()
+    second = os.getenv('LYNKCO_SECOND_CLASSIFICATION', '').strip()
+    code = os.getenv('LYNKCO_SHARE_CODE', '').strip()
+    if url:
+        parsed = urlsplit(url)
+        if parsed.scheme != 'https' or parsed.netloc != 'h5.lynkco.com' or parsed.fragment:
+            raise TaskError('分享地址须为本人从领克官方 App 复制的 HTTPS 链接')
+        query = {key: values[0] for key, values in parse_qs(parsed.query,max_num_fields=50).items()}
+        found = next((query[key] for key in ('id','dynamicId','articleId','goodId') if query.get(key)), '')
+        if not found or business and found != business:
+            raise TaskError('本人分享地址形成的内容编号与配置不一致')
+        kinds = (('/dynamic/page-dynamic','动态'),('/activityDetail/page-activityDetail','活动'),
+                 ('/series/page-detail','活动'),('/goods/page-info','商品'),('/exploration/activity/page-special-info','专题'))
+        inferred = next((kind for route, kind in kinds if route in parsed.path), '文章' if '/article/' in parsed.path else '')
+        if not inferred or first and first != inferred:
+            raise TaskError('不识别领克分享地址所给内容分类')
+        business, first = found, inferred
+        second = second or query.get('typeCode','')
+        code = code or query.get('shareCode','')
+    first = first or '文章'
+    if first != '文章' and not url:
+        raise TaskError('非文章类型需要本人正式分享链接')
+    article = article or business
+    for candidate in (article, content, business):
+        if candidate and not re.fullmatch(r'[A-Za-z0-9_-]{1,128}',candidate):
+            raise TaskError('分享内容编号格式有误')
+    if code and not re.fullmatch(r'[A-Za-z0-9_-]{8,256}',code):
+        raise TaskError('本人分享码的格式有误')
+    return {'article':article,'business':business,'first':first,'second':second,'code':code,'content':content or business}
+
+
+def share_code(client):
+    code = checked(client.get_share_code()).get('data')
+    if not isinstance(code, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,256}', code):
+        raise TaskError('官方会话未返回可识别分享码，请从领克 App 使用正式分享功能')
+    return code
+
+
+def complete_share(client, content_id, code):
+    checked(client.share_lookup(code))
+    checked(client.share_check(content_id,code))
+    checked(client.share_report(content_id,code))
+
+
+def legacy_rows(raw, fallback, *, helpers=False):
+    rows=[]
+    for line in raw.splitlines():
+        if not line.strip():
+            continue
+        token, pipe, device = line.partition('|')
+        device = device.strip() if pipe else fallback
+        token = token.strip()
+        if not token or not device and not helpers:
+            rows.append({'configurationError':True,'_legacy':True})
+        elif not device:
+            rows.append({'token':token,'_legacy':True})
+        else:
+            rows.append({'refreshToken':token,'deviceId':device,'_legacy':True})
+    return rows
+
+
+def private_cache_path(refresh, device):
+    digest = hashlib.sha256((refresh+'\0'+device).encode()).hexdigest()
+    folder = os.getenv('LYNK_CACHE_DIR','').strip()
+    return (Path(folder).expanduser() if folder else Path.home()/'.cache'/'lynk-sign')/(digest+'.json')
+
+
+def read_legacy_cache(path):
+    try:
+        fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        with os.fdopen(fd,encoding='utf-8') as stream:
+            details=os.fstat(stream.fileno())
+            if not stat.S_ISREG(details.st_mode) or details.st_uid!=os.getuid() or details.st_mode & 0o077 or details.st_size>65536:
+                raise ValueError()
+            data=json.load(stream)
+        if not isinstance(data,dict) or any(not isinstance(data[key],str) or not data[key] or re.search(r'[\x00-\x20\x7f]',data[key])
+                for key in ('access','refresh') if key in data):
+            raise ValueError()
+        return data
+    except FileNotFoundError:
+        return {}
+    except (OSError,ValueError,TypeError):
+        raise TaskError('原会话缓存需为本人所有的合法 0600 文件') from None
+
+
+@contextmanager
+def locked_legacy_cache(path):
+    lock = None
+    try:
+        path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+        lock=os.open(str(path)+'.lock',os.O_NOFOLLOW|os.O_CREAT|os.O_RDWR,0o600)
+        fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    except OSError:
+        raise TaskError('旧账号缓存尚被使用或无法保存，请核对配置') from None
+    finally:
+        if lock is not None:
+            os.close(lock)
+
+
+def save_legacy_cache(path, record):
+    temporary=None
+    try:
+        with tempfile.NamedTemporaryFile('w',encoding='utf-8',dir=path.parent,prefix='.lynk-',delete=False) as handle:
+            temporary=Path(handle.name)
+            json.dump(record,handle)
+        os.replace(temporary,path)
+    except OSError:
+        raise TaskError('轮换结果无法安全保存，请通过官方 App 更新本人登录凭据') from None
+    finally:
+        if temporary:
+            temporary.unlink(missing_ok=True)
+
+
+def expiry_stamp(value):
+    try:
+        value=float(value)
+        return value/1000 if value>1e12 else value
+    except (TypeError,ValueError):
+        from datetime import datetime
+        try:
+            return datetime.fromisoformat(str(value).replace('Z','+00:00')).timestamp()
+        except (ValueError,OverflowError):
+            return 0
+
+
+def inspect_metrics(client, kind):
+    path = {'growth':EP_GROWTH,'tasks':EP_TASKS,'name':EP_NAME}[kind]
+    result = checked(client._request('GET',path).json())
+    identity(result)
+    data = result.get('data')
+    if kind == 'growth':
+        info = data.get('accountLevelVo', {}) if isinstance(data,dict) else {}
+        if info and isinstance(info.get('growth'),(int,float)):
+            log(f'领克成长值：{info["growth"]}')
+    if kind == 'tasks':
+        if not isinstance(data,(list,dict)):
+            raise TaskError('领克任务列表响应格式不符')
+        rows = data if isinstance(data,list) else data.get('tasks',data.get('list',[]))
+        for row in rows:
+            if isinstance(row,dict):
+                title=public_title(row.get('taskName',row.get('taskTitle','')))[:80]
+                progress=row.get('taskProcess')
+                if title:
+                    log(f'签到任务 {title}'+(f'，进度 {progress}' if isinstance(progress,(int,float)) else ''))
+    return {'success':True}
+
+
+def legacy_share(token, account):
+    global ACTIVE_ACCOUNT
+    content=ARGS.content_id or os.getenv('LYNK_SHARE_CONTENT_ID','') or LEGACY_ARTICLE
+    if not re.fullmatch(r'\d{1,30}',content):
+        raise TaskError('旧分享文章编号须为数字')
+    code=share_code(LynkCoShareClient(token))
+    query=urlencode({'id':content,'isShare':f'lynkco://wx/?routeUrl=/pages/exploration/article/index.js?id={content}', 'shareCode':code})
+    log(f'手工分享链接：{H5_SHARE_ORIGIN}/app-h5/dist/web/pages/exploration/article/index.html?{query}')
+    if not (ARGS.auto_share or enabled('LYNK_AUTO_SHARE','0')):
+        return {'ok':True,'via':'manual-link'}
+    helpers=legacy_rows(ARGS.token_b if ARGS.token_b is not None else os.getenv('LYNK_TOKEN_B',''),'',helpers=True)
+    if not helpers:
+        raise TaskError('启用旧分享点击需要本人显式配置 LYNK_TOKEN_B 账户')
+    try:
+        for index, helper in enumerate(helpers,1):
+            validate_account(helper)
+            helper_key = helper.get('token') or helper.get('refreshToken')
+            if helper_key in {account.get('token'),account.get('refreshToken'),token} or (helper_key, content) in SEEN_HELPERS:
+                log(f'⏭️ 分享参与账号 {index} 已用或为同一账号，本轮跳过')
+                continue
+            SEEN_HELPERS.add((helper_key,content))
+            ACTIVE_ACCOUNT=helper
+            helper_token=load_token(helper)
+            if helper_token == token:
+                log(f'⏭️ 分享参与账号 {index} 与发起账号相同')
+                continue
+            client=LynkCoShareClient(helper_token)
+            before=energy(client)
+            complete_share(client,content,code)
+            time.sleep(2)
+            after=energy(client)
+            if after <= before:
+                raise TaskError('分享点击未核验到积分增加，请在领克 App 核对')
+            log(f'✅ 分享参与账号 {index} 已核实能量体增加')
+    finally:
+        ACTIVE_ACCOUNT=account
+    return {'ok':True,'via':'legacy'}
+
+
+def refresh_session(refresh, device_id):
+    route='/auth/login/refresh'
+    payload=None
+    if SECRETS.get('nativeAppCode'):
+        headers={'Authorization':'APPCODE '+_get_secret('NATIVE_APP_CODE'), 'Accept':'application/json',
+                 'publicplatform':'iOS','user-agent':'CA_iOS_SDK_2.0','gl_dev_id':device_id,
+                 'gl_app_version':APP_VERSION,'gl_app_build':IOS_APP_BUILD}
+        try:
+            payload=http('GET',NATIVE_BASE_URL+route, headers=headers, params={'refreshToken':refresh,'deviceId':device_id,
+                 'deviceType':'IOS','appVersion':APP_VERSION}).json()
+            service_check(200,payload)
+            if not accepted(payload):
+                payload=None
+        except ServiceStop:
+            raise
+        except TaskError:
+            raise TaskError('本人 AppCode 续期结果未确认，请在领克 App 核对会话') from None
+    if payload is None:
+        params={'refreshToken':refresh,'deviceId':device_id}
+        headers=build_native_signature('GET',route,params)
+        headers.update(device_headers())
+        headers['gl_dev_id']=device_id
+        payload=http('GET',NATIVE_BASE_URL+route,headers=headers,params=params).json()
+    data=checked(payload).get('data')
+    data=data if isinstance(data,dict) else {}
+    dto=data.get('centerTokenDto') if isinstance(data.get('centerTokenDto'),dict) else data
+    access=dto.get('token') or dto.get('accessToken')
+    replacement=dto.get('refreshToken') or refresh
+    if not all(isinstance(value,str) and value and not re.search(r'[\x00-\x20\x7f]',value) for value in (access,replacement)):
+        raise TaskError('续期接口未确认有效的本人令牌')
+    return {'access':access,'refresh':replacement,'expires':dto.get('expireAt',dto.get('expiresAt'))}
 
 
 def load_token(account):
-    refresh = account.get("refreshToken")
-    device = account.get("deviceId")
-    if refresh:
-        path = "/auth/login/refresh"
-        try:
-            headers = {"Authorization": "APPCODE " + _get_secret("NATIVE_APP_CODE"),
-                "accept": "application/json", "content-type": "application/json; charset=UTF-8",
-                "publicplatform": "iOS", "user-agent": "CA_iOS_SDK_2.0", "token": "",
-                "gl_dev_id": device, "appversioncode": APP_VERSION, "appversionname": IOS_APP_BUILD,
-                "gl_app_version": APP_VERSION, "gl_app_build": IOS_APP_BUILD, "x-ca-version": "1"}
-            token = parse_refresh(http("GET", NATIVE_BASE_URL + path, headers=headers,
-                params={"refreshToken": refresh, "deviceId": device, "deviceType": "IOS", "appVersion": APP_VERSION}).json())
-            log("✅ AppCode续期成功；令牌仅保存在本次进程内存")
-            return token
-        except TaskError:
-            log("⚠️ AppCode续期失败，尝试HMAC签名续期")
-        try:
-            params = {"deviceId": device, "refreshToken": refresh}
-            headers = build_native_signature("GET", path, params)
-            headers.update({"ca_version": "1", "x-requiretoken": "false", "oauth": "false", "User-Agent": NATIVE_ANDROID_UA})
-            headers.update(device_headers())
-            token = parse_refresh(http("GET", NATIVE_BASE_URL + path, headers=headers, params=params).json())
-            log("✅ HMAC签名续期成功；令牌仅保存在本次进程内存")
-            return token
-        except TaskError:
-            log("⚠️ 两种续期方式均失败")
-    if account.get("token"):
-        log("使用配置的静态令牌，后续请求将核验有效性")
-        return account["token"]
-    raise TaskError("无法获得有效令牌，请重新从本人App获取凭据")
+    refresh=account.get('refreshToken')
+    try:
+        if refresh and account.get('_legacy'):
+            path=private_cache_path(refresh,account['deviceId'])
+            with locked_legacy_cache(path):
+                saved=read_legacy_cache(path)
+                if not ARGS.no_cache and saved.get('access') and expiry_stamp(saved.get('expires'))>time.time()+60:
+                    log('✅ 复用已保存的本人会话')
+                    return saved['access']
+                record=refresh_session(saved.get('refresh') or refresh,account['deviceId'])
+                save_legacy_cache(path,record)
+                log('✅ 已续期并保存轮换凭据')
+                return record['access']
+        if refresh:
+            return refresh_session(refresh,account['deviceId'])['access']
+    except ServiceStop:
+        raise
+    except TaskError:
+        if not account.get('token'):
+            raise
+        log('⚠️ 续期失败，核对同账号显式配置的访问令牌')
+    if account.get('token'):
+        return account['token']
+    raise TaskError('请提供本人正常登录后取得的访问令牌')
 
 
 def lines(name):
-    return [line.strip() for line in os.getenv(name, "").splitlines() if line.strip()]
+    return [line.strip() for line in os.getenv(name, '').splitlines() if line.strip()]
 
 
 def read_configuration():
-    global SECRETS, TIMEOUT, TASK_MODE, DETAIL_LIMIT
-    file_data = {}
-    path = os.getenv("LYNKCO_ENV_FILE", "").strip()
-    if path:
+    global SECRETS, TIMEOUT, TASK_MODE, SCHEDULE_MODE, ARGS
+    class PrivateParser(argparse.ArgumentParser):
+        def error(self, message):
+            raise TaskError('命令参数无效，请检查账号选项的格式')
+
+    parser=PrivateParser(description='领克签到与任务')
+    parser.add_argument('--token')
+    parser.add_argument('--device-id')
+    parser.add_argument('--token-b')
+    parser.add_argument('--content-id')
+    parser.add_argument('--auto-share',action='store_true')
+    parser.add_argument('--no-cache',action='store_true')
+    parser.add_argument('--clear-cache',action='store_true')
+    parser.add_argument('--quiet',action='store_true')
+    ARGS=parser.parse_args()
+    TASK_MODE=os.getenv('LYNKCO_TASK_MODE','daily').lower().strip()
+    SCHEDULE_MODE=os.getenv('LYNKCO_MODE','all').lower().strip()
+    if TASK_MODE not in ('daily','status','login','send-sms') or SCHEDULE_MODE not in ('all','native','legacy'):
+        raise TaskError('请检查 LYNKCO_TASK_MODE 和 LYNKCO_MODE')
+    if TASK_MODE in ('login','send-sms'):
+        raise TaskError('需要短信或极验时请在领克官方 App 登录，随后使用本人授权会话')
+    file_data={}
+    if path:=os.getenv('LYNKCO_ENV_FILE','').strip():
         try:
-            file_data = json.loads(Path(path).read_text(encoding="utf-8"))
-            if not isinstance(file_data, dict):
+            file_data=json.loads(Path(path).read_text(encoding='utf-8'))
+            if not isinstance(file_data,dict):
                 raise ValueError()
-        except Exception:
-            raise TaskError("LYNKCO_ENV_FILE不是可读取的JSON对象") from None
+        except (OSError,TypeError,ValueError):
+            raise TaskError('LYNKCO_ENV_FILE 不是可读取的本人 JSON 配置') from None
     try:
-        bundle = json.loads(os.getenv("LYNKCO_APP_SECRETS", "{}"))
-        if not isinstance(bundle, dict):
+        bundle=json.loads(os.getenv('LYNKCO_APP_SECRETS','{}'))
+        if not isinstance(bundle,dict):
             raise ValueError()
-        SECRETS = dict(file_data.get("secrets") or {})
-        SECRETS.update(bundle)
-    except Exception:
-        raise TaskError("LYNKCO_APP_SECRETS必须是JSON对象") from None
-    for key, env in {"nativeAppKey": "LYNKCO_NATIVE_APP_KEY", "nativeAppSecret": "LYNKCO_NATIVE_APP_SECRET",
-                     "nativeAppCode": "LYNKCO_NATIVE_APP_CODE", "loginAppCode": "LYNKCO_LOGIN_APP_CODE",
-                     "glDevId": "LYNKCO_NATIVE_GL_DEV_ID"}.items():
-        if os.getenv(env):
-            SECRETS[key] = os.environ[env]
-    for key, env in {"nativeAppKey": "LYNKCO_CA_KEY", "nativeAppSecret": "LYNKCO_CA_SECRET",
-                     "nativeAppCode": "LYNKCO_APP_CODE"}.items():
-        if not SECRETS.get(key) and os.getenv(env):
-            SECRETS[key] = os.environ[env]
-    TASK_MODE = os.getenv("LYNKCO_TASK_MODE", "daily").strip()
-    if TASK_MODE not in ("daily", "status"):
-        raise TaskError("LYNKCO_TASK_MODE必须是daily或status")
-    try:
-        DETAIL_LIMIT = int(os.getenv("LYNKCO_LATEST_ARTICLE_LIMIT", "0"))
-        if not 0 <= DETAIL_LIMIT <= 50:
-            raise ValueError()
-    except ValueError:
-        raise TaskError("LYNKCO_LATEST_ARTICLE_LIMIT必须是0至50的整数") from None
-    # 同一行JSON可完整保留包含任何分隔符的凭据。
-    accounts = []
-    if os.getenv("LYNKCO_ACCOUNTS", "").strip():
-        for line in lines("LYNKCO_ACCOUNTS"):
-            try:
-                account = json.loads(line)
-                if not isinstance(account, dict):
-                    raise ValueError()
-                accounts.append(account)
-            except Exception:
-                accounts.append({"configurationError": True})
-    else:
-        refresh, devices, tokens = lines("LYNKCO_REFRESH_TOKEN"), lines("LYNKCO_DEVICE_ID"), lines("LYNKCO_TOKEN")
-        count = max(len(refresh), len(devices), len(tokens))
-        for index in range(count):
-            accounts.append({"refreshToken": refresh[index] if index < len(refresh) else "",
-                             "deviceId": devices[index] if index < len(devices) else "",
-                             "token": tokens[index] if index < len(tokens) else ""})
-        if not accounts and file_data.get("user"):
-            accounts = [file_data["user"]]
+        SECRETS={**(file_data.get('secrets') or {}), **bundle}
+    except (TypeError,ValueError):
+        raise TaskError('LYNKCO_APP_SECRETS 必须是 JSON 对象') from None
+    keys={'nativeAppKey':('LYNKCO_NATIVE_APP_KEY','LYNKCO_CA_KEY','LYNK_NATIVE_APP_KEY'),
+          'nativeAppSecret':('LYNKCO_NATIVE_APP_SECRET','LYNKCO_CA_SECRET','LYNK_NATIVE_APP_SECRET'),
+          'nativeAppCode':('LYNKCO_NATIVE_APP_CODE','LYNKCO_APP_CODE','LYNK_APP_CODE'),
+          'loginAppCode':('LYNKCO_LOGIN_APP_CODE',), 'glDevId':('LYNKCO_NATIVE_GL_DEV_ID',),
+          'h5AppKey':('LYNK_H5_APP_KEY',), 'h5AppSecret':('LYNK_H5_APP_SECRET',)}
+    for key, aliases in keys.items():
+        if raw_value:=next((os.environ[alias] for alias in aliases if os.getenv(alias)), ''):
+            SECRETS.setdefault(key,raw_value)
+    accounts=[]
+    if SCHEDULE_MODE in ('all','native') and ARGS.token is None and not ARGS.clear_cache:
+        if raw_accounts:=lines('LYNKCO_ACCOUNTS'):
+            for line in raw_accounts:
+                try:
+                    row=json.loads(line)
+                    if not isinstance(row,dict):
+                        raise ValueError()
+                    accounts.append(row)
+                except (ValueError,TypeError):
+                    accounts.append({'configurationError':True})
+        else:
+            groups=[lines(name) for name in ('LYNKCO_REFRESH_TOKEN','LYNKCO_DEVICE_ID','LYNKCO_TOKEN')]
+            for index in range(max(map(len,groups))):
+                accounts.append({name:row[index] if index<len(row) else ''
+                                 for name,row in zip(('refreshToken','deviceId','token'),groups)})
+            if not accounts and isinstance(file_data.get('user'),dict):
+                accounts.append(file_data['user'])
+    if SCHEDULE_MODE in ('all','legacy') or ARGS.token is not None or ARGS.clear_cache:
+        fallback=ARGS.device_id or os.getenv('LYNK_DEVICE_ID','')
+        raw=ARGS.token if ARGS.token is not None else (os.getenv('LYNK_ACCOUNTS','') or os.getenv('LYNK_REFRESH_TOKEN',''))
+        accounts.extend(legacy_rows(raw,fallback))
     if not accounts:
-        raise TaskError("未配置账号，请设置 LYNKCO_ACCOUNTS")
-    for name in ("NATIVE_APP_KEY", "NATIVE_APP_SECRET"):
-        _get_secret(name)
-    if (TASK_MODE == "daily" and enabled("LYNKCO_DO_SHARE")) or any(a.get("refreshToken") for a in accounts):
-        _get_secret("NATIVE_GL_DEV_ID")
+        raise TaskError('未配置领克账号，请设置 LYNKCO_ACCOUNTS 或旧 LYNK_ACCOUNTS')
+    if not ARGS.clear_cache:
+        _get_secret('NATIVE_APP_KEY')
+        _get_secret('NATIVE_APP_SECRET')
     try:
-        TIMEOUT = float(os.getenv("LYNKCO_TIMEOUT", "30"))
-        delay = float(os.getenv("LYNKCO_ENERGY_DELAY", "5"))
-        if not (0 < TIMEOUT <= 120 and 0 <= delay <= 120):
+        TIMEOUT=float(os.getenv('LYNKCO_TIMEOUT','30'))
+        delay=float(os.getenv('LYNKCO_ENERGY_DELAY','5'))
+        if not 0<TIMEOUT<=120 or not 0<=delay<=120:
             raise ValueError()
     except ValueError:
-        raise TaskError("超时必须在(0,120]秒，积分等待必须在[0,120]秒") from None
-    mode = os.getenv("LYNKCO_SHARE_MODE", "simple")
-    if mode not in ("simple", "full"):
-        raise TaskError("LYNKCO_SHARE_MODE必须是simple或full")
-    if TASK_MODE == "daily" and enabled("LYNKCO_DO_SHARE") and mode == "full" and not os.getenv("LYNKCO_CONTENT_ID"):
-        raise TaskError("完整分享链必须配置 LYNKCO_CONTENT_ID")
-    configured_share_target()
-    try:
-        share_delay = float(os.getenv("LYNKCO_SHARE_DELAY_SECONDS", "0"))
-        if not 0 <= share_delay <= 3600:
-            raise ValueError()
-    except ValueError:
-        raise TaskError("LYNKCO_SHARE_DELAY_SECONDS必须在0至3600秒之间") from None
-    return accounts, delay
+        raise TaskError('网络超时或积分查询等待超出有效范围') from None
+    if os.getenv('LYNKCO_SHARE_MODE','simple') not in ('simple','full'):
+        raise TaskError('LYNKCO_SHARE_MODE 支持 simple 或 full')
+    return accounts,delay
 
 
 def validate_account(account):
     if account.get("configurationError"):
         raise TaskError("账号行不是有效JSON对象")
     for key in ("token", "refreshToken", "deviceId"):
-        if key in account and not isinstance(account[key], str):
+        if key in account and (not isinstance(account[key], str) or re.search(r"[\x00-\x1f\x7f]",account[key])):
             raise TaskError("账号凭据字段必须是字符串")
     if account.get("refreshToken") and not account.get("deviceId"):
         raise TaskError("refreshToken必须配套同账号deviceId")
@@ -700,11 +839,11 @@ def identity(response):
     data = response.get("data")
     if isinstance(data, dict):
         # 只展示官方明确的非秘密身份字段，不打印任意响应内容。
-        for key in ("nickname", "nickName", "username", "displayName", "accountName", "publicUid", "uid", "userId", "accountId"):
+        for key in ("nickname", "nickName", "username", "displayName", "publicUid", "uid", "userId", "accountId"):
             value = data.get(key)
             if isinstance(value, (str, int)) and value != "":
                 text = str(value)
-                if key in ("nickname", "nickName", "username", "displayName", "accountName"):
+                if key in ("nickname", "nickName", "username", "displayName"):
                     import re
                     text = re.sub(r"(?<!\d)1[3-9]\d{9}(?!\d)", "[手机号已隐藏]", text)
                 # 防止错误响应把已知凭据放入身份字段。
@@ -713,9 +852,6 @@ def identity(response):
                     continue
                 log("官方账号身份：" + text.replace("\n", " ").replace("\r", " "))
                 return
-        for key in ("centerUserInfoDto", "centerUserInfo", "userInfo", "user_info"):
-            if isinstance(data.get(key), dict):
-                identity({"data": data[key]})
 
 
 def public_title(value):
@@ -749,11 +885,14 @@ def energy(client):
 def run_account(index, account, delay):
     global ACTIVE_ACCOUNT
     ACTIVE_ACCOUNT = account
+    stopped = False
     start = time.monotonic()
     stats = {"total": 0, "success": 0, "alreadyComplete": 0, "skipped": 0, "failed": 0}
     result = {"already_signed": False, "day_info": None, "sign_result": None, "share_result": None,
               "energy_before": None, "energy_after": None, "continue_info": None}
     def stage(name, function, skip=False):
+        nonlocal stopped
+        skip = skip or stopped
         stats["total"] += 1
         clock = time.monotonic()
         log(f"账号{index} · 阶段{stats['total']}：{name}")
@@ -771,6 +910,8 @@ def run_account(index, account, delay):
                 log("☑️ 今日已完成" if state == "alreadyComplete" else "✅ 业务结果已核验")
         except Exception as exc:
             state = "failed"
+            if isinstance(exc, ServiceStop):
+                stopped = True
             # 只允许本程序定义的固定错误信息进入日志。
             log("❌ " + (str(exc) if isinstance(exc, TaskError) else "处理失败，响应字段或运行环境异常"))
         stats[state] += 1
@@ -796,26 +937,19 @@ def run_account(index, account, delay):
                 stats["total"] += 1
                 log("❌ DRY_RUN 签名配置异常")
         client = LynkCoSignClient(token) if token else None
-        if enabled("LYNKCO_FETCH_ACCOUNT_NAME", "0"):
-            def account_identity():
-                headers = build_native_signature("GET", "/auth/user/info", content_type="application/json; charset=utf-8")
-                headers["token"] = client.token
-                response = checked(http("GET", NATIVE_BASE_URL + "/auth/user/info", headers=headers).json())
-                identity(response)
-            stage("查询官方账号身份", account_identity, skip=not token)
         result["energy_before"] = stage("查询任务前积分", lambda: energy(client), skip=not token)
         def sign():
             info = client.get_sign_day_info()
             identity(info)
             status = (info.get("data") or {}).get("signStatus")
             result["day_info"] = {"success": True, "data": {"signStatus": status}}
-            if status not in (0, 1):
+            if status not in (0, 1, "0", "1"):
                 raise TaskError("签到状态不明确，停止写操作")
-            if status == 1:
+            if str(status) == "1":
                 result["already_signed"] = True
                 return {"already_signed": True}
             sign_response = client.do_sign()
-            if (client.get_sign_day_info().get("data") or {}).get("signStatus") != 1:
+            if str((client.get_sign_day_info().get("data") or {}).get("signStatus")) != "1":
                 raise TaskError("签到请求已提交，但复查未确认今日签到")
             reward = (sign_response.get("data") or {}).get("rewardEnergyNumber")
             result["sign_result"] = {"success": True, "data": {}}
@@ -823,16 +957,15 @@ def run_account(index, account, delay):
                 result["sign_result"]["data"]["rewardEnergyNumber"] = reward
                 log(f"签到奖励能量体：{reward}")
         def status_only():
-            info = client.get_sign_day_info()
-            identity(info)
-            status = (info.get("data") or {}).get("signStatus")
-            if status not in (0, 1):
-                raise TaskError("签到状态字段异常")
-            result["day_info"] = {"success": True, "data": {"signStatus": status}}
-            result["already_signed"] = status == 1
-            log("今日签到状态：" + ("已签到" if status == 1 else "未签到；只读模式不执行签到"))
-        stage("查询签到状态" if TASK_MODE == "status" else "查询签到状态并签到",
-              status_only if TASK_MODE == "status" else sign, skip=not token)
+            data=client.get_sign_day_info()
+            identity(data)
+            status=(data.get('data') or {}).get('signStatus')
+            if status not in (0,1,'0','1'):
+                raise TaskError('签到状态不明确')
+            log('今日签到：'+('已经签到' if str(status)=='1' else '尚未签到'))
+            return {'already_signed':str(status)=='1'}
+        stage("查询签到状态并签到" if TASK_MODE=='daily' else '查询今日签到状态',
+              sign if TASK_MODE=='daily' else status_only,skip=not token)
         def continued():
             data = client.get_continue_days()
             identity(data)
@@ -845,14 +978,19 @@ def run_account(index, account, delay):
                         safe[key] = info[key]
             return {"success": True, "data": safe}
         result["continue_info"] = stage("连续签到天数及签到卡查询", continued, skip=not token)
-        if TASK_MODE == "status" or enabled("LYNKCO_QUERY_TASKS", "0"):
-            result["task_list"] = stage("查询服务端任务列表", lambda: query_tasks(client), skip=not token)
-        if TASK_MODE == "status" or enabled("LYNKCO_QUERY_GROWTH", "0"):
-            result["growth"] = stage("查询成长值", lambda: query_growth(client), skip=not token)
+        stage('查询成长值',lambda:inspect_metrics(client,'growth'),skip=not token or not (account.get('_legacy') or TASK_MODE=='status' or enabled('LYNKCO_QUERY_GROWTH','0')))
+        stage('查询签到任务',lambda:inspect_metrics(client,'tasks'),skip=not token or not (account.get('_legacy') or TASK_MODE=='status' or enabled('LYNKCO_QUERY_TASKS','0')))
+        stage('查询本人官方身份',lambda:inspect_metrics(client,'name'),skip=not token or not enabled('LYNKCO_FETCH_ACCOUNT_NAME','0'))
         def share():
-            share_delay = float(os.getenv("LYNKCO_SHARE_DELAY_SECONDS", "0"))
+            if account.get('_legacy'):
+                return legacy_share(token,account)
+            try:
+                share_delay=float(os.getenv('LYNKCO_SHARE_DELAY_SECONDS','0'))
+                if not 0<=share_delay<=3600:
+                    raise ValueError()
+            except ValueError:
+                raise TaskError('分享等待须为 0 至 3600 秒') from None
             if share_delay:
-                log(f"签到后等待{share_delay:g}秒再执行分享")
                 time.sleep(share_delay)
             before = energy(client)
             share_client = LynkCoShareClient(token)
@@ -869,12 +1007,13 @@ def run_account(index, account, delay):
                 log("分享文章：" + title)
             return {"ok": True, "via": response["via"], "pointsDelta": after-before,
                     "articleId": response["articleId"], "articleTitle": title}
-        result["share_result"] = stage("内容分享上报及积分核验", share, skip=not token or TASK_MODE == "status" or not enabled("LYNKCO_DO_SHARE"))
+        should_share = (account.get('_legacy') or enabled('LYNKCO_DO_SHARE')) and TASK_MODE=='daily'
+        result['share_result'] = stage('正式分享及积分核验',share,skip=not token or not should_share)
         def after():
             time.sleep(delay)
             return energy(client)
         result["energy_after"] = stage("查询任务后积分", after, skip=not token)
-    ok = stats["failed"] == 0 and (DRY_RUN or bool(token))
+    ok = stats["failed"] == 0
     stats["seconds"] = round(time.monotonic()-start, 3)
     log(f"账号{index}统计：总任务{stats['total']}，成功{stats['success']}，已完成{stats['alreadyComplete']}，跳过{stats['skipped']}，失败{stats['failed']}，耗时{stats['seconds']}秒")
     # 保留原编排结果字段，输出只包含核验摘要而非服务端原始响应。
@@ -886,97 +1025,124 @@ def run_account(index, account, delay):
     return {"account": index, "ok": ok, "statistics": stats}
 
 
-
-def collect_articles(value, items):
-    if isinstance(value, dict):
-        if value.get("articleId") and value.get("contentType", "文章") in ("文章", "article"):
-            if str(value["articleId"]) not in {str(v["articleId"]) for v in items}:
-                items.append(dict(value))
-        for child in value.values():
-            collect_articles(child, items)
-    elif isinstance(value, list):
-        for child in value:
-            collect_articles(child, items)
-
-
-def article_time(value):
-    for key in ("publishTime", "createdDate", "createdTime", "createTime", "updated", "updatedTime", "updateTime"):
-        try:
-            number = int(value.get(key) or 0)
-            if number > 0:
-                return number
-        except (TypeError, ValueError):
-            pass
-    return 0
-
-
-def query_growth(client):
-    response = checked(client._request("GET", "/app/energy/my/growth").json())
-    identity(response)
-    data = response.get("data")
-    level = data.get("accountLevelVo") if isinstance(data, dict) else None
-    number = level.get("growth") if isinstance(level, dict) else None
-    if isinstance(number, bool):
-        raise TaskError("成长值字段格式异常")
-    try:
-        number = float(number)
-        if not __import__("math").isfinite(number):
-            raise ValueError()
-    except (TypeError, ValueError):
-        raise TaskError("成长值响应缺少有效accountLevelVo.growth") from None
-    log(f"当前成长值：{number:g}")
-    return {"success": True, "data": {"growth": number}}
-
-
-def query_tasks(client):
-    response = checked(client._request("GET", "/up/api/v1/userReward/getTaskList").json())
-    identity(response)
-    data = response.get("data")
-    if not isinstance(data, (dict, list)):
-        raise TaskError("任务列表响应缺少data对象或数组")
-    # 仅提取任务名称与已知数字状态，不记录账号字段或原始响应。
-    safe = []
-    def visit(value):
-        if isinstance(value, dict):
-            name = value.get("taskName") or value.get("taskTitle")
-            if isinstance(name, str):
-                item = {"taskName": public_title(name)}
-                for key in ("taskStatus", "status", "completedCount", "totalCount", "rewardPoint"):
-                    if isinstance(value.get(key), (int, bool)):
-                        item[key] = value[key]
-                safe.append(item)
-                log("服务端任务：" + item["taskName"] + "；状态：" + json.dumps({k:v for k,v in item.items() if k != "taskName"}, ensure_ascii=False))
-            for child in value.values():
-                visit(child)
-        elif isinstance(value, list):
-            for child in value:
-                visit(child)
-    visit(data)
-    log(f"任务列表已核验；可识别任务数：{len(safe)}；仅查询，不自动领取或执行列表任务")
-    return {"success": True, "data": safe}
-
-
 def notification_selected():
-    switch = os.getenv("QINGLONG_NOTIFY", "auto").strip().lower()
-    if switch in ("0", "false", "no", "off"):
+    switch=os.getenv('QINGLONG_NOTIFY','auto').strip().lower()
+    if switch in ('0','false','no','off'):
         return False
-    if switch in ("1", "true", "yes", "on"):
+    if switch in ('1','true','yes','on'):
         return True
-    selectors = os.getenv("QINGLONG_NOTIFY_SCRIPTS")
+    names={'c087eb48daa78349','lynkco_qinglong_single.py','scripts/lynkco_qinglong_single.py'}
+    if SCHEDULE_MODE in ('all','legacy'):
+        names.update({'c537807373d74e3f','ql_lynk.py','scripts/ql_lynk.py'})
+    selectors=os.getenv('QINGLONG_NOTIFY_SCRIPTS')
     if selectors is None:
-        return True  # 本维护目标属于默认通知清单。
-    names = ("c087eb48daa78349", "dee713165141b125", "c1957a66fa92a317", "candidate.py", Path(__file__).name,
-             "lynkco_qinglong_single.py", "scripts/lynkco_qinglong_single.py")
-    return any(fnmatch.fnmatchcase(name, pattern) for pattern in re.split(r"[,;\s]+", selectors.strip())
-               if pattern for name in names)
+        return False
+    return any(fnmatch.fnmatchcase(name,selector) for selector in re.split(r'[,;\s]+',selectors) if selector for name in names)
+
+
+def legacy_notice(body):
+    title='领克签到与账户任务'
+    destinations=[]
+    for key, hosts, data in (
+        ('PUSH_WECOM_WEBHOOK',{'qyapi.weixin.qq.com'},{'msgtype':'text','text':{'content':body}}),
+        ('PUSH_DINGTALK_WEBHOOK',{'oapi.dingtalk.com'},{'msgtype':'text','text':{'content':body}}),
+        ('PUSH_FEISHU_WEBHOOK',{'open.feishu.cn','open.larksuite.com'},{'msg_type':'text','content':{'text':body}}),
+    ):
+        if url:=os.getenv(key,'').strip():
+            if urlsplit(url).hostname in hosts:
+                destinations.append((url,data))
+    bot=os.getenv('PUSH_TG_BOT_TOKEN','').strip()
+    chat=os.getenv('PUSH_TG_CHAT_ID','').strip()
+    if re.fullmatch(r'[0-9]{1,25}:[A-Za-z0-9_-]{1,150}',bot) and chat:
+        destinations.append((f'https://api.telegram.org/bot{bot}/sendMessage',{'chat_id':chat,'text':body}))
+    for key,url in (('PUSH_SERVERCHAN_KEY','https://sctapi.ftqq.com/'), ('PUSH_PUSHPLUS_TOKEN','https://www.pushplus.plus/send')):
+        if token:=os.getenv(key,'').strip():
+            if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}',token):
+                continue
+            if key=='PUSH_SERVERCHAN_KEY':
+                destinations.append((url+token+'.send',{'title':title,'desp':body}))
+            else:
+                destinations.append((url,{'token':token,'title':title,'content':body,'template':'txt'}))
+    if bark:=os.getenv('PUSH_BARK_URL','').strip():
+        if '://' not in bark:
+            bark='https://api.day.app/'+bark
+        destinations.append((bark,{'title':title,'body':body}))
+    for url,payload in destinations:
+        try:
+            parts=urlsplit(url)
+            if parts.scheme!='https' or parts.username or parts.password:
+                raise ValueError()
+            request=Request(url,method='POST',data=json.dumps(payload).encode(),headers={'Content-Type':'application/json'})
+            with build_opener(NoRedirect).open(request,timeout=8) as reply:
+                if not 200<=reply.status<300:
+                    raise TaskError('通知失败')
+            log('✅ 旧通知渠道已发送')
+        except Exception:
+            log('⚠️ 旧通知渠道不可用')
+
+
+def article_candidates(node):
+    if isinstance(node,dict):
+        if isinstance(node.get('title'),str) and re.fullmatch(r'\d{1,30}',str(node.get('articleId',''))):
+            yield node
+        for child in node.values():
+            yield from article_candidates(child)
+    elif isinstance(node,list):
+        for child in node:
+            yield from article_candidates(child)
+
+
+def latest_article(client):
+    try:
+        limit=int(os.getenv('LYNKCO_LATEST_ARTICLE_LIMIT','0'))
+        if not 0<=limit<=50:
+            raise ValueError()
+    except ValueError:
+        raise TaskError('详情排序的文章数须为 0 至 50') from None
+    found={}
+    for page in range(1,6):
+        try:
+            result=checked(client._request('POST',EP_EXPLORE_SQUARE_INDEX,json={
+                'dynamicSort':'new','uniqueId':'','refreshType':'MORE','pageNo':page}).json())
+            for current in article_candidates(result.get('data')):
+                found.setdefault(str(current['articleId']),current)
+                if len(found)>=max(1,limit):
+                    break
+            if len(found)>=max(1,limit):
+                break
+        except ServiceStop:
+            raise
+        except TaskError:
+            log(f'⚠️ 信息流第 {page} 页未通过查询')
+    if not found:
+        return {}
+    if not limit:
+        return next(iter(found.values()))
+    def sort_stamp(item):
+        return max(expiry_stamp(item.get(key)) for key in ('publishTime','updatedAt','updateTime','createdAt','createTime'))
+    for article_id, metadata in found.items():
+        try:
+            result=checked(client._request('GET','/app/explore/home-page/article/content/'+article_id).json()).get('data')
+            if isinstance(result,dict):
+                detail=result.get('data',result)
+                if isinstance(detail,dict):
+                    found[article_id]={**metadata,**detail,'articleId':article_id}
+        except ServiceStop:
+            raise
+        except TaskError:
+            log('⚠️ 文章详情暂不可用，保留已下发的信息流内容')
+    return max(found.values(),key=sort_stamp)
 
 
 def notify_summary(body):
+    if DRY_RUN:
+        return 'dry-run'
     if not notification_selected():
-        log("⏭️ 青龙通知未选中或全局开关已关闭")
+        log("⏭️ QINGLONG_NOTIFY已关闭通知")
         return "disabled"
     delivered = False
-    if enabled("LYNKCO_QL_NOTIFY"):
+    if enabled("LYNKCO_QL_NOTIFY") and (SCHEDULE_MODE!='legacy' or enabled('LYNK_USE_QL_NOTIFY')):
+        env={key:value for key,value in os.environ.items() if not key.startswith(('LYNK_', 'LYNKCO_'))}
         paths = []
         directory = os.getenv("QINGLONG_NOTIFY_DIR", "")
         if directory:
@@ -1006,7 +1172,7 @@ module.send(sys.argv[2], sys.argv[3])
             if path.is_file():
                 try:
                     subprocess.run([sys.executable, "-c", code, str(path), "领克App每日签到分享", body, "1" if DRY_RUN else "0"],
-                        timeout=20, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        timeout=20, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
                     delivered = True
                     break
                 except Exception:
@@ -1017,7 +1183,7 @@ module.send(sys.argv[2], sys.argv[3])
                 if path.is_file():
                     try:
                         subprocess.run(["node", "-e", "Promise.resolve(require(process.argv[1]).sendNotify(process.argv[2],process.argv[3])).catch(()=>process.exit(1));", str(path), "领克App每日签到分享", body],
-                            timeout=20, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            timeout=20, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
                         delivered = True
                         break
                     except Exception:
@@ -1035,6 +1201,8 @@ module.send(sys.argv[2], sys.argv[3])
             log("✅ Bark摘要通知已发送")
         except Exception:
             log("⚠️ Bark通知失败，业务退出码保持不变")
+    if SCHEDULE_MODE in ('all','legacy'):
+        legacy_notice(body)
     state = "delivered" if delivered else ("dry-run-unavailable" if DRY_RUN else "unavailable")
     log("通知状态：" + state + ("（预演禁止联网）" if DRY_RUN else ""))
     return state
@@ -1042,17 +1210,11 @@ module.send(sys.argv[2], sys.argv[3])
 
 def main():
     global DRY_RUN
-    DRY_RUN = enabled("LYNKCO_DRY_RUN", "0")
-    if DRY_RUN:
-        def deny(*args, **kwargs):
-            raise TaskError("预演禁止网络")
-        socket.socket.connect = deny
-        socket.socket.connect_ex = deny
-        socket.create_connection = deny
-        socket.getaddrinfo = deny
-        socket.socket.sendto = deny
+    DRY_RUN = enabled('LYNKCO_DRY_RUN','0') or enabled('LYNK_DRY_RUN','0')
+    SEEN_TOKENS.clear()
+    SEEN_HELPERS.clear()
     start = time.monotonic()
-    log("========== 领克App每日签到分享 ==========")
+    log("========== 🐉 领克 App 每日签到与任务 ==========")
     log("开始时间：" + time.strftime("%Y-%m-%d %H:%M:%S"))
     log("运行模式：" + ("完全断网预演" if DRY_RUN else "正式运行"))
     summaries = []
@@ -1062,23 +1224,40 @@ def main():
         accounts, delay = read_configuration()
         count = len(accounts)
         log(f"账号总数：{count}")
-        for index, account in enumerate(accounts, 1):
-            summaries.append(run_account(index, account, delay))
-    except Exception as exc:
+        for index, account in enumerate(accounts,1):
+            keys={account[k] for k in ('token','refreshToken') if isinstance(account.get(k),str) and account[k]}
+            if keys.intersection(SEEN_TOKENS):
+                log(f'⏭️ 账号 {index} 与已配置账号凭据重复，跳过')
+                summaries.append({'account':index,'ok':True,'duplicate':True,'statistics':
+                                  {'total':1,'success':0,'alreadyComplete':0,'skipped':1,'failed':0,'seconds':0}})
+                continue
+            SEEN_TOKENS.update(keys)
+            if ARGS.clear_cache:
+                validate_account(account)
+                if not DRY_RUN:
+                    private_cache_path(account['refreshToken'], account['deviceId']).unlink(missing_ok=True)
+                log(f'✅ 账号 {index} '+('预演清理缓存' if DRY_RUN else '已清除原私有缓存'))
+                summaries.append({'account':index,'ok':True,'statistics':
+                                  {'total':1,'success':1,'alreadyComplete':0,'skipped':0,'failed':0,'seconds':0}})
+            else:
+                summaries.append(run_account(index, account, delay))
+    except (Exception, SystemExit) as exc:
         configuration_error = True
         log(f"账号总数：{count}")
         log("❌ 配置或执行错误：" + (str(exc) if isinstance(exc, TaskError) else "配置格式或运行环境异常"))
-    success = sum(item["ok"] for item in summaries)
-    failed = count - success
+    duplicate = sum(bool(item.get("duplicate")) for item in summaries)
+    success = sum(item["ok"] for item in summaries)-duplicate
+    failed = count-success-duplicate
     status = ("configuration-error" if configuration_error else "failure" if failed == count and failed else
               "partial-failure" if failed else "dry-run" if DRY_RUN else "success")
     code = 1 if configuration_error or failed else 0
     log("--------------------------------------------------------")
-    log(f"任务统计：账号总数{count}，成功{success}，失败{failed}")
+    log(f"任务统计：账号总数{count}，成功{success}，失败{failed}，重复跳过{duplicate}")
     totals = {key: sum(item["statistics"][key] for item in summaries) for key in ("total", "success", "alreadyComplete", "skipped", "failed")}
     log("子任务统计：" + json.dumps(totals, ensure_ascii=False))
     body = f"状态：{status}\n账号总数：{count}\n成功：{success}\n失败：{failed}\n配置错误：{'是' if configuration_error else '否'}"
-    notification = notify_summary(body)
+    footer, _=random_text(dry_run=DRY_RUN or configuration_error,timeout=3.0)
+    notification=notify_summary(body+'\n'+footer)
     elapsed = round(time.monotonic()-start, 3)
     finish = time.strftime("%Y-%m-%d %H:%M:%S")
     log(f"总耗时：{elapsed}秒；完成时间：{finish}")
@@ -1088,9 +1267,10 @@ def main():
     elif not code:
         log("✅ LYNKCO_TASK_SUCCESS：所有账号业务核验通过")
     print("TASK_SUMMARY=" + json.dumps({"status": status, "mode": "dry-run" if DRY_RUN else "live",
-        "accounts": count, "success": success, "failed": failed, "configurationError": configuration_error,
+        "accounts": count, "success": success, "failed": failed, "skippedDuplicateAccounts":duplicate, "configurationError": configuration_error,
         "accountResults": summaries, "tasks": totals, "notification": notification,
         "elapsedSeconds": elapsed, "finishTime": finish, "exitCode": code}, ensure_ascii=False, separators=(",", ":")))
+    print(footer,flush=True)
     return code
 
 

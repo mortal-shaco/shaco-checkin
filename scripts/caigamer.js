@@ -28,13 +28,90 @@ SOFTWARE.
 登录 https://caigamer.cn 后，在浏览器开发者工具的网络面板中，
 读取本站已登录请求的 Cookie 请求头，包含 bbs_sid 和 bbs_token。
 CAIGAMER_DRY_RUN=1：完全断网预演，不签到、不向外发送通知。
-QINGLONG_NOTIFY 未设置时按上架状态，0/false/no/off 关闭；QINGLONG_NOTIFY_DIR 可指定青龙通知目录。
+QINGLONG_NOTIFY 默认 1，0/false/no/off 关闭；QINGLONG_NOTIFY_DIR 可指定青龙通知目录。
 仅自动签到，无发帖、评论、分享、账号资料修改；不重试状态变更请求。
 */
 'use strict';
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
+// qinglong-random-text: begin
+async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8000, maxLength = 280} = {}) {
+  const local = [
+    '保持热爱，奔赴山海。',
+    '一路向前，沿途都是风景。',
+    '今天也是元气满满的一天。',
+    '心中有方向，脚下有力量。',
+    '享受旅程，也享受抵达。',
+  ];
+  const oneLine = value => typeof value === 'string'
+    ? value.replace(/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() : '';
+  const length = value => Array.from(value).length;
+  const fallback = error => {
+    const custom = fallbacks.map(oneLine).filter(value => value && length(value) <= maxLength && !value.startsWith('TASK_SUMMARY='));
+    const values = custom.length ? custom : local.map(value => Array.from(value).slice(0, maxLength).join(''));
+    return {text: values[Math.floor(Math.random() * values.length)], error};
+  };
+  if (dryRun) return fallback('断网预演');
+
+  try {
+    const https = typeof require === 'function' ? require('node:https') : await import('node:https');
+    const payload = await new Promise((resolve, reject) => {
+      let timer;
+      const fail = error => {
+        clearTimeout(timer);
+        reject(error);
+      };
+      const req = https.get('https://v1.hitokoto.cn/?encode=json', {
+        headers: {'Accept': 'application/json', 'User-Agent': 'qinglong-random-text/1.0'},
+      }, response => {
+        if (response.statusCode !== 200) {
+          fail(new Error('HTTP ' + response.statusCode));
+          response.destroy();
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += chunk.length;
+          if (size <= 16384) {
+            chunks.push(chunk);
+          } else {
+            fail(new Error('文案接口响应超过 16 KiB'));
+            response.destroy();
+          }
+        });
+        response.on('end', () => {
+          clearTimeout(timer);
+          try {
+            resolve(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks))));
+          } catch {
+            reject(new Error('文案接口未返回有效 JSON'));
+          }
+        });
+        response.on('error', () => fail(new Error('文案网络请求失败')));
+        response.on('aborted', () => fail(new Error('文案响应中断')));
+      });
+      req.on('error', () => fail(new Error('文案网络请求失败')));
+      timer = setTimeout(() => {
+        fail(new Error('文案请求超时'));
+        req.destroy();
+      }, timeoutMs);
+    });
+    const text = oneLine(payload?.hitokoto);
+    if (!text || text.startsWith('TASK_SUMMARY=')) return fallback('接口未返回有效文案');
+    const author = oneLine(payload.from_who);
+    const source = oneLine(payload.from);
+    const attributed = author && source ? `${text} —— ${author}《${source}》`
+      : source ? `${text} ——《${source}》` : author ? `${text} —— ${author}` : text;
+    if (length(attributed) > maxLength) return fallback(`接口文案超过 ${maxLength} 字`);
+    return {text: attributed, error: null};
+  } catch (error) {
+    return fallback(error instanceof Error && !('code' in error) ? error.message : '文案网络请求失败');
+  }
+}
+// qinglong-random-text: end
+
 const https = require('node:https');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -146,7 +223,7 @@ async function notification(body) {
 async function main() {
   const started = Date.now();
   log(`========== ${title} ==========`);
-  log(`开始时间：${new Date(started).toISOString()}；模式：${dry ? '断网预演' : '正式签到'}；账号数：${cookies.length}`);
+  log(`🚀 开始时间：${new Date(started).toISOString()}；模式：${dry ? '断网预演' : '正式签到'}；账号数：${cookies.length}`);
   const counts = { total: cookies.length, success: 0, alreadyComplete: 0, skipped: 0, failure: 0 };
   const accounts = [];
   if (!cookies.length) log('❌ 配置错误：必须设置 CAIGAMER_COOKIE_LIST');
@@ -180,13 +257,15 @@ async function main() {
   const failed = counts.failure > 0 || !cookies.length;
   const status = !cookies.length ? 'configuration-error' : failed ? (counts.success + counts.alreadyComplete > 0 ? 'partial-failure' : 'failure') : dry ? 'dry-run' : 'success';
   const body = `账号总数 ${counts.total}，成功 ${counts.success + counts.alreadyComplete}，失败 ${counts.failure}，预演跳过 ${counts.skipped}，最终状态 ${status}`;
-  const notify = await notification(body);
+  const {text: _qlRunFooter} = await qinglongRandomText({dryRun: dry, timeoutMs: 3000});
+  const notify = await notification((body + '\n' + _qlRunFooter));
   log('----------------------------------------');
   log(`任务统计：${body}；子任务成功 ${counts.success}，已完成 ${counts.alreadyComplete}，跳过 ${counts.skipped}，失败 ${counts.failure}`);
   const finishTime = new Date().toISOString();
   log(`完成时间：${finishTime}；总耗时 ${Date.now() - started}ms；通知状态：${notify}；最终状态：${status}`);
-  console.log('TASK_SUMMARY=' + JSON.stringify({ task: title, mode: dry ? 'dry-run' : 'live', status, ...counts, accounts, notification: notify, finishTime, durationMs: Date.now() - started }));
+  console.log('TASK_SUMMARY=' + JSON.stringify({ task: title, mode: dry ? 'dry-run' : 'live', status, ...counts, taskStatistics: counts, accounts, notification: notify, finishTime, durationMs: Date.now() - started }));
   process.exitCode = failed ? 1 : 0;
+  console.log(_qlRunFooter);
 }
 if (process.argv[2] === '--notification-worker') {
   process.once('message', async body => {

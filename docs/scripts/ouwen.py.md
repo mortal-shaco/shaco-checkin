@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ouwen.py`
 - 青龙命令：`python3 scripts/ouwen.py`
 - 建议 Cron：`0 18 * * *`
-- 发布哈希：`4928cddc098f8162138acdb9ed57b3289784fbe78fc07c8caba632ad636b6394`
+- 发布哈希：`c2a3d776f64481bddd7989988b7fa3fa42143354e179cdaf669af2fcd0626fcb`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -14,6 +14,7 @@
 - 展示官方返回的非凭据公开身份（昵称、用户名或 UID），未返回时使用账号序号
 - 支持每行一个账号的多账号独立处理，任一账号失败时非零退出
 - 支持完全断网预演、请求超时、时间轴日志、脱敏通知与单行 TASK_SUMMARY
+- 同一登录账号归一化后只执行一次，日志和已上架通知汇总使用相同尾句。
 
 ## 环境变量与参数
 
@@ -71,11 +72,11 @@
 
 ## 多账号
 
-OUWEN_ACCOUNTS 中每个非空行代表一个账号，格式为账号|密码；仅在第一个竖线处分割。脚本逐账号独立处理，任一账号失败时进程非零退出。
+OUWEN_ACCOUNTS 中每个非空行代表一个账号，格式为账号|密码；仅在第一个竖线处分割。脚本逐账号独立处理，任一账号失败时进程非零退出。 同一登录账号仅使用第一项；遇服务验证或限流停止后续请求。
 
 ## 验证与兼容性
 
-SHA-256 `4928cddc098f8162138acdb9ed57b3289784fbe78fc07c8caba632ad636b6394`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/51cc62b8a3878ec3`。
+SHA-256 `c2a3d776f64481bddd7989988b7fa3fa42143354e179cdaf669af2fcd0626fcb`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/51cc62b8a3878ec3`。
 
 ## 副作用与风险
 
@@ -84,4 +85,4 @@ SHA-256 `4928cddc098f8162138acdb9ed57b3289784fbe78fc07c8caba632ad636b6394`；基
 
 ## 许可证与来源
 
-上游 `yangsongh/OuwenAutoSignIn` / `main.py` / `874784ab7a298b7514a116c6cc95d9ab18c3e580`。
+作者自有来源 `candidates/51cc62b8a3878ec3/ouwen.py`。
