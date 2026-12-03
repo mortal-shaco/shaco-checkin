@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_instax.js`
 - 青龙命令：`node scripts/sudojia_instax.js`
 - 建议 Cron：`26 2 * * *`
-- 发布哈希：`756ae386d8a66b217157584ace3c7394f3c1021101dd8a6d95e8e5c19cb84d43`
+- 发布哈希：`d80366abc3ef9a0dd95c7ab4581e405c6841d01633468b7e870c55a01faced84`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -78,7 +78,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `756ae386d8a66b217157584ace3c7394f3c1021101dd8a6d95e8e5c19cb84d43`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e229880f6ad33d6f`。
+SHA-256 `d80366abc3ef9a0dd95c7ab4581e405c6841d01633468b7e870c55a01faced84`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e229880f6ad33d6f`。
 
 ## 副作用与风险
 

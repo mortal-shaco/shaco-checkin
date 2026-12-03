@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_znds.js`
 - 青龙命令：`node scripts/sudojia_znds.js`
 - 建议 Cron：`31 2 * * *`
-- 发布哈希：`5989384cb040b1419a3d2235ba84549e3a15030fe10bd56bcea58b001e8d26ef`
+- 发布哈希：`e941fe9c5a5a16c289771498d1e3b2a2cd70d5f86bf35da925b6c442272206c9`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -76,7 +76,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `5989384cb040b1419a3d2235ba84549e3a15030fe10bd56bcea58b001e8d26ef`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e69a67d8a3d7b7a9`。
+SHA-256 `e941fe9c5a5a16c289771498d1e3b2a2cd70d5f86bf35da925b6c442272206c9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e69a67d8a3d7b7a9`。
 
 ## 副作用与风险
 

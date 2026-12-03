@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/auto_signin_http.py`
 - 青龙命令：`python3 scripts/auto_signin_http.py`
 - 建议 Cron：`7 9 * * *`
-- 发布哈希：`144265f07b1393a9d93ad836b2323f2e0a7205a18899dce424607770171523a0`
+- 发布哈希：`50476086af52f563f8eeb41a4f405b1301a8c192ff31535ae8ba1cf1b41efbe8`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -94,7 +94,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `144265f07b1393a9d93ad836b2323f2e0a7205a18899dce424607770171523a0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/997de6e58b1ddd7a`。
+SHA-256 `50476086af52f563f8eeb41a4f405b1301a8c192ff31535ae8ba1cf1b41efbe8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/997de6e58b1ddd7a`。
 
 ## 副作用与风险
 

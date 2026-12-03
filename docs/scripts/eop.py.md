@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/eop.py`
 - 青龙命令：`python3 scripts/eop.py`
 - 建议 Cron：`11 9 * * *`
-- 发布哈希：`b644f06df6413e1c32374ef4a306d6cd33f180721ccdc04360c0e2b365d4f5d8`
+- 发布哈希：`0be3b960a746d1b5511b53bf8053fa7ded02c38ce014a9cfd1e36db85a449454`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -79,7 +79,7 @@ EOP_COOKIE 每个非空行填写一个账号 Cookie。EOP_cookie 保留为迁移
 
 ## 验证与兼容性
 
-SHA-256 `b644f06df6413e1c32374ef4a306d6cd33f180721ccdc04360c0e2b365d4f5d8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/42ad8ed62f74a64a`。
+SHA-256 `0be3b960a746d1b5511b53bf8053fa7ded02c38ce014a9cfd1e36db85a449454`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/42ad8ed62f74a64a`。
 
 ## 副作用与风险
 

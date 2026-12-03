@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_moto.js`
 - 青龙命令：`node scripts/sudojia_moto.js`
 - 建议 Cron：`26 0 * * *`
-- 发布哈希：`aaf99f3e835266da92287ac5a532c22bc747f738c170cca4fe8fbab24a706089`
+- 发布哈希：`d19369d74c15e06eb4ee5dcd69f54f56557b8715cd5eb24ccafa3652d65f6b88`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -73,7 +73,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `aaf99f3e835266da92287ac5a532c22bc747f738c170cca4fe8fbab24a706089`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2e1e25aaedb9b2c3`。
+SHA-256 `d19369d74c15e06eb4ee5dcd69f54f56557b8715cd5eb24ccafa3652d65f6b88`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2e1e25aaedb9b2c3`。
 
 ## 副作用与风险
 

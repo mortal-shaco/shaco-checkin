@@ -94,6 +94,9 @@ const TRUE_VALUES = new Set(['1', 'true', 'yes', 'on']);
 const FALSE_VALUES = new Set(['', '0', 'false', 'no', 'off']);
 const ICON = {success: '✅', alreadyComplete: '☑️', skipped: '⏭️', failed: '❌'};
 const LABEL = {success: '成功', alreadyComplete: '已完成', skipped: '跳过', failed: '失败'};
+const RUN_LABEL = {success: '成功', failure: '失败', 'partial-failure': '部分失败',
+  'configuration-error': '配置错误', 'dry-run': '断网预演'};
+const NOTICE_LABEL = {sent: '已发送', disabled: '已关闭', unavailable: '不可用', failed: '发送失败', 'dry-run': '断网预演'};
 const SERVICE_LIMIT = /验证码|人机验证|安全验证|风控|请求频繁|操作频繁|稍后再试|captcha|too many requests/i;
 
 class MemberError extends Error {
@@ -202,11 +205,18 @@ function countBy(rows, statusOf) {
 }
 
 function describe(counts) {
-  return Object.keys(LABEL).map(key => `${ICON[key]} ${LABEL[key]} ${counts[key]} 项`).join('\n');
+  return Object.keys(LABEL).map(key => `${ICON[key]} ${LABEL[key]}：${counts[key]}`).join('\n');
 }
 
 function log(message) {
-  console.log(`[${new Date().toISOString()}] ${message}`);
+  const time = new Date().toTimeString().slice(0, 8);
+  for (const line of message.split('\n')) console.log(`[${time}] ${line}`);
+}
+
+function localDateTime(value) {
+  const time = new Date(value);
+  const pad = number => String(number).padStart(2, '0');
+  return `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())} ${time.toTimeString().slice(0, 8)}`;
 }
 
 async function runMember(config, dependencies = {}) {
@@ -226,7 +236,10 @@ async function runMember(config, dependencies = {}) {
     : !accounts.length ? `缺少 ${config.credential}，每行填写一个账号 Token` : '';
   const history = [];
   let stopped = false;
-  log(`🚀 ${config.title} | 开始时间 ${startTime} | ${dryRun ? '断网预演' : '正式执行'} | ${accounts.length} 个账号`);
+  log(`==== ${config.title} 开始 ====`);
+  log(`🕐 开始时间：${localDateTime(startTime)}`);
+  log(`🎯 运行模式：${dryRun ? '断网预演' : '正式执行'}`);
+  log(`📝 账号数量：${accounts.length}`);
   if (inputError) log(`❌ ${inputError}`);
 
   for (const [index, token] of (inputError ? [] : accounts).entries()) {
@@ -237,7 +250,7 @@ async function runMember(config, dependencies = {}) {
     let skipRemaining = stopped ? '服务已停止后续请求' : '';
     const invalidToken = /[^\x21-\x7e]/.test(token);
     let alreadySigned;
-    log(`──────── 账号 ${account}/${accounts.length} 开始 ────────`);
+    log(`==== 账号 ${account}/${accounts.length} 开始 ====`);
     const call = (endpoint, method) => request(config, token, endpoint, method);
     const wait = async () => { if (config.intervalMs) await pause(config.intervalMs); };
     async function inspectState() {
@@ -287,7 +300,6 @@ async function runMember(config, dependencies = {}) {
       const stageStarted = Date.now();
       let status = 'success';
       let detail;
-      log(`🔄 账号 ${account} 阶段 ${number + 1}/${stages.length} ${task}`);
       try {
         const safePointQuery = config.allowPointCheckOnFailure && task === points[0] && !stopped && !invalidToken;
         if (skipRemaining && !safePointQuery) {
@@ -311,7 +323,7 @@ async function runMember(config, dependencies = {}) {
       }
       const elapsedMs = Date.now() - stageStarted;
       actions.push({task, status, detail, elapsedMs});
-      log(`${ICON[status]} 账号 ${account} ${task} | ${detail} | ${elapsedMs}ms`);
+      log(`${ICON[status]} [${number + 1}/${stages.length}] ${task} · ${detail} · ${(elapsedMs / 1000).toFixed(3)} 秒`);
       if (!dryRun && !skipRemaining && number < stages.length - 1) await wait();
     }
     const tally = countBy(actions, entry => entry.status);
@@ -321,8 +333,12 @@ async function runMember(config, dependencies = {}) {
     const elapsedMs = Date.now() - began;
     history.push({account, index: account, identity, ok: !tally.failed, status, durationMs: elapsedMs,
       elapsedMs, ...tally, subtasks: actions});
-    log(`${ICON[status]} 账号 ${account}/${accounts.length} ${identity} | ${LABEL[status]} | ${elapsedMs}ms`);
+    log(`📊 === 账号 ${account}/${accounts.length} 任务统计 ===`);
+    log(`📋 总数：${tally.total}`);
     log(describe(tally));
+    log(`${ICON[status]} ${identity} · ${LABEL[status]} · 耗时 ${(elapsedMs / 1000).toFixed(3)} 秒`);
+    log(`==== 账号 ${account}/${accounts.length} 完成 ====`);
+    log(`📊 账号进度：${history.length}/${accounts.length} (${(100 * history.length / accounts.length).toFixed(1)}%)`);
   }
 
   const tasks = countBy(history.flatMap(account => account.subtasks), entry => entry.status);
@@ -334,7 +350,7 @@ async function runMember(config, dependencies = {}) {
   const exitCode = inputError || failed ? 1 : 0;
   const details = history.map(account => `${ICON[account.status]} ${account.identity} ${LABEL[account.status]}\n${account.subtasks.map(
     item => `  ${ICON[item.status]} ${item.task} ${item.detail}`).join('\n')}`).join('\n');
-  const totals = `任务统计（${tasks.total} 项）\n${describe(tasks)}\n账号统计（${accountStatistics.total} 个）\n${describe(accountStatistics)}`;
+  const totals = `📋 任务统计 · 总数：${tasks.total}\n${describe(tasks)}\n👥 账号统计 · 总数：${accountStatistics.total}\n${describe(accountStatistics)}`;
   const {text: footer} = await footerSource({dryRun: dryRun || Boolean(inputError) || stopped, timeoutMs: 3000});
   let notification = 'failed';
   try {
@@ -343,10 +359,15 @@ async function runMember(config, dependencies = {}) {
   } catch {
     log('⚠️ 通知模块运行失败');
   }
-  log(totals);
   const finishTime = new Date().toISOString();
   const durationMs = Date.now() - started;
-  log(`🏁 完成时间 ${finishTime} | 耗时 ${durationMs}ms | 最终状态 ${status} | 通知 ${notification}`);
+  log('='.repeat(60));
+  log('📊 === 汇总统计 ===');
+  log(totals);
+  log(`📢 通知状态：${NOTICE_LABEL[notification] ?? notification}`);
+  log(`⏱️ 总耗时：${(durationMs / 1000).toFixed(3)} 秒`);
+  log(`🕐 完成时间：${localDateTime(finishTime)}`);
+  log(`==== ${config.title} 完成 · 最终状态：${RUN_LABEL[status]} ====`);
   const report = {task: config.summaryName || config.title, catalogId: config.catalogId, mode, status,
     accounts: accounts.length, success: config.countDryRun && dryRun ? accountStatistics.skipped : succeeded,
     succeeded, failed, configurationError: Boolean(inputError), tasks, totals: tasks, accountStatistics,

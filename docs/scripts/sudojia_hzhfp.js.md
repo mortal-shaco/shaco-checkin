@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_hzhfp.js`
 - 青龙命令：`node scripts/sudojia_hzhfp.js`
 - 建议 Cron：`40 0 * * *`
-- 发布哈希：`f295e1bd066d86872cd063de349fadc59a72aae110d85b2836ea866c0c4555a1`
+- 发布哈希：`1a38f8050df2fdf4fd650282167f8b0f2217e573fa6dfd4c5b67d202973ee7d2`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -72,7 +72,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `f295e1bd066d86872cd063de349fadc59a72aae110d85b2836ea866c0c4555a1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/400481011873c4b0`。
+SHA-256 `1a38f8050df2fdf4fd650282167f8b0f2217e573fa6dfd4c5b67d202973ee7d2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/400481011873c4b0`。
 
 ## 副作用与风险
 

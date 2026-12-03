@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/cainiao.py`
 - 青龙命令：`python3 scripts/cainiao.py`
 - 建议 Cron：`27 10 * * *`
-- 发布哈希：`66ba5eada023dc7c3b0d2ae36681dd18edc65727ddc8671cc35b2ad785f33e58`
+- 发布哈希：`196f5705a7ab9911d9378b6f7475fff257d93716188d8e9dbe429f2209e35ee8`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -84,7 +84,7 @@ CAINIAO_COOKIE 每个非空行一个账号，完整保留该行 Cookie。逐账�
 
 ## 验证与兼容性
 
-SHA-256 `66ba5eada023dc7c3b0d2ae36681dd18edc65727ddc8671cc35b2ad785f33e58`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1abfc0b939e55837`。
+SHA-256 `196f5705a7ab9911d9378b6f7475fff257d93716188d8e9dbe429f2209e35ee8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1abfc0b939e55837`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_hgf.js`
 - 青龙命令：`node scripts/sudojia_hgf.js`
 - 建议 Cron：`44 1 * * *`
-- 发布哈希：`06849fb64cbe5b44aed8e88035f70ac63eb8f2d63170f678dd70c9c8aa3757ce`
+- 发布哈希：`7317b2d41ac62c3a46c425f3be282af157e20fb2c4f3c9f46f6bcb1515042978`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -72,7 +72,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `06849fb64cbe5b44aed8e88035f70ac63eb8f2d63170f678dd70c9c8aa3757ce`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ad46a268a74b34b0`。
+SHA-256 `7317b2d41ac62c3a46c425f3be282af157e20fb2c4f3c9f46f6bcb1515042978`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ad46a268a74b34b0`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/atxyq.py`
 - 青龙命令：`python3 scripts/atxyq.py`
 - 建议 Cron：`21 10,23 * * *`
-- 发布哈希：`6e3c043be79d5232fb8a20510ad46e2defe12237777db8866372fdbf37a0f4d0`
+- 发布哈希：`9906aa9ab256c61433c1815fcc2372f68bcca2b5706b07cd5ef38980b7e4c606`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -135,7 +135,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `6e3c043be79d5232fb8a20510ad46e2defe12237777db8866372fdbf37a0f4d0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6b6ae91490051bce`。
+SHA-256 `9906aa9ab256c61433c1815fcc2372f68bcca2b5706b07cd5ef38980b7e4c606`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6b6ae91490051bce`。
 
 ## 副作用与风险
 

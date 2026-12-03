@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ck_meizu.py`
 - 青龙命令：`python3 scripts/ck_meizu.py`
 - 建议 Cron：`30 1 * * *`
-- 发布哈希：`76dce030d465c8d356b4f585bc4ea558d3daeb2e2b02f6be26b6b9befffeee10`
+- 发布哈希：`7fa10aac27547f869d51f14c9e597d7dedea9e372c6e4aba9b76cb171ad9ff44`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -74,7 +74,7 @@ MEIZU_COOKIE 每个非空行一个账号，逐个独立执行；同行完整 Coo
 
 ## 验证与兼容性
 
-SHA-256 `76dce030d465c8d356b4f585bc4ea558d3daeb2e2b02f6be26b6b9befffeee10`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/92c9eab51e75cca3`。
+SHA-256 `7fa10aac27547f869d51f14c9e597d7dedea9e372c6e4aba9b76cb171ad9ff44`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/92c9eab51e75cca3`。
 
 ## 副作用与风险
 

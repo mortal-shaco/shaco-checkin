@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/fxh.js`
 - 青龙命令：`node scripts/fxh.js`
 - 建议 Cron：`18 1 * * *`
-- 发布哈希：`992e9dd859a2e74933c6017ca0062a7e0c835f825e941c2589e67c0b9f68ddfe`
+- 发布哈希：`52e137f300e6dae1b0115d21f2d3f77b15a93e69ed324f834960afede0e6dddc`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -68,7 +68,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `992e9dd859a2e74933c6017ca0062a7e0c835f825e941c2589e67c0b9f68ddfe`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/825e404e9590b589`。
+SHA-256 `52e137f300e6dae1b0115d21f2d3f77b15a93e69ed324f834960afede0e6dddc`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/825e404e9590b589`。
 
 ## 副作用与风险
 

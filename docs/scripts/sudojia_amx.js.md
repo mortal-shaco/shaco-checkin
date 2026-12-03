@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_amx.js`
 - 青龙命令：`node scripts/sudojia_amx.js`
 - 建议 Cron：`25 0 * * *`
-- 发布哈希：`39101985917fb0d1d7f16ac44e65b1e3fda76af8c19730eb72f4c150bc41c380`
+- 发布哈希：`27ae4737f40f84e893c48c24f19fa4d85f9b6cde86dca25402c5e7fb4082592b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -81,7 +81,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `39101985917fb0d1d7f16ac44e65b1e3fda76af8c19730eb72f4c150bc41c380`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2afe8ef7e443b92b`。
+SHA-256 `27ae4737f40f84e893c48c24f19fa4d85f9b6cde86dca25402c5e7fb4082592b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2afe8ef7e443b92b`。
 
 ## 副作用与风险
 

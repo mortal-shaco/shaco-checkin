@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kxdao.py`
 - 青龙命令：`python3 scripts/kxdao.py`
 - 建议 Cron：`55 6 * * *`
-- 发布哈希：`d8f9afa61362b46232063612e431289ac76940fdb5e1c7f65468bc361c2b2721`
+- 发布哈希：`5377f56454a111be9cfb4c708ad4e381fd86b99178342391d321ffa37a290cf3`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -70,7 +70,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `d8f9afa61362b46232063612e431289ac76940fdb5e1c7f65468bc361c2b2721`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0ad17018f1f68b77`。
+SHA-256 `5377f56454a111be9cfb4c708ad4e381fd86b99178342391d321ffa37a290cf3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0ad17018f1f68b77`。
 
 ## 副作用与风险
 

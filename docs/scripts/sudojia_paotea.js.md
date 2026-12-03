@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_paotea.js`
 - 青龙命令：`node scripts/sudojia_paotea.js`
 - 建议 Cron：`58 1 * * *`
-- 发布哈希：`5acfc66f054ba183281e11a692d81fcda5b2a3ba99ec3f2b06cc8f0732ce2c8b`
+- 发布哈希：`e5e8995fb9b157206b0984b32443beec57fe06f60c662a1395c2f3b6a1282c78`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -72,7 +72,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `5acfc66f054ba183281e11a692d81fcda5b2a3ba99ec3f2b06cc8f0732ce2c8b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/be649dd5fba997a7`。
+SHA-256 `e5e8995fb9b157206b0984b32443beec57fe06f60c662a1395c2f3b6a1282c78`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/be649dd5fba997a7`。
 
 ## 副作用与风险
 

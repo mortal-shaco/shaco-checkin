@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_xniu.js`
 - 青龙命令：`node scripts/sudojia_xniu.js`
 - 建议 Cron：`40 1 * * *`
-- 发布哈希：`cc78b25085045f43fe54bea825082235f6638aed094a6141a8f697bcf8c6f53d`
+- 发布哈希：`c44d91243455af643c84f03069dd4342184aa42ffcca7b13f4477debb31af87d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -132,7 +132,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `cc78b25085045f43fe54bea825082235f6638aed094a6141a8f697bcf8c6f53d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9ba3d61418ae2582`。
+SHA-256 `c44d91243455af643c84f03069dd4342184aa42ffcca7b13f4477debb31af87d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9ba3d61418ae2582`。
 
 ## 副作用与风险
 

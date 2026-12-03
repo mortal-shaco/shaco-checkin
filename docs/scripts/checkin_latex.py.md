@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/checkin_latex.py`
 - 青龙命令：`python3 scripts/checkin_latex.py`
 - 建议 Cron：`10 1 * * *`
-- 发布哈希：`6abba41f8e848a01a352493e17399cd32cbae844aa47d226b577db8a0721784a`
+- 发布哈希：`29ee8362c10a6a77f0de46faec87f0d729bd50af4d9104a41d1cb86ba502f983`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -78,7 +78,7 @@ COOKIE_LATEX_TOKEN 每个非空行一个账号 Token。账号逐个独立读取�
 
 ## 验证与兼容性
 
-SHA-256 `6abba41f8e848a01a352493e17399cd32cbae844aa47d226b577db8a0721784a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0fd26bb9b65bd35b`。
+SHA-256 `29ee8362c10a6a77f0de46faec87f0d729bd50af4d9104a41d1cb86ba502f983`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0fd26bb9b65bd35b`。
 
 ## 副作用与风险
 

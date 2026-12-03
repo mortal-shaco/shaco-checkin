@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_bwtea.js`
 - 青龙命令：`node scripts/sudojia_bwtea.js`
 - 建议 Cron：`53 0 * * *`
-- 发布哈希：`94830719cce7e0301f01a6a35b4fb35c722cef7f1e95751f6c5be6555e74e6de`
+- 发布哈希：`545e7c884379ff05f4dcb92bd319f108b631a248987cbeef1332b0e4b865301a`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -103,7 +103,7 @@ BWCJ_TOKEN 每行一个账号，支持 Token|customerId，保留旧变量及 Tok
 
 ## 验证与兼容性
 
-SHA-256 `94830719cce7e0301f01a6a35b4fb35c722cef7f1e95751f6c5be6555e74e6de`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5d764238c373f4ce`。
+SHA-256 `545e7c884379ff05f4dcb92bd319f108b631a248987cbeef1332b0e4b865301a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5d764238c373f4ce`。
 
 ## 副作用与风险
 

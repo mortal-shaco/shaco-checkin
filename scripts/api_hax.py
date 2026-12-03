@@ -189,7 +189,9 @@ def stamp():
 
 
 def log(message):
-    print(f"[{stamp()}] {message}", flush=True)
+    clock = datetime.now().strftime("%H:%M:%S")
+    for line in message.splitlines():
+        print(f"[{clock}] {line}", flush=True)
 
 
 def counts(results):
@@ -197,7 +199,11 @@ def counts(results):
 
 
 def describe(statistics):
-    return "\n".join(f"{ICONS[status]} {label} {statistics[status]} 项" for status, label in STATUS_LABELS.items())
+    return "\n".join(f"{ICONS[status]} {label}：{statistics[status]}" for status, label in STATUS_LABELS.items())
+
+
+def log_account_progress(completed, total):
+    log(f"📊 账号进度：{completed}/{total} ({completed / total:.1%})")
 
 
 def credentials(task):
@@ -239,12 +245,13 @@ def run_checkin(task, legacy_summary, *, send_notice=None, prepare=None, stagger
     start_time, started = stamp(), time.monotonic()
     dry_run_value = os.getenv(task.dry_run_name, "0").strip().lower()
     dry_run = dry_run_value not in DISABLED
-    log(f"🚀 {task.title} | 开始时间 {start_time} | {'断网预演' if dry_run else '正式执行'}")
+    log(f"==== {task.title} 开始 ====")
+    log(f"🕐 开始时间：{datetime.fromisoformat(start_time):%Y-%m-%d %H:%M:%S}")
+    log(f"🎯 运行模式：{'断网预演' if dry_run else '正式执行'}")
     config_error = ""
     planned_accounts = 0
+    phase_start = time.monotonic()
     try:
-        log("🔄 阶段 1 检查账号配置")
-        phase_start = time.monotonic()
         if dry_run_value not in ENABLED | DISABLED:
             raise CheckinError(f"{task.dry_run_name} 须填写 1 或 0")
         accounts = credentials(task)
@@ -259,19 +266,20 @@ def run_checkin(task, legacy_summary, *, send_notice=None, prepare=None, stagger
                 raise CheckinError(f"{task.timeout_name} 须填写秒数") from None
             if not 5 <= timeout <= task.maximum_timeout:
                 raise CheckinError(f"{task.timeout_name} 须在 5 至 {task.maximum_timeout} 秒之间")
-        log(f"✅ 阶段 1 共 {len(accounts)} 个账号 | {time.monotonic() - phase_start:.2f} 秒")
+        log(f"✅ [1/1] 检查账号配置 · 账号数量：{len(accounts)} · {time.monotonic() - phase_start:.2f} 秒")
     except CheckinError as error:
         accounts, config_error = [], str(error)
-        log(f"❌ 阶段 1 {config_error} | {time.monotonic() - phase_start:.2f} 秒")
+        log(f"❌ [1/1] 检查账号配置 · {config_error} · {time.monotonic() - phase_start:.2f} 秒")
 
     schedule = [(0, index, credential) for index, credential in enumerate(accounts, 1)]
     if stagger and not dry_run:
         schedule = sorted(((stagger(), index, credential) for _, index, credential in schedule), key=lambda row: row[0])
     history = []
     service_stopped = False
+    phase_total = len(task.phases)
     for delay, number, credential in schedule:
-        alias = f" | {credential.label}" if credential.label else ""
-        log(f"──────── 账号 {number}/{len(accounts)} 开始{alias} ────────")
+        alias = f" · {credential.label}" if credential.label else ""
+        log(f"==== 账号 {number}/{len(accounts)} 开始{alias} ====")
         account_start = time.monotonic()
         outcomes = []
         blocked = "服务已停止后续请求" if service_stopped else ""
@@ -280,9 +288,8 @@ def run_checkin(task, legacy_summary, *, send_notice=None, prepare=None, stagger
         if not blocked and waiting > 0:
             log(f"⏳ 账号 {number} 按错峰配置等待约 {waiting:.1f} 秒")
             time.sleep(waiting)
-        for phase, (label, action) in enumerate(task.phases, 2):
+        for phase, (label, action) in enumerate(task.phases, 1):
             phase_start = time.monotonic()
-            log(f"🔄 阶段 {phase} {label}")
             try:
                 if blocked:
                     result = Result("skipped", blocked)
@@ -307,7 +314,7 @@ def run_checkin(task, legacy_summary, *, send_notice=None, prepare=None, stagger
             if result.values is not None:
                 phase_data["values"] = result.values
             outcomes.append(phase_data)
-            log(f"{ICONS[result.status]} 阶段 {phase} {label} | {result.detail} | {elapsed:.3f} 秒")
+            log(f"{ICONS[result.status]} [{phase}/{phase_total}] {label} · {result.detail} · {elapsed:.3f} 秒")
         statistics = counts(outcomes)
         if statistics["failed"]:
             status = "failed"
@@ -320,8 +327,12 @@ def run_checkin(task, legacy_summary, *, send_notice=None, prepare=None, stagger
         elapsed = round(time.monotonic() - account_start, 3)
         history.append({"account": number, "identity": identity, "status": status, "subtasks": outcomes,
                         "elapsedSeconds": elapsed})
-        log(f"{ICONS[status]} 账号 {number}/{len(accounts)} {identity} | {STATUS_LABELS[status]} | {elapsed:.3f} 秒")
+        log(f"📊 === 账号 {number}/{len(accounts)} 任务统计 ===")
+        log(f"📋 总数：{len(outcomes)}")
         log(describe(statistics))
+        log(f"{ICONS[status]} {identity} · {STATUS_LABELS[status]} · 耗时 {elapsed:.3f} 秒")
+        log(f"==== 账号 {number}/{len(accounts)} 完成 ====")
+        log_account_progress(len(history), len(accounts))
 
     task_counts = counts([outcome for row in history for outcome in row["subtasks"]])
     account_counts = counts(history)
@@ -334,12 +345,21 @@ def run_checkin(task, legacy_summary, *, send_notice=None, prepare=None, stagger
     finished = stamp()
     details = "\n".join(f"{ICONS[row['status']]} {row['identity']} {STATUS_LABELS[row['status']]}\n" + "\n".join(
         f"  {ICONS[item['status']]} {item['task']} {item['detail']}" for item in row["subtasks"]) for row in history)
-    totals = f"任务统计（{sum(task_counts.values())} 项）\n{describe(task_counts)}\n账号统计（{len(history)} 个）\n{describe(account_counts)}"
+    totals = (f"📋 任务统计 · 总数：{sum(task_counts.values())}\n{describe(task_counts)}\n"
+              f"👥 账号统计 · 总数：{len(history)}\n{describe(account_counts)}")
     footer, _ = random_text(dry_run=dry_run or bool(config_error) or service_stopped, timeout=3.0)
-    log(totals)
     sender = send_notice or notify_checkin
     notice = sender(task.title, "\n".join(filter(None, [config_error, details, totals, footer])), dry_run)
-    log(f"🏁 完成时间 {finished} | 总耗时 {elapsed:.3f} 秒 | 最终状态：{status} | 通知 {notice}")
+    display_status = {"success": "成功", "failure": "失败", "partial-failure": "部分失败",
+                      "configuration-error": "配置错误", "dry-run": "断网预演", "skipped": "跳过"}[status]
+    log("=" * 60)
+    log("📊 === 汇总统计 ===")
+    log(totals)
+    log(f"📢 通知状态：{notice}")
+    log(f"⏱️ 总耗时：{elapsed:.3f} 秒")
+    log(f"🕐 完成时间：{datetime.fromisoformat(finished):%Y-%m-%d %H:%M:%S}")
+    log(f"🎉 最终状态：{display_status}")
+    log(f"==== {task.title} 完成 ====")
     data = {"catalogId": task.catalog_id, "status": status, "dryRun": dry_run, "exitCode": exit_code,
             "configurationError": bool(config_error), "accountStatistics": account_counts,
             "taskStatistics": {"tasks": sum(task_counts.values()), **task_counts}, "notification": notice,
@@ -541,14 +561,16 @@ def main(reader=open_page, footer_source=random_text, notifier=notify_monitor):
     enabled=os.getenv("HAX","0").strip().lower() in ENABLED
     dry=dry_value in ENABLED
     config_error=not enabled or dry_value not in ENABLED|DISABLED
-    log(f"🚀 {TITLE} · 开始时间 {start_time} · {'断网预演' if dry else '公开查询'} · 账号 0")
+    log(f"==== {TITLE} 开始 ====")
+    log(f"🕐 开始时间：{datetime.fromisoformat(start_time):%Y-%m-%d %H:%M:%S}")
+    log(f"🎯 运行模式：{'断网预演' if dry else '公开查询'}")
+    log("👥 账号数量：0（无需凭据）")
     if config_error:
         log("❌ 配置错误，请启用 HAX=1 并检查 HAX_DRY_RUN")
     rows=[]
     stopped=False
     for index,(name,url,kind) in enumerate(PAGES,1):
         tick=time.monotonic()
-        log(f"🔄 阶段 {index}/{len(PAGES)} {name}")
         values=[]
         try:
             if config_error or stopped or dry:
@@ -561,7 +583,7 @@ def main(reader=open_page, footer_source=random_text, notifier=notify_monitor):
             stopped |= isinstance(error,ServiceStop)
             status,detail="failed",str(error)
         elapsed=round(time.monotonic()-tick,3)
-        log(f"{ICONS[status]} 阶段 {index} · {detail} · 耗时 {elapsed:.3f} 秒")
+        log(f"{ICONS[status]} [{index}/{len(PAGES)}] {name} · {detail} · {elapsed:.3f} 秒")
         for value in values:
             log(f"  {value}")
         rows.append({"task":name,"status":status,"detail":detail,"values":values,"elapsedSeconds":elapsed})
@@ -578,13 +600,22 @@ def main(reader=open_page, footer_source=random_text, notifier=notify_monitor):
         body.append(f"{ICONS[row['status']]} {row['task']} · {row['detail']}")
         body.extend(row["values"])
     notice=notifier(TITLE,"\n".join([*body,footer]),dry)
-    for line in body[:2]:
-        log(line)
     finished=stamp()
     elapsed=round(time.monotonic()-started,3)
-    log(f"🏁 完成时间 {finished} · 总耗时 {elapsed:.3f} 秒 · 最终状态 {status} · 通知 {notice}")
     if not exit_code:
         log("HAX_DRY_RUN_OK" if dry else "HAX_MONITOR_SUCCESS")
+    display_status = {"success": "成功", "failure": "失败", "partial-failure": "部分失败",
+                      "configuration-error": "配置错误", "dry-run": "断网预演"}[status]
+    log("=" * 60)
+    log("📊 === 汇总统计 ===")
+    log(f"📋 任务统计 · 总数：{len(rows)}")
+    log(describe(stats))
+    log("👥 账号统计 · 总数：0（无需凭据）")
+    log(f"📢 通知状态：{notice}")
+    log(f"⏱️ 总耗时：{elapsed:.3f} 秒")
+    log(f"🕐 完成时间：{datetime.fromisoformat(finished):%Y-%m-%d %H:%M:%S}")
+    log(f"🎉 最终状态：{display_status}")
+    log(f"==== {TITLE} 完成 ====")
     print("TASK_SUMMARY="+json.dumps({"task":TITLE,"catalogId":CATALOG,"status":status,"dryRun":dry,
         "mode":"dry-run" if dry else "live","accounts":0,"accounts_total":0,"accountStatistics":account_stats,
         "successAccounts":0,"failedAccounts":0,"alreadyComplete":0,"success":stats["success"],"failed":failed,

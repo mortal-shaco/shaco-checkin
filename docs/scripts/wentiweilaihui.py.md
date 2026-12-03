@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/wentiweilaihui.py`
 - 青龙命令：`python3 scripts/wentiweilaihui.py`
 - 建议 Cron：`31 1 1 1 1`
-- 发布哈希：`012df008ec9aeadc355bc94c886227c31554ab37d6c5b59607cc9a725a3d7fad`
+- 发布哈希：`61238737b79a55400b272d8900128a6e33e1e9a621d38cc32bdf1b32f5c0f087`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -81,7 +81,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `012df008ec9aeadc355bc94c886227c31554ab37d6c5b59607cc9a725a3d7fad`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/afa2f50b7baa69db`。
+SHA-256 `61238737b79a55400b272d8900128a6e33e1e9a621d38cc32bdf1b32f5c0f087`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/afa2f50b7baa69db`。
 
 ## 副作用与风险
 

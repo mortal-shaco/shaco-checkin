@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/yiwenjiaoyu.py`
 - 青龙命令：`python3 scripts/yiwenjiaoyu.py`
 - 建议 Cron：`52 8 * * *`
-- 发布哈希：`0e16910498708a6486f95db7d7b2f6ffa9aa9e1757623132e1516cd6bc9e3251`
+- 发布哈希：`083cd7902b2f11867445a45992d72aa98ee6c4e6f2008beef16ba9b9e13ddb5c`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -93,7 +93,7 @@ YIWEN_ACCOUNTS 每个非空行一个账号，格式为手机号|密码，仅拆�
 
 ## 验证与兼容性
 
-SHA-256 `0e16910498708a6486f95db7d7b2f6ffa9aa9e1757623132e1516cd6bc9e3251`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/878c77e4feb4d89e`。
+SHA-256 `083cd7902b2f11867445a45992d72aa98ee6c4e6f2008beef16ba9b9e13ddb5c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/878c77e4feb4d89e`。
 
 ## 副作用与风险
 

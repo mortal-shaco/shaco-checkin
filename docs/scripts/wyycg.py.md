@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/wyycg.py`
 - 青龙命令：`python3 scripts/wyycg.py`
 - 建议 Cron：`42 1 * * *`
-- 发布哈希：`3f566dc9c07117f34a3c99e4eb3c8acfc874763f4dd3237616af031a50e59bbd`
+- 发布哈希：`92cf86efaa7f509bebdaaaa6ba2d308e97b051b51c3fe1027ad6e72ebd9231b1`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -153,7 +153,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `3f566dc9c07117f34a3c99e4eb3c8acfc874763f4dd3237616af031a50e59bbd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a414f4add19cb6a5`。
+SHA-256 `92cf86efaa7f509bebdaaaa6ba2d308e97b051b51c3fe1027ad6e72ebd9231b1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a414f4add19cb6a5`。
 
 ## 副作用与风险
 

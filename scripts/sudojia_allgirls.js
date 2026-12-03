@@ -96,6 +96,9 @@ const TRUE_VALUES = new Set(['1', 'true', 'yes', 'on']);
 const FALSE_VALUES = new Set(['', '0', 'false', 'no', 'off']);
 const ICON = {success: '✅', alreadyComplete: '☑️', skipped: '⏭️', failed: '❌'};
 const LABEL = {success: '成功', alreadyComplete: '已完成', skipped: '跳过', failed: '失败'};
+const RUN_LABEL = {success: '成功', failure: '失败', 'partial-failure': '部分失败',
+  'configuration-error': '配置错误', 'dry-run': '断网预演'};
+const NOTICE_LABEL = {sent: '已发送', disabled: '已关闭', unavailable: '不可用', failed: '发送失败', 'dry-run': '断网预演'};
 const SERVICE_LIMIT = /验证码|人机验证|安全验证|请.{0,4}验证|风控|限流|(?:请求|操作|访问)(?:过于|太)?频繁|稍后再试|请重新登录|登录失效|未登录|captcha|challenge|too many requests|rate[ _-]?limit|verification[ _-]+required|session[ _-]+expired|login required/i;
 const SERVICE_CODES = new Set([401, 403, 412, 418, 423, 429, 503]);
 const CREDENTIAL_KEYS = ['ALL_GIRLS_TOKEN', 'synshd'];
@@ -152,11 +155,18 @@ function countBy(rows, statusOf) {
 }
 
 function describe(counts) {
-  return Object.keys(LABEL).map(key => `${ICON[key]} ${LABEL[key]} ${counts[key]} 项`).join('\n');
+  return Object.keys(LABEL).map(key => `${ICON[key]} ${LABEL[key]}：${counts[key]}`).join('\n');
 }
 
 function log(message) {
-  console.log(`[${new Date().toISOString()}] ${message}`);
+  const time = new Date().toTimeString().slice(0, 8);
+  for (const line of message.split('\n')) console.log(`[${time}] ${line}`);
+}
+
+function localDateTime(value) {
+  const time = new Date(value);
+  const pad = number => String(number).padStart(2, '0');
+  return `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())} ${time.toTimeString().slice(0, 8)}`;
 }
 
 function secretValues(cookie) {
@@ -254,14 +264,17 @@ async function runCheckin(config, dependencies = {}) {
   const verifiedIdentities = new Set();
   const results = [];
   const mode = config.scheduleSkipReason ? 'schedule-skip' : dryRun ? 'dry-run' : 'live';
-  log(`🚀 ${config.title} | 开始时间 ${startTime} | ${config.scheduleSkipReason ? '调度跳过' : dryRun ? '断网预演' : '正式执行'} | ${accounts.length} 个账号`);
+  log(`==== ${config.title} 开始 ====`);
+  log(`🕐 开始时间：${localDateTime(startTime)}`);
+  log(`🎯 运行模式：${config.scheduleSkipReason ? '调度跳过' : dryRun ? '断网预演' : '正式执行'}`);
+  log(`📝 账号数量：${accounts.length}`);
   if (config.scheduleSkipReason) log(`⏭️ ${config.scheduleSkipReason}`);
   for (const error of errors) log(`❌ ${error}`);
   for (const [index, value] of (inputError ? [] : accounts).entries()) {
     const accountNumber = index + 1;
     const began = Date.now();
     const workflow = config.workflow ? config.workflow(value) : '';
-    log(`──────── 账号 ${accountNumber}/${accounts.length} 开始${workflow ? ` | ${workflow}` : ''} ────────`);
+    log(`==== 账号 ${accountNumber}/${accounts.length} 开始${workflow ? ` · ${workflow}` : ''} ====`);
     const key = config.cookie ? cookieKey(value) : config.key ? config.key(value) : value;
     const actor = {identity: `账号${accountNumber}`, authenticated: false, duplicate: attemptedCredentials.has(key),
       deduplicate(identity) {
@@ -277,7 +290,6 @@ async function runCheckin(config, dependencies = {}) {
     const history = [];
     for (const [index, {name, run, needsAuthentication, offlineSafe, delayAfter}] of steps.entries()) {
       const begin = Date.now();
-      log(`🔄 账号 ${accountNumber} 阶段 ${index + 1}/${steps.length} ${name}`);
       let status = 'success';
       let detail;
       let values;
@@ -310,7 +322,7 @@ async function runCheckin(config, dependencies = {}) {
       }
       const elapsedMs = Date.now() - begin;
       history.push({task: name, status, detail, elapsedMs, values});
-      log(`${ICON[status]} ${name} | ${detail} | ${elapsedMs}ms`);
+      log(`${ICON[status]} [${index + 1}/${steps.length}] ${name} · ${detail} · ${(elapsedMs / 1000).toFixed(3)} 秒`);
       if (!dryRun && status === 'success' && index < steps.length - 1 && delayAfter) await pause(delayAfter);
     }
     const totals = countBy(history, entry => entry.status);
@@ -319,8 +331,12 @@ async function runCheckin(config, dependencies = {}) {
     const elapsedMs = Date.now() - began;
     results.push({account: accountNumber, ...(workflow ? {workflow} : {}), identity: actor.identity, status, ok: !totals.failed,
       elapsedMs, ...totals, subtasks: history});
-    log(`${ICON[status] || '🧪'} 账号 ${accountNumber}/${accounts.length} ${actor.identity} | ${LABEL[status] || '预演通过'} | ${elapsedMs}ms`);
+    log(`📊 === 账号 ${accountNumber}/${accounts.length} 任务统计 ===`);
+    log(`📋 总数：${totals.total}`);
     log(describe(totals));
+    log(`${ICON[status] || '🧪'} ${actor.identity} · ${LABEL[status] || '预演通过'} · 耗时 ${(elapsedMs / 1000).toFixed(3)} 秒`);
+    log(`==== 账号 ${accountNumber}/${accounts.length} 完成 ====`);
+    log(`📊 账号进度：${results.length}/${accounts.length} (${(100 * results.length / accounts.length).toFixed(1)}%)`);
   }
   const tasks = countBy(results.flatMap(row => row.subtasks), entry => entry.status);
   const accountStatistics = {...countBy(results.filter(row => row.status !== 'dryRun'), row => row.status),
@@ -332,7 +348,7 @@ async function runCheckin(config, dependencies = {}) {
   const exitCode = errors.length || failed ? 1 : 0;
   const details = results.map(row => `${ICON[row.status] || '🧪'} ${row.identity} ${LABEL[row.status] || '预演通过'}\n${row.subtasks.map(
     item => `  ${ICON[item.status]} ${item.task} ${item.detail}`).join('\n')}`).join('\n');
-  const totals = `账号统计（${accountStatistics.total} 个）\n${describe(accountStatistics)}\n🧪 预演通过 ${accountStatistics.dryRun} 个账号\n任务统计（${tasks.total} 项）\n${describe(tasks)}`;
+  const totals = `📋 任务统计 · 总数：${tasks.total}\n${describe(tasks)}\n👥 账号统计 · 总数：${accountStatistics.total}\n${describe(accountStatistics)}\n🧪 预演通过：${accountStatistics.dryRun}`;
   const {text: footer} = await footerSource({dryRun: dryRun || Boolean(inputError) || Boolean(config.scheduleSkipReason) || stopped.size > 0, timeoutMs: 3000});
   let notification = 'failed';
   try {
@@ -340,11 +356,17 @@ async function runCheckin(config, dependencies = {}) {
       [totals, ...errors, details, footer].filter(Boolean).join('\n'), dryRun, CREDENTIAL_KEYS);
   }
   catch { log('⚠️ 通知模块运行失败'); }
-  log(totals);
   const finishedAt = new Date().toISOString();
   const elapsedMs = Date.now() - started;
-  log(`🏁 完成时间 ${finishedAt} | 耗时 ${elapsedMs}ms | 最终状态 ${status} | 通知 ${notification}`);
-  if (!exitCode && !dryRun && config.successMarker) log(config.successMarker);
+  const finalStatus = `最终状态：${RUN_LABEL[status] ?? '调度跳过'}`;
+  if (!exitCode && !dryRun && config.successMarker && config.successMarker !== finalStatus) log(config.successMarker);
+  log('='.repeat(60));
+  log('📊 === 汇总统计 ===');
+  log(totals);
+  log(`📢 通知状态：${notification === 'schedule-skip' ? '调度跳过' : NOTICE_LABEL[notification] ?? notification}`);
+  log(`⏱️ 总耗时：${(elapsedMs / 1000).toFixed(3)} 秒`);
+  log(`🕐 完成时间：${localDateTime(finishedAt)}`);
+  log(`==== ${config.title} 完成 · ${finalStatus} ====`);
   const data = {task: config.title, catalogId: config.catalogId, mode, status,
     accounts: accounts.length, accountStatistics, success, failed, skippedAccounts: accountStatistics.skipped,
     dryRunAccounts: accountStatistics.dryRun, configurationError: errors.length > 0, tasks, results,

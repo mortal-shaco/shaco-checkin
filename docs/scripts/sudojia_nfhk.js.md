@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_nfhk.js`
 - 青龙命令：`node scripts/sudojia_nfhk.js`
 - 建议 Cron：`26 1 * * *`
-- 发布哈希：`094ca73557676a4bcae45d7f5dcbacb69a911786e58259fdb72deaf2128ec076`
+- 发布哈希：`24465c813179a68e6eb4844f966e6816d859e2841c02edc1766b13afa72ffd19`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -72,7 +72,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `094ca73557676a4bcae45d7f5dcbacb69a911786e58259fdb72deaf2128ec076`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8c6a0abab760b1dc`。
+SHA-256 `24465c813179a68e6eb4844f966e6816d859e2841c02edc1766b13afa72ffd19`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8c6a0abab760b1dc`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_jindian.js`
 - 青龙命令：`node scripts/sudojia_jindian.js`
 - 建议 Cron：`18 0 * * *`
-- 发布哈希：`0b87a7993da0206bd5da482d430c6253b286b9fd69066080bf2588e214516f90`
+- 发布哈希：`ff84e4cb79e2c911d8d3d458e494e1a4be02e25a6f4657da32b729a060a8b6c3`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -72,7 +72,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `0b87a7993da0206bd5da482d430c6253b286b9fd69066080bf2588e214516f90`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1ee8bcd72ce624b6`。
+SHA-256 `ff84e4cb79e2c911d8d3d458e494e1a4be02e25a6f4657da32b729a060a8b6c3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1ee8bcd72ce624b6`。
 
 ## 副作用与风险
 

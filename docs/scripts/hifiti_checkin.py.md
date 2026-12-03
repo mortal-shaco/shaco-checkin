@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/hifiti_checkin.py`
 - 青龙命令：`python3 scripts/hifiti_checkin.py`
 - 建议 Cron：`14 1 * * *`
-- 发布哈希：`a6a58764a53e5f2207271bed516e7f3a2182b7d564fc33d475d5dd082b600f53`
+- 发布哈希：`8149d87e7c4a0b8e42c1e3a1edd87dc33deb86b5ebac4c94b77143426fea5b50`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -95,7 +95,7 @@ HiFiTi 使用 HIFITI_COOKIE，兼容 HiFiTi_COOKIE。HiFiHi 使用独立的 HIFI
 
 ## 验证与兼容性
 
-SHA-256 `a6a58764a53e5f2207271bed516e7f3a2182b7d564fc33d475d5dd082b600f53`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7e9bef2404a0d5b3`。
+SHA-256 `8149d87e7c4a0b8e42c1e3a1edd87dc33deb86b5ebac4c94b77143426fea5b50`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7e9bef2404a0d5b3`。
 
 ## 副作用与风险
 

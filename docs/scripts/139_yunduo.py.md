@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/139_yunduo.py`
 - 青龙命令：`python3 scripts/139_yunduo.py`
 - 建议 Cron：`11 0 * * *`
-- 发布哈希：`48542a1f3c90360adb90c361d82c4dd8696105872cd0faa3523cec68bffb35ef`
+- 发布哈希：`cc113f5431395abc020a1555b9e81360e0f6a7c6a0438d20ccfdaaddf49165f5`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -134,7 +134,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `48542a1f3c90360adb90c361d82c4dd8696105872cd0faa3523cec68bffb35ef`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/117317c83fa5c3cc`。
+SHA-256 `cc113f5431395abc020a1555b9e81360e0f6a7c6a0438d20ccfdaaddf49165f5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/117317c83fa5c3cc`。
 
 ## 副作用与风险
 

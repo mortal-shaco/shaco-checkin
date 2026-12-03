@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/durex.py`
 - 青龙命令：`python3 scripts/durex.py`
 - 建议 Cron：`52 0 * * *`
-- 发布哈希：`bf80eda0975707a276123dc6b173ba9652ba5e7a4c755b7ceba532c841c28878`
+- 发布哈希：`b5fe6f7b86499a2cdd2ac3df69d5602266649066690c63e382ed68f4150eefb6`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -97,7 +97,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `bf80eda0975707a276123dc6b173ba9652ba5e7a4c755b7ceba532c841c28878`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5bc8db2e6a36d14b`。
+SHA-256 `b5fe6f7b86499a2cdd2ac3df69d5602266649066690c63e382ed68f4150eefb6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5bc8db2e6a36d14b`。
 
 ## 副作用与风险
 

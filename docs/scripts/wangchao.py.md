@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/wangchao.py`
 - 青龙命令：`python3 scripts/wangchao.py`
 - 建议 Cron：`11 2 * * *`
-- 发布哈希：`4c16b713183c9562ad43845d2b8e84f326e4c8bfe4e2e3a1cd91d5e4a4b82a22`
+- 发布哈希：`7646359f91e7e4d95874b50f0a3cb5d42962c3918a566fca7493b644c93bc9ca`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -75,7 +75,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `4c16b713183c9562ad43845d2b8e84f326e4c8bfe4e2e3a1cd91d5e4a4b82a22`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d0c1751256314943`。
+SHA-256 `7646359f91e7e4d95874b50f0a3cb5d42962c3918a566fca7493b644c93bc9ca`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d0c1751256314943`。
 
 ## 副作用与风险
 

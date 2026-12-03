@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ck_fmapp.py`
 - 青龙命令：`python3 scripts/ck_fmapp.py`
 - 建议 Cron：`57 1 * * *`
-- 发布哈希：`bd8096f04d654ad526110b7c21b4619b4233fc7ae63f5a5f40c6110f3cd4cf00`
+- 发布哈希：`9ca736e537598b3eb6fdaa49a9669e719fe5b65129059307e27c088dc92db7b0`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -83,7 +83,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `bd8096f04d654ad526110b7c21b4619b4233fc7ae63f5a5f40c6110f3cd4cf00`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b448219b57620cb7`。
+SHA-256 `9ca736e537598b3eb6fdaa49a9669e719fe5b65129059307e27c088dc92db7b0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b448219b57620cb7`。
 
 ## 副作用与风险
 

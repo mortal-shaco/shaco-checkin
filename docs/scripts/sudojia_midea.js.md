@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_midea.js`
 - 青龙命令：`node scripts/sudojia_midea.js`
 - 建议 Cron：`48 0 * * *`
-- 发布哈希：`12bf439b9bdaeecc8dd813c6a3cb98d0df8567ffb27cb77d0497f86fb14a9497`
+- 发布哈希：`f4d884cfdbe314c712a6586148d28471c501005dd2c26f2d58167e35cdc7dbbe`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -72,7 +72,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `12bf439b9bdaeecc8dd813c6a3cb98d0df8567ffb27cb77d0497f86fb14a9497`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4d2bfc3b3a861962`。
+SHA-256 `f4d884cfdbe314c712a6586148d28471c501005dd2c26f2d58167e35cdc7dbbe`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4d2bfc3b3a861962`。
 
 ## 副作用与风险
 

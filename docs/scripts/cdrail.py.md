@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/cdrail.py`
 - 青龙命令：`python3 scripts/cdrail.py`
 - 建议 Cron：`3 1 * * *`
-- 发布哈希：`3176ce7b4e952f3841b3d4d43f111cb6a87cd32392defbd7846ad7fbf36a2560`
+- 发布哈希：`a382f03dbccde5b6856e1c95541decc544221135e000b0bf7c671b7ddb250789`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -89,7 +89,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `3176ce7b4e952f3841b3d4d43f111cb6a87cd32392defbd7846ad7fbf36a2560`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7389d13167df31b6`。
+SHA-256 `a382f03dbccde5b6856e1c95541decc544221135e000b0bf7c671b7ddb250789`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7389d13167df31b6`。
 
 ## 副作用与风险
 

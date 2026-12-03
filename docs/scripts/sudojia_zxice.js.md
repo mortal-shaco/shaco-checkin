@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_zxice.js`
 - 青龙命令：`node scripts/sudojia_zxice.js`
 - 建议 Cron：`34 2 * * *`
-- 发布哈希：`954c0cceb2a60c4beca5a75c30c0f2dd459c4f467aaf02e11b5a735c63441fc4`
+- 发布哈希：`96f2c674ba19c1f639a58f2a8093fa9c9ef9d5cb878eb68031f638166d9c83e2`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -73,7 +73,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `954c0cceb2a60c4beca5a75c30c0f2dd459c4f467aaf02e11b5a735c63441fc4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/eb4b0810d476bc5e`。
+SHA-256 `96f2c674ba19c1f639a58f2a8093fa9c9ef9d5cb878eb68031f638166d9c83e2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/eb4b0810d476bc5e`。
 
 ## 副作用与风险
 

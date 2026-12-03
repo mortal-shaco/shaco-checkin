@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_wnna.js`
 - 青龙命令：`node scripts/sudojia_wnna.js`
 - 建议 Cron：`29 0 * * *`
-- 发布哈希：`930b1356a64e505223c5eca3d86d890c0fcfe28951cb2d7c263669ce06b3c581`
+- 发布哈希：`18362fc565c88af807cf5cc29e7d8ff992667cd0580004820b50fb5ad59611db`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -71,7 +71,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `930b1356a64e505223c5eca3d86d890c0fcfe28951cb2d7c263669ce06b3c581`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/364d0c6592e14300`。
+SHA-256 `18362fc565c88af807cf5cc29e7d8ff992667cd0580004820b50fb5ad59611db`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/364d0c6592e14300`。
 
 ## 副作用与风险
 

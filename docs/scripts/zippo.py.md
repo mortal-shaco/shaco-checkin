@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/zippo.py`
 - 青龙命令：`python3 scripts/zippo.py`
 - 建议 Cron：`56 0 * * *`
-- 发布哈希：`089278f6bbe8c445d461e1c4f9a79fa440104d7a41d0ef4454ce846535e1d46f`
+- 发布哈希：`33ed4820bbfaa27bff77c94ba42ceb940eaf382cb42db7bf1a6a443eb0ab3af6`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -113,7 +113,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `089278f6bbe8c445d461e1c4f9a79fa440104d7a41d0ef4454ce846535e1d46f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/60f9d3538e9f8470`。
+SHA-256 `33ed4820bbfaa27bff77c94ba42ceb940eaf382cb42db7bf1a6a443eb0ab3af6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/60f9d3538e9f8470`。
 
 ## 副作用与风险
 

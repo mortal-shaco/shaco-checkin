@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/leaflow_checkin_pyleaflow_checkin.py`
 - 青龙命令：`python3 scripts/leaflow_checkin_pyleaflow_checkin.py`
 - 建议 Cron：`34 18 * * *`
-- 发布哈希：`e085c6c5750badf44edaddf08a46df6c77b6a03eda76e682de4db23764585618`
+- 发布哈希：`4c0f8367eec1a5fcbc251c12935189e808048d2dfec193584ac29b5cd29b7d72`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -187,7 +187,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e085c6c5750badf44edaddf08a46df6c77b6a03eda76e682de4db23764585618`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/12e44eccee922041`。
+SHA-256 `4c0f8367eec1a5fcbc251c12935189e808048d2dfec193584ac29b5cd29b7d72`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/12e44eccee922041`。
 
 ## 副作用与风险
 

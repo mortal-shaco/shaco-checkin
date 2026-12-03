@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_tilta.js`
 - 青龙命令：`node scripts/sudojia_tilta.js`
 - 建议 Cron：`24 1 * * *`
-- 发布哈希：`6df882bfa85d27cc0d72330da95108fa5485d705eff9405d4ca57cfc20eafa65`
+- 发布哈希：`6463e793fa1c5970fb1deca95592505479155a0fef038c680f69972e7e117e93`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -81,7 +81,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `6df882bfa85d27cc0d72330da95108fa5485d705eff9405d4ca57cfc20eafa65`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8a2853d90ebdcb0c`。
+SHA-256 `6463e793fa1c5970fb1deca95592505479155a0fef038c680f69972e7e117e93`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8a2853d90ebdcb0c`。
 
 ## 副作用与风险
 

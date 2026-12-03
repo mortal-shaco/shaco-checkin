@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_tuchong.js`
 - 青龙命令：`node scripts/sudojia_tuchong.js`
 - 建议 Cron：`2 0 * * *`
-- 发布哈希：`76294c7bddcdfc449e20cf45f54342e858eac76e24093404b4364313157e096e`
+- 发布哈希：`6b181ed638c321512cbc0c554ddc83dc50ae8ca4dd1354d88fca9cbab7720a53`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -73,7 +73,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `76294c7bddcdfc449e20cf45f54342e858eac76e24093404b4364313157e096e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0554aeea00a7519f`。
+SHA-256 `6b181ed638c321512cbc0c554ddc83dc50ae8ca4dd1354d88fca9cbab7720a53`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0554aeea00a7519f`。
 
 ## 副作用与风险
 

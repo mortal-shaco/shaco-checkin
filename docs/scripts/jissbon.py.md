@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/jissbon.py`
 - 青龙命令：`python3 scripts/jissbon.py`
 - 建议 Cron：`21 2 * * *`
-- 发布哈希：`d03c0c47b446213e652962a0106a9e060c786cc9dd9a097c855147cfe4fde808`
+- 发布哈希：`9fa115a05993b6d7f2488af679686bd44160fcfd0a139bb1a10ef6900d114755`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -90,7 +90,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `d03c0c47b446213e652962a0106a9e060c786cc9dd9a097c855147cfe4fde808`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/dff518c351ef674e`。
+SHA-256 `9fa115a05993b6d7f2488af679686bd44160fcfd0a139bb1a10ef6900d114755`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/dff518c351ef674e`。
 
 ## 副作用与风险
 

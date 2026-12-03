@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/rousi_checkin.js`
 - 青龙命令：`node scripts/rousi_checkin.js`
 - 建议 Cron：`42 0 * * *`
-- 发布哈希：`5bf36c42f2e0e2fce4efe92babd37f7d0feb57304e069dcdcff65cf501f8c191`
+- 发布哈希：`3a8ea80273480c602438e0bc0b914ed237f9098e67d1a0f2f3f1be8929f90af7`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -93,7 +93,7 @@ ROUSI_TOKEN 或 ROUSI_COOKIE 每个非空行表示一个账号；同一账号只
 
 ## 验证与兼容性
 
-SHA-256 `5bf36c42f2e0e2fce4efe92babd37f7d0feb57304e069dcdcff65cf501f8c191`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3c5c6df4d8a81a7f`。
+SHA-256 `3a8ea80273480c602438e0bc0b914ed237f9098e67d1a0f2f3f1be8929f90af7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3c5c6df4d8a81a7f`。
 
 ## 副作用与风险
 

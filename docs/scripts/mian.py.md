@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/mian.py`
 - 青龙命令：`python3 scripts/mian.py`
 - 建议 Cron：`20 9 * * *`
-- 发布哈希：`12539503316b6d1bda0076bc362518c2cbdd12fb47bfb354d6f1a0626287416e`
+- 发布哈希：`80a4d4209f815ccea71daf732af7555a45a24b90595be7b1d7b6572eac082f89`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -80,7 +80,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `12539503316b6d1bda0076bc362518c2cbdd12fb47bfb354d6f1a0626287416e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/71c961d59b5546a3`。
+SHA-256 `80a4d4209f815ccea71daf732af7555a45a24b90595be7b1d7b6572eac082f89`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/71c961d59b5546a3`。
 
 ## 副作用与风险
 

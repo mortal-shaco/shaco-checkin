@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ck_ccava.py`
 - 青龙命令：`python3 scripts/ck_ccava.py`
 - 建议 Cron：`31 1 * * *`
-- 发布哈希：`67a4106c4a9cc0f4746d454f28afd1dc0dc9d40314473af774dcf39db57aae9a`
+- 发布哈希：`d09902139a45e687c14d9bf782294e8c6c062354fc723fbf6f84d0413b0bec79`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -72,7 +72,7 @@ CCAVA_COOKIE 的每个非空行表示一个账号，逐行独立执行；任意�
 
 ## 验证与兼容性
 
-SHA-256 `67a4106c4a9cc0f4746d454f28afd1dc0dc9d40314473af774dcf39db57aae9a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/93e0b2068d55d68f`。
+SHA-256 `d09902139a45e687c14d9bf782294e8c6c062354fc723fbf6f84d0413b0bec79`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/93e0b2068d55d68f`。
 
 ## 副作用与风险
 

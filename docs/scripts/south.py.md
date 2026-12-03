@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/south.py`
 - 青龙命令：`python3 scripts/south.py`
 - 建议 Cron：`25 10 * * *`
-- 发布哈希：`4d5cfcaded09244ac9fcae6b1a493de6fe6f7aa76d15b77548bff48dc25cb462`
+- 发布哈希：`50d202753e0aee9ad98e7d43e1a2e938f42acf9421eaaa673d5066bdebb1ca8d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -130,7 +130,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `4d5cfcaded09244ac9fcae6b1a493de6fe6f7aa76d15b77548bff48dc25cb462`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c346af04eb70ab9b`。
+SHA-256 `50d202753e0aee9ad98e7d43e1a2e938f42acf9421eaaa673d5066bdebb1ca8d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c346af04eb70ab9b`。
 
 ## 副作用与风险
 

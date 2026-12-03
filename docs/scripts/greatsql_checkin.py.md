@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/greatsql_checkin.py`
 - 青龙命令：`python3 scripts/greatsql_checkin.py`
 - 建议 Cron：`13 10 * * *`
-- 发布哈希：`40047f7d122da10461b78bdc19940745ba1dba0868b33e2b4d76f7ff66155c36`
+- 发布哈希：`85220bd7a1f774fedc0bddf173a0f6ba86fe107c3d116f5978ed60abc2e9413f`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -95,7 +95,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `40047f7d122da10461b78bdc19940745ba1dba0868b33e2b4d76f7ff66155c36`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/29830e363680c655`。
+SHA-256 `85220bd7a1f774fedc0bddf173a0f6ba86fe107c3d116f5978ed60abc2e9413f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/29830e363680c655`。
 
 ## 副作用与风险
 

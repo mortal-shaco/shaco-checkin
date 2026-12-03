@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_botanystar.js`
 - 青龙命令：`node scripts/sudojia_botanystar.js`
 - 建议 Cron：`33 0 * * *`
-- 发布哈希：`2be3b8ef6936c1762f8e8c305fd0ffaf182aafc16de801f5c2083840901373b7`
+- 发布哈希：`e54cd1fbb9212f8d4b5b28cca93ead6b77005b7611ba61fa27692789772212fe`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -69,7 +69,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2be3b8ef6936c1762f8e8c305fd0ffaf182aafc16de801f5c2083840901373b7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3a5acb1743389e26`。
+SHA-256 `e54cd1fbb9212f8d4b5b28cca93ead6b77005b7611ba61fa27692789772212fe`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3a5acb1743389e26`。
 
 ## 副作用与风险
 

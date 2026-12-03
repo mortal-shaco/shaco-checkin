@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ouwen.py`
 - 青龙命令：`python3 scripts/ouwen.py`
 - 建议 Cron：`0 18 * * *`
-- 发布哈希：`c2a3d776f64481bddd7989988b7fa3fa42143354e179cdaf669af2fcd0626fcb`
+- 发布哈希：`0353f968fbeb2f5c39cf7df3d440453174408e64122b05cf691f452db017d54b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -76,7 +76,7 @@ OUWEN_ACCOUNTS 中每个非空行代表一个账号，格式为账号|密码；�
 
 ## 验证与兼容性
 
-SHA-256 `c2a3d776f64481bddd7989988b7fa3fa42143354e179cdaf669af2fcd0626fcb`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/51cc62b8a3878ec3`。
+SHA-256 `0353f968fbeb2f5c39cf7df3d440453174408e64122b05cf691f452db017d54b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/51cc62b8a3878ec3`。
 
 ## 副作用与风险
 

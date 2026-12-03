@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_pangge.js`
 - 青龙命令：`node scripts/sudojia_pangge.js`
 - 建议 Cron：`7 1 * * *`
-- 发布哈希：`fe4cdefb9a6f639b92576c7dee04e69a105d9aa55c527b3233a8f42f34b34d40`
+- 发布哈希：`27f586ab7290f93859c8adf042af540e0733669c96fc19330b4a1c16814e9826`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -72,7 +72,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `fe4cdefb9a6f639b92576c7dee04e69a105d9aa55c527b3233a8f42f34b34d40`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/75d3da7186c8c51b`。
+SHA-256 `27f586ab7290f93859c8adf042af540e0733669c96fc19330b4a1c16814e9826`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/75d3da7186c8c51b`。
 
 ## 副作用与风险
 

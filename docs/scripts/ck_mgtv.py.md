@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ck_mgtv.py`
 - 青龙命令：`python3 scripts/ck_mgtv.py`
 - 建议 Cron：`36 0 * * *`
-- 发布哈希：`5e16b7bede0f0602ecd3068dbf5b6b1cfbc7d04931fe224fe340892e40b52d59`
+- 发布哈希：`9fe8e26ac8abacf0023ff17c22499bb4f03f2137e8c1c6813761ec7128bead52`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -73,7 +73,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `5e16b7bede0f0602ecd3068dbf5b6b1cfbc7d04931fe224fe340892e40b52d59`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3c4712e799078b55`。
+SHA-256 `9fe8e26ac8abacf0023ff17c22499bb4f03f2137e8c1c6813761ec7128bead52`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3c4712e799078b55`。
 
 ## 副作用与风险
 

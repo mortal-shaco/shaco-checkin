@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/raw_requests.py`
 - 青龙命令：`python3 scripts/raw_requests.py`
 - 建议 Cron：`51 8 * * *`
-- 发布哈希：`eea40b4c22dff5ee078276bffea71e3046fb5954f2cb7be737ccac26def5dcca`
+- 发布哈希：`e00a7d70428bca333dfe74a437b5b3ba970b2a15ae57ee2c36ba6a3dc3315aa1`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -94,7 +94,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `eea40b4c22dff5ee078276bffea71e3046fb5954f2cb7be737ccac26def5dcca`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7658724a6095b13b`。
+SHA-256 `e00a7d70428bca333dfe74a437b5b3ba970b2a15ae57ee2c36ba6a3dc3315aa1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7658724a6095b13b`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/api_hax.py`
 - 青龙命令：`python3 scripts/api_hax.py`
 - 建议 Cron：`44 */6 * * *`
-- 发布哈希：`a1509c319feaeb3137c3cbdfb6f384200e77ebd0ab010e790355c54c92338149`
+- 发布哈希：`f025c49ed40656c59054dd2ff8a7a2b8ea0ac1b66d5143cef93d00a90a2cb293`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -68,7 +68,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `a1509c319feaeb3137c3cbdfb6f384200e77ebd0ab010e790355c54c92338149`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fbf36f8697d4cc45`。
+SHA-256 `f025c49ed40656c59054dd2ff8a7a2b8ea0ac1b66d5143cef93d00a90a2cb293`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fbf36f8697d4cc45`。
 
 ## 副作用与风险
 

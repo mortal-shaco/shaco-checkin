@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_allgirls.js`
 - 青龙命令：`node scripts/sudojia_allgirls.js`
 - 建议 Cron：`16,33 2,8,12 * * *`
-- 发布哈希：`6aa904b0c72a2e6007125d54e93bf4446fc177989dd0e5a1161e91be29a2d9b7`
+- 发布哈希：`1169a2b7a776dbe5e4bd61447f2c9a5d503704b0463e8fe947566be2d10bb713`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -114,7 +114,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `6aa904b0c72a2e6007125d54e93bf4446fc177989dd0e5a1161e91be29a2d9b7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e8776198aafad33e`。
+SHA-256 `1169a2b7a776dbe5e4bd61447f2c9a5d503704b0463e8fe947566be2d10bb713`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e8776198aafad33e`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_kozbs.js`
 - 青龙命令：`node scripts/sudojia_kozbs.js`
 - 建议 Cron：`28 0 * * *`
-- 发布哈希：`62a4c6a275faa594eec5bc612ea45fc0c948d093d15630a73b43733dc025c102`
+- 发布哈希：`adaa8203e33b5c3461381b04ae94dda9b9150a166006234d0529833996034d03`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -72,7 +72,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `62a4c6a275faa594eec5bc612ea45fc0c948d093d15630a73b43733dc025c102`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/34763140840b492a`。
+SHA-256 `adaa8203e33b5c3461381b04ae94dda9b9150a166006234d0529833996034d03`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/34763140840b492a`。
 
 ## 副作用与风险
 

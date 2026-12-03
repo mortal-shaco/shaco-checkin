@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_tebu.js`
 - 青龙命令：`node scripts/sudojia_tebu.js`
 - 建议 Cron：`37 1 * * *`
-- 发布哈希：`48dd653ccb1d2a45e1daa1eeedc0da8d0aab788f3a26c4201f2d1d4b93ad7469`
+- 发布哈希：`f13e9b4e7aba1bcca35d43a575c01c0c3108509122a2193a44c09bb00cf62331`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -80,7 +80,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `48dd653ccb1d2a45e1daa1eeedc0da8d0aab788f3a26c4201f2d1d4b93ad7469`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a2b79c7df4dc31e7`。
+SHA-256 `f13e9b4e7aba1bcca35d43a575c01c0c3108509122a2193a44c09bb00cf62331`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a2b79c7df4dc31e7`。
 
 ## 副作用与风险
 

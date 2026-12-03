@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_xinxi.js`
 - 青龙命令：`node scripts/sudojia_xinxi.js`
 - 建议 Cron：`20 1 * * *`
-- 发布哈希：`73e8c022868662f3a9375c8ea1a4f4eb8f7ca84e24e4474d7f18d658de4bde87`
+- 发布哈希：`ada012f107d0f9b15cad0a9f95ef2ea44a68ca044e5c3ff3901a2645fb8bb810`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -107,7 +107,7 @@ XINXI_TOKEN 规范使用每行一个本人 sso，兼容原 & 分隔；xx_sso 兼
 
 ## 验证与兼容性
 
-SHA-256 `73e8c022868662f3a9375c8ea1a4f4eb8f7ca84e24e4474d7f18d658de4bde87`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/83f21cfa63eab18f`。
+SHA-256 `ada012f107d0f9b15cad0a9f95ef2ea44a68ca044e5c3ff3901a2645fb8bb810`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/83f21cfa63eab18f`。
 
 ## 副作用与风险
 

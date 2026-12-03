@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ck_csdn.py`
 - 青龙命令：`python3 scripts/ck_csdn.py`
 - 建议 Cron：`38 1 * * *`
-- 发布哈希：`2f672f2cc7994189a26021ede6739fb6fa35ac3d5430f986342c035bd5ae89a5`
+- 发布哈希：`b9e025c5242b565600b0a3596db3a01a545a66b5b2076872974ac5f6d2b44aaa`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -82,7 +82,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2f672f2cc7994189a26021ede6739fb6fa35ac3d5430f986342c035bd5ae89a5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/90f965ebca645fae`。
+SHA-256 `b9e025c5242b565600b0a3596db3a01a545a66b5b2076872974ac5f6d2b44aaa`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/90f965ebca645fae`。
 
 ## 副作用与风险
 

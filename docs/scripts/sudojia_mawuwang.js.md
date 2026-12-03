@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_mawuwang.js`
 - 青龙命令：`node scripts/sudojia_mawuwang.js`
 - 建议 Cron：`13 0 * * *`
-- 发布哈希：`03a43330e9f20e7846e60402932968c43bd84f5fc7ae846a8d4bc94c53e79b1b`
+- 发布哈希：`3c4c46e16fde863037baf6bb235ca2ee8dfe73b10dd8e0c167d9fc5fece7f365`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -67,7 +67,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `03a43330e9f20e7846e60402932968c43bd84f5fc7ae846a8d4bc94c53e79b1b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/125dbe5e1b6b8274`。
+SHA-256 `3c4c46e16fde863037baf6bb235ca2ee8dfe73b10dd8e0c167d9fc5fece7f365`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/125dbe5e1b6b8274`。
 
 ## 副作用与风险
 

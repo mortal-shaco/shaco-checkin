@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_jlc_yj.js`
 - 青龙命令：`node scripts/sudojia_jlc_yj.js`
 - 建议 Cron：`31 0 * * *`
-- 发布哈希：`e37541a6270e75ce3271f0b9daa4c44a01569b1255df4158beb020a44955d76a`
+- 发布哈希：`3d695b4d735c93e7bfb8e9239e1344eeca3f649deccbe6c9bdd1cd267b545fe3`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -125,7 +125,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e37541a6270e75ce3271f0b9daa4c44a01569b1255df4158beb020a44955d76a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/38602005c4e13646`。
+SHA-256 `3d695b4d735c93e7bfb8e9239e1344eeca3f649deccbe6c9bdd1cd267b545fe3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/38602005c4e13646`。
 
 ## 副作用与风险
 

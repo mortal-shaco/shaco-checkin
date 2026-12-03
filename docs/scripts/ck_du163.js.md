@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ck_du163.js`
 - 青龙命令：`node scripts/ck_du163.js`
 - 建议 Cron：`42 2 * * *`
-- 发布哈希：`ac2c624bca2c5604bcbb08300e88b2662c718b2ba61f82400137e0e6967ead08`
+- 发布哈希：`bffaa47debf9af41259de6b1d33afe3e417ab195ec5fc3dac937936084b6317e`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -73,7 +73,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `ac2c624bca2c5604bcbb08300e88b2662c718b2ba61f82400137e0e6967ead08`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f5d67f6a8e38d7ae`。
+SHA-256 `bffaa47debf9af41259de6b1d33afe3e417ab195ec5fc3dac937936084b6317e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f5d67f6a8e38d7ae`。
 
 ## 副作用与风险
 

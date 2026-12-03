@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_nestle.js`
 - 青龙命令：`node scripts/sudojia_nestle.js`
 - 建议 Cron：`30 2 * * *`
-- 发布哈希：`326c6cb3a000bb9fc91ba371a374a5db2a46cd9e4cf305566496b1e5f59d8a88`
+- 发布哈希：`1f8a430bcc521f72e0a524e3588f30ce84cdd003c16617f3137921c8f41a5c94`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -79,7 +79,7 @@ NESTLE_TOKEN 每个非空行一个账号，独立处理；任一账号失败时�
 
 ## 验证与兼容性
 
-SHA-256 `326c6cb3a000bb9fc91ba371a374a5db2a46cd9e4cf305566496b1e5f59d8a88`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e68269710bb6fed2`。
+SHA-256 `1f8a430bcc521f72e0a524e3588f30ce84cdd003c16617f3137921c8f41a5c94`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e68269710bb6fed2`。
 
 ## 副作用与风险
 

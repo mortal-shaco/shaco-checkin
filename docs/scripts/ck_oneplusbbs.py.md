@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ck_oneplusbbs.py`
 - 青龙命令：`python3 scripts/ck_oneplusbbs.py`
 - 建议 Cron：`40 2 * * *`
-- 发布哈希：`2542d480d719681e0c11d307cb4b499f6642b52b23bcd83a57311333dc0058d6`
+- 发布哈希：`153426828e50fc5508fee745fcf2a3366f8a0bc6b51499cadd31d947e4a63813`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -88,7 +88,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2542d480d719681e0c11d307cb4b499f6642b52b23bcd83a57311333dc0058d6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f0626c73779225ec`。
+SHA-256 `153426828e50fc5508fee745fcf2a3366f8a0bc6b51499cadd31d947e4a63813`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f0626c73779225ec`。
 
 ## 副作用与风险
 

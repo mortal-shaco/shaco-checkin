@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_mallcoo.js`
 - 青龙命令：`node scripts/sudojia_mallcoo.js`
 - 建议 Cron：`9 1 * * *`
-- 发布哈希：`9a6d446ac962442f518a9bbbda0c915425d6cd15f166259dead8d37050e12072`
+- 发布哈希：`174b8c85c4593332a0a20b38f0ec64a8f63db0faa261d1ecff20b091969727f1`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -74,7 +74,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `9a6d446ac962442f518a9bbbda0c915425d6cd15f166259dead8d37050e12072`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7817ed50f25e649b`。
+SHA-256 `174b8c85c4593332a0a20b38f0ec64a8f63db0faa261d1ecff20b091969727f1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7817ed50f25e649b`。
 
 ## 副作用与风险
 

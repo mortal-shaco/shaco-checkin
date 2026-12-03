@@ -195,6 +195,10 @@ const COOKIE_FIELDS = new Set(['BDUSS', 'STOKEN', 'CUID']);
 const GROWTH_CLIENT_VERSION = '22.4.1.0';
 const TIEBA_REFERER = 'https://tieba.baidu.com/';
 const OUTCOMES = { success: 'success', alreadyComplete: 'already_complete', skipped: 'skipped', failed: 'failed' };
+const OUTCOME_ICONS = { success: '✅', alreadyComplete: '📅', skipped: '🚫', failed: '❌' };
+const STATUS_LABELS = { success: '成功', failure: '失败', 'partial-failure': '部分失败',
+  'dry-run': '断网演练通过', skipped: '跳过', 'configuration-error': '配置错误' };
+const LOG_SEPARATOR = '='.repeat(60);
 const enabled = value => /^(1|true|yes|on)$/i.test(value || '');
 const dryRun = enabled(process.env.TIEBA_DRY_RUN);
 const verbose = enabled(process.env.TIEBA_VERBOSE);
@@ -203,6 +207,7 @@ const followRequested = enabled(process.env.TIEBA_FOLLOW_HOT);
 const growthEnabled = enabled(process.env.TIEBA_GROWTH_TASKS);
 const started = Date.now();
 const secrets = [];
+const displayedIdentities = new Set();
 let signMode = 'web';
 let signScope = 'all';
 let webForumList = 'json';
@@ -228,15 +233,32 @@ function log(message, publicUid = false) {
   console.log(`[${new Date().toTimeString().slice(0, 8)}] ${clean(message, publicUid)}`);
 }
 
-function logOutcomeBreakdown(title, counts, total = counts.total) {
-  log('='.repeat(60));
+function localDateTime(timestamp) {
+  const date = new Date(timestamp);
+  const day = [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map(value => String(value).padStart(2, '0')).join('-');
+  return `${day} ${date.toTimeString().slice(0, 8)}`;
+}
+
+function seconds(milliseconds) {
+  return `${(milliseconds / 1000).toFixed(2)} 秒`;
+}
+
+function outcomeLines(counts, total = counts.total) {
+  return [
+    `📋 总数 ${total}`,
+    `✅ 成功 ${counts.success}`,
+    `📅 已完成 ${counts.alreadyComplete ?? counts.already_complete}`,
+    `🚫 跳过 ${counts.skipped}`,
+    `❌ 失败 ${counts.failed}`,
+  ];
+}
+
+function logStatistics(title, lines) {
+  log(LOG_SEPARATOR);
   log(`📊 === ${title} ===`);
-  log(`📋 总数 ${total}`);
-  log(`✅ 成功 ${counts.success}`);
-  log(`☑️ 已完成 ${counts.alreadyComplete ?? counts.already_complete}`);
-  log(`⏭️ 跳过 ${counts.skipped}`);
-  log(`❌ 失败 ${counts.failed}`);
-  log('='.repeat(60));
+  for (const line of lines) log(line);
+  log(LOG_SEPARATOR);
 }
 
 function failure(message) {
@@ -282,23 +304,23 @@ function record(account, task, outcome, count = 1) {
   account.task_details[task][OUTCOMES[outcome]] += count;
 }
 
-async function stage(account, task, operation, name = task) {
-  const number = ++account.stageNumber;
+async function stage(account, task, operation, { name = task, item } = {}) {
   const start = Date.now();
-  log(`账号 ${account.index} · 阶段 ${number} ${name} 开始`);
+  const label = item ? item.label : `阶段 ${++account.stageNumber} · ${name}`;
+  const details = item ? ` · ${item.details}` : '';
+  if (!item) log(`▶ ${label}`);
   try {
     const result = await operation();
     const outcome = result.outcome || 'success';
     record(account, task, outcome);
-    const icon = { success: '✅', alreadyComplete: '☑️', skipped: '⏭️' }[outcome];
-    log(`${icon} 账号 ${account.index} · 阶段 ${number} ${name} ${result.message}，耗时 ${Date.now() - start}ms`);
+    log(`${OUTCOME_ICONS[outcome]} ${label}：${result.message}${details} · 耗时 ${seconds(Date.now() - start)}`);
     return result;
   } catch (error) {
     record(account, task, 'failed');
     account.failed = true;
     const reason = clean(safeError(error));
     if (!account.failureReasons.includes(reason)) account.failureReasons.push(reason);
-    log(`❌ 账号 ${account.index} · 阶段 ${number} ${name} ${reason}，耗时 ${Date.now() - start}ms`);
+    log(`❌ ${label}：${reason}${details} · 耗时 ${seconds(Date.now() - start)}`);
     throw error;
   }
 }
@@ -418,10 +440,17 @@ function publicIdentity(response) {
     response.nickname || response.username || response.display_name || response.user_name;
   const uid = user.user_id ?? user.uid ?? data.user_id ?? data.uid ?? response.user_id ?? response.uid;
   const phone = user.phone ?? user.mobile ?? user.phone_number ?? data.phone ?? response.phone;
-  if (typeof name === 'string' && name.trim()) log(`官方账号身份 ${name}`);
+  if (typeof name === 'string' && name.trim()) logIdentity(`👤 官方账号身份 ${name}`);
   if ((typeof uid === 'number' || typeof uid === 'string') && String(uid) !== String(phone)) {
-    log(`官方公开 UID ${uid}`, /^\d+$/.test(String(uid)));
+    logIdentity(`👤 官方公开 UID ${uid}`, /^\d+$/.test(String(uid)));
   }
+}
+
+function logIdentity(message, publicUid = false) {
+  const value = clean(message, publicUid);
+  if (displayedIdentities.has(value)) return;
+  displayedIdentities.add(value);
+  log(message, publicUid);
 }
 
 function signed(data) {
@@ -929,7 +958,7 @@ async function followNamedForums(account, credentials) {
         if (data.is_done === true) return { message: '关注成功' };
         if (String(data.error_no) === '29') throw failure('官方接口返回贴吧不存在');
         throw failure('贴吧关注未获业务确认');
-      }, `关注 ${forumLabel(name, index)}`);
+      }, { name: `关注 ${forumLabel(name, index)}` });
     } catch (error) {
       if (!shortTbs || error.risk) {
         record(account, '关注指定贴吧', 'skipped', followForums.length - index - 1);
@@ -1040,9 +1069,12 @@ async function runAccount(account, credentials, totalAccounts, authOnly = false,
   const mode = migration ? 'client' : signMode;
   const dry = dryRun || migration?.dry;
   const accountStarted = Date.now();
+  const accountLabel = `账号 ${account.index}/${totalAccounts}`;
   account.clientAttempts = 0;
   account.stageNumber = 0;
-  log(`==== 账号 ${account.index}/${totalAccounts} 开始${authOnly ? '登录检查' : '签到'} ====`);
+  displayedIdentities.clear();
+  log(`==== ${accountLabel} 开始 ====`);
+  log(`🕐 开始时间：${localDateTime(accountStarted)}`);
   try {
     if (blocked) {
       account.failed = true;
@@ -1119,22 +1151,25 @@ async function runAccount(account, credentials, totalAccounts, authOnly = false,
     });
     const targets = migration ? forums.slice(0, migration.maxForums) : planForums(forums);
     account.business.selectedForums = targets.length;
-    log(`账号 ${account.index} · 签到范围 ${migration ? '原聚合分页范围' : signScope}，本次待处理 ${targets.length} 个贴吧`);
-    if (!targets.length) {
+    const scope = migration ? '原聚合分页范围' : signScope;
+    if (targets.length) {
+      log(`▶ 阶段 ${++account.stageNumber} · 逐吧签到`);
+      log(`🎯 开始签到 ${targets.length} 个贴吧 · 范围：${scope}`);
+    } else {
       await stage(account, '逐吧签到', async () => ({ outcome: 'skipped', message: '本账号没有符合范围的贴吧' }));
     }
     let stopped = false;
     let processed = 0;
     for (let index = 0; index < targets.length; index++) {
       const forum = targets[index];
-      const label = forumLabel(forum.forum_name, index);
-      log(`账号 ${account.index} · ${label} · ${forumProgress(forum)}`);
+      const forumName = logNames ? `【${forum.forum_name}】吧` : '贴吧';
+      const item = { label: `📋 ${forumName}(${index + 1}/${targets.length})`, details: forumProgress(forum) };
       try {
         const result = await stage(account, '逐吧签到', async () => {
           if (mode === 'client' && !forum.id) throw failure('指定贴吧未在客户端关注列表中找到，缺少签到所需的贴吧编号');
           if (String(forum.is_sign) === '1') return { outcome: 'alreadyComplete', message: '关注列表确认今日已签到' };
           return await signWithRetries(account, forum, credentials, tbs);
-        }, `签到 ${label}`);
+        }, { item });
         if (result.bonusPoints !== undefined) {
           account.business.rewardReports++;
           account.business.bonusPoints += result.bonusPoints;
@@ -1150,11 +1185,10 @@ async function runAccount(account, credentials, totalAccounts, authOnly = false,
       } finally {
         processed++;
         if (processed % 10 === 0 || processed === targets.length || stopped) {
-          log(`📊 账号 ${account.index} · 签到进度 ${processed}/${targets.length} (${(100 * processed / targets.length).toFixed(1)}%)`);
+          log(`📊 签到进度 ${processed}/${targets.length} (${(100 * processed / targets.length).toFixed(1)}%)`);
         }
       }
     }
-    if (targets.length) logOutcomeBreakdown(`账号 ${account.index} 签到统计汇总`, account.task_details['逐吧签到'], targets.length);
     if (!migration && growthEnabled && !stopped && cuid) {
       await runGrowth(account, credentials, tbs);
     } else {
@@ -1178,10 +1212,19 @@ async function runAccount(account, credentials, totalAccounts, authOnly = false,
   } finally {
     delete account.clientAttempts;
     delete account.stageNumber;
-    account.elapsedMs = Date.now() - accountStarted;
+    const accountFinished = Date.now();
+    account.elapsedMs = accountFinished - accountStarted;
     const tasks = account.tasks;
-    logOutcomeBreakdown(`账号 ${account.index} 子任务统计`, tasks);
-    log(`==== 账号 ${account.index} ${authOnly ? '检查' : '签到'}结束 · 耗时 ${account.elapsedMs}ms · 状态 ${account.status} ====`);
+    const forumTotals = account.business.selectedForums
+      ? ['🎯 签到统计汇总', ...outcomeLines(account.task_details['逐吧签到'], account.business.selectedForums)] : [];
+    logStatistics(`${accountLabel} 任务统计`, [
+      `最终状态：${STATUS_LABELS[account.status]}`,
+      ...forumTotals,
+      `📋 子任务 ${tasks.total} 项 · 成功 ${tasks.success} · 已完成 ${tasks.alreadyComplete} · 跳过 ${tasks.skipped} · 失败 ${tasks.failed}`,
+      `⏱️ 用时：${seconds(account.elapsedMs)}`,
+      `🕐 完成时间：${localDateTime(accountFinished)}`,
+    ]);
+    log(`==== ${accountLabel} 结束 ====`);
   }
 }
 
@@ -1517,8 +1560,10 @@ async function main() {
     account.cuid ??= standaloneCuid;
   }
   if (!configuredAccounts && !configError) configError = '请填写 BDUSS，每个非空行一个账号';
-  log(`========== ${TITLE} ==========`);
-  log(`开始时间 ${new Date(started).toISOString()}，模式 ${allDry ? '断网演练' : authOnly ? '只读登录检查' : '正式执行'}，账号数 ${configuredAccounts}`);
+  log(`==== ${TITLE} 开始 ====`);
+  log(`🕐 开始时间：${localDateTime(started)}`);
+  log(`🎯 运行模式：${allDry ? '断网演练' : authOnly ? '只读登录检查' : '正式执行'}`);
+  log(`👥 账号数量：${configuredAccounts}`);
   if (verbose && !configError && !authOnly) {
     log(`详细日志已启用，网页签到间隔 ${timing.webDelayMs}ms，客户端间隔 ${timing.minDelay} 至 ${timing.maxDelay} 秒，客户端批次间隔 ${timing.restEvery} 次`);
   }
@@ -1555,11 +1600,18 @@ async function main() {
   summary.elapsedMs = Date.now() - started;
   summary.finishedAt = new Date().toISOString();
   summary.exitCode = configError || failed ? 1 : 0;
-  log('----------------------------------------');
-  log('通知摘要');
-  for (const line of body.split('\n')) log(line);
-  logOutcomeBreakdown('全任务统计汇总', summary.tasks);
-  log(`总耗时 ${summary.elapsedMs}ms，完成时间 ${summary.finishedAt}，通知状态 ${summary.notification}，最终状态 ${status}`);
+  const skippedAccounts = accounts.filter(account => account.status === 'skipped').length;
+  logStatistics('汇总统计', [
+    `最终状态：${STATUS_LABELS[status]}`,
+    `👥 账号 ${summary.accounts} 个 · 成功 ${summary.success} · 演练 ${summary.dryRunAccounts} · 跳过 ${skippedAccounts} · 失败 ${summary.failed - skippedAccounts} · 未执行 ${summary.unprocessedAccounts}`,
+    ...outcomeLines(summary.tasks),
+    ...describeTasks(summary.task_details),
+    ...(summary.mode === 'live' && !configError ? [describeBusiness(summary.business)] : []),
+    `📢 通知状态：${summary.notification}`,
+    `⏱️ 总耗时：${seconds(summary.elapsedMs)}`,
+    `🕐 完成时间：${localDateTime(Date.parse(summary.finishedAt))}`,
+  ]);
+  log(`==== ${TITLE} 完成 ====`);
   console.log(`TASK_SUMMARY=${JSON.stringify(summary)}`);
   console.log(footer);
   process.exitCode = summary.exitCode;

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/daily_benefits.py`
 - 青龙命令：`python3 scripts/daily_benefits.py`
 - 建议 Cron：`47 1 1 1 1`
-- 发布哈希：`4eddf889dd93440a4c61e6d38bd7da5d3e4b56205a99d687de6cba1cf90e1dbb`
+- 发布哈希：`3348746619e3bdf08e3585bea8a0aa102a36a121b8c4c048b9a41d52d9f3cb2f`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -92,7 +92,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `4eddf889dd93440a4c61e6d38bd7da5d3e4b56205a99d687de6cba1cf90e1dbb`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/35a9f7fe38bde305`。
+SHA-256 `3348746619e3bdf08e3585bea8a0aa102a36a121b8c4c048b9a41d52d9f3cb2f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/35a9f7fe38bde305`。
 
 ## 副作用与风险
 
