@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kgqq.py`
 - 青龙命令：`python3 scripts/kgqq.py`
 - 建议 Cron：`13 2 * * *`
-- 发布哈希：`aa62d8b8ea46a89eb8d06825626e26f810a9dd0f406a3e97ad48e3c7edbbb1db`
+- 发布哈希：`316f80282ef018e447a52cc7ae20ae5a0da97468b6952cca31f7655069f88c00`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -129,7 +129,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `aa62d8b8ea46a89eb8d06825626e26f810a9dd0f406a3e97ad48e3c7edbbb1db`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d49d052949d2bef1`。
+SHA-256 `316f80282ef018e447a52cc7ae20ae5a0da97468b6952cca31f7655069f88c00`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d49d052949d2bef1`。
 
 ## 副作用与风险
 

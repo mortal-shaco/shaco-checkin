@@ -197,6 +197,333 @@ from urllib.parse import parse_qs, urlparse
 # Standard-library HTTP compatibility layer: TLS verification, no redirects,
 # bounded JSON/SSE responses, no inherited proxies, no external runtime dependency.
 import urllib.request, urllib.error, urllib.parse, types
+
+
+_QL_LOG_TITLE = 'WorkBuddy 国内版日常维护'
+_QL_LOG_MODE_VARS = ('WORKBUDDY_DRY_RUN',)
+_QL_LOG_SCHEMA = (('steps',), ('',), ('accounts', 'accountCount', 'accountsTotal', 'accounts_total', 'accountTotal', 'account_count', 'configuredAccounts', 'totalAccounts'))
+# qinglong-human-log: begin
+import datetime as _ql_log_datetime
+import atexit as _ql_log_atexit
+import json as _ql_log_json
+import os as _ql_log_os
+import re as _ql_log_re
+import sys as _ql_log_sys
+import time as _ql_log_time
+
+
+class _QLHumanLog:
+    """Render an existing script's human messages and verified structured summary."""
+
+    _STAMP = _ql_log_re.compile(r"^\[(?:\d{4}-\d\d-\d\d[T ])?\d\d:\d\d:\d\d[^\]]*\]\s*")
+    _ACCOUNT_TOTAL = _ql_log_re.compile(
+        r"(?:计划账号|账号数量|账号总数|账号数|账号配置)\s*[:：=·]?\s*(?:配置\s*\d+[,，]\s*本次\s*)?(\d+)"
+        r"|(?:共|读取到|已解析)\s*(\d+)\s*(?:个账号|条账号)")
+    _ACCOUNT_EVENT = _ql_log_re.compile(
+        r"^(?:[=═—─\s]|[👤📍▶️])*账号\s*(\d+)(?:\s*/\s*(\d+))?[\s：:·|（(\[]*(开始(?:处理|执行)?|启动|完成|结束)(?!时间)")
+    _ACCOUNT_REF = _ql_log_re.compile(
+        r"^(?:[=═—─\-\s\[╭╰【]|[👤📍▶️✅☑⏭❌🔹📊⏳])*"
+        r"(?:开始处理|正在处理)?(?:账号|账户)\s*[\[【]?(\d+)(?:\s*/\s*(\d+))?(?!\d)")
+    _STAGE = _ql_log_re.compile(
+        r"^(?:(?P<icon>✅|☑️|⏭️|❌|📌|🔹|⏳)\s*)?"
+        r"(?:(?:\[)?账号\s*[\[【]?\d+(?:\s*/\s*\d+)?[\]】]?(?:（[^）]{1,100}）)?[·|｜/：:\s]*)?"
+        r"(?:阶段\s*(?P<n1>\d+)(?:\s*/\s*(?P<total>\d+))?|第\s*(?P<n2>\d+)\s*阶段)"
+        r"[\s：:·|｜]+(?P<body>.+)")
+    _PROGRESS = _ql_log_re.compile(
+        r"^(?:📊\s*)?(.{0,24}?进度)\s*[:：=]?\s*(\d+)\s*/\s*(\d+)(?:\s*[（(]\s*\d+(?:\.\d+)?%\s*[）)])?\s*$")
+    _SEPARATOR = _ql_log_re.compile(r"^[=═—─-]{4,}$")
+    _SUMMARY_HEAD = _ql_log_re.compile(r"^(?:[=═—─\-\s]|📊)*(?:全任务统计汇总|汇总统计|任务统计|账号统计|子任务统计)(?:[=═—─\-\s]|📊)*$")
+    _ACCOUNT_STATS = _ql_log_re.compile(
+        r"^(?:[📊📋\[\s])*账号\s*\[?(\d+)\]?(?:\s*/\s*\d+)?(?:[\]】（(][^）)]*[）)])?[\s·｜|：:]*(?:本轮)?(?:任务统计|统计|总任务|处理结束)\b")
+    _START_META = _ql_log_re.compile(
+        r"^(?:[🚀🕐🕒⏰\s])*开始时间(?:（北京时间）)?[\s：:·]*"
+        r"\d{4}-\d{2}-\d{2}[T ]\d\d:\d\d:\d\d(?:[.,]\d+)?(?:\s*(?:Z|[+-]\d\d:?\d\d|\w{3}))?(?:（北京时间）)?$")
+    _MODE_META = _ql_log_re.compile(
+        r"^(?:[🎯\s])*(?:(?:运行)?模式[\s：:·]*)?(?:断网预演|离线预演|正式执行|正式运行|正式|离线|dry-run)$", _ql_log_re.IGNORECASE)
+    _ROLLUP_ONLY = _ql_log_re.compile(
+        r"^(?:[📋📊👥✅☑️⏭❌🏁\s])*"
+        r"(?:(?P<scope>子任务统计|任务统计|子任务总计|总任务统计|账号统计|账号总数|账号数|任务总数)[\s：:·=]*)?"
+        r"(?P<body>(?:(?:总任务|总阶段|子任务|任务数|预演通过|配置检查通过|预演|总数|总计|成功数|成功|失败数|失败|已完成|跳过)"
+        r"[\s：:=]*(?:共\s*)?\d+\s*(?:项|个)?[\s·、，,；;│|]*)+)$")
+    _ROLLUP_HEAD = _ql_log_re.compile(
+        r"^(?:[📋📊👥🏁⏱️🕐📢✅☑️⏭❌\s])*"
+        r"(?:全任务统计|汇总统计|任务统计|总任务统计|子任务统计|子任务总计|账号统计|账号总数|"
+        r"最终统计|最终状态|开始结束时间|完成时间|结束时间|业务耗时|总耗时|通知状态|执行状态)\b")
+    _ROLLUP_COUNT = _ql_log_re.compile(
+        r"(总任务|总阶段|子任务|任务数|预演通过|配置检查通过|预演|总数|总计|成功数|成功|失败数|失败|已完成|跳过)[\s：:=]*(?:共\s*)?(\d+)")
+    _COUNT_FIELDS = (
+        ("✅ 成功", ("success", "succeeded", "passed", "successful", "successCount", "successfulAccounts", "succeededAccounts", "successAccounts", "accountsSuccess", "accountsSucceeded", "accounts_success", "successful_accounts")),
+        ("☑️ 已完成", ("alreadyComplete", "alreadyCompleted", "already_complete", "already", "done", "alreadyCompleteCount")),
+        ("⏭️ 跳过", ("skipped", "skippedAccounts", "skippedCount", "account_skipped")),
+        ("❌ 失败", ("failed", "failure", "fail", "failedCount", "failureCount", "failedAccounts", "accountsFailed", "accounts_failed", "failed_accounts")),
+        ("🧪 预演", ("dryRunPassed", "dryRunChecks", "dryRunPassedCount", "dryRunCount", "dryRunAccounts", "dry_run_accounts", "dry-run")),
+    )
+    _TOTAL_FIELDS = ("total", "accounts", "accountCount", "accountsTotal", "account_count", "accounts_total", "tasks", "taskCount", "totalTasks")
+    _STATUSES = {
+        "success": "成功", "ok": "成功", "passed": "成功", "failure": "失败", "failed": "失败",
+        "error": "失败", "partial-failure": "部分失败", "partial-success": "部分成功", "partial": "部分失败",
+        "configuration-error": "配置错误", "config-error": "配置错误", "invalid": "配置错误",
+        "skipped": "跳过", "already": "已完成", "already-complete": "已完成", "already-signed": "已签到",
+        "dry-run": "断网预演", "preview": "断网预演",
+    }
+
+    def __init__(self):
+        self.started = None
+        self.total = None
+        self.current = None
+        self.completed = set()
+        self.mode = None
+        self.pending = []
+        self.account_activity = False
+
+    @staticmethod
+    def _line(message, stamp=None):
+        if stamp is None:
+            stamp = _ql_log_datetime.datetime.now().strftime("%H:%M:%S")
+        print(f"[{stamp}] {message}", flush=True)
+
+    def _start(self):
+        if self.started is not None:
+            return
+        self.started = _ql_log_time.monotonic()
+        self._line(f"==== {_QL_LOG_TITLE} 开始 ====")
+        self._line(f"🕐 开始时间：{_ql_log_datetime.datetime.now():%Y-%m-%d %H:%M:%S}")
+
+    def _register(self, text):
+        if self.mode is None:
+            if "断网预演" in text or "离线预演" in text or "断网预检" in text or any(
+                _ql_log_os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+                for name in _QL_LOG_MODE_VARS
+            ):
+                self.mode = "断网预演"
+            elif _ql_log_re.search(r"(?:运行模式|模式)\s*[:：]?\s*(?:实跑|真实|正式|在线|正常|只读|实际)", text):
+                self.mode = "正式执行"
+            if self.mode:
+                self._line(f"🎯 运行模式：{self.mode}")
+        if self.total is None and (match := self._ACCOUNT_TOTAL.search(text)):
+            self.total = int(match[1] or match[2])
+            self._line(f"📝 账号数量：{self.total}")
+
+    def _progress(self):
+        total = self.total
+        completed = len(self.completed)
+        if total is not None and 0 < completed <= total and (completed == total or completed % 10 == 0):
+            self._line(f"📊 账号进度：{completed}/{total} ({100 * completed / total:.1f}%)")
+
+    def _account_end(self):
+        if self.current is None:
+            return
+        index = self.current
+        self.current = None
+        self.completed.add(index)
+        self._line(f"==== 账号 {index}/{self.total} 完成 ====")
+        self._progress()
+
+    def account_plan(self, accounts):
+        if self.total is None and type(accounts) in {list, tuple}:
+            self._start()
+            self.total = len(accounts)
+            self._line(f"📝 账号数量：{self.total}")
+
+    def human(self, text):
+        self._start()
+        for original in text.splitlines():
+            timestamp = self._STAMP.match(original)
+            stamp = _ql_log_re.search(r"\b\d\d:\d\d:\d\d", timestamp[0]) if timestamp else None
+            text = (original[timestamp.end():] if timestamp else original).strip()
+            if not text:
+                continue
+            self._register(text)
+            if self._SEPARATOR.fullmatch(text) or self._SUMMARY_HEAD.fullmatch(text):
+                continue
+            if text.strip(" =═─—-") == _QL_LOG_TITLE:
+                continue
+            if self.total is not None and self._ACCOUNT_TOTAL.fullmatch(text):
+                continue
+            pieces = _ql_log_re.split(r"\s*[；;·]\s*", text)
+            filtered = [piece for piece in pieces if not (
+                self._START_META.fullmatch(piece) or self.mode and self._MODE_META.fullmatch(piece)
+                or self.total is not None and self._ACCOUNT_TOTAL.fullmatch(piece)
+                or piece.strip(" =═─—-") == _QL_LOG_TITLE
+            )]
+            if len(filtered) != len(pieces):
+                text = " · ".join(filtered)
+                if not text:
+                    continue
+            if match := self._ACCOUNT_EVENT.search(text):
+                index = int(match[1])
+                if self.total is None and match[2]:
+                    self.total = int(match[2])
+                    self._line(f"📝 账号数量：{self.total}")
+                if self.total:
+                    if match[3] in {"完成", "结束"} and self.current == index:
+                        self._account_end()
+                    elif match[3] not in {"完成", "结束"} and self.current != index:
+                        self.current = index
+                        self.account_activity = True
+                        self._line(f"==== 账号 {index}/{self.total} 开始 ====")
+                    # Never drop identity or any additional business text from the source event.
+                    tail = text[match.end():].strip(" =═—─·:：")
+                    if tail:
+                        self._line(tail, stamp[0] if stamp else None)
+                    continue
+            if account := self._ACCOUNT_REF.match(text):
+                index = int(account[1])
+                if self.total is None and account[2]:
+                    self.total = int(account[2])
+                    self._line(f"📝 账号数量：{self.total}")
+                if self.total and index not in self.completed and index != self.current:
+                    self.current = index
+                    self.account_activity = True
+                    self._line(f"==== 账号 {index}/{self.total} 开始 ====")
+                if self.total and not text[account.end():].strip(" =═─—-"):
+                    continue
+            if (match := self._ACCOUNT_STATS.search(text)) and self.current == int(match[1]) and "耗时" in text:
+                self._line(f"📊 === 账号 {self.current}/{self.total} 任务统计 ===", stamp[0] if stamp else None)
+                self._line(text, stamp[0] if stamp else None)
+                self._account_end()
+                continue
+            if match := self._PROGRESS.fullmatch(text):
+                completed, total = int(match[2]), int(match[3])
+                if 0 <= completed <= total and total > 0:
+                    self._line(f"📊 {match[1]}：{completed}/{total} ({100 * completed / total:.1f}%)", stamp[0] if stamp else None)
+                    continue
+            if match := self._STAGE.match(text):
+                index = match["n1"] or match["n2"]
+                order = f"{index}/{match['total']}" if match["total"] else index
+                text = f"{match['icon'] or '📌'} [{order}] {match['body']}"
+            if (self._ROLLUP_ONLY.fullmatch(text) or self._ROLLUP_HEAD.match(text)
+                    or self.account_activity and "账号总数" in text and "状态" in text):
+                self.pending.append((text, stamp[0] if stamp else None))
+                continue
+            self._line(text, stamp[0] if stamp else None)
+
+    @staticmethod
+    def _select(data, sources):
+        for key in sources:
+            value = data if key == "" else data.get(key)
+            if isinstance(value, dict):
+                return value
+        return {}
+
+    @staticmethod
+    def _first_int(data, keys):
+        return next((data[key] for key in keys if type(data.get(key)) is int and data[key] >= 0), None)
+
+    def _counts(self, data, title, total=None, *, sum_counts=False, dry=False):
+        if total is None:
+            total = self._first_int(data, self._TOTAL_FIELDS)
+        values = [(label, self._first_int(data, names)) for label, names in self._COUNT_FIELDS]
+        if total is None and sum_counts and all(value is not None for _, value in values[:4]):
+            total = sum(value for _, value in values[:4])
+        if total is None:
+            self._line(f"{title} · 总数：未返回")
+        else:
+            self._line(f"{title} · 总数：{total}")
+        for label, value in values:
+            if value is not None:
+                display = "🧪 预演通过" if dry and label == "✅ 成功" and values[-1][1] is None else label
+                self._line(f"{display}：{value}")
+
+    def flush_unconfirmed(self, tasks=None, accounts=None):
+        for text, stamp in self.pending:
+            match = self._ROLLUP_ONLY.fullmatch(text)
+            if tasks is not None and accounts is not None and match and match["scope"]:
+                data = tasks if "任务" in match["scope"] else accounts
+                count_names = dict(self._COUNT_FIELDS)
+                aliases = {
+                    "总数": self._TOTAL_FIELDS, "总计": self._TOTAL_FIELDS, "总任务": self._TOTAL_FIELDS,
+                    "总阶段": self._TOTAL_FIELDS, "子任务": self._TOTAL_FIELDS, "任务数": self._TOTAL_FIELDS,
+                    "成功": count_names["✅ 成功"], "成功数": count_names["✅ 成功"],
+                    "失败": count_names["❌ 失败"], "失败数": count_names["❌ 失败"],
+                    "已完成": count_names["☑️ 已完成"], "跳过": count_names["⏭️ 跳过"],
+                    "预演": count_names["🧪 预演"], "预演通过": count_names["🧪 预演"],
+                    "配置检查通过": count_names["🧪 预演"],
+                }
+                counts = [(aliases[label], int(value)) for label, value in self._ROLLUP_COUNT.findall(match["body"])]
+                if counts and all(self._first_int(data, names) == value for names, value in counts):
+                    continue
+            self._line(text, stamp)
+        self.pending.clear()
+
+    def summary(self, data):
+        self._start()
+        status = data.get("status", data.get("state", ""))
+        status = str(status).strip().lower().replace("_", "-")
+        mode = str(data.get("mode", "")).strip().lower().replace("_", "-")
+        dry = (
+            self.mode == "断网预演" or mode in {"dry-run", "preview", "offline"}
+            or data.get("dryRun") is True or data.get("dry_run") is True
+        )
+        if self.mode is None:
+            self._line(f"🎯 运行模式：{'断网预演' if dry else '正式执行'}")
+        task_sources, account_sources, account_totals = _QL_LOG_SCHEMA
+        task_stats = self._select(data, task_sources)
+        if not task_stats and isinstance(data.get("task_details"), dict):
+            details = list(data["task_details"].values())
+            if details and all(isinstance(value, dict) for value in details):
+                task_stats = {}
+                for _, aliases in self._COUNT_FIELDS:
+                    counts = [self._first_int(value, aliases) for value in details]
+                    if all(count is not None for count in counts):
+                        task_stats[aliases[0]] = sum(counts)
+        account_stats = self._select(data, account_sources)
+        total = self._first_int(account_stats, self._TOTAL_FIELDS)
+        if total is None:
+            total = self._first_int(data, account_totals)
+        if self.total is None and total is not None:
+            self.total = total
+            self._line(f"📝 账号数量：{total}")
+        if self.current is not None:
+            for field in ("results", "accountResults", "account_results", "account_details", "accounts"):
+                results = data.get(field)
+                if isinstance(results, list) and any(
+                    isinstance(result, dict) and self._first_int(result, ("account", "index")) == self.current
+                    for result in results
+                ):
+                    self._account_end()
+                    break
+        self._line("=" * 60)
+        self._line("📊 === 汇总统计 ===")
+        self._counts(task_stats, "📋 任务统计", sum_counts=True)
+        self._counts(account_stats, "👥 账号统计", total if total is not None else self.total, dry=dry)
+        self.flush_unconfirmed(task_stats, account_stats)
+        notify = next((data.get(key) for key in ("notification", "notificationStatus", "notifyStatus")
+                       if isinstance(data.get(key), str)), None)
+        if notify in {"disabled", "sent", "dry-run", "skipped", "failed", "unavailable", "off"}:
+            labels = {"disabled": "已关闭", "sent": "已发送", "dry-run": "断网预演", "skipped": "跳过",
+                      "failed": "失败", "unavailable": "不可用", "off": "已关闭"}
+            self._line(f"📢 通知状态：{labels[notify]}")
+        self._line(f"⏱️ 总耗时：{_ql_log_time.monotonic() - self.started:.1f} 秒")
+        self._line(f"🕐 完成时间：{_ql_log_datetime.datetime.now():%Y-%m-%d %H:%M:%S}")
+        final = "断网预演" if dry and status not in {"configuration-error", "config-error", "failure", "error", "failed"} else self._STATUSES.get(status, status or "原始任务未提供状态")
+        if not (_ql_log_re.fullmatch(r"[a-z0-9-]{1,40}", final) or final in set(self._STATUSES.values()) | {"原始任务未提供状态"}):
+            final = "参见任务输出"
+        self._line(f"🎉 最终状态：{final}")
+        self._line(f"==== {_QL_LOG_TITLE} 完成 ====")
+        self.__init__()
+
+
+_ql_human_log = _QLHumanLog()
+_ql_log_atexit.register(_ql_human_log.flush_unconfirmed)
+
+
+def _ql_log_print(*values, sep=" ", end="\n", file=None, flush=False):
+    if end != "\n" or (file is not None and file is not _ql_log_sys.stdout) or not all(isinstance(value, str) for value in values):
+        return print(*values, sep=sep, end=end, file=file, flush=flush)
+    text = (" " if sep is None else sep).join(values)
+    if text.startswith("TASK_SUMMARY="):
+        try:
+            data = _ql_log_json.loads(text.removeprefix("TASK_SUMMARY="))
+        except (ValueError, TypeError):
+            data = None
+        if isinstance(data, dict):
+            _ql_human_log.summary(data)
+        return print(*values, sep=sep, end=end, file=file, flush=flush)
+    _ql_human_log.human(text)
+# qinglong-human-log: end
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -2705,7 +3032,7 @@ def business_values(**values):
 
 
 def timeline(text):
-    print('[%s][%s] %s' % (time.strftime('%H:%M:%S'), ACTIVE_TAG, text), flush=True)
+    _ql_log_print('[%s][%s] %s' % (time.strftime('%H:%M:%S'), ACTIVE_TAG, text), flush=True)
 
 class SafeError(RuntimeError):
     pass
@@ -4556,7 +4883,7 @@ def main():
     timeline(body+'；总耗时%.2f秒' % stats['durationSeconds'])
     timeline('通知状态：'+stats['notification'])
     timeline('结束时间：'+datetime.datetime.now().isoformat(timespec='seconds')+'；最终状态：'+status)
-    print('TASK_SUMMARY='+json.dumps(stats,ensure_ascii=False,separators=(',',':')))
+    _ql_log_print('TASK_SUMMARY='+json.dumps(stats,ensure_ascii=False,separators=(',',':')))
     print(TASK_RESULTS.footer, flush=True)
     return code
 
@@ -4909,7 +5236,7 @@ def intl_main():
     timeline(body+'；总耗时%.2f秒' % stats['durationSeconds'])
     timeline('通知状态：'+stats['notification'])
     timeline('结束时间：'+datetime.datetime.now().isoformat(timespec='seconds')+'；最终状态：'+status)
-    print('TASK_SUMMARY='+json.dumps(stats,ensure_ascii=False,separators=(',',':')))
+    _ql_log_print('TASK_SUMMARY='+json.dumps(stats,ensure_ascii=False,separators=(',',':')))
     print(TASK_RESULTS.footer, flush=True)
     return code
 
@@ -5103,7 +5430,7 @@ buddy_cookie_FALSE = {"0", "false", "no", "off"}
 
 
 def buddy_cookie_log(message):
-    print(f"[{BuddyCookieDatetime.now():%H:%M:%S}] {message}", flush=True)
+    _ql_log_print(f"[{BuddyCookieDatetime.now():%H:%M:%S}] {message}", flush=True)
 
 
 class buddy_cookie_TaskError(Exception):
@@ -5332,7 +5659,7 @@ def buddy_cookie_main():
     buddy_cookie_log("子任务统计 " + json.dumps(totals, ensure_ascii=False))
     buddy_cookie_log(f"完成时间 {summary['finishedAt']} | 总耗时 {summary['durationSeconds']} 秒 | 最终状态 {status}")
     buddy_cookie_log("通知状态 " + summary["notification"])
-    print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
+    _ql_log_print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
     print(TASK_RESULTS.footer, flush=True)
     return 2 if error else 1 if failed else 0
 
@@ -5480,7 +5807,7 @@ def daily__headers(cred):
     return head
 
 def daily_log(text):
-    print(f'[{daily_datetime.now():%H:%M:%S}] {text}', flush=True)
+    _ql_log_print(f'[{daily_datetime.now():%H:%M:%S}] {text}', flush=True)
 
 def daily_safe_text(value):
     text = daily_re.sub('\\s+', ' ', str(value)).strip()
@@ -5863,8 +6190,8 @@ def daily_account_run(cred, index, dry, host=None, check_only=False, diagnose=Fa
         else:
             result['checkin'] = checkin_result
     daily_log(f'本次获得：{today} 积分；累计获得：{total} 积分；连续天数：{streak} 天；当前活动：{act}')
-    print('---')
-    print(daily_json.dumps(result, ensure_ascii=False))
+    _ql_log_print('---')
+    _ql_log_print(daily_json.dumps(result, ensure_ascii=False))
     daily_log(f"账号 {index} 统计：总任务 {len(steps)}，成功 {counts['success']}，已完成 {counts['already']}，跳过 {counts['skipped']}，失败 {counts['failed']}，耗时 {daily_time.monotonic() - started:.2f} 秒")
     return (not failed, counts)
 
@@ -5968,7 +6295,7 @@ def daily_run():
     daily_log('通知状态：' + delivery)
     summary['elapsedSeconds'] = round(daily_time.monotonic() - started, 2)
     daily_log(f"完成时间：{daily_datetime.now():%Y-%m-%d %H:%M:%S}；总耗时 {summary['elapsedSeconds']} 秒；最终状态：{state}")
-    print('TASK_SUMMARY=' + daily_json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+    _ql_log_print('TASK_SUMMARY=' + daily_json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
     print(TASK_RESULTS.footer, flush=True)
     return code
 
@@ -6042,7 +6369,7 @@ def local_daily_main():
 
 
     def log(message):
-        print(f'[{datetime.now():%H:%M:%S}] {message}', flush=True)
+        _ql_log_print(f'[{datetime.now():%H:%M:%S}] {message}', flush=True)
 
 
     def field(data, *names):
@@ -6596,7 +6923,7 @@ def local_daily_main():
         if as_html:
             cells = ''.join('<tr>' + ''.join('<td>' + html.escape(str(value)) + '</td>' for value in
                             (row['source'], row['state'], row['remain'], row['total'], row['expire_at'] or '未知', row['expire_kind'], row['refresh_at'] or '未知')) + '</tr>' for row in rows)
-            print('<section><h2>积分到期明细（北京时间）</h2><table><thead><tr><th>获取方式</th><th>状态</th><th>剩余</th><th>总量</th><th>到期时间</th><th>类型</th><th>周期结束</th></tr></thead><tbody>' + cells + '</tbody></table></section>')
+            _ql_log_print('<section><h2>积分到期明细（北京时间）</h2><table><thead><tr><th>获取方式</th><th>状态</th><th>剩余</th><th>总量</th><th>到期时间</th><th>类型</th><th>周期结束</th></tr></thead><tbody>' + cells + '</tbody></table></section>')
         else:
             for row in rows:
                 log(f"{row['source']}，{row['state']}，剩余 {row['remain']}/{row['total']}，到期 {row['expire_at'] or '未知'}，{row['expire_kind']}，周期结束 {row['refresh_at'] or '未知'}")
@@ -6762,7 +7089,7 @@ def local_daily_main():
             summary['notification'] = TASK_RESULTS.attach(summary, True, TITLE, disabled=True)
             summary['finishTime'] = datetime.now().isoformat(timespec='seconds')
             log(f'任务统计：账号 0；完成时间：{summary["finishTime"]}；最终状态：帮助')
-            print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+            _ql_log_print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
             print(TASK_RESULTS.footer, flush=True)
             return 0
         except TaskError as exc:
@@ -6858,7 +7185,7 @@ def local_daily_main():
         if args.json:
             for record in records:
                 print(json.dumps(record, ensure_ascii=False))
-        print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+        _ql_log_print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
         print(TASK_RESULTS.footer, flush=True)
         return 1 if config_error or failed else 0
 
@@ -8179,7 +8506,7 @@ def workbuddy_ledger_main(argv):
                                                   disabled='--no-notify' in argv, selectors=SIGNIN_SELECTORS)
     summary['elapsedSeconds'] = round(time.monotonic() - began, 3)
     timeline(f'🏁 完成 · 耗时 {summary["elapsedSeconds"]} 秒 · {status}')
-    print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+    _ql_log_print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
     print(TASK_RESULTS.footer, flush=True)
     return failed
 
@@ -8363,7 +8690,7 @@ def signin_main(argv, *, include_directory=False):
                     invalid = SafeError('无法读取或锁定此账号的旧组合私有会话')
                     results.append(signin_account(index, invalid, action, dry, cache, target, expected, seen))
                 if index in duo_indexes and args.json and action in ('auto', 'status'):
-                    print('WBIPC_RESULT:' + json.dumps(wbipc_compatible_result(results[-1]),
+                    _ql_log_print('WBIPC_RESULT:' + json.dumps(wbipc_compatible_result(results[-1]),
                           ensure_ascii=False, separators=(',', ':')), flush=True)
             if not dry and action == 'auto':
                 write_daily_roster_state([row for row in results if row['account'] in daily_range])
@@ -8422,7 +8749,7 @@ def signin_main(argv, *, include_directory=False):
              f'子任务 {sum(totals.values())}，成功 {totals["success"]}，已完成 {totals["already_complete"]}，'
              f'跳过 {totals["skipped"]}，失败 {totals["failed"]}')
     timeline(f'完成时间：{summary["finishTime"]}；耗时 {summary["durationSeconds"]} 秒；通知：{delivery}；最终状态：{status}')
-    print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+    _ql_log_print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
     print(TASK_RESULTS.footer, flush=True)
     return code
 
@@ -9311,13 +9638,13 @@ def buddy_credits_main(argv=None, *, env=None, request_factory=buddy_credits_tra
     report_directory = env.get('BUDDY_CREDITS_STATE_DIR', '').strip()
 
     def log(message):
-        print(f'[{datetime.datetime.now(BUDDY_CST):%H:%M:%S}] {message}', file=stream, flush=True)
+        _ql_log_print(f'[{datetime.datetime.now(BUDDY_CST):%H:%M:%S}] {message}', file=stream, flush=True)
 
     log(f'========== {BUDDY_CREDITS_DISPLAY} ==========')
     log(f'开始时间 {started:%Y-%m-%d %H:%M:%S}（北京时间）')
     log('运行模式 ' + ('离线预演' if dry else {'run': '正式执行', 'doctor': '只读自检', 'notify': '重发摘要'}[command]))
     if args and args.version:
-        print('buddy-credits 1.1.0', file=stdout)
+        _ql_log_print('buddy-credits 1.1.0', file=stdout)
         help_requested = True
 
     counts = dict.fromkeys(('total', 'success', 'already', 'skipped', 'failure'), 0)
@@ -9500,7 +9827,7 @@ def buddy_credits_main(argv=None, *, env=None, request_factory=buddy_credits_tra
     if args and args.json and reports:
         print(json.dumps(reports[0] if len(reports) == 1 else reports, ensure_ascii=False, indent=2), file=stdout)
     elif args and args.markdown and reports:
-        print('\n\n'.join(buddy_report_markdown(report) for report in reports), file=stdout)
+        _ql_log_print('\n\n'.join(buddy_report_markdown(report) for report in reports), file=stdout)
 
     summary = {'application_key': 'wh930303/buddy-credits::buddy', 'status': status, 'status_text': label, 'dry_run': dry,
                'accounts_total': total, 'accounts_success': successes, 'accounts_failed': failures, 'tasks': counts,
@@ -9532,7 +9859,7 @@ def buddy_credits_main(argv=None, *, env=None, request_factory=buddy_credits_tra
     for key, name in (('success', '成功'), ('already', '已完成'), ('skipped', '跳过'), ('failure', '失败')):
         log(f'任务{name} {counts[key]}')
     log(f'完成时间 {finished:%Y-%m-%d %H:%M:%S}（北京时间） · 耗时 {summary["duration_seconds"]} 秒 · {label}')
-    print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')), file=stream, flush=True)
+    _ql_log_print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')), file=stream, flush=True)
     print(footer, file=stream, flush=True)
     return exit_code
 
@@ -9964,7 +10291,7 @@ def aidaka_workbuddy_main(argv, *, claim=aidaka_claim, notify=aidaka_panel_notif
              f"| 跳过 {totals['skipped']} | 失败 {totals['failure']}")
     timeline(f'🏁 完成时间 {finished} · 总耗时 {elapsed:.3f} 秒 · 最终状态 {status}')
     summary.update(notification=delivery, legacyNotification=legacy, durationMs=round(elapsed * 1000), finishedAt=finished)
-    print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+    _ql_log_print('TASK_SUMMARY=' + json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
     print(footer, flush=True)
     return exit_code
 

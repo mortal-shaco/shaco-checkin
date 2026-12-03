@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/aliyun_web.js`
 - 青龙命令：`node scripts/aliyun_web.js`
 - 建议 Cron：`36 7,13 * * *`
-- 发布哈希：`ff0625f4ebfa14b14b8576b4790ade81d037d7ea99dd4cf54ec63dae5329cbde`
+- 发布哈希：`8f3bbd25b9605f98b9290829c784fe6362ff9d5abdd8cd692271b7bb446cd871`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -143,7 +143,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `ff0625f4ebfa14b14b8576b4790ade81d037d7ea99dd4cf54ec63dae5329cbde`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5c73bf2cb192e0d0`。
+SHA-256 `8f3bbd25b9605f98b9290829c784fe6362ff9d5abdd8cd692271b7bb446cd871`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5c73bf2cb192e0d0`。
 
 ## 副作用与风险
 

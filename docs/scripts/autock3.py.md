@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/autock3.py`
 - 青龙命令：`python3 scripts/autock3.py`
 - 建议 Cron：`50 10 * * *`
-- 发布哈希：`ca63d101ecdeb8dcd46a561e27f180a3b528173ffb4bb03cae45d98aa1d53d0b`
+- 发布哈希：`307fda46f1e5468869da8e4f85752ff4799a9174c0e819b55c25d4ef182190a3`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -78,7 +78,7 @@ AUTOCK3_ACCOUNTS 每个非空行填写一个邮箱|密码，只在第一个竖�
 
 ## 验证与兼容性
 
-SHA-256 `ca63d101ecdeb8dcd46a561e27f180a3b528173ffb4bb03cae45d98aa1d53d0b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d853362aaeebaf00`。
+SHA-256 `307fda46f1e5468869da8e4f85752ff4799a9174c0e819b55c25d4ef182190a3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d853362aaeebaf00`。
 
 ## 副作用与风险
 

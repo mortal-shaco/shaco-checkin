@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_e7937ed1.js`
 - 青龙命令：`node scripts/task_e7937ed1.js`
 - 建议 Cron：`59 15 8 * * *`
-- 发布哈希：`398787ffa62ae914ddd18accf7ee12cf886a608a4f37639fccccf279fb51acbd`
+- 发布哈希：`6974b66e2bb0222db06369ef12d8a2be4fe04d82efdc06e833007911a73a24a2`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -90,7 +90,7 @@ WZYD_ACCOUNTS 每个非空行一个完整账号 JSON，同一账号请求头与�
 
 ## 验证与兼容性
 
-SHA-256 `398787ffa62ae914ddd18accf7ee12cf886a608a4f37639fccccf279fb51acbd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e7937ed1d56e881d`。
+SHA-256 `6974b66e2bb0222db06369ef12d8a2be4fe04d82efdc06e833007911a73a24a2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e7937ed1d56e881d`。
 
 ## 副作用与风险
 

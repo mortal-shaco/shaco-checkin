@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sxsy45_checkin.py`
 - 青龙命令：`python3 scripts/sxsy45_checkin.py`
 - 建议 Cron：`4 10 * * *`
-- 发布哈希：`3621f8f44b6c5ca167fdb59465e8845aa3e39185d17628586a18979632d55662`
+- 发布哈希：`02ebac6212aba87707a1d651eb93003302d4e8e5f1e96b57491e2389ca24f59f`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -113,7 +113,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `3621f8f44b6c5ca167fdb59465e8845aa3e39185d17628586a18979632d55662`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fccba94cf57739f4`。
+SHA-256 `02ebac6212aba87707a1d651eb93003302d4e8e5f1e96b57491e2389ca24f59f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fccba94cf57739f4`。
 
 ## 副作用与风险
 

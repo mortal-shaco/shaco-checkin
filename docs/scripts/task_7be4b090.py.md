@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_7be4b090.py`
 - 青龙命令：`python3 scripts/task_7be4b090.py`
 - 建议 Cron：`44 8 * * 1-5`
-- 发布哈希：`f1e57a141fb278c5c4e22cd33f395a7ceb48bad4912c71de32655b6d88d1180f`
+- 发布哈希：`6aabd2a35f9f8c6df106e7576f7434d827e8fa1a84e55d5471edb8b548112463`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -173,7 +173,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `f1e57a141fb278c5c4e22cd33f395a7ceb48bad4912c71de32655b6d88d1180f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7be4b090d277382e`。
+SHA-256 `6aabd2a35f9f8c6df106e7576f7434d827e8fa1a84e55d5471edb8b548112463`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7be4b090d277382e`。
 
 ## 副作用与风险
 

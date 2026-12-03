@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ez.py`
 - 青龙命令：`python3 scripts/ez.py`
 - 建议 Cron：`6,44 8,9 * * *`
-- 发布哈希：`508a2f0e37fd23819ce192fa063f8b04b0c00719acea4e29c3948ba4318f3e6d`
+- 发布哈希：`967efc54253539449ee9b0fc7718aa8d056e92ae5a6718a00e1130754807b439`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -156,7 +156,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `508a2f0e37fd23819ce192fa063f8b04b0c00719acea4e29c3948ba4318f3e6d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8381000e0a1ea0a9`。
+SHA-256 `967efc54253539449ee9b0fc7718aa8d056e92ae5a6718a00e1130754807b439`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8381000e0a1ea0a9`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_f7e4fa18.py`
 - 青龙命令：`python3 scripts/task_f7e4fa18.py`
 - 建议 Cron：`21 9 * * *`
-- 发布哈希：`e3b44517a73531485120e96c887275c732f3db0661c572ff69138c8cab773ba5`
+- 发布哈希：`11b049b15573935c975a3fef4949347f37ff97f689496c95138f26bda771e23b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -113,7 +113,7 @@ NETEASE_MUSICIAN_ACCOUNTS 中每个非空行是一个独立账号；密码账号
 
 ## 验证与兼容性
 
-SHA-256 `e3b44517a73531485120e96c887275c732f3db0661c572ff69138c8cab773ba5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f7e4fa182acc7d66`。
+SHA-256 `11b049b15573935c975a3fef4949347f37ff97f689496c95138f26bda771e23b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f7e4fa182acc7d66`。
 
 ## 副作用与风险
 

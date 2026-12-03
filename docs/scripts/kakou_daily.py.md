@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kakou_daily.py`
 - 青龙命令：`python3 scripts/kakou_daily.py`
 - 建议 Cron：`16 11 * * *`
-- 发布哈希：`664396230a29abe8ce403bf2b964e0c74ac91c8074402acb2d995d5d08a152fb`
+- 发布哈希：`4641e7cd9918de64dd1882c997aa37b6b5fa9e12d22ce72d2df6e99e50b477cd`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -104,7 +104,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `664396230a29abe8ce403bf2b964e0c74ac91c8074402acb2d995d5d08a152fb`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6bc6c3dd8e22609e`。
+SHA-256 `4641e7cd9918de64dd1882c997aa37b6b5fa9e12d22ce72d2df6e99e50b477cd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6bc6c3dd8e22609e`。
 
 ## 副作用与风险
 

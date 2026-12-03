@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/tongcheng_trip.js`
 - 青龙命令：`node scripts/tongcheng_trip.js`
 - 建议 Cron：`5 12 * * *`
-- 发布哈希：`660b8f0fd5810c278e53473e2b5a8356048ff75542dfe7179507aee99bbe97a1`
+- 发布哈希：`4bf58a7c0841f97c8dc01390bdbb63c3614d0443f2f937f343d480ac35ebc2ba`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -82,7 +82,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `660b8f0fd5810c278e53473e2b5a8356048ff75542dfe7179507aee99bbe97a1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0a730847ceb97039`。
+SHA-256 `4bf58a7c0841f97c8dc01390bdbb63c3614d0443f2f937f343d480ac35ebc2ba`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0a730847ceb97039`。
 
 ## 副作用与风险
 

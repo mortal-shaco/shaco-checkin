@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/xmly.js`
 - 青龙命令：`node scripts/xmly.js`
 - 建议 Cron：`10 0 12 * * *`
-- 发布哈希：`5d6ccdbf6488918a9cbfc1dee11db952d38ad8c6e6512b1f628a49452ffb869a`
+- 发布哈希：`090dd492fc9a0322fc230e3715d3e1594f1f95384fa8bd74d7f22a1b489947cd`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -74,7 +74,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `5d6ccdbf6488918a9cbfc1dee11db952d38ad8c6e6512b1f628a49452ffb869a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/44110e6cc005cbcd`。
+SHA-256 `090dd492fc9a0322fc230e3715d3e1594f1f95384fa8bd74d7f22a1b489947cd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/44110e6cc005cbcd`。
 
 ## 副作用与风险
 

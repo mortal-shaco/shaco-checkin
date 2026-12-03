@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/xuejieba.js`
 - 青龙命令：`node scripts/xuejieba.js`
 - 建议 Cron：`0 50 11 * * *`
-- 发布哈希：`b3b9f91267423cc8e4ffca85700ec9304b3045e3ad45d7eb0965764b5b68e298`
+- 发布哈希：`ab2a8f9a9bfd74a5c319567a3b729d74cfa427ba6797b446a1bd1b09ee9cfaf8`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -68,7 +68,7 @@ XUEJIEBA_COOKIE_LIST 每个非空行表示一个账号；同一行内保留该�
 
 ## 验证与兼容性
 
-SHA-256 `b3b9f91267423cc8e4ffca85700ec9304b3045e3ad45d7eb0965764b5b68e298`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0630d19a6fd1dd0b`。
+SHA-256 `ab2a8f9a9bfd74a5c319567a3b729d74cfa427ba6797b446a1bd1b09ee9cfaf8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0630d19a6fd1dd0b`。
 
 ## 副作用与风险
 

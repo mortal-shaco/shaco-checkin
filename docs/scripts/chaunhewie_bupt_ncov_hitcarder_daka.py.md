@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/chaunhewie_bupt_ncov_hitcarder_daka.py`
 - 青龙命令：`python3 scripts/chaunhewie_bupt_ncov_hitcarder_daka.py`
 - 建议 Cron：`6 0 * * *`
-- 发布哈希：`5b0b6ea28d8e719ddfbb049014fd813d2bbe73e451466c17f87e0a7d622832fd`
+- 发布哈希：`23e3e2d375ccc4121c907ab5af7445f6f9f7b753f3d91d8b89bb5e0559a8d667`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -82,7 +82,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `5b0b6ea28d8e719ddfbb049014fd813d2bbe73e451466c17f87e0a7d622832fd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d3e9143f36aa1ed9`。
+SHA-256 `23e3e2d375ccc4121c907ab5af7445f6f9f7b753f3d91d8b89bb5e0559a8d667`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d3e9143f36aa1ed9`。
 
 ## 副作用与风险
 

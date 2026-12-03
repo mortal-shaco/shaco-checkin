@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/workbuddy_daily.py`
 - 青龙命令：`python3 scripts/workbuddy_daily.py`
 - 建议 Cron：`59 7,12 * * *`
-- 发布哈希：`26320ff06c3d97749d80a8196dae90ba9c1b0aeca70bf739f4e48b6fa5960e01`
+- 发布哈希：`e7631a289d60c9ddeb9de4cb2e0e65ba81203f0be9ecfc3ed64610ccd4a1ab9d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -641,7 +641,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `26320ff06c3d97749d80a8196dae90ba9c1b0aeca70bf739f4e48b6fa5960e01`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
+SHA-256 `e7631a289d60c9ddeb9de4cb2e0e65ba81203f0be9ecfc3ed64610ccd4a1ab9d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/mybt.py`
 - 青龙命令：`python3 scripts/mybt.py`
 - 建议 Cron：`2 8 * * *`
-- 发布哈希：`618785e5f56e8b6eb06c59ccde6ebb6794be5173b93df4e44fb33548498e143b`
+- 发布哈希：`e14988621e57a7bbc0bc3c8b8b5d93ef948892feb84a48071cb658a03cd71825`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -201,7 +201,7 @@ MYBT_ACCOUNTS 每个非空行一个账号，保留用户名|密码行格式。�
 
 ## 验证与兼容性
 
-SHA-256 `618785e5f56e8b6eb06c59ccde6ebb6794be5173b93df4e44fb33548498e143b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3ec01ce8ee76b6c7`。
+SHA-256 `e14988621e57a7bbc0bc3c8b8b5d93ef948892feb84a48071cb658a03cd71825`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3ec01ce8ee76b6c7`。
 
 ## 副作用与风险
 

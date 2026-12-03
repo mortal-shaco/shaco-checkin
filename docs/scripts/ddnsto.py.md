@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ddnsto.py`
 - 青龙命令：`python3 scripts/ddnsto.py`
 - 建议 Cron：`32 2 * * *`
-- 发布哈希：`258726274526acd5efa59cc4f6e7f731788e50bab2ca6806c7fadcfb64924aff`
+- 发布哈希：`4d768b042c84cd4745c0bbfb8edab85918b0831214f190699c5aa6d467b46663`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -86,7 +86,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `258726274526acd5efa59cc4f6e7f731788e50bab2ca6806c7fadcfb64924aff`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e7b851436459bf8f`。
+SHA-256 `4d768b042c84cd4745c0bbfb8edab85918b0831214f190699c5aa6d467b46663`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e7b851436459bf8f`。
 
 ## 副作用与风险
 

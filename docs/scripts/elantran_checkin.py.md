@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/elantran_checkin.py`
 - 青龙命令：`python3 scripts/elantran_checkin.py`
 - 建议 Cron：`28 9 * * *`
-- 发布哈希：`134d4bbf7d7ef13f1d3fbf1cb36f6621642501d70d737a38312cd32126c83651`
+- 发布哈希：`c9a39395304769f5e33da77d187874146480d5b742be1eaabbe065fbc8088e33`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -107,7 +107,7 @@ ELANTRAN_AUTH 每个非空行一个 JWT 账号；账号之间仅用换行分隔�
 
 ## 验证与兼容性
 
-SHA-256 `134d4bbf7d7ef13f1d3fbf1cb36f6621642501d70d737a38312cd32126c83651`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/734c839033d16d32`。
+SHA-256 `c9a39395304769f5e33da77d187874146480d5b742be1eaabbe065fbc8088e33`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/734c839033d16d32`。
 
 ## 副作用与风险
 

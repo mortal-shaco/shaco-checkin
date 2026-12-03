@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/hykb_gamesign.js`
 - 青龙命令：`node scripts/hykb_gamesign.js`
 - 建议 Cron：`50 1 * * *`
-- 发布哈希：`1d1928016c60b8a49c1a9edaedb7c2ff2b95519a28404f8b874f555f445cfff2`
+- 发布哈希：`a745ee44de81524be6b7582a6fe05d038a98f0cbaff8ea98705f4b375372b996`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -81,7 +81,7 @@ HYKB_SCOOKIE 每个非空行一个账号，逐账号独立执行；不按 &、@ 
 
 ## 验证与兼容性
 
-SHA-256 `1d1928016c60b8a49c1a9edaedb7c2ff2b95519a28404f8b874f555f445cfff2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b7f05744373113a8`。
+SHA-256 `a745ee44de81524be6b7582a6fe05d038a98f0cbaff8ea98705f4b375372b996`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b7f05744373113a8`。
 
 ## 副作用与风险
 

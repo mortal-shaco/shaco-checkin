@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/fzu.py`
 - 青龙命令：`python3 scripts/fzu.py`
 - 建议 Cron：`35 21 * * *`
-- 发布哈希：`c00c1d2c0d816a30cfa331cebd7a14bdf5f3d17fecef03c6c27538d9b3b0e10f`
+- 发布哈希：`818e7beeedc0af2169b2f7de36a1090b9c07df9874611ca8d282fdc170164caa`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -104,7 +104,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `c00c1d2c0d816a30cfa331cebd7a14bdf5f3d17fecef03c6c27538d9b3b0e10f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0a782191e8bccbe2`。
+SHA-256 `818e7beeedc0af2169b2f7de36a1090b9c07df9874611ca8d282fdc170164caa`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0a782191e8bccbe2`。
 
 ## 副作用与风险
 

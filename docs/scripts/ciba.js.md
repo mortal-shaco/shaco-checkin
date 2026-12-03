@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ciba.js`
 - 青龙命令：`node scripts/ciba.js`
 - 建议 Cron：`0 25 11 * * *`
-- 发布哈希：`aa449e88033a36e29892e52ea46536bebb275e8862483bfc27862ca8bf4044ba`
+- 发布哈希：`1b8f268e6cd19283f1c9be3da21c3b09e3d4c66f54c91a841f3c7223cdf13d9a`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -61,7 +61,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `aa449e88033a36e29892e52ea46536bebb275e8862483bfc27862ca8bf4044ba`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5901669d3162577e`。
+SHA-256 `1b8f268e6cd19283f1c9be3da21c3b09e3d4c66f54c91a841f3c7223cdf13d9a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5901669d3162577e`。
 
 ## 副作用与风险
 

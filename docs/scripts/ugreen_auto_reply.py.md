@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ugreen_auto_reply.py`
 - 青龙命令：`python3 scripts/ugreen_auto_reply.py`
 - 建议 Cron：`2 10 * * *`
-- 发布哈希：`0e0c01c3bf8e32ff681dfd99153f66bf57fc923f66f5cdb67517ecf953a099db`
+- 发布哈希：`304fe39f289d4724066d37ac8a531f50c91a7898a9fa408af04f1971cf95887b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -100,7 +100,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `0e0c01c3bf8e32ff681dfd99153f66bf57fc923f66f5cdb67517ecf953a099db`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a941733da99ecdb7`。
+SHA-256 `304fe39f289d4724066d37ac8a531f50c91a7898a9fa408af04f1971cf95887b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a941733da99ecdb7`。
 
 ## 副作用与风险
 

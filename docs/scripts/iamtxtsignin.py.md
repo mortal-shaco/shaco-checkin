@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/iamtxtsignin.py`
 - 青龙命令：`python3 scripts/iamtxtsignin.py`
 - 建议 Cron：`21 10 * * *`
-- 发布哈希：`92696f27728b286e7f413c0ae93566bd5486fc4f7ab6684a3dccc79bfdc7eb29`
+- 发布哈希：`626a2164003f57ca0d1e51e66628ea5f6194bc2946a84b26672b2f10538af9f5`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -85,7 +85,7 @@ IAMTXT_COOKIE 每个非空行一个完整账号 Cookie，兼容 COOKIE；逐个�
 
 ## 验证与兼容性
 
-SHA-256 `92696f27728b286e7f413c0ae93566bd5486fc4f7ab6684a3dccc79bfdc7eb29`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e1245908d22b3902`。
+SHA-256 `626a2164003f57ca0d1e51e66628ea5f6194bc2946a84b26672b2f10538af9f5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e1245908d22b3902`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sspanel_multi.py`
 - 青龙命令：`python3 scripts/sspanel_multi.py`
 - 建议 Cron：`41 10 * * *`
-- 发布哈希：`aecd7c51484100d22d3d093ad9a1333119d70e060f1e1695750aaa700326de57`
+- 发布哈希：`9b35efb194564193b59a95451502739ccfe6ccfd1d4ddc2af5fe5757087a64f7`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -212,7 +212,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `aecd7c51484100d22d3d093ad9a1333119d70e060f1e1695750aaa700326de57`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b0a70bb3b0d001db`。
+SHA-256 `9b35efb194564193b59a95451502739ccfe6ccfd1d4ddc2af5fe5757087a64f7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b0a70bb3b0d001db`。
 
 ## 副作用与风险
 

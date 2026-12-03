@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/trustoken_daily.py`
 - 青龙命令：`python3 scripts/trustoken_daily.py`
 - 建议 Cron：`10 11 * * *`
-- 发布哈希：`2d342dd34bf80b616c6f16a43aacb09659e7fc6caf59352456c40a6c2c9da537`
+- 发布哈希：`687a7c3ea81731aa525d6d766dd44e2be3a67338128d414049dd16eab1900e0d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -96,7 +96,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2d342dd34bf80b616c6f16a43aacb09659e7fc6caf59352456c40a6c2c9da537`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fb56d919f60646af`。
+SHA-256 `687a7c3ea81731aa525d6d766dd44e2be3a67338128d414049dd16eab1900e0d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fb56d919f60646af`。
 
 ## 副作用与风险
 

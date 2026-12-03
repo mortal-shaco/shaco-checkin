@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/deepaicode_daily.py`
 - 青龙命令：`python3 scripts/deepaicode_daily.py`
 - 建议 Cron：`15 13 * * *`
-- 发布哈希：`4125918d2abb66ec7805fda8168dc02028ddd3ca07d99b6f64a7cd11819baf6c`
+- 发布哈希：`f5e0341a34f1c39c96d979e6ad65c092015c9cd95c10bf6bdd06fceca8ce683f`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -103,7 +103,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `4125918d2abb66ec7805fda8168dc02028ddd3ca07d99b6f64a7cd11819baf6c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1371cb769ebb603d`。
+SHA-256 `f5e0341a34f1c39c96d979e6ad65c092015c9cd95c10bf6bdd06fceca8ce683f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1371cb769ebb603d`。
 
 ## 副作用与风险
 

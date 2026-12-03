@@ -857,7 +857,9 @@ def main(argv=None):
     dry_huijuan = os.environ.get("YYS_HUIJUAN_DRY_RUN", "").strip().lower() in ENABLED
     stopped, writing, mode = False, False, "scheduled"
     config_failure = False
-    log(f"🚀 {TITLE}；开始时间 {started.isoformat(timespec='seconds')}；账号 0（官网公开信息）")
+    log(f"==== {TITLE} 开始 ====")
+    log(f"🕐 开始时间：{started:%Y-%m-%d %H:%M:%S}")
+    log("📝 账号数量：0（官网公开信息）")
     try:
         parser = Arguments(description=__doc__)
         parser.add_argument("--mode", choices=("scheduled", "images", "videos", "huijuan", "media", "all"), default="scheduled")
@@ -877,16 +879,16 @@ def main(argv=None):
             modes = (mode,)
         if any(item in MEDIA_MODES for item in modes):
             writing = flag("YYS_DOWNLOAD")
-        log(f"⚙️ 运行模式 {mode}；{'断网预演' if dry or (dry_huijuan and modes == ('huijuan',)) else '官网查询'}；"
-            f"工作 {','.join(modes) or '无计划任务'}")
+        log(f"🎯 运行模式：{'断网预演' if dry or (dry_huijuan and modes == ('huijuan',)) else '官网查询'}")
+        log(f"📋 任务计划：{mode} · {','.join(modes) or '无计划任务'}")
         if not modes:
             counts["skipped"] += 1
             log("⏭️ 当前时点没有原排期任务")
-        for kind in modes:
+        for index, kind in enumerate(modes, 1):
             stamp = time.monotonic()
             before = counts.copy()
             label = TASK_NAMES[kind]
-            log(f"⏳ 阶段开始：{label}")
+            log(f"🎯 [{index}/{len(modes)}] 开始{label}")
             try:
                 if kind in MEDIA_MODES:
                     layout = args.layout
@@ -912,8 +914,10 @@ def main(argv=None):
             delta = {key: counts[key]-before[key] for key in counts}
             second = round(time.monotonic()-stamp, 3)
             stages.append({"mode": kind, "seconds": second, **delta})
-            log(f"📋 {label}；耗时 {second:.3f} 秒；成功 {delta['success']}，已完成 {delta['alreadyComplete']}，"
-                f"跳过 {delta['skipped']}，失败 {delta['failure']}")
+            phase_icon = '❌' if delta['failure'] else '⏭️' if delta['skipped'] and not delta['success'] else '✅'
+            log(f"{phase_icon} [{index}/{len(modes)}] {label} · 成功 {delta['success']} · 已完成 {delta['alreadyComplete']} · "
+                f"跳过 {delta['skipped']} · 失败 {delta['failure']} · {second:.3f} 秒")
+            log(f"📊 任务进度：{index}/{len(modes)} ({index / len(modes):.1%})")
             if stopped:
                 break
     except TaskError as error:
@@ -921,6 +925,7 @@ def main(argv=None):
         counts["failure"] += 1
         config_failure = True
         details.append(str(error))
+        log("🎯 运行模式：配置检查")
         log(f"❌ {error}")
 
     offline = dry or (dry_huijuan and (modes == ("huijuan",) or config_failure))
@@ -940,13 +945,25 @@ def main(argv=None):
               f"跳过 {counts['skipped']} · 失败 {counts['failure']}\n账号统计：总数 0 · 成功 0 · 已完成 0 · 跳过 0 · 失败 0")
     footer, _ = random_text(dry_run=offline or stopped or not modes, timeout=3)
     notify_at = time.monotonic()
-    log("⏳ 通知阶段开始")
     summary = "\n".join([f"状态 {status}", totals, *details, footer])
     notification = notify_summary(summary, offline) if modes or config_failure else "skipped"
-    log(f"📨 通知 {notification}；耗时 {time.monotonic()-notify_at:.3f} 秒")
+    notify_elapsed = time.monotonic() - notify_at
     ended, elapsed = now(), round(time.monotonic()-began, 3)
-    log("📊 " + totals.replace("\n", "；"))
-    log(f"🏁 完成时间 {ended.isoformat(timespec='seconds')}；总耗时 {elapsed:.3f} 秒；最终状态 {status}")
+    status_label = {"configuration-error": "配置错误", "service-stopped": "服务停止", "partial-failure": "部分失败",
+                    "failure": "失败", "dry-run": "断网预演", "success": "成功", "skipped": "跳过"}[status]
+    log("=" * 60)
+    log("📊 === 汇总统计 ===")
+    log(f"📋 任务统计 · 总数：{total}")
+    log(f"✅ 成功：{counts['success']}")
+    log(f"☑️ 已完成：{counts['alreadyComplete']}")
+    log(f"⏭️ 跳过：{counts['skipped']}")
+    log(f"❌ 失败：{counts['failure']}")
+    log("👥 账号统计 · 总数：0")
+    log(f"📢 通知状态：{notification} · {notify_elapsed:.3f} 秒")
+    log(f"⏱️ 总耗时：{elapsed:.3f} 秒")
+    log(f"🕐 完成时间：{ended:%Y-%m-%d %H:%M:%S}")
+    log(f"🎉 最终状态：{status_label}")
+    log(f"==== {TITLE} 完成 ====")
     result = dict(task=TITLE, mode=mode, workflows=modes, status=status, startTime=started.isoformat(),
                   finishTime=ended.isoformat(), accounts=0, successfulAccounts=0, failedAccounts=0,
                   totalTasks=total, failed=counts["failure"], **counts, stages=stages,

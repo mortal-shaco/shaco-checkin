@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/citybox.js`
 - 青龙命令：`node scripts/citybox.js`
 - 建议 Cron：`15 0 * * *`
-- 发布哈希：`f5992fd23d5829ee0a774cba2396bbb7af6452f81b48f9065a03960e604e4b72`
+- 发布哈希：`8c1a55c12ffa5a1025508351e178dca59e3efb2374e8ab2f2f8f35a9af98d373`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -85,7 +85,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `f5992fd23d5829ee0a774cba2396bbb7af6452f81b48f9065a03960e604e4b72`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/08faf258eda0d905`。
+SHA-256 `8c1a55c12ffa5a1025508351e178dca59e3efb2374e8ab2f2f8f35a9af98d373`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/08faf258eda0d905`。
 
 ## 副作用与风险
 

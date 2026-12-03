@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/pt_sign_v5.js`
 - 青龙命令：`node scripts/pt_sign_v5.js`
 - 建议 Cron：`46 2 * * *`
-- 发布哈希：`aafde3f965e8884e7ad5c2a11c271877c2e7a6f8e38d39b405cb57daef3097a2`
+- 发布哈希：`c734e40a9d1eace31eab33cd326a96af6141135ed25e920892918a1b0899da1b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -166,7 +166,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `aafde3f965e8884e7ad5c2a11c271877c2e7a6f8e38d39b405cb57daef3097a2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ff443f9fbbdbade5`。
+SHA-256 `c734e40a9d1eace31eab33cd326a96af6141135ed25e920892918a1b0899da1b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ff443f9fbbdbade5`。
 
 ## 副作用与风险
 

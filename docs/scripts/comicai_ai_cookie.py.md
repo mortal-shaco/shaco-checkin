@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/comicai_ai_cookie.py`
 - 青龙命令：`python3 scripts/comicai_ai_cookie.py`
 - 建议 Cron：`46 1 * * *`
-- 发布哈希：`adaac13302bb59f5438c37cef4b9e66bf7f11d7d077f38643361baa8786917dc`
+- 发布哈希：`5844e057cf723953ecc72885b04510032d4977239cac3d4e6b2fcbd9f6569613`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -86,7 +86,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `adaac13302bb59f5438c37cef4b9e66bf7f11d7d077f38643361baa8786917dc`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b33f4d715d28a216`。
+SHA-256 `5844e057cf723953ecc72885b04510032d4977239cac3d4e6b2fcbd9f6569613`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b33f4d715d28a216`。
 
 ## 副作用与风险
 

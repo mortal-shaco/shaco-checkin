@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ithome.js`
 - 青龙命令：`node scripts/ithome.js`
 - 建议 Cron：`36 1 * * *`
-- 发布哈希：`1cace09b8a17365f900348d68f605026465800b67d276d21866a2876a9876a5d`
+- 发布哈希：`6766ccb4757dd289b6a5d8ad9bcdb8dccb2b5346b0c6107546fdbd69e2d1c423`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -78,7 +78,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `1cace09b8a17365f900348d68f605026465800b67d276d21866a2876a9876a5d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2d56412ced04fdd3`。
+SHA-256 `6766ccb4757dd289b6a5d8ad9bcdb8dccb2b5346b0c6107546fdbd69e2d1c423`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2d56412ced04fdd3`。
 
 ## 副作用与风险
 

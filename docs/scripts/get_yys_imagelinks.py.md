@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/get_yys_imagelinks.py`
 - 青龙命令：`python3 scripts/get_yys_imagelinks.py`
 - 建议 Cron：`11,28,39 2,9 * * *`
-- 发布哈希：`e57ef389ef35fff881d6d030994aba4f12b64e861fc6c60e175135cea858c790`
+- 发布哈希：`f2d45aba2a55ebab9554fe9395650cf25bac5120c0b873230b2f4fda2b1ded40`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -139,7 +139,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e57ef389ef35fff881d6d030994aba4f12b64e861fc6c60e175135cea858c790`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/21c2272d2f618e0f`。
+SHA-256 `f2d45aba2a55ebab9554fe9395650cf25bac5120c0b873230b2f4fda2b1ded40`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/21c2272d2f618e0f`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/psnine.py`
 - 青龙命令：`python3 scripts/psnine.py`
 - 建议 Cron：`16 0 * * *`
-- 发布哈希：`341d9e703dad2c40ac4a8cd20d92262188c9613a8d77d5a89a8a289e54d7709f`
+- 发布哈希：`68343ec2e0085dbc3d83437a774a7b6a569557d9a729bc003d06354a7308dc16`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -85,7 +85,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `341d9e703dad2c40ac4a8cd20d92262188c9613a8d77d5a89a8a289e54d7709f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/190d89a73fbfe28e`。
+SHA-256 `68343ec2e0085dbc3d83437a774a7b6a569557d9a729bc003d06354a7308dc16`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/190d89a73fbfe28e`。
 
 ## 副作用与风险
 

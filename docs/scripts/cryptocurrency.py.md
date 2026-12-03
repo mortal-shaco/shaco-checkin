@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/cryptocurrency.py`
 - 青龙命令：`python3 scripts/cryptocurrency.py`
 - 建议 Cron：`*/5 * * * *`
-- 发布哈希：`91ba8a61e439fe7beae550c126fea86aa16a57c604b27974b0ec04d10da90d12`
+- 发布哈希：`8ab65be77aeac8c885b37486e512dbe4184a0f99bba2b1ee31d0fcf082b7fdb4`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -92,7 +92,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `91ba8a61e439fe7beae550c126fea86aa16a57c604b27974b0ec04d10da90d12`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/321f71ffb2ef28ff`。
+SHA-256 `8ab65be77aeac8c885b37486e512dbe4184a0f99bba2b1ee31d0fcf082b7fdb4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/321f71ffb2ef28ff`。
 
 ## 副作用与风险
 

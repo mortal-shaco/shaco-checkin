@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/feng.js`
 - 青龙命令：`node scripts/feng.js`
 - 建议 Cron：`16 10 * * *`
-- 发布哈希：`1e32a0459f31d944f8bc2055ba5943c4753b4e292522781474c807e8f0a71d48`
+- 发布哈希：`5a7542f30d72fad7f7f2dc66a24779ab87683caccf293cb88d5528ececd17606`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -77,7 +77,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `1e32a0459f31d944f8bc2055ba5943c4753b4e292522781474c807e8f0a71d48`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a4a2af6a3c46bf58`。
+SHA-256 `5a7542f30d72fad7f7f2dc66a24779ab87683caccf293cb88d5528ececd17606`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a4a2af6a3c46bf58`。
 
 ## 副作用与风险
 

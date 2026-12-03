@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/wjkc.js`
 - 青龙命令：`node scripts/wjkc.js`
 - 建议 Cron：`4 9 * * *`
-- 发布哈希：`d4523df52da9856d2d351a00afc31acf42c411a26aba11a8865c474dcdd98f46`
+- 发布哈希：`d764beb096cd6f82561f2849239f7dcd38cbfc2ab569ccad0697889df632b482`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -78,7 +78,7 @@ WJKC_CREDENTIALS 每个非空行一个账号；邮箱与密码仅按第一个逗
 
 ## 验证与兼容性
 
-SHA-256 `d4523df52da9856d2d351a00afc31acf42c411a26aba11a8865c474dcdd98f46`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/066f6353f92de3e0`。
+SHA-256 `d764beb096cd6f82561f2849239f7dcd38cbfc2ab569ccad0697889df632b482`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/066f6353f92de3e0`。
 
 ## 副作用与风险
 

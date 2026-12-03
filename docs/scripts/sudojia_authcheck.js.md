@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_authcheck.js`
 - 青龙命令：`node scripts/sudojia_authcheck.js`
 - 建议 Cron：`32 12,21 * * *`
-- 发布哈希：`f5998c479adf60c164cc8d6ec25bdcbdee234c34901f9eecda746bccef1dcccc`
+- 发布哈希：`1ea219fc6824f27826251f408aa39a1790d4d15fc88f90257d788b47004ec427`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -322,7 +322,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `f5998c479adf60c164cc8d6ec25bdcbdee234c34901f9eecda746bccef1dcccc`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/505cfecf6964c372`。
+SHA-256 `1ea219fc6824f27826251f408aa39a1790d4d15fc88f90257d788b47004ec427`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/505cfecf6964c372`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/jiaoyimao.py`
 - 青龙命令：`python3 scripts/jiaoyimao.py`
 - 建议 Cron：`35 6 * * *`
-- 发布哈希：`9de4bec0a24f34061d025770f1f5c74bbc36e38a8e68a34542ecdc791c43e6ab`
+- 发布哈希：`051b9d8f87ef78e547d34f929441b34c8a37f1f76c69b35b9955b92a2025d7fe`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -70,7 +70,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `9de4bec0a24f34061d025770f1f5c74bbc36e38a8e68a34542ecdc791c43e6ab`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/53f140ed0f9a4d21`。
+SHA-256 `051b9d8f87ef78e547d34f929441b34c8a37f1f76c69b35b9955b92a2025d7fe`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/53f140ed0f9a4d21`。
 
 ## 副作用与风险
 

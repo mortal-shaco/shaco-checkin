@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/miyoushe_sign.py`
 - 青龙命令：`python3 scripts/miyoushe_sign.py`
 - 建议 Cron：`11 8 * * *`
-- 发布哈希：`2f76ae3141722bed5c8de9a1638e17a6925c8b4c02855172548290924fd2ef16`
+- 发布哈希：`dfa8f39bb580c16d17094541d3c3afbd2ceb9e8d9f2e25568d6c7a7bed90bd2d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -170,7 +170,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2f76ae3141722bed5c8de9a1638e17a6925c8b4c02855172548290924fd2ef16`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132658a551b47b61`。
+SHA-256 `dfa8f39bb580c16d17094541d3c3afbd2ceb9e8d9f2e25568d6c7a7bed90bd2d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132658a551b47b61`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/pttime.js`
 - 青龙命令：`node scripts/pttime.js`
 - 建议 Cron：`27 9 * * *`
-- 发布哈希：`624e657545fd9aa334e266f430660f3d123791c2ff6882625d2a8fae31543fb4`
+- 发布哈希：`913da41c85becab4b856ded6de3f9d1be0f98d882571ccaa2471e22cc75b59ad`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -68,7 +68,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `624e657545fd9aa334e266f430660f3d123791c2ff6882625d2a8fae31543fb4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/df72de6eea6dab90`。
+SHA-256 `913da41c85becab4b856ded6de3f9d1be0f98d882571ccaa2471e22cc75b59ad`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/df72de6eea6dab90`。
 
 ## 副作用与风险
 

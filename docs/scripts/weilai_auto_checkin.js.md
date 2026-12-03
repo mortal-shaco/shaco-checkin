@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/weilai_auto_checkin.js`
 - 青龙命令：`node scripts/weilai_auto_checkin.js`
 - 建议 Cron：`8 9 * * *`
-- 发布哈希：`8899cf19791fa050227548ec66a1cd278287d9ce72c97aa1d89d96ceb48c8924`
+- 发布哈希：`d999c56e923cbc980dd35fd5b63df7a9c92135f4b6840e43443102da04726b58`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -140,7 +140,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `8899cf19791fa050227548ec66a1cd278287d9ce72c97aa1d89d96ceb48c8924`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/276c7c90b90de432`。
+SHA-256 `d999c56e923cbc980dd35fd5b63df7a9c92135f4b6840e43443102da04726b58`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/276c7c90b90de432`。
 
 ## 副作用与风险
 

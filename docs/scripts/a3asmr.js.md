@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/a3asmr.js`
 - 青龙命令：`node scripts/a3asmr.js`
 - 建议 Cron：`15 9 * * *`
-- 发布哈希：`2e86e0ed752ac81610394a1eb15e2141856360ea0e24d0fba15a14d613ff1d85`
+- 发布哈希：`91a38932a00d00a33c168262d30357cc699f92d46a4e69bd96221c3540a444d3`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -83,7 +83,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2e86e0ed752ac81610394a1eb15e2141856360ea0e24d0fba15a14d613ff1d85`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7453e17a3ed8abac`。
+SHA-256 `91a38932a00d00a33c168262d30357cc699f92d46a4e69bd96221c3540a444d3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7453e17a3ed8abac`。
 
 ## 副作用与风险
 

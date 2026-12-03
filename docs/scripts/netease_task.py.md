@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/netease_task.py`
 - 青龙命令：`python3 scripts/netease_task.py`
 - 建议 Cron：`53 1 * * *`
-- 发布哈希：`2d41c65d76372efc0953bc359c3a1c79e33aec8930696dce347c81287ba0083b`
+- 发布哈希：`90047414df52cbc4672710b3d492bafbae2341e688af73fa57c310f39386701f`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -157,7 +157,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2d41c65d76372efc0953bc359c3a1c79e33aec8930696dce347c81287ba0083b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a8a311f3f5aaa2e6`。
+SHA-256 `90047414df52cbc4672710b3d492bafbae2341e688af73fa57c310f39386701f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a8a311f3f5aaa2e6`。
 
 ## 副作用与风险
 

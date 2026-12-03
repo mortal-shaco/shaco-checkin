@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/acfun.py`
 - 青龙命令：`python3 scripts/acfun.py`
 - 建议 Cron：`9 0 * * *`
-- 发布哈希：`5a25a4e315eb0d4cea11eb72bf6c5c01d7be2e57e33e5edbaa29b61582b3df9b`
+- 发布哈希：`57e9b89c6acdd5a3ebeb17005b3c58ed654f0b4a9191e3e5a6f7333c19b61d17`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -129,7 +129,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `5a25a4e315eb0d4cea11eb72bf6c5c01d7be2e57e33e5edbaa29b61582b3df9b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0f0989a0ef3d7803`。
+SHA-256 `57e9b89c6acdd5a3ebeb17005b3c58ed654f0b4a9191e3e5a6f7333c19b61d17`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0f0989a0ef3d7803`。
 
 ## 副作用与风险
 

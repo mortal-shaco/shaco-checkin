@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/epicfreegames.py`
 - 青龙命令：`python3 scripts/epicfreegames.py`
 - 建议 Cron：`11 8 * * 6`
-- 发布哈希：`ecab8f70c709453b32005b2f0fcf3a004e58d3db84316d0cf88cbb517a537b1c`
+- 发布哈希：`3ad3207419f0de39be13ae35a4cd3b60a6660fa56cafb0e99f9486f8202a6702`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -106,7 +106,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `ecab8f70c709453b32005b2f0fcf3a004e58d3db84316d0cf88cbb517a537b1c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/62f8f8c670e36faa`。
+SHA-256 `3ad3207419f0de39be13ae35a4cd3b60a6660fa56cafb0e99f9486f8202a6702`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/62f8f8c670e36faa`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/jc_checkin.py`
 - 青龙命令：`python3 scripts/jc_checkin.py`
 - 建议 Cron：`45 2 * * *`
-- 发布哈希：`fe17f8c0d31318d6fc9a88293061823e9710e9b6a07e72136de29f890374f1dd`
+- 发布哈希：`07f3a11467db34ed0982c264ef385bb1c880280429a00623164d8c8ec808eb8f`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -106,7 +106,7 @@ JC_ACCOUNTS 每个非空行一个邮箱|密码，仅按首个 | 分割；密码�
 
 ## 验证与兼容性
 
-SHA-256 `fe17f8c0d31318d6fc9a88293061823e9710e9b6a07e72136de29f890374f1dd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fd9b2a23e39332a5`。
+SHA-256 `07f3a11467db34ed0982c264ef385bb1c880280429a00623164d8c8ec808eb8f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/fd9b2a23e39332a5`。
 
 ## 副作用与风险
 

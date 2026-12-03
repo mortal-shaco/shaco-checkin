@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/follow.js`
 - 青龙命令：`node scripts/follow.js`
 - 建议 Cron：`17 10 * * *`
-- 发布哈希：`06abfd4198830703ca558a76f4f67b29d2f84178056fa852cef2565c96b702d2`
+- 发布哈希：`45f2ca4be53f4477ece1f4e97e569332a3804b28c28e3922ea83ea700bd9b1bb`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -84,7 +84,7 @@ FOLLOW_ACCOUNTS 每个非空行一个账号，按第一个竖线拆分 csrfToken
 
 ## 验证与兼容性
 
-SHA-256 `06abfd4198830703ca558a76f4f67b29d2f84178056fa852cef2565c96b702d2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/76f759b6f1d6f730`。
+SHA-256 `45f2ca4be53f4477ece1f4e97e569332a3804b28c28e3922ea83ea700bd9b1bb`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/76f759b6f1d6f730`。
 
 ## 副作用与风险
 

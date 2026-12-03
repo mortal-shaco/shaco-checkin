@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/qoder_airscript.js`
 - 青龙命令：`node scripts/qoder_airscript.js`
 - 建议 Cron：`17 8 * * *`
-- 发布哈希：`b2ed66c0161c2521134de180a9fad36f36f5e78dc8d5144c2814febc3f44cad4`
+- 发布哈希：`abf3958d35d80008543e11acb8acd33e41ce620ad37d4971fb4d204359646477`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -503,7 +503,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b2ed66c0161c2521134de180a9fad36f36f5e78dc8d5144c2814febc3f44cad4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e034e75509550071`。
+SHA-256 `abf3958d35d80008543e11acb8acd33e41ce620ad37d4971fb4d204359646477`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e034e75509550071`。
 
 ## 副作用与风险
 

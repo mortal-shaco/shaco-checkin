@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_874a3b5f.py`
 - 青龙命令：`python3 scripts/task_874a3b5f.py`
 - 建议 Cron：`35 9 * * *`
-- 发布哈希：`53a88f44f91bee13e84b1ddbcc76c364b6e131c4756c3a17e78e78120c3d4815`
+- 发布哈希：`13286adba85da792850955f5a66ff93c2fb622bc5912a9b337cf33b982352da2`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -127,7 +127,7 @@ PT_ATTENDANCE_ACCOUNTS 中每个非空行是一个独立账号，格式 attendan
 
 ## 验证与兼容性
 
-SHA-256 `53a88f44f91bee13e84b1ddbcc76c364b6e131c4756c3a17e78e78120c3d4815`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/874a3b5f0c910fff`。
+SHA-256 `13286adba85da792850955f5a66ff93c2fb622bc5912a9b337cf33b982352da2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/874a3b5f0c910fff`。
 
 ## 副作用与风险
 

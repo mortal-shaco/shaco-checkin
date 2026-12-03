@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_v2ex.js`
 - 青龙命令：`node scripts/sudojia_v2ex.js`
 - 建议 Cron：`57 9 * * *`
-- 发布哈希：`644136a229a3dc5894b384bca857ed01664bd3ee594c4f17b7ff24ed9cbac692`
+- 发布哈希：`9354c6132cc0481bd4da261ba0ca33a565ad099b7b94458b9c711d2242597757`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -136,7 +136,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `644136a229a3dc5894b384bca857ed01664bd3ee594c4f17b7ff24ed9cbac692`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/705cf315f5da6907`。
+SHA-256 `9354c6132cc0481bd4da261ba0ca33a565ad099b7b94458b9c711d2242597757`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/705cf315f5da6907`。
 
 ## 副作用与风险
 

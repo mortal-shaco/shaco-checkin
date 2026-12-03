@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/internal.py`
 - 青龙命令：`python3 scripts/internal.py`
 - 建议 Cron：`20 7 * * *`
-- 发布哈希：`2aabc10382f0946ebfdd35113a9db26f6bf7a3261062bb4e1a3774696373d427`
+- 发布哈希：`79c1b333447426523d2f510218abc4c9217b1a9737845cd7dd6a10faca9cd9ee`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -134,7 +134,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2aabc10382f0946ebfdd35113a9db26f6bf7a3261062bb4e1a3774696373d427`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/887bba5f8efd3762`。
+SHA-256 `79c1b333447426523d2f510218abc4c9217b1a9737845cd7dd6a10faca9cd9ee`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/887bba5f8efd3762`。
 
 ## 副作用与风险
 

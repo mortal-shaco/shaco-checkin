@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/hlyl.py`
 - 青龙命令：`python3 scripts/hlyl.py`
 - 建议 Cron：`32 0 * * *`
-- 发布哈希：`a6af1d43ff13003c73f197117ca81ec6d22c78a871528b50e251d5ba1f7884fc`
+- 发布哈希：`26f1c78f152bda1c552b6fd7cf68a437500f3ae692ae34d1d1f30553d34b0866`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -86,7 +86,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `a6af1d43ff13003c73f197117ca81ec6d22c78a871528b50e251d5ba1f7884fc`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/397f602c2c364fad`。
+SHA-256 `26f1c78f152bda1c552b6fd7cf68a437500f3ae692ae34d1d1f30553d34b0866`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/397f602c2c364fad`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/dahai.js`
 - 青龙命令：`node scripts/dahai.js`
 - 建议 Cron：`0 30 11 * * *`
-- 发布哈希：`cf89d1e34bae51079c4f632db7316332673276c1bdec47e9545b0db95b2eb36d`
+- 发布哈希：`9b49233dde919b9931c8f1d5904dd556af2c9f6ab9afee4a3f7df4da15778f6d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -71,7 +71,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `cf89d1e34bae51079c4f632db7316332673276c1bdec47e9545b0db95b2eb36d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a5b99fb59f74d208`。
+SHA-256 `9b49233dde919b9931c8f1d5904dd556af2c9f6ab9afee4a3f7df4da15778f6d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a5b99fb59f74d208`。
 
 ## 副作用与风险
 

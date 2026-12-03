@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/jishixi.js`
 - 青龙命令：`node scripts/jishixi.js`
 - 建议 Cron：`42 8 * * *`
-- 发布哈希：`6945331e0fdab1e01af325f1fe3daf0510d56288e6bd785c07f641f432676e96`
+- 发布哈希：`8f55b4cae0f4d7985fbd0d1932647f2bcab06167cab7a2d1148299b9c16f55fa`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -109,7 +109,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `6945331e0fdab1e01af325f1fe3daf0510d56288e6bd785c07f641f432676e96`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9ae0664c90671962`。
+SHA-256 `8f55b4cae0f4d7985fbd0d1932647f2bcab06167cab7a2d1148299b9c16f55fa`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9ae0664c90671962`。
 
 ## 副作用与风险
 

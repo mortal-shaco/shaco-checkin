@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/scf_eat.py`
 - 青龙命令：`python3 scripts/scf_eat.py`
 - 建议 Cron：`37 8 * * *`
-- 发布哈希：`a5e7e676725e737e0b72c10e554c20fb8a5081a7d7037734ffdc1864d789cef8`
+- 发布哈希：`f25cff49b25a5220d9cc66c0a1e3cd2f3750aab441c520219621a53b005eb8f5`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -90,7 +90,7 @@ EATASMR_COOKIE 中每个非空行是一个独立账号；可选 备注|Cookie；
 
 ## 验证与兼容性
 
-SHA-256 `a5e7e676725e737e0b72c10e554c20fb8a5081a7d7037734ffdc1864d789cef8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e2ef382ec73c4e6d`。
+SHA-256 `f25cff49b25a5220d9cc66c0a1e3cd2f3750aab441c520219621a53b005eb8f5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e2ef382ec73c4e6d`。
 
 ## 副作用与风险
 

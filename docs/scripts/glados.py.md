@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/glados.py`
 - 青龙命令：`python3 scripts/glados.py`
 - 建议 Cron：`58 0 * * *`
-- 发布哈希：`4f25623162a6f81944ec6253b5a4b9b090c654a44fbf08e4e1ec9732c2f295da`
+- 发布哈希：`1072ef1f7624217b4b4dd6aa9b98a0d4e8f1b793861ae880efa8bba18cc48c63`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -195,7 +195,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `4f25623162a6f81944ec6253b5a4b9b090c654a44fbf08e4e1ec9732c2f295da`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2d633fe3129937b6`。
+SHA-256 `1072ef1f7624217b4b4dd6aa9b98a0d4e8f1b793861ae880efa8bba18cc48c63`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2d633fe3129937b6`。
 
 ## 副作用与风险
 

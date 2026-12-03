@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_opposhop.js`
 - 青龙命令：`node scripts/sudojia_opposhop.js`
 - 建议 Cron：`12,46 0,10 * * *`
-- 发布哈希：`cba3c62f364f84e196ab19cc75c6e4fd11bfe0869d8a06e437d7881301f3ef97`
+- 发布哈希：`21ba1a3e97fb9265a31d83ff273381e7929d208d472ddc100940b69ed672cccf`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -124,7 +124,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `cba3c62f364f84e196ab19cc75c6e4fd11bfe0869d8a06e437d7881301f3ef97`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/11bf36237211e761`。
+SHA-256 `21ba1a3e97fb9265a31d83ff273381e7929d208d472ddc100940b69ed672cccf`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/11bf36237211e761`。
 
 ## 副作用与风险
 

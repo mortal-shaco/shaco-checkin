@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/baipiao_daily.py`
 - 青龙命令：`python3 scripts/baipiao_daily.py`
 - 建议 Cron：`11 11 * * *`
-- 发布哈希：`450c878ab72e3ec7b07d0b999f148f265155213b68caa4101e2f6f2c2570880b`
+- 发布哈希：`3da953d1fa33d75ddf568f6822589c577bd6826c0fcbdd5f028fef671c407ecf`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -82,7 +82,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `450c878ab72e3ec7b07d0b999f148f265155213b68caa4101e2f6f2c2570880b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f932a7be695f7e67`。
+SHA-256 `3da953d1fa33d75ddf568f6822589c577bd6826c0fcbdd5f028fef671c407ecf`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f932a7be695f7e67`。
 
 ## 副作用与风险
 

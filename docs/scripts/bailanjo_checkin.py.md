@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/bailanjo_checkin.py`
 - 青龙命令：`python3 scripts/bailanjo_checkin.py`
 - 建议 Cron：`31 2 * * *`
-- 发布哈希：`a766624ef257dbb8e604eeac3bc818ac2c0d4a8bf5ae10c9c3c45cbda82667ec`
+- 发布哈希：`ad6c6b72c6fd42b5d03ba1a5dec265af634e8d2a197cbe5586f6b3c23b51338c`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -148,7 +148,7 @@ BAILANJO_ACCOUNTS 中每个非空行代表一个账号，格式为账号|密码�
 
 ## 验证与兼容性
 
-SHA-256 `a766624ef257dbb8e604eeac3bc818ac2c0d4a8bf5ae10c9c3c45cbda82667ec`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e052c233e8ebcd95`。
+SHA-256 `ad6c6b72c6fd42b5d03ba1a5dec265af634e8d2a197cbe5586f6b3c23b51338c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e052c233e8ebcd95`。
 
 ## 副作用与风险
 

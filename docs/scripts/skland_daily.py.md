@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/skland_daily.py`
 - 青龙命令：`python3 scripts/skland_daily.py`
 - 建议 Cron：`33 1 * * *`
-- 发布哈希：`d6c8e14e5882be6797cb6436f119022221ebcb91cd9c0e9aa340c1bddebaa986`
+- 发布哈希：`8b67de6979b99a98ec4cedfa6ad31ff20df8c98907edc73cfb7710231153c473`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -297,7 +297,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `d6c8e14e5882be6797cb6436f119022221ebcb91cd9c0e9aa340c1bddebaa986`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/96b3c22e1eff9659`。
+SHA-256 `8b67de6979b99a98ec4cedfa6ad31ff20df8c98907edc73cfb7710231153c473`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/96b3c22e1eff9659`。
 
 ## 副作用与风险
 

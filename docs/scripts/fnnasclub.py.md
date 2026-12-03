@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/fnnasclub.py`
 - 青龙命令：`python3 scripts/fnnasclub.py`
 - 建议 Cron：`49 1 * * *`
-- 发布哈希：`e3e8095e6ed79e5e25d19c1cdc9397dfe8088f818df179f2155f2d108861b84d`
+- 发布哈希：`c9d3be0f6eceafd37f2828625f7fb67a7bb40f60d37e563072ab7b3740ee4860`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -111,7 +111,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e3e8095e6ed79e5e25d19c1cdc9397dfe8088f818df179f2155f2d108861b84d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b5b4289ee7ca4222`。
+SHA-256 `c9d3be0f6eceafd37f2828625f7fb67a7bb40f60d37e563072ab7b3740ee4860`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b5b4289ee7ca4222`。
 
 ## 副作用与风险
 

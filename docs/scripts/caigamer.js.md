@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/caigamer.js`
 - 青龙命令：`node scripts/caigamer.js`
 - 建议 Cron：`0 20 11 * * *`
-- 发布哈希：`293e24001386a6318d5ba5058654e11e4c51c454b4cd39832e8d50e980dbbf26`
+- 发布哈希：`3465056ba46593f2d6d984fa367329359673e1fee677112880a85b042fdceeba`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -70,7 +70,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `293e24001386a6318d5ba5058654e11e4c51c454b4cd39832e8d50e980dbbf26`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8bd252d858b7095c`。
+SHA-256 `3465056ba46593f2d6d984fa367329359673e1fee677112880a85b042fdceeba`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8bd252d858b7095c`。
 
 ## 副作用与风险
 

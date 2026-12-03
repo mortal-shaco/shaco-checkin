@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ck_aqc.js`
 - 青龙命令：`node scripts/ck_aqc.js`
 - 建议 Cron：`9 0-23/8 * * *`
-- 发布哈希：`1a3ba69fe8e7b13becede7349737ffed5b74ba11494710f34f5063076fa21d70`
+- 发布哈希：`5172484da7d874737584dd0b4117f45ea6421ce2e7853b26ae969aece7425cb6`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -108,7 +108,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `1a3ba69fe8e7b13becede7349737ffed5b74ba11494710f34f5063076fa21d70`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2f4c8afd9b69b090`。
+SHA-256 `5172484da7d874737584dd0b4117f45ea6421ce2e7853b26ae969aece7425cb6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2f4c8afd9b69b090`。
 
 ## 副作用与风险
 

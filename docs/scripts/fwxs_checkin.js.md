@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/fwxs_checkin.js`
 - 青龙命令：`node scripts/fwxs_checkin.js`
 - 建议 Cron：`57 1 * * *`
-- 发布哈希：`e56a7d826ee021a98513bf6708bf8b8bcd9e0ef9de7a1a33992d8c61f9aebeed`
+- 发布哈希：`e2b599e8ca56ec188c952def5349bd76e508c884d0950e6b280931ec7401f992`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -70,7 +70,7 @@ fwxs 每个非空行一个账号；同一账号仅需完整 Cookie。逐账号�
 
 ## 验证与兼容性
 
-SHA-256 `e56a7d826ee021a98513bf6708bf8b8bcd9e0ef9de7a1a33992d8c61f9aebeed`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/be3b140cb6fdd0e3`。
+SHA-256 `e2b599e8ca56ec188c952def5349bd76e508c884d0950e6b280931ec7401f992`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/be3b140cb6fdd0e3`。
 
 ## 副作用与风险
 

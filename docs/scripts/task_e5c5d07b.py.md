@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_e5c5d07b.py`
 - 青龙命令：`python3 scripts/task_e5c5d07b.py`
 - 建议 Cron：`55 8 * * *`
-- 发布哈希：`3c17c1ccb039ae93dc598bbd620568d33b945cda33e09bc77c6482333d859212`
+- 发布哈希：`20f0be3cd6872a6183842e89df23e190d76a7a769a98f9e89830f11b3d37ef5a`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -90,7 +90,7 @@ HAO4K_ACCOUNT 每个非空行填写一个用户名&密码，只拆分首个 &。
 
 ## 验证与兼容性
 
-SHA-256 `3c17c1ccb039ae93dc598bbd620568d33b945cda33e09bc77c6482333d859212`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e5c5d07b8910c44e`。
+SHA-256 `20f0be3cd6872a6183842e89df23e190d76a7a769a98f9e89830f11b3d37ef5a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e5c5d07b8910c44e`。
 
 ## 副作用与风险
 

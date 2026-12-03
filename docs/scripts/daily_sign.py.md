@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/daily_sign.py`
 - 青龙命令：`python3 scripts/daily_sign.py`
 - 建议 Cron：`40 8 * * *`
-- 发布哈希：`2fcccbc741e1f60e4d68febe5eed832226f3845c9d937ad08bf50fec093c9b8d`
+- 发布哈希：`e3b2c2791d8c89dca032f22965dea90753e61c5ba6ad6b4500de367f3d80d735`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -69,7 +69,7 @@ JD_COOKIE 每个非空行一个账号 Cookie，逐个独立签到；任一账号
 
 ## 验证与兼容性
 
-SHA-256 `2fcccbc741e1f60e4d68febe5eed832226f3845c9d937ad08bf50fec093c9b8d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e0697a36d583ab53`。
+SHA-256 `e3b2c2791d8c89dca032f22965dea90753e61c5ba6ad6b4500de367f3d80d735`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e0697a36d583ab53`。
 
 ## 副作用与风险
 

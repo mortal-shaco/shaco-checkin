@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/nga_checkin.py`
 - 青龙命令：`python3 scripts/nga_checkin.py`
 - 建议 Cron：`49 0 * * *`
-- 发布哈希：`091771500880eba960d36284455243be4c94959403134bc494c7943c0e899caa`
+- 发布哈希：`59f9f424c749e15815f5bbe4aac1a70485fc204aebffa04d04a6fefb89876116`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -137,7 +137,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `091771500880eba960d36284455243be4c94959403134bc494c7943c0e899caa`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4e0cf5e129fb12a4`。
+SHA-256 `59f9f424c749e15815f5bbe4aac1a70485fc204aebffa04d04a6fefb89876116`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4e0cf5e129fb12a4`。
 
 ## 副作用与风险
 

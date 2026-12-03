@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_beiyinmei.js`
 - 青龙命令：`node scripts/sudojia_beiyinmei.js`
 - 建议 Cron：`25 2 * * *`
-- 发布哈希：`1e337d6bc71849e3a406430ba4630455d47b2fac8b906285dc32cc0b0df52264`
+- 发布哈希：`9665efab387d243eb5d802422aa79c447b4c447ac7553706ee8312603d395be1`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -68,7 +68,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `1e337d6bc71849e3a406430ba4630455d47b2fac8b906285dc32cc0b0df52264`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e09c8b13ee16c8db`。
+SHA-256 `9665efab387d243eb5d802422aa79c447b4c447ac7553706ee8312603d395be1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e09c8b13ee16c8db`。
 
 ## 副作用与风险
 

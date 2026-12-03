@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/smzdm_checkin.js`
 - 青龙命令：`node scripts/smzdm_checkin.js`
 - 建议 Cron：`15 1 * * *`
-- 发布哈希：`76347e2bc6c93752ab2992f1470f7460ea1b5a9f59eaade05d247eaaec6cfc3f`
+- 发布哈希：`adf3811c086c14ce811d86282b04fb380c634cdc75b1d66309c30c4c6e982e3b`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -225,7 +225,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `76347e2bc6c93752ab2992f1470f7460ea1b5a9f59eaade05d247eaaec6cfc3f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/621df252c315f2d1`。
+SHA-256 `adf3811c086c14ce811d86282b04fb380c634cdc75b1d66309c30c4c6e982e3b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/621df252c315f2d1`。
 
 ## 副作用与风险
 

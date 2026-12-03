@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/mfuns_sign.py`
 - 青龙命令：`python3 scripts/mfuns_sign.py`
 - 建议 Cron：`9 9 * * *`
-- 发布哈希：`23f0b91519dcb25feb21a6c4a4321a3fb310b0d202933c7ef528d484ced4b1b3`
+- 发布哈希：`54c03235a9f367c92b4e8b0f47d3a48e3c3160c1937549571f9c17f51933be3d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -71,7 +71,7 @@ NEKO_MFUNS_COOKIE 每个非空行表示一个账号的 Authorization 值；账�
 
 ## 验证与兼容性
 
-SHA-256 `23f0b91519dcb25feb21a6c4a4321a3fb310b0d202933c7ef528d484ced4b1b3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/bacc70efebb57480`。
+SHA-256 `54c03235a9f367c92b4e8b0f47d3a48e3c3160c1937549571f9c17f51933be3d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/bacc70efebb57480`。
 
 ## 副作用与风险
 

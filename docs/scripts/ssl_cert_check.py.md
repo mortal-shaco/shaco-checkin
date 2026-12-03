@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ssl_cert_check.py`
 - 青龙命令：`python3 scripts/ssl_cert_check.py`
 - 建议 Cron：`10 2 * * *`
-- 发布哈希：`e52ea3f62e340b991dabaaafbb81b2639b97e60514225dc791fadd6d4df01721`
+- 发布哈希：`2a09008b7097a1dfba8472855c750044c2191353813333513557ed8a2930a37f`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -114,7 +114,7 @@ SSL_ACCOUNTS 每个非空行一个完整 JSON 账号对象，认证与区域配�
 
 ## 验证与兼容性
 
-SHA-256 `e52ea3f62e340b991dabaaafbb81b2639b97e60514225dc791fadd6d4df01721`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/cf6fb60f0d69e9ed`。
+SHA-256 `2a09008b7097a1dfba8472855c750044c2191353813333513557ed8a2930a37f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/cf6fb60f0d69e9ed`。
 
 ## 副作用与风险
 

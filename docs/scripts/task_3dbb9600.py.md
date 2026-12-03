@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_3dbb9600.py`
 - 青龙命令：`python3 scripts/task_3dbb9600.py`
 - 建议 Cron：`28 11 * * *`
-- 发布哈希：`9a5aa60cfbf1687a9a656478c487a371fdf2933e26f0c5047850ac1b404eef56`
+- 发布哈希：`dc3ef6c23c517445827269a82c99012771586218c6bcab9bf6f36c2e27dd7709`
 - 许可证：`Apache-2.0`
 
 ## 脚本功能
@@ -66,7 +66,7 @@ WATCHGEEK_ACCOUNTS 每个非空行填写一个账号及其密码。每个账号�
 
 ## 验证与兼容性
 
-SHA-256 `9a5aa60cfbf1687a9a656478c487a371fdf2933e26f0c5047850ac1b404eef56`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3dbb96007bc43e55`。
+SHA-256 `dc3ef6c23c517445827269a82c99012771586218c6bcab9bf6f36c2e27dd7709`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3dbb96007bc43e55`。
 
 ## 副作用与风险
 

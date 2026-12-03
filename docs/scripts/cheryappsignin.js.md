@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/cheryappsignin.js`
 - 青龙命令：`node scripts/cheryappsignin.js`
 - 建议 Cron：`38 9 * * *`
-- 发布哈希：`e138eb6c80962434cfe8a87c5f23aff9f381c394184e120fb70b0a0b60a75529`
+- 发布哈希：`4bd25d6cb2820e1a188174ffc2f0f15ddcf4cb5d19212107a413845279f2ac49`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -68,7 +68,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e138eb6c80962434cfe8a87c5f23aff9f381c394184e120fb70b0a0b60a75529`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e9cc833e5fcd615b`。
+SHA-256 `4bd25d6cb2820e1a188174ffc2f0f15ddcf4cb5d19212107a413845279f2ac49`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e9cc833e5fcd615b`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/telegram_daily_checkin.py`
 - 青龙命令：`python3 scripts/telegram_daily_checkin.py`
 - 建议 Cron：`33 8 * * *`
-- 发布哈希：`81b2250146ba9028e2f0e28f96daf3e0fc936626acae13ae1fbfae8786c6ecf5`
+- 发布哈希：`2b4b1d6a4af7f1a5b03204426a24b12ef69ec4dc9a647d91ff7e402c9b0e9940`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -175,7 +175,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `81b2250146ba9028e2f0e28f96daf3e0fc936626acae13ae1fbfae8786c6ecf5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2422813024d0fddc`。
+SHA-256 `2b4b1d6a4af7f1a5b03204426a24b12ef69ec4dc9a647d91ff7e402c9b0e9940`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2422813024d0fddc`。
 
 ## 副作用与风险
 

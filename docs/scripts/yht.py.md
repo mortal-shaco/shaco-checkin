@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/yht.py`
 - 青龙命令：`python3 scripts/yht.py`
 - 建议 Cron：`27 2 * * *`
-- 发布哈希：`2edb488b4a14994eafdba05429f5d4fc6fa43ca75a0db0d6574e49cc563c358b`
+- 发布哈希：`e5e0f29b6697a52c11127631360779ec8fbb2ed13c1309fca06a70e2be68d6b5`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -109,7 +109,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2edb488b4a14994eafdba05429f5d4fc6fa43ca75a0db0d6574e49cc563c358b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e4af0e04fafedbd8`。
+SHA-256 `e5e0f29b6697a52c11127631360779ec8fbb2ed13c1309fca06a70e2be68d6b5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e4af0e04fafedbd8`。
 
 ## 副作用与风险
 

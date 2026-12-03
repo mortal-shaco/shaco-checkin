@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/wb.py`
 - 青龙命令：`python3 scripts/wb.py`
 - 建议 Cron：`20 8 * * *`
-- 发布哈希：`c37218a4af0f75347cf0e20dd68a8b28abedae6f7d87237796529a5eef411342`
+- 发布哈希：`3cc6d1297c6d1b6b388a4e74d563b816c5e4a966fe99d5992dfb8072f0c8c915`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -353,7 +353,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `c37218a4af0f75347cf0e20dd68a8b28abedae6f7d87237796529a5eef411342`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/74a9aa8b41b5634c`。
+SHA-256 `3cc6d1297c6d1b6b388a4e74d563b816c5e4a966fe99d5992dfb8072f0c8c915`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/74a9aa8b41b5634c`。
 
 ## 副作用与风险
 

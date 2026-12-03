@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/nte.py`
 - 青龙命令：`python3 scripts/nte.py`
 - 建议 Cron：`0 1 * * *`
-- 发布哈希：`0c33aef407887ff3b6e89dad0a3d50e89a6e16566098e9ec2618107fb7f242f9`
+- 发布哈希：`1a264bcdeb6d61f4d5316c3ffd8398c3fa3f027b6dd3dc7acda01771c9d0e7dd`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -171,7 +171,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `0c33aef407887ff3b6e89dad0a3d50e89a6e16566098e9ec2618107fb7f242f9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6919295133257387`。
+SHA-256 `1a264bcdeb6d61f4d5316c3ffd8398c3fa3f027b6dd3dc7acda01771c9d0e7dd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6919295133257387`。
 
 ## 副作用与风险
 

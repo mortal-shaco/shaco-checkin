@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/zqlj_sign.py`
 - 青龙命令：`python3 scripts/zqlj_sign.py`
 - 建议 Cron：`36 8 * * *`
-- 发布哈希：`40e4415cfa7da0ff4e2904c8476d18e517d1880976cd0cf328fa91ab34a5b1f1`
+- 发布哈希：`3045c5a714dfe04426bfc5dd1e2a281945b8af37edb545ebcb83f89f95f51e0c`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -91,7 +91,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `40e4415cfa7da0ff4e2904c8476d18e517d1880976cd0cf328fa91ab34a5b1f1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/aeb184ef4b033ac4`。
+SHA-256 `3045c5a714dfe04426bfc5dd1e2a281945b8af37edb545ebcb83f89f95f51e0c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/aeb184ef4b033ac4`。
 
 ## 副作用与风险
 

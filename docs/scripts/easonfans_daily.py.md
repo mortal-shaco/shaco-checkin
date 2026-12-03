@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/easonfans_daily.py`
 - 青龙命令：`python3 scripts/easonfans_daily.py`
 - 建议 Cron：`0 20 * * *`
-- 发布哈希：`4a8906418d2af433cc5a6b88c015ab9565b888cdcc3a763ba4fcad0ece5277aa`
+- 发布哈希：`352c4cdea1cb43815ba311774a00bb0010e91448d0821d566ccbd3b369a7e141`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -119,7 +119,7 @@ EASONFANS_COOKIE 每个非空行一个账号的完整 Cookie；账号之间只�
 
 ## 验证与兼容性
 
-SHA-256 `4a8906418d2af433cc5a6b88c015ab9565b888cdcc3a763ba4fcad0ece5277aa`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/99686155ae0324e2`。
+SHA-256 `352c4cdea1cb43815ba311774a00bb0010e91448d0821d566ccbd3b369a7e141`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/99686155ae0324e2`。
 
 ## 副作用与风险
 

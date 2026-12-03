@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/atomcode_daily.py`
 - 青龙命令：`python3 scripts/atomcode_daily.py`
 - 建议 Cron：`3 11 * * *`
-- 发布哈希：`be2ee2317784486e7672be63bc5e3a6cb5b17edf1a27d856cae946d052e393dd`
+- 发布哈希：`31b2b13c1b0bb49b14c5e9cbbd76307ed752f71ee4b5944151720deb2c5246e5`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -137,7 +137,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `be2ee2317784486e7672be63bc5e3a6cb5b17edf1a27d856cae946d052e393dd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e10a36a978f215b9`。
+SHA-256 `31b2b13c1b0bb49b14c5e9cbbd76307ed752f71ee4b5944151720deb2c5246e5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e10a36a978f215b9`。
 
 ## 副作用与风险
 

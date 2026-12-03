@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kurobbs_sign.py`
 - 青龙命令：`python3 scripts/kurobbs_sign.py`
 - 建议 Cron：`16 1 * * *`
-- 发布哈希：`d3c3727cada7af1357ab6c5ec2fa96a255922cffd7e1028a554a94e6d50c8e00`
+- 发布哈希：`d4d2cce13324b43d23f44cbd79c0bb782ec5323b67eaaec3640aae8c90666cb8`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -187,7 +187,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `d3c3727cada7af1357ab6c5ec2fa96a255922cffd7e1028a554a94e6d50c8e00`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7f6af4cafcff2aaf`。
+SHA-256 `d4d2cce13324b43d23f44cbd79c0bb782ec5323b67eaaec3640aae8c90666cb8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7f6af4cafcff2aaf`。
 
 ## 副作用与风险
 

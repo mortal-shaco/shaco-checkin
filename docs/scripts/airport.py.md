@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/airport.py`
 - 青龙命令：`python3 scripts/airport.py`
 - 建议 Cron：`27 1 * * *`
-- 发布哈希：`cebb4da7e7db16c8ff54ee2583620613c7df0d0dc502325a3b325a29f57ae633`
+- 发布哈希：`05ec331c781ab1a920a0637c8830fbb0f8434a0c22761f6f75085dc9ac4e9fa3`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -84,7 +84,7 @@ SUYING_ACCOUNTS 每个非空行一个账号，以第一个 | 分隔同一账号�
 
 ## 验证与兼容性
 
-SHA-256 `cebb4da7e7db16c8ff54ee2583620613c7df0d0dc502325a3b325a29f57ae633`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8cd72e9849a3c893`。
+SHA-256 `05ec331c781ab1a920a0637c8830fbb0f8434a0c22761f6f75085dc9ac4e9fa3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8cd72e9849a3c893`。
 
 ## 副作用与风险
 

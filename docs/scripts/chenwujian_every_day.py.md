@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/chenwujian_every_day.py`
 - 青龙命令：`python3 scripts/chenwujian_every_day.py`
 - 建议 Cron：`1,11,41 6,12,18 * * *`
-- 发布哈希：`c1ef94c722a4896fecd44d420cc896ea5a33d9d7c947b5724a71fdad20cee23c`
+- 发布哈希：`6a65686e3068a8bf4dc668b356a8dc79ae561262e79c8d14dd82ce43430de90a`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -74,7 +74,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `c1ef94c722a4896fecd44d420cc896ea5a33d9d7c947b5724a71fdad20cee23c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/907a784c4da2bb9b`。
+SHA-256 `6a65686e3068a8bf4dc668b356a8dc79ae561262e79c8d14dd82ce43430de90a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/907a784c4da2bb9b`。
 
 ## 副作用与风险
 

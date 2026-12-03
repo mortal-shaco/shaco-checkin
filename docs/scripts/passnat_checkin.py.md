@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/passnat_checkin.py`
 - 青龙命令：`python3 scripts/passnat_checkin.py`
 - 建议 Cron：`13 1 * * *`
-- 发布哈希：`917d966a2027168d11714d5953a0663d6ac55272a5e2e12baffa3d0456722f1a`
+- 发布哈希：`2747f611b2af168759179d8f04b4f0b9b582a7251aa4ada0b6778d73300b28e8`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -87,7 +87,7 @@ PASSNAT_SK 中每个非空行对应一个账号；账号独立执行，任一账
 
 ## 验证与兼容性
 
-SHA-256 `917d966a2027168d11714d5953a0663d6ac55272a5e2e12baffa3d0456722f1a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7e0ea7b66d8114d3`。
+SHA-256 `2747f611b2af168759179d8f04b4f0b9b582a7251aa4ada0b6778d73300b28e8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7e0ea7b66d8114d3`。
 
 ## 副作用与风险
 

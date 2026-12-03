@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/hellogithub.py`
 - 青龙命令：`python3 scripts/hellogithub.py`
 - 建议 Cron：`31 8 1 * *`
-- 发布哈希：`ff9c945f5001172375370275fb3b5d564a0e1d943a5f251e8316a7cbd79e31ae`
+- 发布哈希：`1e2785ad1dc146075803f124fd5599fff5182fce4d617104fe8d65aad429cff9`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -70,7 +70,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `ff9c945f5001172375370275fb3b5d564a0e1d943a5f251e8316a7cbd79e31ae`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e249d85fcb6de594`。
+SHA-256 `1e2785ad1dc146075803f124fd5599fff5182fce4d617104fe8d65aad429cff9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e249d85fcb6de594`。
 
 ## 副作用与风险
 

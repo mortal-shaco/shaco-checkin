@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/wps_airscript.js`
 - 青龙命令：`node scripts/wps_airscript.js`
 - 建议 Cron：`31 10 * * *`
-- 发布哈希：`b9d36e0fef62d55fb0c2ee258af55d70cfff0c08a1772d92c3704c4306c2ecad`
+- 发布哈希：`feab5b1999b3e92094d452f5c3d3f759096c2ad0d37baefe4c52cc83590a78fd`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -103,7 +103,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b9d36e0fef62d55fb0c2ee258af55d70cfff0c08a1772d92c3704c4306c2ecad`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ea3ec6764f1fef21`。
+SHA-256 `feab5b1999b3e92094d452f5c3d3f759096c2ad0d37baefe4c52cc83590a78fd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ea3ec6764f1fef21`。
 
 ## 副作用与风险
 

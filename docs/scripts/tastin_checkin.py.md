@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/tastin_checkin.py`
 - 青龙命令：`python3 scripts/tastin_checkin.py`
 - 建议 Cron：`4 11 * * *`
-- 发布哈希：`27c8a7f07a39448c00e145cac87c59aff601d4dc9092b97d24f39f4028277d23`
+- 发布哈希：`2592526f2ee8875660cc424993fe03ff72bea79d1a9834417da3dc0140e24502`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -194,7 +194,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `27c8a7f07a39448c00e145cac87c59aff601d4dc9092b97d24f39f4028277d23`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e95a788a158b7b85`。
+SHA-256 `2592526f2ee8875660cc424993fe03ff72bea79d1a9834417da3dc0140e24502`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e95a788a158b7b85`。
 
 ## 副作用与风险
 

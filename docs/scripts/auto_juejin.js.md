@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/auto_juejin.js`
 - 青龙命令：`node scripts/auto_juejin.js`
 - 建议 Cron：`36 10 * * *`
-- 发布哈希：`c62d41ec4926c1d257db09843ccb6dd933678c60a93fb484b2e3732738967fca`
+- 发布哈希：`3a73b08aae46066109d46d049b68fb68c7cffd2957866bc11ef8b157b28f3ece`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -483,7 +483,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `c62d41ec4926c1d257db09843ccb6dd933678c60a93fb484b2e3732738967fca`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9e33a705da89cfd6`。
+SHA-256 `3a73b08aae46066109d46d049b68fb68c7cffd2957866bc11ef8b157b28f3ece`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9e33a705da89cfd6`。
 
 ## 副作用与风险
 

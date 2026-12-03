@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/zcode_cn_daily.py`
 - 青龙命令：`python3 scripts/zcode_cn_daily.py`
 - 建议 Cron：`1 9 * * *`
-- 发布哈希：`297b739e070001193ef53d4f77a73ed20abef109b295439c0ef5c3d8f6f80e16`
+- 发布哈希：`b41df751e36020fdf915bddfdf941495a5456b7189d0da14e65c5fd096a40342`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -174,7 +174,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `297b739e070001193ef53d4f77a73ed20abef109b295439c0ef5c3d8f6f80e16`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a0a7b04503bfb900`。
+SHA-256 `b41df751e36020fdf915bddfdf941495a5456b7189d0da14e65c5fd096a40342`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a0a7b04503bfb900`。
 
 ## 副作用与风险
 

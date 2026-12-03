@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/plugin.py`
 - 青龙命令：`python3 scripts/plugin.py`
 - 建议 Cron：`26 11 * * *`
-- 发布哈希：`350c58d1723eb5445993a28ddcbf23eaa84c3a91ed99a645c8b473a09982ae8d`
+- 发布哈希：`6ec495fd2f4d09035f921751f1c8aa1160344a94dbbb906bb14ce136ddc5e9b9`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -74,7 +74,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `350c58d1723eb5445993a28ddcbf23eaa84c3a91ed99a645c8b473a09982ae8d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/93d3ca97bb69ed5f`。
+SHA-256 `6ec495fd2f4d09035f921751f1c8aa1160344a94dbbb906bb14ce136ddc5e9b9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/93d3ca97bb69ed5f`。
 
 ## 副作用与风险
 

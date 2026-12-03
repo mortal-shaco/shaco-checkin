@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kgcheckin_user.js`
 - 青龙命令：`node scripts/kgcheckin_user.js`
 - 建议 Cron：`1 1 * * *`
-- 发布哈希：`92d2468b5e8a52f3f4604c7551731ae5b7801e5e68b1d63a6f1ec1814e9be61e`
+- 发布哈希：`8a0fdc1ada6d0473068038b49346002f6290a6d94338e20aacd02ddf1c07a7e8`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -298,7 +298,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `92d2468b5e8a52f3f4604c7551731ae5b7801e5e68b1d63a6f1ec1814e9be61e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/59cfee057c900f01`。
+SHA-256 `8a0fdc1ada6d0473068038b49346002f6290a6d94338e20aacd02ddf1c07a7e8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/59cfee057c900f01`。
 
 ## 副作用与风险
 

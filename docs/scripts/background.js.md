@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/background.js`
 - 青龙命令：`node scripts/background.js`
 - 建议 Cron：`4 8 * * *`
-- 发布哈希：`7e2fb4aa1a76d03d1e9a83a2bf6b4ae4d4ee2fc1a85446cf52aaa409ae3534d3`
+- 发布哈希：`3218de2855af8492ec3d681c7b289a5e895fd0541c5f4691c7d20d4f5f5f7c3d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -75,7 +75,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `7e2fb4aa1a76d03d1e9a83a2bf6b4ae4d4ee2fc1a85446cf52aaa409ae3534d3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5d8ba0f271781047`。
+SHA-256 `3218de2855af8492ec3d681c7b289a5e895fd0541c5f4691c7d20d4f5f5f7c3d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5d8ba0f271781047`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/mediastorm_club.py`
 - 青龙命令：`python3 scripts/mediastorm_club.py`
 - 建议 Cron：`3 9 * * *`
-- 发布哈希：`67ae240d3747a4823069913eb1e0abd8e4e2611e72c137993fc39f961877beb7`
+- 发布哈希：`99a8ebb3c955133a147cc11672245037b9b4c18d2f5aa4284daf1b5d3ac21869`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -85,7 +85,7 @@ MEDIASTORM_ACCOUNTS 每个非空行一个账号，每行 access_token|sid，只�
 
 ## 验证与兼容性
 
-SHA-256 `67ae240d3747a4823069913eb1e0abd8e4e2611e72c137993fc39f961877beb7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e559f6b278de9d78`。
+SHA-256 `99a8ebb3c955133a147cc11672245037b9b4c18d2f5aa4284daf1b5d3ac21869`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e559f6b278de9d78`。
 
 ## 副作用与风险
 

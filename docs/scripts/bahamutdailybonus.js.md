@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/bahamutdailybonus.js`
 - 青龙命令：`node scripts/bahamutdailybonus.js`
 - 建议 Cron：`15 10 * * *`
-- 发布哈希：`c4f78f6e5835ca03b6f8dc109b715c6ccafe47d507e6d54a32df80be7e1eff22`
+- 发布哈希：`a7ad5020026078b9f867709ed21b8dd7a1104914e203983f3d4121c8d85ee242`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -101,7 +101,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `c4f78f6e5835ca03b6f8dc109b715c6ccafe47d507e6d54a32df80be7e1eff22`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/62449b894277f9fb`。
+SHA-256 `a7ad5020026078b9f867709ed21b8dd7a1104914e203983f3d4121c8d85ee242`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/62449b894277f9fb`。
 
 ## 副作用与风险
 

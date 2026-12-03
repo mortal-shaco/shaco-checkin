@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/luogu_auto_punch.py`
 - 青龙命令：`python3 scripts/luogu_auto_punch.py`
 - 建议 Cron：`27 11 * * *`
-- 发布哈希：`6c995ad9e8a19fcc34a0ea2f532259c4893a01e21ba651d27f34584c2b78dd56`
+- 发布哈希：`31bccec54c9abd7cc18275e7d5e4471cf91e8de5057602c31268d032c60b4f37`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -142,7 +142,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `6c995ad9e8a19fcc34a0ea2f532259c4893a01e21ba651d27f34584c2b78dd56`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8defabeea1bc6845`。
+SHA-256 `31bccec54c9abd7cc18275e7d5e4471cf91e8de5057602c31268d032c60b4f37`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8defabeea1bc6845`。
 
 ## 副作用与风险
 

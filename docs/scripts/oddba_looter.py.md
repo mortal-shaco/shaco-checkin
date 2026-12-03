@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/oddba_looter.py`
 - 青龙命令：`python3 scripts/oddba_looter.py`
 - 建议 Cron：`21 0,12 * * *`
-- 发布哈希：`d4ee8bc4b708d4ff111ae679bd5ded86f347b8a42d97104976129356d22a8f87`
+- 发布哈希：`525a6e4d224584dd4cae37af629bd14a18a315354b020fee03712238d96cb00f`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -93,7 +93,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `d4ee8bc4b708d4ff111ae679bd5ded86f347b8a42d97104976129356d22a8f87`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d4d9e489b3cac0c4`。
+SHA-256 `525a6e4d224584dd4cae37af629bd14a18a315354b020fee03712238d96cb00f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d4d9e489b3cac0c4`。
 
 ## 副作用与风险
 

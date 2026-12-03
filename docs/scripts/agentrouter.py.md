@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/agentrouter.py`
 - 青龙命令：`python3 scripts/agentrouter.py`
 - 建议 Cron：`17 1 * * *`
-- 发布哈希：`c3e7f5327802d9a6d48b41a78a67ecc89113e73c76c67e3216d0df3d7605d7e6`
+- 发布哈希：`6e164bbb2a7aa062a6caab801e3a27d2626f3a04d6cbb1520be08145309017c1`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -148,7 +148,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `c3e7f5327802d9a6d48b41a78a67ecc89113e73c76c67e3216d0df3d7605d7e6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/81684dd327c48211`。
+SHA-256 `6e164bbb2a7aa062a6caab801e3a27d2626f3a04d6cbb1520be08145309017c1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/81684dd327c48211`。
 
 ## 副作用与风险
 

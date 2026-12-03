@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/astrbot_plugin_relay.py`
 - 青龙命令：`python3 scripts/astrbot_plugin_relay.py`
 - 建议 Cron：`39 9 * * *`
-- 发布哈希：`fec8642e653b40c0fd1f5451e8e9aa44c293f0cb9722c493b450e04ccb22aba8`
+- 发布哈希：`52f76986e60da78550dce92832d012ce9b7d0c1f454453d3e7a802ed05138fd4`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -143,7 +143,7 @@ RELAY_ACCOUNTS 每个非空行一个账号，可混用内联 JSON、简单旧行
 
 ## 验证与兼容性
 
-SHA-256 `fec8642e653b40c0fd1f5451e8e9aa44c293f0cb9722c493b450e04ccb22aba8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c7b19578064eea37`。
+SHA-256 `52f76986e60da78550dce92832d012ce9b7d0c1f454453d3e7a802ed05138fd4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c7b19578064eea37`。
 
 ## 副作用与风险
 

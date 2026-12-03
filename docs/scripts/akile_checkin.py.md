@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/akile_checkin.py`
 - 青龙命令：`python3 scripts/akile_checkin.py`
 - 建议 Cron：`44 0 * * *`
-- 发布哈希：`80bacd22eb28fa3133e355ef7f779d7ecbd6c6e65323a592287994304ba24fec`
+- 发布哈希：`71d93a710baa6298836e98f14c3c0491ada54a07921ebb84e7983557e88d6430`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -111,7 +111,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `80bacd22eb28fa3133e355ef7f779d7ecbd6c6e65323a592287994304ba24fec`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/48ce92fe72bec5fa`。
+SHA-256 `71d93a710baa6298836e98f14c3c0491ada54a07921ebb84e7983557e88d6430`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/48ce92fe72bec5fa`。
 
 ## 副作用与风险
 

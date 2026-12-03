@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/checkin_rrshipin.py`
 - 青龙命令：`python3 scripts/checkin_rrshipin.py`
 - 建议 Cron：`14 10 * * *`
-- 发布哈希：`fc42efd45994890dbfa7a80f0945e36612d60ff3bed2aea708522e61899a16c0`
+- 发布哈希：`9315a0c8ed073b39fee706f63455ee67155b702ea1afd25a324d582e75851166`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -75,7 +75,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `fc42efd45994890dbfa7a80f0945e36612d60ff3bed2aea708522e61899a16c0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/64eaa3a0cf186a0f`。
+SHA-256 `9315a0c8ed073b39fee706f63455ee67155b702ea1afd25a324d582e75851166`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/64eaa3a0cf186a0f`。
 
 ## 副作用与风险
 

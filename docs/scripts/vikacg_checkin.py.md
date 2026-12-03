@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/vikacg_checkin.py`
 - 青龙命令：`python3 scripts/vikacg_checkin.py`
 - 建议 Cron：`59 9 * * *`
-- 发布哈希：`cbe79edfd0b7debe350a22617ebbdef4242539f719cae8d6fcfce61dacd17842`
+- 发布哈希：`0cb6daa34aaf6fe8671bff9351cfc8e041aa3be8e84c79fb349e8b9664422429`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -163,7 +163,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `cbe79edfd0b7debe350a22617ebbdef4242539f719cae8d6fcfce61dacd17842`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6eade06114ebb48c`。
+SHA-256 `0cb6daa34aaf6fe8671bff9351cfc8e041aa3be8e84c79fb349e8b9664422429`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/6eade06114ebb48c`。
 
 ## 副作用与风险
 

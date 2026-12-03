@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_8591af9a.py`
 - 青龙命令：`python3 scripts/task_8591af9a.py`
 - 建议 Cron：`29 9 * * *`
-- 发布哈希：`56e6d950fc7f85adb1606f4de5e857091dac534d4152b1fc8eadfe3d43032dae`
+- 发布哈希：`65e5a64a821079bbc0ebcd99e37feb95ce8d8019807b0eda946dee3a72427370`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -105,7 +105,7 @@ BD2_ACCESS_TOKEN（或兼容别名 BD2_TOKEN）每个非空行一个 accessToken
 
 ## 验证与兼容性
 
-SHA-256 `56e6d950fc7f85adb1606f4de5e857091dac534d4152b1fc8eadfe3d43032dae`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8591af9ab9d3293b`。
+SHA-256 `65e5a64a821079bbc0ebcd99e37feb95ce8d8019807b0eda946dee3a72427370`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8591af9ab9d3293b`。
 
 ## 副作用与风险
 

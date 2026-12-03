@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/loomy_daily.py`
 - 青龙命令：`python3 scripts/loomy_daily.py`
 - 建议 Cron：`54 0 * * *`
-- 发布哈希：`255a27adda78e1664f574c97823f18e0215cb3f6ef6f5d54f1f88d2a811c5478`
+- 发布哈希：`21fb899a7203f60ea5e93d9ad7ca7d15aa828f5c90071dac2083d5496410d726`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -113,7 +113,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `255a27adda78e1664f574c97823f18e0215cb3f6ef6f5d54f1f88d2a811c5478`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5e0e668122f2807b`。
+SHA-256 `21fb899a7203f60ea5e93d9ad7ca7d15aa828f5c90071dac2083d5496410d726`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5e0e668122f2807b`。
 
 ## 副作用与风险
 

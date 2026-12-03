@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_33agilestudio.js`
 - 青龙命令：`node scripts/sudojia_33agilestudio.js`
 - 建议 Cron：`24 0 * * *`
-- 发布哈希：`69065b68d3af9993f23c3d13aa1891849220a8bd973e5955916a19d0bf1db3fd`
+- 发布哈希：`a418b269a146beb08973cc93b13f50bf35267be57421f22a5901aec260751ce9`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -70,7 +70,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `69065b68d3af9993f23c3d13aa1891849220a8bd973e5955916a19d0bf1db3fd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/28da2f8c0aec7716`。
+SHA-256 `a418b269a146beb08973cc93b13f50bf35267be57421f22a5901aec260751ce9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/28da2f8c0aec7716`。
 
 ## 副作用与风险
 

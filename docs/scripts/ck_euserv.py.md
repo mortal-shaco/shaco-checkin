@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ck_euserv.py`
 - 青龙命令：`python3 scripts/ck_euserv.py`
 - 建议 Cron：`56 10 */7 * *`
-- 发布哈希：`8f62a8151e1e52c31208f65796894d23e8355d773bd9937a57663014c5317844`
+- 发布哈希：`ffcd4aa268695511ca543fcfd5e30ccea5213c52a2dbe0873e8bb60ef3eb7ffa`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -76,7 +76,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `8f62a8151e1e52c31208f65796894d23e8355d773bd9937a57663014c5317844`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9b86f9dc679c7816`。
+SHA-256 `ffcd4aa268695511ca543fcfd5e30ccea5213c52a2dbe0873e8bb60ef3eb7ffa`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9b86f9dc679c7816`。
 
 ## 副作用与风险
 

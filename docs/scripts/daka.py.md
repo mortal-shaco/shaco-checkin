@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/daka.py`
 - 青龙命令：`python3 scripts/daka.py`
 - 建议 Cron：`31 11 * * *`
-- 发布哈希：`71b6833dd8e00dc462b96da0f57f98ff94cb77ae782bb5c86a4799a413ae2ced`
+- 发布哈希：`98c1ad2c87d4aa636b300ffcb50985c9b6657c4d09c7b2114d018709b0b05313`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -84,7 +84,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `71b6833dd8e00dc462b96da0f57f98ff94cb77ae782bb5c86a4799a413ae2ced`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ed7dfab6d4f8d741`。
+SHA-256 `98c1ad2c87d4aa636b300ffcb50985c9b6657c4d09c7b2114d018709b0b05313`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ed7dfab6d4f8d741`。
 
 ## 副作用与风险
 

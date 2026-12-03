@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_51f65d9b.py`
 - 青龙命令：`python3 scripts/task_51f65d9b.py`
 - 建议 Cron：`30 10 * * *`
-- 发布哈希：`1a9b61a18a450aa9c81fb94ee8e6497c0dcec76fea5086b0425f2a1c34ed6fcf`
+- 发布哈希：`34fdf18fbf03ad60e6e311a3a6b86e80f473da3a007eec4e687647ae5c5f3fb9`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -70,7 +70,7 @@ BD_ZHIDAO_COOKIE 每个非空行一个账号 Cookie，逐个独立签到；任�
 
 ## 验证与兼容性
 
-SHA-256 `1a9b61a18a450aa9c81fb94ee8e6497c0dcec76fea5086b0425f2a1c34ed6fcf`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/51f65d9bd2e5a68f`。
+SHA-256 `34fdf18fbf03ad60e6e311a3a6b86e80f473da3a007eec4e687647ae5c5f3fb9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/51f65d9bd2e5a68f`。
 
 ## 副作用与风险
 

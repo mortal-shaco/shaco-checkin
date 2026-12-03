@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/wnflb.js`
 - 青龙命令：`node scripts/wnflb.js`
 - 建议 Cron：`0 45 11 * * *`
-- 发布哈希：`8ba5ced1ef926c2fe27b9a216f4458c41f99a7e7382c4843012b21e2df761505`
+- 发布哈希：`0e5c9b54f358d99604ac8fb49afa4b3f42970550e3ad38ab5804e5c4bb5edd4b`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -69,7 +69,7 @@ WNFLB_COOKIE_LIST 中每个非空行代表一个账号；账号依次独立执�
 
 ## 验证与兼容性
 
-SHA-256 `8ba5ced1ef926c2fe27b9a216f4458c41f99a7e7382c4843012b21e2df761505`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0958709b5f55078a`。
+SHA-256 `0e5c9b54f358d99604ac8fb49afa4b3f42970550e3ad38ab5804e5c4bb5edd4b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0958709b5f55078a`。
 
 ## 副作用与风险
 

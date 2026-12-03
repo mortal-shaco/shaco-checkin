@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/uma.py`
 - 青龙命令：`python3 scripts/uma.py`
 - 建议 Cron：`8 10 * * *`
-- 发布哈希：`8a92e46736cb5b0e2739ccdf628f6eaef31e8b567445940bbc31c329a9fcb1d3`
+- 发布哈希：`313f0b0e161528286d26c5a9f713a6122a229911c1cdbcb153b38a79c8a43790`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -72,7 +72,7 @@ UMA_COOKIES 每个非空行对应一个账号；逐个独立执行，任一账�
 
 ## 验证与兼容性
 
-SHA-256 `8a92e46736cb5b0e2739ccdf628f6eaef31e8b567445940bbc31c329a9fcb1d3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/792bd50268357a67`。
+SHA-256 `313f0b0e161528286d26c5a9f713a6122a229911c1cdbcb153b38a79c8a43790`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/792bd50268357a67`。
 
 ## 副作用与风险
 

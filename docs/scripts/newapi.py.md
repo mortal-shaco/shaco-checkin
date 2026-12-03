@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/newapi.py`
 - 青龙命令：`python3 scripts/newapi.py`
 - 建议 Cron：`18 8 * * *`
-- 发布哈希：`22effbce399de6c505c648630abe798f8f20e5985dd72fc8d3c74c70e47c4646`
+- 发布哈希：`228db0bb38cce580a49de95166082a36a59ba224b4b59a43ea08382f04027f97`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -208,7 +208,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `22effbce399de6c505c648630abe798f8f20e5985dd72fc8d3c74c70e47c4646`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/241e7ff85e417257`。
+SHA-256 `228db0bb38cce580a49de95166082a36a59ba224b4b59a43ea08382f04027f97`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/241e7ff85e417257`。
 
 ## 副作用与风险
 

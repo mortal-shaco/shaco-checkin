@@ -380,16 +380,15 @@ def notify(summary: str, dry_run: bool = False) -> str:
 
 
 def log_banner(mode: str, total: int) -> None:
-    print("🚀 春风动力签到")
-    print("═" * 62)
-    print(f"运行模式  {mode}")
-    print(f"账号数量  {total}")
-    print(f"开始时间  {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-    print("═" * 62)
+    timeline(f"==== {NAME} 开始 ====")
+    timeline(f"🕐 开始时间：{datetime.now():%Y-%m-%d %H:%M:%S}")
+    timeline(f"🎯 运行模式：{'断网预演' if mode == '预演' else mode}")
+    timeline(f"📝 账号数量：{total}")
 
 
 def timeline(message: str, branch: str = "◆") -> None:
-    print(f"{datetime.now().strftime('%H:%M:%S')}  {branch} {message}")
+    indent = "  " if branch in {"├─", "└─"} else ""
+    print(f"[{datetime.now():%H:%M:%S}] {indent}{message}")
 
 
 def task_counts(results: list[Result]) -> dict[str, int]:
@@ -401,6 +400,12 @@ def task_counts(results: list[Result]) -> dict[str, int]:
 
 def format_task_counts(counts: dict[str, int]) -> str:
     return " │ ".join(f"{label} {counts[outcome]}" for outcome, label in OUTCOME_LABELS.items())
+
+
+def show_task_counts(counts: dict[str, int]) -> None:
+    for key, label in (("success", "✅ 成功"), ("already_complete", "☑️ 已完成"),
+                       ("skipped", "⏭️ 跳过"), ("failed", "❌ 失败")):
+        timeline(f"{label}：{counts[key]}")
 
 
 def log_task_summary(account_results: list[list[Result]], started: float, dry_run: bool,
@@ -418,15 +423,11 @@ def log_task_summary(account_results: list[list[Result]], started: float, dry_ru
     summary_lines = [f"最终状态  {label}"]
     if configuration_error:
         summary_lines.append(configuration_error)
-    else:
-        print(f"[{NAME}] 汇总：{accounts} 个账号，无失败 {accounts - account_failed} 个，存在失败 {account_failed} 个。")
     body = "\n".join([*summary_lines, account_line, task_line, *task_lines])
-    timeline("生成任务总结")
     footer, _ = random_text(dry_run=dry_run or bool(configuration_error)
                             or any(item.service_stopped for item in results), timeout=3.0)
     notification = notify(f"{body}\n{footer}", dry_run=dry_run)
     elapsed = round(time.monotonic() - started, 1)
-    timeline(f"通知状态：{notification}", "└─")
     payload = {"status": status, "mode": "dry-run" if dry_run else "live", "accounts_total": accounts,
                "accounts_success": accounts - account_failed, "accounts_partial_or_failed": account_failed,
                "tasks_total": len(results), "tasks_success": counts["success"],
@@ -439,12 +440,19 @@ def log_task_summary(account_results: list[list[Result]], started: float, dry_ru
                    "skipped": sum(all(row.outcome == "skipped" for row in rows) for rows in account_results),
                    "failed": account_failed},
                "taskStatistics": {"total": len(results), **counts}, "notification": notification}
-    print("\n" + "═" * 24 + " 任务统计 " + "═" * 24)
-    print(body)
-    print(f"通知状态  {notification}")
-    print(f"总耗时    {elapsed:.1f} 秒")
-    print(f"完成时间  {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-    print("═" * 62)
+    timeline("=" * 60)
+    timeline("📊 === 汇总统计 ===")
+    timeline(f"📋 任务统计 · 总数：{len(results)}")
+    show_task_counts(counts)
+    for task_line in task_lines:
+        timeline(task_line)
+    timeline(f"👥 账号统计 · 总数：{accounts}")
+    timeline(f"账号汇总：无失败 {accounts - account_failed} 个，存在失败 {account_failed} 个")
+    timeline(f"📢 通知状态：{notification}")
+    timeline(f"⏱️ 总耗时：{elapsed:.1f} 秒")
+    timeline(f"🕐 完成时间：{datetime.now():%Y-%m-%d %H:%M:%S}")
+    timeline(f"🎉 最终状态：{'断网预演' if status == 'dry_run' else label}")
+    timeline(f"==== {NAME} 完成 ====")
     print("TASK_SUMMARY=" + json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
     print(footer)
     return account_failed
@@ -493,12 +501,12 @@ def show(index: int, result: Result) -> None:
 
 
 def account_phase(index: int, number: int, name: str) -> float:
-    timeline(f"账号 {index:02d} · 阶段 {number}/4 {name}")
+    timeline(f"🎯 [{number}/4] {name}")
     return time.monotonic()
 
 
 def phase_finished(index: int, number: int, started: float, detail: str) -> None:
-    timeline(f"账号 {index:02d} · 阶段 {number}/4 {detail} · 耗时 {time.monotonic() - started:.3f} 秒", "└─")
+    timeline(f"[{number}/4] {detail} · 耗时 {time.monotonic() - started:.3f} 秒", "└─")
 
 
 def run_account(ticket: str, index: int, activity_count: int, action_delay: int) -> list[Result]:
@@ -616,7 +624,7 @@ def main() -> int:
     for index, ticket in enumerate(tickets, 1):
         account_started = time.monotonic()
         print()
-        timeline(f"账号 {index:02d} 开始执行（{index}/{len(tickets)}）")
+        timeline(f"==== 账号 {index}/{len(tickets)} 开始 ====")
         if dry_run:
             planned = 1 + activity_count * 4
             for number, (name, detail) in enumerate((
@@ -646,8 +654,12 @@ def main() -> int:
             account_label = "! 部分成功" if counts["success"] or counts["already_complete"] else "✗ 失败"
         else:
             account_label = "✓ 无失败"
-        timeline(f"账号 {index:02d}：{account_label}")
-        timeline(f"总任务 {len(results)} │ {format_task_counts(counts)} │ 用时 {time.monotonic() - account_started:.1f} 秒", "└─")
+        timeline(f"📊 === 账号 {index}/{len(tickets)} 任务统计 ===")
+        timeline(f"📋 总数：{len(results)}")
+        show_task_counts(counts)
+        timeline(f"{account_label} · 用时 {time.monotonic() - account_started:.1f} 秒")
+        timeline(f"==== 账号 {index}/{len(tickets)} 完成 ====")
+        timeline(f"📊 账号进度：{index}/{len(tickets)} ({index / len(tickets):.1%})")
 
     failed_accounts = log_task_summary(account_results, started, dry_run)
     return 0 if failed_accounts == 0 else 1

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/lynkco_qinglong_single.py`
 - 青龙命令：`python3 scripts/lynkco_qinglong_single.py`
 - 建议 Cron：`51 9 * * *`
-- 发布哈希：`2d2b883a6d05580fee711494b4e96f1de3e41923b4feb94cbf83e4e870ab0c49`
+- 发布哈希：`024bc97db8ea1d1d09705ff078849416d479178c88e8b73cd4678dc22804657d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -445,7 +445,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2d2b883a6d05580fee711494b4e96f1de3e41923b4feb94cbf83e4e870ab0c49`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c087eb48daa78349`。
+SHA-256 `024bc97db8ea1d1d09705ff078849416d479178c88e8b73cd4678dc22804657d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c087eb48daa78349`。
 
 ## 副作用与风险
 

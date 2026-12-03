@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/youdao.py`
 - 青龙命令：`python3 scripts/youdao.py`
 - 建议 Cron：`55 0 * * *`
-- 发布哈希：`385569bb6808514a7dcffe1971eff600230f45fd4ecf607a1fcdb0208eff4a1d`
+- 发布哈希：`ad13ae29f2a0c983e7388b19e807ac21718fcffa7731a329f4dbb206950c78f4`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -142,7 +142,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `385569bb6808514a7dcffe1971eff600230f45fd4ecf607a1fcdb0208eff4a1d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4cc5f70c13c67bbd`。
+SHA-256 `ad13ae29f2a0c983e7388b19e807ac21718fcffa7731a329f4dbb206950c78f4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4cc5f70c13c67bbd`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/xiaomi_sign.py`
 - 青龙命令：`python3 scripts/xiaomi_sign.py`
 - 建议 Cron：`29 8 * * *`
-- 发布哈希：`469f92cd785fc04553e65113a48d2d0bed7e5350fa2bffa9a69e7f3d1c0f3836`
+- 发布哈希：`81e932e4cd1b4bf693e6fb849bfe3f990e3a41ca4da83c0c9565b0fa4131e365`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -88,7 +88,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `469f92cd785fc04553e65113a48d2d0bed7e5350fa2bffa9a69e7f3d1c0f3836`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/201d530a0f4973ba`。
+SHA-256 `81e932e4cd1b4bf693e6fb849bfe3f990e3a41ca4da83c0c9565b0fa4131e365`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/201d530a0f4973ba`。
 
 ## 副作用与风险
 

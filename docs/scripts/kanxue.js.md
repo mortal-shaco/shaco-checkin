@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kanxue.js`
 - 青龙命令：`node scripts/kanxue.js`
 - 建议 Cron：`0 35 11 * * *`
-- 发布哈希：`cb80c8f40120e43ce4a69b786619fc43da5532c885ab58e152d02eeb89cae7ae`
+- 发布哈希：`c9eafde095ffeba5698b055283d02b10c583618c8108e9160ac8c04c8dc0d896`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -70,7 +70,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `cb80c8f40120e43ce4a69b786619fc43da5532c885ab58e152d02eeb89cae7ae`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ada2bb484eeceac4`。
+SHA-256 `c9eafde095ffeba5698b055283d02b10c583618c8108e9160ac8c04c8dc0d896`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ada2bb484eeceac4`。
 
 ## 副作用与风险
 

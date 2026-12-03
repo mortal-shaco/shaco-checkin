@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/oopz_sign.py`
 - 青龙命令：`python3 scripts/oopz_sign.py`
 - 建议 Cron：`25 9 * * *`
-- 发布哈希：`c6e305af232c1c18442429460bb7eaf3fb5b496fac7a3c8a06563dc640c4f7a2`
+- 发布哈希：`80a43db2341873225fc0e3c6e320c104aa7374411091de54ebfc6583f3b98e79`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -119,7 +119,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `c6e305af232c1c18442429460bb7eaf3fb5b496fac7a3c8a06563dc640c4f7a2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2d0eeee40adf7820`。
+SHA-256 `80a43db2341873225fc0e3c6e320c104aa7374411091de54ebfc6583f3b98e79`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2d0eeee40adf7820`。
 
 ## 副作用与风险
 

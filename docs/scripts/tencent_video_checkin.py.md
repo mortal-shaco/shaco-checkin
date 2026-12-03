@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/tencent_video_checkin.py`
 - 青龙命令：`python3 scripts/tencent_video_checkin.py`
 - 建议 Cron：`11 1 * * *`
-- 发布哈希：`7dc56e87486c0cdce8c2c32668e07871e84b87edfa466c9f21a970dbeec46595`
+- 发布哈希：`24bc86fe1ca66012d821967e2a9e4b9707396c161a9537b819e8363a985eda11`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -86,7 +86,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `7dc56e87486c0cdce8c2c32668e07871e84b87edfa466c9f21a970dbeec46595`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/79a75a8c4715aa96`。
+SHA-256 `24bc86fe1ca66012d821967e2a9e4b9707396c161a9537b819e8363a985eda11`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/79a75a8c4715aa96`。
 
 ## 副作用与风险
 

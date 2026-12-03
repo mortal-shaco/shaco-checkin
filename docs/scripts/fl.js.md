@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/fl.js`
 - 青龙命令：`node scripts/fl.js`
 - 建议 Cron：`52 10 * * *`
-- 发布哈希：`c9801061270c1b9c1e91ba276ad6adf58fbabbfca3f357c53c550a7b6b695c4a`
+- 发布哈希：`2a6b451068fceaea017ed6805ea01bd48f9ef8f9bc3ffea700d6c963dfdb7917`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -94,7 +94,7 @@ FL_ACCOUNTS 每个非空行一个账号，邮箱与密码仅按第一个竖线�
 
 ## 验证与兼容性
 
-SHA-256 `c9801061270c1b9c1e91ba276ad6adf58fbabbfca3f357c53c550a7b6b695c4a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/669a029282a2f49e`。
+SHA-256 `2a6b451068fceaea017ed6805ea01bd48f9ef8f9bc3ffea700d6c963dfdb7917`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/669a029282a2f49e`。
 
 ## 副作用与风险
 

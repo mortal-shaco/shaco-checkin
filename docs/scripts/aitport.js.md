@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/aitport.js`
 - 青龙命令：`node scripts/aitport.js`
 - 建议 Cron：`1 8 * * *`
-- 发布哈希：`f4e71f1edd2c2bf8cffae152c492341fe262b0cafe62ecdd46bb0bd5769e94e0`
+- 发布哈希：`a435627c1e8cfe3dcbf18cd99006feaebef2a820d9eb12e85596ea8b49d2f6bb`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -94,7 +94,7 @@ AITPORT_ACCOUNTS 每个非空行一个账号，邮箱和密码仅按第一个 | 
 
 ## 验证与兼容性
 
-SHA-256 `f4e71f1edd2c2bf8cffae152c492341fe262b0cafe62ecdd46bb0bd5769e94e0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/be4fa480e7c5151e`。
+SHA-256 `a435627c1e8cfe3dcbf18cd99006feaebef2a820d9eb12e85596ea8b49d2f6bb`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/be4fa480e7c5151e`。
 
 ## 副作用与风险
 

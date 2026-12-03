@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/officeace_daily.py`
 - 青龙命令：`python3 scripts/officeace_daily.py`
 - 建议 Cron：`57 0 * * *`
-- 发布哈希：`fc07fcde928a871a0e90337d91f1dff38ee05f4d4a7b2dcbaffb103ede3e6012`
+- 发布哈希：`8a314d5db144058fe597b01f6e27bee8e3595d656df19e641d08ba5d0d246259`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -142,7 +142,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `fc07fcde928a871a0e90337d91f1dff38ee05f4d4a7b2dcbaffb103ede3e6012`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/61204ec3f68839fd`。
+SHA-256 `8a314d5db144058fe597b01f6e27bee8e3595d656df19e641d08ba5d0d246259`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/61204ec3f68839fd`。
 
 ## 副作用与风险
 

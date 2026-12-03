@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_a4b5c493.py`
 - 青龙命令：`python3 scripts/task_a4b5c493.py`
 - 建议 Cron：`47 2 * * *`
-- 发布哈希：`193bfb6ddbf5897462eeb62c4d7e13b4750dbfe54580a6cb3f88b7f0447d269c`
+- 发布哈希：`322524992af58abf981a89db49d315785f23c453960e17ac379d1f4eaed0bcfb`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -179,7 +179,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `193bfb6ddbf5897462eeb62c4d7e13b4750dbfe54580a6cb3f88b7f0447d269c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a4b5c4930f657b54`。
+SHA-256 `322524992af58abf981a89db49d315785f23c453960e17ac379d1f4eaed0bcfb`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a4b5c4930f657b54`。
 
 ## 副作用与风险
 

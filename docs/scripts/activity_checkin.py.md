@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/activity_checkin.py`
 - 青龙命令：`python3 scripts/activity_checkin.py`
 - 建议 Cron：`22 8 * * *`
-- 发布哈希：`e32ec301a87ab8de7b81d3ed1daad693c2b65355227b1ea902a905a305b13c96`
+- 发布哈希：`7ef0e99d7082267ac2597d79c1be96332c160d57a9e511000be176f7855dd1dd`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -75,7 +75,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e32ec301a87ab8de7b81d3ed1daad693c2b65355227b1ea902a905a305b13c96`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1e2ace06c33b3dec`。
+SHA-256 `7ef0e99d7082267ac2597d79c1be96332c160d57a9e511000be176f7855dd1dd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1e2ace06c33b3dec`。
 
 ## 副作用与风险
 

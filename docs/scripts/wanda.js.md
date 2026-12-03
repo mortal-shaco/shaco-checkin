@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/wanda.js`
 - 青龙命令：`node scripts/wanda.js`
 - 建议 Cron：`52 1 * * *`
-- 发布哈希：`9e6000e60f6c9d4ac00734ebc5b57bb1a75ff1553cb4121428ca830538792166`
+- 发布哈希：`4d92ffd2a34d681e631b1757e08ce14c5756e5e7223274f2728aa7fadf345d0f`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -105,7 +105,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `9e6000e60f6c9d4ac00734ebc5b57bb1a75ff1553cb4121428ca830538792166`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8e3a583eb2a0dc24`。
+SHA-256 `4d92ffd2a34d681e631b1757e08ce14c5756e5e7223274f2728aa7fadf345d0f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8e3a583eb2a0dc24`。
 
 ## 副作用与风险
 

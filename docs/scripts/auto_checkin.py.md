@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/auto_checkin.py`
 - 青龙命令：`python3 scripts/auto_checkin.py`
 - 建议 Cron：`*/2 8-18 * * 1-5`
-- 发布哈希：`4b1a261904cc1148096fba03caedc1d1f22d283e68c2d2366c9792fa6f32903a`
+- 发布哈希：`1eaa12bf3c940ce8c1cf4a2c0f81ef6f8ca66b68f7b220da221c665fdca07e40`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -130,7 +130,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `4b1a261904cc1148096fba03caedc1d1f22d283e68c2d2366c9792fa6f32903a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f0ed23d57cf865a3`。
+SHA-256 `1eaa12bf3c940ce8c1cf4a2c0f81ef6f8ca66b68f7b220da221c665fdca07e40`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f0ed23d57cf865a3`。
 
 ## 副作用与风险
 

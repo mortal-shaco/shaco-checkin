@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/forum_download.py`
 - 青龙命令：`python3 scripts/forum_download.py`
 - 建议 Cron：`29 2 * * *`
-- 发布哈希：`23e7ba67bd41e17913e69f2f18384094d596fc811ef32c79d2b157b75ee7d7a9`
+- 发布哈希：`4132ebc56efb1d2c9cc4916dfaf16ddda9b6dab43c3e07828476074c5828bb31`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -93,7 +93,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `23e7ba67bd41e17913e69f2f18384094d596fc811ef32c79d2b157b75ee7d7a9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e60b615a6554e2b6`。
+SHA-256 `4132ebc56efb1d2c9cc4916dfaf16ddda9b6dab43c3e07828476074c5828bb31`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e60b615a6554e2b6`。
 
 ## 副作用与风险
 

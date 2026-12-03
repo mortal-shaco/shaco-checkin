@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/doyoudo_auto_sign.py`
 - 青龙命令：`python3 scripts/doyoudo_auto_sign.py`
 - 建议 Cron：`59 8 * * *`
-- 发布哈希：`d2d50eedc321d2fa022d87caf471c9f60682b4682f339695b784475bf9a1a6b2`
+- 发布哈希：`3ae39c72d4e391e0efa86f9bfce3263d0ca5c547ceffe562417efb034dd5d9cc`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -104,7 +104,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `d2d50eedc321d2fa022d87caf471c9f60682b4682f339695b784475bf9a1a6b2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/aa8ce405ac3abf85`。
+SHA-256 `3ae39c72d4e391e0efa86f9bfce3263d0ca5c547ceffe562417efb034dd5d9cc`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/aa8ce405ac3abf85`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/comeonbabyy1_qiandao_jiaob_ole.py`
 - 青龙命令：`python3 scripts/ole.py`
 - 建议 Cron：`53 9 * * *`
-- 发布哈希：`db69df3ae1ead8e34b42db9840d7f9de1e3334972e57a90fbbab815db431467e`
+- 发布哈希：`f09bb018a54c3db4068eb1cbf2380c89c2413759b6756ffd3d8ee933139917cf`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -76,7 +76,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `db69df3ae1ead8e34b42db9840d7f9de1e3334972e57a90fbbab815db431467e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/298cb5cdd1a60602`。
+SHA-256 `f09bb018a54c3db4068eb1cbf2380c89c2413759b6756ffd3d8ee933139917cf`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/298cb5cdd1a60602`。
 
 ## 副作用与风险
 

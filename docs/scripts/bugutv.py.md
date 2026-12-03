@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/bugutv.py`
 - 青龙命令：`python3 scripts/bugutv.py`
 - 建议 Cron：`12 1 * * *`
-- 发布哈希：`28cf81c73f58622a75d8d862b70817d6027da6904a8e292819a8b6aa62f2a269`
+- 发布哈希：`ab447a53eef70580abafc95cef8c65b7aaf9053c0bf3c478df6ae6aea9821c71`
 - 许可证：`Apache-2.0`
 
 ## 脚本功能
@@ -92,7 +92,7 @@ BUGUTV_ACCOUNTS每个非空行一个用户名|密码，各账号使用独立Cook
 
 ## 验证与兼容性
 
-SHA-256 `28cf81c73f58622a75d8d862b70817d6027da6904a8e292819a8b6aa62f2a269`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7ca80eead6ecc78a`。
+SHA-256 `ab447a53eef70580abafc95cef8c65b7aaf9053c0bf3c478df6ae6aea9821c71`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7ca80eead6ecc78a`。
 
 ## 副作用与风险
 

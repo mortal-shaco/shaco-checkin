@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/xingchi_daily.py`
 - 青龙命令：`python3 scripts/xingchi_daily.py`
 - 建议 Cron：`18 11 * * *`
-- 发布哈希：`45470e971512f532820b41032574524ba8cb61f7f7af6337b95125db14d55262`
+- 发布哈希：`4fae7b1ff3a40cbc4d2e4607f33e6e10958698d8850c89ab7d6550d94c733549`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -104,7 +104,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `45470e971512f532820b41032574524ba8cb61f7f7af6337b95125db14d55262`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/337a9ccffcb09923`。
+SHA-256 `4fae7b1ff3a40cbc4d2e4607f33e6e10958698d8850c89ab7d6550d94c733549`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/337a9ccffcb09923`。
 
 ## 副作用与风险
 

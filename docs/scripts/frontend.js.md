@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/frontend.js`
 - 青龙命令：`node scripts/frontend.js`
 - 建议 Cron：`41 11 * * *`
-- 发布哈希：`a7d7f24c9d4b3d10fbcbe47554ebdb490ba92c258d7e1700db2830e385d49d02`
+- 发布哈希：`3c46b7d7424ad813b882061e030cdd514bbaab80eaddb88c894d9384f6e79188`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -90,7 +90,7 @@ AGENTSTREAK_WALLETS 每个非空行一个钱包。不同钱包独立校验和统
 
 ## 验证与兼容性
 
-SHA-256 `a7d7f24c9d4b3d10fbcbe47554ebdb490ba92c258d7e1700db2830e385d49d02`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/97feea464a6e0197`。
+SHA-256 `3c46b7d7424ad813b882061e030cdd514bbaab80eaddb88c894d9384f6e79188`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/97feea464a6e0197`。
 
 ## 副作用与风险
 

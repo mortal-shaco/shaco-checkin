@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/cf_workers.js`
 - 青龙命令：`node scripts/worker.js`
 - 建议 Cron：`42 10 * * *`
-- 发布哈希：`3891b30f451d4355d68bcb5dd8e88c6db8602b67472c8d1e4bea1c1b5f904a6d`
+- 发布哈希：`feca8db6b0a86661e88446654209c709aa0ba44721e4272db75f08ac88ba8084`
 - 许可证：`Apache-2.0`
 
 ## 脚本功能
@@ -126,7 +126,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `3891b30f451d4355d68bcb5dd8e88c6db8602b67472c8d1e4bea1c1b5f904a6d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a497ca3639ff7639`。
+SHA-256 `feca8db6b0a86661e88446654209c709aa0ba44721e4272db75f08ac88ba8084`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a497ca3639ff7639`。
 
 ## 副作用与风险
 

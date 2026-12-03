@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/hoyolab_checkin.py`
 - 青龙命令：`python3 scripts/hoyolab_checkin.py`
 - 建议 Cron：`25 8 * * *`
-- 发布哈希：`62462deca661ff694bd9369483963883886e09fce5559f023c1ecd7eb7b4dea6`
+- 发布哈希：`1adfb7d8bdedc24fb467e6f7d3be118c6e6483230656e7f0fa85f7615c85587e`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -112,7 +112,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `62462deca661ff694bd9369483963883886e09fce5559f023c1ecd7eb7b4dea6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a79010908be3c115`。
+SHA-256 `1adfb7d8bdedc24fb467e6f7d3be118c6e6483230656e7f0fa85f7615c85587e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a79010908be3c115`。
 
 ## 副作用与风险
 

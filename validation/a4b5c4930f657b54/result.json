@@ -1,61 +1,17 @@
 {
   "catalogId": "a4b5c4930f657b54",
-  "candidateSha256": "abf53719567c68407f7dd49d3f27b29ab00c7eeb3f1f1a0c1a8adc00a72903af",
+  "candidateSha256": "ef11458da1201303ee462865947ada15f540088b8779dc62ca3af1317d67c751",
   "mode": "basic",
   "exitCode": 0,
   "businessResult": "not-verified",
-  "testedAt": "2026-12-02T12:38:13.211288+00:00",
+  "testedAt": "2026-12-03T03:02:14.706357+00:00",
   "checks": [
     "exact-hash",
     "syntax",
     "provenance",
     "license",
-    "usage-documentation"
+    "usage-documentation",
+    "logging-style-offline"
   ],
-  "offlineMock": {
-    "candidateSha256": "abf53719567c68407f7dd49d3f27b29ab00c7eeb3f1f1a0c1a8adc00a72903af",
-    "previousCandidateSha256": "63177e45dc0854179639823bd368d2c389c1c5832d2b95d6a3f4f7790cf96cc2",
-    "publicSha256": "0313935004e8bbd1bcfde2e9aedf38af79ae2e27e602d14fa25df597b33ac819",
-    "cron": "47 2 * * *",
-    "path": "scripts/task_a4b5c493.py",
-    "sourceRedistributionVerified": true,
-    "realAccountRequests": 0,
-    "realWrites": 0,
-    "crossSessionIdentityVerified": false,
-    "profileRequestsAdded": 0,
-    "priorProfile": "锁定正常 getUserInfo 原样读取，原来源只证明角色/房屋字段，缺用户级稳定键",
-    "candidateMock": {
-      "path": ".cache/concentrated-release-20261202/ff14-session-dedup/mock-candidate.log",
-      "logSha256": "b8ee3b32ea3c1c5a8d4202c04985f380a0e6071236f452ffeac8dba608ea40af",
-      "testedSha256": "abf53719567c68407f7dd49d3f27b29ab00c7eeb3f1f1a0c1a8adc00a72903af",
-      "passed": 11,
-      "exitCode": 0
-    },
-    "packaged": {
-      "sha256": "193bfb6ddbf5897462eeb62c4d7e13b4750dbfe54580a6cb3f88b7f0447d269c",
-      "cli": {
-        "all-configurations": {
-          "path": ".cache/concentrated-release-20261202/ff14-session-dedup/package-all-configurations.log",
-          "logSha256": "8eabecf2a45e16668b3b6651e6eb85f180b5624120e15945a5411130f00fb2e1",
-          "testedSha256": "193bfb6ddbf5897462eeb62c4d7e13b4750dbfe54580a6cb3f88b7f0447d269c",
-          "status": "dry-run",
-          "exitCode": 0
-        },
-        "legacy-only": {
-          "path": ".cache/concentrated-release-20261202/ff14-session-dedup/package-legacy-only.log",
-          "logSha256": "a50196607f4e28b4e6f7851c385f49bc5898b275dbe28c1a51b57cc331c89605",
-          "testedSha256": "193bfb6ddbf5897462eeb62c4d7e13b4750dbfe54580a6cb3f88b7f0447d269c",
-          "status": "dry-run",
-          "exitCode": 0
-        }
-      },
-      "mock": {
-        "path": ".cache/concentrated-release-20261202/ff14-session-dedup/mock-packaged.log",
-        "logSha256": "4c13276a3ba4d923a9828bfa9d750871b27699b4db6f98a8965cb92c049533b0",
-        "testedSha256": "193bfb6ddbf5897462eeb62c4d7e13b4750dbfe54580a6cb3f88b7f0447d269c",
-        "passed": 11,
-        "exitCode": 0
-      }
-    }
-  }
+  "loggingStyle": "qinglong-account-progress-v3"
 }

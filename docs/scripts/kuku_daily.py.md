@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kuku_daily.py`
 - 青龙命令：`python3 scripts/kuku_daily.py`
 - 建议 Cron：`0 8 * * *`
-- 发布哈希：`f636b62795553e07ff9b5f0fb65638d21e101e0bca1bdc2bd5cca6ca5d9b1a53`
+- 发布哈希：`979066837f3983916ed3b1ee7025ed5b43af686eb51347e0924636cd2287e160`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -113,7 +113,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `f636b62795553e07ff9b5f0fb65638d21e101e0bca1bdc2bd5cca6ca5d9b1a53`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/224698e8fa0ac8f6`。
+SHA-256 `979066837f3983916ed3b1ee7025ed5b43af686eb51347e0924636cd2287e160`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/224698e8fa0ac8f6`。
 
 ## 副作用与风险
 

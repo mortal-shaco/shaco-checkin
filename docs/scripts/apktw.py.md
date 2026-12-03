@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/apktw.py`
 - 青龙命令：`python3 scripts/apktw.py`
 - 建议 Cron：`19 9 * * *`
-- 发布哈希：`1e4ecd4daa3ac0e5cb207bf69db2be96444c85af0a38f4b9e1f5690cee573165`
+- 发布哈希：`91191e545eca1e698bef616c3c7045f59dc9b1cd23e6ce597e90165502fb39a7`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -78,7 +78,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `1e4ecd4daa3ac0e5cb207bf69db2be96444c85af0a38f4b9e1f5690cee573165`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/22d5d26fa295b1ea`。
+SHA-256 `91191e545eca1e698bef616c3c7045f59dc9b1cd23e6ce597e90165502fb39a7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/22d5d26fa295b1ea`。
 
 ## 副作用与风险
 

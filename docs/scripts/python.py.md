@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/python.py`
 - 青龙命令：`python3 scripts/python.py`
 - 建议 Cron：`*/5 7-22 * * *`
-- 发布哈希：`8e92010a1ea658d63410607e822180e0247846267700ef80de3a3bf502c606fd`
+- 发布哈希：`ec1b46b845ea7ded9512bb876c25377e60e6205554b62c449c29df28caec650d`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -97,7 +97,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `8e92010a1ea658d63410607e822180e0247846267700ef80de3a3bf502c606fd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1a77e89326b6c406`。
+SHA-256 `ec1b46b845ea7ded9512bb876c25377e60e6205554b62c449c29df28caec650d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1a77e89326b6c406`。
 
 ## 副作用与风险
 

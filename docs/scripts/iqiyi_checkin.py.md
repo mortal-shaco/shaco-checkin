@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/iqiyi_checkin.py`
 - 青龙命令：`python3 scripts/iqiyi_checkin.py`
 - 建议 Cron：`8 1 * * *`
-- 发布哈希：`5cbc79fb13755903c9013648f3b019b5c974f869dc193a63e1490208d4c99d55`
+- 发布哈希：`d65178b1078e48afe2f7cee86495b2c90c1c2080c8621dc99e1f4145e319099e`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -189,7 +189,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `5cbc79fb13755903c9013648f3b019b5c974f869dc193a63e1490208d4c99d55`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7701c083c0ca06d5`。
+SHA-256 `d65178b1078e48afe2f7cee86495b2c90c1c2080c8621dc99e1f4145e319099e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7701c083c0ca06d5`。
 
 ## 副作用与风险
 

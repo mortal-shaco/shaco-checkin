@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ybt_sign.js`
 - 青龙命令：`node scripts/ybt_sign.js`
 - 建议 Cron：`55 1 * * *`
-- 发布哈希：`fe8eaf25ef5280162aad3b71d91d2c67a00811626053915678c92cb6b67bf8e8`
+- 发布哈希：`ba1bfcd04277ee3826dacc4813c67e9391ba06e5c62526dff4c8a6def8acf21c`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -77,7 +77,7 @@ YBT_USERS 每个非空行一个用户名，逐个独立签到；某账号失败�
 
 ## 验证与兼容性
 
-SHA-256 `fe8eaf25ef5280162aad3b71d91d2c67a00811626053915678c92cb6b67bf8e8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3460aa0a0b9700db`。
+SHA-256 `ba1bfcd04277ee3826dacc4813c67e9391ba06e5c62526dff4c8a6def8acf21c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3460aa0a0b9700db`。
 
 ## 副作用与风险
 

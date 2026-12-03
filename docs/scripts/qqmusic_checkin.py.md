@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/qqmusic_checkin.py`
 - 青龙命令：`python3 scripts/qqmusic_checkin.py`
 - 建议 Cron：`22 9 * * *`
-- 发布哈希：`2b18f40f93c99340f65ed391dc5a7b1f48b9ed2140938f735b46764c8b84bc4e`
+- 发布哈希：`c8399da777d839377a174e6ee55d6e275b3bb5abc8ba3ea1f8868153fb5c6ba6`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -124,7 +124,7 @@ QM_ACCOUNT 按换行分隔，每个非空行一个账号，格式 uin|qm_keyst�
 
 ## 验证与兼容性
 
-SHA-256 `2b18f40f93c99340f65ed391dc5a7b1f48b9ed2140938f735b46764c8b84bc4e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1560f1e922d139e6`。
+SHA-256 `c8399da777d839377a174e6ee55d6e275b3bb5abc8ba3ea1f8868153fb5c6ba6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1560f1e922d139e6`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sophnet_checkin.py`
 - 青龙命令：`python3 scripts/sophnet_checkin.py`
 - 建议 Cron：`3 10 * * *`
-- 发布哈希：`187a45dd0804e206cb69a767009c21dc0d6ed0b5e6dd888707a631a509eee0d7`
+- 发布哈希：`6fb91929d60f6dbd148407c926c0f0e885f5d21f542c6e3e0d4b0f6b59047df6`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -114,7 +114,7 @@ SOPHNET_REFRESH_TOKEN 每个非空行一个账号，整行作为该账号刷新�
 
 ## 验证与兼容性
 
-SHA-256 `187a45dd0804e206cb69a767009c21dc0d6ed0b5e6dd888707a631a509eee0d7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/da2b7014b2824de3`。
+SHA-256 `6fb91929d60f6dbd148407c926c0f0e885f5d21f542c6e3e0d4b0f6b59047df6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/da2b7014b2824de3`。
 
 ## 副作用与风险
 

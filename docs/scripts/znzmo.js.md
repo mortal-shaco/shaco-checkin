@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/znzmo.js`
 - 青龙命令：`node scripts/znzmo.js`
 - 建议 Cron：`0 55 11 * * *`
-- 发布哈希：`0010c5f87e54078f41b68b4e7b70bc60c4474484c20d08c27152f90523f822cc`
+- 发布哈希：`1b50b146d1237126848628c25e6aa1255b76340634efc3aadab124aba282ef9d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -69,7 +69,7 @@ ZNZMO_COOKIE_LIST 每个非空行表示一个账号；逐账号独立执行，�
 
 ## 验证与兼容性
 
-SHA-256 `0010c5f87e54078f41b68b4e7b70bc60c4474484c20d08c27152f90523f822cc`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/43ad6c3466e9d02c`。
+SHA-256 `1b50b146d1237126848628c25e6aa1255b76340634efc3aadab124aba282ef9d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/43ad6c3466e9d02c`。
 
 ## 副作用与风险
 

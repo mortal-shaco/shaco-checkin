@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/aliyunpan_checkin.py`
 - 青龙命令：`python3 scripts/aliyunpan_checkin.py`
 - 建议 Cron：`47 1 * * *`
-- 发布哈希：`b865a1635c4aab06963cd91e9a6c754103fe97082eeaf8f99780b571f41ca881`
+- 发布哈希：`eb7bb0c1b1fb373ff9558b5e558b12ae3d51f586c600f5c50618d861ee591e39`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -193,7 +193,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b865a1635c4aab06963cd91e9a6c754103fe97082eeaf8f99780b571f41ca881`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9c6fa7a75879fa8b`。
+SHA-256 `eb7bb0c1b1fb373ff9558b5e558b12ae3d51f586c600f5c50618d861ee591e39`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/9c6fa7a75879fa8b`。
 
 ## 副作用与风险
 

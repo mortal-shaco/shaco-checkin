@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py`
 - 青龙命令：`python3 scripts/comeonbabyy1_qiandao_jiaob_huaruntong_wx.py`
 - 建议 Cron：`54 9 * * *`
-- 发布哈希：`b2a8f1e31a313eb3a38db4b0a247cd8182df20aeb18d37394258b3212ff89efd`
+- 发布哈希：`0099dea27a43c3bb82ef6b15f9984b62c96d89fe121cca70008b31e8e6147620`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -67,7 +67,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b2a8f1e31a313eb3a38db4b0a247cd8182df20aeb18d37394258b3212ff89efd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8d1f195e1b3e02a0`。
+SHA-256 `0099dea27a43c3bb82ef6b15f9984b62c96d89fe121cca70008b31e8e6147620`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8d1f195e1b3e02a0`。
 
 ## 副作用与风险
 

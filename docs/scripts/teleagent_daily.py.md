@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/teleagent_daily.py`
 - 青龙命令：`python3 scripts/teleagent_daily.py`
 - 建议 Cron：`12,53 10 * * *`
-- 发布哈希：`330f1f4d4b9e4d40a7f37044366aa56f51e7694b1ab070d74f2fa9fb0e6c9023`
+- 发布哈希：`6508393087fc7dac795ff1fb103c5df8384725e667ab401c8017f40f1b0269e6`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -128,7 +128,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `330f1f4d4b9e4d40a7f37044366aa56f51e7694b1ab070d74f2fa9fb0e6c9023`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5db8e35e0c0f374a`。
+SHA-256 `6508393087fc7dac795ff1fb103c5df8384725e667ab401c8017f40f1b0269e6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5db8e35e0c0f374a`。
 
 ## 副作用与风险
 

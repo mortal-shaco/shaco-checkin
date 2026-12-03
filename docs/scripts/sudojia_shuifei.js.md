@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_shuifei.js`
 - 青龙命令：`node scripts/sudojia_shuifei.js`
 - 建议 Cron：`4 0 * * *`
-- 发布哈希：`54efcd90b4f1ef172e9bf9e069fb8ba91b128afb65750cc7f869d3bd3fe8d985`
+- 发布哈希：`3befd51fccb1e165d383160d6befb1864d375f81450f15f94d3139bf1f7908f5`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -70,7 +70,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `54efcd90b4f1ef172e9bf9e069fb8ba91b128afb65750cc7f869d3bd3fe8d985`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0aecb3979149b2cc`。
+SHA-256 `3befd51fccb1e165d383160d6befb1864d375f81450f15f94d3139bf1f7908f5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0aecb3979149b2cc`。
 
 ## 副作用与风险
 

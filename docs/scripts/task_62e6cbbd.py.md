@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_62e6cbbd.py`
 - 青龙命令：`python3 scripts/task_62e6cbbd.py`
 - 建议 Cron：`34 8 * * *`
-- 发布哈希：`f6d8c194d8d7c4c434d422c7c64744f7fc603734b58c2474803bc64a0a098cc1`
+- 发布哈希：`f2325723dceba796699e9d45e25e149d1a7a631e63ca6217e8d1504b233e84b7`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -95,7 +95,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `f6d8c194d8d7c4c434d422c7c64744f7fc603734b58c2474803bc64a0a098cc1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/62e6cbbde90ebb5f`。
+SHA-256 `f2325723dceba796699e9d45e25e149d1a7a631e63ca6217e8d1504b233e84b7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/62e6cbbde90ebb5f`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/huazhu.py`
 - 青龙命令：`python3 scripts/huazhu.py`
 - 建议 Cron：`5 9 * * *`
-- 发布哈希：`5cb0b5fe98e44a2acfd454a80ad7c711c54c517d42bbd8f66fddb04ea815fc1a`
+- 发布哈希：`9df57a80497dd71560fe1aca8409446f181f02678189743569918e3f309951d7`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -95,7 +95,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `5cb0b5fe98e44a2acfd454a80ad7c711c54c517d42bbd8f66fddb04ea815fc1a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e2926d00ddd5ce46`。
+SHA-256 `9df57a80497dd71560fe1aca8409446f181f02678189743569918e3f309951d7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e2926d00ddd5ce46`。
 
 ## 副作用与风险
 

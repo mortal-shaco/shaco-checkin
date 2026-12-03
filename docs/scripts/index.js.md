@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/index.js`
 - 青龙命令：`node scripts/index.js`
 - 建议 Cron：`48 1 * * *`
-- 发布哈希：`a3acb797eb442b587513c18eb78746bfdd0e75d2eddedeb82f8c4eafccd98ab6`
+- 发布哈希：`82435d6f04fbac8a7626a4b592250e0fbde35a018262ee053d529a7f91ff138f`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -80,7 +80,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `a3acb797eb442b587513c18eb78746bfdd0e75d2eddedeb82f8c4eafccd98ab6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b4b3175bb52c98a5`。
+SHA-256 `82435d6f04fbac8a7626a4b592250e0fbde35a018262ee053d529a7f91ff138f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b4b3175bb52c98a5`。
 
 ## 副作用与风险
 

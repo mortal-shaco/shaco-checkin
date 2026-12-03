@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/heapdump.js`
 - 青龙命令：`node scripts/heapdump.js`
 - 建议 Cron：`23 10 * * *`
-- 发布哈希：`b1c46fbab1f373f425fd95c794f9a54b41ab02fd3f2b51d319d6067115a7e430`
+- 发布哈希：`557f45e713b9bf5ccb86d0448394e37976df160ad76657f644a9330d6c39f6b8`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -84,7 +84,7 @@ HEAPDUMP_ACCOUNTS 每个非空行一个账号，格式为 账号|密码，仅分
 
 ## 验证与兼容性
 
-SHA-256 `b1c46fbab1f373f425fd95c794f9a54b41ab02fd3f2b51d319d6067115a7e430`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a74ebfb1941959d9`。
+SHA-256 `557f45e713b9bf5ccb86d0448394e37976df160ad76657f644a9330d6c39f6b8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/a74ebfb1941959d9`。
 
 ## 副作用与风险
 

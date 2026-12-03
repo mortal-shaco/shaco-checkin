@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/openasi.py`
 - 青龙命令：`python3 scripts/openasi.py`
 - 建议 Cron：`52 9 * * *`
-- 发布哈希：`273605a3348bbc993df3b0dea0edda04fca8fed9d730b0452a0761081720456f`
+- 发布哈希：`1ae9b1fbd5bac0bac56c6c7a3c97698c98830a8cd186f992f0d9dfef9f31c273`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -60,7 +60,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `273605a3348bbc993df3b0dea0edda04fca8fed9d730b0452a0761081720456f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2209eb63ba0ac304`。
+SHA-256 `1ae9b1fbd5bac0bac56c6c7a3c97698c98830a8cd186f992f0d9dfef9f31c273`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2209eb63ba0ac304`。
 
 ## 副作用与风险
 

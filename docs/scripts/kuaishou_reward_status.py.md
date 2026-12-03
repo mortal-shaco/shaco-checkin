@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kuaishou_reward_status.py`
 - 青龙命令：`python3 scripts/kuaishou_reward_status.py`
 - 建议 Cron：`22 8,14,20 * * *`
-- 发布哈希：`06ef05e6f7ba3c7782359f2ed5c9e606215c5df707deb302470a20a5bd76858d`
+- 发布哈希：`880455e768809d061a5bb8eb76d7624bd683a83cb1ea3f0c005b5665d683fe4c`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -68,7 +68,7 @@ KUAISHOU_COOKIE 每个非空行对应一个账号；任一账号失败时任务�
 
 ## 验证与兼容性
 
-SHA-256 `06ef05e6f7ba3c7782359f2ed5c9e606215c5df707deb302470a20a5bd76858d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ks_cleanroom_v1`。
+SHA-256 `880455e768809d061a5bb8eb76d7624bd683a83cb1ea3f0c005b5665d683fe4c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ks_cleanroom_v1`。
 
 ## 副作用与风险
 

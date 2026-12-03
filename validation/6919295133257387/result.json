@@ -1,114 +1,17 @@
 {
   "catalogId": "6919295133257387",
-  "candidateSha256": "c3860afcb8d1c3b4e40a98223f52557fe79f4a77384873058971cdf10611f8d3",
+  "candidateSha256": "70f5ddabdeba67d665fcde3b08b341f5207bd59fc86d8bd77715f4649b9d64f0",
   "mode": "basic",
   "exitCode": 0,
   "businessResult": "not-verified",
-  "testedAt": "2026-12-03T01:08:23.740727+00:00",
+  "testedAt": "2026-12-03T03:02:13.059885+00:00",
   "checks": [
     "exact-hash",
     "syntax",
     "provenance",
     "license",
-    "usage-documentation"
+    "usage-documentation",
+    "logging-style-offline"
   ],
-  "ordinaryH5Mock": {
-    "candidateSha256": "c3860afcb8d1c3b4e40a98223f52557fe79f4a77384873058971cdf10611f8d3",
-    "casesPassed": 16,
-    "network": "denied",
-    "businessResult": "not-verified",
-    "sourcePins": [
-      {
-        "repository": "Candy-QAQ/NTE-Auto-Sign",
-        "commit": "2790ba4b5d90c7ddbf84dd0a626caef19797e054",
-        "path": "nte.py",
-        "sha256": "c8a4c44e7257de2dfe9a7024f06e92b1251376d0b57aa00465b1da967a61c67b",
-        "license": "MIT"
-      },
-      {
-        "repository": "Candy-QAQ/NTE-Auto-Sign",
-        "commit": "2790ba4b5d90c7ddbf84dd0a626caef19797e054",
-        "path": "qinglong.py",
-        "sha256": "f0a6e8bf806ea23629fefae25b37e6458a52b4e4ca7de4ea73cae57c782d8303",
-        "license": "MIT"
-      },
-      {
-        "repository": "SkyBlue997/tjd-daily",
-        "commit": "1df775d4c5eea379111edecf53a62b447b756770",
-        "path": "tjd_daily.py",
-        "sha256": "680dd8a67cdf83ab61917a4e99bb2a2fc84d538fca1ad2ccda8f32cc1bf1f893",
-        "license": "MIT"
-      },
-      {
-        "repository": "SkyBlue997/tjd-daily",
-        "commit": "1df775d4c5eea379111edecf53a62b447b756770",
-        "path": "tjd_login.py",
-        "sha256": "ff5e0d3320ca038546316782459f9275f590546cfaf9cb4ada7a3e3409784c8c",
-        "license": "MIT"
-      }
-    ],
-    "migrationVerification": {
-      "status": "offline-verified",
-      "oldCron": "24 2 * * *",
-      "oldReleasePath": "scripts/tjd_daily.py",
-      "oldReleaseSha256": "2e2f1885e39197e3140b56ca9f10c43977cd5268a68d30c52a43b90be373e438",
-      "modes": [
-        "--mode tjd"
-      ],
-      "releaseSha256ByCatalogId": {
-        "6919295133257387": "0c33aef407887ff3b6e89dad0a3d50e89a6e16566098e9ec2618107fb7f242f9"
-      },
-      "cases": [
-        {
-          "args": [],
-          "configuration": [
-            "TAJIDUO_DRY_RUN",
-            "TAJIDUO_ACCOUNTS"
-          ],
-          "mode": "nte",
-          "status": "dry-run",
-          "summaryCount": 1,
-          "logSha256": "5a04f703fa2a844650953edad126ae786a3547e96d43bd555dc46a39db1d3b3a"
-        },
-        {
-          "args": [
-            "--mode",
-            "tjd"
-          ],
-          "configuration": [
-            "TJD_DRY_RUN",
-            "TJD_TOKEN"
-          ],
-          "mode": "tjd",
-          "status": "dry-run",
-          "summaryCount": 1,
-          "logSha256": "ecb36574f1154851f4fe3d00dff498ac0810ac329b83b82b75e4432f959655bc"
-        },
-        {
-          "args": [
-            "--mode",
-            "tjd"
-          ],
-          "configuration": [
-            "TAJIDUO_DRY_RUN",
-            "TAJIDUO_ACCOUNTS"
-          ],
-          "mode": "tjd",
-          "status": "dry-run",
-          "summaryCount": 1,
-          "logSha256": "128f0524c5bd633cf1fb2afc451938e8f0af69069e70e62911a7e17043153cfc"
-        }
-      ],
-      "invalidConfigCase": {
-        "args": [],
-        "configuration": [
-          "TAJIDUO_DRY_RUN"
-        ],
-        "mode": "nte",
-        "status": "configuration-error",
-        "summaryCount": 1,
-        "logSha256": "52c2b6d7551f39a7fbea8dbba9157f7ecad910e8efc0be642b25c1f090a05811"
-      }
-    }
-  }
+  "loggingStyle": "qinglong-account-progress-v3"
 }

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/dumate_daily.py`
 - 青龙命令：`python3 scripts/dumate_daily.py`
 - 建议 Cron：`6 11 * * *`
-- 发布哈希：`ae4b564354fd1975ae4be06144147c90d81ae352b683614aec37a22569b3e284`
+- 发布哈希：`7f670a0be1981e4d26f293ee46786e2b8edc147ecb10ee5b62a01598bb7135a0`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -154,7 +154,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `ae4b564354fd1975ae4be06144147c90d81ae352b683614aec37a22569b3e284`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3fee9b684944d22e`。
+SHA-256 `7f670a0be1981e4d26f293ee46786e2b8edc147ecb10ee5b62a01598bb7135a0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3fee9b684944d22e`。
 
 ## 副作用与风险
 

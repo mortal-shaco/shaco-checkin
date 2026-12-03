@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/plate.py`
 - 青龙命令：`python3 scripts/plate.py`
 - 建议 Cron：`29 7,12,18 * * *`
-- 发布哈希：`6fe3c41f4b7c3e038e406d4f1cfb74c1738691fda07e42847e2024d3d119f1c2`
+- 发布哈希：`a8cb8a30218005f70a395fbe86a7cd114687cd4b5de6c0e8ef32dfb8dd88d9e8`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -161,7 +161,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `6fe3c41f4b7c3e038e406d4f1cfb74c1738691fda07e42847e2024d3d119f1c2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b8c75fac18a57256`。
+SHA-256 `a8cb8a30218005f70a395fbe86a7cd114687cd4b5de6c0e8ef32dfb8dd88d9e8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b8c75fac18a57256`。
 
 ## 副作用与风险
 

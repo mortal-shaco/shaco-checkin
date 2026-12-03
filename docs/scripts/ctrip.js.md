@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ctrip.js`
 - 青龙命令：`node scripts/ctrip.js`
 - 建议 Cron：`11 10 * * *`
-- 发布哈希：`4ec41a08c12d9493d7f51b2a5483ad745fc9e34bc332f0f119d719f540910925`
+- 发布哈希：`b1f1ccfcb51e576479d7adbb5e04d0da3d56130aaa097907d71ad23728883552`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -79,7 +79,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `4ec41a08c12d9493d7f51b2a5483ad745fc9e34bc332f0f119d719f540910925`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5e853b28200fc8af`。
+SHA-256 `b1f1ccfcb51e576479d7adbb5e04d0da3d56130aaa097907d71ad23728883552`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5e853b28200fc8af`。
 
 ## 副作用与风险
 

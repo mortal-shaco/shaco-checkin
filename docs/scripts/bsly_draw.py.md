@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/bsly_draw.py`
 - 青龙命令：`python3 scripts/bsly_draw.py`
 - 建议 Cron：`23 0 * * *`
-- 发布哈希：`e83200b0ef1c8395e5c3a9fe832b79b6e02c5a2194f416a39e7f273e451b1594`
+- 发布哈希：`25344dfa2737057709342d9ee5ecbbff44e63d40edb8fc755146f06012bcb6dd`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -84,7 +84,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e83200b0ef1c8395e5c3a9fe832b79b6e02c5a2194f416a39e7f273e451b1594`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/28b170786df4dff2`。
+SHA-256 `25344dfa2737057709342d9ee5ecbbff44e63d40edb8fc755146f06012bcb6dd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/28b170786df4dff2`。
 
 ## 副作用与风险
 

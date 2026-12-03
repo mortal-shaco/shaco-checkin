@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/auto_buy.py`
 - 青龙命令：`python3 scripts/auto_buy.py`
 - 建议 Cron：`0 0 10 * * *`
-- 发布哈希：`cbce09734d5a754515fe1013d16736ed78200c508b3ca80b86cfcbef4e3fbb43`
+- 发布哈希：`cdb9ac254856ca45d928a53dd3f0678a66db117a9df7a55a0ad16c86632e92f4`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -227,7 +227,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `cbce09734d5a754515fe1013d16736ed78200c508b3ca80b86cfcbef4e3fbb43`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0196c3c6c89dc959`。
+SHA-256 `cdb9ac254856ca45d928a53dd3f0678a66db117a9df7a55a0ad16c86632e92f4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0196c3c6c89dc959`。
 
 ## 副作用与风险
 

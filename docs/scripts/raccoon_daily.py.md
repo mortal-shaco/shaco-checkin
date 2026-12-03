@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/raccoon_daily.py`
 - 青龙命令：`python3 scripts/raccoon_daily.py`
 - 建议 Cron：`2 9 * * *`
-- 发布哈希：`6463df162bddc84caaa9d1a9cbc0ab7f2d000c9a0fb77dd7ec6021b66533d3da`
+- 发布哈希：`81e31ea93f1b320b82ffe96e8933cb1168a2424f8587116fca21d40407dd18cc`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -143,7 +143,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `6463df162bddc84caaa9d1a9cbc0ab7f2d000c9a0fb77dd7ec6021b66533d3da`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d4bfc257a45d9e8d`。
+SHA-256 `81e31ea93f1b320b82ffe96e8933cb1168a2424f8587116fca21d40407dd18cc`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d4bfc257a45d9e8d`。
 
 ## 副作用与风险
 

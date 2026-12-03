@@ -1,15 +1,17 @@
 {
   "catalogId": "ks_cleanroom_v1",
-  "candidateSha256": "25fb2d9ad7512b93d0afcddbd5abdaafb15625c65572e59f34c1d97aab2b83d2",
+  "candidateSha256": "acfedf0f144e15a94192c06629fcd35826a3fae6aca0f798d479252a946b8b6e",
   "mode": "basic",
   "exitCode": 0,
   "businessResult": "not-verified",
-  "testedAt": "2026-12-02T10:28:52.368942+00:00",
+  "testedAt": "2026-12-03T03:02:17.399664+00:00",
   "checks": [
     "exact-hash",
     "syntax",
     "provenance",
     "license",
-    "usage-documentation"
-  ]
+    "usage-documentation",
+    "logging-style-offline"
+  ],
+  "loggingStyle": "qinglong-account-progress-v3"
 }

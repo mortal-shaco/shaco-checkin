@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/auto_sign.py`
 - 青龙命令：`python3 scripts/auto_sign.py`
 - 建议 Cron：`31 9 * * *`
-- 发布哈希：`cd997e75cbbd609fde13975f9e8e6f9fdd6bcf0380c4688855a40977e273c404`
+- 发布哈希：`369b72a4afd139ab5d9456ee7e89ecc02c4251b063f3b877330bfefef2a014ac`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -126,7 +126,7 @@ TSDM_COOKIE 中每个非空行是一个独立账号；可选 备注|Cookie（仅
 
 ## 验证与兼容性
 
-SHA-256 `cd997e75cbbd609fde13975f9e8e6f9fdd6bcf0380c4688855a40977e273c404`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ba4842f946bbd44b`。
+SHA-256 `369b72a4afd139ab5d9456ee7e89ecc02c4251b063f3b877330bfefef2a014ac`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ba4842f946bbd44b`。
 
 ## 副作用与风险
 

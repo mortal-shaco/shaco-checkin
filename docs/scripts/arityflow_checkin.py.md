@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/arityflow_checkin.py`
 - 青龙命令：`python3 scripts/arityflow_checkin.py`
 - 建议 Cron：`9 10 * * *`
-- 发布哈希：`e40334ab9758f1147725ccc2c7bacdbb7b4d0979dfeb0e0ee4a5487bedfca233`
+- 发布哈希：`818cf8f30e8ee6d563f8ece20bc2f053b73394ec993ee205a828db2b98b19ade`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -88,7 +88,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e40334ab9758f1147725ccc2c7bacdbb7b4d0979dfeb0e0ee4a5487bedfca233`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5acc9f86bbf1003a`。
+SHA-256 `818cf8f30e8ee6d563f8ece20bc2f053b73394ec993ee205a828db2b98b19ade`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5acc9f86bbf1003a`。
 
 ## 副作用与风险
 

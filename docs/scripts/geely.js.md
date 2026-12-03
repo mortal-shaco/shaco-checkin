@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/geely.js`
 - 青龙命令：`node scripts/geely.js`
 - 建议 Cron：`37 0 * * *`
-- 发布哈希：`52c2deb12991e900b831bfd7019c1ac7a30c43b5fedaba061d608a10f18b0b42`
+- 发布哈希：`f75efac7ad80c29fe963559739090314e97b6f0ffb838e6901d9dfb31a7b3d70`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -99,7 +99,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `52c2deb12991e900b831bfd7019c1ac7a30c43b5fedaba061d608a10f18b0b42`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/02e05daa6ec7b4fc`。
+SHA-256 `f75efac7ad80c29fe963559739090314e97b6f0ffb838e6901d9dfb31a7b3d70`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/02e05daa6ec7b4fc`。
 
 ## 副作用与风险
 

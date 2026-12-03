@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/checkin_baiduwp.py`
 - 青龙命令：`python3 scripts/checkin_baiduwp.py`
 - 建议 Cron：`1 11 * * *`
-- 发布哈希：`471db67d4766a27eae49803e51f7bc6499cad2a9be300f0061322259195cecb8`
+- 发布哈希：`a0535686aa2d5cbb3353f136036ebbe72ffd1166bf5382ebe02e8661f7141db9`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -138,7 +138,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `471db67d4766a27eae49803e51f7bc6499cad2a9be300f0061322259195cecb8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/39580db6919e11a5`。
+SHA-256 `a0535686aa2d5cbb3353f136036ebbe72ffd1166bf5382ebe02e8661f7141db9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/39580db6919e11a5`。
 
 ## 副作用与风险
 

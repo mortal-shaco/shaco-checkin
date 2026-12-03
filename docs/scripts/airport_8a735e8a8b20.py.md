@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/airport_8a735e8a8b20.py`
 - 青龙命令：`python3 scripts/airport_8a735e8a8b20.py`
 - 建议 Cron：`22 2 * * *`
-- 发布哈希：`f4ec3135b8376664afabf0e0168ac8d786e9414731e2a62779f54a0d762c3e5d`
+- 发布哈希：`1f54bf0efcba660c2ae7a31bc99ffdae79b8c591333a30c2c8a6a2c467072ae1`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -93,7 +93,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `f4ec3135b8376664afabf0e0168ac8d786e9414731e2a62779f54a0d762c3e5d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8a735e8a8b20c238`。
+SHA-256 `1f54bf0efcba660c2ae7a31bc99ffdae79b8c591333a30c2c8a6a2c467072ae1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8a735e8a8b20c238`。
 
 ## 副作用与风险
 

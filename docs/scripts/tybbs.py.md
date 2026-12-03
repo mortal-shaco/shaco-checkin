@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/tybbs.py`
 - 青龙命令：`python3 scripts/tybbs.py`
 - 建议 Cron：`30 6 * * *`
-- 发布哈希：`57d9398ef0c38c16550208e231565b4f8670b05d4023628a9661196d34a7ae7c`
+- 发布哈希：`63afd981091f16025200f363b7c3cb04b55a475c4388d02815f1534508c6d2dd`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -76,7 +76,7 @@ TYBBS_COOKIE（或兼容别名 BBS_COOKIE）每个非空行一个账号的完整
 
 ## 验证与兼容性
 
-SHA-256 `57d9398ef0c38c16550208e231565b4f8670b05d4023628a9661196d34a7ae7c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0d4996a9f8a038f6`。
+SHA-256 `63afd981091f16025200f363b7c3cb04b55a475c4388d02815f1534508c6d2dd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0d4996a9f8a038f6`。
 
 ## 副作用与风险
 

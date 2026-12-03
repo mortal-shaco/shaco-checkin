@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/2cycdx.py`
 - 青龙命令：`python3 scripts/2cycdx.py`
 - 建议 Cron：`45 0 * * *`
-- 发布哈希：`6834004d97771fd317673ac63efd948785778c2a39592f9cabf87aa34335d5e4`
+- 发布哈希：`872ffc3e3541b2e750a725235a0c2d9a74c49d97b141683d92573facd27954f4`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -127,7 +127,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `6834004d97771fd317673ac63efd948785778c2a39592f9cabf87aa34335d5e4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4a0d6e0728deb3f6`。
+SHA-256 `872ffc3e3541b2e750a725235a0c2d9a74c49d97b141683d92573facd27954f4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/4a0d6e0728deb3f6`。
 
 ## 副作用与风险
 

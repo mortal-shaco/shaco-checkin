@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/bilibili.py`
 - 青龙命令：`python3 scripts/bilibili.py`
 - 建议 Cron：`6 2 * * *`
-- 发布哈希：`81ffc2a1e4b182d3d039f3e96331a15cccc0458f7ddc450b237a30d47a7e6b01`
+- 发布哈希：`df535de60d79e83c70bf8118c4f2d5bfa86b80df7931eda72f7d1a8b3e1fb410`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -160,7 +160,7 @@ BILIBILI_COOKIE 每个非空行一个账号，同一账号的 SESSDATA、bili_jc
 
 ## 验证与兼容性
 
-SHA-256 `81ffc2a1e4b182d3d039f3e96331a15cccc0458f7ddc450b237a30d47a7e6b01`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ca4e1c75a27952c1`。
+SHA-256 `df535de60d79e83c70bf8118c4f2d5bfa86b80df7931eda72f7d1a8b3e1fb410`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ca4e1c75a27952c1`。
 
 ## 副作用与风险
 

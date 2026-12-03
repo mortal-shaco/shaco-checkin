@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/aolaxing.py`
 - 青龙命令：`python3 scripts/aolaxing.py`
 - 建议 Cron：`38 0 * * *`
-- 发布哈希：`793e26b090a9a4d4cb79349ce44bb7e01660b1d1c62b23fd850c20d23e62a3a0`
+- 发布哈希：`af3bdfb181e3e1352dc417973c726d3df191ca5224895954b716181a1b4e3006`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -84,7 +84,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `793e26b090a9a4d4cb79349ce44bb7e01660b1d1c62b23fd850c20d23e62a3a0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3ca8984737c9322f`。
+SHA-256 `af3bdfb181e3e1352dc417973c726d3df191ca5224895954b716181a1b4e3006`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3ca8984737c9322f`。
 
 ## 副作用与风险
 

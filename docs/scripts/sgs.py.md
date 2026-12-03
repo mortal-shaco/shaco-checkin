@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sgs.py`
 - 青龙命令：`python3 scripts/sgs.py`
 - 建议 Cron：`43 0 * * *`
-- 发布哈希：`004251fbabd70f67848c150088fab7867573c95bc31ec078a76cd5be27900cd1`
+- 发布哈希：`5af2b26a4efa1dbbafe8262b1d4b06f317c1619574e84e0d6cb0ebc6ff0c0d93`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -81,7 +81,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `004251fbabd70f67848c150088fab7867573c95bc31ec078a76cd5be27900cd1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/45e40e4a3ee37968`。
+SHA-256 `5af2b26a4efa1dbbafe8262b1d4b06f317c1619574e84e0d6cb0ebc6ff0c0d93`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/45e40e4a3ee37968`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sudojia_ktgzs.js`
 - 青龙命令：`node scripts/sudojia_ktgzs.js`
 - 建议 Cron：`35 0 * * *`
-- 发布哈希：`a99adad331d17461c34fdf819794389dd5732927289e20b8d2183587d56e12cc`
+- 发布哈希：`982bcc86ecae95cf1bdc0a3536ce84e2b58ec2a3058a88fa5dc77d32f4618210`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -71,7 +71,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `a99adad331d17461c34fdf819794389dd5732927289e20b8d2183587d56e12cc`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3c1b078ac7332577`。
+SHA-256 `982bcc86ecae95cf1bdc0a3536ce84e2b58ec2a3058a88fa5dc77d32f4618210`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3c1b078ac7332577`。
 
 ## 副作用与风险
 

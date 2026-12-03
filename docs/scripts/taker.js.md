@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/taker.js`
 - 青龙命令：`node scripts/taker.js`
 - 建议 Cron：`26 8 * * *`
-- 发布哈希：`9751933d9a3cdee96f7f803648b6e5db0ea571b50b50d13abc0b3e5ad98e1dce`
+- 发布哈希：`69f2461f6013dbf78d4ba4394f78e8546a1bf2e0b80d5229fed526421c74dc7f`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -106,7 +106,7 @@ TAKER_PRIVATE_KEY（或兼容别名 TAKER_WALLETS）每个非空行一个钱包�
 
 ## 验证与兼容性
 
-SHA-256 `9751933d9a3cdee96f7f803648b6e5db0ea571b50b50d13abc0b3e5ad98e1dce`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e6b938e23e5d9750`。
+SHA-256 `69f2461f6013dbf78d4ba4394f78e8546a1bf2e0b80d5229fed526421c74dc7f`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e6b938e23e5d9750`。
 
 ## 副作用与风险
 

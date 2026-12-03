@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/crealitycloud_checkin.py`
 - 青龙命令：`python3 scripts/crealitycloud_checkin.py`
 - 建议 Cron：`44 2 * * *`
-- 发布哈希：`92844f870eb14c0c66c7da294d27d785b713fde8cbfe7a68387fc332acce809a`
+- 发布哈希：`c5c2c073c4dc362ceee2ca114a68609b8cc680e7ef57acb678001c8fb365dc2a`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -150,7 +150,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `92844f870eb14c0c66c7da294d27d785b713fde8cbfe7a68387fc332acce809a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f9739e4f6c54dce7`。
+SHA-256 `c5c2c073c4dc362ceee2ca114a68609b8cc680e7ef57acb678001c8fb365dc2a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f9739e4f6c54dce7`。
 
 ## 副作用与风险
 

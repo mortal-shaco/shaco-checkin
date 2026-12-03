@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/laowangfip_checkin.py`
 - 青龙命令：`python3 scripts/laowangfip_checkin.py`
 - 建议 Cron：`7 10 * * *`
-- 发布哈希：`888862c73e8e20cb868624d20ffc3a9f98616a13b339e677c3999c80709d9af0`
+- 发布哈希：`abbf6db01722210e51ab46194e16663c5d4d5dfd1ac3126ab398d49044b9f0fa`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -142,7 +142,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `888862c73e8e20cb868624d20ffc3a9f98616a13b339e677c3999c80709d9af0`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/91d3322eb735e2d2`。
+SHA-256 `abbf6db01722210e51ab46194e16663c5d4d5dfd1ac3126ab398d49044b9f0fa`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/91d3322eb735e2d2`。
 
 ## 副作用与风险
 

@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/rpg66.js`
 - 青龙命令：`node scripts/rpg66.js`
 - 建议 Cron：`20 10 * * *`
-- 发布哈希：`98b52cb4d26f6dc6be7c22b9e7f65c44e0d3ea6956e171ea40ac0f5e69a24561`
+- 发布哈希：`79e41fb05a490fce7e98e4ec0dc2374a5d396728d4efd65e977031faea345816`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -87,7 +87,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `98b52cb4d26f6dc6be7c22b9e7f65c44e0d3ea6956e171ea40ac0f5e69a24561`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/38acc6660ed7ac1b`。
+SHA-256 `79e41fb05a490fce7e98e4ec0dc2374a5d396728d4efd65e977031faea345816`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/38acc6660ed7ac1b`。
 
 ## 副作用与风险
 

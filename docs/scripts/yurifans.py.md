@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/yurifans.py`
 - 青龙命令：`python3 scripts/yurifans.py`
 - 建议 Cron：`32 10 * * *`
-- 发布哈希：`b02d8d43ca751e6bb135214b94dd9d087482e22cbe574de8a506391db2f173e7`
+- 发布哈希：`d28030ed3b37ef5ed7e950ab81220c8efb105f05127443b3de1dc4f7ebfb6697`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -92,7 +92,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b02d8d43ca751e6bb135214b94dd9d087482e22cbe574de8a506391db2f173e7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b1ca5d9bad50645c`。
+SHA-256 `d28030ed3b37ef5ed7e950ab81220c8efb105f05127443b3de1dc4f7ebfb6697`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b1ca5d9bad50645c`。
 
 ## 副作用与风险
 

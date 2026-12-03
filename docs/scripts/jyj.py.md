@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/jyj.py`
 - 青龙命令：`python3 scripts/jyj.py`
 - 建议 Cron：`12 2 * * *`
-- 发布哈希：`537df021dc5273971d66f6e08491680b33e81817f3513dee0c80836afbf03800`
+- 发布哈希：`941de7b7a0d76f5b6a16a30f9cfdd7c664401968a17bd042ff46355e3e6705a6`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -124,7 +124,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `537df021dc5273971d66f6e08491680b33e81817f3513dee0c80836afbf03800`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d484be6cd2a617db`。
+SHA-256 `941de7b7a0d76f5b6a16a30f9cfdd7c664401968a17bd042ff46355e3e6705a6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d484be6cd2a617db`。
 
 ## 副作用与风险
 

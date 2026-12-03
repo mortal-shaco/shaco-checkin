@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/7risha_checkin.js`
 - 青龙命令：`node scripts/7risha_checkin.js`
 - 建议 Cron：`* * * * *`
-- 发布哈希：`ede834e4f47c6721071b20734cd65537631ad3628dc07bfe59632cccb855f10c`
+- 发布哈希：`6139ed4c93dc3d32c7e75630ab3fa30ebd9dc8c4cfabad0ab776ce1155106adc`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -132,7 +132,7 @@ RISHA_COOKIE 每个非空行一个账号，完整保留 Cookie 字段与字段�
 
 ## 验证与兼容性
 
-SHA-256 `ede834e4f47c6721071b20734cd65537631ad3628dc07bfe59632cccb855f10c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/33127dbe2f8bdda2`。
+SHA-256 `6139ed4c93dc3d32c7e75630ab3fa30ebd9dc8c4cfabad0ab776ce1155106adc`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/33127dbe2f8bdda2`。
 
 ## 副作用与风险
 

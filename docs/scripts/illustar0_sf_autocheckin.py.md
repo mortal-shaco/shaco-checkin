@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/illustar0_sf_autocheckin.py`
 - 青龙命令：`python3 scripts/illustar0_sf_autocheckin.py`
 - 建议 Cron：`16 9 * * *`
-- 发布哈希：`768f764d6c686dc506438b402d2f1aa938e252449f377c60f97762d3ddf9a804`
+- 发布哈希：`dd0e4e26f4862d900de616c552c9f53d0a8e18032c0f6d56d1aac74aca5e03a1`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -88,7 +88,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `768f764d6c686dc506438b402d2f1aa938e252449f377c60f97762d3ddf9a804`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/11d080ed77bec3d2`。
+SHA-256 `dd0e4e26f4862d900de616c552c9f53d0a8e18032c0f6d56d1aac74aca5e03a1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/11d080ed77bec3d2`。
 
 ## 副作用与风险
 

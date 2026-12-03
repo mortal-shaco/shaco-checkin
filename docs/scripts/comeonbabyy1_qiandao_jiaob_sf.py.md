@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/comeonbabyy1_qiandao_jiaob_sf.py`
 - 青龙命令：`python3 scripts/comeonbabyy1_qiandao_jiaob_sf.py`
 - 建议 Cron：`56 9 * * *`
-- 发布哈希：`e0fdb2168a29a80634b91caa4ca2e20c2d431f55a890549e022fb86566fab0c1`
+- 发布哈希：`aaf7dbf94ca675975535654480f78338a71d4e2470466e87e005ed679862de98`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -103,7 +103,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `e0fdb2168a29a80634b91caa4ca2e20c2d431f55a890549e022fb86566fab0c1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c1b75e3c541294ce`。
+SHA-256 `aaf7dbf94ca675975535654480f78338a71d4e2470466e87e005ed679862de98`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c1b75e3c541294ce`。
 
 ## 副作用与风险
 

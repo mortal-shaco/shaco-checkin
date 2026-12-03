@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/monkeycode_daily.py`
 - 青龙命令：`python3 scripts/monkeycode_daily.py`
 - 建议 Cron：`12 11 * * *`
-- 发布哈希：`3cb6372ae8cf8ba6df28ba83159cd3348bc27374d6caadb4519c50cdceb3fe0a`
+- 发布哈希：`0f172040082b3479f220d00d10f6c89167f0a02f225ec5f6784855f853ba74c6`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -96,7 +96,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `3cb6372ae8cf8ba6df28ba83159cd3348bc27374d6caadb4519c50cdceb3fe0a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b3d8cfb5eb973a1d`。
+SHA-256 `0f172040082b3479f220d00d10f6c89167f0a02f225ec5f6784855f853ba74c6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b3d8cfb5eb973a1d`。
 
 ## 副作用与风险
 

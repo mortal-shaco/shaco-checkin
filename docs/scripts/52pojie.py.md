@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/52pojie.py`
 - 青龙命令：`python3 scripts/52pojie.py`
 - 建议 Cron：`25 6 * * *`
-- 发布哈希：`9066c404ded0b2457d827fd906db8e0a4d6a85b4e209a1162caebb845e7eac6e`
+- 发布哈希：`da323f5c9144ae445b71ae1010d696e43035369bbd33c33d10565d5f12af1ffe`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -82,7 +82,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `9066c404ded0b2457d827fd906db8e0a4d6a85b4e209a1162caebb845e7eac6e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/11b4c2ed42746ce1`。
+SHA-256 `da323f5c9144ae445b71ae1010d696e43035369bbd33c33d10565d5f12af1ffe`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/11b4c2ed42746ce1`。
 
 ## 副作用与风险
 

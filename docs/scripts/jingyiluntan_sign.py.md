@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/jingyiluntan_sign.py`
 - 青龙命令：`python3 scripts/jingyiluntan_sign.py`
 - 建议 Cron：`2 2 * * *`
-- 发布哈希：`4b7d3e9ba9d7f1c20ea876047045411310f90a26699c426c2df672799926feba`
+- 发布哈希：`74aa864b3c69d199e4b734a9fcebcd9a4792d3c57b734cecb48a8633a163b546`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -85,7 +85,7 @@ JYLT_Cookie 每个非空行一个账号，按行独立登录和执行；任一�
 
 ## 验证与兼容性
 
-SHA-256 `4b7d3e9ba9d7f1c20ea876047045411310f90a26699c426c2df672799926feba`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c2696f744222baac`。
+SHA-256 `74aa864b3c69d199e4b734a9fcebcd9a4792d3c57b734cecb48a8633a163b546`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c2696f744222baac`。
 
 ## 副作用与风险
 

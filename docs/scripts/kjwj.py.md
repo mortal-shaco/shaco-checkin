@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kjwj.py`
 - 青龙命令：`python3 scripts/kjwj.py`
 - 建议 Cron：`41 2 * * *`
-- 发布哈希：`0dbfec0f8fd271c7f098ff20ab065ad9506a17b4b3bc3a40301b1218bfdc1811`
+- 发布哈希：`c5ba58b7d2552bddc0612dc77cbc11aa48327d17c64709f618c8a78c8c25aabe`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -71,7 +71,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `0dbfec0f8fd271c7f098ff20ab065ad9506a17b4b3bc3a40301b1218bfdc1811`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f4e13633e05b6a28`。
+SHA-256 `c5ba58b7d2552bddc0612dc77cbc11aa48327d17c64709f618c8a78c8c25aabe`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f4e13633e05b6a28`。
 
 ## 副作用与风险
 

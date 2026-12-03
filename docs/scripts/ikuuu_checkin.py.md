@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/ikuuu_checkin.py`
 - 青龙命令：`python3 scripts/ikuuu_checkin.py`
 - 建议 Cron：`1 21 * * *`
-- 发布哈希：`f195daae3fcd0f4422d603fad81e4832cb7979558f75fece719d834e98df4707`
+- 发布哈希：`8ed8e2c4137207d08bef728dbb2f77a15dc0504fc3c547a971de5d138c374276`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -245,7 +245,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `f195daae3fcd0f4422d603fad81e4832cb7979558f75fece719d834e98df4707`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7ea70c9e9d579efb`。
+SHA-256 `8ed8e2c4137207d08bef728dbb2f77a15dc0504fc3c547a971de5d138c374276`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7ea70c9e9d579efb`。
 
 ## 副作用与风险
 

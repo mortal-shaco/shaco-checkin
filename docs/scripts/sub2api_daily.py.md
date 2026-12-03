@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/sub2api_daily.py`
 - 青龙命令：`python3 scripts/sub2api_daily.py`
 - 建议 Cron：`14 11 * * *`
-- 发布哈希：`70ded856d81670348d196533b98d4eb6596f800e0760735f5fd2aad85f6da028`
+- 发布哈希：`467a8541c4b4cec82a879597ba78bc82ba39c735d8e77708ca45cc62307235e2`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -139,7 +139,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `70ded856d81670348d196533b98d4eb6596f800e0760735f5fd2aad85f6da028`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c7d3bb13dbe4efb2`。
+SHA-256 `467a8541c4b4cec82a879597ba78bc82ba39c735d8e77708ca45cc62307235e2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/c7d3bb13dbe4efb2`。
 
 ## 副作用与风险
 

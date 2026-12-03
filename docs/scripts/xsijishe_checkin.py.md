@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/xsijishe_checkin.py`
 - 青龙命令：`python3 scripts/xsijishe_checkin.py`
 - 建议 Cron：`49 9,20 * * *`
-- 发布哈希：`7aa7b689d665ce37aa36c420f1175be371f64b6f26e5b8a5efb59dd2f4efecfc`
+- 发布哈希：`a8c9ad88a8776cb935082262cdb3f16b9a2bd4c5e8342e175731e2fd9a209503`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -119,7 +119,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `7aa7b689d665ce37aa36c420f1175be371f64b6f26e5b8a5efb59dd2f4efecfc`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/43434889ab5f9361`。
+SHA-256 `a8c9ad88a8776cb935082262cdb3f16b9a2bd4c5e8342e175731e2fd9a209503`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/43434889ab5f9361`。
 
 ## 副作用与风险
 

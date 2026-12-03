@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/doubaowork_daily.py`
 - 青龙命令：`python3 scripts/doubaowork_daily.py`
 - 建议 Cron：`7 11 * * *`
-- 发布哈希：`476d8de644e06cda9677aec38a9e93b9f7f20f40640ac7df4917426357929875`
+- 发布哈希：`f0b84ec35ea2790e2ff7456a832d2e77a3a132c68bf97686953c209ae706f6ec`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -271,7 +271,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `476d8de644e06cda9677aec38a9e93b9f7f20f40640ac7df4917426357929875`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1c1e358994056868`。
+SHA-256 `f0b84ec35ea2790e2ff7456a832d2e77a3a132c68bf97686953c209ae706f6ec`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/1c1e358994056868`。
 
 ## 副作用与风险
 

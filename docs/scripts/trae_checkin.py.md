@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/trae_checkin.py`
 - 青龙命令：`python3 scripts/trae_checkin.py`
 - 建议 Cron：`7,23,37 * * * *`
-- 发布哈希：`b0b1f89c2af9fef5e81bfc24ba9f5e56d1945db2f2577ce0aa9aff4ff182ec76`
+- 发布哈希：`3671f94873439eec207d0938c28391457ad6800fc223aa526ce92fc7448ae7d7`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -901,7 +901,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b0b1f89c2af9fef5e81bfc24ba9f5e56d1945db2f2577ce0aa9aff4ff182ec76`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/71de90498a3a6ded`。
+SHA-256 `3671f94873439eec207d0938c28391457ad6800fc223aa526ce92fc7448ae7d7`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/71de90498a3a6ded`。
 
 ## 副作用与风险
 

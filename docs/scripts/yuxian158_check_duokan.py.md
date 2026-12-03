@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/yuxian158_check_duokan.py`
 - 青龙命令：`python3 scripts/yuxian158_check_duokan.py`
 - 建议 Cron：`28 2 * * *`
-- 发布哈希：`739a073a2465ebe78a20c3ed7af468548137a1c0c63d1ba3ab713dcdfa96efc4`
+- 发布哈希：`9b543e4e2358672f36157bb87b02eb3497e0310e757e23cc304baaf8dc41f035`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -112,7 +112,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `739a073a2465ebe78a20c3ed7af468548137a1c0c63d1ba3ab713dcdfa96efc4`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/df7ef61ae68efc75`。
+SHA-256 `9b543e4e2358672f36157bb87b02eb3497e0310e757e23cc304baaf8dc41f035`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/df7ef61ae68efc75`。
 
 ## 副作用与风险
 

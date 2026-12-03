@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_7d46e6b1.js`
 - 青龙命令：`node scripts/task_7d46e6b1.js`
 - 建议 Cron：`59 15 8 * * *`
-- 发布哈希：`e7ce111c4a05e34d1133b2090380099ece3258f0785d1cfbfa52bfe8b47eed14`
+- 发布哈希：`de75ad7898f43155845bf7b9c6e96852942e9c2d8da3f6e1517c93ca814b2dca`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -92,7 +92,7 @@ YSF_ACCOUNTS 每个非空行一个账号，Authorization 与 Cookie 必须属于
 
 ## 验证与兼容性
 
-SHA-256 `e7ce111c4a05e34d1133b2090380099ece3258f0785d1cfbfa52bfe8b47eed14`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7d46e6b18960482b`。
+SHA-256 `de75ad7898f43155845bf7b9c6e96852942e9c2d8da3f6e1517c93ca814b2dca`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/7d46e6b18960482b`。
 
 ## 副作用与风险
 

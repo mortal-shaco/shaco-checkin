@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/mifan_optimized.py`
 - 青龙命令：`python3 scripts/mifan_optimized.py`
 - 建议 Cron：`59 0 * * *`
-- 发布哈希：`61e39a6a58d7f448d2de360a97158ddc2dc39987546de346e0f47e99f179fd92`
+- 发布哈希：`63cf3b11502aad0e66e0c8a2cf9c48d10f3f24f202446fd36f27c5316fbecdf5`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -116,7 +116,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `61e39a6a58d7f448d2de360a97158ddc2dc39987546de346e0f47e99f179fd92`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/68feda0fb9579305`。
+SHA-256 `63cf3b11502aad0e66e0c8a2cf9c48d10f3f24f202446fd36f27c5316fbecdf5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/68feda0fb9579305`。
 
 ## 副作用与风险
 

@@ -1,50 +1,17 @@
 {
   "catalogId": "99686155ae0324e2",
-  "candidateSha256": "f834b311a74ad1a52b7e503b69730b00c493332a2ace80423e8594834a10f3aa",
+  "candidateSha256": "e02b0f69d10f0e5f2c3e32f74efe25df6672b9a7e8cce532099b4f8119be3488",
   "mode": "basic",
   "exitCode": 0,
   "businessResult": "not-verified",
-  "testedAt": "2026-12-02T12:27:25.559687+00:00",
+  "testedAt": "2026-12-03T03:02:14.385567+00:00",
   "checks": [
     "exact-hash",
     "syntax",
     "provenance",
     "license",
-    "usage-documentation"
+    "usage-documentation",
+    "logging-style-offline"
   ],
-  "offlineMock": {
-    "candidateSha256": "f834b311a74ad1a52b7e503b69730b00c493332a2ace80423e8594834a10f3aa",
-    "previousCandidateSha256": "96d8fc5359609bbb15bbb9e096c0e2f6a19db69070bcc1aa02002dc27e61ff32",
-    "publicSha256": "1cf7b529b850a99685b5cec07b2e409dffca54b5a5cf67a61b0a98f2abaed888",
-    "cron": "0 20 * * *",
-    "path": "scripts/easonfans_daily.py",
-    "sourceRedistributionVerified": true,
-    "realAccountRequests": 0,
-    "realWrites": 0,
-    "candidateMock": {
-      "path": ".cache/concentrated-release-20261202/python-public-text/mock-candidate-eason.log",
-      "sha256": "ba5ca712a4e92845b500eea6b93f2fba4be2879e919114e62f28ae3c27085c5f",
-      "passed": 5
-    },
-    "packaged": {
-      "sha256": "4a8906418d2af433cc5a6b88c015ab9565b888cdcc3a763ba4fcad0ece5277aa",
-      "mock": {
-        "path": ".cache/concentrated-release-20261202/python-public-text/mock-package-eason.log",
-        "sha256": "8fa10fc92d8d3df95b9b51aaac3b61c8bfd8f478a48b7654f290cd953c7e5eee",
-        "passed": 5
-      },
-      "cli": {
-        "explicit": {
-          "path": ".cache/concentrated-release-20261202/python-public-text/package-eason-explicit.log",
-          "sha256": "ea8a06918a48b2dee71261e2c4a554874b202a0e5f71239f73f2063907d47993",
-          "status": "dry-run"
-        },
-        "automatic": {
-          "path": ".cache/concentrated-release-20261202/python-public-text/package-eason-automatic.log",
-          "sha256": "a4389384eb25d64baa17b4c99709b6a4d232454da332fc44d961f47205bf578c",
-          "status": "dry-run"
-        }
-      }
-    }
-  }
+  "loggingStyle": "qinglong-account-progress-v3"
 }

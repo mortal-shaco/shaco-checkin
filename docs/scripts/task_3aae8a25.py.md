@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_3aae8a25.py`
 - 青龙命令：`python3 scripts/task_3aae8a25.py`
 - 建议 Cron：`47 0 * * *`
-- 发布哈希：`8c581236c3e66ba0ddc88a4e19330d835bce8a0ef8d10d55b11ec3722f0a3a52`
+- 发布哈希：`d2cba2a6f16dddb08ad0f6bbae301e74c6f6a74c4e432417f22a5a6e3009edb9`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -142,7 +142,7 @@ RAINYUN_ACCOUNT 每个非空行代表一个账号。推荐每行一个 JSON 对�
 
 ## 验证与兼容性
 
-SHA-256 `8c581236c3e66ba0ddc88a4e19330d835bce8a0ef8d10d55b11ec3722f0a3a52`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3aae8a254cd15cdd`。
+SHA-256 `d2cba2a6f16dddb08ad0f6bbae301e74c6f6a74c4e432417f22a5a6e3009edb9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3aae8a254cd15cdd`。
 
 ## 副作用与风险
 

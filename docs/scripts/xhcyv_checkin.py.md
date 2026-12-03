@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/xhcyv_checkin.py`
 - 青龙命令：`python3 scripts/xhcyv_checkin.py`
 - 建议 Cron：`5 10 * * *`
-- 发布哈希：`a2faa3dfcecb68d77774e3b764ab8715355372455a3e7a8c4a49feb402bdbf27`
+- 发布哈希：`7997ccc504a5ac773c6e54c0c59f5615453a36b73f5a57821e20c47cfa1e315e`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -140,7 +140,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `a2faa3dfcecb68d77774e3b764ab8715355372455a3e7a8c4a49feb402bdbf27`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/40d0b5035381a2e2`。
+SHA-256 `7997ccc504a5ac773c6e54c0c59f5615453a36b73f5a57821e20c47cfa1e315e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/40d0b5035381a2e2`。
 
 ## 副作用与风险
 

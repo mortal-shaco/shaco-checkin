@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/51cto_sign.js`
 - 青龙命令：`node scripts/51cto_sign.js`
 - 建议 Cron：`17 2 * * *`
-- 发布哈希：`981cadba8067e303746569e97c5b174824b5788b89c92a0b1a7ed423768c2e7a`
+- 发布哈希：`bb54b414d1b3ce1272a72eae383cacbaba22884d29dc72efe46fe70e9bb070e9`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -72,7 +72,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `981cadba8067e303746569e97c5b174824b5788b89c92a0b1a7ed423768c2e7a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d81ca9fcd4ad24e1`。
+SHA-256 `bb54b414d1b3ce1272a72eae383cacbaba22884d29dc72efe46fe70e9bb070e9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d81ca9fcd4ad24e1`。
 
 ## 副作用与风险
 

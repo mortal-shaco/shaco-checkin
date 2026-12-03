@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/enshan_checkin.py`
 - 青龙命令：`python3 scripts/enshan_checkin.py`
 - 建议 Cron：`59 1 * * *`
-- 发布哈希：`b0c8173bff82c4ed70927ce4df53193ff3a9fc0a028c043db2ea53e2fad690e9`
+- 发布哈希：`19a746056029a93305914be37dedc22e9c67cc3bca9f8836b1a5569bc2e8f795`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -147,7 +147,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b0c8173bff82c4ed70927ce4df53193ff3a9fc0a028c043db2ea53e2fad690e9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/bec8a601d5a51b0a`。
+SHA-256 `19a746056029a93305914be37dedc22e9c67cc3bca9f8836b1a5569bc2e8f795`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/bec8a601d5a51b0a`。
 
 ## 副作用与风险
 

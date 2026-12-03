@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/modelscope_daily.py`
 - 青龙命令：`python3 scripts/modelscope_daily.py`
 - 建议 Cron：`0 9 * * *`
-- 发布哈希：`2c4a803ff1266568e99927ea0276f2f9810db56d722f509c8f60471e0f2f6570`
+- 发布哈希：`728e88b985a8dc3a6a6c5b0a1b2ca7d2d818ca143db4cb154a06c7005f6bf841`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -178,7 +178,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2c4a803ff1266568e99927ea0276f2f9810db56d722f509c8f60471e0f2f6570`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2d3c603c8a58ed00`。
+SHA-256 `728e88b985a8dc3a6a6c5b0a1b2ca7d2d818ca143db4cb154a06c7005f6bf841`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/2d3c603c8a58ed00`。
 
 ## 副作用与风险
 
