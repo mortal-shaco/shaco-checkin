@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **312** 个脚本。返回 [`目录首页`](../README.md)。
+共 **313** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -1245,6 +1245,14 @@
 <td nowrap>20 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/mian.py.md">mian.py.md</a>（<code>docs/scripts/mian.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>Microsoft Rewards 积分与任务查询</td>
+<td><code>scripts/microsoftrewardsbot.py</code></td>
+<td><code>python3 scripts/microsoftrewardsbot.py</code></td>
+<td nowrap>28 8 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/microsoftrewardsbot.py.md">microsoftrewardsbot.py.md</a>（<code>docs/scripts/microsoftrewardsbot.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>米饭APP日常维护</td>

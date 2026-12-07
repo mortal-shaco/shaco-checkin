@@ -37991,6 +37991,140 @@
       }
     },
     {
+      "catalogId": "d2afa90a43ffce66",
+      "applicationKey": "gitlab.com/haigamingp/1::microsoftrewardsbot",
+      "checkProfile": {
+        "requiredEnv": [
+          "MS_REWARDS_COOKIE"
+        ],
+        "optionalEnv": [
+          "MS_REWARDS_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "MS_REWARDS_DRY_RUN": "1"
+        },
+        "liveEnv": {
+          "MS_REWARDS_DRY_RUN": "0"
+        },
+        "successPatterns": [
+          "Microsoft Rewards 查询成功"
+        ],
+        "features": [
+          "查询 Microsoft Rewards 可用积分余额，并在面板提供可公开显示的账号标识时展示该标识。",
+          "查询当天每日任务、打卡卡片及更多活动的完成情况。",
+          "查询桌面与 Edge 以及移动端的搜索积分进度。",
+          "按行处理多个账号，支持断网预演、结构化汇总和可选的青龙通知。"
+        ],
+        "sideEffects": [
+          "启用青龙通知且当前脚本匹配名单时，向面板配置的渠道发送一次脱敏汇总。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "Microsoft Rewards 积分与任务查询",
+      "path": "scripts/microsoftrewardsbot.py",
+      "sha256": "349973bdf7fb0f6767e36714b5de08f1434a993b05a5a0de14bba9ec66a16b6f",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "gitlab.com/haigamingP/1",
+        "branch": "main",
+        "commit": "3f67995bba2c9907ad2b24f5c6b9f1663d1d1da0",
+        "originalPath": "MicrosoftRewardsBot.py"
+      },
+      "cron": "28 8 * * *",
+      "command": "python3 scripts/microsoftrewardsbot.py",
+      "environment": [
+        {
+          "name": "MS_REWARDS_COOKIE",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "在浏览器手动登录 Microsoft Rewards 并打开积分面板。在开发者工具的网络面板中重新加载页面，找到发送到 rewards.microsoft.com 的面板文档请求，复制请求标头中 Cookie 的值到青龙环境变量。会话失效时重新登录并更新该值。",
+          "format": "每行一个账号，填写完整的 Cookie 请求标头值，保留分号和各字段值中的等号。使用换行分隔账号。"
+        },
+        {
+          "name": "MS_REWARDS_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "在青龙环境变量中设置。",
+          "format": "设为 1 时只在本地检查账号参数并输出预演汇总，设为 0 或省略时进行实际查询。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "如面板通知模块存放在自定义位置，填写该模块所在目录。",
+          "format": "存放 notify.py 的目录路径，仅在面板直接通知接口和可导入的通知模块均不可用时使用。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行对应一个账号。相同的 Cookie 行合并一次，各账号分别核验，任一账号失败时整体以非零状态退出。"
+      },
+      "dependencies": [],
+      "features": [
+        "查询 Microsoft Rewards 可用积分余额，并在面板提供可公开显示的账号标识时展示该标识。",
+        "查询当天每日任务、打卡卡片及更多活动的完成情况。",
+        "查询桌面与 Edge 以及移动端的搜索积分进度。",
+        "按行处理多个账号，支持断网预演、结构化汇总和可选的青龙通知。"
+      ],
+      "sideEffects": [
+        "启用青龙通知且当前脚本匹配名单时，向面板配置的渠道发送一次脱敏汇总。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/d2afa90a43ffce66",
+        "candidateSha256": "e7c1244f8f79a8dc92149463443c06ad87c92dc3f432c5ac32c925b25504cf92"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "e7c1244f8f79a8dc92149463443c06ad87c92dc3f432c5ac32c925b25504cf92",
+        "releaseSha256": "349973bdf7fb0f6767e36714b5de08f1434a993b05a5a0de14bba9ec66a16b6f",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-12-07T01:31:48.384764+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "e7c1244f8f79a8dc92149463443c06ad87c92dc3f432c5ac32c925b25504cf92",
+          "toCandidateSha256": "349973bdf7fb0f6767e36714b5de08f1434a993b05a5a0de14bba9ec66a16b6f",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "68feda0fb9579305",
       "applicationKey": "meefan-daily",
       "checkProfile": {
