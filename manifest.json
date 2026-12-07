@@ -16619,6 +16619,167 @@
       }
     },
     {
+      "catalogId": "871f4757d7477eb0",
+      "applicationKey": "katriyda/chaoji-aishixi::cx",
+      "checkProfile": {
+        "requiredEnv": [
+          "CX_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "CX_DATE",
+          "CX_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "CX_DRY_RUN": "1"
+        },
+        "liveEnv": {
+          "CX_DRY_RUN": "0"
+        },
+        "successPatterns": [
+          "(?m)^最终状态：签到状态查询完成"
+        ],
+        "features": [
+          "按北京时间查询当天或指定日期的个人实习签到状态，已签到时显示接口返回的有效签到时间。",
+          "逐个查询多账号，在日志中展示接口提供的可公开账号身份。",
+          "支持断网配置预演，正式执行后可通过青龙面板发送一次含各账号查询结果的脱敏摘要。"
+        ],
+        "sideEffects": [
+          "启用上架脚本通知时，向青龙面板配置的渠道发送一次脱敏摘要。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "超级爱实习签到状态查询",
+      "path": "scripts/clockin.py",
+      "sha256": "afd55bc789fffb58d4c9badb96ad18820d3a35f5370c1f675110f628d6cf1ee9",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "katriyda/chaoji-aishixi",
+        "branch": "master",
+        "commit": "757831380ac0a074c0cbcbdf94d9a25b0ce5ac56",
+        "originalPath": "cx/clockin.py",
+        "related": [
+          {
+            "catalogId": "8e7bdc6e646d201e",
+            "sha256": "f3733d9c31eff244a7390e07504bedb4ac88f686339e1aac9edce1b304ac480a",
+            "repository": "katriyda/chaoji-aishixi",
+            "url": "https://github.com/katriyda/chaoji-aishixi",
+            "branch": "master",
+            "commit": "757831380ac0a074c0cbcbdf94d9a25b0ce5ac56",
+            "originalPath": "cx/bjtime.py",
+            "license": "MIT"
+          },
+          {
+            "catalogId": "c2b569c123b2ed8b",
+            "sha256": "00d1e333ef8872e72ae3ae596ade0a3a4416074e997b386275b7b24d64923f7e",
+            "repository": "katriyda/chaoji-aishixi",
+            "url": "https://github.com/katriyda/chaoji-aishixi",
+            "branch": "master",
+            "commit": "757831380ac0a074c0cbcbdf94d9a25b0ce5ac56",
+            "originalPath": "cx/config.py",
+            "license": "MIT"
+          }
+        ]
+      },
+      "cron": "2,47 8 * * *",
+      "command": "python3 scripts/clockin.py",
+      "environment": [
+        {
+          "name": "CX_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "使用自己的账号登录超级爱实习官方签到页。从签到页面路径末尾读取计划编号。在浏览器开发者工具的网络面板中刷新该页，从发往 sx.chaoxing.com 的签到状态请求中复制 Cookie 请求头值。会话失效后，在官方页面重新登录再更新对应行。",
+          "format": "每个非空行填写同一账号的计划编号|Cookie 请求头值。只在第一个竖线处分隔，保留后续 Cookie 字符。Cookie 值使用原始的键值对及分号，不带 Cookie 请求头名称。"
+        },
+        {
+          "name": "CX_DATE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "查询指定日期时，填写该日期。留空时查询运行时的北京时间当天。",
+          "format": "按年、月、日填写，格式为 YYYY-MM-DD。"
+        },
+        {
+          "name": "CX_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "检查账号配置时填写一，以断网预演模式运行。默认正式查询。",
+          "format": "填写 1 开启断网预演，填写 0 正式查询。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "面板通知接口不可用且已有通知模块时，可选填青龙通知模块所在目录。",
+          "format": "填写现有 notify.py 所在的目录路径。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行配置一个账号的计划编号和 Cookie。仅合并计划编号和有序 Cookie 键值对均相同的记录。各项独立查询，任一项失败时进程退出码非零。"
+      },
+      "dependencies": [],
+      "features": [
+        "按北京时间查询当天或指定日期的个人实习签到状态，已签到时显示接口返回的有效签到时间。",
+        "逐个查询多账号，在日志中展示接口提供的可公开账号身份。",
+        "支持断网配置预演，正式执行后可通过青龙面板发送一次含各账号查询结果的脱敏摘要。"
+      ],
+      "sideEffects": [
+        "启用上架脚本通知时，向青龙面板配置的渠道发送一次脱敏摘要。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/871f4757d7477eb0",
+        "candidateSha256": "0a3ba775c63fb1ed36120c5d83095278e10609680dcfa83e1704e56169b8f1ed"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "0a3ba775c63fb1ed36120c5d83095278e10609680dcfa83e1704e56169b8f1ed",
+        "releaseSha256": "afd55bc789fffb58d4c9badb96ad18820d3a35f5370c1f675110f628d6cf1ee9",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-12-07T02:19:35.481490+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "0a3ba775c63fb1ed36120c5d83095278e10609680dcfa83e1704e56169b8f1ed",
+          "toCandidateSha256": "afd55bc789fffb58d4c9badb96ad18820d3a35f5370c1f675110f628d6cf1ee9",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "0b3d91e14d17bbc2",
       "applicationKey": "gbxh/automiyoushe::cloud",
       "checkProfile": {

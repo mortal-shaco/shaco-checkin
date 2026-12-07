@@ -1,6 +1,6 @@
 # 字母索引 · C
 
-共 **41** 个脚本。返回 [`目录首页`](../README.md)。
+共 **42** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -229,6 +229,14 @@
 <td nowrap>40 2 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/ck_oneplusbbs.py.md">ck_oneplusbbs.py.md</a>（<code>docs/scripts/ck_oneplusbbs.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>超级爱实习签到状态查询</td>
+<td><code>scripts/clockin.py</code></td>
+<td><code>python3 scripts/clockin.py</code></td>
+<td nowrap>2,47 8 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/clockin.py.md">clockin.py.md</a>（<code>docs/scripts/clockin.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>云原神每日签到</td>
