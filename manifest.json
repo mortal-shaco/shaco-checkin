@@ -34870,34 +34870,25 @@
         "dryRunEnv": {
           "LWFIP_DRY_RUN": "1"
         },
-        "liveEnv": {
-          "LWFIP_COOKIE_CACHE": "0",
-          "LWFIP_TIMEOUT": "30"
-        },
+        "liveEnv": {},
         "successPatterns": [
-          "最终状态 success",
-          "\"status\":\"success\""
+          "(?m)^TASK_SUMMARY=\\{\"status\":\"success\",\"accounts\":[1-9][0-9]*,\"success\":[1-9][0-9]*,\"failed\":0"
         ],
         "features": [
-          "使用本人官网正常登录取得的 Cookie，或在页面明确展示普通登录表单时提交用户名密码。",
-          "保留用户显式启用的私有会话缓存文件名、同源账户分区、列表格式和 0600 原子写入。先核验网站登录态，再复用会话。",
-          "读取官网 k_misign 签到状态与连续天数、等级、积分奖励、总天数。页面只提供一般签到入口时，需在官网完成验证或签到。",
-          "仅在官网签到控件明确表示无需验证时提交一次签到并从固定签到页回读结果。识别今日已签到及经过回读验证的成功回执。",
-          "服务验证、风控、限流或非同源跳转即停止后续请求。账号重试设置只用于只读请求出现暂时网络错误，写入永不通过重试再次提交。",
-          "现网 10:07 排期，保留原代理变量顺序、超时、只读失败重试和脱敏调试模式，同一来源账号按可核验会话去重。",
-          "断网预演校验配置及阶段计划；运行日志与已上架允许发送的通知使用同一条随机尾句。"
+          "使用本人正常登录取得的论坛 Cookie，或在官网明确提供普通登录表单时提交用户名和密码。核验登录态，显示官网返回的可公开账号名称或 UID。",
+          "验证同源的私有会话缓存，兼容维护版及上游按源站隔离的旧缓存。默认关闭，启用后才保存经官网核验的新会话。",
+          "读取官网 k_misign 签到状态、连续签到天数、签到等级、积分奖励和签到总天数。",
+          "官网明确提供免验证签到控件时仅提交一次，并从固定签到页面核验结果。已签到时直接记录完成。",
+          "遇到人机验证、年龄确认、访问限制或非同源跳转时停止论坛请求。只对暂时出错的只读请求按配置重试。",
+          "保留每日 10:07 排期、代理读取顺序、超时设置和脱敏调试。支持按行配置多个账号，合并可核实的重复账号。",
+          "提供断网预演、逐账号进度与结构化汇总。正式运行结束时按青龙通知设置投递一次脱敏汇总，通知与运行日志使用同一句尾句。"
         ],
         "sideEffects": [
-          "正式运行时用本人同源 Cookie 会话，或在网站提供普通无需验证的登录表单时提交本人账号密码。",
-          "仅当论坛明确提供无需验证的签到控件时提交一次签到；可读取本人签到状态与签到统计。",
-          "启用旧私有缓存后，只保存经官网核验的新会话，按原缓存命名原子替换本人文件。",
-          "仅脚本上架并匹配原通知选择时发送脱敏汇总。断网预演不调用服务、通知或缓存。"
-        ],
-        "requiredEnvAlternatives": {
-          "LWFIP_ACCOUNTS": [
-            "LWFIP_COOKIE"
-          ]
-        }
+          "正式运行时，官网明确提供普通登录表单且需要新会话时，为本人账号建立论坛会话。",
+          "正式运行时，官网明确提供免验证签到控件且账号尚未签到时，提交一次签到，可能增加论坛积分。",
+          "显式启用会话缓存后，原子写入已通过官网核验的本人会话私有文件，权限为 0600。",
+          "正式运行且启用上架脚本通知时，向已配置的青龙通知渠道投递一次脱敏汇总。"
+        ]
       },
       "postReview": {
         "decision": "pending",
@@ -34905,14 +34896,14 @@
       },
       "displayName": "老王FIP签到",
       "path": "scripts/laowangfip_checkin.py",
-      "sha256": "abbf6db01722210e51ab46194e16663c5d4d5dfd1ac3126ab398d49044b9f0fa",
+      "sha256": "744b60021f7a4aec08de25179e0d77be4801bcab18483042140dbca4e9be6092",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "zephyr-xiao/qinglong-script",
         "branch": "main",
-        "commit": "faba139086e3fc0c3f86b0cc9281b126947353e3",
+        "commit": "67bb94726b69c08f6714daee200dc8b3a65a7650",
         "originalPath": "laowangfip_checkin/laowangfip_checkin.py"
       },
       "cron": "7 10 * * *",
@@ -34922,8 +34913,8 @@
           "name": "LWFIP_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "在本人论坛账号内正常登录后取得官方会话 Cookie；页面提供普通登录时也可使用本人用户名和密码。",
-          "format": "每个非空行填写 用户名#密码（只分割首个 #）或 cookie:完整 Cookie。Cookie 须包含论坛 auth 或 saltkey 字段。",
+          "howToGet": "在论坛官网完成正常登录，在浏览器开发者工具的网络面板复制本人已登录请求的完整 Cookie。官网提供普通登录表单时可填写本人用户名和密码。",
+          "format": "每个非空行填写用户名#密码，或填写 cookie:完整 Cookie。只按首个 # 分割用户名和密码，保留密码中的 #、& 等字符。Cookie 需含论坛 auth 或 saltkey 字段。",
           "alternatives": [
             "LWFIP_COOKIE"
           ]
@@ -34934,7 +34925,7 @@
           "sensitive": true,
           "aliasOf": "LWFIP_ACCOUNTS",
           "howToGet": "从本人已正常登录的官网请求复制本站完整 Cookie，勿公开。",
-          "format": "每个非空行一份完整 Cookie，可选备注|Cookie。带 auth 或 saltkey 字段。和规范变量中的账号合并并去重。"
+          "format": "每个非空行一份完整 Cookie，可选备注|Cookie。需含论坛 auth 或 saltkey 字段。与 LWFIP_ACCOUNTS 合并，确认相同账号时去重。"
         },
         {
           "name": "LWFIP_DRY_RUN",
@@ -34997,7 +34988,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "显式启用兼容旧的本站私有会话缓存。",
-          "format": "布尔值，默认 false。按源站和用户名的原哈希命名、权限 0600。会话通过官网核验后原子保存。"
+          "format": "布尔值，默认关闭。仅兼容同源、本人所有且权限 0600 的私有缓存。验证成功的新会话按维护版文件名原子保存。"
         },
         {
           "name": "LWFIP_NOTIFY",
@@ -35032,32 +35023,32 @@
           "required": false,
           "sensitive": false,
           "howToGet": "可选填写青龙已有 notify.py 或 sendNotify.js 所在目录，仅用于通知集成。",
-          "format": "目录路径，优先尝试导入 notify.send，随后查找本目录、/ql/data/scripts、/ql/scripts。通知失败保留业务退出码，预演仅模拟投递。"
+          "format": "目录路径。优先使用青龙 QLAPI.systemNotify，其次查找可导入的 notify、指定目录及青龙脚本目录中的通知组件。通知结果不影响业务退出码。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行一个用户名#密码账号，仅按首个 # 切分并保留完整密码。错误行记为失败，其余账号继续，任一账号失败整体非零退出。"
+        "rule": "每个非空行一个账号，合并规范变量与迁移变量。仅在凭据或官网账号身份可确认相同后去重。错误行记为失败，其余账号继续。任何账号失败时整体非零退出。遇到论坛要求验证或限制访问时停止后续论坛请求。"
       },
       "dependencies": [
         "requests",
         "PySocks"
       ],
       "features": [
-        "使用本人官网正常登录取得的 Cookie，或在页面明确展示普通登录表单时提交用户名密码。",
-        "保留用户显式启用的私有会话缓存文件名、同源账户分区、列表格式和 0600 原子写入。先核验网站登录态，再复用会话。",
-        "读取官网 k_misign 签到状态与连续天数、等级、积分奖励、总天数。页面只提供一般签到入口时，需在官网完成验证或签到。",
-        "仅在官网签到控件明确表示无需验证时提交一次签到并从固定签到页回读结果。识别今日已签到及经过回读验证的成功回执。",
-        "服务验证、风控、限流或非同源跳转即停止后续请求。账号重试设置只用于只读请求出现暂时网络错误，写入永不通过重试再次提交。",
-        "现网 10:07 排期，保留原代理变量顺序、超时、只读失败重试和脱敏调试模式，同一来源账号按可核验会话去重。",
-        "断网预演校验配置及阶段计划；运行日志与已上架允许发送的通知使用同一条随机尾句。"
+        "使用本人正常登录取得的论坛 Cookie，或在官网明确提供普通登录表单时提交用户名和密码。核验登录态，显示官网返回的可公开账号名称或 UID。",
+        "验证同源的私有会话缓存，兼容维护版及上游按源站隔离的旧缓存。默认关闭，启用后才保存经官网核验的新会话。",
+        "读取官网 k_misign 签到状态、连续签到天数、签到等级、积分奖励和签到总天数。",
+        "官网明确提供免验证签到控件时仅提交一次，并从固定签到页面核验结果。已签到时直接记录完成。",
+        "遇到人机验证、年龄确认、访问限制或非同源跳转时停止论坛请求。只对暂时出错的只读请求按配置重试。",
+        "保留每日 10:07 排期、代理读取顺序、超时设置和脱敏调试。支持按行配置多个账号，合并可核实的重复账号。",
+        "提供断网预演、逐账号进度与结构化汇总。正式运行结束时按青龙通知设置投递一次脱敏汇总，通知与运行日志使用同一句尾句。"
       ],
       "sideEffects": [
-        "正式运行时用本人同源 Cookie 会话，或在网站提供普通无需验证的登录表单时提交本人账号密码。",
-        "仅当论坛明确提供无需验证的签到控件时提交一次签到；可读取本人签到状态与签到统计。",
-        "启用旧私有缓存后，只保存经官网核验的新会话，按原缓存命名原子替换本人文件。",
-        "仅脚本上架并匹配原通知选择时发送脱敏汇总。断网预演不调用服务、通知或缓存。"
+        "正式运行时，官网明确提供普通登录表单且需要新会话时，为本人账号建立论坛会话。",
+        "正式运行时，官网明确提供免验证签到控件且账号尚未签到时，提交一次签到，可能增加论坛积分。",
+        "显式启用会话缓存后，原子写入已通过官网核验的本人会话私有文件，权限为 0600。",
+        "正式运行且启用上架脚本通知时，向已配置的青龙通知渠道投递一次脱敏汇总。"
       ],
       "review": {
         "staticPassed": true,
@@ -35070,20 +35061,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/91d3322eb735e2d2",
-        "candidateSha256": "1dde91b2cde619d47d159515cfd37dca79a6c62bbb2cac66452fe51718906ac5"
+        "candidateSha256": "6b147089d6b7b8155507fe34be4cdb06d49f413b715849de5228dc4cc1a3af67"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "1dde91b2cde619d47d159515cfd37dca79a6c62bbb2cac66452fe51718906ac5",
-        "releaseSha256": "abbf6db01722210e51ab46194e16663c5d4d5dfd1ac3126ab398d49044b9f0fa",
+        "validatedSha256": "6b147089d6b7b8155507fe34be4cdb06d49f413b715849de5228dc4cc1a3af67",
+        "releaseSha256": "744b60021f7a4aec08de25179e0d77be4801bcab18483042140dbca4e9be6092",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:14.229887+00:00",
+          "approvedAt": "2026-12-07T03:03:29.690124+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "1dde91b2cde619d47d159515cfd37dca79a6c62bbb2cac66452fe51718906ac5",
-          "toCandidateSha256": "abbf6db01722210e51ab46194e16663c5d4d5dfd1ac3126ab398d49044b9f0fa",
+          "fromCandidateSha256": "6b147089d6b7b8155507fe34be4cdb06d49f413b715849de5228dc4cc1a3af67",
+          "toCandidateSha256": "744b60021f7a4aec08de25179e0d77be4801bcab18483042140dbca4e9be6092",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -48092,6 +48083,178 @@
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
           "fromCandidateSha256": "5147cefa38619158dab95266e5ac79493aaf8599ba9e08f63791525b6244bea5",
           "toCandidateSha256": "79e41fb05a490fce7e98e4ec0dc2374a5d396728d4efd65e977031faea345816",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
+      "catalogId": "e2859042f88db442",
+      "applicationKey": "erximou-cmyk/changpei-auto-sign::run",
+      "checkProfile": {
+        "requiredEnv": [
+          "CP_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "CP_AUTHORIZATION",
+          "CP_TOKEN",
+          "CP_COOKIE",
+          "CP_DRY_RUN",
+          "CP_ENABLE_SIGN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "dryRunEnv": {
+          "CP_DRY_RUN": "1"
+        },
+        "liveEnv": {},
+        "successPatterns": [
+          "签到状态查询成功",
+          "今日已经签到，无需重复签到",
+          "今日签到成功，复查已确认"
+        ],
+        "features": [
+          "查询今日签到状态、连续和累计签到天数、本月签到天数和日期。",
+          "可选执行每日签到，以北京时间判断签到日期，已签到时跳过，提交后复查服务端记录。",
+          "支持青龙多账号、旧版三个环境变量迁移、只读查询和断网预演。",
+          "输出具备分阶段结果的脱敏结构化汇总，并按青龙配置发送一次通知。"
+        ],
+        "sideEffects": [
+          "显式开启 CP_ENABLE_SIGN 且确认当日未签到时，提交该账号当日的长佩文学签到，更新该账号签到记录与统计。",
+          "在真实运行且青龙通知开启时，将一份脱敏汇总发送至所配置的通知渠道。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "长佩文学签到",
+      "path": "scripts/run.py",
+      "sha256": "2087ef8a67cf52078b13c8a29be8b6feb6a749213358f00e43c11f862f77e025",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "erximou-cmyk/changpei-auto-sign",
+        "branch": "main",
+        "commit": "baa4b2a93eaed28f0fca7163f5b57d63b75c0f83",
+        "originalPath": "run.py"
+      },
+      "cron": "3 0 * * *",
+      "command": "python3 scripts/run.py",
+      "environment": [
+        {
+          "name": "CP_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "alternatives": [],
+          "howToGet": "用自己的账号登录长佩文学官网 https://www.gongzicp.com，打开浏览器开发者工具的网络面板，再刷新签到页 /user/sign。选中同站点的 GET /webapi/user/getSignDate，从请求标头复制 Authorization、Token、Cookie 的完整值。在青龙新建此环境变量。若接口提示会话刷新，请重新登录并重新获取同一请求的三个值。",
+          "format": "每行填写一个完整的 JSON 对象，仅含 authorization、token、cookie 三个字符串字段。保持三者属于同一请求与同一账号，保留 Authorization 的已有前缀、Cookie 中的分号与等号，并按 JSON 规则转义值中的引号和反斜线。使用半角双引号，账号之间换行，不加外层数组或逗号。"
+        },
+        {
+          "name": "CP_AUTHORIZATION",
+          "required": false,
+          "sensitive": true,
+          "aliasOf": "CP_ACCOUNTS",
+          "howToGet": "旧版迁移项，从同一条签到查询请求复制 Authorization；必须和 CP_TOKEN、CP_COOKIE 一起设置。",
+          "format": "单行完整请求头值，保留已有前缀。"
+        },
+        {
+          "name": "CP_TOKEN",
+          "required": false,
+          "sensitive": true,
+          "aliasOf": "CP_ACCOUNTS",
+          "howToGet": "旧版迁移项，从同一条签到查询请求复制 Token；必须和 CP_AUTHORIZATION、CP_COOKIE 一起设置。",
+          "format": "单行完整请求头值。"
+        },
+        {
+          "name": "CP_COOKIE",
+          "required": false,
+          "sensitive": true,
+          "aliasOf": "CP_ACCOUNTS",
+          "howToGet": "旧版迁移项，从同一条签到查询请求复制 Cookie；必须和 CP_AUTHORIZATION、CP_TOKEN 一起设置。",
+          "format": "单行完整请求头值，保留分号和等号。"
+        },
+        {
+          "name": "CP_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "离线检查账号配置和日志时在青龙设置此开关。",
+          "format": "填写 1、true、yes 或 on 开启。留空或填写 0、false、no、off 关闭。预演不发送账号请求、文案请求或通知。"
+        },
+        {
+          "name": "CP_ENABLE_SIGN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要任务自动写入本人账号的当日签到记录时，在青龙显式开启。命令行仍可使用 --check-only 强制只读。",
+          "format": "填写 1、true、yes 或 on 开启签到。留空或填写 0、false、no、off 时仅查询。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙系统通知入口不可用、且面板在自定义位置提供 notify.py 时才设置。",
+          "format": "填写该通知文件所在的目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "CP_ACCOUNTS 每个非空行对应一个账号。三个旧变量可同时提供一组旧账号配置，与新配置一起运行。仅合并三个凭据完全一致的账号。无效账号单独报错，其余账号继续。"
+      },
+      "dependencies": [],
+      "features": [
+        "查询今日签到状态、连续和累计签到天数、本月签到天数和日期。",
+        "可选执行每日签到，以北京时间判断签到日期，已签到时跳过，提交后复查服务端记录。",
+        "支持青龙多账号、旧版三个环境变量迁移、只读查询和断网预演。",
+        "输出具备分阶段结果的脱敏结构化汇总，并按青龙配置发送一次通知。"
+      ],
+      "sideEffects": [
+        "显式开启 CP_ENABLE_SIGN 且确认当日未签到时，提交该账号当日的长佩文学签到，更新该账号签到记录与统计。",
+        "在真实运行且青龙通知开启时，将一份脱敏汇总发送至所配置的通知渠道。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/e2859042f88db442",
+        "candidateSha256": "a64d1cab77a265e6a7a1ac26f105dc51810a0546edb832c81f8cf6ca588440b5"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "a64d1cab77a265e6a7a1ac26f105dc51810a0546edb832c81f8cf6ca588440b5",
+        "releaseSha256": "2087ef8a67cf52078b13c8a29be8b6feb6a749213358f00e43c11f862f77e025",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-12-07T03:02:18.554447+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "a64d1cab77a265e6a7a1ac26f105dc51810a0546edb832c81f8cf6ca588440b5",
+          "toCandidateSha256": "2087ef8a67cf52078b13c8a29be8b6feb6a749213358f00e43c11f862f77e025",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

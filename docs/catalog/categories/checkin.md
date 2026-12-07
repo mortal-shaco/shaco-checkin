@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **314** 个脚本。返回 [`目录首页`](../README.md)。
+共 **315** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -1573,6 +1573,14 @@
 <td nowrap>20 10 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/rpg66.js.md">rpg66.js.md</a>（<code>docs/scripts/rpg66.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>长佩文学签到</td>
+<td><code>scripts/run.py</code></td>
+<td><code>python3 scripts/run.py</code></td>
+<td nowrap>3 0 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/run.py.md">run.py.md</a>（<code>docs/scripts/run.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>eatASMR每日签到</td>
