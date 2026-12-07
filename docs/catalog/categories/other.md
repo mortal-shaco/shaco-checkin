@@ -1,6 +1,6 @@
 # 分类索引 · 其他
 
-共 **23** 个脚本。返回 [`目录首页`](../README.md)。
+共 **24** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -149,6 +149,14 @@
 <td nowrap>49 * * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/screen_logger.py.md">screen_logger.py.md</a>（<code>docs/scripts/screen_logger.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>四川大学健康每日报</td>
+<td><code>scripts/scu_covid.py</code></td>
+<td><code>python3 scripts/scu_covid.py</code></td>
+<td nowrap>1 0 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/scu_covid.py.md">scu_covid.py.md</a>（<code>docs/scripts/scu_covid.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>SSL证书检查</td>

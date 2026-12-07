@@ -6,7 +6,7 @@
 | --- | --- |
 | 上架 | 2 |
 | 已检查 | 0 |
-| 待检查 | 361 |
+| 待检查 | 362 |
 
 ## 字母索引
 
@@ -19,7 +19,7 @@
 - [社区](categories/community.md)（2）
 - [AI服务](categories/ai.md)（16）
 - [影音](categories/video.md)（2）
-- [其他](categories/other.md)（23）
+- [其他](categories/other.md)（24）
 
 ## 其他入口
 

@@ -1887,6 +1887,14 @@
 <td><a href="../scripts/screen_logger.py.md">screen_logger.py.md</a>（<code>docs/scripts/screen_logger.py.md</code>）</td>
 </tr>
 <tr>
+<td nowrap>四川大学健康每日报</td>
+<td><code>scripts/scu_covid.py</code></td>
+<td><code>python3 scripts/scu_covid.py</code></td>
+<td nowrap>1 0 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/scu_covid.py.md">scu_covid.py.md</a>（<code>docs/scripts/scu_covid.py.md</code>）</td>
+</tr>
+<tr>
 <td nowrap>申工社每日任务</td>
 <td><code>scripts/sgs.py</code></td>
 <td><code>python3 scripts/sgs.py</code></td>
