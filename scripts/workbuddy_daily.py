@@ -202,7 +202,7 @@ import urllib.request, urllib.error, urllib.parse, types
 
 _QL_LOG_TITLE = 'WorkBuddy 国内版日常维护'
 _QL_LOG_MODE_VARS = ('WORKBUDDY_DRY_RUN',)
-_QL_LOG_SCHEMA = (('steps',), ('',), ('accounts', 'accountCount', 'accountsTotal', 'accounts_total', 'accountTotal', 'account_count', 'configuredAccounts', 'totalAccounts'))
+_QL_LOG_SCHEMA = (('steps',), ('dailyAccountOutcomes', ''), ('accounts', 'accountCount', 'accountsTotal', 'accounts_total', 'accountTotal', 'account_count', 'configuredAccounts', 'totalAccounts'))
 # qinglong-human-log: begin
 import datetime as _ql_log_datetime
 import atexit as _ql_log_atexit
@@ -2995,11 +2995,17 @@ class TaskResults:
             self.note('请核对本入口的凭据与运行参数')
         summary['task_details'] = self.details
         summary['business_results'] = {str(key): value for key, value in self.business.items()}
-        body = ['账号总数%d，成功%d，失败%d；%s' % (
-            summary['accounts'], summary.get('succeeded', summary.get('success', 0)),
-            summary['failed'], summary['status'])]
-        if 'skippedAccounts' in summary:
-            body[0] += '；跳过%d' % summary['skippedAccounts']
+        daily_outcomes = summary.get('dailyAccountOutcomes')
+        if daily_outcomes is not None:
+            body = ['账号总数%d，成功%d，已完成%d，跳过%d，失败%d，预演通过%d' % (
+                summary['accounts'], daily_outcomes['success'], daily_outcomes['already'],
+                daily_outcomes['skipped'], daily_outcomes['failed'], daily_outcomes['dryRunPassed'])]
+        else:
+            body = ['账号总数%d，成功%d，失败%d；%s' % (
+                summary['accounts'], summary.get('succeeded', summary.get('success', 0)),
+                summary['failed'], summary['status'])]
+            if 'skippedAccounts' in summary:
+                body[0] += '；跳过%d' % summary['skippedAccounts']
         for name, counts in self.details.items():
             if not any(counts.values()):
                 continue
@@ -4023,6 +4029,7 @@ sys.exit(2)
 NOTIFY_SIGNIN = ('51413af773dd1c9a', 'get_token/signin.py', 'signin.py')
 NOTIFY_LOCAL = ('022a9a680ac352c1', 'local_daily.py', 'scripts/local_daily.py')
 NOTIFY_DAILY = ('8c708da8ec0eff30', 'cdf18dad86c644b6', '437220302cb75855',
+                'a704149a605c799a', 'legacy/wb_daily_checkin.py',
                 'scripts/workbuddy_checkin.py', 'workbuddy_checkin.py',
                 'scripts/wb_daily_checkin.py', 'wb_daily_checkin.py')
 
@@ -5672,12 +5679,14 @@ def buddy_cookie_main():
 
 
 # 合并来源：Keefe-Hu/WB-daily-checkin，scripts/wb_daily_checkin.py（MIT）。
+# 桌面登录有效期保护参考：Guyzn/workbuddy-daily-checkin，legacy/wb_daily_checkin.py（MIT）。
 # --daily-checkin 为独立积分入口，兼容 --token 与 WB_DAILY_CHECKIN_TOKEN。
 # 每行原始令牌、uid+token（仅首个+分割）或含 token/uid/org/domain 的单行 JSON。
 # 令牌从本人官方请求 Authorization Bearer 或客户端 auth.accessToken/access_token 获取。
 # 可选本机登录文件位于各系统应用数据目录 CodeBuddyExtension/Data/Public/auth/。
 # macOS 为 ~/Library/Application Support；Windows 为 LOCALAPPDATA/APPDATA；
 # Linux 为 XDG_DATA_HOME 或 ~/.local/share；文件名 workbuddy-desktop.info。
+# 也可逐行传入国内版明文 auth/account JSON。该格式只使用访问凭据，临期一天停止该账号。
 # 环境变量凭据足以独立执行，无需本机客户端。断网预演仍需占位凭据。
 # 此入口可沿用来源发布计划 38 9 * * *；主日常仍为 59 7,12 * * *。
 # WB_DAILY_CHECKIN_DRY_RUN=1 或 WORKBUDDY_DRY_RUN=1 完全断网。
@@ -5734,6 +5743,10 @@ class daily_NoRedirect(daily_HTTPRedirectHandler):
         return None
 daily__NO_REDIRECT = daily_NoRedirect()
 
+class DailyAccountRestricted(ValueError):
+    def __init__(self):
+        super().__init__('官方拒绝访问或限流，请核对凭据和官方状态')
+
 def daily__login_path(home=None, platform=daily_sys.platform):
     home = daily_Path.home() if home is None else daily_Path(home)
     if platform == 'darwin':
@@ -5771,9 +5784,7 @@ def daily__read_token(path):
         raise ValueError('登录文件缺少 auth 字段')
     return data
 
-def daily__credentials(token=None):
-    if token:
-        return {'token': token.strip(), 'uid': '', 'org': '', 'domain': ''}
+def daily_local_login():
     data = None
     for path in daily__login_path():
         if path.is_symlink():
@@ -5790,19 +5801,39 @@ def daily__credentials(token=None):
     if data is None:
         tried = ' | '.join((str(p) for p in daily__login_path()))
         raise ValueError(f'未找到登录文件，已尝试：{tried}')
+    return data
+
+
+def daily_desktop_credentials(data, *, from_local_file):
     auth = data.get('auth') if isinstance(data.get('auth'), dict) else {}
+    account = data.get('account') if isinstance(data.get('account'), dict) else {}
+    if data.get('disabled') is True or data.get('excluded') is True or data.get('enabled') is False:
+        raise ValueError('桌面账号配置为禁用')
+    if not from_local_file:
+        region = str(account.get('region') or data.get('region') or '').strip().lower()
+        domain = str(auth.get('domain') or account.get('domain') or data.get('domain') or '')
+        if region not in ('', 'cn', 'mainland') or re.search(r'(?:codebuddy\.com|workbuddy\.ai)(?:[/:]|$)', domain, re.I):
+            raise ValueError('每日积分入口的桌面凭据仅支持国内版')
     raw = auth.get('accessToken') or auth.get('access_token') or ''
     if not isinstance(raw, str):
         raise ValueError('登录文件令牌必须为字符串')
     raw = raw.strip()
-    if '+' in raw:
-        (uid_part, raw) = (p.strip() for p in raw.split('+', 1))
-    else:
-        uid_part = ''
+    uid = str(account.get('uid') or account.get('id') or '').strip()
+    if from_local_file:
+        prefix, separator, tail = raw.partition('+')
+        if separator and (not uid or prefix.strip() == uid):
+            uid, raw = prefix.strip(), tail.strip()
     if not raw:
         raise ValueError('登录文件缺少 access token')
-    account = data.get('account') if isinstance(data.get('account'), dict) else {}
-    return {'token': raw, 'uid': str(account.get('uid') or account.get('id') or uid_part).strip(), 'org': str(account.get('enterpriseId') or account.get('enterprise_id') or '').strip(), 'domain': str(auth.get('domain') or data.get('domain') or '').strip()}
+    cred = {'token': raw, 'uid': uid,
+            'org': str(account.get('enterpriseId') or account.get('enterprise_id') or '').strip(),
+            'domain': str(auth.get('domain') or data.get('domain') or '').strip()}
+    if not from_local_file or 'expiresAt' in auth:
+        expiry = auth.get('expiresAt')
+        if type(expiry) is not int or not 10**11 <= expiry <= 253402300799000:
+            raise ValueError('桌面登录的 auth.expiresAt 必须是有效的毫秒时间戳')
+        cred['desktop_expiry'] = expiry / 1000
+    return cred
 
 def daily__headers(cred):
     head = {'Authorization': f"Bearer {cred['token']}", 'Accept': 'application/json', 'Content-Type': 'application/json'}
@@ -5823,26 +5854,29 @@ def daily_safe_text(value):
     text = daily_re.sub('(?i)(?:bearer\\s+\\S+|(?:token|cookie|session|authorization|device[_-]?id)\\s*[:=]\\s*\\S+)', '[已隐藏]', text)
     return daily_re.sub('(?<!\\d)(?:\\+?86[- ]?)?1[3-9]\\d{9}(?!\\d)', '[手机号已隐藏]', text)
 
-def daily_credentials(line):
-    if line.lstrip().startswith('{'):
+def daily_credentials(line, *, from_local_file=False):
+    if from_local_file or line.lstrip().startswith('{'):
         try:
-            value = daily_json.loads(line)
+            value = line if from_local_file else daily_json.loads(line)
         except ValueError:
             raise ValueError('账号 JSON 格式错误') from None
         if not isinstance(value, dict):
             raise ValueError('账号必须为 JSON 对象')
-        cred = {key: value.get(key, '') for key in ('token', 'uid', 'org', 'domain')}
-        if not all((isinstance(v, str) for v in cred.values())):
-            raise ValueError('账号字段必须是字符串')
-        cred = {key: v.strip() for (key, v) in cred.items()}
-        if 'refreshToken' in value or 'expiresAt' in value:
-            refresh = value.get('refreshToken', '')
-            expires = value.get('expiresAt')
-            if not isinstance(refresh, str):
-                raise ValueError('长效令牌必须是字符串')
-            if expires is not None and type(expires) not in (str, int):
-                raise ValueError('过期时间必须为秒或毫秒时间戳')
-            cred.update(refresh=refresh.strip(), expires=expires)
+        if from_local_file or ('auth' in value and not (value.get('token') or value.get('refreshToken'))):
+            cred = daily_desktop_credentials(value, from_local_file=from_local_file)
+        else:
+            cred = {key: value.get(key, '') for key in ('token', 'uid', 'org', 'domain')}
+            if not all((isinstance(v, str) for v in cred.values())):
+                raise ValueError('账号字段必须是字符串')
+            cred = {key: v.strip() for (key, v) in cred.items()}
+            if 'refreshToken' in value or 'expiresAt' in value:
+                refresh = value.get('refreshToken', '')
+                expires = value.get('expiresAt')
+                if not isinstance(refresh, str):
+                    raise ValueError('长效令牌必须是字符串')
+                if expires is not None and type(expires) not in (str, int):
+                    raise ValueError('过期时间必须为秒或毫秒时间戳')
+                cred.update(refresh=refresh.strip(), expires=expires)
     else:
         cred = {'token': line.strip(), 'uid': '', 'org': '', 'domain': ''}
         if '+' in cred['token']:
@@ -5873,9 +5907,13 @@ def daily_post(url, headers, readonly=False, allow_already=False):
             body = daily_json.loads(raw)
             if not isinstance(body, dict):
                 raise ValueError('响应必须是 JSON 对象')
+            if workbuddy_restricted(200, body) or str(body.get('code')) == '401':
+                raise DailyAccountRestricted()
             return body
         except daily_HTTPError as exc:
             with exc:
+                if exc.code in (401, 403, 429):
+                    raise DailyAccountRestricted() from None
                 if allow_already and exc.code in (400, 409):
                     raw = exc.read(1048577)
                     try:
@@ -5945,21 +5983,23 @@ def daily_probe(headers, host=None):
                     return {'today_checked_in': True}
                 if daily_compat_code_ok(body):
                     fields = dict(body, **data) if isinstance(data, dict) else body.copy()
-                    if daily_checked(fields) is not None:
+                    if daily_checked(fields) is not None or fields.get('active') is False:
                         daily_identity(body)
                         daily_identity(data)
                         daily_log(f'状态接口 {index}：查询成功')
                         return fields
                 daily_log(f'状态接口 {index}：业务码或签到状态字段无效，继续兜底')
                 continue
-            if daily_code_ok(body) and isinstance(data, dict) and (daily_checked(data) is not None):
+            if (daily_code_ok(body) and isinstance(data, dict)
+                    and (daily_checked(data) is not None or data.get('active') is False)):
+                daily_identity(body)
                 daily_identity(data)
                 daily_log(f'状态接口 {index}：查询成功')
                 return data
             daily_log(f'状态接口 {index}：业务码或签到状态字段无效，继续兜底')
+        except DailyAccountRestricted:
+            raise
         except ValueError as exc:
-            if host is not None and str(exc).startswith(('HTTP 401，', 'HTTP 403，')):
-                raise ValueError('签到状态认证失败，请更新本人凭据') from None
             daily_log(f'状态接口 {index}：{exc}，继续兜底')
     return None
 
@@ -5971,12 +6011,12 @@ def daily_number(*values):
             return value
     return '-'
 
-def daily_compat_base():
+def daily_compat_base(default=daily_HOST):
     configured = next((os.getenv(key, '').strip() for key in
                        ('WB_DOMAIN', 'WORKBUDDY_DOMAIN', 'WORKBUDDY_AUTH_DOMAIN')
                        if os.getenv(key, '').strip()), '')
     if not configured:
-        return daily_HOST
+        return default
     parsed = urlparse(configured if '://' in configured else 'https://' + configured)
     if (parsed.scheme not in ('https', 'http') or parsed.netloc.lower() not in DAILY_COMPAT_HOSTS
             or parsed.path not in ('', '/') or parsed.query or parsed.fragment):
@@ -5984,6 +6024,11 @@ def daily_compat_base():
     return 'https://' + parsed.netloc.lower()
 
 def daily_compat_authenticate(cred, dry):
+    if 'desktop_expiry' in cred and not dry:
+        seconds_left = cred['desktop_expiry'] - daily_time.time()
+        business_values(桌面凭据剩余秒数=max(0, int(seconds_left)))
+        if seconds_left <= 86400:
+            raise ValueError('桌面访问凭据已过期或将在一天内到期，请重新登录后更新凭据')
     refresh = cred.get('refresh')
     if not refresh:
         try:
@@ -6038,7 +6083,8 @@ def daily_activity_balance(*responses):
 def daily_account_run(cred, index, dry, host=None, check_only=False, diagnose=False, source_output=False):
     started = daily_time.monotonic()
     steps = ('查询签到状态（双接口兜底）', '领取每日积分', '刷新活动及积分', '查询账户余额')
-    if host is not None:
+    checks_credentials = host is not None or 'desktop_expiry' in cred or 'expires' in cred
+    if checks_credentials:
         steps = ('检查凭据及按需兑换访问令牌',) + steps
     counts = dict(total=len(steps), success=0, already=0, skipped=0, failed=0)
     status = None
@@ -6051,7 +6097,7 @@ def daily_account_run(cred, index, dry, host=None, check_only=False, diagnose=Fa
     wallet = daily_BALANCE_URL if host is None else host + daily_BALANCE_URL[len(daily_HOST):]
     action = 'failed'
     for stage, name in enumerate(steps, 1):
-        step = stage if host is None else stage - 1
+        step = stage - int(checks_credentials)
         tick = daily_time.monotonic()
         TASK_RESULTS.begin(index, name)
         daily_log(f'账号 {index} 阶段 {stage}/{len(steps)}：{name}')
@@ -6067,7 +6113,7 @@ def daily_account_run(cred, index, dry, host=None, check_only=False, diagnose=Fa
             elif dry:
                 outcome = 'skipped'
                 daily_log('⏭️ 断网预演：检查参数和执行计划，不发起 HTTP，不领取积分')
-            elif host is not None and failed:
+            elif failed:
                 outcome = 'skipped'
                 daily_log('⏭️ 前置核验未通过')
             elif step == 1:
@@ -6096,8 +6142,8 @@ def daily_account_run(cred, index, dry, host=None, check_only=False, diagnose=Fa
                     activity = status
                     action = 'skip_inactive'
                     outcome = 'skipped'
-                    daily_log('⏭️ 官方活动已关闭，停止领取')
-                elif host is not None and status.get('active') is not True:
+                    business_result('官方活动已关闭，停止领取')
+                elif status.get('active') is not True or daily_checked(status) is not False:
                     raise ValueError('活动状态未知，停止领取')
                 else:
                     body = daily_post(claim, headers, allow_already=host is not None)
@@ -6160,10 +6206,11 @@ def daily_account_run(cred, index, dry, host=None, check_only=False, diagnose=Fa
             if step in (0, 1, 2):
                 outcome = 'failed'
                 failed = True
-                if host is not None and isinstance(exc, ValueError) and str(exc) in (
+                if isinstance(exc, ValueError) and str(exc) in (
+                        '桌面访问凭据已过期或将在一天内到期，请重新登录后更新凭据',
                         '短效令牌已过期，请更新本人凭据', '令牌续期缺少已核验的访问令牌',
-                        '签到状态认证失败，请更新本人凭据', '活动状态未知，停止领取'):
-                    daily_log('❌ ' + str(exc))
+                        '官方拒绝访问或限流，请核对凭据和官方状态', '活动状态未知，停止领取'):
+                    business_result(str(exc))
                 else:
                     daily_log('❌ 凭据、活动或签到结果未通过核验')
             else:
@@ -6171,12 +6218,16 @@ def daily_account_run(cred, index, dry, host=None, check_only=False, diagnose=Fa
                 daily_log('⚠️ 辅助查询失败，结果标为不可用')
         TASK_RESULTS.record(outcome)
         counts[outcome] += 1
-        daily_log(f'阶段 {stage} 结果：{outcome}，耗时 {daily_time.monotonic() - tick:.2f} 秒')
+        icon, label = {'success': ('✅', '成功'), 'already': ('☑️', '已完成'),
+                       'skipped': ('⏭️', '跳过'), 'failed': ('❌', '失败')}[outcome]
+        daily_log(f'{icon} 阶段 {stage}/{len(steps)}：{label}，耗时 {daily_time.monotonic() - tick:.2f} 秒')
     today = daily_number(activity.get('today_credit'), activity.get('todayCredit'), activity.get('daily_credit'), sign_data.get('credit'), sign_data.get('today_credit'))
     total = daily_number(activity.get('total_credits'), activity.get('totalCredits'), activity.get('total_credit'))
     streak = daily_number(sign_data.get('streak_days'), sign_data.get('streakDays'), activity.get('streak_days'), activity.get('streakDays'))
     act = daily_safe_text(activity.get('activity_name') or '-')
-    result = dict(status='dry-run' if dry else 'failed' if failed else 'already' if counts['already'] else 'success', success=not failed and (not dry), today_credit=today, total_credits=total, balance=daily_number(balance), streak_days=streak, activity_name=act)
+    account_status = ('failed' if failed else 'dry-run' if dry else 'already' if counts['already']
+                      else 'skipped' if action == 'skip_inactive' else 'success')
+    result = dict(status=account_status, success=account_status in ('success', 'already'), today_credit=today, total_credits=total, balance=daily_number(balance), streak_days=streak, activity_name=act)
     if host is not None:
         activity_balance = daily_activity_balance(sign_data, activity)
         if activity_balance is not None:
@@ -6199,12 +6250,11 @@ def daily_account_run(cred, index, dry, host=None, check_only=False, diagnose=Fa
     _ql_log_print('---')
     _ql_log_print(daily_json.dumps(result, ensure_ascii=False))
     daily_log(f"账号 {index} 统计：总任务 {len(steps)}，成功 {counts['success']}，已完成 {counts['already']}，跳过 {counts['skipped']}，失败 {counts['failed']}，耗时 {daily_time.monotonic() - started:.2f} 秒")
-    return (not failed, counts)
+    return account_status, counts
 
 def daily_run():
     started = daily_time.monotonic()
     dry = any((daily_os.getenv(key, '').strip().lower() in daily_TRUE for key in ('WB_DAILY_CHECKIN_DRY_RUN', 'WORKBUDDY_DRY_RUN')))
-    daily_log(f'========== {daily_TITLE} ==========')
     daily_log(f"开始时间：{daily_datetime.now():%Y-%m-%d %H:%M:%S}；模式：{('断网预演' if dry else '正式运行')}")
     parser = daily_argparse.ArgumentParser(description=daily_TITLE)
     parser.add_argument('--daily-checkin', action='store_true', help='独立每日积分入口')
@@ -6215,6 +6265,7 @@ def daily_run():
     parser.exit = lambda status=0, message=None: (_ for _ in ()).throw(ValueError('命令行参数错误'))
     parser.error = lambda message: (_ for _ in ()).throw(ValueError('命令行参数错误'))
     rows = []
+    from_local_file = False
     config_error = False
     started_config = daily_time.monotonic()
     no_notify = '--no-notify' in sys.argv[1:]
@@ -6252,8 +6303,8 @@ def daily_run():
                 break
         if not rows and (not dry):
             try:
-                local = daily__credentials()
-                rows = [daily_json.dumps(local)]
+                rows = [daily_local_login()]
+                from_local_file = True
             except (ValueError, OSError):
                 raise ValueError('请设置 WB_DAILY_CHECKIN_TOKEN；本机兼容登录文件不可用') from None
         if not rows:
@@ -6261,36 +6312,62 @@ def daily_run():
     except (ValueError, OSError):
         daily_log(f'❌ 配置错误：检查凭据、官方域名或命令行参数；耗时 {daily_time.monotonic() - started_config:.2f} 秒')
         config_error = True
-    daily_log(f'账号数量：{len(rows)}')
-    good = bad = 0
+    accounts = []
+    scopes = {}
+    if not config_error:
+        for line in rows:
+            try:
+                cred = daily_credentials(line, from_local_file=from_local_file)
+                account_host = host
+                if not from_local_file and 'desktop_expiry' in cred:
+                    account_host = daily_compat_base(default=BASE)
+                elif 'refresh' in cred or 'expires' in cred:
+                    account_host = daily_compat_base()
+            except (ValueError, OSError, RecursionError):
+                accounts.append((None, None))
+                continue
+            scope = (account_host or daily_HOST, *(cred.get(field) or '' for field in
+                     ('token', 'refresh', 'uid', 'org', 'domain')))
+            if scope in scopes:
+                existing = scopes[scope]
+                for field in ('desktop_expiry', 'expires'):
+                    if field not in existing and field in cred:
+                        existing[field] = cred[field]
+                if 'desktop_expiry' in cred:
+                    existing['desktop_expiry'] = min(existing['desktop_expiry'], cred['desktop_expiry'])
+                continue
+            scopes[scope] = cred
+            accounts.append((cred, account_host))
+    daily_log(f'账号数量：{len(accounts)}')
+    outcomes = dict.fromkeys(('success', 'already', 'skipped', 'failed', 'dryRunPassed'), 0)
     totals = dict(total=0, success=0, already=0, skipped=0, failed=0)
-    if config_error:
-        rows = []
-    for (index, line) in enumerate(rows, 1):
+    daily_SECRETS[:] = list(dict.fromkeys(daily_SECRETS))
+    for index, (cred, account_host) in enumerate(accounts, 1):
         account_start = daily_time.monotonic()
+        daily_log(f'账号 {index}/{len(accounts)} 开始')
         try:
-            cred = daily_credentials(line)
-            account_host = host
-            if 'refresh' in cred or 'expires' in cred:
-                account_host = daily_compat_base()
-            (ok, counts) = daily_account_run(cred, index, dry, account_host, check_only, args.diagnose, source_output)
-            good += int(ok)
-            bad += int(not ok)
+            if cred is None:
+                raise ValueError('凭据格式无效')
+            status, counts = daily_account_run(cred, index, dry, account_host, check_only, args.diagnose, source_output)
+            outcomes['dryRunPassed' if status == 'dry-run' else status] += 1
             for key in totals:
                 totals[key] += counts[key]
         except Exception:
             TASK_RESULTS.begin(index, '检查凭据及按需兑换访问令牌')
             TASK_RESULTS.record('failed')
-            bad += 1
+            outcomes['failed'] += 1
             totals['total'] += 1
             totals['failed'] += 1
             daily_log(f'❌ 账号 {index} 阶段 1（凭据检查）或执行失败，详细输入已隐藏')
             daily_log(f'账号 {index} 统计：总任务 1，成功 0，已完成 0，跳过 0，失败 1，耗时 {daily_time.monotonic() - account_start:.2f} 秒')
+    bad = outcomes['failed']
+    good = outcomes['success'] + outcomes['already']
     code = 1 if config_error or bad else 0
-    state = 'configuration-error' if config_error else 'partial-failure' if bad and good else 'failure' if bad else 'dry-run' if dry else 'success'
-    summary = dict(status=state, accounts=len(rows), success=good, failed=bad, subtasks=totals, mode='dry-run' if dry else 'live', exitCode=code)
-    daily_log('----------------------------------------')
-    daily_log(f'任务统计：账号 {len(rows)}，成功 {good}，失败 {bad}；子任务 {daily_json.dumps(totals, ensure_ascii=False)}')
+    state = ('configuration-error' if config_error else 'partial-failure' if bad and (good or outcomes['dryRunPassed'])
+             else 'failure' if bad else 'dry-run' if dry else 'success' if outcomes['success']
+             else 'already-complete' if outcomes['already'] else 'skipped')
+    summary = dict(status=state, accounts=len(accounts), success=good, failed=bad, subtasks=totals,
+                   mode='dry-run' if dry else 'live', exitCode=code, dailyAccountOutcomes=outcomes)
     summary['notification'] = TASK_RESULTS.attach(summary, dry, daily_TITLE, disabled=no_notify,
                                                   default_listed=False, selectors=NOTIFY_DAILY)
     delivery = summary['notification']
@@ -6298,9 +6375,7 @@ def daily_run():
         '已发送': 'sent', '断网预演已模拟': 'dry-run', '已关闭': 'disabled',
         '未被通知清单选中': 'disabled', '通知开关无效，已跳过': 'disabled',
     }.get(delivery, 'unavailable')
-    daily_log('通知状态：' + delivery)
     summary['elapsedSeconds'] = round(daily_time.monotonic() - started, 2)
-    daily_log(f"完成时间：{daily_datetime.now():%Y-%m-%d %H:%M:%S}；总耗时 {summary['elapsedSeconds']} 秒；最终状态：{state}")
     _ql_log_print('TASK_SUMMARY=' + daily_json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
     print(TASK_RESULTS.footer, flush=True)
     return code

@@ -70978,7 +70978,7 @@
         },
         "liveEnv": {},
         "successPatterns": [
-          "TASK_SUMMARY=[^\\r\\n]*\"status\":\"success\""
+          "(?m)最终状态：(?:成功|已完成|已签到)$"
         ],
         "features": [
           "国内默认任务保持每日签到、已达标成长奖励领取、猫猫旅行、Buddy信息和徽章查询；积分、用量、成长等级、能量、任务状态及两类连签保持可查询。",
@@ -71093,7 +71093,9 @@
           "保留独立 AI 积分旧排期时，规范青龙任务可用 `AICREDIT_ACCOUNTS= python3 scripts/workbuddy_daily.py`，仅本任务屏蔽旧账号名单。旧任务使用 --legacy-ai-credit，保留其原排期。",
           "到期播报按北京时间汇总每个账号自最早到期日起连续三个自然日将到期的有效积分，并提示两天内有积分到期的账号。",
           "七天内有积分到期时列出最早到期日相同的全部账号，按三天内到期积分从多到少提示优先使用，并保留原榜单排序及首选账号字段。",
-          "到期播报可同批查询规范逐行名单和配齐用户标识的旧单账号配置，仅合并身份与访问令牌均相同的记录。"
+          "到期播报可同批查询规范逐行名单和配齐用户标识的旧单账号配置，仅合并身份与访问令牌均相同的记录。",
+          "独立每日积分入口兼容逐行国内版桌面登录格式与原有令牌格式。桌面登录凭据已过期或剩余不超过一天时，在发请求前停止该账号并提示重新登录。已有本机文件提供有效期时同样检查，无需安装客户端即可通过环境变量执行。",
+          "独立每日积分入口在官方状态确认活动开放且今日未签到时才提交一次领取，并回读核验。官方明确关闭时即使未返回今日签到字段也跳过领取，未知状态或官方拒绝、限流时停止当前账号。"
         ],
         "sideEffects": [
           "国内默认任务可能每日签到、领取已完成成长任务奖励、领取已到达旅行奖励或派遣空闲 Buddy 旅行。",
@@ -71108,7 +71110,7 @@
           "显式选择开学季 claim 领取已完成活动奖励，选择 lottery 消耗指定上限以内的抽奖机会。",
           "显式选择开学季 growth 并授权时接取已知成长任务、发送小程序事件并领取达标奖励。",
           "加油站入口为未签到的账号领取每日奖励；服务端轮换 Cookie 时更新本轮内存会话。",
-          "每日积分入口为官方确认未签到且未明确关闭活动的账号领取每日积分。",
+          "每日积分入口仅对官方确认活动开放且今日未签到的账号提交一次领取。",
           "显式 --travel-auto 在已到达旅行领奖后满足派遣条件时可派遣下一次旅行。",
           "仅 --local-daily run 且服务端确认尚未签到时领取每日积分。",
           "仅显式选择 accept 时批量接取待接成长任务，改变任务接受状态。",
@@ -71128,7 +71130,7 @@
       },
       "displayName": "WorkBuddy 国内版日常维护",
       "path": "scripts/workbuddy_daily.py",
-      "sha256": "acfffc72f002463892084b287cf6bbf12b0117837f23c5078a6cbb1aecee46e5",
+      "sha256": "b02aa19a575979e3a9c2d544eb40fe4b0b24a15118f7292e0fb2b85e4f50e7f2",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -71439,6 +71441,16 @@
             "catalogId": "148c8e54992316c0",
             "sha256": "537a7e1e6031163fe4305857e4f0636714f9bcb1516d93d5b8ae34524235c692",
             "license": "MIT"
+          },
+          {
+            "repository": "Guyzn/workbuddy-daily-checkin",
+            "url": "https://github.com/Guyzn/workbuddy-daily-checkin.git",
+            "branch": "main",
+            "commit": "abe8fe3e0c62e6a93b35f999f0d243a084fc707f",
+            "originalPath": "legacy/wb_daily_checkin.py",
+            "catalogId": "a704149a605c799a",
+            "sha256": "ab1ab7e128cf09eabdf5edbf3a9ef5263ead6e4276a00e49b929fa2eeec5571e",
+            "license": "MIT"
           }
         ]
       },
@@ -71655,8 +71667,8 @@
           "name": "WB_DAILY_CHECKIN_TOKEN",
           "required": true,
           "sensitive": true,
-          "howToGet": "在本人已登录的 WorkBuddy 客户端登录信息中读取 auth.accessToken 或 auth.access_token；也可从本人向 https://www.codebuddy.cn 发起的已认证请求中获取 Authorization 的 Bearer 令牌部分。不要分享或公开这些值。macOS 文件位于 ~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info；Windows 位于 LOCALAPPDATA 或 APPDATA 下相同相对路径；Linux 位于 XDG_DATA_HOME 或 ~/.local/share 下相同相对路径。可在无客户端的青龙环境直接填写令牌，无需复制客户端或安装额外程序。长效令牌从本人 WorkBuddy 官方授权登录响应获取明文 refreshToken；加密信封不能直接使用。",
-          "format": "独立 --daily-checkin 入口的规范变量。每个非空行填写原始访问令牌、uid+token（仅在第一个加号分割），或单行 JSON。JSON 可用 token 或 refreshToken，均填写明文，二者同时设置时优先兑换长效令牌。可在同一行填写 uid、org、domain（租户请求头字段）和 expiresAt（短效令牌的秒或毫秒时间戳）。支持 --token 优先传入，也可在环境变量均未配置时使用本人本机明文登录文件。",
+          "howToGet": "在本人已登录的 WorkBuddy 客户端登录信息中读取 auth.accessToken 或 auth.access_token；也可从本人向 https://www.codebuddy.cn 发起的已认证请求中获取 Authorization 的 Bearer 令牌部分。不要分享或公开这些值。macOS 文件位于 ~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info；Windows 位于 LOCALAPPDATA 或 APPDATA 下相同相对路径；Linux 位于 XDG_DATA_HOME 或 ~/.local/share 下相同相对路径。可在无客户端的青龙环境直接填写令牌，无需复制客户端或安装额外程序。长效令牌从本人 WorkBuddy 官方授权登录响应获取明文 refreshToken；加密信封不能直接使用。 本人国内版桌面登录信息也可提取 auth.accessToken、auth.expiresAt 和 account.uid 后压成单行 JSON。只保留任务所需字段，勿把登录文件或令牌上传至公开位置。",
+          "format": "独立 --daily-checkin 入口的规范变量。每个非空行填写原始访问令牌、uid+token（仅在第一个加号分割），或单行 JSON。JSON 可用 token 或 refreshToken，均填写明文，二者同时设置时优先兑换长效令牌。可在同一行填写 uid、org、domain（租户请求头字段）和 expiresAt（短效令牌的秒或毫秒时间戳）。支持 --token 优先传入，也可在环境变量均未配置时使用本人本机明文登录文件。 桌面格式为单行 auth/account JSON：auth 包含明文 accessToken 与整数毫秒时间戳 expiresAt，account 可提供 uid 和企业标识。桌面格式仅使用访问令牌。",
           "alternatives": [
             "WB_REFRESH_TOKEN",
             "WB_ACCESS_TOKEN",
@@ -72071,7 +72083,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行一个账号；国内配套 AT/RT 放入 WORKBUDDY_REFRESH_TOKEN 同一行，按首字段分隔保留后续令牌；国际凭据独立逐行配置。账号依次独立处理，任一账号或阶段失败整体非零退出；禁止用 &、@ 或逗号分隔账号。Cookie 入口 BUDDY_COOKIE 每个非空行一个账号，整行请求头值保留，分号及等号属于同一账号的 Cookie 字段。每日积分入口每行原始令牌、uid+token 或同一账号的单行 JSON，仅首个+分割，保留后续令牌文本。--local-daily 入口使用 WORKBUDDY_ACCOUNTS，每个非空行 uid|accessToken，仅分割首个 |，账号独立执行，任一失败进程非零退出。独立每日积分入口可将明文长效令牌、访问令牌和配套字段写入同一行 JSON；旧变量 WB_REFRESH_TOKEN 每行填写一个长效令牌。 JSON 签到入口的 WORKBUDDY_SIGNIN_ACCOUNTS 每个非空行一个账号对象，旧版 JSON 对象和带 state 的账号数组继续可读。不同凭据入口可同时配置，部署时用 --wb-signin 选择 JSON 签到账号，使用各自的任务设置。 上游明文导出同样每个非空行一个对象，可和原 JSON 对象同时放在规范变量中；仅依据账号标识、官方接口、域和企业字段确认同一账号。导出账号沿用该入口的运行开关，国内日常、国际日常及其他入口仍按各自凭据和调度运行。显式配置 WORKBUDDY_AUTH_FILE 时，--wb-signin 的签到、状态查询和自检会在已有配置之后处理该文件中的账号。仅当账号标识、官方接口、域和企业字段均相符时合并，文件账号按自身凭据工作。 WORKBUDDY_SIGNIN_AUTH_FILES 接受逐行文件路径，与逐行 JSON 和旧版单文件账号依次合批，仅在账号标识或同一访问凭据及官方认证范围可确认相同时合并。 显式启用目录登录文件时，每份 .info 文件对应一个账号，按文件名排序后追加；按匿名序号或登录文件名可选择特定账号。同一官方认证范围内有可靠凭据匹配时合并重复账号。 只读探测可追加 GAOREN_ACCESS_TOKEN，每个非空行一个访问令牌。只读模式不使用日常任务选择或开启兑换和抽奖；仅按相同访问令牌和相同用户请求头合并重复凭据。 到期播报将配齐用户标识和令牌的旧单账号与逐行名单一并处理，仅合并用户标识和访问令牌均相同的账号。"
+        "rule": "每个非空行一个账号；国内配套 AT/RT 放入 WORKBUDDY_REFRESH_TOKEN 同一行，按首字段分隔保留后续令牌；国际凭据独立逐行配置。账号依次独立处理，任一账号或阶段失败整体非零退出；禁止用 &、@ 或逗号分隔账号。Cookie 入口 BUDDY_COOKIE 每个非空行一个账号，整行请求头值保留，分号及等号属于同一账号的 Cookie 字段。每日积分入口每行原始令牌、uid+token 或同一账号的单行 JSON，仅首个+分割，保留后续令牌文本。--local-daily 入口使用 WORKBUDDY_ACCOUNTS，每个非空行 uid|accessToken，仅分割首个 |，账号独立执行，任一失败进程非零退出。独立每日积分入口可将明文长效令牌、访问令牌和配套字段写入同一行 JSON；旧变量 WB_REFRESH_TOKEN 每行填写一个长效令牌。 JSON 签到入口的 WORKBUDDY_SIGNIN_ACCOUNTS 每个非空行一个账号对象，旧版 JSON 对象和带 state 的账号数组继续可读。不同凭据入口可同时配置，部署时用 --wb-signin 选择 JSON 签到账号，使用各自的任务设置。 上游明文导出同样每个非空行一个对象，可和原 JSON 对象同时放在规范变量中；仅依据账号标识、官方接口、域和企业字段确认同一账号。导出账号沿用该入口的运行开关，国内日常、国际日常及其他入口仍按各自凭据和调度运行。显式配置 WORKBUDDY_AUTH_FILE 时，--wb-signin 的签到、状态查询和自检会在已有配置之后处理该文件中的账号。仅当账号标识、官方接口、域和企业字段均相符时合并，文件账号按自身凭据工作。 WORKBUDDY_SIGNIN_AUTH_FILES 接受逐行文件路径，与逐行 JSON 和旧版单文件账号依次合批，仅在账号标识或同一访问凭据及官方认证范围可确认相同时合并。 显式启用目录登录文件时，每份 .info 文件对应一个账号，按文件名排序后追加；按匿名序号或登录文件名可选择特定账号。同一官方认证范围内有可靠凭据匹配时合并重复账号。 只读探测可追加 GAOREN_ACCESS_TOKEN，每个非空行一个访问令牌。只读模式不使用日常任务选择或开启兑换和抽奖；仅按相同访问令牌和相同用户请求头合并重复凭据。 到期播报将配齐用户标识和令牌的旧单账号与逐行名单一并处理，仅合并用户标识和访问令牌均相同的账号。 每日积分入口可同批读取桌面 auth/account 对象和原有格式；只有官方请求主机、身份请求头和明文凭据相同才合并，其他账号独立处理。"
       },
       "dependencies": [],
       "features": [
@@ -72187,7 +72199,9 @@
         "保留独立 AI 积分旧排期时，规范青龙任务可用 `AICREDIT_ACCOUNTS= python3 scripts/workbuddy_daily.py`，仅本任务屏蔽旧账号名单。旧任务使用 --legacy-ai-credit，保留其原排期。",
         "到期播报按北京时间汇总每个账号自最早到期日起连续三个自然日将到期的有效积分，并提示两天内有积分到期的账号。",
         "七天内有积分到期时列出最早到期日相同的全部账号，按三天内到期积分从多到少提示优先使用，并保留原榜单排序及首选账号字段。",
-        "到期播报可同批查询规范逐行名单和配齐用户标识的旧单账号配置，仅合并身份与访问令牌均相同的记录。"
+        "到期播报可同批查询规范逐行名单和配齐用户标识的旧单账号配置，仅合并身份与访问令牌均相同的记录。",
+        "独立每日积分入口兼容逐行国内版桌面登录格式与原有令牌格式。桌面登录凭据已过期或剩余不超过一天时，在发请求前停止该账号并提示重新登录。已有本机文件提供有效期时同样检查，无需安装客户端即可通过环境变量执行。",
+        "独立每日积分入口在官方状态确认活动开放且今日未签到时才提交一次领取，并回读核验。官方明确关闭时即使未返回今日签到字段也跳过领取，未知状态或官方拒绝、限流时停止当前账号。"
       ],
       "sideEffects": [
         "国内默认任务可能每日签到、领取已完成成长任务奖励、领取已到达旅行奖励或派遣空闲 Buddy 旅行。",
@@ -72202,7 +72216,7 @@
         "显式选择开学季 claim 领取已完成活动奖励，选择 lottery 消耗指定上限以内的抽奖机会。",
         "显式选择开学季 growth 并授权时接取已知成长任务、发送小程序事件并领取达标奖励。",
         "加油站入口为未签到的账号领取每日奖励；服务端轮换 Cookie 时更新本轮内存会话。",
-        "每日积分入口为官方确认未签到且未明确关闭活动的账号领取每日积分。",
+        "每日积分入口仅对官方确认活动开放且今日未签到的账号提交一次领取。",
         "显式 --travel-auto 在已到达旅行领奖后满足派遣条件时可派遣下一次旅行。",
         "仅 --local-daily run 且服务端确认尚未签到时领取每日积分。",
         "仅显式选择 accept 时批量接取待接成长任务，改变任务接受状态。",
@@ -72247,20 +72261,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/132c582ed57df40f",
-        "candidateSha256": "dfba3016a6d5b256d0807f55ce1cee29600ca7c712f346fddce9a294b1876da7"
+        "candidateSha256": "bc4cc58b2052cfbebb46c9ab48771ad336abf1aeea0f96390fae3dc2c319ed83"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "dfba3016a6d5b256d0807f55ce1cee29600ca7c712f346fddce9a294b1876da7",
-        "releaseSha256": "acfffc72f002463892084b287cf6bbf12b0117837f23c5078a6cbb1aecee46e5",
+        "validatedSha256": "bc4cc58b2052cfbebb46c9ab48771ad336abf1aeea0f96390fae3dc2c319ed83",
+        "releaseSha256": "b02aa19a575979e3a9c2d544eb40fe4b0b24a15118f7292e0fb2b85e4f50e7f2",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-07T02:10:43.357849+00:00",
+          "approvedAt": "2026-12-07T02:54:53.663545+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "dfba3016a6d5b256d0807f55ce1cee29600ca7c712f346fddce9a294b1876da7",
-          "toCandidateSha256": "acfffc72f002463892084b287cf6bbf12b0117837f23c5078a6cbb1aecee46e5",
+          "fromCandidateSha256": "bc4cc58b2052cfbebb46c9ab48771ad336abf1aeea0f96390fae3dc2c319ed83",
+          "toCandidateSha256": "b02aa19a575979e3a9c2d544eb40fe4b0b24a15118f7292e0fb2b85e4f50e7f2",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

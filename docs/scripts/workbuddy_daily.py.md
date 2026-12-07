@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/workbuddy_daily.py`
 - 青龙命令：`python3 scripts/workbuddy_daily.py`
 - 建议 Cron：`59 7,12 * * *`
-- 发布哈希：`acfffc72f002463892084b287cf6bbf12b0117837f23c5078a6cbb1aecee46e5`
+- 发布哈希：`b02aa19a575979e3a9c2d544eb40fe4b0b24a15118f7292e0fb2b85e4f50e7f2`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -122,6 +122,8 @@
 - 到期播报按北京时间汇总每个账号自最早到期日起连续三个自然日将到期的有效积分，并提示两天内有积分到期的账号。
 - 七天内有积分到期时列出最早到期日相同的全部账号，按三天内到期积分从多到少提示优先使用，并保留原榜单排序及首选账号字段。
 - 到期播报可同批查询规范逐行名单和配齐用户标识的旧单账号配置，仅合并身份与访问令牌均相同的记录。
+- 独立每日积分入口兼容逐行国内版桌面登录格式与原有令牌格式。桌面登录凭据已过期或剩余不超过一天时，在发请求前停止该账号并提示重新登录。已有本机文件提供有效期时同样检查，无需安装客户端即可通过环境变量执行。
+- 独立每日积分入口在官方状态确认活动开放且今日未签到时才提交一次领取，并回读核验。官方明确关闭时即使未返回今日签到字段也跳过领取，未知状态或官方拒绝、限流时停止当前账号。
 
 ## 环境变量与参数
 
@@ -159,8 +161,8 @@
 
 - 必填：是（也可设置 `WB_ACCESS_TOKEN`、`WORKBUDDY_ACCESS_TOKEN`、`WORKBUDDY_TOKEN`）
 - 敏感：是
-- 获取或设置：在本人已登录的 WorkBuddy 客户端登录信息中读取 auth.accessToken 或 auth.access_token；也可从本人向 https://www.codebuddy.cn 发起的已认证请求中获取 Authorization 的 Bearer 令牌部分。不要分享或公开这些值。macOS 文件位于 ~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info；Windows 位于 LOCALAPPDATA 或 APPDATA 下相同相对路径；Linux 位于 XDG_DATA_HOME 或 ~/.local/share 下相同相对路径。可在无客户端的青龙环境直接填写令牌，无需复制客户端或安装额外程序。长效令牌从本人 WorkBuddy 官方授权登录响应获取明文 refreshToken；加密信封不能直接使用。
-- 填写格式：独立 --daily-checkin 入口的规范变量。每个非空行填写原始访问令牌、uid+token（仅在第一个加号分割），或单行 JSON。JSON 可用 token 或 refreshToken，均填写明文，二者同时设置时优先兑换长效令牌。可在同一行填写 uid、org、domain（租户请求头字段）和 expiresAt（短效令牌的秒或毫秒时间戳）。支持 --token 优先传入，也可在环境变量均未配置时使用本人本机明文登录文件。
+- 获取或设置：在本人已登录的 WorkBuddy 客户端登录信息中读取 auth.accessToken 或 auth.access_token；也可从本人向 https://www.codebuddy.cn 发起的已认证请求中获取 Authorization 的 Bearer 令牌部分。不要分享或公开这些值。macOS 文件位于 ~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info；Windows 位于 LOCALAPPDATA 或 APPDATA 下相同相对路径；Linux 位于 XDG_DATA_HOME 或 ~/.local/share 下相同相对路径。可在无客户端的青龙环境直接填写令牌，无需复制客户端或安装额外程序。长效令牌从本人 WorkBuddy 官方授权登录响应获取明文 refreshToken；加密信封不能直接使用。 本人国内版桌面登录信息也可提取 auth.accessToken、auth.expiresAt 和 account.uid 后压成单行 JSON。只保留任务所需字段，勿把登录文件或令牌上传至公开位置。
+- 填写格式：独立 --daily-checkin 入口的规范变量。每个非空行填写原始访问令牌、uid+token（仅在第一个加号分割），或单行 JSON。JSON 可用 token 或 refreshToken，均填写明文，二者同时设置时优先兑换长效令牌。可在同一行填写 uid、org、domain（租户请求头字段）和 expiresAt（短效令牌的秒或毫秒时间戳）。支持 --token 优先传入，也可在环境变量均未配置时使用本人本机明文登录文件。 桌面格式为单行 auth/account JSON：auth 包含明文 accessToken 与整数毫秒时间戳 expiresAt，account 可提供 uid 和企业标识。桌面格式仅使用访问令牌。
 - 迁移别名
   - `WB_REFRESH_TOKEN`：从本人 WorkBuddy 官方授权登录响应取得明文 refreshToken；勿复制加密信封或公开令牌。 格式：旧版独立签到兼容变量，每个非空行一个长效令牌；优先使用 WB_DAILY_CHECKIN_TOKEN。仅配置此凭据时可直接执行独立每日积分入口。
 
@@ -603,11 +605,11 @@
 
 ## 多账号
 
-每个非空行一个账号；国内配套 AT/RT 放入 WORKBUDDY_REFRESH_TOKEN 同一行，按首字段分隔保留后续令牌；国际凭据独立逐行配置。账号依次独立处理，任一账号或阶段失败整体非零退出；禁止用 &、@ 或逗号分隔账号。Cookie 入口 BUDDY_COOKIE 每个非空行一个账号，整行请求头值保留，分号及等号属于同一账号的 Cookie 字段。每日积分入口每行原始令牌、uid+token 或同一账号的单行 JSON，仅首个+分割，保留后续令牌文本。--local-daily 入口使用 WORKBUDDY_ACCOUNTS，每个非空行 uid|accessToken，仅分割首个 |，账号独立执行，任一失败进程非零退出。独立每日积分入口可将明文长效令牌、访问令牌和配套字段写入同一行 JSON；旧变量 WB_REFRESH_TOKEN 每行填写一个长效令牌。 JSON 签到入口的 WORKBUDDY_SIGNIN_ACCOUNTS 每个非空行一个账号对象，旧版 JSON 对象和带 state 的账号数组继续可读。不同凭据入口可同时配置，部署时用 --wb-signin 选择 JSON 签到账号，使用各自的任务设置。 上游明文导出同样每个非空行一个对象，可和原 JSON 对象同时放在规范变量中；仅依据账号标识、官方接口、域和企业字段确认同一账号。导出账号沿用该入口的运行开关，国内日常、国际日常及其他入口仍按各自凭据和调度运行。显式配置 WORKBUDDY_AUTH_FILE 时，--wb-signin 的签到、状态查询和自检会在已有配置之后处理该文件中的账号。仅当账号标识、官方接口、域和企业字段均相符时合并，文件账号按自身凭据工作。 WORKBUDDY_SIGNIN_AUTH_FILES 接受逐行文件路径，与逐行 JSON 和旧版单文件账号依次合批，仅在账号标识或同一访问凭据及官方认证范围可确认相同时合并。 显式启用目录登录文件时，每份 .info 文件对应一个账号，按文件名排序后追加；按匿名序号或登录文件名可选择特定账号。同一官方认证范围内有可靠凭据匹配时合并重复账号。 只读探测可追加 GAOREN_ACCESS_TOKEN，每个非空行一个访问令牌。只读模式不使用日常任务选择或开启兑换和抽奖；仅按相同访问令牌和相同用户请求头合并重复凭据。 到期播报将配齐用户标识和令牌的旧单账号与逐行名单一并处理，仅合并用户标识和访问令牌均相同的账号。
+每个非空行一个账号；国内配套 AT/RT 放入 WORKBUDDY_REFRESH_TOKEN 同一行，按首字段分隔保留后续令牌；国际凭据独立逐行配置。账号依次独立处理，任一账号或阶段失败整体非零退出；禁止用 &、@ 或逗号分隔账号。Cookie 入口 BUDDY_COOKIE 每个非空行一个账号，整行请求头值保留，分号及等号属于同一账号的 Cookie 字段。每日积分入口每行原始令牌、uid+token 或同一账号的单行 JSON，仅首个+分割，保留后续令牌文本。--local-daily 入口使用 WORKBUDDY_ACCOUNTS，每个非空行 uid|accessToken，仅分割首个 |，账号独立执行，任一失败进程非零退出。独立每日积分入口可将明文长效令牌、访问令牌和配套字段写入同一行 JSON；旧变量 WB_REFRESH_TOKEN 每行填写一个长效令牌。 JSON 签到入口的 WORKBUDDY_SIGNIN_ACCOUNTS 每个非空行一个账号对象，旧版 JSON 对象和带 state 的账号数组继续可读。不同凭据入口可同时配置，部署时用 --wb-signin 选择 JSON 签到账号，使用各自的任务设置。 上游明文导出同样每个非空行一个对象，可和原 JSON 对象同时放在规范变量中；仅依据账号标识、官方接口、域和企业字段确认同一账号。导出账号沿用该入口的运行开关，国内日常、国际日常及其他入口仍按各自凭据和调度运行。显式配置 WORKBUDDY_AUTH_FILE 时，--wb-signin 的签到、状态查询和自检会在已有配置之后处理该文件中的账号。仅当账号标识、官方接口、域和企业字段均相符时合并，文件账号按自身凭据工作。 WORKBUDDY_SIGNIN_AUTH_FILES 接受逐行文件路径，与逐行 JSON 和旧版单文件账号依次合批，仅在账号标识或同一访问凭据及官方认证范围可确认相同时合并。 显式启用目录登录文件时，每份 .info 文件对应一个账号，按文件名排序后追加；按匿名序号或登录文件名可选择特定账号。同一官方认证范围内有可靠凭据匹配时合并重复账号。 只读探测可追加 GAOREN_ACCESS_TOKEN，每个非空行一个访问令牌。只读模式不使用日常任务选择或开启兑换和抽奖；仅按相同访问令牌和相同用户请求头合并重复凭据。 到期播报将配齐用户标识和令牌的旧单账号与逐行名单一并处理，仅合并用户标识和访问令牌均相同的账号。 每日积分入口可同批读取桌面 auth/account 对象和原有格式；只有官方请求主机、身份请求头和明文凭据相同才合并，其他账号独立处理。
 
 ## 验证与兼容性
 
-SHA-256 `acfffc72f002463892084b287cf6bbf12b0117837f23c5078a6cbb1aecee46e5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
+SHA-256 `b02aa19a575979e3a9c2d544eb40fe4b0b24a15118f7292e0fb2b85e4f50e7f2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
 
 ## 副作用与风险
 
@@ -623,7 +625,7 @@ SHA-256 `acfffc72f002463892084b287cf6bbf12b0117837f23c5078a6cbb1aecee46e5`；基
 - 显式选择开学季 claim 领取已完成活动奖励，选择 lottery 消耗指定上限以内的抽奖机会。
 - 显式选择开学季 growth 并授权时接取已知成长任务、发送小程序事件并领取达标奖励。
 - 加油站入口为未签到的账号领取每日奖励；服务端轮换 Cookie 时更新本轮内存会话。
-- 每日积分入口为官方确认未签到且未明确关闭活动的账号领取每日积分。
+- 每日积分入口仅对官方确认活动开放且今日未签到的账号提交一次领取。
 - 显式 --travel-auto 在已到达旅行领奖后满足派遣条件时可派遣下一次旅行。
 - 仅 --local-daily run 且服务端确认尚未签到时领取每日积分。
 - 仅显式选择 accept 时批量接取待接成长任务，改变任务接受状态。
