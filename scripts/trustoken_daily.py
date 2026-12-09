@@ -578,6 +578,19 @@ def parse_accounts(raw, default_uid=""):
     return accounts
 
 
+def unique_accounts(accounts):
+    seen = set()
+    selected = []
+    for account in accounts:
+        if not account.error:
+            identity = (account.token, account.uid)
+            if identity in seen:
+                continue
+            seen.add(identity)
+        selected.append(account)
+    return selected
+
+
 class Session:
     def __init__(self, account):
         self.opener = build_opener(ProxyHandler({}), NoRedirect(), HTTPCookieProcessor(CookieJar()))
@@ -1065,6 +1078,7 @@ def main(argv=None):
             accounts = [accounts[args.only - 1]]
         else:
             error = "--only 超出已配置的账号范围"
+    accounts = unique_accounts(accounts)
     if not accounts and not error:
         error = "请配置 TRUSTOKEN_TOKENS，每个非空行填写一个账号"
 

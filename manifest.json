@@ -5054,6 +5054,12 @@
           "QINGLONG_NOTIFY_SCRIPTS",
           "QINGLONG_NOTIFY_DIR"
         ],
+        "requiredEnvAlternatives": {
+          "APICLOUD_COOKIE": [
+            "COOKIE"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {},
         "dryRunEnv": {
           "APICLOUD_DRY_RUN": "1"
         },
@@ -5084,7 +5090,7 @@
       },
       "displayName": "APICloud每日签到",
       "path": "scripts/apicloud.js",
-      "sha256": "8a538f575d6e9b2c85f04736c242797fad0a9e657fa98065278fd5e255672188",
+      "sha256": "64271ec40b578194d90a914b35940daf5dd0aae1cceb0044ee45efe00cacd50d",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -5114,14 +5120,18 @@
           "required": true,
           "sensitive": true,
           "howToGet": "浏览器登录 https://www.apicloud.com 后，打开开发者工具 Network，找到发往 www.apicloud.com 的已登录请求，复制完整 Cookie 请求头值（通常含 ul_token、connect.sid）。勿使用他人 Cookie，勿写入公开仓库、日志或通知。",
-          "format": "每个非空行一个账号 Cookie。可不含 Cookie: 前缀。可选「备注|cookie」，只在首个竖线处拆分。不使用 & 或 @ 分隔账号。"
+          "format": "每个非空行一个账号 Cookie。可不含 Cookie: 前缀。可选「备注|cookie」，只在首个竖线处拆分。不使用 & 或 @ 分隔账号。去除行首尾空白和 Cookie: 前缀后，完全相同的有效 Cookie 仅处理首次出现的账号，重复行记为跳过。",
+          "alternatives": [
+            "COOKIE"
+          ]
         },
         {
           "name": "COOKIE",
           "required": false,
           "sensitive": true,
-          "howToGet": "兼容上游配置字段名：仅当未设置 APICLOUD_COOKIE 时读取；获取方式与 APICLOUD_COOKIE 相同。",
-          "format": "每行一个完整 Cookie，规则同 APICLOUD_COOKIE。"
+          "howToGet": "兼容上游配置字段名。仅在 APICLOUD_COOKIE 为空或全为空白时读取，沿用原值即可。",
+          "format": "每行一个完整 Cookie，规则同 APICLOUD_COOKIE。",
+          "aliasOf": "APICLOUD_COOKIE"
         },
         {
           "name": "APICLOUD_DRY_RUN",
@@ -5169,7 +5179,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "APICLOUD_COOKIE（或兼容 COOKIE）每个非空行一个账号 Cookie；可选备注仅按第一个竖线分割。账号逐个独立签到，任一账号失败则整体非零退出，其余账号继续执行。"
+        "rule": "APICLOUD_COOKIE（或兼容 COOKIE）每个非空行一个账号 Cookie；可选备注仅按第一个竖线分割。账号逐个独立签到，任一账号失败则整体非零退出，其余账号继续执行。有效且完全相同的规范化 Cookie 只处理首次出现的账号；重复行保留原备注及序号并记为跳过。"
       },
       "dependencies": [],
       "features": [
@@ -5196,25 +5206,7 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/5abd6992fd7b03aa",
-        "candidateSha256": "d9e1c340607a39c7e3cdb9ec0c8060d7fc1729255bc71bf2ff765d4ceb70c3b1"
-      },
-      "packaging": {
-        "type": "qinglong-release-normalization",
-        "validatedSha256": "d9e1c340607a39c7e3cdb9ec0c8060d7fc1729255bc71bf2ff765d4ceb70c3b1",
-        "releaseSha256": "8a538f575d6e9b2c85f04736c242797fad0a9e657fa98065278fd5e255672188",
-        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
-        "reuseAttestation": {
-          "component": "qinglong-notification",
-          "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:12.529370+00:00",
-          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "d9e1c340607a39c7e3cdb9ec0c8060d7fc1729255bc71bf2ff765d4ceb70c3b1",
-          "toCandidateSha256": "8a538f575d6e9b2c85f04736c242797fad0a9e657fa98065278fd5e255672188",
-          "businessInterfaceUnchanged": true,
-          "parameterParsingUnchanged": true,
-          "successCriteriaUnchanged": true,
-          "sideEffectsUnchanged": true
-        }
+        "candidateSha256": "64271ec40b578194d90a914b35940daf5dd0aae1cceb0044ee45efe00cacd50d"
       }
     },
     {
@@ -20241,7 +20233,13 @@
         "sideEffects": [
           "向 PSY member-api 签到接口提交每日签到，改变当日签到状态并可能累计任务奖励",
           "通知已启用且适配器可用时向青龙通知通道发送脱敏任务统计"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "PSY_ACCOUNTS": [
+            "PSY_TOKEN"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -20267,14 +20265,18 @@
           "required": true,
           "sensitive": true,
           "howToGet": "在 https://psy.xyz/ 使用钱包登录后，从浏览器开发者工具网络请求的 Authorization: Bearer 头，或登录接口返回的 data.token 取得访问令牌。每个非空行一个账号。推荐「钱包地址|访问令牌」；亦可整行只填令牌。不要填写私钥，也不要把真实令牌写入公开仓库、日志或通知。",
-          "format": "每行一个账号：钱包地址|访问令牌（仅在第一个 | 处分割，令牌可含 |）或仅访问令牌；账号之间只用换行分隔，不使用 & 或 @"
+          "format": "每行一个账号：钱包地址|访问令牌（仅在第一个 | 处分割，令牌可含 |）或仅访问令牌；账号之间只用换行分隔，不使用 & 或 @",
+          "alternatives": [
+            "PSY_TOKEN"
+          ]
         },
         {
           "name": "PSY_TOKEN",
           "required": false,
           "sensitive": true,
           "howToGet": "兼容单账号别名：仅当 PSY_ACCOUNTS 为空时生效，可填单个访问令牌或「钱包地址|访问令牌」。",
-          "format": "单个访问令牌，或 钱包地址|访问令牌"
+          "format": "单个访问令牌，或 钱包地址|访问令牌",
+          "aliasOf": "PSY_ACCOUNTS"
         },
         {
           "name": "PSY_DRY_RUN",
@@ -68196,6 +68198,12 @@
           "QINGLONG_NOTIFY_DIR",
           "TRUSTOKEN_NOTIFY"
         ],
+        "requiredEnvAlternatives": {
+          "TRUSTOKEN_TOKENS": [
+            "TRUSTOKEN_TOKEN"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {},
         "dryRunEnv": {
           "TRUSTOKEN_DRY_RUN": "1"
         },
@@ -68208,7 +68216,8 @@
           "查询今日签到状态，未签时提交签到并回读核验",
           "查询每日任务，领取服务端标记为可领的奖励并回读核验，汇总已确认奖励",
           "支持指定账号运行和断网预演，输出时间轴日志与单行任务汇总",
-          "可选追加脱敏账号结果到本地 JSONL，并按青龙配置提交脱敏通知摘要"
+          "可选追加脱敏账号结果到本地 JSONL，并按青龙配置提交脱敏通知摘要",
+          "统一推荐 TRUSTOKEN_TOKENS，保留 TRUSTOKEN_TOKEN 的原优先级和输入格式。归一化后，相同令牌与同一编号只执行一次；仍按原输入行号处理 --only。"
         ],
         "sideEffects": [
           "正式运行时对未签到的账号提交今日签到",
@@ -68223,7 +68232,7 @@
       },
       "displayName": "Trustoken 每日签到与奖励",
       "path": "scripts/trustoken_daily.py",
-      "sha256": "687a7c3ea81731aa525d6d766dd44e2be3a67338128d414049dd16eab1900e0d",
+      "sha256": "35a25913c3bacf27d9c09a40b63343646efe4289c99c92cd56b8a35089d35109",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -68253,14 +68262,18 @@
           "required": true,
           "sensitive": true,
           "howToGet": "使用自己的账号登录 Trustoken 官网，到个人设置中的系统访问令牌入口获取访问令牌。若接口要求用户编号，可在个人资料或自己已登录会话的账号资料接口 /api/user/self 中查看 id 或 user_id，也可查看同一账号正常请求的 New-Api-User 请求头。将同一账号的编号和令牌填在同一行。仅配置令牌时，脚本会尝试读取账号资料以确定编号。",
-          "format": "每个非空行填写 用户编号:访问令牌 或单独的访问令牌。仅在第一个冒号处分隔编号，保留后续令牌字符；可用前导冒号明确表示后续内容全部是令牌。兼容旧格式 标签|访问令牌 和 标签|访问令牌|数字用户编号。标签仅用于兼容解析，日志按账号序号显示。"
+          "format": "每个非空行填写 用户编号:访问令牌 或单独的访问令牌。仅在第一个冒号处分隔编号，保留后续令牌字符；可用前导冒号明确表示后续内容全部是令牌。兼容旧格式 标签|访问令牌 和 标签|访问令牌|数字用户编号。标签仅用于兼容解析，日志按账号序号显示。",
+          "alternatives": [
+            "TRUSTOKEN_TOKEN"
+          ]
         },
         {
           "name": "TRUSTOKEN_TOKEN",
           "required": false,
           "sensitive": true,
           "howToGet": "与 TRUSTOKEN_TOKENS 使用相同的访问令牌和用户编号，仅在未设置 TRUSTOKEN_TOKENS 时读取此旧变量。",
-          "format": "与 TRUSTOKEN_TOKENS 相同。"
+          "format": "与 TRUSTOKEN_TOKENS 相同。",
+          "aliasOf": "TRUSTOKEN_TOKENS"
         },
         {
           "name": "TRUSTOKEN_UID",
@@ -68323,7 +68336,8 @@
         "查询今日签到状态，未签时提交签到并回读核验",
         "查询每日任务，领取服务端标记为可领的奖励并回读核验，汇总已确认奖励",
         "支持指定账号运行和断网预演，输出时间轴日志与单行任务汇总",
-        "可选追加脱敏账号结果到本地 JSONL，并按青龙配置提交脱敏通知摘要"
+        "可选追加脱敏账号结果到本地 JSONL，并按青龙配置提交脱敏通知摘要",
+        "统一推荐 TRUSTOKEN_TOKENS，保留 TRUSTOKEN_TOKEN 的原优先级和输入格式。归一化后，相同令牌与同一编号只执行一次；仍按原输入行号处理 --only。"
       ],
       "sideEffects": [
         "正式运行时对未签到的账号提交今日签到",
@@ -68342,20 +68356,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/fb56d919f60646af",
-        "candidateSha256": "24e6ceb525b8e16163a8111af55d1f4770a2fa3f7a0fc7bfd5136797a46b7713"
+        "candidateSha256": "1b492928cd2089ecc3991ed17894efae7ab16b2d6db52e8ffc172039d5a16392"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "24e6ceb525b8e16163a8111af55d1f4770a2fa3f7a0fc7bfd5136797a46b7713",
-        "releaseSha256": "687a7c3ea81731aa525d6d766dd44e2be3a67338128d414049dd16eab1900e0d",
+        "validatedSha256": "1b492928cd2089ecc3991ed17894efae7ab16b2d6db52e8ffc172039d5a16392",
+        "releaseSha256": "35a25913c3bacf27d9c09a40b63343646efe4289c99c92cd56b8a35089d35109",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:17.265490+00:00",
+          "approvedAt": "2026-12-09T16:22:14.427745+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "24e6ceb525b8e16163a8111af55d1f4770a2fa3f7a0fc7bfd5136797a46b7713",
-          "toCandidateSha256": "687a7c3ea81731aa525d6d766dd44e2be3a67338128d414049dd16eab1900e0d",
+          "fromCandidateSha256": "1b492928cd2089ecc3991ed17894efae7ab16b2d6db52e8ffc172039d5a16392",
+          "toCandidateSha256": "35a25913c3bacf27d9c09a40b63343646efe4289c99c92cd56b8a35089d35109",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

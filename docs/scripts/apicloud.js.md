@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/apicloud.js`
 - 青龙命令：`node scripts/apicloud.js`
 - 建议 Cron：`12 9 * * *`
-- 发布哈希：`8a538f575d6e9b2c85f04736c242797fad0a9e657fa98065278fd5e255672188`
+- 发布哈希：`64271ec40b578194d90a914b35940daf5dd0aae1cceb0044ee45efe00cacd50d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -19,7 +19,7 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
@@ -28,16 +28,11 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：浏览器登录 https://www.apicloud.com 后，打开开发者工具 Network，找到发往 www.apicloud.com 的已登录请求，复制完整 Cookie 请求头值（通常含 ul_token、connect.sid）。勿使用他人 Cookie，勿写入公开仓库、日志或通知。
-- 填写格式：每个非空行一个账号 Cookie。可不含 Cookie: 前缀。可选「备注|cookie」，只在首个竖线处拆分。不使用 & 或 @ 分隔账号。
+- 填写格式：每个非空行一个账号 Cookie。可不含 Cookie: 前缀。可选「备注|cookie」，只在首个竖线处拆分。不使用 & 或 @ 分隔账号。去除行首尾空白和 Cookie: 前缀后，完全相同的有效 Cookie 仅处理首次出现的账号，重复行记为跳过。
+- 迁移别名
+  - `COOKIE`：兼容上游配置字段名。仅在 APICLOUD_COOKIE 为空或全为空白时读取，沿用原值即可。 格式：每行一个完整 Cookie，规则同 APICLOUD_COOKIE。
 
 ### 可选参数
-
-### `COOKIE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容上游配置字段名：仅当未设置 APICLOUD_COOKIE 时读取；获取方式与 APICLOUD_COOKIE 相同。
-- 填写格式：每行一个完整 Cookie，规则同 APICLOUD_COOKIE。
 
 ### `APICLOUD_DRY_RUN`
 
@@ -87,11 +82,11 @@
 
 ## 多账号
 
-APICLOUD_COOKIE（或兼容 COOKIE）每个非空行一个账号 Cookie；可选备注仅按第一个竖线分割。账号逐个独立签到，任一账号失败则整体非零退出，其余账号继续执行。
+APICLOUD_COOKIE（或兼容 COOKIE）每个非空行一个账号 Cookie；可选备注仅按第一个竖线分割。账号逐个独立签到，任一账号失败则整体非零退出，其余账号继续执行。有效且完全相同的规范化 Cookie 只处理首次出现的账号；重复行保留原备注及序号并记为跳过。
 
 ## 验证与兼容性
 
-SHA-256 `8a538f575d6e9b2c85f04736c242797fad0a9e657fa98065278fd5e255672188`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5abd6992fd7b03aa`。
+SHA-256 `64271ec40b578194d90a914b35940daf5dd0aae1cceb0044ee45efe00cacd50d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5abd6992fd7b03aa`。
 
 ## 副作用与风险
 

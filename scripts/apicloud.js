@@ -1030,6 +1030,7 @@ async function main() {
   );
 
   if (!configurationError) {
+    const seenCookies = new Set();
     for (let i = 0; i < accounts.length; i++) {
       const account = accounts[i];
       const began = Date.now();
@@ -1037,8 +1038,13 @@ async function main() {
       let outcome = 'failure';
       const labelHint = account.label ? `（${sanitizeDisplayText(account.label)}）` : '';
       log(`账号 ${account.index}${labelHint} | 阶段 2/3：每日签到`);
+      const duplicate = seenCookies.has(account.cookie);
+      seenCookies.add(account.cookie);
       try {
-        if (dryRun) {
+        if (duplicate) {
+          outcome = 'skipped';
+          log(`⏭️ 账号 ${account.index} 与本轮之前的账号 Cookie 完全相同，跳过重复行`);
+        } else if (dryRun) {
           outcome = 'skipped';
           log(
             `⏭️ DRY_RUN_OK：账号 ${account.index} Cookie 格式通过（长度 ${account.cookie.length}）；未请求网络，未验证真实业务`
@@ -1077,7 +1083,7 @@ async function main() {
       }
       summary.tasks[outcome]++;
       if (outcome === 'failure') summary.failedAccounts++;
-      else summary.successfulAccounts++;
+      else if (!duplicate) summary.successfulAccounts++;
       log(
         `账号 ${account.index} 统计：总任务 1 | 成功 ${+(outcome === 'success')} | 已完成 ${+(
           outcome === 'alreadyComplete'
@@ -1085,7 +1091,7 @@ async function main() {
           Date.now() - began
         }ms`
       );
-      if (!dryRun && i < accounts.length - 1) await sleep(ACCOUNT_GAP_MS);
+      if (!dryRun && !duplicate && i < accounts.length - 1) await sleep(ACCOUNT_GAP_MS);
     }
   }
 
@@ -1103,7 +1109,7 @@ async function main() {
   const body =
     `状态：${summary.status}；账号总数：${summary.accounts}；成功数：${summary.successfulAccounts}；` +
     `失败数：${summary.failedAccounts}；签到成功：${summary.tasks.success}；已完成：${summary.tasks.alreadyComplete}；` +
-    `预演跳过：${summary.tasks.skipped}`;
+    `跳过：${summary.tasks.skipped}`;
 
   log('阶段 3/3：脱敏总结通知');
   const notifyStarted = Date.now();
