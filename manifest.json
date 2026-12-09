@@ -19401,7 +19401,13 @@
           "实跑时为尚未完成今日任务的账号提交签到，服务端可能发放签到积分。",
           "显式配置 JSONL 路径时，在实跑中创建或追加本地脱敏账号结果文件。",
           "启用青龙通知并实跑时，向已配置的通知渠道发送脱敏任务总结。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "CROLI_TOKENS": [
+            "CROLI_TOKEN"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -19439,14 +19445,18 @@
           "required": true,
           "sensitive": true,
           "howToGet": "登录自己的官方 Croli 客户端。在能查看该客户端请求的开发者工具中，找到发往 ds.croli.net 的积分任务主页请求 GET /credits/v1/ops/home，从请求头 Authorization 复制 Bearer 凭证。凭证失效时重新登录并更新该行。",
-          "format": "每个非空行一个账号，可填令牌或备注|令牌。令牌可保留 Bearer 前缀；第一个竖线后保留凭证原文。令牌含竖线时请填写备注。"
+          "format": "每个非空行一个账号，可填令牌或备注|令牌。令牌可保留 Bearer 前缀；第一个竖线后保留凭证原文。令牌含竖线时请填写备注。优先读取 CROLI_TOKENS，仅在其值为空或全为空白时读取 CROLI_TOKEN。",
+          "alternatives": [
+            "CROLI_TOKEN"
+          ]
         },
         {
           "name": "CROLI_TOKEN",
           "required": false,
           "sensitive": true,
-          "howToGet": "旧版兼容变量。获取方法与 CROLI_TOKENS 相同，主变量为空时读取。",
-          "format": "与 CROLI_TOKENS 使用相同的逐行格式。"
+          "howToGet": "兼容旧版令牌配置。仅在 CROLI_TOKENS 为空或全为空白时读取，沿用已有凭据即可。",
+          "format": "与 CROLI_TOKENS 使用相同的逐行格式。",
+          "aliasOf": "CROLI_TOKENS"
         },
         {
           "name": "CROLI_DRY_RUN",
@@ -63317,7 +63327,13 @@
         "sideEffects": [
           "正式运行时向 AbyssWorld checkin 接口提交每日签到，可能更新账号签到状态或积分。",
           "启用通知且非预演时，通过青龙 notify 发送脱敏账号统计。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "ABYSSWORLD_TOKEN": [
+            "TOKEN"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -63343,14 +63359,18 @@
           "required": true,
           "sensitive": true,
           "howToGet": "登录本人 Abyss World / AbyssWorldHQ 官网或控制台，打开开发者工具 Network，找到发往 ca.abyssworld.games 的请求，复制 Authorization 头中 Bearer 后的 Token。勿使用他人 Token，勿写入公开仓库、日志或通知。",
-          "format": "每个非空行一个账号 Token。可不含 Bearer 前缀（脚本会自动补全）。可选「备注|token」，只在首个竖线处拆分。不使用 & 或 @ 分隔账号。"
+          "format": "每个非空行一个账号 Token。可不含 Bearer 前缀（脚本会自动补全）。可选「备注|token」，只在首个竖线处拆分。不使用 & 或 @ 分隔账号。",
+          "alternatives": [
+            "TOKEN"
+          ]
         },
         {
           "name": "TOKEN",
           "required": false,
           "sensitive": true,
           "howToGet": "兼容上游变量名：仅当未设置 ABYSSWORLD_TOKEN 时读取；获取方式与 ABYSSWORLD_TOKEN 相同。",
-          "format": "每行一个 Token；若整段无换行且含英文逗号，会按上游习惯拆成多账号。"
+          "format": "每行一个 Token；若整段无换行且含英文逗号，会按上游习惯拆成多账号。",
+          "aliasOf": "ABYSSWORLD_TOKEN"
         },
         {
           "name": "ABYSSWORLD_DRY_RUN",
