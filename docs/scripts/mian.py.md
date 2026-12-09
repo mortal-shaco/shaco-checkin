@@ -21,19 +21,14 @@
 
 ### `HDSKY_COOKIE`
 
-- 必填：是（也可设置 `HDSKY_COOKIES`）
+- 必填：是
 - 敏感：是
 - 获取或设置：浏览器登录 https://hdsky.me 后，打开开发者工具网络面板，刷新任意站内页面，复制发往 hdsky.me 的请求 Cookie 完整值（通常含 c_secure_uid、c_secure_pass、c_secure_login 等）。每个非空行填写一个账号。也可填写一行上游风格的 JSON 对象（含 cookies 字段或直接为 c_secure_* 映射）。不要把真实 Cookie 写入公开仓库、日志或通知。
 - 填写格式：每行一个 Cookie 字符串（内部分号分隔键值对）或一行 JSON；账号之间只用换行分隔，不使用 & 或 @
+- 迁移别名
+  - `HDSKY_COOKIES`：旧版变量仍可读取。新旧变量可以同时填写；同一 Cookie 只处理一次，优先采用规范变量中的写法。 格式：每行一个 Cookie 或 JSON，支持与规范变量合并。
 
 ### 可选参数
-
-### `HDSKY_COOKIES`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容别名：仅当 HDSKY_COOKIE 为空时生效，格式与规范变量相同。
-- 填写格式：每行一个 Cookie 或 JSON；与 HDSKY_COOKIE 二选一
 
 ### `HDSKY_DRY_RUN`
 

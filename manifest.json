@@ -38102,8 +38102,9 @@
           "name": "HDSKY_COOKIES",
           "required": false,
           "sensitive": true,
-          "howToGet": "兼容别名：仅当 HDSKY_COOKIE 为空时生效，格式与规范变量相同。",
-          "format": "每行一个 Cookie 或 JSON；与 HDSKY_COOKIE 二选一"
+          "howToGet": "旧版变量仍可读取。新旧变量可以同时填写；同一 Cookie 只处理一次，优先采用规范变量中的写法。",
+          "format": "每行一个 Cookie 或 JSON，支持与规范变量合并。",
+          "aliasOf": "HDSKY_COOKIE"
         },
         {
           "name": "HDSKY_DRY_RUN",
