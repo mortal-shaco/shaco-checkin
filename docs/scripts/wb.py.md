@@ -35,19 +35,14 @@
 
 ### `WEIBO_COOKIE`
 
-- 必填：是（也可设置 `WEIBO_COOKIES`、`WB_COOKIE`、`WEIBO_SUPERTOPIC_ACCOUNTS`、`ROW_URL`、`WEIBO_ACCOUNTS`）
+- 必填：是（也可设置 `WB_COOKIE`、`WEIBO_SUPERTOPIC_ACCOUNTS`、`ROW_URL`、`WEIBO_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：在电脑浏览器登录 weibo.com，打开开发者工具的网络面板，刷新微博个人页或超话页，选择本人已登录的同站请求，复制请求头中完整的 Cookie 值，通常含 SUB 和 XSRF-TOKEN。保存到青龙私密环境变量，失效后重新登录获取。仅使用国际版时，可配置 WEIBO_SUPERTOPIC_ACCOUNTS 或 ROW_URL。 如沿用独立账号密码配置，请选 LOGIN 并使用 WEIBO_ACCOUNTS。
 - 填写格式：每个非空行填写一个账号的 Cookie，可用「备注|Cookie」。备注请避开等号和竖线。仅拆首个字段分隔符，保留 Cookie 中的竖线和等号。直接填写 Cookie 值，去掉 Cookie: 前缀。
+- 迁移别名
+  - `WEIBO_COOKIES`：兼容旧变量。未配置 WEIBO_COOKIE 时可使用，凭据获取方式相同。 格式：与 WEIBO_COOKIE 相同，每个非空行一个账号。
 
 ### 可选参数
-
-### `WEIBO_COOKIES`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容旧变量。未配置 WEIBO_COOKIE 时可使用，凭据获取方式相同。
-- 填写格式：与 WEIBO_COOKIE 相同，每个非空行一个账号。
 
 ### `WB_COOKIE`
 
@@ -62,13 +57,8 @@
 - 敏感：是
 - 获取或设置：在已登录的微博国际版打开关注超话页，用自己设备上已授权的 HTTPS 抓包工具取得 api.weibo.cn/2/cardlist 请求的完整 URL 或查询参数。必须保留 gsid、s 和 containerid，也请原样保留 aid 及其他原请求字段。凭据保存在青龙私密环境变量，修改密码或开启登录保护后可能需要重新获取。
 - 填写格式：每个非空行填写一个账号，支持官方 HTTPS URL 或其 URL 编码查询字符串。字段仅按第一个等号分隔，后续等号保留。连接符仅用于同一请求内的字段，账号之间用换行分隔。
-
-### `ROW_URL`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：国际版旧配置名。未填写 WEIBO_SUPERTOPIC_ACCOUNTS 时读取本变量。获取方法与其相同。
-- 填写格式：与 WEIBO_SUPERTOPIC_ACCOUNTS 相同，每个非空行一个账号。旧分号分隔的账号须改为换行。
+- 迁移别名
+  - `ROW_URL`：国际版旧配置名。未填写 WEIBO_SUPERTOPIC_ACCOUNTS 时读取本变量。获取方法与其相同。 格式：与 WEIBO_SUPERTOPIC_ACCOUNTS 相同，每个非空行一个账号。旧分号分隔的账号须改为换行。
 
 ### `WEIBO_FOLLOW_DRY_RUN`
 

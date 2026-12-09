@@ -70127,7 +70127,17 @@
           "仅当显式选择或单独配置合法密码账号以启用密码组时，向官方登录服务提交本人凭据，可能创建站内会话。",
           "仅 --web-topics 且显式开启时发表评论。--campaign 的评论和带标签转发都须单独选择。",
           "正式模式保留私有会话与每日执行记录，避免重复提交签到和未确认的公开互动。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "WEIBO_COOKIE": [
+            "WEIBO_COOKIES",
+            "WB_COOKIE",
+            "WEIBO_SUPERTOPIC_ACCOUNTS",
+            "ROW_URL",
+            "WEIBO_ACCOUNTS"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -70221,7 +70231,8 @@
           "required": false,
           "sensitive": true,
           "howToGet": "兼容旧变量。未配置 WEIBO_COOKIE 时可使用，凭据获取方式相同。",
-          "format": "与 WEIBO_COOKIE 相同，每个非空行一个账号。"
+          "format": "与 WEIBO_COOKIE 相同，每个非空行一个账号。",
+          "aliasOf": "WEIBO_COOKIE"
         },
         {
           "name": "WB_COOKIE",
@@ -70242,7 +70253,8 @@
           "required": false,
           "sensitive": true,
           "howToGet": "国际版旧配置名。未填写 WEIBO_SUPERTOPIC_ACCOUNTS 时读取本变量。获取方法与其相同。",
-          "format": "与 WEIBO_SUPERTOPIC_ACCOUNTS 相同，每个非空行一个账号。旧分号分隔的账号须改为换行。"
+          "format": "与 WEIBO_SUPERTOPIC_ACCOUNTS 相同，每个非空行一个账号。旧分号分隔的账号须改为换行。",
+          "aliasOf": "WEIBO_SUPERTOPIC_ACCOUNTS"
         },
         {
           "name": "WEIBO_FOLLOW_DRY_RUN",
