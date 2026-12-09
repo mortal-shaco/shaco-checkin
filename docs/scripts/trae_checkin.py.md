@@ -636,36 +636,20 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：可选从本人企业微信机器人或 PushPlus 后台取得；受全局通知策略控制。
-- 填写格式：企业微信群机器人 Webhook 密钥或完整地址；优先使用 QYWX_TOKEN。受青龙通知开关和名单控制。
-
-### `WECHAT_WEBHOOK`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：可选从本人企业微信机器人或 PushPlus 后台取得；受全局通知策略控制。
-- 填写格式：企业微信群机器人 Webhook 密钥或完整地址；优先使用 QYWX_TOKEN。受青龙通知开关和名单控制。
+- 获取或设置：从本人企业微信群机器人配置复制 Webhook 密钥或完整地址。受青龙通知策略控制。
+- 填写格式：单个密钥或完整企业微信 Webhook 地址。
+- 迁移别名
+  - `WECHAT_WEBHOOK`：兼容原企业微信通知配置。QYWX_TOKEN 有值时优先。 格式：与 QYWX_TOKEN 格式相同。
 
 ### `PLUSPLUS_TOKEN`
 
 - 必填：否
 - 敏感：是
-- 获取或设置：可选从本人企业微信机器人或 PushPlus 后台取得；受全局通知策略控制。
-- 填写格式：PushPlus 令牌；按 PLUSPLUS_TOKEN、PLUSHPLUS_TOKEN、PUSHPLUS_TOKEN 优先级取第一个非空值。受青龙通知开关和名单控制。
-
-### `PLUSHPLUS_TOKEN`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：可选从本人企业微信机器人或 PushPlus 后台取得；受全局通知策略控制。
-- 填写格式：PushPlus 令牌；按 PLUSPLUS_TOKEN、PLUSHPLUS_TOKEN、PUSHPLUS_TOKEN 优先级取第一个非空值。受青龙通知开关和名单控制。
-
-### `PUSHPLUS_TOKEN`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：可选从本人企业微信机器人或 PushPlus 后台取得；受全局通知策略控制。
-- 填写格式：PushPlus 令牌；按 PLUSPLUS_TOKEN、PLUSHPLUS_TOKEN、PUSHPLUS_TOKEN 优先级取第一个非空值。受青龙通知开关和名单控制。
+- 获取或设置：从本人 PushPlus 控制台复制令牌。受青龙通知策略控制。
+- 填写格式：单个 PushPlus 令牌。按 PLUSPLUS_TOKEN、PLUSHPLUS_TOKEN、PUSHPLUS_TOKEN 顺序取首个非空值。
+- 迁移别名
+  - `PLUSHPLUS_TOKEN`：兼容原 PushPlus 通知配置，在 PLUSPLUS_TOKEN 未配置时读取。 格式：与 PLUSPLUS_TOKEN 格式相同。
+  - `PUSHPLUS_TOKEN`：兼容旧 PushPlus 配置，前两个名称均未配置时读取。 格式：与 PLUSPLUS_TOKEN 格式相同。
 
 ### `TRAE_STORAGE_FILE`
 
@@ -846,22 +830,11 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：保留本人旧混合名单中的 TraeWork 中国区本人 token 和配套 device_id。
-- 填写格式：每行一个 JSON 对象或 platform|JSON，旧名单内其他 App 行仍可保留。
-
-### `WPS_AIRSCRIPT_ACCOUNTS`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：旧 AI 打卡机备用账号变量。
-- 填写格式：与 AIDAKA_ACCOUNTS 格式相同。
-
-### `AIDAKA_CHECKIN_ACCOUNTS`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：旧 AI 打卡机备用账号变量。
-- 填写格式：与 AIDAKA_ACCOUNTS 格式相同。
+- 获取或设置：仅在 --aidaka-trae 模式下配置原 AI 打卡机 TraeWork 账号名单。
+- 填写格式：每行一个 JSON 对象或 traework|JSON。显式配置 AIDAKA_ACCOUNTS_FILE 时优先读取该文件；否则按 AIDAKA_ACCOUNTS、WPS_AIRSCRIPT_ACCOUNTS、AIDAKA_CHECKIN_ACCOUNTS 读取首份非空名单。
+- 迁移别名
+  - `WPS_AIRSCRIPT_ACCOUNTS`：兼容旧 AI 打卡机名单，在 AIDAKA_ACCOUNTS 为空时读取。 格式：与 AIDAKA_ACCOUNTS 格式相同。
+  - `AIDAKA_CHECKIN_ACCOUNTS`：兼容旧 AI 打卡机名单，在前两项均为空时读取。 格式：与 AIDAKA_ACCOUNTS 格式相同。
 
 ### `AIDAKA_ACCOUNTS_FILE`
 
