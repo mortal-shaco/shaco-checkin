@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/arctime_auto_sign.py`
 - 青龙命令：`python3 scripts/arctime_auto_sign.py`
 - 建议 Cron：`56 8 * * *`
-- 发布哈希：`b333a7becae721402511d3d1a15ae18fff960e0bb6f49f5b32ca8baee22944ee`
+- 发布哈希：`ee5bb6b603aba808a4494a121f9e4eebee13b88898eec330d071f3a6d9b2db5e`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -16,18 +16,19 @@
 - 完全断网预演、时间轴日志与单行 TASK_SUMMARY
 - 青龙脱敏通知及全局通知开关
 - 账号进度、最终汇总、通知与结构化记录只使用脱敏账号身份，保留原账号选择和接口参数。
+- Arctime 登录、积分签到及会话仅通过官方同源 HTTPS 访问，拒绝跳往其他站点或明文地址。
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `ARCTIME_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可同时设置 `ARCTIME_USERNAME` 和 `ARCTIME_PASSWORD`）
 - 敏感：是
-- 获取或设置：使用本人 Arctime（http://m.arctime.cn）注册账号的用户名与登录密码。切勿写入公开仓库或日志。
+- 获取或设置：使用本人 Arctime（https://m.arctime.cn）注册账号的用户名与登录密码。规范变量值为空或只有空白时，可同时填写 ARCTIME_USERNAME 与 ARCTIME_PASSWORD。切勿将凭据写入公开仓库或日志。
 - 填写格式：每个非空行一个账号：用户名|密码；仅按第一个竖线分割，密码中后续竖线原样保留；支持空行与 # 注释；不要用 & 或 @ 分隔账号
 
 ### 可选参数
@@ -91,7 +92,7 @@ ARCTIME_ACCOUNTS 中每个非空行是一个独立账号，格式为 用户名|�
 
 ## 验证与兼容性
 
-SHA-256 `b333a7becae721402511d3d1a15ae18fff960e0bb6f49f5b32ca8baee22944ee`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3c8ee1df1aee7324`。
+SHA-256 `ee5bb6b603aba808a4494a121f9e4eebee13b88898eec330d071f3a6d9b2db5e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/3c8ee1df1aee7324`。
 
 ## 副作用与风险
 

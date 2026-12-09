@@ -73,7 +73,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 TITLE = "Arctime每日签到"
 CATALOG_ID = "3c8ee1df1aee7324"
-BASE = "http://m.arctime.cn"
+ARCTIME_HOST = "m.arctime.cn"
+BASE = f"https://{ARCTIME_HOST}"
 INIT_LOGIN_URL = BASE + "/home/user/login.html"
 LOGIN_URL = BASE + "/home/user/login_save.html"
 UCENTER_URL = BASE + "/home/ucenter/index.html"
@@ -393,6 +394,24 @@ class AccountRunner:
         log(f"🎉 账号状态：{_ql_log_status(self.status)}")
 
 
+def arctime_https_url(url: str) -> bool:
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return False
+    return parts.scheme == "https" and parts.netloc.lower() in {
+        ARCTIME_HOST, f"{ARCTIME_HOST}:443",
+    }
+
+
+class ArctimeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not arctime_https_url(newurl):
+            fp.close()
+            raise SafeError("拒绝跳转到非 Arctime 官方 HTTPS 地址")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class ArctimeClient:
     def __init__(self, timeout: float) -> None:
         self.timeout = timeout
@@ -400,6 +419,7 @@ class ArctimeClient:
         self.opener = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(self.jar),
             urllib.request.ProxyHandler({}),
+            ArctimeRedirectHandler(),
         )
 
     def request(
@@ -409,8 +429,10 @@ class ArctimeClient:
         data: Optional[bytes] = None,
         headers: Optional[Dict[str, str]] = None,
     ) -> Tuple[int, str]:
+        if not arctime_https_url(url):
+            raise SafeError("仅允许访问 Arctime 官方 HTTPS 地址")
         base_headers = {
-            "Host": "m.arctime.cn",
+            "Host": ARCTIME_HOST,
             "User-Agent": UA,
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "zh-CN,zh;q=0.9",
@@ -436,6 +458,8 @@ class ArctimeClient:
                 raw = b""
             finally:
                 error.close()
+        except SafeError:
+            raise
         except Exception as exc:
             raise SafeError("网络、超时或连接失败") from exc
         if len(raw) > MAX_BYTES:
