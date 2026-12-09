@@ -696,7 +696,8 @@ def notify(body, dry):
 def main():
     started = time.monotonic()
     dry = os.getenv('LINUXDO_DRY_RUN', '0').strip().lower() not in DISABLED
-    cookies = [line.strip() for line in os.getenv('LINUXDO_COOKIES', '').splitlines() if line.strip()]
+    rows = (line.strip() for line in os.getenv('LINUXDO_COOKIES', '').splitlines())
+    cookies = list(dict.fromkeys(row for row in rows if row))
     log(f'========== {TITLE} ==========')
     log(f'开始时间：{dt.datetime.now().isoformat(timespec="seconds")}；模式：{"断网预演" if dry else "正式运行"}；账号数：{len(cookies)}')
     results = []

@@ -35287,9 +35287,10 @@
           "BROWSE_COUNT",
           "LINUXDO_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "QINGLONG_NOTIFY_DIR"
         ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {},
         "dryRunEnv": {
           "LINUXDO_DRY_RUN": "1"
         },
@@ -35323,7 +35324,7 @@
       },
       "displayName": "LINUX DO 登录与浏览统计",
       "path": "scripts/l.py",
-      "sha256": "1b2fad3bddb8c1433625331b4160fe39d54eb40000e6f75be86af0a3f7c9f375",
+      "sha256": "762359cacd548c65120b3d6dd9405d833e9528b357d22bb1b7483a377f0168b9",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -35408,7 +35409,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "LINUXDO_COOKIES 每个非空行一个账号；逐个独立校验和处理，任何账号失败均以非零状态退出。"
+        "rule": "LINUXDO_COOKIES 每个非空行一个账号；逐个独立校验和处理，任何账号失败均以非零状态退出。 相同的 Cookie 行仅处理首次出现的账号，保留其余账号输入顺序。"
       },
       "dependencies": [],
       "features": [
@@ -35435,20 +35436,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/f1ad78537129604d",
-        "candidateSha256": "7fc2de564e8acb22a2bc9a5f98bbb507bdb52260dc67ca70ed6462e70d3f2aba"
+        "candidateSha256": "c340169079f0d21ce9af26ec670dd4b9cc5ba62356748df2216ed2bf72aab520"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "7fc2de564e8acb22a2bc9a5f98bbb507bdb52260dc67ca70ed6462e70d3f2aba",
-        "releaseSha256": "1b2fad3bddb8c1433625331b4160fe39d54eb40000e6f75be86af0a3f7c9f375",
+        "validatedSha256": "c340169079f0d21ce9af26ec670dd4b9cc5ba62356748df2216ed2bf72aab520",
+        "releaseSha256": "762359cacd548c65120b3d6dd9405d833e9528b357d22bb1b7483a377f0168b9",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:17.073825+00:00",
+          "approvedAt": "2026-12-09T19:06:28.112414+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "7fc2de564e8acb22a2bc9a5f98bbb507bdb52260dc67ca70ed6462e70d3f2aba",
-          "toCandidateSha256": "1b2fad3bddb8c1433625331b4160fe39d54eb40000e6f75be86af0a3f7c9f375",
+          "fromCandidateSha256": "c340169079f0d21ce9af26ec670dd4b9cc5ba62356748df2216ed2bf72aab520",
+          "toCandidateSha256": "762359cacd548c65120b3d6dd9405d833e9528b357d22bb1b7483a377f0168b9",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
