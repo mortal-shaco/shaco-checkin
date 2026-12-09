@@ -18,13 +18,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `CORDCLOUD_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可同时设置 （`CORDCLOUD_EMAIL` 或 `CC_EMAIL`） 和 （`CORDCLOUD_PASSWD` 或 `CC_PASSWD`））
 - 敏感：是
 - 获取或设置：使用本人 CordCloud 登录邮箱和密码。启用 TOTP 时，从站点安全设置的两步验证绑定流程获取 Base32 密钥。使用 Cookie 时，先在本人账号对应的官方 HTTPS 站点登录并完成站点要求的验证，再从浏览器开发者工具网络面板的 /user 请求头复制完整 Cookie 值。会话失效且站点要求额外验证时，在网页重新验证并更新 Cookie。通过青龙私有环境变量保存凭据。也可使用兼容的单账号环境变量。
 - 填写格式：每个非空行一个账号，支持邮箱|密码、邮箱|密码||TOTP密钥和 JSON 对象，允许混用。传统格式在首个 | 分隔邮箱，密码中的后续单个 | 保留，|| 引入密钥。JSON 字段 cookie 为完整 Cookie 请求头值，或成对填写 email 和 password，可同时填写这三项以便会话失效后尝试密码登录。可选 secret 为与邮箱密码配套的 Base32 TOTP 密钥。可选 baseUrl 默认为 https://cordc.net，填写该账号对应的 HTTPS 站点根地址。可选 loginPath 默认为 /auth/login，填写同站点的绝对路径。JSON 中的引号和反斜杠按 JSON 规则转义，Cookie 中的 = 和 ;、密码中的 & 和 @ 按原值填写。
@@ -37,6 +37,8 @@
 - 敏感：是
 - 获取或设置：使用本人 CordCloud 登录邮箱。未配置 CORDCLOUD_ACCOUNTS 时，与 CORDCLOUD_PASSWD 一起提供单账号凭据。兼容别名 CC_EMAIL。
 - 填写格式：单个邮箱地址，且不含 |
+- 迁移别名
+  - `CC_EMAIL`：上游单账号配置的兼容别名，使用本人 CordCloud 登录邮箱。优先读取 CORDCLOUD_EMAIL。 格式：单个邮箱地址，且不含 |
 
 ### `CORDCLOUD_PASSWD`
 
@@ -44,6 +46,8 @@
 - 敏感：是
 - 获取或设置：使用本人 CordCloud 登录密码，与 CORDCLOUD_EMAIL 一起填写。兼容别名 CC_PASSWD。
 - 填写格式：登录密码，可含 |
+- 迁移别名
+  - `CC_PASSWD`：上游单账号配置的兼容别名，使用本人 CordCloud 登录密码。优先读取 CORDCLOUD_PASSWD。 格式：登录密码，可含 |
 
 ### `CORDCLOUD_SECRET`
 
@@ -51,27 +55,8 @@
 - 敏感：是
 - 获取或设置：兼容单账号模式启用 TOTP 时使用，从 CordCloud 安全设置的两步验证绑定流程获取。兼容别名 CC_SECRET。
 - 填写格式：Base32 密钥，允许空格
-
-### `CC_EMAIL`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：上游单账号配置的兼容别名，使用本人 CordCloud 登录邮箱。优先读取 CORDCLOUD_EMAIL。
-- 填写格式：单个邮箱地址，且不含 |
-
-### `CC_PASSWD`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：上游单账号配置的兼容别名，使用本人 CordCloud 登录密码。优先读取 CORDCLOUD_PASSWD。
-- 填写格式：登录密码，可含 |
-
-### `CC_SECRET`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：上游单账号配置的兼容别名，从 CordCloud 安全设置的两步验证绑定流程获取。优先读取 CORDCLOUD_SECRET。
-- 填写格式：Base32 密钥，允许空格
+- 迁移别名
+  - `CC_SECRET`：上游单账号配置的兼容别名，从 CordCloud 安全设置的两步验证绑定流程获取。优先读取 CORDCLOUD_SECRET。 格式：Base32 密钥，允许空格
 
 ### `CORDCLOUD_HOST`
 
