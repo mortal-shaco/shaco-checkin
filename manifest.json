@@ -32806,7 +32806,13 @@
         "sideEffects": [
           "签到请求可能更新当日签到状态，并发放奖励至账户余额。",
           "启用青龙通知并正常联网运行时，向已配置的通知渠道发送脱敏任务统计。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "KAKOU_TOKENS": [
+            "KAKOU_TOKEN"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -32844,14 +32850,18 @@
           "required": true,
           "sensitive": true,
           "howToGet": "登录自己的 Kakou 网页，在浏览器开发者工具的网络面板刷新资料页，找到发往 Kakou 官方接口的资料请求，从请求头 Authorization 中复制 Bearer 后的网页登录 JWT。登录失效时重新获取。",
-          "format": "每个非空行填写一个账号，可只填 JWT，也可填写「备注|JWT」。只按首个竖线分隔，允许保留 Bearer 前缀。同一 JWT 只执行一次。"
+          "format": "每个非空行填写一个账号，可只填 JWT，也可填写「备注|JWT」。只按首个竖线分隔，允许保留 Bearer 前缀。同一 JWT 只执行一次。优先读取本变量，仅在其值为空或全为空白时读取 KAKOU_TOKEN。",
+          "alternatives": [
+            "KAKOU_TOKEN"
+          ]
         },
         {
           "name": "KAKOU_TOKEN",
           "required": false,
           "sensitive": true,
-          "howToGet": "沿用已有脚本的凭据变量，取值与 KAKOU_TOKENS 相同。在未设置 KAKOU_TOKENS 时读取。",
-          "format": "与 KAKOU_TOKENS 相同。"
+          "howToGet": "兼容已有的 Kakou 网页凭据。仅在 KAKOU_TOKENS 为空或全为空白时读取，沿用原值即可。",
+          "format": "与 KAKOU_TOKENS 相同。",
+          "aliasOf": "KAKOU_TOKENS"
         },
         {
           "name": "KAKOU_ACCOUNT_FILE",
@@ -33277,7 +33287,8 @@
           "TG_CHAT_ID",
           "BARK_KEY",
           "BARK_GROUP",
-          "DISCORD_WEBHOOK"
+          "DISCORD_WEBHOOK",
+          "KG_ACTION_RECEIPT_DIR"
         ],
         "requiredEnvAlternatives": {
           "KG_ACCOUNTS": [
@@ -33307,7 +33318,8 @@
           "账号追加、覆盖、查看数量、清空指定账号文件",
           "青龙通知及上游企业微信、钉钉加签、飞书、云湖、Server酱、PushPlus、Telegram、Bark、Discord 渠道",
           "完全断网预演、阶段日志及单行结构化汇总",
-          "在既有开始时间行显示启动图标，保留旧运行模式、统计字段和退出码。"
+          "在既有开始时间行显示启动图标，保留旧运行模式、统计字段和退出码。",
+          "显式设置私有回执目录可减少同日重复领取。逐次记录官方已确认成功的听歌及广告领取，保留未确认或失败动作的重试；同一动作的并发执行隔离。"
         ],
         "sideEffects": [
           "显式开启 listen 时上报听歌活动并领取 VIP",
@@ -33316,7 +33328,8 @@
           "手动 sms 发送短信验证码，qr 或 phone 创建登录会话并保存授权凭据",
           "手动 qr 创建短期本地二维码文件并在结束后删除",
           "手动 clear 清空指定账号文件；登录及续期更新该文件",
-          "正式运行时按开关向青龙及配置渠道发送脱敏通知"
+          "正式运行时按开关向青龙及配置渠道发送脱敏通知",
+          "启用领取回执后在本机私有目录写入脱敏动作计数和互斥标记，不保存账号标识及凭据。"
         ]
       },
       "postReview": {
@@ -33325,7 +33338,7 @@
       },
       "displayName": "酷狗概念版 VIP 签到",
       "path": "scripts/kgcheckin_user.js",
-      "sha256": "af6acebd80f4ec04a266feeab396edb5f8d3f1b87a90f98ee1e8800cef7ef68c",
+      "sha256": "9ff8c29adcd89d0ad225dec3138a930d7932279de33fe3be56da4131e5b1d0b9",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -33600,6 +33613,13 @@
           "sensitive": true,
           "howToGet": "Discord 频道集成设置创建 Webhook。",
           "format": "完整 HTTPS Webhook 地址。"
+        },
+        {
+          "name": "KG_ACTION_RECEIPT_DIR",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "仅需去重领取时设置本机私有目录，同一容器内的定时或重跑使用同一路径。",
+          "format": "留空关闭。指定绝对路径，目录仅当前用户可访问。仅听歌及广告领取写入脱敏回执；同样的账号凭据在同一天分动作读取回执，续期变更令牌后重新核对。预演与仅查询均不读写此目录。"
         }
       ],
       "multiAccount": {
@@ -33619,7 +33639,8 @@
         "账号追加、覆盖、查看数量、清空指定账号文件",
         "青龙通知及上游企业微信、钉钉加签、飞书、云湖、Server酱、PushPlus、Telegram、Bark、Discord 渠道",
         "完全断网预演、阶段日志及单行结构化汇总",
-        "在既有开始时间行显示启动图标，保留旧运行模式、统计字段和退出码。"
+        "在既有开始时间行显示启动图标，保留旧运行模式、统计字段和退出码。",
+        "显式设置私有回执目录可减少同日重复领取。逐次记录官方已确认成功的听歌及广告领取，保留未确认或失败动作的重试；同一动作的并发执行隔离。"
       ],
       "sideEffects": [
         "显式开启 listen 时上报听歌活动并领取 VIP",
@@ -33628,7 +33649,8 @@
         "手动 sms 发送短信验证码，qr 或 phone 创建登录会话并保存授权凭据",
         "手动 qr 创建短期本地二维码文件并在结束后删除",
         "手动 clear 清空指定账号文件；登录及续期更新该文件",
-        "正式运行时按开关向青龙及配置渠道发送脱敏通知"
+        "正式运行时按开关向青龙及配置渠道发送脱敏通知",
+        "启用领取回执后在本机私有目录写入脱敏动作计数和互斥标记，不保存账号标识及凭据。"
       ],
       "review": {
         "staticPassed": true,
@@ -33641,20 +33663,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/59cfee057c900f01",
-        "candidateSha256": "c301ac9a43b163fb15be070d705a3294ffd0bcf86690060900db34db96c69a02"
+        "candidateSha256": "00a079dc2cd202c4079c4fe85de24cbee6343d4f4678456e501c5916b2debd63"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "c301ac9a43b163fb15be070d705a3294ffd0bcf86690060900db34db96c69a02",
-        "releaseSha256": "af6acebd80f4ec04a266feeab396edb5f8d3f1b87a90f98ee1e8800cef7ef68c",
+        "validatedSha256": "00a079dc2cd202c4079c4fe85de24cbee6343d4f4678456e501c5916b2debd63",
+        "releaseSha256": "9ff8c29adcd89d0ad225dec3138a930d7932279de33fe3be56da4131e5b1d0b9",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-09T14:44:13.222536+00:00",
+          "approvedAt": "2026-12-09T15:54:59.452228+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "c301ac9a43b163fb15be070d705a3294ffd0bcf86690060900db34db96c69a02",
-          "toCandidateSha256": "af6acebd80f4ec04a266feeab396edb5f8d3f1b87a90f98ee1e8800cef7ef68c",
+          "fromCandidateSha256": "00a079dc2cd202c4079c4fe85de24cbee6343d4f4678456e501c5916b2debd63",
+          "toCandidateSha256": "9ff8c29adcd89d0ad225dec3138a930d7932279de33fe3be56da4131e5b1d0b9",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -48647,7 +48669,17 @@
         "sideEffects": [
           "显式开启 CP_ENABLE_SIGN 且确认当日未签到时，提交该账号当日的长佩文学签到，更新该账号签到记录与统计。",
           "在真实运行且青龙通知开启时，将一份脱敏汇总发送至所配置的通知渠道。"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "CP_ACCOUNTS": [
+            [
+              "CP_AUTHORIZATION",
+              "CP_TOKEN",
+              "CP_COOKIE"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -48672,15 +48704,20 @@
           "name": "CP_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "alternatives": [],
           "howToGet": "用自己的账号登录长佩文学官网 https://www.gongzicp.com，打开浏览器开发者工具的网络面板，再刷新签到页 /user/sign。选中同站点的 GET /webapi/user/getSignDate，从请求标头复制 Authorization、Token、Cookie 的完整值。在青龙新建此环境变量。若接口提示会话刷新，请重新登录并重新获取同一请求的三个值。",
-          "format": "每行填写一个完整的 JSON 对象，仅含 authorization、token、cookie 三个字符串字段。保持三者属于同一请求与同一账号，保留 Authorization 的已有前缀、Cookie 中的分号与等号，并按 JSON 规则转义值中的引号和反斜线。使用半角双引号，账号之间换行，不加外层数组或逗号。"
+          "format": "每行填写一个完整的 JSON 对象，仅含 authorization、token、cookie 三个字符串字段。保持三者属于同一请求与同一账号，保留 Authorization 的已有前缀、Cookie 中的分号与等号，并按 JSON 规则转义值中的引号和反斜线。使用半角双引号，账号之间换行，不加外层数组或逗号。",
+          "alternativeGroups": [
+            [
+              "CP_AUTHORIZATION",
+              "CP_TOKEN",
+              "CP_COOKIE"
+            ]
+          ]
         },
         {
           "name": "CP_AUTHORIZATION",
           "required": false,
           "sensitive": true,
-          "aliasOf": "CP_ACCOUNTS",
           "howToGet": "旧版迁移项，从同一条签到查询请求复制 Authorization；必须和 CP_TOKEN、CP_COOKIE 一起设置。",
           "format": "单行完整请求头值，保留已有前缀。"
         },
@@ -48688,7 +48725,6 @@
           "name": "CP_TOKEN",
           "required": false,
           "sensitive": true,
-          "aliasOf": "CP_ACCOUNTS",
           "howToGet": "旧版迁移项，从同一条签到查询请求复制 Token；必须和 CP_AUTHORIZATION、CP_COOKIE 一起设置。",
           "format": "单行完整请求头值。"
         },
@@ -48696,7 +48732,6 @@
           "name": "CP_COOKIE",
           "required": false,
           "sensitive": true,
-          "aliasOf": "CP_ACCOUNTS",
           "howToGet": "旧版迁移项，从同一条签到查询请求复制 Cookie；必须和 CP_AUTHORIZATION、CP_TOKEN 一起设置。",
           "format": "单行完整请求头值，保留分号和等号。"
         },

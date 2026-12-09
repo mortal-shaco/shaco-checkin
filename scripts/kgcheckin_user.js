@@ -423,6 +423,7 @@ async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8
 
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const https = require('node:https');
 const crypto = require('node:crypto');
 const {execFile} = require('node:child_process');
@@ -1936,6 +1937,110 @@ function checkResponse(r, label, already) {
  if(!r || r.status!==1 || (r.error_code && Number(r.error_code)!==0)) throw fault(label+'未获业务成功确认');
  return 'success';
 }
+function receiptPathStat(file, directory) {
+ const mode = fs.lstatSync(file);
+ if ((directory ? !mode.isDirectory() : !mode.isFile()) || (mode.mode & 0o077) !== 0 ||
+     (typeof process.getuid === 'function' && mode.uid !== process.getuid())) {
+  throw fault('领取回执目录和文件须为当前用户私有');
+ }
+ return mode;
+}
+function readReceiptFile(file) {
+ const info = receiptPathStat(file, false);
+ if (info.size > 512) throw fault('领取回执文件结构无效');
+ return fs.readFileSync(file, 'utf8');
+}
+function writeReceiptFile(file, data, createOnly = false) {
+ const temp = path.join(path.dirname(file), `.receipt-${crypto.randomUUID()}`);
+ try {
+  fs.writeFileSync(temp, data, {flag:'wx', mode:0o600});
+  if (createOnly) fs.linkSync(temp, file);
+  else fs.renameSync(temp, file);
+ } finally {
+  try {fs.unlinkSync(temp);} catch (error) {if (error.code !== 'ENOENT') throw error;}
+ }
+}
+function receiptStore(directory) {
+ if (!path.isAbsolute(directory)) throw fault('KG_ACTION_RECEIPT_DIR 须为本机私有目录的绝对路径');
+ fs.mkdirSync(directory, {recursive:true, mode:0o700});
+ receiptPathStat(directory, true);
+ const root = fs.realpathSync(directory);
+ const keyFile = path.join(root, '.kg-receipt-key');
+ try { readReceiptFile(keyFile); } catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+  try { writeReceiptFile(keyFile, crypto.randomBytes(32).toString('hex'), true); }
+  catch (createError) {if (createError.code !== 'EEXIST') throw createError;}
+ }
+ const key = readReceiptFile(keyFile);
+ if (!/^[a-f0-9]{64}$/.test(key)) throw fault('领取回执密钥结构无效');
+ let pidNamespace = '';
+ if (process.platform === 'linux') pidNamespace = fs.readlinkSync('/proc/self/ns/pid');
+ const scope = crypto.createHash('sha256').update(`${os.hostname()} ${process.platform} ${pidNamespace}`).digest('hex');
+ return {root, key, scope};
+}
+function receiptDay() {
+ const parts = new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+ return ['year','month','day'].map(type => parts.find(part => part.type === type).value).join('-');
+}
+function releaseReceiptLock(directory, marker) {
+ if (marker) {
+  try { fs.unlinkSync(path.join(directory, marker)); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+ }
+ try { fs.rmdirSync(directory); }
+ catch (error) { if (!['ENOENT','ENOTEMPTY','EEXIST'].includes(error.code)) throw error; }
+}
+function recoverReceiptLock(directory, scope) {
+ let markers;
+ try {markers = fs.readdirSync(directory);} catch (error) {
+  if (error.code === 'ENOENT') return;
+  throw error;
+ }
+ if (!markers.length) { releaseReceiptLock(directory); return; }
+ const owner = markers.length === 1 && /^([a-f0-9]{64})-([1-9]\d{0,9})-[a-f0-9-]{36}$/.exec(markers[0]);
+ if (!owner || owner[1] !== scope) return;
+ try { process.kill(Number(owner[2]), 0); } catch (error) {
+  if (error.code === 'ESRCH') releaseReceiptLock(directory, markers[0]);
+ }
+}
+async function withActionReceipt(store, user, action, execute) {
+ if (!store) return execute();
+ // Couple receipts to the same authenticated credentials and operation. Never store account identifiers.
+ const digest = crypto.createHmac('sha256', store.key).update(JSON.stringify([String(user.userid), user.token, action])).digest('hex');
+ const stateFile = path.join(store.root, `${digest}.json`);
+ const lock = `${stateFile}.lock`;
+ const marker = `${store.scope}-${process.pid}-${crypto.randomUUID()}`;
+ const pending = fs.mkdtempSync(path.join(store.root, '.kg-lock-'));
+ let acquired = false;
+ try {
+  fs.writeFileSync(path.join(pending, marker), '', {flag:'wx', mode:0o600});
+  // Publish a populated directory atomically so reclaiming an empty lock cannot remove a new owner.
+  for (let attempt = 0; attempt < 12; attempt++) {
+   try { fs.renameSync(pending, lock); acquired = true; break; }
+   catch (error) {
+    if (!['EEXIST','ENOTEMPTY','EPERM'].includes(error.code)) throw error;
+    recoverReceiptLock(lock, store.scope);
+    await delay(250);
+   }
+  }
+  if (!acquired) throw fault('同一领取动作正在运行，请稍后重试');
+  const day = receiptDay();
+  let confirmed = 0;
+  try {
+   const saved = JSON.parse(readReceiptFile(stateFile));
+   if (!saved || !/^\d{4}-\d{2}-\d{2}$/.test(saved.day) ||
+       !Number.isInteger(saved.confirmed) || saved.confirmed < 1 || saved.confirmed > (action === 'listen' ? 1 : 20)) {
+    throw fault('领取回执文件结构无效');
+   }
+   if (saved.day === day) confirmed = saved.confirmed;
+  } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  return await execute({confirmed, confirm: count => {
+   if (receiptDay() === day) writeReceiptFile(stateFile, JSON.stringify({day,confirmed:count}));
+  }});
+ } finally {
+  releaseReceiptLock(acquired ? lock : pending, marker);
+ }
+}
 async function signAccount(user,index,settings) {
  const at=Date.now(), stats=statsNew(); let authenticated=false;
  log(`========== 账号 ${index} ==========`);
@@ -1959,16 +2064,26 @@ async function signAccount(user,index,settings) {
   });
   await stage(stats,3,'听歌领 VIP',async()=>{
    if(!settings.tasks.includes('listen') || DRY) return 'skipped';
-   return checkResponse(await callApi('youth_listen_song',{cookie}),'听歌领取',130012);
+   return withActionReceipt(settings.receipts,user,'listen',async receipt=>{
+    if(receipt?.confirmed) return 'alreadyComplete';
+    const state=checkResponse(await callApi('youth_listen_song',{cookie}),'听歌领取',130012);
+    if(state==='success') receipt?.confirm(1);
+    return state;
+   });
   });
   await stage(stats,4,'广告领 VIP',async()=>{
    if(!settings.tasks.includes('ad') || DRY) return 'skipped';
-   for(let i=1;i<=settings.times;i++) {
-    const state=checkResponse(await callApi('youth_vip',{cookie}),'广告领取',30002);
-    log(`广告领取 ${i}/${settings.times}：${state==='alreadyComplete'?'今日已达上限':'业务成功'}`);
-    if(state==='alreadyComplete') return i===1 ? state : 'success';
-    if(i<settings.times) await delay(settings.interval*1000);
-   }
+   return withActionReceipt(settings.receipts,user,'ad',async receipt=>{
+    const confirmed=receipt?.confirmed || 0;
+    if(confirmed>=settings.times) return 'alreadyComplete';
+    for(let i=confirmed+1;i<=settings.times;i++) {
+     const state=checkResponse(await callApi('youth_vip',{cookie}),'广告领取',30002);
+     log(`广告领取 ${i}/${settings.times}：${state==='alreadyComplete'?'今日已达上限':'业务成功'}`);
+     if(state==='alreadyComplete') return i===confirmed+1 ? state : 'success';
+     receipt?.confirm(i);
+     if(i<settings.times) await delay(settings.interval*1000);
+    }
+   });
   });
   await stage(stats,5,'VIP 到期查询',async()=>{
    if(!settings.tasks.includes('vip') || DRY) return 'skipped';
@@ -2082,6 +2197,8 @@ async function main() {
    const tasks=(process.env.KG_TASKS || 'vip').split(',').map(x=>x.trim());
    if(!tasks.length || tasks.some(t=>!['listen','ad','vip'].includes(t))) throw fault('KG_TASKS 仅支持 listen,ad,vip');
    const settings={tasks,times:numberEnv('KG_CLAIM_TIMES',8,1,20),interval:numberEnv('KG_CLAIM_INTERVAL',30,0,600),refresh:numberEnv('KG_REFRESH_WEEKDAY',-1,-1,6)};
+   const receiptDirectory=process.env.KG_ACTION_RECEIPT_DIR?.trim();
+   if(!DRY && receiptDirectory && (tasks.includes('listen') || tasks.includes('ad'))) settings.receipts=receiptStore(receiptDirectory);
    let lo=numberEnv('KG_RANDOM_DELAY_MIN',1,0,720), hi=numberEnv('KG_RANDOM_DELAY_MAX',60,0,720);
    if(lo>hi) [lo,hi]=[hi,lo];
    if(action==='sign' && !DRY) {const minutes=crypto.randomInt(lo,hi+1);log('阶段 0：随机等待 '+minutes+' 分钟');await delay(minutes*60000);}

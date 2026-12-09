@@ -16,22 +16,39 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `CP_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可同时设置 `CP_AUTHORIZATION` 和 `CP_TOKEN` 和 `CP_COOKIE`）
 - 敏感：是
 - 获取或设置：用自己的账号登录长佩文学官网 https://www.gongzicp.com，打开浏览器开发者工具的网络面板，再刷新签到页 /user/sign。选中同站点的 GET /webapi/user/getSignDate，从请求标头复制 Authorization、Token、Cookie 的完整值。在青龙新建此环境变量。若接口提示会话刷新，请重新登录并重新获取同一请求的三个值。
 - 填写格式：每行填写一个完整的 JSON 对象，仅含 authorization、token、cookie 三个字符串字段。保持三者属于同一请求与同一账号，保留 Authorization 的已有前缀、Cookie 中的分号与等号，并按 JSON 规则转义值中的引号和反斜线。使用半角双引号，账号之间换行，不加外层数组或逗号。
-- 迁移别名
-  - `CP_AUTHORIZATION`：旧版迁移项，从同一条签到查询请求复制 Authorization；必须和 CP_TOKEN、CP_COOKIE 一起设置。 格式：单行完整请求头值，保留已有前缀。
-  - `CP_TOKEN`：旧版迁移项，从同一条签到查询请求复制 Token；必须和 CP_AUTHORIZATION、CP_COOKIE 一起设置。 格式：单行完整请求头值。
-  - `CP_COOKIE`：旧版迁移项，从同一条签到查询请求复制 Cookie；必须和 CP_AUTHORIZATION、CP_TOKEN 一起设置。 格式：单行完整请求头值，保留分号和等号。
 
 ### 可选参数
+
+### `CP_AUTHORIZATION`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：旧版迁移项，从同一条签到查询请求复制 Authorization；必须和 CP_TOKEN、CP_COOKIE 一起设置。
+- 填写格式：单行完整请求头值，保留已有前缀。
+
+### `CP_TOKEN`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：旧版迁移项，从同一条签到查询请求复制 Token；必须和 CP_AUTHORIZATION、CP_COOKIE 一起设置。
+- 填写格式：单行完整请求头值。
+
+### `CP_COOKIE`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：旧版迁移项，从同一条签到查询请求复制 Cookie；必须和 CP_AUTHORIZATION、CP_TOKEN 一起设置。
+- 填写格式：单行完整请求头值，保留分号和等号。
 
 ### `CP_DRY_RUN`
 
