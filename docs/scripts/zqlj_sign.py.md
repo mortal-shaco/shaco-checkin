@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/zqlj_sign.py`
 - 青龙命令：`python3 scripts/zqlj_sign.py`
 - 建议 Cron：`36 8 * * *`
-- 发布哈希：`3045c5a714dfe04426bfc5dd1e2a281945b8af37edb545ebcb83f89f95f51e0c`
+- 发布哈希：`facce0d4c07cb8af78f986c5720038d6df8dc80bc539ce07d022d8ed2eaaf569`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -16,10 +16,11 @@
 - 完全断网预演 STCAIMCU_DRY_RUN、HTTPS 超时、业务成功/已打卡判定
 - 脱敏时间轴日志、账号与任务统计、单行 TASK_SUMMARY 与青龙通知
 - 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
+- 按顺序读取首个非空账号变量，去除行首尾空白后完全相同的有效 Cookie 只处理一次。
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
@@ -28,23 +29,12 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：浏览器登录 https://www.stcaimcu.com 后，打开开发者工具网络面板，刷新页面，复制发往 www.stcaimcu.com 的请求 Cookie 请求头完整值。每个非空行填写一个账号 Cookie。不要把真实 Cookie 写入公开仓库、日志或通知。
-- 填写格式：每行一个 Cookie 字符串（内部可用分号分隔键值对）；账号之间只用换行分隔，不使用 & 或 @
+- 填写格式：每行一个 Cookie 字符串（内部可用分号分隔键值对）；账号之间只用换行分隔，不使用 & 或 @。按顺序读取首个非空账号变量，去除行首尾空白后完全相同的有效 Cookie 只处理一次。
+- 迁移别名
+  - `STCAIMCU_COOKIES`：兼容旧版 STCAIMCU_COOKIES。仅当 STCAIMCU_COOKIE 为空时读取此变量，取值格式与 STCAIMCU_COOKIE 相同。 格式：每行一个 Cookie；与 STCAIMCU_COOKIE 二选一
+  - `STCAIMCU_Cookies`：兼容旧版 STCAIMCU_Cookies。仅当 STCAIMCU_COOKIE 与 STCAIMCU_COOKIES 均为空时读取此变量，取值格式与 STCAIMCU_COOKIE 相同。 格式：每行一个 Cookie；与规范变量二选一
 
 ### 可选参数
-
-### `STCAIMCU_COOKIES`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容上游 README 别名：仅当 STCAIMCU_COOKIE 为空时生效，格式与规范变量相同。
-- 填写格式：每行一个 Cookie；与 STCAIMCU_COOKIE 二选一
-
-### `STCAIMCU_Cookies`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容上游脚本变量名：仅当 STCAIMCU_COOKIE 与 STCAIMCU_COOKIES 均为空时生效。
-- 填写格式：每行一个 Cookie；与规范变量二选一
 
 ### `STCAIMCU_DRY_RUN`
 
@@ -87,11 +77,11 @@
 
 ## 多账号
 
-每行一个已登录 Cookie；账号独立处理，任一账号失败时整体以非零退出码结束
+每行一个已登录 Cookie；账号独立处理，任一账号失败时整体以非零退出码结束。按顺序读取首个非空账号变量，去除行首尾空白后完全相同的有效 Cookie 只处理一次。
 
 ## 验证与兼容性
 
-SHA-256 `3045c5a714dfe04426bfc5dd1e2a281945b8af37edb545ebcb83f89f95f51e0c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/aeb184ef4b033ac4`。
+SHA-256 `facce0d4c07cb8af78f986c5720038d6df8dc80bc539ce07d022d8ed2eaaf569`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/aeb184ef4b033ac4`。
 
 ## 副作用与风险
 

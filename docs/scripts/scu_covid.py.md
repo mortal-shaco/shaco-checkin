@@ -21,15 +21,26 @@
 
 ### `SCU_COVID_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可同时设置 `EAI_SESS` 和 `UUKEY`）
 - 敏感：是
 - 获取或设置：用本人账号登录四川大学微服务的健康每日报页面 https://wfw.scu.edu.cn/ncov/wap/default/index 。打开浏览器开发者工具的网络面板并刷新，选择 index 请求，在请求头的 Cookie 中分别复制 eai-sess 和 UUkey 的值。只复制等号与下一个分号之间的值。将同一次登录的这两个值一起保存在面板环境变量中。
 - 填写格式：每行一个账号，按 eai-sess值|UUkey值 填写。只在首个竖线处分隔两个字段。也可成对设置旧变量 EAI_SESS 和 UUKEY。
-- 迁移别名
-  - `EAI_SESS`：迁移旧配置时使用。取本人已登录的学校 index 请求的 eai-sess 值，同一账号的 UUKEY 必须同时填写。 格式：填写单个账号的 eai-sess 值。
-  - `UUKEY`：迁移旧配置时使用。取本人已登录的学校 index 请求的 UUkey 值，同一账号的 EAI_SESS 必须同时填写。 格式：填写单个账号的 UUkey 值。
 
 ### 可选参数
+
+### `EAI_SESS`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：迁移旧配置时使用。取本人已登录的学校 index 请求的 eai-sess 值，同一账号的 UUKEY 必须同时填写。
+- 填写格式：填写单个账号的 eai-sess 值。
+
+### `UUKEY`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：迁移旧配置时使用。取本人已登录的学校 index 请求的 UUkey 值，同一账号的 EAI_SESS 必须同时填写。
+- 填写格式：填写单个账号的 UUkey 值。
 
 ### `SCU_COVID_REPORTS`
 

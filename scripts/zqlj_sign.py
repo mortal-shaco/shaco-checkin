@@ -582,13 +582,19 @@ def load_accounts() -> List[str]:
             "兼容别名 STCAIMCU_COOKIES / STCAIMCU_Cookies"
         )
     accounts: List[str] = []
+    seen = set()
     for line in raw.splitlines():
         text = line.strip()
         if not text or text.startswith("#"):
             continue
-        accounts.append(validate_cookie(text))
+        cookie = validate_cookie(text)
+        if cookie not in seen:
+            seen.add(cookie)
+            accounts.append(cookie)
     if not accounts:
         raise SafeError("{} 中没有有效账号行".format(source))
+    if source != "STCAIMCU_COOKIE":
+        log(f"兼容凭据变量 {source} 已生效，可迁移到 STCAIMCU_COOKIE")
     return accounts
 
 

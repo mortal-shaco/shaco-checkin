@@ -354,6 +354,7 @@ def load_accounts() -> Tuple[List[str], str]:
             f"请设置必填环境变量 {CRED_ENV}（或兼容别名 {' / '.join(CRED_ALIASES)}）"
         )
     accounts: List[str] = []
+    seen = set()
     for line_no, line in enumerate(raw.splitlines(), 1):
         text = line.strip()
         if not text or text.startswith("#"):
@@ -363,7 +364,9 @@ def load_accounts() -> Tuple[List[str], str]:
             raise SafeError(f"第 {line_no} 行 ssid 为空")
         if any(ord(ch) < 32 for ch in ssid):
             raise SafeError(f"第 {line_no} 行 ssid 含控制字符")
-        accounts.append(ssid)
+        if ssid not in seen:
+            seen.add(ssid)
+            accounts.append(ssid)
     if not accounts:
         raise SafeError(f"{source} 未解析到任何有效账号")
     return accounts, source
@@ -677,6 +680,8 @@ def main() -> int:
         timeout = http_timeout()
         accounts, source_name = load_accounts()
         log(f"凭据来源: {source_name}（内容已脱敏）")
+        if source_name != CRED_ENV:
+            log(f"兼容凭据变量 {source_name} 已生效，可迁移到 {CRED_ENV}")
         log(f"账号数量：{len(accounts)}")
         total = len(accounts)
         for idx, ssid in enumerate(accounts, start=1):
