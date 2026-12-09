@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/emos_sign.py`
 - 青龙命令：`python3 scripts/emos_sign.py`
 - 建议 Cron：`30 8 * * *`
-- 发布哈希：`633aa4a39d694cf5421ca4ac5895dc97da339a126e4c53422ec36263a9c570fb`
+- 发布哈希：`e3c1afef243ce3c839cc1584b137c61d46b0cea91df3c39a485bf901dfea7542`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -19,7 +19,7 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
@@ -28,16 +28,11 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：登录 https://emos.best 后，在浏览器开发者工具的网络面板查看本人 /api/sign/check 或 /api/user 请求；复制 Authorization 请求头中 Bearer 后的完整 Token，保存到青龙环境变量。不要分享抓包或请求头。
-- 填写格式：每个非空行一个完整 Token，不加 Bearer 前缀，不使用逗号、分号、& 或 @ 分隔账号；Token 内部内容原样保留。
+- 填写格式：每个非空行一个完整 Token，不加 Bearer 前缀，不使用逗号、分号、& 或 @ 分隔账号；Token 内部内容原样保留。 重复的同一 Token 按首次出现顺序只执行一次。
+- 迁移别名
+  - `EMOS_TOKEN`：旧版兼容变量，获取方式同 EMOS_TOKENS；建议迁移到规范变量。 格式：单个 Token 或每个非空行一个 Token；仅当 EMOS_TOKENS 为空时使用。
 
 ### 可选参数
-
-### `EMOS_TOKEN`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：旧版兼容变量，获取方式同 EMOS_TOKENS；建议迁移到规范变量。
-- 填写格式：单个 Token 或每个非空行一个 Token；仅当 EMOS_TOKENS 为空时使用。
 
 ### `EMOS_DRY_RUN`
 
@@ -87,11 +82,11 @@
 
 ## 多账号
 
-每个非空行一个账号的完整 Token，账号独立处理；规范变量 EMOS_TOKENS 优先，EMOS_TOKEN 仅作兼容输入。任一账号失败时整体非零退出。不要用逗号、分号、& 或 @ 分隔账号。
+每个非空行一个账号的完整 Token，账号独立处理；规范变量 EMOS_TOKENS 优先，EMOS_TOKEN 仅作兼容输入。任一账号失败时整体非零退出。不要用逗号、分号、& 或 @ 分隔账号。 相同 Token 只处理一次。
 
 ## 验证与兼容性
 
-SHA-256 `633aa4a39d694cf5421ca4ac5895dc97da339a126e4c53422ec36263a9c570fb`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8aba65e222e7eb74`。
+SHA-256 `e3c1afef243ce3c839cc1584b137c61d46b0cea91df3c39a485bf901dfea7542`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8aba65e222e7eb74`。
 
 ## 副作用与风险
 

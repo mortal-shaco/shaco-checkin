@@ -821,7 +821,7 @@ def main():
     raw = os.environ.get("EMOS_TOKENS", "")
     if not raw.strip():
         raw = os.environ.get("EMOS_TOKEN", "")
-    tokens = [line.strip() for line in raw.splitlines() if line.strip()]
+    tokens = list(dict.fromkeys(line.strip() for line in raw.splitlines() if line.strip()))
     dry_setting = os.environ.get("EMOS_DRY_RUN", "0").strip().lower()
     dry_run = dry_setting in TRUE_VALUES
     log("========== {} ==========".format(TITLE))
