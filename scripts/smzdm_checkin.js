@@ -4,7 +4,7 @@
 // qinglong-notification-policy: begin
 process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
-// qinglong-notification-tasks: 参数校验,获取 Robot Token,签到卡片,客户端每日签到,普通签到奖励,连续签到状态,额外签到奖励,会员详情,账号概览,本月经验,网页账号与签到状态,网页每日签到,网页签到后状态核验,会员转盘一查询,会员转盘一抽奖,会员转盘二查询,会员转盘二抽奖,生活频道转盘查询,生活频道转盘抽奖,固定活动抽奖,互动前资产与身份,互动前总经验,好价点值列表,好价点值,好文点赞列表,好文点赞,互动后资产与消息,互动后总经验与近期记录,发现频道评论列表,公开评论,执行异常,显式活动抽奖,规范会话核对
+// qinglong-notification-tasks: 参数校验,规范会话核对,获取 Robot Token,签到卡片,客户端每日签到,普通签到奖励,连续签到状态,额外签到奖励,会员详情,账号概览,本月经验,网页账号与签到状态,网页每日签到,网页签到后状态核验,会员转盘一查询,会员转盘一抽奖,会员转盘二查询,会员转盘二抽奖,生活频道转盘查询,生活频道转盘抽奖,固定活动抽奖,显式活动抽奖,互动前资产与身份,互动前总经验,好价点值列表,好价点值,好文点赞列表,好文点赞,互动后资产与消息,互动后总经验与近期记录,发现频道评论列表,公开评论,执行异常
 // SPDX-License-Identifier: GPL-3.0-only
 // GPL source: chavyleung/scripts, smzdm/quanx/smzdm.js (bfab3c906f3d5d126e9094f15730e025f7f32128).
 // Signed client basis: ump45nose/smzdm-checkin-ql, checkin.js (6b9eaced964c348efb46d2c13a45ab5c66caaea8).
@@ -418,8 +418,8 @@ const LOTTERY_NAMES = ['会员转盘一', '会员转盘二', '生活频道转盘
 const INTERACTION_TASKS = ['互动前资产与身份', '互动前总经验', '好价点值列表', '好价点值',
   '好文点赞列表', '好文点赞', '互动后资产与消息', '互动后总经验与近期记录'];
 const COMMENT_TASKS = ['发现频道评论列表', '公开评论'];
-const TASK_NAMES = ['参数校验', '获取 Robot Token', '签到卡片', ...APP_TASKS, ...WEB_TASKS,
-  ...LOTTERY_NAMES.flatMap((name) => [`${name}查询`, `${name}抽奖`]), '固定活动抽奖', '显式活动抽奖', '规范会话核对',
+const TASK_NAMES = ['参数校验', '规范会话核对', '获取 Robot Token', '签到卡片', ...APP_TASKS, ...WEB_TASKS,
+  ...LOTTERY_NAMES.flatMap((name) => [`${name}查询`, `${name}抽奖`]), '固定活动抽奖', '显式活动抽奖',
   ...INTERACTION_TASKS, ...COMMENT_TASKS, '执行异常'];
 const ignore = () => {};
 

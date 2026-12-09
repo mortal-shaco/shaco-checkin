@@ -49748,7 +49748,7 @@
         },
         "liveEnv": {},
         "successPatterns": [
-          "最终状态  全部成功"
+          "(?m)^TASK_SUMMARY=\\{\"execution\":\"ok\",\"mode\":\"live\","
         ],
         "features": [
           "校验同一账号的 sk 与 sess 配套凭据，并兼容旧环境变量",
@@ -49772,7 +49772,8 @@
           "按青龙脚本筛选和通知开关发送一次脱敏汇总，优先使用青龙系统通知接口，保留青龙通知脚本、PushPlus 与 Server酱回退",
           "旧聚合在 09:41 运行 SMZDM_ACTION=legacy-combo node scripts/smzdm_checkin.js，支持原 SMZDM 行、活动编号和断网设置。",
           "旧组合只提供 Cookie 时使用官方网页签到。需要旧客户端普通和连续签到奖励时同时提供本人配套 sk，可放入规范变量或旧账号行。",
-          "官方确认的同一身份和当日动作使用同一去重状态；验证、限流及待核验写入时安全停止。"
+          "官方确认的同一身份和当日动作使用同一去重状态；验证、限流及待核验写入时安全停止。",
+          "在网页签到模式展示官方返回的昵称或公开账号标识及等级；回读已确认签到后补充展示回执中的资产与新增积分"
         ],
         "sideEffects": [
           "在什么值得买账号上执行每日签到并改变当日签到状态",
@@ -49782,15 +49783,7 @@
           "显式选择 article 或 both 后对好文提交点赞并改变账号点赞状态",
           "显式启用 SMZDM_COMMENT 后对发现频道文章发表公开评论并改变账号评论状态",
           "旧组合的显式 activity_id 可向官网提交一次当日抽奖，未配置时跳过。"
-        ],
-        "requiredEnvAlternatives": {
-          "SMZDM_ACCOUNT": [
-            "SMZDM_COOKIE",
-            "SMZDM_COOKIES",
-            "SMZDM_COOKIE_LIST",
-            "DAILY_ACCOUNTS"
-          ]
-        }
+        ]
       },
       "postReview": {
         "decision": "pending",
@@ -49798,7 +49791,7 @@
       },
       "displayName": "什么值得买签到",
       "path": "scripts/smzdm_checkin.js",
-      "sha256": "adf3811c086c14ce811d86282b04fb380c634cdc75b1d66309c30c4c6e982e3b",
+      "sha256": "86cbdf54e270f6f78980f144aae0e9947712c463aa7d029c1a57accdb0de82ef",
       "stage": "released",
       "license": "GPL-3.0-only",
       "licenseGate": "allowed-copyleft",
@@ -50093,20 +50086,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/621df252c315f2d1",
-        "candidateSha256": "b5b3171555a5a16bd2dfabd07c419f72f347ed60992e47118522a30f671338d7"
+        "candidateSha256": "a1dc4978f20de9f5f9d8290eb36adda94592b8fc4cb33d0f80d279d1b76c511d"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "b5b3171555a5a16bd2dfabd07c419f72f347ed60992e47118522a30f671338d7",
-        "releaseSha256": "adf3811c086c14ce811d86282b04fb380c634cdc75b1d66309c30c4c6e982e3b",
+        "validatedSha256": "a1dc4978f20de9f5f9d8290eb36adda94592b8fc4cb33d0f80d279d1b76c511d",
+        "releaseSha256": "86cbdf54e270f6f78980f144aae0e9947712c463aa7d029c1a57accdb0de82ef",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:12.804387+00:00",
+          "approvedAt": "2026-12-09T03:58:05.867326+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "b5b3171555a5a16bd2dfabd07c419f72f347ed60992e47118522a30f671338d7",
-          "toCandidateSha256": "adf3811c086c14ce811d86282b04fb380c634cdc75b1d66309c30c4c6e982e3b",
+          "fromCandidateSha256": "a1dc4978f20de9f5f9d8290eb36adda94592b8fc4cb33d0f80d279d1b76c511d",
+          "toCandidateSha256": "86cbdf54e270f6f78980f144aae0e9947712c463aa7d029c1a57accdb0de82ef",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
