@@ -17,38 +17,27 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `AIDAKA_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可设置 `AIDAKA_ACCOUNTS_FILE`）
 - 敏感：是
-- 获取或设置：本人已登录腾讯 ima 客户端，取得本人的 ima_uid、ima_guid、refresh_token，uid_type 可选。
+- 获取或设置：本人已登录腾讯 ima 客户端，取得本人的 ima_uid、ima_guid、refresh_token，uid_type 可选。未从账号文件读取到非空内容时，按 AIDAKA_ACCOUNTS、WPS_AIRSCRIPT_ACCOUNTS、AIDAKA_CHECKIN_ACCOUNTS 的顺序使用首个非空环境变量。已指定但无法读取的文件会中止。
 - 填写格式：逐行填写 platform=ima JSON 或 ima|JSON；兼容三个旧平台行显示迁移提示。保留可选 Server酱、PushPlus、企业微信机器人。
+- 迁移别名
+  - `WPS_AIRSCRIPT_ACCOUNTS`：旧版兼容名，与 AIDAKA_ACCOUNTS 使用相同格式。账号文件无非空内容且规范变量为空时读取。 格式：与 AIDAKA_ACCOUNTS 相同。
+  - `AIDAKA_CHECKIN_ACCOUNTS`：旧版兼容名，与 AIDAKA_ACCOUNTS 使用相同格式。账号文件无非空内容且前两个环境变量都为空时读取。 格式：与 AIDAKA_ACCOUNTS 相同。
 
 ### 可选参数
-
-### `WPS_AIRSCRIPT_ACCOUNTS`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容别名：仅当未设置 AIDAKA_ACCOUNTS 且未使用账号文件时读取；获取方式与 AIDAKA_ACCOUNTS 相同。
-- 填写格式：与 AIDAKA_ACCOUNTS 相同。
-
-### `AIDAKA_CHECKIN_ACCOUNTS`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容别名：仅当 AIDAKA_ACCOUNTS 与 WPS_AIRSCRIPT_ACCOUNTS 皆为空且未使用账号文件时读取。
-- 填写格式：与 AIDAKA_ACCOUNTS 相同。
 
 ### `AIDAKA_ACCOUNTS_FILE`
 
 - 必填：否
 - 敏感：是
-- 获取或设置：使用本人私有 JSONL 文件。设置后优先于环境变量，共享给 Qoder 规范入口时使用 0600 权限。
+- 获取或设置：使用本人私有 JSONL 文件。可读且内容非空时优先于所有账号环境变量。文件为空时按环境变量顺序回退。路径不存在或文件不可读时中止。共享给 Qoder 规范入口时使用 0600 权限。
 - 填写格式：本地私有文件路径；每行一个账号 JSON（含 platform）或 platform|{json}。
 
 ### `AIDAKA_DRY_RUN`
