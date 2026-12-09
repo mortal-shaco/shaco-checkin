@@ -1022,8 +1022,7 @@ def main():
     if not accounts:
         log("❌ 配置错误，请设置 BAIDUWP_COOKIE、BAIDU_COOKIE 或 DAILY_ACCOUNTS 中的 BAIDUWP 行")
 
-    dedicated_stages = (MOBILE_STAGE,) if MOBILE_STATUS in dedicated_tasks else STAGES
-    report_stages = (*STAGES, MOBILE_STAGE) if daily_tasks and MOBILE_STATUS in dedicated_tasks else dedicated_stages
+    report_stages = (*STAGES, MOBILE_STAGE)
     tasks = list(dict.fromkeys([*dedicated_tasks, *daily_tasks]))
     totals = dict.fromkeys(DETAIL_STATES, 0)
     task_details = {label: dict.fromkeys(DETAIL_STATES.values(), 0) for _, label, _ in report_stages}
@@ -1039,16 +1038,15 @@ def main():
         account_settings_error = settings_error or ("" if is_daily else dedicated_error)
         account_error = account_settings_error or input_error
         account_dry_run = all_accounts_dry_run or (is_daily and daily_dry_run)
-        run_stages = STAGES if is_daily else dedicated_stages
         account_tasks = daily_tasks if is_daily else dedicated_tasks
-        stage_count = len(run_stages)
+        stage_count = len(report_stages)
         log(f"账号 {index} 开始")
         if input_error and not account_settings_error:
             configuration_errors += 1
         if account_error:
             stats["failure"] = 1
             log(f"❌ 账号 {index} 配置检查失败，{account_error}")
-        for stage_index, (name, label, action) in enumerate(run_stages, 1):
+        for stage_index, (name, label, action) in enumerate(report_stages, 1):
             stage_start = time.monotonic()
             log(f"账号 {index} 阶段 {stage_index}/{stage_count} {label} 开始")
             try:
