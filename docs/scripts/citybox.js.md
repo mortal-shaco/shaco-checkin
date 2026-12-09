@@ -20,25 +20,20 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `CITYBOX_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可设置 `boxapp_citybox_har`）
 - 敏感：是
-- 获取或设置：使用自己授权的抓包工具打开 CityBox 小程序签到页面，复制 https://api.icitybox.cn/api/user/get_user_info 请求头，保留全部认证与签名字段。也可复制旧 BoxJS 的 boxapp_citybox_har 值；不要公开抓包内容。
-- 填写格式：每个非空行一个 JSON 对象，结构为 {"headers":{请求头字段:字符串值}}，同一账号配套凭据全部放在 headers 内，不用 & 或 @ 分隔账号。
+- 获取或设置：使用自己授权的抓包工具打开 CityBox 小程序签到页面，复制 https://api.icitybox.cn/api/user/get_user_info 请求头，保留全部认证与签名字段。也可复制旧 BoxJS 的 boxapp_citybox_har 值；不要公开抓包内容。正式执行会向本人账号提交签到并更新签到状态。
+- 填写格式：每个非空行一个 JSON 对象，结构为 {"headers":{请求头字段:字符串值}}，同一账号配套凭据全部放在 headers 内，不用 & 或 @ 分隔账号。沿用旧名时请取消设置 CITYBOX_ACCOUNTS。直接运行脚本时，规范变量一旦存在，即使值为空或格式错误，也不会回退到旧名。
+- 迁移别名
+  - `boxapp_citybox_har`：沿用旧 BoxJS 同名配置时使用，只在未设置 CITYBOX_ACCOUNTS 时读取。 格式：与 CITYBOX_ACCOUNTS 使用相同的逐行 JSON 格式。
 
 ### 可选参数
-
-### `boxapp_citybox_har`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容旧 BoxJS 的同名配置值；仅未设置 CITYBOX_ACCOUNTS 时读取同名环境变量，不再读写 box.dat。
-- 填写格式：每行一个包含 headers 的 JSON 对象，与规范变量相同。
 
 ### `CITYBOX_DRAW`
 

@@ -15443,7 +15443,13 @@
           "签到改变账号签到状态及相应奖励记录",
           "显式开启且处于原活动期限时，抽奖消耗活动机会并可能发放奖品",
           "通知启用且可用时发送脱敏任务结果"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "CITYBOX_ACCOUNTS": [
+            "boxapp_citybox_har"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -15480,15 +15486,19 @@
           "name": "CITYBOX_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "使用自己授权的抓包工具打开 CityBox 小程序签到页面，复制 https://api.icitybox.cn/api/user/get_user_info 请求头，保留全部认证与签名字段。也可复制旧 BoxJS 的 boxapp_citybox_har 值；不要公开抓包内容。",
-          "format": "每个非空行一个 JSON 对象，结构为 {\"headers\":{请求头字段:字符串值}}，同一账号配套凭据全部放在 headers 内，不用 & 或 @ 分隔账号。"
+          "howToGet": "使用自己授权的抓包工具打开 CityBox 小程序签到页面，复制 https://api.icitybox.cn/api/user/get_user_info 请求头，保留全部认证与签名字段。也可复制旧 BoxJS 的 boxapp_citybox_har 值；不要公开抓包内容。正式执行会向本人账号提交签到并更新签到状态。",
+          "format": "每个非空行一个 JSON 对象，结构为 {\"headers\":{请求头字段:字符串值}}，同一账号配套凭据全部放在 headers 内，不用 & 或 @ 分隔账号。沿用旧名时请取消设置 CITYBOX_ACCOUNTS。直接运行脚本时，规范变量一旦存在，即使值为空或格式错误，也不会回退到旧名。",
+          "alternatives": [
+            "boxapp_citybox_har"
+          ]
         },
         {
           "name": "boxapp_citybox_har",
           "required": false,
           "sensitive": true,
-          "howToGet": "兼容旧 BoxJS 的同名配置值；仅未设置 CITYBOX_ACCOUNTS 时读取同名环境变量，不再读写 box.dat。",
-          "format": "每行一个包含 headers 的 JSON 对象，与规范变量相同。"
+          "howToGet": "沿用旧 BoxJS 同名配置时使用，只在未设置 CITYBOX_ACCOUNTS 时读取。",
+          "format": "与 CITYBOX_ACCOUNTS 使用相同的逐行 JSON 格式。",
+          "aliasOf": "CITYBOX_ACCOUNTS"
         },
         {
           "name": "CITYBOX_DRAW",
@@ -21809,8 +21819,7 @@
           "ddns_cookie",
           "DDNSTO_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "QINGLONG_NOTIFY_DIR"
         ],
         "dryRunEnv": {
           "DDNSTO_DRY_RUN": "1"
@@ -21838,7 +21847,16 @@
           "真实执行时创建七天免费套餐订单",
           "真实执行时将订单套餐绑定到指定路由器并延长套餐到期时间",
           "启用通知且青龙模块可用时发送脱敏任务通知"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "DDNSTO_ACCOUNTS": [
+            [
+              "ddns_userid",
+              "ddns_cookie"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -21863,21 +21881,27 @@
           "name": "DDNSTO_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "登录 DDNSTO 官网设备页面，在浏览器开发者工具网络面板复制 www.ddnsto.com 请求的完整 Cookie（含 csrftoken）。先申请一次七天免费套餐，从 /api/user/routers/路由器ID/ 请求路径取路由器ID；该值不是登录用户ID。可用兼容旧变量代替。",
-          "format": "每个非空行填写 路由器ID|完整Cookie；仅在首个 | 分隔，同一行内 Cookie 原样保留，不用 & 或 @ 分隔账号。"
+          "howToGet": "登录 DDNSTO 官网设备页面，在浏览器开发者工具网络面板复制 www.ddnsto.com 请求的完整 Cookie（含 csrftoken）。先申请一次七天免费套餐，从 /api/user/routers/路由器ID/ 请求路径取路由器ID；该值不是登录用户ID。可用兼容旧变量代替。正式执行会申请七天免费套餐并绑定到所配置的路由器。",
+          "format": "每个非空行填写 路由器ID|完整Cookie；仅在首个 | 分隔，同一行内 Cookie 原样保留，不用 & 或 @ 分隔账号。规范变量有非空内容时优先按名单读取，格式错误会报错。规范变量未设置、为空或只有空白时，读取完整旧变量组 ddns_userid 和 ddns_cookie。",
+          "alternativeGroups": [
+            [
+              "ddns_userid",
+              "ddns_cookie"
+            ]
+          ]
         },
         {
           "name": "ddns_userid",
           "required": false,
           "sensitive": true,
-          "howToGet": "兼容上游单账号参数；从官网设备页面的 /api/user/routers/路由器ID/ 请求路径获取，与 ddns_cookie 配套使用。配置 DDNSTO_ACCOUNTS 时忽略此变量。",
+          "howToGet": "旧版单账号路由器 ID，从本人官网设备页对应请求路径取得，须与同一账号的 ddns_cookie 同时配置。仅在 DDNSTO_ACCOUNTS 为空或只含空白时读取。",
           "format": "单个路由器ID，仅字母、数字、下划线或连字符；不接受多行。"
         },
         {
           "name": "ddns_cookie",
           "required": false,
           "sensitive": true,
-          "howToGet": "兼容上游单账号参数；登录官网后在开发者工具网络面板复制 Cookie 请求头，与 ddns_userid 配套使用。",
+          "howToGet": "旧版单账号的完整 Cookie，须与同一账号的 ddns_userid 同时配置。仅在 DDNSTO_ACCOUNTS 为空或只含空白时读取。",
           "format": "单行完整 Cookie，含唯一且非空的 csrftoken；末尾不必带分号。"
         },
         {
