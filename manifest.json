@@ -16569,8 +16569,9 @@
           "name": "ONEPLUSBBS_COOKIE",
           "required": false,
           "sensitive": true,
-          "howToGet": "兼容备用输入，获取方式同 ONEPLUSBBS；仅在规范变量为空时使用。上游使用私有框架的 cookie 配置，本维护版改为独立环境变量。",
-          "format": "每个非空行一个完整 Cookie。"
+          "howToGet": "沿用旧版变量名。获取方式同 ONEPLUSBBS。新旧配置可并用，重复 Cookie 优先使用规范变量的配置。",
+          "format": "每个非空行一个完整 Cookie。",
+          "aliasOf": "ONEPLUSBBS"
         },
         {
           "name": "ONEPLUSBBS_DRAW",
@@ -35218,15 +35219,17 @@
           "name": "LEAFLOW_ACCOUNTS",
           "required": false,
           "sensitive": true,
-          "howToGet": "可选结构化账号兼容输入，获取方法同 LEAFLOW_COOKIE；仅在未设置 LEAFLOW_COOKIE 时读取。",
-          "format": "与 LEAFLOW_COOKIE 相同，每行一个账号原浏览器脚本的邮箱和密码输入需改为签到站请求凭据。"
+          "howToGet": "沿用旧版结构化账号变量。获取方式同 LEAFLOW_COOKIE，可与其他旧名或规范变量混用。",
+          "format": "与 LEAFLOW_COOKIE 相同，每行一个账号原浏览器脚本的邮箱和密码输入需改为签到站请求凭据。",
+          "aliasOf": "LEAFLOW_COOKIE"
         },
         {
           "name": "LEAFLOW_COOKIES",
           "required": false,
           "sensitive": true,
-          "howToGet": "兼容上游 Cookie 提取工具的输入名，获取方法同 LEAFLOW_COOKIE；仅在前两个变量均未设置时读取。",
-          "format": "与 LEAFLOW_COOKIE 相同，每行一个账号"
+          "howToGet": "沿用旧版 Cookie 提取工具的变量名。获取方式同 LEAFLOW_COOKIE，可与其他旧名或规范变量混用。",
+          "format": "与 LEAFLOW_COOKIE 相同，每行一个账号",
+          "aliasOf": "LEAFLOW_COOKIE"
         },
         {
           "name": "LEAFLOW_DRY_RUN",

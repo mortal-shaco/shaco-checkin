@@ -23,26 +23,15 @@
 
 ### `LEAFLOW_COOKIE`
 
-- 必填：是（也可设置 `LEAFLOW_ACCOUNTS`、`LEAFLOW_COOKIES`）
+- 必填：是
 - 敏感：是
 - 获取或设置：从本人 Leaflow 签到站正常登录后取得同源 Cookie 或 Authorization。主站余额使用单独的主站 Cookie。
 - 填写格式：每个非空行一份会话。完整 Cookie 或兼容 JSON 的 cookie、authorization、token_data、dashboard_cookie。
+- 迁移别名
+  - `LEAFLOW_ACCOUNTS`：沿用旧版结构化账号变量。获取方式同 LEAFLOW_COOKIE，可与其他旧名或规范变量混用。 格式：与 LEAFLOW_COOKIE 相同，每行一个账号原浏览器脚本的邮箱和密码输入需改为签到站请求凭据。
+  - `LEAFLOW_COOKIES`：沿用旧版 Cookie 提取工具的变量名。获取方式同 LEAFLOW_COOKIE，可与其他旧名或规范变量混用。 格式：与 LEAFLOW_COOKIE 相同，每行一个账号
 
 ### 可选参数
-
-### `LEAFLOW_ACCOUNTS`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：可选结构化账号兼容输入，获取方法同 LEAFLOW_COOKIE；仅在未设置 LEAFLOW_COOKIE 时读取。
-- 填写格式：与 LEAFLOW_COOKIE 相同，每行一个账号原浏览器脚本的邮箱和密码输入需改为签到站请求凭据。
-
-### `LEAFLOW_COOKIES`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容上游 Cookie 提取工具的输入名，获取方法同 LEAFLOW_COOKIE；仅在前两个变量均未设置时读取。
-- 填写格式：与 LEAFLOW_COOKIE 相同，每行一个账号
 
 ### `LEAFLOW_DRY_RUN`
 

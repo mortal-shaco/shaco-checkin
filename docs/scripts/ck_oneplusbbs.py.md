@@ -22,19 +22,14 @@
 
 ### `ONEPLUSBBS`
 
-- 必填：是（也可设置 `ONEPLUSBBS_COOKIE`）
+- 必填：是
 - 敏感：是
 - 获取或设置：在浏览器登录一加官方论坛，在开发者工具的网络面板查看发往 www.oneplusbbs.com 的已登录请求，复制完整 Cookie 请求头值；必须含 bbs_formhash。不要公开凭据。
 - 填写格式：每个非空行一个账号的完整 Cookie；Cookie 字段以分号分隔，保留字段值中的 &、@ 和等号。
+- 迁移别名
+  - `ONEPLUSBBS_COOKIE`：沿用旧版变量名。获取方式同 ONEPLUSBBS。新旧配置可并用，重复 Cookie 优先使用规范变量的配置。 格式：每个非空行一个完整 Cookie。
 
 ### 可选参数
-
-### `ONEPLUSBBS_COOKIE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容备用输入，获取方式同 ONEPLUSBBS；仅在规范变量为空时使用。上游使用私有框架的 cookie 配置，本维护版改为独立环境变量。
-- 填写格式：每个非空行一个完整 Cookie。
 
 ### `ONEPLUSBBS_DRAW`
 
