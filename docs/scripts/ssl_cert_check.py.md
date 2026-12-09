@@ -21,13 +21,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `SSL_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可同时设置 `CF_API_TOKEN` 和 `CF_ZONE_IDS` 和 `CF_DOMAINS`，或同时设置 `CF_API_EMAIL` 和 `CF_API_KEY` 和 `CF_ZONE_IDS` 和 `CF_DOMAINS`）
 - 敏感：是
 - 获取或设置：在 Cloudflare 个人资料的 API Tokens 中创建令牌，授予对应区域 DNS Read 权限；Zone ID 在区域概览获取；domains 填对应主域名。也可在个人资料获取 Global API Key 并配套登录邮箱。推荐受限令牌。旧版单账号变量可作为兼容输入。
 - 填写格式：每个非空行一个 JSON 对象；token 或 email/key 配套认证；zone_ids 和 domains 为一一对应的非空数组，区域标识为32位十六进制；例如字段结构 {"token":"占位凭据","zone_ids":["区域标识"],"domains":["主域名"]}。凭据文本由 JSON 解析完整保留，不使用符号分隔账号。
