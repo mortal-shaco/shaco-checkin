@@ -17708,7 +17708,15 @@
         "sideEffects": [
           "服务端确认当前未签到时提交一次科搭签到，可能发放科搭签到奖励。",
           "正常运行时按青龙通知配置发送脱敏任务摘要。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "CODAR_TOKENS": [
+            "CODAR_COOKIES",
+            "CODAR_TOKEN",
+            "CODAR_COOKIE"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -17745,36 +17753,41 @@
           "name": "CODAR_TOKENS",
           "required": true,
           "sensitive": true,
-          "howToGet": "正常登录科搭并打开签到页面。用浏览器开发者工具的网络面板查看发往 api.kuaipaper.com 的签到状态请求，从 Authorization 请求头复制 Bearer 后的完整访问令牌。令牌中缺少用户名时，从同一请求的 username 字段复制用户名，也可使用同一请求中含访问令牌的 Cookie。凭据失效后请重新登录获取。",
-          "format": "每行一个完整访问令牌，可保留 Bearer 前缀。需显式提供用户名时用 username=用户名|完整访问令牌。也可填写 Cookie: 完整请求头，需显式提供用户名时用 username=用户名|Cookie: 完整请求头。"
+          "howToGet": "正常登录科搭并打开签到页面。用浏览器开发者工具的网络面板查看发往 api.kuaipaper.com 的签到状态请求，从 Authorization 请求头复制 Bearer 后的完整访问令牌。令牌中缺少用户名时，从同一请求的 username 字段复制用户名，也可使用同一请求中含访问令牌的 Cookie。凭据失效后请重新登录获取。多账号令牌名单与 CODAR_COOKIES 可同时使用。两份名单均无非空且非注释的记录行时，才读取旧版单账号变量。",
+          "format": "每行一个完整访问令牌，可保留 Bearer 前缀。需显式提供用户名时用 username=用户名|完整访问令牌。也可填写 Cookie: 完整请求头，需显式提供用户名时用 username=用户名|Cookie: 完整请求头。",
+          "alternatives": [
+            "CODAR_COOKIES",
+            "CODAR_TOKEN",
+            "CODAR_COOKIE"
+          ]
         },
         {
           "name": "CODAR_TOKEN",
           "required": false,
           "sensitive": true,
           "howToGet": "沿用旧版单账号配置时，从已登录科搭的签到状态请求中复制 Authorization 请求头中的访问令牌。",
-          "format": "单行完整访问令牌，可保留 Bearer 前缀。未设置多账号变量时生效。"
+          "format": "单行完整访问令牌，可保留 Bearer 前缀。两份多账号名单均无记录行时读取，可与 CODAR_COOKIE 同时使用。"
         },
         {
           "name": "CODAR_COOKIES",
           "required": false,
           "sensitive": true,
           "howToGet": "沿用旧版多账号配置时，从已登录科搭的签到状态请求中复制完整 Cookie 请求头。该请求头应包含访问令牌。",
-          "format": "每行一个完整 Cookie。可在行首用 username=用户名| 补充请求中的用户名。兼容旧版备注|凭据及可识别的备注|用户名|凭据格式。"
+          "format": "每行一个完整 Cookie。可在行首用 username=用户名| 补充请求中的用户名。兼容旧版备注|凭据及可识别的备注|用户名|凭据格式。与 CODAR_TOKENS 同时配置时，令牌名单先读取，Cookie 名单接在后面。"
         },
         {
           "name": "CODAR_COOKIE",
           "required": false,
           "sensitive": true,
           "howToGet": "沿用旧版单账号配置时，从已登录科搭的签到状态请求中复制含访问令牌的完整 Cookie 请求头。",
-          "format": "单行 Cookie，可保留 Cookie: 前缀。未设置多账号变量时生效。"
+          "format": "单行 Cookie，可保留 Cookie: 前缀。两份多账号名单均无记录行时读取，可与 CODAR_TOKEN 同时使用。"
         },
         {
           "name": "CODAR_USERNAME",
           "required": false,
           "sensitive": true,
           "howToGet": "单账号访问令牌和 Cookie 中都没有用户名时，从同一签到状态请求的 username 字段复制。",
-          "format": "单行用户名，供旧版单账号变量使用。"
+          "format": "仅供旧版单账号变量使用。旧版令牌和 Cookie 同时设置时，共用此用户名。多账号名单应在对应行提供用户名。"
         },
         {
           "name": "CODAR_READBACK_ATTEMPTS",
