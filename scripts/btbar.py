@@ -236,11 +236,16 @@ def parse_account_line(text: str) -> Dict[str, str]:
 
 def parse_accounts(raw: str) -> List[Dict[str, str]]:
     accounts: List[Dict[str, str]] = []
+    seen = set()
     for line in raw.splitlines():
         text = line.strip()
         if not text or text.startswith("#"):
             continue
-        accounts.append(parse_account_line(text))
+        account = parse_account_line(text)
+        credential = (account["username"], account["password"])
+        if credential not in seen:
+            seen.add(credential)
+            accounts.append(account)
     return accounts
 
 
@@ -377,6 +382,28 @@ class AccountRunner:
         log(f"📊 账号进度：{self.number}/{self.total_accounts} ({self.number / self.total_accounts:.1%})")
 
 
+def same_account_origin(url: str) -> bool:
+    try:
+        target = urllib.parse.urlsplit(url)
+        return (
+            target.scheme == "https"
+            and target.hostname == urllib.parse.urlsplit(BASE).hostname
+            and target.port in (None, 443)
+            and target.username is None
+            and target.password is None
+        )
+    except ValueError:
+        return False
+
+
+class AccountRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        if not same_account_origin(new_url):
+            response.close()
+            raise SafeError("拒绝将账号请求重定向到非站点 HTTPS 地址")
+        return super().redirect_request(request, response, code, message, headers, new_url)
+
+
 class BtbarClient:
     def __init__(self, timeout: float, past_login_time: str) -> None:
         self.timeout = timeout
@@ -385,6 +412,7 @@ class BtbarClient:
         self.opener = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(self.jar),
             urllib.request.ProxyHandler({}),
+            AccountRedirect(),
         )
 
     def _analytics_cookie(self) -> str:
@@ -399,6 +427,8 @@ class BtbarClient:
         headers: Optional[Dict[str, str]] = None,
         extra_cookie: str = "",
     ) -> Tuple[int, bytes]:
+        if not same_account_origin(url):
+            raise SafeError("账号请求仅允许访问站点 HTTPS 地址")
         base_headers = {
             "User-Agent": UA,
             "Accept": "*/*",
@@ -432,6 +462,8 @@ class BtbarClient:
                 raw = b""
             finally:
                 error.close()
+        except SafeError:
+            raise
         except Exception as exc:
             raise SafeError("网络、超时或连接失败") from exc
         if len(raw) > MAX_BYTES:

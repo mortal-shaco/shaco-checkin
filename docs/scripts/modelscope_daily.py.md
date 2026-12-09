@@ -152,14 +152,9 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：浏览器登录 https://www.modelscope.cn，在开发者工具网络面板选择本站已登录请求，复制包含 m_session_id 的 Cookie 请求头。不要使用模型调用 API Key；会话失效后重新登录获取。
-- 填写格式：每个非空行一个国内账号。支持完整 Cookie、Cookie: 前缀、m_session_id=会话值或裸会话值。保留本行的其它 Cookie 字段。两组同时选择同一国内会话时仅执行规范组。
-
-### `MODELSCOPE_COOKIE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：旧式单账号兼容输入，获取方式同 MODELSCOPE_COOKIES；主变量为空时才读取。
-- 填写格式：单账号 Cookie 或会话值。
+- 填写格式：每个非空行一个国内账号。支持完整 Cookie、Cookie: 前缀、m_session_id=会话值或裸会话值。保留本行的其它 Cookie 字段。两组同时选择同一国内会话时仅执行规范组。仅当该变量没有非空行时，才读取旧变量 MODELSCOPE_COOKIE。
+- 迁移别名
+  - `MODELSCOPE_COOKIE`：旧版国内站 Cookie 输入，获取方式与 MODELSCOPE_COOKIES 相同。仅当规范 Cookie 变量没有非空行时读取。 格式：与 MODELSCOPE_COOKIES 使用同一格式，每个非空行填写一个账号。
 
 ### `MODELSCOPE_TIMEOUT`
 

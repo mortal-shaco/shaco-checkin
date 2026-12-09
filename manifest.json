@@ -12130,6 +12130,15 @@
           "QINGLONG_NOTIFY_SCRIPTS",
           "QINGLONG_NOTIFY_DIR"
         ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "BTBAR_ACCOUNTS": [
+            [
+              "BTBAR_USER",
+              "BTBAR_PASSWORD"
+            ]
+          ]
+        },
         "dryRunEnv": {
           "BTBAR_DRY_RUN": "1"
         },
@@ -12150,7 +12159,8 @@
           "官方 Cookie 返回昵称或公开 UID 时直接展示以便核对账号",
           "多账号按行处理；规范变量 BTBAR_ACCOUNTS（手机号或邮箱|密码），兼容上游 BTBAR_USER/BTBAR_PASSWORD",
           "完全断网预演 BTBAR_DRY_RUN、HTTPS 超时、业务成功/已签到判定",
-          "脱敏时间轴日志、账号与任务统计、单行 TASK_SUMMARY 与青龙通知"
+          "脱敏时间轴日志、账号与任务统计、单行 TASK_SUMMARY 与青龙通知",
+          "账号凭据和会话仅用于现有官方同源 HTTPS 请求，同源跳转沿用原有处理。"
         ],
         "sideEffects": [
           "向 BT吧签到接口提交每日签到，改变当日签到状态并可能增加 BT 币与连续签到天数",
@@ -12163,7 +12173,7 @@
       },
       "displayName": "BT吧签到",
       "path": "scripts/btbar.py",
-      "sha256": "490da2eb91c1965e6e0e66f01cea0b2fdd6ebbc3d3385f60c95bfb8c666ddd05",
+      "sha256": "6716aaebad6dbe4b9351d7c8f4fe8a62ad50c76fbcbfb956e7f99438e9f56b4a",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -12180,8 +12190,14 @@
           "name": "BTBAR_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "在 https://u.aibtba.com/ 注册并登录后，使用手机号或邮箱与登录密码。每个非空行填写一个账号，格式为「手机号或邮箱|密码」。不要把真实密码写入公开仓库、日志或通知。",
-          "format": "每行一个账号：手机号或邮箱|密码（仅在第一个 | 处分割，密码可含 |）；账号之间只用换行分隔，不使用 & 或 @"
+          "howToGet": "在 https://u.aibtba.com/ 注册并登录后，使用手机号或邮箱与登录密码。每个非空行填写一个账号，格式为「手机号或邮箱|密码」。不要把真实密码写入公开仓库、日志或通知。 推荐使用本变量。沿用旧版单账号时，同时配置 BTBAR_USER 和 BTBAR_PASSWORD，规范变量去除首尾空白后为空才能使用旧组合。",
+          "format": "每行一个账号：手机号或邮箱|密码（仅在第一个 | 处分割，密码可含 |）；账号之间只用换行分隔，不使用 & 或 @",
+          "alternativeGroups": [
+            [
+              "BTBAR_USER",
+              "BTBAR_PASSWORD"
+            ]
+          ]
         },
         {
           "name": "BTBAR_USER",
@@ -12243,7 +12259,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每行一个「手机号或邮箱|密码」；账号独立处理，任一账号失败时整体以非零退出码结束"
+        "rule": "每行一个「手机号或邮箱|密码」；账号独立处理，任一账号失败时整体以非零退出码结束 同一手机号或邮箱与密码组合仅处理首次出现的记录。"
       },
       "dependencies": [],
       "features": [
@@ -12253,7 +12269,8 @@
         "官方 Cookie 返回昵称或公开 UID 时直接展示以便核对账号",
         "多账号按行处理；规范变量 BTBAR_ACCOUNTS（手机号或邮箱|密码），兼容上游 BTBAR_USER/BTBAR_PASSWORD",
         "完全断网预演 BTBAR_DRY_RUN、HTTPS 超时、业务成功/已签到判定",
-        "脱敏时间轴日志、账号与任务统计、单行 TASK_SUMMARY 与青龙通知"
+        "脱敏时间轴日志、账号与任务统计、单行 TASK_SUMMARY 与青龙通知",
+        "账号凭据和会话仅用于现有官方同源 HTTPS 请求，同源跳转沿用原有处理。"
       ],
       "sideEffects": [
         "向 BT吧签到接口提交每日签到，改变当日签到状态并可能增加 BT 币与连续签到天数",
@@ -12270,20 +12287,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/c774ef56607cd4e3",
-        "candidateSha256": "c099ab987a6e79cbb0577e17180f9aeeea0828ea35ddc328ec7d5be9516ddcdb"
+        "candidateSha256": "ec39436d0f9e2990f87423eb0db438bbea06cf4bdc623f9b58068cc5efa40130"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "c099ab987a6e79cbb0577e17180f9aeeea0828ea35ddc328ec7d5be9516ddcdb",
-        "releaseSha256": "490da2eb91c1965e6e0e66f01cea0b2fdd6ebbc3d3385f60c95bfb8c666ddd05",
+        "validatedSha256": "ec39436d0f9e2990f87423eb0db438bbea06cf4bdc623f9b58068cc5efa40130",
+        "releaseSha256": "6716aaebad6dbe4b9351d7c8f4fe8a62ad50c76fbcbfb956e7f99438e9f56b4a",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T02:21:54.354902+00:00",
+          "approvedAt": "2026-12-09T19:25:07.622089+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "c099ab987a6e79cbb0577e17180f9aeeea0828ea35ddc328ec7d5be9516ddcdb",
-          "toCandidateSha256": "490da2eb91c1965e6e0e66f01cea0b2fdd6ebbc3d3385f60c95bfb8c666ddd05",
+          "fromCandidateSha256": "ec39436d0f9e2990f87423eb0db438bbea06cf4bdc623f9b58068cc5efa40130",
+          "toCandidateSha256": "6716aaebad6dbe4b9351d7c8f4fe8a62ad50c76fbcbfb956e7f99438e9f56b4a",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -40540,7 +40557,18 @@
         "sideEffects": [
           "签到及旧查询模式所用的登录信息接口可能触发当日签到和领取魔粒；国内规范组普通签到在两类奖励均已到账时跳过此请求。",
           "通知开启时向青龙或已配置的兼容渠道发送脱敏任务汇总。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "MODELSCOPE_ACCOUNTS": [
+            "MODELSCOPE_CN_TOKENS",
+            "MODELSCOPE_INTL_TOKENS",
+            "MODELSCOPE_CN_TOKEN",
+            "MODELSCOPE_INTL_TOKEN",
+            "MODELSCOPE_COOKIES",
+            "MODELSCOPE_COOKIE"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -40705,14 +40733,15 @@
           "required": false,
           "sensitive": true,
           "howToGet": "浏览器登录 https://www.modelscope.cn，在开发者工具网络面板选择本站已登录请求，复制包含 m_session_id 的 Cookie 请求头。不要使用模型调用 API Key；会话失效后重新登录获取。",
-          "format": "每个非空行一个国内账号。支持完整 Cookie、Cookie: 前缀、m_session_id=会话值或裸会话值。保留本行的其它 Cookie 字段。两组同时选择同一国内会话时仅执行规范组。"
+          "format": "每个非空行一个国内账号。支持完整 Cookie、Cookie: 前缀、m_session_id=会话值或裸会话值。保留本行的其它 Cookie 字段。两组同时选择同一国内会话时仅执行规范组。仅当该变量没有非空行时，才读取旧变量 MODELSCOPE_COOKIE。"
         },
         {
           "name": "MODELSCOPE_COOKIE",
           "required": false,
           "sensitive": true,
-          "howToGet": "旧式单账号兼容输入，获取方式同 MODELSCOPE_COOKIES；主变量为空时才读取。",
-          "format": "单账号 Cookie 或会话值。"
+          "howToGet": "旧版国内站 Cookie 输入，获取方式与 MODELSCOPE_COOKIES 相同。仅当规范 Cookie 变量没有非空行时读取。",
+          "format": "与 MODELSCOPE_COOKIES 使用同一格式，每个非空行填写一个账号。",
+          "aliasOf": "MODELSCOPE_COOKIES"
         },
         {
           "name": "MODELSCOPE_TIMEOUT",
@@ -64121,7 +64150,7 @@
           "required": true,
           "sensitive": true,
           "howToGet": "使用天津大学人工智能学院算力服务平台官网注册的邮箱和登录密码。迁移旧配置时同时填写 TJUSAI_EMAIL 和 TJUSAI_PASSWORD，按行配对。",
-          "format": "每个非空行填写一个账号，格式为 邮箱|密码。第一个竖线分隔邮箱和密码，密码中的后续竖线和空格原样保留。",
+          "format": "每个非空行填写一个账号，格式为 邮箱|密码。第一个竖线分隔邮箱和密码，密码中的后续竖线和空格原样保留。同时配置旧版邮箱和密码时，旧版配对会追加到名单。去掉邮箱首尾空白后，相同邮箱和相同密码只保留首次出现。",
           "alternativeGroups": [
             [
               "TJUSAI_EMAIL",
@@ -64133,7 +64162,6 @@
           "name": "TJUSAI_EMAIL",
           "required": false,
           "sensitive": true,
-          "aliasOf": "TJUSAI_ACCOUNTS",
           "howToGet": "从原 DSH 插件的同名凭据中取出注册邮箱。与 TJUSAI_PASSWORD 配对迁移。",
           "format": "每行一个邮箱，与密码变量按同一行号配对。"
         },
@@ -64141,7 +64169,6 @@
           "name": "TJUSAI_PASSWORD",
           "required": false,
           "sensitive": true,
-          "aliasOf": "TJUSAI_ACCOUNTS",
           "howToGet": "从原 DSH 插件的同名凭据中取出官网登录密码。与 TJUSAI_EMAIL 配对迁移。",
           "format": "每行一个密码，与邮箱变量按同一行号配对，密码原样保留。"
         },
