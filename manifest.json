@@ -28245,7 +28245,16 @@
           "正式执行登录可能创建服务端登录会话。",
           "正式执行向 heapdump 提交签到，可能增加签到天数及对应奖励。",
           "通知启用且模块可用时通过青龙通知渠道发送脱敏任务摘要；预演不发送。"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "HEAPDUMP_ACCOUNTS": [
+            [
+              "HEAPDUMP_ACCOUNT",
+              "HEAPDUMP_PASSWD"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -28270,21 +28279,27 @@
           "name": "HEAPDUMP_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "使用本人在 https://heapdump.cn 注册的登录账号和密码。新建青龙环境变量，每个账号独占一行。不要把浏览器 Cookie 或登录响应填入此变量。",
-          "format": "每行 账号|密码；仅在第一个 | 分割，密码中的后续 | 原样保留；不使用 & 或 @ 分隔账号。"
+          "howToGet": "使用本人在 https://heapdump.cn 注册的登录账号和密码，每行填写一个账号。填写旧版单账号时，请同时设置 HEAPDUMP_ACCOUNT 和 HEAPDUMP_PASSWD，并取消设置 HEAPDUMP_ACCOUNTS。直接执行脚本时，规范变量即使设为空值也会阻止旧变量生效。看板运行时会省略空值。",
+          "format": "每行 账号|密码；仅在第一个 | 分割，密码中的后续 | 原样保留；不使用 & 或 @ 分隔账号。",
+          "alternativeGroups": [
+            [
+              "HEAPDUMP_ACCOUNT",
+              "HEAPDUMP_PASSWD"
+            ]
+          ]
         },
         {
           "name": "HEAPDUMP_ACCOUNT",
           "required": false,
           "sensitive": true,
-          "howToGet": "旧版单账号兼容项，来自本人 heapdump 登录账号；仅在未设置 HEAPDUMP_ACCOUNTS 时生效，须配套 HEAPDUMP_PASSWD。",
+          "howToGet": "旧版单账号兼容项，填写本人 heapdump 登录账号。仅在未设置 HEAPDUMP_ACCOUNTS 时生效，须配套 HEAPDUMP_PASSWD。",
           "format": "单个账号，不含换行。"
         },
         {
           "name": "HEAPDUMP_PASSWD",
           "required": false,
           "sensitive": true,
-          "howToGet": "旧版单账号兼容项，填写上述账号的登录密码；建议迁移至 HEAPDUMP_ACCOUNTS。",
+          "howToGet": "旧版单账号兼容项，填写同一账号的登录密码。仅在未设置 HEAPDUMP_ACCOUNTS 时生效，须配套 HEAPDUMP_ACCOUNT。",
           "format": "单个密码，不含换行。"
         },
         {
@@ -48991,6 +49006,13 @@
           "QINGLONG_NOTIFY_SCRIPTS",
           "QINGLONG_NOTIFY_DIR"
         ],
+        "requiredEnvAlternatives": {
+          "EATASMR_COOKIE": [
+            "EAT_COOKIE",
+            "EATASMR_COOKIES"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {},
         "dryRunEnv": {
           "EATASMR_DRY_RUN": "1"
         },
@@ -49024,7 +49046,7 @@
       },
       "displayName": "eatASMR每日签到",
       "path": "scripts/scf_eat.py",
-      "sha256": "f25cff49b25a5220d9cc66c0a1e3cd2f3750aab441c520219621a53b005eb8f5",
+      "sha256": "e1fde4d621c87d8555d313c3b78550718e010105a5e82c63e1680e24f3e41940",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -49042,21 +49064,27 @@
           "required": true,
           "sensitive": true,
           "howToGet": "登录 https://eatasmr.com 后打开浏览器开发者工具 → Network，刷新签到页 https://eatasmr.com/tasks/attendance，选择同站请求，复制 Request Headers 中完整的 cookie 值（不含 Cookie: 前缀）。请勿分享或写入公开仓库。",
-          "format": "每个非空行一个账号 Cookie；可用 备注|Cookie，仅按第一个 | 分割；Cookie 内的 &、@、; 保持原样"
+          "format": "每个非空行一个账号 Cookie；可用 备注|Cookie，仅按第一个 | 分割；Cookie 内的 &、@、; 保持原样",
+          "alternatives": [
+            "EAT_COOKIE",
+            "EATASMR_COOKIES"
+          ]
         },
         {
           "name": "EAT_COOKIE",
           "required": false,
           "sensitive": true,
           "howToGet": "兼容别名；仅当 EATASMR_COOKIE 为空时读取",
-          "format": "与 EATASMR_COOKIE 相同"
+          "format": "与 EATASMR_COOKIE 相同",
+          "aliasOf": "EATASMR_COOKIE"
         },
         {
           "name": "EATASMR_COOKIES",
           "required": false,
           "sensitive": true,
           "howToGet": "兼容别名；仅当 EATASMR_COOKIE 与 EAT_COOKIE 均为空时读取",
-          "format": "与 EATASMR_COOKIE 相同"
+          "format": "与 EATASMR_COOKIE 相同",
+          "aliasOf": "EATASMR_COOKIE"
         },
         {
           "name": "EATASMR_DRY_RUN",
@@ -49097,7 +49125,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "EATASMR_COOKIE 中每个非空行是一个独立账号；可选 备注|Cookie；逐账号执行，任一账号失败时进程整体非零退出"
+        "rule": "EATASMR_COOKIE 中每个非空行是一个独立账号；可选 备注|Cookie；逐账号执行，任一账号失败时进程整体非零退出。主变量为空时依次尝试 EAT_COOKIE 和 EATASMR_COOKIES。使用相同有效 Cookie 的重复记录只执行一次，按首次出现顺序执行。"
       },
       "dependencies": [],
       "features": [
@@ -49123,20 +49151,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/e2ef382ec73c4e6d",
-        "candidateSha256": "81b3c694c8765c8ec26e1b9583d44ae06fb3d62ea5bcd21fa55335bd2a392fd2"
+        "candidateSha256": "0eb2a1320234e9f24320abc83777cd6206e245a596bee5ffbafa85117a8263c0"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "81b3c694c8765c8ec26e1b9583d44ae06fb3d62ea5bcd21fa55335bd2a392fd2",
-        "releaseSha256": "f25cff49b25a5220d9cc66c0a1e3cd2f3750aab441c520219621a53b005eb8f5",
+        "validatedSha256": "0eb2a1320234e9f24320abc83777cd6206e245a596bee5ffbafa85117a8263c0",
+        "releaseSha256": "e1fde4d621c87d8555d313c3b78550718e010105a5e82c63e1680e24f3e41940",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:16.513259+00:00",
+          "approvedAt": "2026-12-09T18:21:16.705293+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "81b3c694c8765c8ec26e1b9583d44ae06fb3d62ea5bcd21fa55335bd2a392fd2",
-          "toCandidateSha256": "f25cff49b25a5220d9cc66c0a1e3cd2f3750aab441c520219621a53b005eb8f5",
+          "fromCandidateSha256": "0eb2a1320234e9f24320abc83777cd6206e245a596bee5ffbafa85117a8263c0",
+          "toCandidateSha256": "e1fde4d621c87d8555d313c3b78550718e010105a5e82c63e1680e24f3e41940",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

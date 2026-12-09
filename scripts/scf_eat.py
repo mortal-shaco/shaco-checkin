@@ -631,7 +631,7 @@ def load_accounts() -> List[str]:
         accounts.append(parse_account_line(text))
     if not accounts:
         raise SafeError("{} 中没有有效账号行".format(source))
-    return accounts
+    return list(dict.fromkeys(accounts))
 
 
 class SameHostRedirect(urllib.request.HTTPRedirectHandler):

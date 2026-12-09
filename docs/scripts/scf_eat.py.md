@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/scf_eat.py`
 - 青龙命令：`python3 scripts/scf_eat.py`
 - 建议 Cron：`37 8 * * *`
-- 发布哈希：`f25cff49b25a5220d9cc66c0a1e3cd2f3750aab441c520219621a53b005eb8f5`
+- 发布哈希：`e1fde4d621c87d8555d313c3b78550718e010105a5e82c63e1680e24f3e41940`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -18,7 +18,7 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
@@ -28,22 +28,11 @@
 - 敏感：是
 - 获取或设置：登录 https://eatasmr.com 后打开浏览器开发者工具 → Network，刷新签到页 https://eatasmr.com/tasks/attendance，选择同站请求，复制 Request Headers 中完整的 cookie 值（不含 Cookie: 前缀）。请勿分享或写入公开仓库。
 - 填写格式：每个非空行一个账号 Cookie；可用 备注|Cookie，仅按第一个 | 分割；Cookie 内的 &、@、; 保持原样
+- 迁移别名
+  - `EAT_COOKIE`：兼容别名；仅当 EATASMR_COOKIE 为空时读取 格式：与 EATASMR_COOKIE 相同
+  - `EATASMR_COOKIES`：兼容别名；仅当 EATASMR_COOKIE 与 EAT_COOKIE 均为空时读取 格式：与 EATASMR_COOKIE 相同
 
 ### 可选参数
-
-### `EAT_COOKIE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容别名；仅当 EATASMR_COOKIE 为空时读取
-- 填写格式：与 EATASMR_COOKIE 相同
-
-### `EATASMR_COOKIES`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容别名；仅当 EATASMR_COOKIE 与 EAT_COOKIE 均为空时读取
-- 填写格式：与 EATASMR_COOKIE 相同
 
 ### `EATASMR_DRY_RUN`
 
@@ -86,11 +75,11 @@
 
 ## 多账号
 
-EATASMR_COOKIE 中每个非空行是一个独立账号；可选 备注|Cookie；逐账号执行，任一账号失败时进程整体非零退出
+EATASMR_COOKIE 中每个非空行是一个独立账号；可选 备注|Cookie；逐账号执行，任一账号失败时进程整体非零退出。主变量为空时依次尝试 EAT_COOKIE 和 EATASMR_COOKIES。使用相同有效 Cookie 的重复记录只执行一次，按首次出现顺序执行。
 
 ## 验证与兼容性
 
-SHA-256 `f25cff49b25a5220d9cc66c0a1e3cd2f3750aab441c520219621a53b005eb8f5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e2ef382ec73c4e6d`。
+SHA-256 `e1fde4d621c87d8555d313c3b78550718e010105a5e82c63e1680e24f3e41940`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e2ef382ec73c4e6d`。
 
 ## 副作用与风险
 
