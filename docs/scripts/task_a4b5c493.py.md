@@ -23,16 +23,16 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `FF14_RS_ACCOUNT`
 
-- 必填：是
+- 必填：是（也可同时设置 `FF14_RS_COOKIE` 和 `FF14_RS_USER_AGENT`，或同时设置 `INPUT_COOKIE` 和 `INPUT_USER_AGENT`）
 - 敏感：是
 - 获取或设置：浏览器登录石之家官网后，在开发者工具网络面板中复制已登录请求的 Cookie 中 ff14risingstones=编码值，并复制与登录时一致的 User-Agent。每行一个账号，写成 Cookie|User-Agent；不要把凭据发给他人。
-- 填写格式：每个非空行一个账号。格式为 Cookie|User-Agent，仅在首个竖线处拆分，后续 User-Agent 原文保留。Cookie 可为完整 Cookie 头或 ff14risingstones=...；不使用 & 或 @ 分隔账号。 可与两组旧变量并用，相同会话保留本组优先。
+- 填写格式：每个非空行一个账号。格式为 Cookie|User-Agent，仅在首个竖线处拆分，后续 User-Agent 原文保留。Cookie 可为完整 Cookie 头或 ff14risingstones=...；不使用 & 或 @ 分隔账号。 可与两组旧变量并用，相同会话保留本组优先。 兼容名单可同时填写，按规范名单、FF14_RS_COOKIE 配对、INPUT_COOKIE 配对的顺序读取并去除重复会话。
 
 ### 可选参数
 
@@ -54,14 +54,14 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：上游风格兼容别名；仅在未设置 FF14_RS_ACCOUNT / FF14_RS_COOKIE 时，与 INPUT_USER_AGENT 按行配对。
+- 获取或设置：旧变量 INPUT_COOKIE 需与 INPUT_USER_AGENT 按行配对。与规范名单或 FF14_RS_COOKIE 配对同配时，沿用原有合并顺序。
 - 填写格式：每个非空行一个 Cookie。 与 INPUT_USER_AGENT 逐行配对，排序在另外两组之后。
 
 ### `INPUT_USER_AGENT`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：上游风格兼容别名；与 INPUT_COOKIE 按行配对。
+- 获取或设置：填写与 INPUT_COOKIE 每行配对的客户端 User-Agent。
 - 填写格式：每个非空行一个 User-Agent。
 
 ### `FF14_RS_BASE_URL`

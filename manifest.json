@@ -55422,8 +55422,15 @@
         ],
         "requiredEnvAlternatives": {
           "OPPOSHOP_ACCOUNTS": [
-            "OPPOSHOP_COOKIE",
             "HEYTAP_ACCOUNTS"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {
+          "OPPOSHOP_ACCOUNTS": [
+            [
+              "OPPOSHOP_COOKIE",
+              "OPPO_USER_AGENT"
+            ]
           ]
         }
       },
@@ -55450,7 +55457,13 @@
           "required": true,
           "sensitive": true,
           "howToGet": "通过本人官方 OPPO 商城正常登录，配置同源会话 Cookie 及自己的 User-Agent。",
-          "format": "每行 User-Agent|Cookie，规范配置优先；同时配置旧变量时按本人会话或会员标识合并。"
+          "format": "每行 User-Agent|Cookie，规范配置优先；同时配置旧变量时按本人会话或会员标识合并。 沿用旧积分商城配置时，同时填写 OPPOSHOP_COOKIE 和 OPPO_USER_AGENT。",
+          "alternativeGroups": [
+            [
+              "OPPOSHOP_COOKIE",
+              "OPPO_USER_AGENT"
+            ]
+          ]
         },
         {
           "name": "OPPOSHOP_TASK_IDS",
@@ -62885,7 +62898,20 @@
           "默认领取当月可领签到奖励，改变奖励领取状态",
           "开启点赞/评论/印记时会向指定帖子点赞、发表评论或提交活跃印记",
           "通知启用且非预演时向青龙通知渠道投递脱敏任务总结"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "FF14_RS_ACCOUNT": [
+            [
+              "FF14_RS_COOKIE",
+              "FF14_RS_USER_AGENT"
+            ],
+            [
+              "INPUT_COOKIE",
+              "INPUT_USER_AGENT"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -62911,7 +62937,17 @@
           "required": true,
           "sensitive": true,
           "howToGet": "浏览器登录石之家官网后，在开发者工具网络面板中复制已登录请求的 Cookie 中 ff14risingstones=编码值，并复制与登录时一致的 User-Agent。每行一个账号，写成 Cookie|User-Agent；不要把凭据发给他人。",
-          "format": "每个非空行一个账号。格式为 Cookie|User-Agent，仅在首个竖线处拆分，后续 User-Agent 原文保留。Cookie 可为完整 Cookie 头或 ff14risingstones=...；不使用 & 或 @ 分隔账号。 可与两组旧变量并用，相同会话保留本组优先。"
+          "format": "每个非空行一个账号。格式为 Cookie|User-Agent，仅在首个竖线处拆分，后续 User-Agent 原文保留。Cookie 可为完整 Cookie 头或 ff14risingstones=...；不使用 & 或 @ 分隔账号。 可与两组旧变量并用，相同会话保留本组优先。 兼容名单可同时填写，按规范名单、FF14_RS_COOKIE 配对、INPUT_COOKIE 配对的顺序读取并去除重复会话。",
+          "alternativeGroups": [
+            [
+              "FF14_RS_COOKIE",
+              "FF14_RS_USER_AGENT"
+            ],
+            [
+              "INPUT_COOKIE",
+              "INPUT_USER_AGENT"
+            ]
+          ]
         },
         {
           "name": "FF14_RS_COOKIE",
@@ -62931,14 +62967,14 @@
           "name": "INPUT_COOKIE",
           "required": false,
           "sensitive": true,
-          "howToGet": "上游风格兼容别名；仅在未设置 FF14_RS_ACCOUNT / FF14_RS_COOKIE 时，与 INPUT_USER_AGENT 按行配对。",
+          "howToGet": "旧变量 INPUT_COOKIE 需与 INPUT_USER_AGENT 按行配对。与规范名单或 FF14_RS_COOKIE 配对同配时，沿用原有合并顺序。",
           "format": "每个非空行一个 Cookie。 与 INPUT_USER_AGENT 逐行配对，排序在另外两组之后。"
         },
         {
           "name": "INPUT_USER_AGENT",
           "required": false,
           "sensitive": false,
-          "howToGet": "上游风格兼容别名；与 INPUT_COOKIE 按行配对。",
+          "howToGet": "填写与 INPUT_COOKIE 每行配对的客户端 User-Agent。",
           "format": "每个非空行一个 User-Agent。"
         },
         {
