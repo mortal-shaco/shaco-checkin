@@ -22,19 +22,14 @@
 
 ### `SOUTHPLUS_COOKIE`
 
-- 必填：是（也可设置 `COOKIE`、`SOUTHPLUS_ACCOUNTS`、`SOUTHPLUS_USERNAME`）
+- 必填：是（也可设置 `SOUTHPLUS_ACCOUNTS`、`SOUTHPLUS_USERNAME`）
 - 敏感：是
 - 获取或设置：在所选 SouthPlus 站点登录并完成浏览器验证，在开发者工具网络面板的站内请求中复制 Cookie 请求头。密码登录可用 SOUTHPLUS_ACCOUNTS 替代此规范入口。
 - 填写格式：每个非空行一个账号的完整 Cookie；也接受单行浏览器 Cookie 对象 JSON 数组，数组表示一个账号。不以 & 或 @ 分隔账号。
+- 迁移别名
+  - `COOKIE`：旧版 Cookie 变量。获取方式同 SOUTHPLUS_COOKIE。新旧配置可合并，不同账号保留，重复 Cookie 优先使用规范变量。 格式：与 SOUTHPLUS_COOKIE 相同。
 
 ### 可选参数
-
-### `COOKIE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：旧版兼容入口；获取方式与 SOUTHPLUS_COOKIE 相同，仅规范变量为空时使用。
-- 填写格式：与 SOUTHPLUS_COOKIE 相同。
 
 ### `SOUTHPLUS_ACCOUNTS`
 

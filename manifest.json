@@ -23770,8 +23770,7 @@
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
           "DAILY_ACCOUNTS",
-          "DAILY_DRY_RUN",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "DAILY_DRY_RUN"
         ],
         "dryRunEnv": {
           "ENSHAN_DRY_RUN": "1"
@@ -23798,7 +23797,13 @@
           "正式运行提交每日签到，可能增加恩山币和积分。",
           "正式访问论坛可能产生论坛自身的登录奖励或访问记录。",
           "正式运行且通知开启时，通过青龙通知模块发送脱敏任务汇总。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "ENSHAN_COOKIE": [
+            "enshan_cookie",
+            "EST_cookie"
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -23823,21 +23828,27 @@
           "required": true,
           "sensitive": true,
           "howToGet": "浏览器登录恩山论坛，在开发者工具的网络面板选取发往 www.right.com.cn 的请求，复制完整 Cookie 请求头值；仅填入青龙私密环境变量，不含 Cookie: 前缀。Cookie 已含账号身份，不再要求上游 EST_USER_UID 或 config.json。",
-          "format": "每个非空行一个账号的完整 Cookie；同一账号各字段用分号分隔，字段值内的等号保留；不得用 & 或 @ 分隔账号。"
+          "format": "每个非空行一个账号的完整 Cookie；同一账号各字段用分号分隔，字段值内的等号保留；不得用 & 或 @ 分隔账号。",
+          "alternatives": [
+            "enshan_cookie",
+            "EST_cookie"
+          ]
         },
         {
           "name": "enshan_cookie",
           "required": false,
           "sensitive": true,
           "howToGet": "规范配置 ENSHAN_COOKIE 的历史别名，使用本人登录后的论坛 Cookie。",
-          "format": "每行一个完整 Cookie。对重复账号按 ENSHAN_COOKIE、enshan_cookie、EST_cookie、旧组合行顺序取首项。"
+          "format": "每行一个完整 Cookie。对重复账号按 ENSHAN_COOKIE、enshan_cookie、EST_cookie、旧组合行顺序取首项。",
+          "aliasOf": "ENSHAN_COOKIE"
         },
         {
           "name": "EST_cookie",
           "required": false,
           "sensitive": true,
           "howToGet": "规范配置 ENSHAN_COOKIE 的历史别名，使用本人登录后的论坛 Cookie。",
-          "format": "每行一个完整 Cookie。对重复账号按 ENSHAN_COOKIE、enshan_cookie、EST_cookie、旧组合行顺序取首项。"
+          "format": "每行一个完整 Cookie。对重复账号按 ENSHAN_COOKIE、enshan_cookie、EST_cookie、旧组合行顺序取首项。",
+          "aliasOf": "ENSHAN_COOKIE"
         },
         {
           "name": "ENSHAN_DRY_RUN",
@@ -30687,8 +30698,7 @@
           "SENDKEY",
           "DAILY_ACCOUNTS",
           "DAILY_OPTIONS",
-          "DAILY_DRY_RUN",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "DAILY_DRY_RUN"
         ],
         "dryRunEnv": {
           "IQIYI_DRY_RUN": "1"
@@ -30739,7 +30749,12 @@
           "正式模式开启通知时向配置渠道发送脱敏总结",
           "启用 VIP 自动签到时改变签到记录并可能增加成长值",
           "启用每日成长任务时记录任务参与、浏览或预约、完成通知，并可能领取成长奖励"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "IQIYI_COOKIES": [
+            "IQIYI_COOKIE"
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -30764,14 +30779,18 @@
           "required": true,
           "sensitive": true,
           "howToGet": "在浏览器登录自己的爱奇艺账号，打开开发者工具的应用或存储面板，查看 https://www.iqiyi.com 的 Cookie。复制 P00001 与 P00003 到同一行；建议同时带上 __dfp，也兼容上游 dfp。勿分享凭据，失效后重新登录获取。",
-          "format": "每个非空行一个账号，形如 P00001=<登录凭据>; P00003=<用户编号>; __dfp=<设备字段>。分号分隔同账号字段，每个字段仅按第一个等号拆分；保留值中其余等号。设备字段仅使用 @ 前段，@ 不分隔账号。优先使用 __dfp；P00002、QC005 等额外 Cookie 字段允许保留，不单独要求。# 开头的行作为注释。"
+          "format": "每个非空行一个账号，形如 P00001=<登录凭据>; P00003=<用户编号>; __dfp=<设备字段>。分号分隔同账号字段，每个字段仅按第一个等号拆分；保留值中其余等号。设备字段仅使用 @ 前段，@ 不分隔账号。优先使用 __dfp；P00002、QC005 等额外 Cookie 字段允许保留，不单独要求。# 开头的行作为注释。",
+          "alternatives": [
+            "IQIYI_COOKIE"
+          ]
         },
         {
           "name": "IQIYI_COOKIE",
           "required": false,
           "sensitive": true,
           "howToGet": "兼容旧版参数；获取方式与 IQIYI_COOKIES 相同。IQIYI_COOKIES 非空时优先使用规范变量。",
-          "format": "每个非空行一个账号，形如 P00001=<登录凭据>; P00003=<用户编号>; __dfp=<设备字段>。分号分隔同账号字段，每个字段仅按第一个等号拆分；保留值中其余等号。设备字段仅使用 @ 前段，@ 不分隔账号。优先使用 __dfp；P00002、QC005 等额外 Cookie 字段允许保留，不单独要求。# 开头的行作为注释。"
+          "format": "每个非空行一个账号，形如 P00001=<登录凭据>; P00003=<用户编号>; __dfp=<设备字段>。分号分隔同账号字段，每个字段仅按第一个等号拆分；保留值中其余等号。设备字段仅使用 @ 前段，@ 不分隔账号。优先使用 __dfp；P00002、QC005 等额外 Cookie 字段允许保留，不单独要求。# 开头的行作为注释。",
+          "aliasOf": "IQIYI_COOKIES"
         },
         {
           "name": "IQIYI_CHANCES",
@@ -50408,8 +50427,9 @@
           "name": "COOKIE",
           "required": false,
           "sensitive": true,
-          "howToGet": "旧版兼容入口；获取方式与 SOUTHPLUS_COOKIE 相同，仅规范变量为空时使用。",
-          "format": "与 SOUTHPLUS_COOKIE 相同。"
+          "howToGet": "旧版 Cookie 变量。获取方式同 SOUTHPLUS_COOKIE。新旧配置可合并，不同账号保留，重复 Cookie 优先使用规范变量。",
+          "format": "与 SOUTHPLUS_COOKIE 相同。",
+          "aliasOf": "SOUTHPLUS_COOKIE"
         },
         {
           "name": "SOUTHPLUS_ACCOUNTS",
@@ -53547,8 +53567,7 @@
           "JLC_DRY_RUN",
           "OSHW_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "QINGLONG_NOTIFY_DIR"
         ],
         "dryRunEnv": {
           "JLC_YJ_DRY_RUN": "1"
@@ -53659,22 +53678,24 @@
           "name": "JLC_YJ_DRY_RUN",
           "required": false,
           "sensitive": false,
-          "howToGet": "设置为 1 启用完全断网预演。",
-          "format": "1 为预演，其他值为正式运行"
+          "howToGet": "使用规范变量开启断网预演。三个兼容名称可并用，任一个合法启用值即可预演，非法值会触发配置错误。",
+          "format": "1、true、yes、on 开启；留空、0、false、no、off 关闭。"
         },
         {
           "name": "JLC_DRY_RUN",
           "required": false,
           "sensitive": false,
-          "howToGet": "维护版离线开关兼容输入。",
-          "format": "1 为完全断网预演"
+          "howToGet": "兼容旧版断网开关。与 JLC_YJ_DRY_RUN 同时设置时，任一合法启用值即可预演。",
+          "format": "与 JLC_YJ_DRY_RUN 相同。",
+          "aliasOf": "JLC_YJ_DRY_RUN"
         },
         {
           "name": "OSHW_DRY_RUN",
           "required": false,
           "sensitive": false,
-          "howToGet": "开源平台离线开关兼容输入。",
-          "format": "1 为完全断网预演"
+          "howToGet": "兼容旧版断网开关。与 JLC_YJ_DRY_RUN 同时设置时，任一合法启用值即可预演。",
+          "format": "与 JLC_YJ_DRY_RUN 相同。",
+          "aliasOf": "JLC_YJ_DRY_RUN"
         },
         {
           "name": "QINGLONG_NOTIFY",

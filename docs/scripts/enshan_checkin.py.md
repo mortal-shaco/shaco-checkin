@@ -19,7 +19,7 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
@@ -29,22 +29,11 @@
 - 敏感：是
 - 获取或设置：浏览器登录恩山论坛，在开发者工具的网络面板选取发往 www.right.com.cn 的请求，复制完整 Cookie 请求头值；仅填入青龙私密环境变量，不含 Cookie: 前缀。Cookie 已含账号身份，不再要求上游 EST_USER_UID 或 config.json。
 - 填写格式：每个非空行一个账号的完整 Cookie；同一账号各字段用分号分隔，字段值内的等号保留；不得用 & 或 @ 分隔账号。
+- 迁移别名
+  - `enshan_cookie`：规范配置 ENSHAN_COOKIE 的历史别名，使用本人登录后的论坛 Cookie。 格式：每行一个完整 Cookie。对重复账号按 ENSHAN_COOKIE、enshan_cookie、EST_cookie、旧组合行顺序取首项。
+  - `EST_cookie`：规范配置 ENSHAN_COOKIE 的历史别名，使用本人登录后的论坛 Cookie。 格式：每行一个完整 Cookie。对重复账号按 ENSHAN_COOKIE、enshan_cookie、EST_cookie、旧组合行顺序取首项。
 
 ### 可选参数
-
-### `enshan_cookie`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：规范配置 ENSHAN_COOKIE 的历史别名，使用本人登录后的论坛 Cookie。
-- 填写格式：每行一个完整 Cookie。对重复账号按 ENSHAN_COOKIE、enshan_cookie、EST_cookie、旧组合行顺序取首项。
-
-### `EST_cookie`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：规范配置 ENSHAN_COOKIE 的历史别名，使用本人登录后的论坛 Cookie。
-- 填写格式：每行一个完整 Cookie。对重复账号按 ENSHAN_COOKIE、enshan_cookie、EST_cookie、旧组合行顺序取首项。
 
 ### `ENSHAN_DRY_RUN`
 
