@@ -65,15 +65,10 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：可选：从本人Server酱账户获取SendKey，用于保留原脚本的额外通知能力。不填写时不调用Server酱。不要公开或提交该值。
+- 获取或设置：可选：从本人Server酱账户获取SendKey，用于保留原脚本的额外通知能力。不填写时不调用Server酱。不要公开或提交该值。沿用旧变量时请取消设置 BUGUTV_SERVER_SEND_KEY。直接运行脚本时，将规范变量显式设为空会关闭此渠道。
 - 填写格式：单个SendKey，允许字母、数字、下划线和短横线；通知失败不改变业务退出码。
-
-### `sever_jiang_send_key`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：原脚本配置名称的可选环境兼容输入，迁移原有Server酱SendKey时使用；建议改用BUGUTV_SERVER_SEND_KEY。
-- 填写格式：单个SendKey，仅在未设置BUGUTV_SERVER_SEND_KEY时使用。
+- 迁移别名
+  - `sever_jiang_send_key`：沿用原脚本的 Server酱 SendKey 时使用。仅当 BUGUTV_SERVER_SEND_KEY 未设置时读取。两者只选一个。 格式：单个SendKey，仅在未设置BUGUTV_SERVER_SEND_KEY时使用。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 

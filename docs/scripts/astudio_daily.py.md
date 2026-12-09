@@ -18,15 +18,15 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `ASTUDIO_COOKIES`
 
-- 必填：是
+- 必填：是（也可设置 `ASTUDIO_ACCOUNT_FILE`）
 - 敏感：是
-- 获取或设置：在本人浏览器登录 https://agent.xfyun.cn/xingchen-studio/ ，打开开发者工具 → 应用/存储 → Cookie，复制同一账号下的 token、account_id，以及可选的 ssoSessionId。不要把 Cookie 发给他人或提交到公开仓库。
+- 获取或设置：在本人浏览器登录 https://agent.xfyun.cn/xingchen-studio/ ，打开开发者工具 → 应用/存储 → Cookie，复制同一账号下的 token、account_id，以及可选的 ssoSessionId。不要把 Cookie 发给他人或提交到公开仓库。 推荐用本变量填写账号。已有本地私有名单时，可单独使用 ASTUDIO_ACCOUNT_FILE。两处同时配置时合并名单，同一 token 和 account_id 优先保留环境变量中的账号。
 - 填写格式：每个非空行一个账号。支持完整 Cookie（token=…；account_id=…；可选 ssoSessionId=…，实际 Cookie 使用半角分号）、管道格式「备注|token|account_id|ssoSessionId」（可省略可选末段，只拆前三个竖线）、每行一个 JSON 对象或整段 JSON 数组。凭据内有分隔符时使用 Cookie 或 JSON 格式。
 
 ### 可选参数
@@ -35,7 +35,7 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：可选兼容输入。显式指向本地账号文件时读取；未设置时不会自动扫描脚本同目录默认文件。文件内容格式与 ASTUDIO_COOKIES 相同。
+- 获取或设置：显式指定本人本地账号文件，可独立提供账号，也可追加到 ASTUDIO_COOKIES 的名单。文件只读。配置不可读文件时会报告该项失败。
 - 填写格式：本地文件路径；每行一个账号或 JSON 数组。
 
 ### `ASTUDIO_DRY_RUN`

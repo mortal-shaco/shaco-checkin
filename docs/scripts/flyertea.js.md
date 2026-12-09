@@ -19,16 +19,16 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `FLYERTEA_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可同时设置 `chavy_cookie_flyertea` 和 `chavy_token_flyertea`）
 - 敏感：是
 - 获取或设置：登录飞客 App，在本人授权的 HTTPS 抓包中手动签到。查找 www.flyert.com/plugin.php?id=k_misign:sign&operation=qiandao 请求，复制完整 Cookie，并从查询串取得 version、appkey、appversion、formhash、token。用 URLSearchParams 等方式解码查询值一次，填入 params 对象。过期后重新登录采集；不要公开抓包或凭据。
-- 填写格式：每个非空行一个 JSON 对象：cookie 为完整 Cookie 字符串，params 为包含 version、appkey、appversion、formhash、token 的对象，字段为非空字符串或数字。使用标准 JSON 序列化，不用 & 或 @ 分隔账号。优先于旧变量；设为空时报告配置错误。
+- 填写格式：每个非空行一个 JSON 对象：cookie 为完整 Cookie 字符串，params 为包含 version、appkey、appversion、formhash、token 的对象，字段为非空字符串或数字。使用标准 JSON 序列化，不用 & 或 @ 分隔账号。优先于旧变量；设为空时报告配置错误。沿用旧版单账号时，请取消设置 FLYERTEA_ACCOUNTS 并同时提供 chavy_cookie_flyertea 和 chavy_token_flyertea。直接运行脚本时，规范变量只要存在就会优先使用，空值和错误格式都会阻止回退。
 
 ### 可选参数
 
@@ -37,13 +37,13 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：兼容上游同名存储键；从本人签到请求复制完整 Cookie。建议迁移至 FLYERTEA_ACCOUNTS。
-- 填写格式：仅未设置 FLYERTEA_ACCOUNTS 时使用；单账号完整 Cookie，必须配合旧 token 变量。
+- 填写格式：单账号完整 Cookie，须与 chavy_token_flyertea 同时设置。仅在未设置 FLYERTEA_ACCOUNTS 时读取。
 
 ### `chavy_token_flyertea`
 
 - 必填：否
 - 敏感：是
-- 获取或设置：兼容上游采集结果的参数 JSON；不要运行会打印凭据的旧采集脚本，改为手动提取。
+- 获取或设置：旧版兼容参数。填写与 chavy_cookie_flyertea 来自同一账号的请求参数。仅在未设置 FLYERTEA_ACCOUNTS 时读取。
 - 填写格式：单行 JSON 对象，包含 version、appkey、appversion、formhash、token，使用已解码值；与 chavy_cookie_flyertea 属于同一账号。
 
 ### `FLYERTEA_DRY_RUN`

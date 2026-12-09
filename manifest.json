@@ -6317,7 +6317,13 @@
           "默认调用 membership/me 和 points/summary 触发网页会话活跃，可能促使服务端发放当日登录积分。",
           "显式开启领取后，初始化登录会记录当日登录，完成每日奖励弹窗可能发放积分并将该奖励标记为完成。",
           "启用青龙通知时通过其配置的渠道发送脱敏汇总。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "ASTUDIO_COOKIES": [
+            "ASTUDIO_ACCOUNT_FILE"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -6354,14 +6360,17 @@
           "name": "ASTUDIO_COOKIES",
           "required": true,
           "sensitive": true,
-          "howToGet": "在本人浏览器登录 https://agent.xfyun.cn/xingchen-studio/ ，打开开发者工具 → 应用/存储 → Cookie，复制同一账号下的 token、account_id，以及可选的 ssoSessionId。不要把 Cookie 发给他人或提交到公开仓库。",
-          "format": "每个非空行一个账号。支持完整 Cookie（token=…；account_id=…；可选 ssoSessionId=…，实际 Cookie 使用半角分号）、管道格式「备注|token|account_id|ssoSessionId」（可省略可选末段，只拆前三个竖线）、每行一个 JSON 对象或整段 JSON 数组。凭据内有分隔符时使用 Cookie 或 JSON 格式。"
+          "howToGet": "在本人浏览器登录 https://agent.xfyun.cn/xingchen-studio/ ，打开开发者工具 → 应用/存储 → Cookie，复制同一账号下的 token、account_id，以及可选的 ssoSessionId。不要把 Cookie 发给他人或提交到公开仓库。 推荐用本变量填写账号。已有本地私有名单时，可单独使用 ASTUDIO_ACCOUNT_FILE。两处同时配置时合并名单，同一 token 和 account_id 优先保留环境变量中的账号。",
+          "format": "每个非空行一个账号。支持完整 Cookie（token=…；account_id=…；可选 ssoSessionId=…，实际 Cookie 使用半角分号）、管道格式「备注|token|account_id|ssoSessionId」（可省略可选末段，只拆前三个竖线）、每行一个 JSON 对象或整段 JSON 数组。凭据内有分隔符时使用 Cookie 或 JSON 格式。",
+          "alternatives": [
+            "ASTUDIO_ACCOUNT_FILE"
+          ]
         },
         {
           "name": "ASTUDIO_ACCOUNT_FILE",
           "required": false,
           "sensitive": true,
-          "howToGet": "可选兼容输入。显式指向本地账号文件时读取；未设置时不会自动扫描脚本同目录默认文件。文件内容格式与 ASTUDIO_COOKIES 相同。",
+          "howToGet": "显式指定本人本地账号文件，可独立提供账号，也可追加到 ASTUDIO_COOKIES 的名单。文件只读。配置不可读文件时会报告该项失败。",
           "format": "本地文件路径；每行一个账号或 JSON 数组。"
         },
         {
@@ -12295,8 +12304,7 @@
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
           "BUGUTV_SERVER_SEND_KEY",
-          "sever_jiang_send_key",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "sever_jiang_send_key"
         ],
         "dryRunEnv": {
           "BUGUTV_DRY_RUN": "1"
@@ -12325,7 +12333,9 @@
           "每日签到并领取服务端实际发放的积分奖励",
           "默认退出本次账户会话，可通过BUGUTV_LOGOUT关闭",
           "通知开启时发送青龙任务总结；配置SendKey时额外发送Server酱总结"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -12385,15 +12395,16 @@
           "name": "BUGUTV_SERVER_SEND_KEY",
           "required": false,
           "sensitive": true,
-          "howToGet": "可选：从本人Server酱账户获取SendKey，用于保留原脚本的额外通知能力。不填写时不调用Server酱。不要公开或提交该值。",
+          "howToGet": "可选：从本人Server酱账户获取SendKey，用于保留原脚本的额外通知能力。不填写时不调用Server酱。不要公开或提交该值。沿用旧变量时请取消设置 BUGUTV_SERVER_SEND_KEY。直接运行脚本时，将规范变量显式设为空会关闭此渠道。",
           "format": "单个SendKey，允许字母、数字、下划线和短横线；通知失败不改变业务退出码。"
         },
         {
           "name": "sever_jiang_send_key",
           "required": false,
           "sensitive": true,
-          "howToGet": "原脚本配置名称的可选环境兼容输入，迁移原有Server酱SendKey时使用；建议改用BUGUTV_SERVER_SEND_KEY。",
-          "format": "单个SendKey，仅在未设置BUGUTV_SERVER_SEND_KEY时使用。"
+          "howToGet": "沿用原脚本的 Server酱 SendKey 时使用。仅当 BUGUTV_SERVER_SEND_KEY 未设置时读取。两者只选一个。",
+          "format": "单个SendKey，仅在未设置BUGUTV_SERVER_SEND_KEY时使用。",
+          "aliasOf": "BUGUTV_SERVER_SEND_KEY"
         },
         {
           "name": "QINGLONG_NOTIFY_SCRIPTS",
@@ -25469,7 +25480,16 @@
         "sideEffects": [
           "正式执行向飞客提交每日签到，可能获得平台签到奖励",
           "通知启用且脚本被选中时，通过青龙通知模块发送脱敏汇总"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "FLYERTEA_ACCOUNTS": [
+            [
+              "chavy_cookie_flyertea",
+              "chavy_token_flyertea"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -25507,20 +25527,26 @@
           "required": true,
           "sensitive": true,
           "howToGet": "登录飞客 App，在本人授权的 HTTPS 抓包中手动签到。查找 www.flyert.com/plugin.php?id=k_misign:sign&operation=qiandao 请求，复制完整 Cookie，并从查询串取得 version、appkey、appversion、formhash、token。用 URLSearchParams 等方式解码查询值一次，填入 params 对象。过期后重新登录采集；不要公开抓包或凭据。",
-          "format": "每个非空行一个 JSON 对象：cookie 为完整 Cookie 字符串，params 为包含 version、appkey、appversion、formhash、token 的对象，字段为非空字符串或数字。使用标准 JSON 序列化，不用 & 或 @ 分隔账号。优先于旧变量；设为空时报告配置错误。"
+          "format": "每个非空行一个 JSON 对象：cookie 为完整 Cookie 字符串，params 为包含 version、appkey、appversion、formhash、token 的对象，字段为非空字符串或数字。使用标准 JSON 序列化，不用 & 或 @ 分隔账号。优先于旧变量；设为空时报告配置错误。沿用旧版单账号时，请取消设置 FLYERTEA_ACCOUNTS 并同时提供 chavy_cookie_flyertea 和 chavy_token_flyertea。直接运行脚本时，规范变量只要存在就会优先使用，空值和错误格式都会阻止回退。",
+          "alternativeGroups": [
+            [
+              "chavy_cookie_flyertea",
+              "chavy_token_flyertea"
+            ]
+          ]
         },
         {
           "name": "chavy_cookie_flyertea",
           "required": false,
           "sensitive": true,
           "howToGet": "兼容上游同名存储键；从本人签到请求复制完整 Cookie。建议迁移至 FLYERTEA_ACCOUNTS。",
-          "format": "仅未设置 FLYERTEA_ACCOUNTS 时使用；单账号完整 Cookie，必须配合旧 token 变量。"
+          "format": "单账号完整 Cookie，须与 chavy_token_flyertea 同时设置。仅在未设置 FLYERTEA_ACCOUNTS 时读取。"
         },
         {
           "name": "chavy_token_flyertea",
           "required": false,
           "sensitive": true,
-          "howToGet": "兼容上游采集结果的参数 JSON；不要运行会打印凭据的旧采集脚本，改为手动提取。",
+          "howToGet": "旧版兼容参数。填写与 chavy_cookie_flyertea 来自同一账号的请求参数。仅在未设置 FLYERTEA_ACCOUNTS 时读取。",
           "format": "单行 JSON 对象，包含 version、appkey、appversion、formhash、token，使用已解码值；与 chavy_cookie_flyertea 属于同一账号。"
         },
         {
