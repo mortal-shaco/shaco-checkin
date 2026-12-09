@@ -23,26 +23,24 @@
 
 ### `BJMF_COOKIE`
 
-- 必填：是（也可设置 `BJMF_COOKIES`、`Cookies`）
+- 必填：是
 - 敏感：是
 - 获取或设置：打开 https://k8n.cn/student/login 登录班级魔法学生端，按教程 https://github.com/JasonYANG170/AutoCheckBJMF/wiki/ 抓包任意已登录请求的 Cookie。需要 remember_student_59ba36addc2b2f9401580f014c7f58ea4e30989d 字段；可在同行加入 username=备注 便于区分账号。Cookie 变更是最常见失败原因。
-- 填写格式：每个非空行一个账号。推荐：username=<备注>;remember_student_59ba36addc2b2f9401580f014c7f58ea4e30989d=<令牌>。也可只填 remember_student 键值对或纯令牌值。不使用 & 或 @ 分隔账号。
+- 填写格式：每个非空行一个账号。可用 username=<备注>;remember_student_59ba36addc2b2f9401580f014c7f58ea4e30989d=<令牌>，也可只填 remember_student 键值对或纯令牌。三种名称汇集不同账号，同一会话保留首条。不使用 & 或 @ 分隔账号。
+- 迁移别名
+  - `BJMF_COOKIES`：兼容旧 Cookie 变量，可与规范变量并用。 格式：与 BJMF_COOKIE 相同：每行一个账号 Cookie。
+  - `Cookies`：兼容上游的 Cookie 变量，可与规范变量并用。 格式：与 BJMF_COOKIE 相同。
 
 ### `BJMF_CLASS_ID`
 
-- 必填：是（也可设置 `ClassID`）
+- 必填：是
 - 敏感：否
 - 获取或设置：按上游教程抓包获取班级 ID（课程/班级标识），填写到本变量；全班账号通常共用。
 - 填写格式：字母数字、下划线或短横线，长度 1..64。
+- 迁移别名
+  - `ClassID`：兼容旧班级 ID。规范变量非空时优先取规范值。 格式：与 BJMF_CLASS_ID 相同。
 
 ### 可选参数
-
-### `BJMF_COOKIES`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容别名。未设置 BJMF_COOKIE 时读取本变量。
-- 填写格式：与 BJMF_COOKIE 相同：每行一个账号 Cookie。
 
 ### `BJMF_LAT`
 
@@ -99,20 +97,6 @@
 - 敏感：否
 - 获取或设置：短重试间隔秒数。
 - 填写格式：整数秒，默认 3，范围 0..30。
-
-### `ClassID`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：兼容上游/注释中的 ClassID 别名；优先使用 BJMF_CLASS_ID。
-- 填写格式：与 BJMF_CLASS_ID 相同。
-
-### `Cookies`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容上游注释中的 Cookies 别名；优先使用 BJMF_COOKIE。
-- 填写格式：与 BJMF_COOKIE 相同。
 
 ### `X`
 

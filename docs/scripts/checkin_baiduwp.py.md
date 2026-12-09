@@ -37,19 +37,14 @@
 
 ### `BAIDUWP_COOKIE`
 
-- 必填：是（也可设置 `BAIDU_COOKIE`、`DAILY_ACCOUNTS`）
+- 必填：是（也可设置 `DAILY_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：在浏览器登录 https://pan.baidu.com，在开发者工具的网络面板选中本人已登录请求，复制完整 Cookie 请求头值，建议保留 BDUSS 和 STOKEN。也兼容仅填 BDUSS 的值，服务端要求额外凭据时需重新获取完整 Cookie。请勿分享凭据。
 - 填写格式：每个非空行一个账号，填完整 Cookie 或单个 BDUSS 值。凭据中的等号保留。也可同时设置 BAIDU_COOKIE，两处账号按准确的 BDUSS 值去重。旧 && 账号分隔需迁移为换行。 选择只读 App 状态查询时，必须使用本人同一账号含唯一有效 BAIDUCUID 的完整 Cookie；两行凭据不会拼接。 也可仅保留聚合 DAILY_ACCOUNTS 中的 BAIDUWP 行。
+- 迁移别名
+  - `BAIDU_COOKIE`：原 02:27 任务使用的完整 Cookie 可直接用于新任务。在本人已登录的百度网盘请求中复制 Cookie 请求头，建议包含 BDUSS 和 STOKEN。 格式：每个非空行一个账号，每行须包含 BDUSS 字段。与 BAIDUWP_COOKIE 同时使用时保留两处的不同账号；同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同则使用 BAIDU_COOKIE。 选择只读 App 状态查询时，必须使用本人同一账号含唯一有效 BAIDUCUID 的完整 Cookie；两行凭据不会拼接。
 
 ### 可选参数
-
-### `BAIDU_COOKIE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：原 02:27 任务使用的完整 Cookie 可直接用于新任务。在本人已登录的百度网盘请求中复制 Cookie 请求头，建议包含 BDUSS 和 STOKEN。
-- 填写格式：每个非空行一个账号，每行须包含 BDUSS 字段。与 BAIDUWP_COOKIE 同时使用时保留两处的不同账号；同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同则使用 BAIDU_COOKIE。 选择只读 App 状态查询时，必须使用本人同一账号含唯一有效 BAIDUCUID 的完整 Cookie；两行凭据不会拼接。
 
 ### `DAILY_ACCOUNTS`
 
@@ -85,13 +80,8 @@
 - 敏感：否
 - 获取或设置：离线校验时手动设置为 1，正式运行时删除或设置为 0。
 - 填写格式：1、true、yes、on 开启离线预演；0、false、no、off 或留空随旧开关决定是否正式执行。任一预演开关开启时运行保持离线，且不等待。其他值使配置校验失败。
-
-### `BAIDUWANGPAN_DRY_RUN`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：兼容旧任务的离线预演开关。
-- 填写格式：接受与 BAIDUWP_DRY_RUN 相同的值，任一开关开启即离线预演。
+- 迁移别名
+  - `BAIDUWANGPAN_DRY_RUN`：兼容旧任务的离线预演开关。 格式：接受与 BAIDUWP_DRY_RUN 相同的值，任一开关开启即离线预演。
 
 ### `BAIDUWP_DELAY_MAX`
 

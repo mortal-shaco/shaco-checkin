@@ -28,19 +28,15 @@
 
 ### `KGQQ_COOKIE`
 
-- 必填：是（也可设置 `KGQQ_COOKIES`、`KGQQ`、`DAILY_ACCOUNTS`）
+- 必填：是（也可设置 `DAILY_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：在本人账号登录全民K歌网页版后，用浏览器开发者工具网络面板查看发送至 node.kg.qq.com 的请求，复制完整 Cookie 请求头；失效后重新登录获取。开启音乐奖励时还需从同账号音乐卡片请求查询参数获取实际 g_tk_openkey，禁止猜测或枚举。
 - 填写格式：每个非空行一个账号。默认填写完整 Cookie（必须含数字 uid）；音乐奖励开启时填写 完整Cookie|g_tk_openkey，只在第一个竖线处分割，Cookie 内等号及分号原样保留，不使用 & 或 @ 分隔账号。 按规范名、历史别名、旧组合的顺序读取。同一数字 UID 只执行一次。
+- 迁移别名
+  - `KGQQ_COOKIES`：全民 K 歌完整 Cookie 的旧名称，可迁移到 KGQQ_COOKIE。 格式：与 KGQQ_COOKIE 相同。三种变量会汇集不同账号，重复 UID 按规范名及旧名的读取顺序保留首条。
+  - `KGQQ`：兼容旧入口的账号 Cookie，可迁移到 KGQQ_COOKIE。 格式：每行一份本人 Cookie，必须含数字 uid。多个名称同时配置时按 UID 去重。
 
 ### 可选参数
-
-### `KGQQ_COOKIES`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：与 KGQQ_COOKIE 相同，仅作为兼容别名；优先使用 KGQQ_COOKIE。
-- 填写格式：与 KGQQ_COOKIE 相同；规范变量有值时不读取此别名。
 
 ### `KGQQ_DRY_RUN`
 
@@ -76,13 +72,6 @@
 - 敏感：否
 - 获取或设置：可选填写现有青龙 notify.py 或 sendNotify.js 所在目录；未设置时尝试导入 notify 和标准青龙目录。
 - 填写格式：本机通知模块目录；业务执行无此模块也能独立运行。
-
-### `KGQQ`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：旧 ck_kgqq.py 的 Cookie 别名；推荐迁到 KGQQ_COOKIE。
-- 填写格式：每行一份本人 Cookie，必须含数字 uid。
 
 ### `KGQQ_TIMEOUT`
 

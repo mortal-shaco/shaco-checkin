@@ -14098,7 +14098,13 @@
           "提交每日签到，可能增加会员成长值",
           "提交每日题目答案，可能增加会员成长值",
           "通知开启且处于正式运行时，通过青龙通知模块发送脱敏任务摘要"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "BAIDUWP_COOKIE": [
+            "BAIDU_COOKIE",
+            "DAILY_ACCOUNTS"
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -14157,7 +14163,8 @@
           "required": false,
           "sensitive": true,
           "howToGet": "原 02:27 任务使用的完整 Cookie 可直接用于新任务。在本人已登录的百度网盘请求中复制 Cookie 请求头，建议包含 BDUSS 和 STOKEN。",
-          "format": "每个非空行一个账号，每行须包含 BDUSS 字段。与 BAIDUWP_COOKIE 同时使用时保留两处的不同账号；同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同则使用 BAIDU_COOKIE。 选择只读 App 状态查询时，必须使用本人同一账号含唯一有效 BAIDUCUID 的完整 Cookie；两行凭据不会拼接。"
+          "format": "每个非空行一个账号，每行须包含 BDUSS 字段。与 BAIDUWP_COOKIE 同时使用时保留两处的不同账号；同账号优先使用含 STOKEN、其次含额外 Cookie 字段的凭据，完整程度相同则使用 BAIDU_COOKIE。 选择只读 App 状态查询时，必须使用本人同一账号含唯一有效 BAIDUCUID 的完整 Cookie；两行凭据不会拼接。",
+          "aliasOf": "BAIDUWP_COOKIE"
         },
         {
           "name": "DAILY_ACCOUNTS",
@@ -14199,7 +14206,8 @@
           "required": false,
           "sensitive": false,
           "howToGet": "兼容旧任务的离线预演开关。",
-          "format": "接受与 BAIDUWP_DRY_RUN 相同的值，任一开关开启即离线预演。"
+          "format": "接受与 BAIDUWP_DRY_RUN 相同的值，任一开关开启即离线预演。",
+          "aliasOf": "BAIDUWP_DRY_RUN"
         },
         {
           "name": "BAIDUWP_DELAY_MAX",
@@ -33498,8 +33506,7 @@
           "KGQQ_TIMEOUT",
           "DAILY_ACCOUNTS",
           "DAILY_OPTIONS",
-          "DAILY_DRY_RUN",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "DAILY_DRY_RUN"
         ],
         "dryRunEnv": {
           "KGQQ_DRY_RUN": "1"
@@ -33587,8 +33594,9 @@
           "name": "KGQQ_COOKIES",
           "required": false,
           "sensitive": true,
-          "howToGet": "与 KGQQ_COOKIE 相同，仅作为兼容别名；优先使用 KGQQ_COOKIE。",
-          "format": "与 KGQQ_COOKIE 相同；规范变量有值时不读取此别名。"
+          "howToGet": "全民 K 歌完整 Cookie 的旧名称，可迁移到 KGQQ_COOKIE。",
+          "format": "与 KGQQ_COOKIE 相同。三种变量会汇集不同账号，重复 UID 按规范名及旧名的读取顺序保留首条。",
+          "aliasOf": "KGQQ_COOKIE"
         },
         {
           "name": "KGQQ_DRY_RUN",
@@ -33629,8 +33637,9 @@
           "name": "KGQQ",
           "required": false,
           "sensitive": true,
-          "howToGet": "旧 ck_kgqq.py 的 Cookie 别名；推荐迁到 KGQQ_COOKIE。",
-          "format": "每行一份本人 Cookie，必须含数字 uid。"
+          "howToGet": "兼容旧入口的账号 Cookie，可迁移到 KGQQ_COOKIE。",
+          "format": "每行一份本人 Cookie，必须含数字 uid。多个名称同时配置时按 UID 去重。",
+          "aliasOf": "KGQQ_COOKIE"
         },
         {
           "name": "KGQQ_TIMEOUT",
@@ -60902,7 +60911,7 @@
           "required": true,
           "sensitive": true,
           "howToGet": "打开 https://k8n.cn/student/login 登录班级魔法学生端，按教程 https://github.com/JasonYANG170/AutoCheckBJMF/wiki/ 抓包任意已登录请求的 Cookie。需要 remember_student_59ba36addc2b2f9401580f014c7f58ea4e30989d 字段；可在同行加入 username=备注 便于区分账号。Cookie 变更是最常见失败原因。",
-          "format": "每个非空行一个账号。推荐：username=<备注>;remember_student_59ba36addc2b2f9401580f014c7f58ea4e30989d=<令牌>。也可只填 remember_student 键值对或纯令牌值。不使用 & 或 @ 分隔账号。",
+          "format": "每个非空行一个账号。可用 username=<备注>;remember_student_59ba36addc2b2f9401580f014c7f58ea4e30989d=<令牌>，也可只填 remember_student 键值对或纯令牌。三种名称汇集不同账号，同一会话保留首条。不使用 & 或 @ 分隔账号。",
           "alternatives": [
             "BJMF_COOKIES",
             "Cookies"
@@ -60912,8 +60921,9 @@
           "name": "BJMF_COOKIES",
           "required": false,
           "sensitive": true,
-          "howToGet": "兼容别名。未设置 BJMF_COOKIE 时读取本变量。",
-          "format": "与 BJMF_COOKIE 相同：每行一个账号 Cookie。"
+          "howToGet": "兼容旧 Cookie 变量，可与规范变量并用。",
+          "format": "与 BJMF_COOKIE 相同：每行一个账号 Cookie。",
+          "aliasOf": "BJMF_COOKIE"
         },
         {
           "name": "BJMF_CLASS_ID",
@@ -60985,15 +60995,17 @@
           "name": "ClassID",
           "required": false,
           "sensitive": false,
-          "howToGet": "兼容上游/注释中的 ClassID 别名；优先使用 BJMF_CLASS_ID。",
-          "format": "与 BJMF_CLASS_ID 相同。"
+          "howToGet": "兼容旧班级 ID。规范变量非空时优先取规范值。",
+          "format": "与 BJMF_CLASS_ID 相同。",
+          "aliasOf": "BJMF_CLASS_ID"
         },
         {
           "name": "Cookies",
           "required": false,
           "sensitive": true,
-          "howToGet": "兼容上游注释中的 Cookies 别名；优先使用 BJMF_COOKIE。",
-          "format": "与 BJMF_COOKIE 相同。"
+          "howToGet": "兼容上游的 Cookie 变量，可与规范变量并用。",
+          "format": "与 BJMF_COOKIE 相同。",
+          "aliasOf": "BJMF_COOKIE"
         },
         {
           "name": "X",
@@ -63383,7 +63395,16 @@
           "正式运行且今日未签到时提交签到，平台按规则记录签到并发放奖励。",
           "明确开启自动消耗且已确认今日签到时，启用平台的额度刷新自动消耗设置。",
           "正式运行且通知已启用时，通过青龙配置的通知渠道发送一次脱敏汇总。"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "TJUSAI_ACCOUNTS": [
+            [
+              "TJUSAI_EMAIL",
+              "TJUSAI_PASSWORD"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -63408,12 +63429,14 @@
           "name": "TJUSAI_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "alternatives": [
-            "TJUSAI_EMAIL",
-            "TJUSAI_PASSWORD"
-          ],
-          "howToGet": "使用你在天津大学人工智能学院算力服务平台官网注册的邮箱和登录密码。迁移旧配置时，也可以同时填写 TJUSAI_EMAIL 和 TJUSAI_PASSWORD。",
-          "format": "每个非空行填写一个账号，格式为 邮箱|密码。第一个竖线分隔邮箱和密码，密码中的后续竖线和空格原样保留。"
+          "howToGet": "使用天津大学人工智能学院算力服务平台官网注册的邮箱和登录密码。迁移旧配置时同时填写 TJUSAI_EMAIL 和 TJUSAI_PASSWORD，按行配对。",
+          "format": "每个非空行填写一个账号，格式为 邮箱|密码。第一个竖线分隔邮箱和密码，密码中的后续竖线和空格原样保留。",
+          "alternativeGroups": [
+            [
+              "TJUSAI_EMAIL",
+              "TJUSAI_PASSWORD"
+            ]
+          ]
         },
         {
           "name": "TJUSAI_EMAIL",
@@ -70762,7 +70785,14 @@
           "提交蔚来每日签到，可能获得积分。",
           "更新本地当天状态和旧 NIO 心跳。",
           "启用后以青龙渠道发送脱敏总结或账号提醒。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "WEILAI_TOKEN": [
+            "WEILAI_AUTHORIZATION",
+            "weilai",
+            "NIO_AUTH"
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -70820,7 +70850,7 @@
           "required": true,
           "sensitive": true,
           "howToGet": "填本人蔚来官方签到请求的 Authorization。沿用旧入口可继续使用 NIO_AUTH 或原 accounts.json。",
-          "format": "每个非空行一个裸令牌或 Bearer 值，兼容备注|凭据。只在首个竖线拆分。",
+          "format": "每个非空行一个裸令牌或 Bearer 值，兼容备注|凭据，只在首个竖线拆分。按 WEILAI_TOKEN、WEILAI_AUTHORIZATION、weilai 顺序读取首个非空变量。",
           "alternatives": [
             "WEILAI_AUTHORIZATION",
             "weilai",
@@ -70832,14 +70862,16 @@
           "required": false,
           "sensitive": true,
           "howToGet": "原规范入口授权别名，优先于 weilai。",
-          "format": "和 WEILAI_TOKEN 同格式，主变量为空时读取。"
+          "format": "和 WEILAI_TOKEN 同格式，主变量为空时读取。",
+          "aliasOf": "WEILAI_TOKEN"
         },
         {
           "name": "weilai",
           "required": false,
           "sensitive": true,
           "howToGet": "沿用历史变量名称。",
-          "format": "和 WEILAI_TOKEN 同格式，前两变量均为空时读取。"
+          "format": "和 WEILAI_TOKEN 同格式，前两变量均为空时读取。",
+          "aliasOf": "WEILAI_TOKEN"
         },
         {
           "name": "NIO_AUTH",
@@ -73513,8 +73545,8 @@
           "name": "WYYCG_DRY_RUN",
           "required": false,
           "sensitive": false,
-          "howToGet": "设为 1 开启完全断网预演；不访问业务接口或通知渠道。",
-          "format": "1 开启；0、false、no、off 或空值关闭，默认关闭。"
+          "howToGet": "设置本变量开启全部账号的断网预演。三个名称按 WYYCG_DRY_RUN、CG163_DRY_RUN、GAME163_DRY_RUN 顺序读取首个非关闭值。",
+          "format": "1、true、yes、on 开启。留空、0、false、no、off 跳过当前变量，三个名称都关闭时正式运行。选中的其他值触发配置错误。"
         },
         {
           "name": "QINGLONG_NOTIFY",
@@ -73583,8 +73615,9 @@
           "name": "CG163_DRY_RUN",
           "required": false,
           "sensitive": false,
-          "howToGet": "手动设置为 1 启用完全断网预演，正式运行时移除或设为 0。",
-          "format": "1、true、yes、on 启用，其他值关闭，默认关闭。"
+          "howToGet": "兼容原 CG163 预演变量，作用于全部账号。",
+          "format": "与 WYYCG_DRY_RUN 相同。",
+          "aliasOf": "WYYCG_DRY_RUN"
         },
         {
           "name": "GAME163_AUTHORIZATION",
@@ -73604,8 +73637,9 @@
           "name": "GAME163_DRY_RUN",
           "required": false,
           "sensitive": false,
-          "howToGet": "在青龙环境变量中手动设置，用于完全断网的参数和流程预演。",
-          "format": "1、true、yes、on 开启，默认 0；预演不代表业务签到成功，通知仅模拟投递。"
+          "howToGet": "兼容原 GAME163 预演变量，作用于全部账号。",
+          "format": "与 WYYCG_DRY_RUN 相同。",
+          "aliasOf": "WYYCG_DRY_RUN"
         },
         {
           "name": "QINGLONG_NOTIFY_SCRIPTS",

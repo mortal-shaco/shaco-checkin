@@ -25,26 +25,15 @@
 
 ### `WEILAI_TOKEN`
 
-- 必填：是（也可设置 `WEILAI_AUTHORIZATION`、`weilai`、`NIO_AUTH`）
+- 必填：是（也可设置 `NIO_AUTH`）
 - 敏感：是
 - 获取或设置：填本人蔚来官方签到请求的 Authorization。沿用旧入口可继续使用 NIO_AUTH 或原 accounts.json。
-- 填写格式：每个非空行一个裸令牌或 Bearer 值，兼容备注|凭据。只在首个竖线拆分。
+- 填写格式：每个非空行一个裸令牌或 Bearer 值，兼容备注|凭据，只在首个竖线拆分。按 WEILAI_TOKEN、WEILAI_AUTHORIZATION、weilai 顺序读取首个非空变量。
+- 迁移别名
+  - `WEILAI_AUTHORIZATION`：原规范入口授权别名，优先于 weilai。 格式：和 WEILAI_TOKEN 同格式，主变量为空时读取。
+  - `weilai`：沿用历史变量名称。 格式：和 WEILAI_TOKEN 同格式，前两变量均为空时读取。
 
 ### 可选参数
-
-### `WEILAI_AUTHORIZATION`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：原规范入口授权别名，优先于 weilai。
-- 填写格式：和 WEILAI_TOKEN 同格式，主变量为空时读取。
-
-### `weilai`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：沿用历史变量名称。
-- 填写格式：和 WEILAI_TOKEN 同格式，前两变量均为空时读取。
 
 ### `NIO_AUTH`
 
