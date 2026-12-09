@@ -37225,7 +37225,7 @@
           "required": false,
           "sensitive": true,
           "howToGet": "从本人App原生网关Authorization头获取AppCode。",
-          "format": "非空字符串，对应nativeAppCode。"
+          "format": "非空字符串，对应 nativeAppCode。配置包中的 nativeAppCode 优先，其次依次读取 LYNKCO_NATIVE_APP_CODE、LYNKCO_APP_CODE、LYNK_APP_CODE。"
         },
         {
           "name": "LYNKCO_LOGIN_APP_CODE",
@@ -37261,8 +37261,9 @@
           "name": "LYNKCO_APP_CODE",
           "required": false,
           "sensitive": true,
-          "howToGet": "从本人App原生请求获取。",
-          "format": "非空字符串，原生AppCode的兼容别名。"
+          "howToGet": "沿用原生 AppCode 的旧变量。",
+          "format": "与 LYNKCO_NATIVE_APP_CODE 相同。",
+          "aliasOf": "LYNKCO_NATIVE_APP_CODE"
         },
         {
           "name": "LYNKCO_SHARE_CODE",

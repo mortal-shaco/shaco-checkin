@@ -81,8 +81,9 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：从本人App原生网关Authorization头获取AppCode。
-- 填写格式：非空字符串，对应nativeAppCode。
+- 填写格式：非空字符串，对应 nativeAppCode。配置包中的 nativeAppCode 优先，其次依次读取 LYNKCO_NATIVE_APP_CODE、LYNKCO_APP_CODE、LYNK_APP_CODE。
 - 迁移别名
+  - `LYNKCO_APP_CODE`：沿用原生 AppCode 的旧变量。 格式：与 LYNKCO_NATIVE_APP_CODE 相同。
   - `LYNK_APP_CODE`：兼容模式可使用本人已授权的 AppCode。 格式：只填本人授权值。
 
 ### `LYNKCO_LOGIN_APP_CODE`
@@ -98,13 +99,6 @@
 - 敏感：是
 - 获取或设置：从本人App原生请求的gl_dev_id获取。
 - 填写格式：非空字符串，对应glDevId。
-
-### `LYNKCO_APP_CODE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：从本人App原生请求获取。
-- 填写格式：非空字符串，原生AppCode的兼容别名。
 
 ### `LYNKCO_SHARE_CODE`
 
