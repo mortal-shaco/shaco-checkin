@@ -384,6 +384,7 @@ import os
 import sys
 import time
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
 import urllib.request
@@ -529,6 +530,7 @@ OPS_CHANNEL = "DESKTOP"
 DELIVERY_PATH = "/v1/ops/delivery?channel=" + OPS_CHANNEL
 CLAIM_PATH = "/v1/ops/claim"
 CONFIRM_PATH = "/v1/ops/confirm"
+PACKAGE_CREDIT_PATH = "/snap-manager/v1/statistics/plugin"
 TOKEN_URL = "https://sts.cn-north-4.myhuaweicloud.com/v1/oauth2/tokens"
 CLIENT_ID = "vscode-codebot"
 REFRESH_LEAD_SECONDS = 15 * 60
@@ -888,7 +890,7 @@ def client_id_of(credential):
     return value.strip() if isinstance(value, str) and value.strip() else CLIENT_ID
 
 
-def parse_accounts(raw):
+def parse_accounts(raw, *, include_store_key=True):
     accounts = []
     for index, line in enumerate(split_accounts(raw), 1):
         try:
@@ -903,7 +905,8 @@ def parse_accounts(raw):
                 credential = normalize_credential({"ak": ak.strip(), "sk": sk.strip(), "sts": sts.strip()})
             if not all(credential[k] for k in ("access_key_id", "secret_access_key", "security_token")):
                 raise ValueError()
-            credential["_store_key"] = identity_of(credential)
+            if include_store_key:
+                credential["_store_key"] = identity_of(credential)
             accounts.append(credential)
         except Exception:
             accounts.append({"_invalid": True})
@@ -1215,6 +1218,48 @@ def gap_remaining_seconds(ledger):
 
 
 # ---------- ops 请求与领取流程 ----------
+
+def read_package_credit(credential):
+    """Read the provider's package-credit remainder with a single signed GET."""
+    url = BASE + PACKAGE_CREDIT_PATH
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Agent-Type": "PromptCenter",
+        "X-Language": "zh-cn",
+    }
+    sts = {key: credential[key] for key in ("access_key_id", "secret_access_key", "security_token")}
+    signed = sign_request("GET", url, headers, b"", sts, include_host=True)
+    try:
+        response = request("GET", url, headers=signed, timeout=20, retries=1)
+        if not 200 <= response.status_code < 300:
+            return None
+        payload = json_of(response)
+    except TaskError:
+        return None
+
+    code = payload.get("code")
+    if type(code) not in (int, str) or str(code) != "0":
+        return None
+    data = payload.get("data")
+    metrics = data.get("metrics") if isinstance(data, dict) else None
+    if not isinstance(metrics, list):
+        return None
+    matching = [record for record in metrics if isinstance(record, dict)
+                and record.get("name") == "usageTotalPackageCredit"]
+    if len(matching) != 1:
+        return None
+    value = matching[0].get("package_credit_remain")
+    if type(value) not in (int, float, str):
+        return None
+    if isinstance(value, str) and not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", value):
+        return None
+    try:
+        remaining = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    return remaining if remaining.is_finite() and remaining >= 0 else None
+
 
 def welfare_request(credential, method, path, body=None, extra_headers=None):
     label = {DELIVERY_PATH: "读取福利活动", CLAIM_PATH: "领取福利", CONFIRM_PATH: "确认福利"}[path]
@@ -1639,9 +1684,7 @@ def main():
     config_error = False
     PREVIEW_ONLY = FORCE = False
     NO_NOTIFY = "--no-notify" in sys.argv[1:]
-    accounts = parse_accounts(os.environ.get("CODEARTS_CREDENTIALS", ""))
-    for credential in accounts:
-        register_secrets(credential)
+    quota_only = "--quota-only" in sys.argv[1:]
     class SafeParser(argparse.ArgumentParser):
         def error(self, message):
             raise TaskError("命令参数无效")
@@ -1650,16 +1693,26 @@ def main():
     parser.add_argument("--only", type=int)
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--no-notify", action="store_true")
+    parser.add_argument("--quota-only", action="store_true", help="只查询本人积分包余量")
     try:
         args = parser.parse_args()
-        PREVIEW_ONLY, NO_NOTIFY, FORCE = args.preview, args.no_notify, args.force
-        if not accounts or (args.only is not None and not 1 <= args.only <= len(accounts)):
-            raise ValueError()
     except (Exception, SystemExit):
+        args = None
+    if args is not None:
+        PREVIEW_ONLY, NO_NOTIFY, FORCE = args.preview, args.no_notify, args.force
+        quota_only = args.quota_only
+    accounts = parse_accounts(os.environ.get("CODEARTS_CREDENTIALS", ""), include_store_key=not quota_only)
+    for credential in accounts:
+        register_secrets(credential)
+    if args is None or not accounts or (args.only is not None and not 1 <= args.only <= len(accounts)):
         config_error = True
         log("❌ 配置错误：检查参数及 CODEARTS_CREDENTIALS，每行需完整 AK/SK/STS")
-        args = None
-    log("模式：%s；账号数：%d" % ("断网预演" if DRY_RUN else ("只读预览" if PREVIEW_ONLY else "福利领取"), len(accounts)))
+    elif quota_only and (PREVIEW_ONLY or FORCE):
+        config_error = True
+        log("❌ 配置错误：--quota-only 须独立于 --preview 和 --force")
+    mode = "quota-only" if quota_only else ("preview" if PREVIEW_ONLY else "live")
+    labels = {"quota-only": "只读额度", "preview": "只读预览", "live": "福利领取"}
+    log("模式：%s；账号数：%d" % ("断网预演" if DRY_RUN else labels[mode], len(accounts)))
     if not config_error:
         _ql_human_log.account_plan(accounts)
         for index, credential in enumerate(accounts, 1):
@@ -1674,21 +1727,33 @@ def main():
                 if credential.get("_invalid"):
                     raise TaskError("账号配置无效：需单行 JSON 或 AK|SK|STS")
                 register_secrets(credential)
-                if DRY_RUN:
-                    _DRY_SERVICE = DryRunService()
-                    _DRY_STATE = {}
-                apply_store(credential)
-                register_secrets(credential)
-                success, message, _ = do_checkin(credential)
-                if "已确认到账" in message and "本次提交" not in message:
+                if quota_only:
+                    if DRY_RUN:
+                        STATS["skipped"] += 1
+                        success = True
+                        message = "DRY_RUN_OK：只读额度参数核验通过；未查询实际额度"
+                    else:
+                        remaining = read_package_credit(credential)
+                        success = remaining is not None
+                        STATS["success" if success else "failed"] += 1
+                        message = "积分包剩余额度：%s" % (remaining if success else "未知")
                     STATS["total"] += 1
-                    STATS["alreadyComplete"] += 1
-                if not success:
-                    STATS["failed"] += 1
-                    STATS["total"] += 1
-                if DRY_RUN:
-                    message = ("DRY_RUN_OK：内存协议模拟通过，未验证真实业务" if success
-                               else "断网预演失败：" + message)
+                else:
+                    if DRY_RUN:
+                        _DRY_SERVICE = DryRunService()
+                        _DRY_STATE = {}
+                    apply_store(credential)
+                    register_secrets(credential)
+                    success, message, _ = do_checkin(credential)
+                    if "已确认到账" in message and "本次提交" not in message:
+                        STATS["total"] += 1
+                        STATS["alreadyComplete"] += 1
+                    if not success:
+                        STATS["failed"] += 1
+                        STATS["total"] += 1
+                    if DRY_RUN:
+                        message = ("DRY_RUN_OK：内存协议模拟通过，未验证真实业务" if success
+                                   else "断网预演失败：" + message)
                 log(("✅ " if success else "❌ ") + message)
             except Exception as error:
                 success = False
@@ -1707,19 +1772,21 @@ def main():
     code = 1 if config_error or bad or not results else 0
     status = "configuration-error" if config_error else ("dry-run" if DRY_RUN and code==0 else ("success" if code==0 else ("partial-failure" if good else "failure")))
     body = "账号总数 %d，执行 %d，成功 %d，失败 %d；状态 %s" % (len(accounts), len(results), good, bad, status)
-    _ql_run_footer, _ = random_text(dry_run=DRY_RUN, timeout=3.0)
-    try:
-        notification = notify_summary((body + "\n" + _ql_run_footer))
-    except Exception:
-        notification = "不可用或失败"
-        log("⚠️ 通知失败，保留业务退出码")
+    _ql_run_footer, _ = random_text(dry_run=DRY_RUN or quota_only, timeout=3.0)
+    notification = "已关闭"
+    if not quota_only:
+        try:
+            notification = notify_summary((body + "\n" + _ql_run_footer))
+        except Exception:
+            notification = "不可用或失败"
+            log("⚠️ 通知失败，保留业务退出码")
     log("----------------------------------------")
     log("任务统计：" + body)
     totals = {key: sum(r["tasks"][key] for r in results) for key in ("total", "success", "alreadyComplete", "skipped", "failed")}
     log("子任务统计：总数 %(total)d；成功 %(success)d；已完成 %(alreadyComplete)d；跳过 %(skipped)d；失败 %(failed)d" % totals)
     finish = time.strftime("%Y-%m-%d %H:%M:%S")
     log("完成时间：%s；总耗时 %.2f 秒；通知：%s；最终状态：%s" % (finish, time.monotonic()-started, notification, status))
-    _ql_log_print("TASK_SUMMARY=" + json.dumps(dict(application="codearts", mode="dry-run" if DRY_RUN else ("preview" if PREVIEW_ONLY else "live"), status=status, accountCount=len(accounts), processed=len(results), succeeded=good, failed=bad, configurationError=config_error, accounts=results, tasks=totals, notification=notification, finishTime=finish, durationSeconds=round(time.monotonic()-started,3), exitCode=code), ensure_ascii=False, separators=(",", ":")))
+    _ql_log_print("TASK_SUMMARY=" + json.dumps(dict(application="codearts", mode="dry-run" if DRY_RUN else mode, status=status, accountCount=len(accounts), processed=len(results), succeeded=good, failed=bad, configurationError=config_error, accounts=results, tasks=totals, notification=notification, finishTime=finish, durationSeconds=round(time.monotonic()-started,3), exitCode=code), ensure_ascii=False, separators=(",", ":")))
     print(_ql_run_footer, flush=True)
     return code
 

@@ -17899,6 +17899,8 @@
           "DINGTALK_WEBHOOK",
           "DINGTALK_SECRET"
         ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {},
         "dryRunEnv": {
           "CODEARTS_DRY_RUN": "1"
         },
@@ -17923,7 +17925,8 @@
           "完全断网预演在内存模拟同一业务执行链，覆盖签名、领取、确认、回读，不代表真实账号业务成功。",
           "各结果均生成脱敏通知摘要，支持全局开关、选择名单、青龙 Python/JavaScript 通知模块及原有四种备用通知渠道；通知失败不改变业务退出码。",
           "时间轴日志包含编号阶段、请求结果、耗时、账号与任务统计，并保留每轮一条 TASK_SUMMARY JSON。",
-          "独立实现 HTTPS 请求与安全证书验证、超时、大小限制、禁重定向和只重试只读请求；学生认证及邀请活动不自动领取。"
+          "独立实现 HTTPS 请求与安全证书验证、超时、大小限制、禁重定向和只重试只读请求；学生认证及邀请活动不自动领取。",
+          "显式使用 --quota-only 查询所选本人账号的积分包剩余额度。每个账号只发一次请求，结果无法确认时显示未知。"
         ],
         "sideEffects": [
           "正常模式领取每日登录积分和新人一次性注册礼，并向官方确认福利到账。",
@@ -17938,7 +17941,7 @@
       },
       "displayName": "CodeArts 每日福利领取",
       "path": "scripts/codearts_daily.py",
-      "sha256": "7efcf3db50f6bc28f54557485007bd738f048afdfc9ec67be1954c915b65fef5",
+      "sha256": "9b06254355edbe98eef94455f8597510ea5dab29f412369d35e5f0af0b004bf9",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -18042,7 +18045,8 @@
         "完全断网预演在内存模拟同一业务执行链，覆盖签名、领取、确认、回读，不代表真实账号业务成功。",
         "各结果均生成脱敏通知摘要，支持全局开关、选择名单、青龙 Python/JavaScript 通知模块及原有四种备用通知渠道；通知失败不改变业务退出码。",
         "时间轴日志包含编号阶段、请求结果、耗时、账号与任务统计，并保留每轮一条 TASK_SUMMARY JSON。",
-        "独立实现 HTTPS 请求与安全证书验证、超时、大小限制、禁重定向和只重试只读请求；学生认证及邀请活动不自动领取。"
+        "独立实现 HTTPS 请求与安全证书验证、超时、大小限制、禁重定向和只重试只读请求；学生认证及邀请活动不自动领取。",
+        "显式使用 --quota-only 查询所选本人账号的积分包剩余额度。每个账号只发一次请求，结果无法确认时显示未知。"
       ],
       "sideEffects": [
         "正常模式领取每日登录积分和新人一次性注册礼，并向官方确认福利到账。",
@@ -18061,20 +18065,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/b896028c3fdcd52d",
-        "candidateSha256": "6c015106f275775e0ac87580808c6bab1078ce9c941f6f12d6b36029144f6d0a"
+        "candidateSha256": "cbb781fc197b3e5fa2f18a4f9149d780ded52865d76904a5a5f9f2d57fa79d77"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "6c015106f275775e0ac87580808c6bab1078ce9c941f6f12d6b36029144f6d0a",
-        "releaseSha256": "7efcf3db50f6bc28f54557485007bd738f048afdfc9ec67be1954c915b65fef5",
+        "validatedSha256": "cbb781fc197b3e5fa2f18a4f9149d780ded52865d76904a5a5f9f2d57fa79d77",
+        "releaseSha256": "9b06254355edbe98eef94455f8597510ea5dab29f412369d35e5f0af0b004bf9",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:15.353477+00:00",
+          "approvedAt": "2026-12-09T18:52:01.186574+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "6c015106f275775e0ac87580808c6bab1078ce9c941f6f12d6b36029144f6d0a",
-          "toCandidateSha256": "7efcf3db50f6bc28f54557485007bd738f048afdfc9ec67be1954c915b65fef5",
+          "fromCandidateSha256": "cbb781fc197b3e5fa2f18a4f9149d780ded52865d76904a5a5f9f2d57fa79d77",
+          "toCandidateSha256": "9b06254355edbe98eef94455f8597510ea5dab29f412369d35e5f0af0b004bf9",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

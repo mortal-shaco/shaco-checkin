@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/codearts_daily.py`
 - 青龙命令：`python3 scripts/codearts_daily.py`
 - 建议 Cron：`16 8 * * *`
-- 发布哈希：`7efcf3db50f6bc28f54557485007bd738f048afdfc9ec67be1954c915b65fef5`
+- 发布哈希：`9b06254355edbe98eef94455f8597510ea5dab29f412369d35e5f0af0b004bf9`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -21,6 +21,7 @@
 - 各结果均生成脱敏通知摘要，支持全局开关、选择名单、青龙 Python/JavaScript 通知模块及原有四种备用通知渠道；通知失败不改变业务退出码。
 - 时间轴日志包含编号阶段、请求结果、耗时、账号与任务统计，并保留每轮一条 TASK_SUMMARY JSON。
 - 独立实现 HTTPS 请求与安全证书验证、超时、大小限制、禁重定向和只重试只读请求；学生认证及邀请活动不自动领取。
+- 显式使用 --quota-only 查询所选本人账号的积分包剩余额度。每个账号只发一次请求，结果无法确认时显示未知。
 
 ## 环境变量与参数
 
@@ -110,7 +111,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `7efcf3db50f6bc28f54557485007bd738f048afdfc9ec67be1954c915b65fef5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b896028c3fdcd52d`。
+SHA-256 `9b06254355edbe98eef94455f8597510ea5dab29f412369d35e5f0af0b004bf9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b896028c3fdcd52d`。
 
 ## 副作用与风险
 
