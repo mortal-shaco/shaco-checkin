@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/auto_sign.py`
 - 青龙命令：`python3 scripts/auto_sign.py`
 - 建议 Cron：`31 9 * * *`
-- 发布哈希：`369b72a4afd139ab5d9456ee7e89ecc02c4251b063f3b877330bfefef2a014ac`
+- 发布哈希：`5db1fc67a84cb3acf2ab48d421e8e1847dc3aec8a2bcf4b65dd1a19e781c392a`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -19,7 +19,7 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
@@ -28,16 +28,11 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：浏览器登录 https://www.tsdm39.net 后打开开发者工具 → Network，刷新任意本站页面，复制请求头中的完整 Cookie（不含 Cookie: 前缀）。请勿分享或写入公开仓库。
-- 填写格式：每个非空行一个账号 Cookie；可选 备注|Cookie，仅按第一个 | 分割；Cookie 内的 &、@、; 保持原样
+- 填写格式：每个非空行一个账号 Cookie；可选 备注|Cookie，仅按第一个 | 分割；Cookie 内的 &、@、; 保持原样。同一个有效 Cookie 重复填写时只执行一次，保留首次出现顺序。
+- 迁移别名
+  - `TSDM_COOKIES`：兼容别名；仅当 TSDM_COOKIE 为空时读取 格式：与 TSDM_COOKIE 相同
 
 ### 可选参数
-
-### `TSDM_COOKIES`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容别名；仅当 TSDM_COOKIE 为空时读取
-- 填写格式：与 TSDM_COOKIE 相同
 
 ### `TSDM_BASE_URL`
 
@@ -122,11 +117,11 @@
 
 ## 多账号
 
-TSDM_COOKIE 中每个非空行是一个独立账号；可选 备注|Cookie（仅按第一个 | 分割）；逐账号校验登录、签到与可选打工，任一账号失败时进程整体非零退出
+TSDM_COOKIE 中每个非空行是一个独立账号；可选 备注|Cookie（仅按第一个 | 分割）；逐账号校验登录、签到与可选打工，任一账号失败时进程整体非零退出。仅在主变量为空时读取兼容别名；同一个有效 Cookie 只执行一次，保留首次出现的账号及备注。
 
 ## 验证与兼容性
 
-SHA-256 `369b72a4afd139ab5d9456ee7e89ecc02c4251b063f3b877330bfefef2a014ac`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ba4842f946bbd44b`。
+SHA-256 `5db1fc67a84cb3acf2ab48d421e8e1847dc3aec8a2bcf4b65dd1a19e781c392a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ba4842f946bbd44b`。
 
 ## 副作用与风险
 

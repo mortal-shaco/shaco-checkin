@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/tybbs.py`
 - 青龙命令：`python3 scripts/tybbs.py`
 - 建议 Cron：`30 6 * * *`
-- 发布哈希：`63afd981091f16025200f363b7c3cb04b55a475c4388d02815f1534508c6d2dd`
+- 发布哈希：`5716e9c2c4b3ceac0c4745b02ee66aab6e5c0e8a6ceb4a030ef5949051fac6f9`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -18,7 +18,7 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
@@ -27,16 +27,11 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：浏览器登录 https://bbs.66ccff.cc（V次元）后，打开开发者工具 → 网络面板，选中同站已登录请求，复制完整 Cookie 请求头值（不含 Cookie: 前缀）。通常需包含 wordpress_logged_in_* 或 wordpress_sec_* 等登录字段。不要把 Cookie 写入公开仓库、日志或通知。
-- 填写格式：每个非空行一个账号的完整 Cookie；Cookie 字段以分号分隔，保留字段值中的 &、@ 和等号。不使用 & 或 @ 分隔账号。
+- 填写格式：每个非空行一个账号的完整 Cookie；Cookie 字段以分号分隔，保留字段值中的 &、@ 和等号。不使用 & 或 @ 分隔账号。同一个有效 Cookie 重复填写时只执行一次，保留首次出现顺序。
+- 迁移别名
+  - `BBS_COOKIE`：上游兼容别名；仅当 TYBBS_COOKIE 为空时读取。获取方式与字段要求同 TYBBS_COOKIE。上游 GitHub Actions 示例仅粘贴 wordpress_sec_*=值，本维护版建议使用完整 Cookie。 格式：与 TYBBS_COOKIE 相同；每个非空行一个完整 Cookie。
 
 ### 可选参数
-
-### `BBS_COOKIE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：上游兼容别名；仅当 TYBBS_COOKIE 为空时读取。获取方式与字段要求同 TYBBS_COOKIE。上游 GitHub Actions 示例仅粘贴 wordpress_sec_*=值，本维护版建议使用完整 Cookie。
-- 填写格式：与 TYBBS_COOKIE 相同；每个非空行一个完整 Cookie。
 
 ### `TYBBS_DRY_RUN`
 
@@ -72,11 +67,11 @@
 
 ## 多账号
 
-TYBBS_COOKIE（或兼容别名 BBS_COOKIE）每个非空行一个账号的完整 Cookie；账号逐个独立签到与统计，任一账号失败则整体非零退出。不使用 & 或 @ 分隔账号。
+TYBBS_COOKIE（或兼容别名 BBS_COOKIE）每个非空行一个账号的完整 Cookie；账号逐个独立签到与统计，任一账号失败则整体非零退出。不使用 & 或 @ 分隔账号。仅在主变量为空时读取兼容别名；同一个有效 Cookie 只执行一次，保留首次出现的账号及备注。
 
 ## 验证与兼容性
 
-SHA-256 `63afd981091f16025200f363b7c3cb04b55a475c4388d02815f1534508c6d2dd`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0d4996a9f8a038f6`。
+SHA-256 `5716e9c2c4b3ceac0c4745b02ee66aab6e5c0e8a6ceb4a030ef5949051fac6f9`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/0d4996a9f8a038f6`。
 
 ## 副作用与风险
 

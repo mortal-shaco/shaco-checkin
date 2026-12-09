@@ -604,6 +604,7 @@ def int_env(name: str, default: int, minimum: int, maximum: int) -> int:
 def parse_accounts(raw: str) -> List[str]:
     """每个非空行一个 accessToken；账号之间只用换行分隔。"""
     accounts: List[str] = []
+    seen = set()
     for line_no, line in enumerate(raw.splitlines(), start=1):
         text = line.strip()
         if not text or text.startswith("#"):
@@ -614,7 +615,9 @@ def parse_accounts(raw: str) -> List[str]:
             raise SafeError(f"第 {line_no} 行凭据含非法控制字符")
         if len(text) < 16:
             raise SafeError(f"第 {line_no} 行 accessToken 过短，疑似无效")
-        accounts.append(text)
+        if text not in seen:
+            seen.add(text)
+            accounts.append(text)
     return accounts
 
 
@@ -624,6 +627,7 @@ def load_token_raw() -> str:
         return primary
     alias = env_raw(TOKEN_ALIAS_ENV)
     if alias.strip():
+        log(f"读取兼容凭据变量 {TOKEN_ALIAS_ENV}，可迁移到 {TOKEN_ENV}")
         return alias
     return ""
 

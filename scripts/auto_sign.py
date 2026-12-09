@@ -616,6 +616,7 @@ def load_accounts() -> List[Dict[str, str]]:
         if alias:
             raw = alias
     accounts: List[Dict[str, str]] = []
+    seen = set()
     for line_no, line in enumerate(raw.splitlines(), 1):
         text = line.strip()
         if not text or text.startswith("#"):
@@ -630,6 +631,9 @@ def load_accounts() -> List[Dict[str, str]]:
             raise SafeError("第 {} 行 Cookie 无效或含控制字符".format(line_no))
         if "=" not in cookie:
             raise SafeError("第 {} 行不像有效 Cookie（缺少 name=value）".format(line_no))
+        if cookie in seen:
+            continue
+        seen.add(cookie)
         accounts.append(
             {
                 "label": label or "账号{}".format(len(accounts) + 1),

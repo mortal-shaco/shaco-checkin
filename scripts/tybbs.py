@@ -557,7 +557,19 @@ def load_accounts() -> list[str]:
     if not raw:
         raw = os.environ.get("BBS_COOKIE", "").strip()
     text = raw.replace("\r\n", "\n")
-    return [line.strip() for line in text.split("\n") if line.strip()]
+    accounts = []
+    seen = set()
+    for line in text.split("\n"):
+        cookie = line.strip()
+        if not cookie or cookie in seen:
+            continue
+        accounts.append(cookie)
+        try:
+            validate_cookie(cookie)
+        except ValueError:
+            continue
+        seen.add(cookie)
+    return accounts
 
 
 def validate_cookie(cookie: str) -> None:

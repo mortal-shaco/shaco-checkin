@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_8591af9a.py`
 - 青龙命令：`python3 scripts/task_8591af9a.py`
 - 建议 Cron：`29 9 * * *`
-- 发布哈希：`65e5a64a821079bbc0ebcd99e37feb95ce8d8019807b0eda946dee3a72427370`
+- 发布哈希：`fc5117153f565e7e60f6a8a8f6fb54e78bb36b099d819eeb60702efb2436e1c1`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -16,10 +16,11 @@
 - 提供完全断网预演、时间轴脱敏日志、账号与任务统计及单行 TASK_SUMMARY
 - 按青龙全局开关发送脱敏通知，通知故障不改变业务退出码
 - 单行汇总分别报告账号与任务，预演通过与线上完成独立计数。
+- 去除 Bearer 前缀和行首尾空白后，完全相同的有效 accessToken 只处理一次。
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
@@ -28,16 +29,11 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：登录 https://webshop.browndust2.global/CT/（可用 Google 账号），按 F12 打开开发者工具 → Console，执行 JSON.parse(localStorage.getItem("session-storage")).state.session.accessToken，将返回的 accessToken 写入青龙环境变量。不要把 Token 发给他人或写入公开仓库、日志、通知。
-- 填写格式：每个非空行一个账号的 Bearer accessToken；不要用 &、@ 或其他符号分隔账号。行首可带 Bearer 前缀（会自动去掉）。以 # 开头的行忽略。
+- 填写格式：每个非空行一个账号的 Bearer accessToken；不要用 &、@ 或其他符号分隔账号。行首可带 Bearer 前缀（会自动去掉）。以 # 开头的行忽略。去除 Bearer 前缀和行首尾空白后，完全相同的有效 accessToken 只处理一次。
+- 迁移别名
+  - `BD2_TOKEN`：兼容旧变量 BD2_TOKEN。仅当 BD2_ACCESS_TOKEN 为空时读取，取值格式与 BD2_ACCESS_TOKEN 相同。 格式：与 BD2_ACCESS_TOKEN 相同。
 
 ### 可选参数
-
-### `BD2_TOKEN`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容别名：仅当未设置 BD2_ACCESS_TOKEN 时读取；获取方式与规范变量相同。
-- 填写格式：与 BD2_ACCESS_TOKEN 相同。
 
 ### `BD2_DRY_RUN`
 
@@ -101,11 +97,11 @@
 
 ## 多账号
 
-BD2_ACCESS_TOKEN（或兼容别名 BD2_TOKEN）每个非空行一个 accessToken；账号之间仅用换行分隔。逐账号独立执行每日/每周/活动出席，任一账号失败时进程整体返回非零退出码。
+BD2_ACCESS_TOKEN（或兼容别名 BD2_TOKEN）每个非空行一个 accessToken；账号之间仅用换行分隔。逐账号独立执行每日/每周/活动出席，任一账号失败时进程整体返回非零退出码。去除 Bearer 前缀和行首尾空白后，完全相同的有效 accessToken 只处理一次。
 
 ## 验证与兼容性
 
-SHA-256 `65e5a64a821079bbc0ebcd99e37feb95ce8d8019807b0eda946dee3a72427370`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8591af9ab9d3293b`。
+SHA-256 `fc5117153f565e7e60f6a8a8f6fb54e78bb36b099d819eeb60702efb2436e1c1`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/8591af9ab9d3293b`。
 
 ## 副作用与风险
 
