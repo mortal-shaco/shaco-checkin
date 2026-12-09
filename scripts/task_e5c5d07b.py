@@ -577,6 +577,7 @@ def read_accounts() -> tuple[list[tuple[str, str, str]], str]:
         return [(username, password.strip(), "")], f"{LEGACY_USER_ENV}+{LEGACY_PASS_ENV}"
 
     accounts = []
+    seen_credentials: set[tuple[str, str]] = set()
     for line_number, line in enumerate(raw.splitlines(), 1):
         text = line.strip()
         if not text or text.startswith("#"):
@@ -587,7 +588,11 @@ def read_accounts() -> tuple[list[tuple[str, str, str]], str]:
         elif not username.strip() or not password.strip():
             accounts.append(("", "", f"第 {line_number} 行的用户名或密码为空"))
         else:
-            accounts.append((username.strip(), password.strip(), ""))
+            credentials = (username.strip(), password.strip())
+            if credentials in seen_credentials:
+                continue
+            seen_credentials.add(credentials)
+            accounts.append((*credentials, ""))
     return accounts, source
 
 

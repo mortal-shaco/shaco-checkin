@@ -43511,7 +43511,16 @@
           "向 sns.oddba.cn 提交每日签到",
           "领取累签宝箱奖励，可能发放金币、经验或道具等到账号",
           "领取每日任务奖励，可能发放经验、成长值等到账号"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "ODDBA_ACCOUNTS": [
+            [
+              "ODDBA_USERNAME",
+              "ODDBA_PASSWORD"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -43578,21 +43587,27 @@
           "name": "ODDBA_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "在 https://sns.oddba.cn/ 注册并确认可登录后，将用户名与密码写入青龙环境变量。每个账号单独占一行。",
-          "format": "每行一个账号，格式为 用户名|密码；仅在首个竖线处分割，密码中可含竖线。不要用 &、@ 或其他符号分隔账号。"
+          "howToGet": "在 https://sns.oddba.cn/ 注册并确认可登录后，将用户名与密码写入青龙环境变量。每个账号单独占一行。规范变量没有账号行时，例如只填空白或注释，可同时使用 ODDBA_USERNAME 和 ODDBA_PASSWORD。格式错误的账号行会报错。",
+          "format": "每行一个账号，格式为 用户名|密码；仅在首个竖线处分割，密码中可含竖线。不要用 &、@ 或其他符号分隔账号。",
+          "alternativeGroups": [
+            [
+              "ODDBA_USERNAME",
+              "ODDBA_PASSWORD"
+            ]
+          ]
         },
         {
           "name": "ODDBA_USERNAME",
           "required": false,
           "sensitive": true,
-          "howToGet": "单账号兼容别名。仅当未设置 ODDBA_ACCOUNTS 时生效，须与 ODDBA_PASSWORD 成对使用。",
+          "howToGet": "旧版单账号用户名。规范变量没有账号行时读取，须配套 ODDBA_PASSWORD。",
           "format": "sns.oddba.cn 登录用户名。"
         },
         {
           "name": "ODDBA_PASSWORD",
           "required": false,
           "sensitive": true,
-          "howToGet": "单账号兼容别名。仅当未设置 ODDBA_ACCOUNTS 时生效，须与 ODDBA_USERNAME 成对使用。",
+          "howToGet": "旧版单账号密码。规范变量没有账号行时读取，须配套 ODDBA_USERNAME。",
           "format": "与用户名配套的登录密码。"
         },
         {
@@ -64475,6 +64490,15 @@
           "QINGLONG_NOTIFY_SCRIPTS",
           "QINGLONG_NOTIFY_DIR"
         ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "HAO4K_ACCOUNT": [
+            [
+              "HAO4K_USERNAME",
+              "HAO4K_PASSWORD"
+            ]
+          ]
+        },
         "dryRunEnv": {
           "HAO4K_DRY_RUN": "1"
         },
@@ -64501,7 +64525,7 @@
       },
       "displayName": "hao4k每日签到",
       "path": "scripts/task_e5c5d07b.py",
-      "sha256": "20f0be3cd6872a6183842e89df23e190d76a7a769a98f9e89830f11b3d37ef5a",
+      "sha256": "04c0ad9c81d41e5fca487bdc10960ddc21629eb06c21708af719532dc87e82a9",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -64530,21 +64554,27 @@
           "name": "HAO4K_ACCOUNT",
           "required": true,
           "sensitive": true,
-          "howToGet": "在 https://www.hao4k.cn 注册论坛账号并确认能够登录，将论坛用户名与密码写入青龙环境变量。请勿公开凭据。",
-          "format": "每个非空行填写一个「用户名&密码」，仅按第一个 & 拆分，密码中后续的 & 原样保留。可用 # 开头的行写注释。"
+          "howToGet": "在 https://www.hao4k.cn 注册论坛账号并确认能够登录，将论坛用户名与密码写入青龙环境变量。请勿公开凭据。规范变量未设置或只含空白时，可同时使用 HAO4K_USERNAME 和 HAO4K_PASSWORD。规范变量含有非空文本时优先，包括仅写注释的情况。",
+          "format": "每个非空行填写一个「用户名&密码」，仅按第一个 & 拆分，密码中后续的 & 原样保留。可用 # 开头的行写注释。",
+          "alternativeGroups": [
+            [
+              "HAO4K_USERNAME",
+              "HAO4K_PASSWORD"
+            ]
+          ]
         },
         {
           "name": "HAO4K_USERNAME",
           "required": false,
           "sensitive": true,
-          "howToGet": "兼容上游旧变量：未设置 HAO4K_ACCOUNT 时，与 HAO4K_PASSWORD 组合为单账号。新部署请优先使用 HAO4K_ACCOUNT。",
+          "howToGet": "旧版单账号的论坛用户名。仅在 HAO4K_ACCOUNT 未设置或只含空白时读取，须配套 HAO4K_PASSWORD。",
           "format": "单个论坛用户名；须与 HAO4K_PASSWORD 同时提供。"
         },
         {
           "name": "HAO4K_PASSWORD",
           "required": false,
           "sensitive": true,
-          "howToGet": "兼容上游旧变量：未设置 HAO4K_ACCOUNT 时，与 HAO4K_USERNAME 组合为单账号。新部署请优先使用 HAO4K_ACCOUNT。",
+          "howToGet": "旧版单账号的论坛密码。仅在 HAO4K_ACCOUNT 未设置或只含空白时读取，须配套 HAO4K_USERNAME。",
           "format": "对应账号的登录密码；勿写入日志或通知。"
         },
         {
@@ -64586,7 +64616,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "HAO4K_ACCOUNT 每个非空行填写一个用户名&密码，只拆分首个 &。逐账号执行并记录结果，任一账号失败时整体非零退出。"
+        "rule": "HAO4K_ACCOUNT 每个非空且非注释行填写一个用户名&密码，只拆分首个 &。去掉首尾空白后，用户名和密码均相同的有效行保留第一次出现。逐账号执行并记录结果，任一账号失败时整体非零退出。"
       },
       "dependencies": [],
       "features": [
@@ -64612,20 +64642,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/e5c5d07b8910c44e",
-        "candidateSha256": "5122d30c06fda52c4f78bc90db023139ee1e218f68dbcf8fdae3ced97858b344"
+        "candidateSha256": "dda7d5064caa0015908a5f40459fb18292cb1163213018840d8807a0831fe5ca"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "5122d30c06fda52c4f78bc90db023139ee1e218f68dbcf8fdae3ced97858b344",
-        "releaseSha256": "20f0be3cd6872a6183842e89df23e190d76a7a769a98f9e89830f11b3d37ef5a",
+        "validatedSha256": "dda7d5064caa0015908a5f40459fb18292cb1163213018840d8807a0831fe5ca",
+        "releaseSha256": "04c0ad9c81d41e5fca487bdc10960ddc21629eb06c21708af719532dc87e82a9",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:16.588391+00:00",
+          "approvedAt": "2026-12-09T18:47:27.740743+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "5122d30c06fda52c4f78bc90db023139ee1e218f68dbcf8fdae3ced97858b344",
-          "toCandidateSha256": "20f0be3cd6872a6183842e89df23e190d76a7a769a98f9e89830f11b3d37ef5a",
+          "fromCandidateSha256": "dda7d5064caa0015908a5f40459fb18292cb1163213018840d8807a0831fe5ca",
+          "toCandidateSha256": "04c0ad9c81d41e5fca487bdc10960ddc21629eb06c21708af719532dc87e82a9",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
