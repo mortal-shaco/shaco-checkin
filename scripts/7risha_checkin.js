@@ -649,6 +649,7 @@ async function main() {
     log(`调度目标 ${String(Math.floor(target / 60)).padStart(2, '0')}:${String(target % 60).padStart(2, '0')}，窗口60分钟，手动模式${manual ? '开启' : '关闭'}`);
     log(`阶段 1 参数与调度检查完成，耗时${elapsed(configurationStart)}`);
     const inWindow = minute >= target && minute < target + 60;
+    const seenCookies = new Set();
     for (const [index, cookie] of cookies.entries()) {
       const accountStart = Date.now();
       const key = crypto.createHash('sha256').update(cookie).digest('hex');
@@ -659,7 +660,11 @@ async function main() {
       log(`${stage}开始${alias ? `（备注 ${alias}）` : ''}`);
       try {
         const options = signOptions(cookie);
-        if (dryRun) {
+        const duplicate = seenCookies.has(cookie);
+        seenCookies.add(cookie);
+        if (duplicate) {
+          result = { outcome: 'skipped', detail: '同一 Cookie 已列入本轮，跳过重复行' };
+        } else if (dryRun) {
           result = { outcome: 'success', marker: 'DRY_RUN_OK', detail: '签到请求参数预检通过，未发起请求或读写状态' };
         } else if (!manual && (state[key] === day || !inWindow)) {
           result = { outcome: 'skipped', detail: state[key] === day ? '本地已记录今日完成' : '当前处于签到时间窗口外' };

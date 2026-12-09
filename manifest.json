@@ -805,7 +805,24 @@
         "sideEffects": [
           "对尚未签到的账号在该账号所选论坛提交一次签到，可能发表签到文案并增加论坛贡献。",
           "正式运行且启用青龙通知时向已配置渠道发送脱敏汇总。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "CYCDX_COOKIE": [
+            "CYCD_COOKIE"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {
+          "CYCDX_COOKIE": [
+            [
+              "cycd_cookie",
+              "CYCD_SITE"
+            ],
+            [
+              "cycd_cookie",
+              "CYCD_BASE_URL"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -843,11 +860,20 @@
           "required": true,
           "sensitive": true,
           "alternatives": [
-            "CYCD_COOKIE",
-            "cycd_cookie"
+            "CYCD_COOKIE"
           ],
-          "howToGet": "使用本人在 https://www.2cycdx.com/ 已登录会话的完整站点 Cookie。仅使用旧站时，可改用 CYCD_COOKIE。现有 cycd_cookie 可在明确选定站点后继续使用。",
-          "format": "每个非空行一个账号，请保留一整行 Cookie 中的分号、等号、& 和 @。该变量只供 2cycdx.com 请求使用。"
+          "howToGet": "使用本人在 https://www.2cycdx.com/ 已登录会话的完整站点 Cookie。只运行旧站时使用该站会话的 CYCD_COOKIE。继续使用 cycd_cookie 时，须同时设置 CYCD_SITE 或用 CYCD_BASE_URL 明确绑定旧站；手动命令也可用 --site 明确选站。",
+          "format": "每个非空行一个账号，请保留一整行 Cookie 中的分号、等号、& 和 @。该变量只供 2cycdx.com 请求使用。",
+          "alternativeGroups": [
+            [
+              "cycd_cookie",
+              "CYCD_SITE"
+            ],
+            [
+              "cycd_cookie",
+              "CYCD_BASE_URL"
+            ]
+          ]
         },
         {
           "name": "CYCD_COOKIE",
@@ -860,7 +886,7 @@
           "name": "cycd_cookie",
           "required": false,
           "sensitive": true,
-          "howToGet": "兼容两条旧任务曾使用的同名 Cookie。设置 CYCD_SITE 或为定时命令加 --site，选择与此会话对应的一侧。已明确配置 CYCD_BASE_URL 时可将此变量绑定到旧站。",
+          "howToGet": "兼容两条旧任务曾用的同名变量。设置 CYCD_SITE 或使用 --site 指定与 Cookie 对应的站点。设置 CYCD_BASE_URL 会将旧变量绑定到旧站；同时运行现站时，应为现站设置 CYCDX_COOKIE。",
           "format": "迁移时才需使用。每个非空行一个账号。明确选择站点后，在缺少站点专用 Cookie 时读取此旧变量。迁移后填写对应站点的规范变量。"
         },
         {
@@ -1713,6 +1739,12 @@
           "QINGLONG_NOTIFY_SCRIPTS",
           "QINGLONG_NOTIFY_DIR"
         ],
+        "requiredEnvAlternatives": {
+          "RISHA_COOKIE": [
+            "risha_cookie"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {},
         "dryRunEnv": {
           "RISHA_DRY_RUN": "1"
         },
@@ -1740,7 +1772,7 @@
       },
       "displayName": "七日杀中文网每日签到",
       "path": "scripts/7risha_checkin.js",
-      "sha256": "6139ed4c93dc3d32c7e75630ab3fa30ebd9dc8c4cfabad0ab776ce1155106adc",
+      "sha256": "dcadc3f80e08313f8f81ab753042976886e7d4e9db3dd0961df0f1987091ab76",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -1770,14 +1802,18 @@
           "required": true,
           "sensitive": true,
           "howToGet": "浏览器登录 https://www.7risha.com 后打开 /sign，在开发者工具网络面板找到本站已登录请求，复制请求头 Cookie，应包含 wordpress_logged_in_ 开头的登录字段。失效后重新获取。",
-          "format": "每个非空行一个完整 Cookie，保留字段值中的等号和分号，不用 & 或 @ 分隔账号。"
+          "format": "每个非空行一个完整 Cookie，保留字段值中的等号和分号，不用 & 或 @ 分隔账号。去除每行首尾空白后，完全相同且有效的 Cookie 只执行第一次出现的账号，后续重复行标为跳过。",
+          "alternatives": [
+            "risha_cookie"
+          ]
         },
         {
           "name": "risha_cookie",
           "required": false,
           "sensitive": true,
-          "howToGet": "旧版兼容输入，获取方式同 RISHA_COOKIE，优先使用 RISHA_COOKIE。",
-          "format": "每个非空行一个完整 Cookie。"
+          "howToGet": "兼容旧版 Cookie。RISHA_COOKIE 为空或全为空白时读取此变量，格式与规范变量相同。",
+          "format": "每个非空行一个完整 Cookie。",
+          "aliasOf": "RISHA_COOKIE"
         },
         {
           "name": "RISHA_NAME",
@@ -1790,8 +1826,9 @@
           "name": "risha_name",
           "required": false,
           "sensitive": false,
-          "howToGet": "兼容上游旧版账号备注变量，RISHA_NAME 未设置时使用。",
-          "format": "同 RISHA_NAME。"
+          "howToGet": "兼容旧版账号备注，仅在 RISHA_NAME 未设置时读取；与规范备注使用相同的格式及行号。",
+          "format": "同 RISHA_NAME。",
+          "aliasOf": "RISHA_NAME"
         },
         {
           "name": "RISHA_DRY_RUN",
@@ -1867,7 +1904,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "RISHA_COOKIE 每个非空行一个账号，完整保留 Cookie 字段与字段值。逐个处理，任一账号失败则整体非零退出。"
+        "rule": "RISHA_COOKIE 每个非空行一个账号，完整保留 Cookie 字段与字段值。逐个处理，任一账号失败则整体非零退出。完全相同且有效的 Cookie 留首个账号执行，重复行保留原序号与备注并记为跳过。"
       },
       "dependencies": [],
       "features": [
@@ -1894,25 +1931,7 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/33127dbe2f8bdda2",
-        "candidateSha256": "7eddd30d81a525867c7234a989e432ff04b0bce0fcc6d7836f6c051166b1ffbb"
-      },
-      "packaging": {
-        "type": "qinglong-release-normalization",
-        "validatedSha256": "7eddd30d81a525867c7234a989e432ff04b0bce0fcc6d7836f6c051166b1ffbb",
-        "releaseSha256": "6139ed4c93dc3d32c7e75630ab3fa30ebd9dc8c4cfabad0ab776ce1155106adc",
-        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
-        "reuseAttestation": {
-          "component": "qinglong-notification",
-          "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:11.350109+00:00",
-          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "7eddd30d81a525867c7234a989e432ff04b0bce0fcc6d7836f6c051166b1ffbb",
-          "toCandidateSha256": "6139ed4c93dc3d32c7e75630ab3fa30ebd9dc8c4cfabad0ab776ce1155106adc",
-          "businessInterfaceUnchanged": true,
-          "parameterParsingUnchanged": true,
-          "successCriteriaUnchanged": true,
-          "sideEffectsUnchanged": true
-        }
+        "candidateSha256": "dcadc3f80e08313f8f81ab753042976886e7d4e9db3dd0961df0f1987091ab76"
       }
     },
     {
@@ -64740,7 +64759,16 @@
         "sideEffects": [
           "正式执行时向 FZQOJ 提交登录会话与每日签到，可能增加连续签到天数、RP 与硬币。",
           "通知启用且助手可用时发送脱敏任务汇总；无网络预演不投递外部通知。"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "FZQOJ_ACCOUNTS": [
+            [
+              "FZQOJ_USER",
+              "FZQOJ_TOKEN"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -64766,21 +64794,29 @@
           "required": true,
           "sensitive": true,
           "howToGet": "登录 https://qoj.fzoi.top ，打开「更改个人信息」页面，复制显示的 Token；用户名使用本站注册用户名。勿把 Token 当作公开示例或写入仓库。",
-          "format": "每个非空行一个账号：用户名|Token；仅在首个竖线处分割，后续字符完整保留。无竖线时兼容上游空格写法：用户名 Token。"
+          "format": "每个非空行一个账号：用户名|Token；仅在首个竖线处分割，后续字符完整保留。无竖线时兼容上游空格写法：用户名 Token。",
+          "alternativeGroups": [
+            [
+              "FZQOJ_USER",
+              "FZQOJ_TOKEN"
+            ]
+          ]
         },
         {
           "name": "FZQOJ_USER",
           "required": false,
           "sensitive": false,
           "howToGet": "兼容单账号别名：填写本站用户名；仅当 FZQOJ_ACCOUNTS 为空且同时提供 FZQOJ_TOKEN 时生效。",
-          "format": "单个用户名字符串。"
+          "format": "单个用户名字符串。",
+          "aliasOf": "FZQOJ_ACCOUNTS"
         },
         {
           "name": "FZQOJ_TOKEN",
           "required": false,
           "sensitive": true,
           "howToGet": "兼容单账号别名：从「更改个人信息」页面复制 Token；仅当 FZQOJ_ACCOUNTS 为空且同时提供 FZQOJ_USER 时生效。",
-          "format": "单个 Token 字符串。"
+          "format": "单个 Token 字符串。",
+          "aliasOf": "FZQOJ_ACCOUNTS"
         },
         {
           "name": "FZQOJ_TIMEOUT",
@@ -74622,7 +74658,13 @@
         "sideEffects": [
           "正式签到模式下，对服务端显示活动开启且今日未签到的账号发送每日签到领取请求，服务端可能更新当日签到记录并发放相应奖励。",
           "启用青龙通知且正式运行时，通过已配置的青龙渠道发送脱敏任务统计。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "XINGCHI_TOKENS": [
+            "XINGCHI_TOKEN"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -74660,14 +74702,18 @@
           "required": true,
           "sensitive": true,
           "howToGet": "登录星驰官方控制面板，打开浏览器开发者工具的网络面板，刷新签到区域。选中发往官方接口 /api/v1/user/checkin 的请求，从请求头 Authorization 复制 Bearer 后的令牌。只保存到青龙环境变量，勿分享请求头或令牌。",
-          "format": "每行一个账号，填入令牌，或填写备注、竖线和令牌。允许保留 Bearer 前缀。备注仅供配置时辨识。"
+          "format": "每行一个账号，填入令牌，或填写备注、竖线和令牌。允许保留 Bearer 前缀。备注仅供配置时辨识。",
+          "alternatives": [
+            "XINGCHI_TOKEN"
+          ]
         },
         {
           "name": "XINGCHI_TOKEN",
           "required": false,
           "sensitive": true,
           "howToGet": "沿用旧版星驰令牌变量。令牌获取方式与 XINGCHI_TOKENS 相同，主变量为空时才读取此项。",
-          "format": "与 XINGCHI_TOKENS 相同。兼容输入也支持账号对象数组或含 accounts 数组的 JSON。"
+          "format": "与 XINGCHI_TOKENS 相同。兼容输入也支持账号对象数组或含 accounts 数组的 JSON。",
+          "aliasOf": "XINGCHI_TOKENS"
         },
         {
           "name": "XINGCHI_ACCOUNT_FILE",

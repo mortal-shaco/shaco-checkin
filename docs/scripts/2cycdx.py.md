@@ -26,9 +26,9 @@
 
 ### `CYCDX_COOKIE`
 
-- 必填：是（也可设置 `CYCD_COOKIE`、`cycd_cookie`）
+- 必填：是（也可设置 `CYCD_COOKIE`，或同时设置 `cycd_cookie` 和 （`CYCD_SITE` 或 `CYCD_BASE_URL`））
 - 敏感：是
-- 获取或设置：使用本人在 https://www.2cycdx.com/ 已登录会话的完整站点 Cookie。仅使用旧站时，可改用 CYCD_COOKIE。现有 cycd_cookie 可在明确选定站点后继续使用。
+- 获取或设置：使用本人在 https://www.2cycdx.com/ 已登录会话的完整站点 Cookie。只运行旧站时使用该站会话的 CYCD_COOKIE。继续使用 cycd_cookie 时，须同时设置 CYCD_SITE 或用 CYCD_BASE_URL 明确绑定旧站；手动命令也可用 --site 明确选站。
 - 填写格式：每个非空行一个账号，请保留一整行 Cookie 中的分号、等号、& 和 @。该变量只供 2cycdx.com 请求使用。
 
 ### 可选参数
@@ -44,7 +44,7 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：兼容两条旧任务曾使用的同名 Cookie。设置 CYCD_SITE 或为定时命令加 --site，选择与此会话对应的一侧。已明确配置 CYCD_BASE_URL 时可将此变量绑定到旧站。
+- 获取或设置：兼容两条旧任务曾用的同名变量。设置 CYCD_SITE 或使用 --site 指定与 Cookie 对应的站点。设置 CYCD_BASE_URL 会将旧变量绑定到旧站；同时运行现站时，应为现站设置 CYCDX_COOKIE。
 - 填写格式：迁移时才需使用。每个非空行一个账号。明确选择站点后，在缺少站点专用 Cookie 时读取此旧变量。迁移后填写对应站点的规范变量。
 
 ### `CYCD_SITE`
