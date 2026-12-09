@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/laowangfip_checkin.py`
 - 青龙命令：`python3 scripts/laowangfip_checkin.py`
 - 建议 Cron：`7 10 * * *`
-- 发布哈希：`744b60021f7a4aec08de25179e0d77be4801bcab18483042140dbca4e9be6092`
+- 发布哈希：`51c382873c863d3052b3c41ff3df2e1e5c974db698267a0bb3561241a4b7d919`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -30,7 +30,7 @@
 - 获取或设置：在论坛官网完成正常登录，在浏览器开发者工具的网络面板复制本人已登录请求的完整 Cookie。官网提供普通登录表单时可填写本人用户名和密码。
 - 填写格式：每个非空行填写用户名#密码，或填写 cookie:完整 Cookie。只按首个 # 分割用户名和密码，保留密码中的 #、& 等字符。Cookie 需含论坛 auth 或 saltkey 字段。
 - 迁移别名
-  - `LWFIP_COOKIE`：从本人已正常登录的官网请求复制本站完整 Cookie，勿公开。 格式：每个非空行一份完整 Cookie，可选备注|Cookie。需含论坛 auth 或 saltkey 字段。与 LWFIP_ACCOUNTS 合并，确认相同账号时去重。
+  - `LWFIP_COOKIE`：从本人已正常登录的官网请求复制本站完整 Cookie，勿公开。 格式：每个非空行一份完整 Cookie，可选备注|Cookie。备注只在首个 | 处分隔，保留后续 Cookie 字符。需含论坛 auth 或 saltkey 字段。与 LWFIP_ACCOUNTS 合并，确认相同账号时去重。
 
 ### 可选参数
 
@@ -45,7 +45,7 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：默认 https://laowangfip372.vip，仅在核实官方站点迁移后修改。
+- 获取或设置：默认 https://laowangfip372.vip。当前上游记录的主站为 https://laowang.vip，迁移时请先通过官方渠道核对域名，再指定登录时使用的同一个 HTTPS 源站。
 - 填写格式：HTTPS 源站，不含认证、路径、查询参数及片段。
 
 ### `LWFIP_PROXY`
@@ -142,7 +142,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `744b60021f7a4aec08de25179e0d77be4801bcab18483042140dbca4e9be6092`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/91d3322eb735e2d2`。
+SHA-256 `51c382873c863d3052b3c41ff3df2e1e5c974db698267a0bb3561241a4b7d919`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/91d3322eb735e2d2`。
 
 ## 副作用与风险
 
@@ -153,4 +153,4 @@ SHA-256 `744b60021f7a4aec08de25179e0d77be4801bcab18483042140dbca4e9be6092`；基
 
 ## 许可证与来源
 
-上游 `zephyr-xiao/qinglong-script` / `laowangfip_checkin/laowangfip_checkin.py` / `67bb94726b69c08f6714daee200dc8b3a65a7650`。
+上游 `zephyr-xiao/qinglong-script` / `laowangfip_checkin/laowangfip_checkin.py` / `faa84c141f7430034b28f77197673f1886237428`。

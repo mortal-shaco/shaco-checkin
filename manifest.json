@@ -35119,12 +35119,18 @@
           "QINGLONG_NOTIFY_SCRIPTS",
           "QINGLONG_NOTIFY_DIR"
         ],
+        "requiredEnvAlternatives": {
+          "LWFIP_ACCOUNTS": [
+            "LWFIP_COOKIE"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {},
         "dryRunEnv": {
           "LWFIP_DRY_RUN": "1"
         },
         "liveEnv": {},
         "successPatterns": [
-          "(?m)^TASK_SUMMARY=\\{\"status\":\"success\",\"accounts\":[1-9][0-9]*,\"success\":[1-9][0-9]*,\"failed\":0"
+          "最终状态：成功"
         ],
         "features": [
           "使用本人正常登录取得的论坛 Cookie，或在官网明确提供普通登录表单时提交用户名和密码。核验登录态，显示官网返回的可公开账号名称或 UID。",
@@ -35148,14 +35154,14 @@
       },
       "displayName": "老王FIP签到",
       "path": "scripts/laowangfip_checkin.py",
-      "sha256": "744b60021f7a4aec08de25179e0d77be4801bcab18483042140dbca4e9be6092",
+      "sha256": "51c382873c863d3052b3c41ff3df2e1e5c974db698267a0bb3561241a4b7d919",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "zephyr-xiao/qinglong-script",
         "branch": "main",
-        "commit": "67bb94726b69c08f6714daee200dc8b3a65a7650",
+        "commit": "faa84c141f7430034b28f77197673f1886237428",
         "originalPath": "laowangfip_checkin/laowangfip_checkin.py"
       },
       "cron": "7 10 * * *",
@@ -35177,7 +35183,7 @@
           "sensitive": true,
           "aliasOf": "LWFIP_ACCOUNTS",
           "howToGet": "从本人已正常登录的官网请求复制本站完整 Cookie，勿公开。",
-          "format": "每个非空行一份完整 Cookie，可选备注|Cookie。需含论坛 auth 或 saltkey 字段。与 LWFIP_ACCOUNTS 合并，确认相同账号时去重。"
+          "format": "每个非空行一份完整 Cookie，可选备注|Cookie。备注只在首个 | 处分隔，保留后续 Cookie 字符。需含论坛 auth 或 saltkey 字段。与 LWFIP_ACCOUNTS 合并，确认相同账号时去重。"
         },
         {
           "name": "LWFIP_DRY_RUN",
@@ -35190,7 +35196,7 @@
           "name": "LWFIP_BASE_URL",
           "required": false,
           "sensitive": false,
-          "howToGet": "默认 https://laowangfip372.vip，仅在核实官方站点迁移后修改。",
+          "howToGet": "默认 https://laowangfip372.vip。当前上游记录的主站为 https://laowang.vip，迁移时请先通过官方渠道核对域名，再指定登录时使用的同一个 HTTPS 源站。",
           "format": "HTTPS 源站，不含认证、路径、查询参数及片段。"
         },
         {
@@ -35313,20 +35319,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/91d3322eb735e2d2",
-        "candidateSha256": "6b147089d6b7b8155507fe34be4cdb06d49f413b715849de5228dc4cc1a3af67"
+        "candidateSha256": "58411f68b892ae818174e0b0a5fa8ef135291f8f0b7b3896ea25748d0963ae75"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "6b147089d6b7b8155507fe34be4cdb06d49f413b715849de5228dc4cc1a3af67",
-        "releaseSha256": "744b60021f7a4aec08de25179e0d77be4801bcab18483042140dbca4e9be6092",
+        "validatedSha256": "58411f68b892ae818174e0b0a5fa8ef135291f8f0b7b3896ea25748d0963ae75",
+        "releaseSha256": "51c382873c863d3052b3c41ff3df2e1e5c974db698267a0bb3561241a4b7d919",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-07T03:03:29.690124+00:00",
+          "approvedAt": "2026-12-09T14:33:41.101240+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "6b147089d6b7b8155507fe34be4cdb06d49f413b715849de5228dc4cc1a3af67",
-          "toCandidateSha256": "744b60021f7a4aec08de25179e0d77be4801bcab18483042140dbca4e9be6092",
+          "fromCandidateSha256": "58411f68b892ae818174e0b0a5fa8ef135291f8f0b7b3896ea25748d0963ae75",
+          "toCandidateSha256": "51c382873c863d3052b3c41ff3df2e1e5c974db698267a0bb3561241a4b7d919",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 import fnmatch
 import hashlib
+from html import unescape
 from html.parser import HTMLParser
 import json
 import os
@@ -132,6 +133,8 @@ VERIFICATION = re.compile(
 PLAIN_SIGN = re.compile(r"(?:免(?:验证|驗證|验证码|驗證碼)(?:签到|簽到)|"
                         r"(?:签到|簽到)(?:无需|無需)(?:验证|驗證|验证码|驗證碼)|"
                         r"(?:无需|無需)(?:验证码|驗證碼|验证|驗證)(?:即可|可)(?:签到|簽到))")
+VERIFICATION_FIELD = re.compile(r"captcha|seccode|seccheck|verification|fingerprint|tn[_-]?code", re.I)
+VERIFICATION_MARKERS = {"seccodeverify", "v2_captcha_form", "clicaptcha-submit-info", "tncode"}
 NAME = re.compile(r"[A-Za-z0-9_.!#$%&'*+^`|~-]+")
 COOKIE_START = re.compile(r"(?:^|;)\s*(?:[A-Za-z0-9_]+_)?(?:auth|saltkey)\s*=", re.I)
 INTERRUPT_HTTP = {401, 403, 418, 423, 429, 503}
@@ -158,8 +161,11 @@ class Account:
     error: str = ""
 
     @property
-    def identities(self):
-        return cookie_ids(self.cookies) if self.cookies else {("username", self.username.casefold())}
+    def credential_keys(self):
+        if self.cookies:
+            return cookie_ids(self.cookies)
+        digest = hashlib.sha256(self.password.encode("utf-8")).digest()
+        return {("login", self.username.casefold(), digest)}
 
 
 def log(message):
@@ -225,7 +231,7 @@ def parse_cookie(raw):
 def read_accounts():
     accounts = []
     for key in ("LWFIP_ACCOUNTS", "LWFIP_COOKIE"):
-        for raw in os.getenv(key, "").splitlines():
+        for raw in os.getenv(key, "").replace("\r\n", "\n").split("\n"):
             if not raw.strip():
                 continue
             try:
@@ -358,9 +364,13 @@ class ForumPage(HTMLParser):
         if tag == "form" or tag == "a" and self.current is None:
             target = fields.get("action") if tag == "form" else fields.get("href")
             self.current = {"tag": tag, "action": target or "", "method": fields.get("method", "GET").upper(),
-                            "inputs": {}, "text": []}
-        if self.current is not None and tag == "input":
-            if name := fields.get("name"):
+                            "inputs": {}, "text": [], "requires_verification": False}
+        if self.current is not None:
+            if (fields.get("id", "").lower() in VERIFICATION_MARKERS
+                    or VERIFICATION_MARKERS.intersection(fields.get("class", "").lower().split())
+                    or any(VERIFICATION_FIELD.search(value) for key, value in fields.items() if key.startswith("on"))):
+                self.current["requires_verification"] = True
+            if tag == "input" and (name := fields.get("name")):
                 self.current["inputs"][name] = (fields.get("value", ""), fields.get("type", "text").lower())
 
     def handle_endtag(self, tag):
@@ -387,7 +397,7 @@ def reject_verification(html, *, form=False):
     if VERIFICATION.search(html) or "Just a moment..." in html or "window._cf_chl_opt" in html:
         raise StopService("论坛要求验证或限制访问，请到官方页面手动处理")
     if form and re.search(
-            r'''(?:<[^>]*(?:name|id)=["'](?:seccodeverify|v2_captcha_form)["']|'''
+            r'''(?:<[^>]*\s(?:name|id)\s*=\s*["'](?:seccodeverify|v2_captcha_form)["']|'''
             r'''<[^>]*(?:required|aria-required=["']true["'])[^>]*(?:seccode|captcha)|'''
             r'''\bupdateseccode\s*\(\s*["']|<[^>]*\bdata-sitekey=["'])''', html, re.I):
         raise StopService("论坛表单要求验证，请到官方页面手动处理")
@@ -431,11 +441,11 @@ class Site:
     def get_cookie_ids(self):
         return cookie_ids({c.name: c.value for c in self.session.cookies})
 
-    def request(self, url, *, method="GET", data=None, mutation=False, form=False):
+    def request(self, url, *, method="GET", data=None, headers=None, mutation=False, form=False):
         requested = validate_target(self.base, url)
         while True:
             try:
-                return self._request_once(url, requested, method, data, mutation, form)
+                return self._request_once(url, requested, method, data, headers, mutation, form)
             except (self.lib.exceptions.ConnectionError, self.lib.exceptions.Timeout) as error:
                 if isinstance(error, self.lib.exceptions.SSLError):
                     raise SafeError("论坛 TLS 校验失败，请核对官网域名和证书") from None
@@ -447,13 +457,13 @@ class Site:
             except self.lib.exceptions.RequestException:
                 raise SafeError("论坛 HTTPS 请求失败") from None
 
-    def _request_once(self, url, requested, method, data, mutation, form):
+    def _request_once(self, url, requested, method, data, headers, mutation, form):
         if self.debug:
             self.request_count += 1
             started = time.monotonic()
             label = f"[请求 {self.request_count}]"
             log(f"🔎 {label} 官网接口 {method} {requested.path} · {'写入' if mutation else '读取'}")
-        with self.session.request(method, url, data=data, timeout=self.timeout,
+        with self.session.request(method, url, data=data, headers=headers, timeout=self.timeout,
                                   verify=True, allow_redirects=False, stream=True) as response:
             code = response.status_code
             if self.debug:
@@ -492,6 +502,7 @@ class Site:
 
 def check_session(site, secrets):
     body = site.request(site.base + FORUM_PATH)
+    secrets = secrets | {item.value for item in site.session.cookies if item.value}
     view = ForumPage(body)
     match = re.search(r"""\bdiscuz_uid\s*=\s*["']([1-9]\d{0,15})["']""", body)
     if not match and not view.logout:
@@ -526,12 +537,13 @@ def ordinary_login(site, account):
         loginhash = args.get("loginhash", [""])[0]
         formhash = fields.get("formhash", ("", ""))[0]
         if not (re.fullmatch(r"[A-Za-z0-9]{1,32}", loginhash) and re.fullmatch(r"[a-fA-F0-9]{4,32}", formhash)
-                and not any(re.search(r"captcha|seccode|seccheck|verification|fingerprint", field, re.I) for field in fields)):
+                and not control["requires_verification"] and not any(VERIFICATION_FIELD.search(field) for field in fields)):
             continue
         url = site.base + LOGIN_PATH + "&" + urlencode({"loginsubmit": "yes", "loginhash": loginhash, "inajax": 1})
         params = {"formhash": formhash, "referer": site.base + "/./", "username": account.username,
                   "password": account.password, "cookietime": "2592000", "loginfield": "username", "answer": ""}
-        reply = site.request(url, method="POST", data=params, mutation=True, form=True)
+        headers = {"Referer": site.base + LOGIN_PATH, "X-Requested-With": "XMLHttpRequest"}
+        reply = site.request(url, method="POST", data=params, headers=headers, mutation=True, form=True)
         if re.search(r"密码错误|密码不正确|密碼錯誤|用户名不存在|用戶名不存在|用户不存在", reply):
             raise SafeError("论坛未接受本人用户名或密码，请在官网核对")
         return
@@ -540,9 +552,10 @@ def ordinary_login(site, account):
 
 def signed(view, *, after_write=False):
     visible = " ".join(view.text)
-    if any(text in visible for text in ("签到失败", "未签到成功", "未完成签到", "签到未完成", "签到错误")):
+    if any(text in visible for text in ("签到失败", "未签到成功", "未完成签到", "签到未完成", "签到错误",
+                                        "簽到失敗", "未簽到成功", "未完成簽到", "簽到未完成", "簽到錯誤")):
         return False
-    hints = ("您今日已签到", "今日已经签到", "今天已经签到", "您今日已簽到", "今日已签到", "今日已簽到")
+    hints = ("您今日已签到", "今日已经签到", "今天已经签到", "今日已签到", "今日已簽到", "今日已經簽到", "今天已經簽到")
     if after_write:
         hints += ("签到成功", "签到完成", "簽到成功", "簽到完成")
     return view.signed or any(text in visible for text in hints)
@@ -554,13 +567,16 @@ def ordinary_sign_route(site, page):
             continue
         target = urljoin(site.base + SIGN_PATH, control["action"])
         parts = validate_target(site.base, target)
-        args = parse_qs(parts.query)
+        args = parse_qs(parts.query, keep_blank_values=True)
         fields = control["inputs"]
         if (parts.path != "/plugin.php" or args.get("id") != ["k_misign:sign"]
                 or args.get("operation") != ["qiandao"] or control["method"] not in ("GET", "POST")
-                or any(re.search(r"captcha|seccode|verification|fingerprint", name, re.I) for name in fields)):
+                or control["requires_verification"] or any(VERIFICATION_FIELD.search(name) for name in fields)):
             continue
-        formhash = args.get("formhash", [fields.get("formhash", ("", ""))[0]])[0]
+        hashes = args.get("formhash", [fields.get("formhash", ("", ""))[0]])
+        if len(hashes) != 1:
+            continue
+        formhash = hashes[0]
         if not re.fullmatch(r"[a-fA-F0-9]{4,32}", formhash):
             continue
         if set(args) - {"id", "operation", "formhash", "inajax", "ajaxtarget", "handlekey", "format"}:
@@ -592,7 +608,7 @@ def sign_stats(html):
     fields = {}
     for row in re.findall(r"<li\b[^>]*>(.*?)</li>", block[1], re.S):
         heading = re.search(r"<h4\b[^>]*>(.*?)</h4>", row, re.S)
-        item = re.sub(r"\s+", "", re.sub(r"<[^>]*>", "", heading[1])) if heading else ""
+        item = "".join(unescape(re.sub(r"<[^>]*>", "", heading[1])).split()) if heading else ""
         if item not in names:
             continue
         tag = re.search(r"<input\b[^>]*hidnum[^>]*>", row)
@@ -621,7 +637,7 @@ def authenticate(site, account, cache, secrets):
                 log("⚠️ 私有会话已失效，检查普通登录表单")
                 site.session.cookies.clear()
     ordinary_login(site, account)
-    identity = check_session(site, secrets | {item.value for item in site.session.cookies})
+    identity = check_session(site, secrets)
     if cache:
         stored = save_cache(site.base, account.username, site.session.cookies)
         log("🍪 本次官网会话已保存至私有缓存" if stored else "⚠️ 会话缓存写入未完成")
@@ -631,12 +647,13 @@ def authenticate(site, account, cache, secrets):
 def account_run(index, total, account, dry, options, seen, restricted, secrets, site_factory=Site):
     start = time.monotonic()
     base, proxy, timeout, maximum, interval, cache = options
-    keys = account.identities if not account.error else set()
-    duplicate = bool(keys & seen)
+    keys = account.credential_keys if not account.error else set()
+    username_keys = {("username", account.username.casefold())} if account.username else set()
+    duplicate = bool((keys | username_keys) & seen)
     unavailable = restricted or duplicate
     reason = "前序账号遇服务要求验证或限制访问" if restricted else "同一账号已覆盖" if duplicate else ""
     mode = "Cookie 会话" if account.cookies else "普通登录与已授权缓存" if cache else "普通登录"
-    log(f"==== 账号 {index}/{total} 开始 ====")
+    print(f"==== 账号 {index}/{total} 开始 ====", flush=True)
     log(f"👤 会话方式：{mode}")
     site, receipt, stopped = None, "", False
     steps = {}
@@ -663,7 +680,7 @@ def account_run(index, total, account, dry, options, seen, restricted, secrets, 
                         raise SafeError("缺少 Python requests 依赖") from None
                     site = site_factory(requests, base, proxy[0], timeout, maximum, interval)
                     more, message = authenticate(site, account, cache, secrets)
-                    identities = keys | more | site.get_cookie_ids()
+                    identities = keys | username_keys | more | site.get_cookie_ids()
                     if identities & seen:
                         duplicate = unavailable = True
                         reason = message = "已确认同一账号，跳过重复签到"
@@ -700,7 +717,7 @@ def account_run(index, total, account, dry, options, seen, restricted, secrets, 
     elapsed = round(time.monotonic() - start, 3)
     log(f"📊 账号 {index} 总任务 {len(STEPS)} · ✅ 成功 {counts['success']} · ☑️ 已完成 {counts['already']} "
         f"· ⏭️ 跳过 {counts['skipped']} · ❌ 失败 {counts['failed']} · 耗时 {elapsed:.3f} 秒")
-    log(f"==== 账号 {index}/{total} 完成 ====")
+    print(f"==== 账号 {index}/{total} 完成 ====", flush=True)
     return {"account": index, "status": status, "steps": steps, "stats": counts,
             "detail": "；".join(details) or reason, "restricted": stopped, "elapsedSeconds": elapsed}
 
@@ -723,7 +740,7 @@ def notify_selected(status):
 
 def send_summary(status, body, dry):
     if dry:
-        return "离线预演，未发送" if notify_selected(status) else "已关闭"
+        return "断网预演，未发送" if notify_selected(status) else "已关闭"
     if not notify_selected(status):
         return "已关闭"
     try:
@@ -810,9 +827,9 @@ def statistics_lines(title, total, counts):
 def main(*, site_factory=Site):
     start, started_at = time.monotonic(), datetime.now().astimezone()
     dry = enabled("LWFIP_DRY_RUN")
-    log(f"==== {TITLE} 开始 ====")
-    log(f"🕐 开始时间：{started_at:%Y-%m-%d %H:%M:%S}")
-    log(f"🎯 运行模式：{'断网预演' if dry else '正式执行'}")
+    print(f"==== {TITLE} 开始 ====", flush=True)
+    print(f"开始时间：{started_at:%Y-%m-%d %H:%M:%S}", flush=True)
+    print(f"运行模式：{'断网预演' if dry else '正式执行'}", flush=True)
     config_started = time.monotonic()
     results, restricted, error = [], False, ""
     plan, reported = [], -1
@@ -820,7 +837,7 @@ def main(*, site_factory=Site):
         plan = read_accounts()
     except Exception:
         error = "无法读取账号配置"
-    log(f"📝 账号数量：{len(plan)}")
+    print(f"账号数量：{len(plan)}", flush=True)
     log("⏳ [配置] 开始检查")
     try:
         if error or not plan:
@@ -876,7 +893,10 @@ def main(*, site_factory=Site):
     lines.extend(f"账号 {record['account']} · {record['detail']}" for record in results)
     if error:
         lines.append(error)
-    footer, _ = random_text(dry_run=dry, timeout=3)
+    try:
+        footer, _ = random_text(dry_run=dry)
+    except Exception:
+        footer, _ = random_text(dry_run=True)
     try:
         delivery = send_summary(status, "\n".join([*lines, footer]), dry)
     except (Exception, SystemExit):
@@ -885,17 +905,17 @@ def main(*, site_factory=Site):
     finished = datetime.now().astimezone()
     if status == "dry-run":
         log("🔒 DRY_RUN_OK 无网络预演通过")
-    log("📊 === 汇总统计 ===")
+    print("📊 === 汇总统计 ===", flush=True)
     for line in statistics_lines("📋 任务统计", sum(counts.values()),
                                  {key: counts[outcome] for key, outcome in task_outcomes.items()}):
-        log(line)
+        print(line, flush=True)
     for line in account_lines:
-        log(line)
-    log(f"📢 通知状态：{delivery}")
-    log(f"⏱️ 总耗时：{elapsed:.3f} 秒")
-    log(f"🕐 完成时间：{finished:%Y-%m-%d %H:%M:%S}")
-    log(f"🎉 最终状态：{labels[status]}")
-    log(f"==== {TITLE} 完成 ====")
+        print(line, flush=True)
+    print(f"📢 通知状态：{delivery}", flush=True)
+    print(f"⏱️ 总耗时：{elapsed:.3f} 秒", flush=True)
+    print(f"完成时间：{finished:%Y-%m-%d %H:%M:%S}", flush=True)
+    print(f"最终状态：{labels[status]}", flush=True)
+    print(f"==== {TITLE} 完成 ====", flush=True)
     summary = {"status": status, "accounts": len(results), "success": complete, "failed": failed,
                "dryRunAccounts": accounts["dry-run"], "tasks": sum(counts.values()), "passed": counts["success"],
                "already": counts["already"], "skipped": counts["skipped"], "taskFailures": counts["failed"],
