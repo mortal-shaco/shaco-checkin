@@ -10874,6 +10874,15 @@
           "DINGTALK_WEBHOOK_URL",
           "WECHAT_WORK_WEBHOOK_URL"
         ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "BAILANJO_ACCOUNTS": [
+            [
+              "BAILANJO_ACCOUNT",
+              "BAILANJO_PASSWORD"
+            ]
+          ]
+        },
         "dryRunEnv": {
           "BAILANJO_DRY_RUN": "1"
         },
@@ -10895,7 +10904,8 @@
           "支持完全断网的多账号预演，不调用业务站点或任何通知服务。",
           "保留 Telegram、Server酱、PushPlus、Bark、Discord、飞书、钉钉和企业微信推送，并支持青龙统一通知。",
           "输出带时间戳的分阶段日志、逐账号统计和单行 TASK_SUMMARY JSON 汇总。",
-          "分别统计账号与任务结果，青龙和既有自定义推送共用末句，全部沿用原通知开关。"
+          "分别统计账号与任务结果，青龙和既有自定义推送共用末句，全部沿用原通知开关。",
+          "账号查询和签到仅访问 Bailanjo 官方同源 HTTPS 地址，独立通知渠道沿用现有 HTTPS 配置。"
         ],
         "sideEffects": [
           "在 Bailanjo 账号上执行每日签到并可能增加账号余额。",
@@ -10908,7 +10918,7 @@
       },
       "displayName": "Bailanjo 自动签到",
       "path": "scripts/bailanjo_checkin.py",
-      "sha256": "ad6c6b72c6fd42b5d03ba1a5dec265af634e8d2a197cbe5586f6b3c23b51338c",
+      "sha256": "b97c5993f536bb40efbb009da685f6fec8cfb296df2faa36c2ee3614489f2a1a",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -10937,8 +10947,14 @@
           "name": "BAILANJO_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "在 Bailanjo 用户页使用的账号和密码；每个账号单独占一行填写。",
-          "format": "每个非空行均为 账号|密码，只在第一个竖线处分割；不要用 & 或 @ 分隔多个账号。"
+          "howToGet": "使用本人 Bailanjo 用户页的账号和密码，各账号单独占一行。规范名单为空或全为空白时，可同时填写 BAILANJO_ACCOUNT 与 BAILANJO_PASSWORD 作为单账号配置。",
+          "format": "每个非空行均为 账号|密码，只在第一个竖线处分割；不要用 & 或 @ 分隔多个账号。",
+          "alternativeGroups": [
+            [
+              "BAILANJO_ACCOUNT",
+              "BAILANJO_PASSWORD"
+            ]
+          ]
         },
         {
           "name": "BAILANJO_ACCOUNT",
@@ -11061,7 +11077,8 @@
         "支持完全断网的多账号预演，不调用业务站点或任何通知服务。",
         "保留 Telegram、Server酱、PushPlus、Bark、Discord、飞书、钉钉和企业微信推送，并支持青龙统一通知。",
         "输出带时间戳的分阶段日志、逐账号统计和单行 TASK_SUMMARY JSON 汇总。",
-        "分别统计账号与任务结果，青龙和既有自定义推送共用末句，全部沿用原通知开关。"
+        "分别统计账号与任务结果，青龙和既有自定义推送共用末句，全部沿用原通知开关。",
+        "账号查询和签到仅访问 Bailanjo 官方同源 HTTPS 地址，独立通知渠道沿用现有 HTTPS 配置。"
       ],
       "sideEffects": [
         "在 Bailanjo 账号上执行每日签到并可能增加账号余额。",
@@ -11078,20 +11095,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/e052c233e8ebcd95",
-        "candidateSha256": "936c38467608dda780cc049258efdec3052e760e80e422b329e1fe3a7f4fd23a"
+        "candidateSha256": "fc341be20caec04897687c744d05b1a4fa6ea824226b545eae685bcfc04ce593"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "936c38467608dda780cc049258efdec3052e760e80e422b329e1fe3a7f4fd23a",
-        "releaseSha256": "ad6c6b72c6fd42b5d03ba1a5dec265af634e8d2a197cbe5586f6b3c23b51338c",
+        "validatedSha256": "fc341be20caec04897687c744d05b1a4fa6ea824226b545eae685bcfc04ce593",
+        "releaseSha256": "b97c5993f536bb40efbb009da685f6fec8cfb296df2faa36c2ee3614489f2a1a",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:16.325633+00:00",
+          "approvedAt": "2026-12-09T18:10:44.701295+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "936c38467608dda780cc049258efdec3052e760e80e422b329e1fe3a7f4fd23a",
-          "toCandidateSha256": "ad6c6b72c6fd42b5d03ba1a5dec265af634e8d2a197cbe5586f6b3c23b51338c",
+          "fromCandidateSha256": "fc341be20caec04897687c744d05b1a4fa6ea824226b545eae685bcfc04ce593",
+          "toCandidateSha256": "b97c5993f536bb40efbb009da685f6fec8cfb296df2faa36c2ee3614489f2a1a",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

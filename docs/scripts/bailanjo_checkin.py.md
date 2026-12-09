@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/bailanjo_checkin.py`
 - 青龙命令：`python3 scripts/bailanjo_checkin.py`
 - 建议 Cron：`31 2 * * *`
-- 发布哈希：`ad6c6b72c6fd42b5d03ba1a5dec265af634e8d2a197cbe5586f6b3c23b51338c`
+- 发布哈希：`b97c5993f536bb40efbb009da685f6fec8cfb296df2faa36c2ee3614489f2a1a`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -17,18 +17,19 @@
 - 保留 Telegram、Server酱、PushPlus、Bark、Discord、飞书、钉钉和企业微信推送，并支持青龙统一通知。
 - 输出带时间戳的分阶段日志、逐账号统计和单行 TASK_SUMMARY JSON 汇总。
 - 分别统计账号与任务结果，青龙和既有自定义推送共用末句，全部沿用原通知开关。
+- 账号查询和签到仅访问 Bailanjo 官方同源 HTTPS 地址，独立通知渠道沿用现有 HTTPS 配置。
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `BAILANJO_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可同时设置 `BAILANJO_ACCOUNT` 和 `BAILANJO_PASSWORD`）
 - 敏感：是
-- 获取或设置：在 Bailanjo 用户页使用的账号和密码；每个账号单独占一行填写。
+- 获取或设置：使用本人 Bailanjo 用户页的账号和密码，各账号单独占一行。规范名单为空或全为空白时，可同时填写 BAILANJO_ACCOUNT 与 BAILANJO_PASSWORD 作为单账号配置。
 - 填写格式：每个非空行均为 账号|密码，只在第一个竖线处分割；不要用 & 或 @ 分隔多个账号。
 
 ### 可选参数
@@ -148,7 +149,7 @@ BAILANJO_ACCOUNTS 中每个非空行代表一个账号，格式为账号|密码�
 
 ## 验证与兼容性
 
-SHA-256 `ad6c6b72c6fd42b5d03ba1a5dec265af634e8d2a197cbe5586f6b3c23b51338c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e052c233e8ebcd95`。
+SHA-256 `b97c5993f536bb40efbb009da685f6fec8cfb296df2faa36c2ee3614489f2a1a`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e052c233e8ebcd95`。
 
 ## 副作用与风险
 

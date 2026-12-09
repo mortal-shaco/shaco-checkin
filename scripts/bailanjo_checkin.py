@@ -381,7 +381,8 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 TASK_NAME = "Bailanjo 自动签到"
 CATALOG_ID = "e052c233e8ebcd95"
-USER_URL = "https://bailanjo.top/user"
+ACCOUNT_HOST = "bailanjo.top"
+USER_URL = f"https://{ACCOUNT_HOST}/user"
 DEFAULT_TIMEOUT = 15.0
 MAX_RESPONSE_BYTES = 512 * 1024
 DRY_RUN_ENV = "BAILANJO_DRY_RUN"
@@ -671,11 +672,53 @@ class HttpResult:
     content_type: str
 
 
+def bailanjo_account_url_allowed(url: str) -> bool:
+    if any(ord(char) <= 32 or ord(char) == 127 for char in url):
+        return False
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return False
+    return parts.scheme == "https" and parts.netloc.lower() in {
+        ACCOUNT_HOST, f"{ACCOUNT_HOST}:443",
+    }
+
+
+class BailanjoAccountRedirect(urllib.request.HTTPRedirectHandler):
+    def http_error_302(self, req, fp, code, msg, headers):
+        # urllib can reject malformed Location values before calling redirect_request.
+        location = headers.get("location", headers.get("uri"))
+        if location is not None:
+            try:
+                target = (
+                    urllib.parse.urljoin(req.full_url, location)
+                    if location and not any(ord(char) <= 32 or ord(char) == 127 for char in location)
+                    else ""
+                )
+            except ValueError:
+                target = ""
+            if not bailanjo_account_url_allowed(target):
+                fp.close()
+                raise RuntimeError("拒绝跳转到非 Bailanjo 官方 HTTPS 地址")
+        return super().http_error_302(req, fp, code, msg, headers)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not bailanjo_account_url_allowed(newurl):
+            fp.close()
+            raise RuntimeError("拒绝跳转到非 Bailanjo 官方 HTTPS 地址")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class HttpClient:
-    def __init__(self, timeout: float) -> None:
+    def __init__(self, timeout: float, *, account_only: bool = False) -> None:
         self.timeout = timeout
-        jar = http.cookiejar.CookieJar()
-        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+        self.account_only = account_only
+        handlers = [urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())]
+        if account_only:
+            handlers.append(BailanjoAccountRedirect())
+        self.opener = urllib.request.build_opener(*handlers)
 
     def request(
         self,
@@ -686,6 +729,8 @@ class HttpClient:
         headers: Optional[Dict[str, str]] = None,
         max_bytes: int = MAX_RESPONSE_BYTES,
     ) -> HttpResult:
+        if self.account_only and not bailanjo_account_url_allowed(url):
+            raise RuntimeError("Bailanjo 账号请求仅允许访问官方 HTTPS 地址")
         if urllib.parse.urlsplit(url).scheme.lower() != "https":
             raise RuntimeError("拒绝非 HTTPS 请求")
         request_headers = {
@@ -901,7 +946,7 @@ def sign_is_verified(result: HttpResult) -> Tuple[bool, bool, str]:
 
 
 def execute_account(account: Account, timeout: float) -> Dict[str, Any]:
-    client = HttpClient(timeout)
+    client = HttpClient(timeout, account_only=True)
     initial = client.request(USER_URL)
     if initial.status < 200 or initial.status >= 300:
         raise RuntimeError(f"用户页返回 HTTP {initial.status}")
