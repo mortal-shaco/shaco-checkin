@@ -35,10 +35,12 @@
 
 ### `NETEASE_COOKIE`
 
-- 必填：是（也可设置 `NETEASE_COOKIES`、`NETEASE_MUSIC_U`、`NETEASE_PHONE_ACCOUNTS`、`WYY_ACCOUNTS`）
+- 必填：是（也可设置 `NETEASE_MUSIC_U`、`NETEASE_PHONE_ACCOUNTS`、`WYY_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：登录网易云音乐网页版，在浏览器开发者工具的站点 Cookie 中复制同一账号的完整 Cookie，至少保留 MUSIC_U 与 __csrf；在青龙环境变量中每行填写一个账号。 仅使用手机号签到时可填 NETEASE_PHONE_ACCOUNTS。
 - 填写格式：每行一份完整 Cookie；字段以分号分隔，字段值中的等号原样保留；可有空行、井号开头注释或整行引号。
+- 迁移别名
+  - `NETEASE_COOKIES`：NETEASE_COOKIE 的旧别名。不同账号可以保留，重复凭据优先使用 NETEASE_COOKIE。 格式：每行一份完整 Cookie，不使用 & 或 @ 分隔账号。
 
 ### `NETEASE_API_BASE`
 
@@ -48,13 +50,6 @@
 - 填写格式：不含账号密码、查询参数和片段的 HTTPS 基础地址。
 
 ### 可选参数
-
-### `NETEASE_COOKIES`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：NETEASE_COOKIE 的旧别名。不同账号可以保留，重复凭据优先使用 NETEASE_COOKIE。
-- 填写格式：每行一份完整 Cookie，不使用 & 或 @ 分隔账号。
 
 ### `NETEASE_MUSIC_U`
 

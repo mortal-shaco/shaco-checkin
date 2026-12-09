@@ -40822,7 +40822,8 @@
           "required": false,
           "sensitive": true,
           "howToGet": "NETEASE_COOKIE 的旧别名。不同账号可以保留，重复凭据优先使用 NETEASE_COOKIE。",
-          "format": "每行一份完整 Cookie，不使用 & 或 @ 分隔账号。"
+          "format": "每行一份完整 Cookie，不使用 & 或 @ 分隔账号。",
+          "aliasOf": "NETEASE_COOKIE"
         },
         {
           "name": "NETEASE_MUSIC_U",
