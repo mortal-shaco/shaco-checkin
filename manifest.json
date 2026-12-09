@@ -4675,8 +4675,7 @@
           "AOLAXING_TASK_IDS",
           "AOLAXING_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "QINGLONG_NOTIFY_DIR"
         ],
         "dryRunEnv": {
           "AOLAXING_DRY_RUN": "1"
@@ -4703,7 +4702,12 @@
         "sideEffects": [
           "配置 AOLAXING_TASK_IDS 时触发对应每日任务完成及服务端关联积分或签到状态变更，具体效果以用户审阅的任务为准。",
           "在线运行且通知开启时发送青龙任务汇总通知。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "AOLAXING_COOKIE": [
+            "AOLAXING"
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -4741,14 +4745,18 @@
           "required": true,
           "sensitive": true,
           "howToGet": "登录百田网奥拉星积分商城，在浏览器开发者工具网络面板查找 service.100bt.com/creditmall 请求，复制请求头 Cookie 完整值。请勿复制到日志或公开仓库。",
-          "format": "每行一个账号的完整 Cookie；不按 &、@ 或分号拆分账号。"
+          "format": "每行一个账号的完整 Cookie；不按 &、@ 或分号拆分账号。",
+          "alternatives": [
+            "AOLAXING"
+          ]
         },
         {
           "name": "AOLAXING",
           "required": false,
           "sensitive": true,
           "howToGet": "兼容上游配置键名，将原 config.json 中 AOLAXING 数组复制为此环境变量；仅在 AOLAXING_COOKIE 未设置时使用。不读取本地私有配置文件。",
-          "format": "JSON 数组，每项为包含 cookie 字段的对象。"
+          "format": "JSON 数组，每项为包含 cookie 字段的对象。",
+          "aliasOf": "AOLAXING_COOKIE"
         },
         {
           "name": "AOLAXING_TASK_IDS",
@@ -10512,7 +10520,14 @@
           "实际运行向百度提交本站 URL 并消耗提交配额；显式 times 大于 1 时重复提交同一清单",
           "实际运行在通知开启且通知模块可用时发送脱敏任务通知",
           "迁移账号向百度官方提交本站 URL；只有明确零条写入并且剩余配额为正时，显式配置的后续尝试才可能执行。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "BAIDU": [
+            "BAIDU_ACCOUNTS",
+            "BAIDU_SUBMIT_ACCOUNTS",
+            "DAILY_ACCOUNTS"
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -10598,8 +10613,9 @@
           "name": "BAIDU_ACCOUNTS",
           "required": false,
           "sensitive": true,
-          "howToGet": "登录百度搜索资源平台验证站点，在普通收录的 API 提交页面获取含 site 和 token 的接口地址，使用 HTTPS。自行提供公开可读取的 UTF-8 URL 列表，每行一条本站 URL。",
-          "format": "每个非空行为一个 JSON 对象，data_url 为 HTTPS 列表地址，submit_url 为 https://data.zz.baidu.com/urls?site=已验证站点地址&token=站点令牌。times 可选整数 1 至 100，默认 1。"
+          "howToGet": "百度搜索资源平台站点账号的旧变量。账号资料及完整 HTTPS 提交地址的获取方式与 BAIDU 相同。",
+          "format": "每个非空行一个含 data_url 和 submit_url 的 JSON 对象，times 可选。与 BAIDU 的逐行 JSON 合用时，同站点同清单只处理一次。此变量非空时跳过 BAIDU 的旧 JSON 数组。",
+          "aliasOf": "BAIDU"
         },
         {
           "name": "BAIDU_SUBMIT_ACCOUNTS",
@@ -36278,8 +36294,8 @@
           "name": "LONGHU_DRY_RUN",
           "required": false,
           "sensitive": false,
-          "howToGet": "离线检查时设置；只校验账号配置并模拟阶段日志，不续期、不签到、不查资料、不真实发送通知。",
-          "format": "1、true、yes、on 开启完全断网预演；默认关闭",
+          "howToGet": "开启全部模式的断网预演，包括主任务、旧抽奖和日月湖只读检查。脚本按 LONGHU_DRY_RUN、LONG_FOR_DRY_RUN 顺序读取首个非关闭值。",
+          "format": "1、true、yes、on 开启。留空、0、false、no、off 跳过当前变量。两者均关闭时正式运行，选中的其他值触发配置错误。",
           "alternatives": [
             "LONG_FOR_DRY_RUN"
           ]
@@ -36317,8 +36333,9 @@
           "name": "LONG_FOR_DRY_RUN",
           "required": false,
           "sensitive": false,
-          "howToGet": "设置为 1 进行完全离线预演，通知也仅预演。",
-          "format": "0 或 1，默认 0"
+          "howToGet": "兼容旧预演变量，同样作用于全部模式。",
+          "format": "与 LONGHU_DRY_RUN 相同。",
+          "aliasOf": "LONGHU_DRY_RUN"
         },
         {
           "name": "LONG_FOR_ENABLE_LOTTERY",
@@ -38739,8 +38756,7 @@
           "MIMOTION_DRY_RUN",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
-          "MIMOTION_PROVIDER",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "MIMOTION_PROVIDER"
         ],
         "dryRunEnv": {
           "MIMOTION_DRY_RUN": "1"
@@ -38764,7 +38780,12 @@
           "正式登录会申请 Zepp 授权及登录令牌。",
           "仅 MIMOTION_ACTION=upload 时上传本人提供的当天运动记录，修改 summary.stp.ttl；其它提供的记录字段保持原样，不合成心率或睡眠数据。",
           "启用通知时调用青龙通知模块发送脱敏汇总，预演禁止联网。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "MIMOTION_ACCOUNTS": [
+            "MIMOTION"
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -38790,14 +38811,18 @@
           "required": true,
           "sensitive": true,
           "howToGet": "在 Zepp Life 注册或绑定手机号、邮箱并设置登录密码；使用 Zepp Life 凭据，不是小米账号密码。在青龙环境变量中填写账号，切勿分享凭据。上传时从本人当天的 Zepp Life 运动同步请求取得 data_json 与 last_deviceid，先对 data_json 做 URL 解码，再放入同一账号 JSON 对象。",
-          "format": "每个非空行一个 手机号或邮箱|密码，仅在第一个 | 分割；也支持每行一个 JSON 对象，字段 phone、password，上传时另需 data_json、last_deviceid，可选 min_step、max_step。data_json 是仅含当天一条记录的数组或 JSON 字符串，必须有非空 data 数组和 summary.stp.ttl；summary 可为对象或 JSON 字符串。 兼容旧 band_data、device_id、last_sync_data_time。含 band_data 的旧记录默认使用华米登录；单一账号可填写 provider=huami 或 zepp。"
+          "format": "每个非空行一个 手机号或邮箱|密码，仅在第一个 | 分割；也支持每行一个 JSON 对象，字段 phone、password，上传时另需 data_json、last_deviceid，可选 min_step、max_step。data_json 是仅含当天一条记录的数组或 JSON 字符串，必须有非空 data 数组和 summary.stp.ttl；summary 可为对象或 JSON 字符串。 兼容旧 band_data、device_id、last_sync_data_time。含 band_data 的旧记录默认使用华米登录；单一账号可填写 provider=huami 或 zepp。",
+          "alternatives": [
+            "MIMOTION"
+          ]
         },
         {
           "name": "MIMOTION",
           "required": false,
           "sensitive": true,
           "howToGet": "可选旧版账号环境变量；仅在 MIMOTION_ACCOUNTS 为空时使用。将原配置中的 MIMOTION 账号数组复制为该环境变量，不再读取 config.json。",
-          "format": "JSON 数组；每个对象支持 phone、password、min_step、max_step；上传仍须本人 data_json、last_deviceid。"
+          "format": "JSON 数组；每个对象支持 phone、password、min_step、max_step；上传仍须本人 data_json、last_deviceid。",
+          "aliasOf": "MIMOTION_ACCOUNTS"
         },
         {
           "name": "MIMOTION_ACTION",

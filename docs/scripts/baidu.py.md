@@ -29,10 +29,12 @@
 
 ### `BAIDU`
 
-- 必填：是（也可设置 `BAIDU_ACCOUNTS`、`BAIDU_SUBMIT_ACCOUNTS`、`DAILY_ACCOUNTS`）
+- 必填：是（也可设置 `BAIDU_SUBMIT_ACCOUNTS`、`DAILY_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：登录百度搜索资源平台，验证自己拥有的站点，在普通收录的 API 提交页面复制含 site 和 token 的提交地址；使用 HTTPS 的 data.zz.baidu.com/urls 地址。自行托管公开的 UTF-8 URL 文本清单，仅包含该站点 URL。不得公开或记录提交令牌。
 - 填写格式：每个非空行是一个 JSON 对象，必填 data_url（HTTPS 文本清单地址）、submit_url（含唯一 site 和 token 的百度 HTTPS 接口地址），可选 times（1 至 100 的整数，默认 1）。不使用 & 或 @ 分隔账号；接口地址内部的 & 保持原样。 旧 BAIDU JSON 数组在 BAIDU_ACCOUNTS 为空时兼容。 也可沿用 DAILY_ACCOUNTS 中的 BAIDU 行。
+- 迁移别名
+  - `BAIDU_ACCOUNTS`：百度搜索资源平台站点账号的旧变量。账号资料及完整 HTTPS 提交地址的获取方式与 BAIDU 相同。 格式：每个非空行一个含 data_url 和 submit_url 的 JSON 对象，times 可选。与 BAIDU 的逐行 JSON 合用时，同站点同清单只处理一次。此变量非空时跳过 BAIDU 的旧 JSON 数组。
 
 ### 可选参数
 
@@ -84,13 +86,6 @@
 - 敏感：否
 - 获取或设置：可选脚本选择列表；设置后仅允许匹配的上架脚本推送。
 - 填写格式：用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。
-
-### `BAIDU_ACCOUNTS`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：登录百度搜索资源平台验证站点，在普通收录的 API 提交页面获取含 site 和 token 的接口地址，使用 HTTPS。自行提供公开可读取的 UTF-8 URL 列表，每行一条本站 URL。
-- 填写格式：每个非空行为一个 JSON 对象，data_url 为 HTTPS 列表地址，submit_url 为 https://data.zz.baidu.com/urls?site=已验证站点地址&token=站点令牌。times 可选整数 1 至 100，默认 1。
 
 ### `BAIDU_SUBMIT_ACCOUNTS`
 
