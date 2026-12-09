@@ -39,35 +39,19 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：官网注册时使用的账号和密码；兼容输入，优先使用 VORTEXA_ACCOUNTS。
-- 填写格式：旧格式每行 账号@密码；用户名在第一个 @ 分割，邮箱在完整邮箱后的 @ 分割，密码剩余内容完整保留。推荐规范 JSON。
-
-### `VORTEXA_ACCOUNT_PASSWORD`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：同 VORTEXA_LOGIN 的兼容别名；兼容输入，优先使用 VORTEXA_ACCOUNTS。
-- 填写格式：同 VORTEXA_LOGIN；两者同时设置时优先 VORTEXA_LOGIN。
+- 填写格式：旧格式每行 账号@密码。用户名在第一个 @ 分割，邮箱在完整邮箱后的 @ 分割，密码剩余内容完整保留。两种名称同时配置时，读取首个非空字符串，VORTEXA_LOGIN 在先。
+- 迁移别名
+  - `VORTEXA_ACCOUNT_PASSWORD`：同 VORTEXA_LOGIN 的兼容别名；兼容输入，优先使用 VORTEXA_ACCOUNTS。 格式：同 VORTEXA_LOGIN；两者同时设置时优先 VORTEXA_LOGIN。
 
 ### `VORTEXA_ACCOUNT`
 
 - 必填：否
 - 敏感：是
 - 获取或设置：本人官网登录账号；兼容输入，优先使用 VORTEXA_ACCOUNTS。
-- 填写格式：每个非空行一个账号，配套 VORTEXA_PASSWORD，非空旧凭据变量行数必须相同。
-
-### `VORTEXA_EMAIL`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：本人官网注册邮箱，VORTEXA_ACCOUNT 的兼容输入；兼容输入，优先使用 VORTEXA_ACCOUNTS。
-- 填写格式：每行一个邮箱，配套 VORTEXA_PASSWORD；优先级 ACCOUNT、EMAIL、USERNAME。
-
-### `VORTEXA_USERNAME`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：本人官网注册用户名，VORTEXA_ACCOUNT 的兼容输入；兼容输入，优先使用 VORTEXA_ACCOUNTS。
-- 填写格式：每行一个用户名，配套 VORTEXA_PASSWORD。
+- 填写格式：每个非空行一个账号，配套 VORTEXA_PASSWORD。按 VORTEXA_ACCOUNT、VORTEXA_EMAIL、VORTEXA_USERNAME 的顺序选择首个非空字符串，再按行解析。非空旧凭据变量的行数须一致。
+- 迁移别名
+  - `VORTEXA_EMAIL`：本人官网注册邮箱，VORTEXA_ACCOUNT 的兼容输入；兼容输入，优先使用 VORTEXA_ACCOUNTS。 格式：每行一个邮箱，配套 VORTEXA_PASSWORD；优先级 ACCOUNT、EMAIL、USERNAME。
+  - `VORTEXA_USERNAME`：本人官网注册用户名，VORTEXA_ACCOUNT 的兼容输入；兼容输入，优先使用 VORTEXA_ACCOUNTS。 格式：每行一个用户名，配套 VORTEXA_PASSWORD。
 
 ### `VORTEXA_PASSWORD`
 
@@ -81,14 +65,9 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：开发者工具中官网 API 请求 Authorization 的 Bearer 值，或登录响应 accessToken；兼容输入，优先使用 VORTEXA_ACCOUNTS。
-- 填写格式：每行一个访问 Token，不含 Bearer 前缀。
-
-### `VORTEXA_ACCESS_TOKEN`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：同 VORTEXA_TOKEN 的兼容别名；兼容输入，优先使用 VORTEXA_ACCOUNTS。
-- 填写格式：同 VORTEXA_TOKEN；优先使用 VORTEXA_TOKEN。
+- 填写格式：每行一个访问令牌，无 Bearer 前缀。两个名称同时设置时，读取首个非空字符串，VORTEXA_TOKEN 在先。
+- 迁移别名
+  - `VORTEXA_ACCESS_TOKEN`：同 VORTEXA_TOKEN 的兼容别名；兼容输入，优先使用 VORTEXA_ACCOUNTS。 格式：同 VORTEXA_TOKEN；优先使用 VORTEXA_TOKEN。
 
 ### `VORTEXA_COOKIE`
 

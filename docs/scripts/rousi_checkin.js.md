@@ -46,7 +46,9 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：在 PushPlus 控制台创建推送令牌；不需要额外通知时不要设置。
-- 填写格式：单个 PushPlus 令牌；兼容旧变量 pushplus_token。
+- 填写格式：一个 PushPlus 令牌。只在规范变量为空时读取旧变量。
+- 迁移别名
+  - `pushplus_token`：兼容旧 PushPlus 通知令牌名称。PUSHPLUS_TOKEN 非空时优先使用规范名称。 格式：一个 PushPlus 令牌。
 
 ### `PUSHPLUS_TYPE`
 
