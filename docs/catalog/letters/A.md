@@ -1,6 +1,6 @@
 # 字母索引 · A
 
-共 **34** 个脚本。返回 [`目录首页`](../README.md)。
+共 **35** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -245,6 +245,14 @@
 <td nowrap>31 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/auto_sign.py.md">auto_sign.py.md</a>（<code>docs/scripts/auto_sign.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>棱角论坛每日签到</td>
+<td><code>scripts/auto_signin.py</code></td>
+<td><code>python3 scripts/auto_signin.py</code></td>
+<td nowrap>3 8 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/auto_signin.py.md">auto_signin.py.md</a>（<code>docs/scripts/auto_signin.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>SakuraFRP每日签到</td>

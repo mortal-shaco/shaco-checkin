@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **315** 个脚本。返回 [`目录首页`](../README.md)。
+共 **317** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -253,6 +253,14 @@
 <td nowrap>31 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/auto_sign.py.md">auto_sign.py.md</a>（<code>docs/scripts/auto_sign.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>棱角论坛每日签到</td>
+<td><code>scripts/auto_signin.py</code></td>
+<td><code>python3 scripts/auto_signin.py</code></td>
+<td nowrap>3 8 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/auto_signin.py.md">auto_signin.py.md</a>（<code>docs/scripts/auto_signin.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>SakuraFRP每日签到</td>
@@ -2109,6 +2117,14 @@
 <td nowrap>0 5 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/task_d530fa58.py.md">task_d530fa58.py.md</a>（<code>docs/scripts/task_d530fa58.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>天津大学算力平台签到</td>
+<td><code>scripts/task_d5dc11e0.js</code></td>
+<td><code>node scripts/task_d5dc11e0.js</code></td>
+<td nowrap>32 8 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/task_d5dc11e0.js.md">task_d5dc11e0.js.md</a>（<code>docs/scripts/task_d5dc11e0.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>Cafe123 每日签到</td>
