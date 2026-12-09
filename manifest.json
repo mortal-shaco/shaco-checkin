@@ -21821,6 +21821,15 @@
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR"
         ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "DDNSTO_ACCOUNTS": [
+            [
+              "ddns_userid",
+              "ddns_cookie"
+            ]
+          ]
+        },
         "dryRunEnv": {
           "DDNSTO_DRY_RUN": "1"
         },
@@ -21847,16 +21856,7 @@
           "真实执行时创建七天免费套餐订单",
           "真实执行时将订单套餐绑定到指定路由器并延长套餐到期时间",
           "启用通知且青龙模块可用时发送脱敏任务通知"
-        ],
-        "requiredEnvAlternatives": {},
-        "requiredEnvAlternativeGroups": {
-          "DDNSTO_ACCOUNTS": [
-            [
-              "ddns_userid",
-              "ddns_cookie"
-            ]
-          ]
-        }
+        ]
       },
       "postReview": {
         "decision": "pending",
@@ -21864,7 +21864,7 @@
       },
       "displayName": "DDNSTO七天免费续费",
       "path": "scripts/ddnsto.py",
-      "sha256": "4d768b042c84cd4745c0bbfb8edab85918b0831214f190699c5aa6d467b46663",
+      "sha256": "9fddd9d38feb793ae0b1934e339e8ceb7ccfa38798e6097d263ff808d9c72c95",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -21882,7 +21882,7 @@
           "required": true,
           "sensitive": true,
           "howToGet": "登录 DDNSTO 官网设备页面，在浏览器开发者工具网络面板复制 www.ddnsto.com 请求的完整 Cookie（含 csrftoken）。先申请一次七天免费套餐，从 /api/user/routers/路由器ID/ 请求路径取路由器ID；该值不是登录用户ID。可用兼容旧变量代替。正式执行会申请七天免费套餐并绑定到所配置的路由器。",
-          "format": "每个非空行填写 路由器ID|完整Cookie；仅在首个 | 分隔，同一行内 Cookie 原样保留，不用 & 或 @ 分隔账号。规范变量有非空内容时优先按名单读取，格式错误会报错。规范变量未设置、为空或只有空白时，读取完整旧变量组 ddns_userid 和 ddns_cookie。",
+          "format": "每个非空行填写 路由器ID|完整Cookie；仅在首个 | 分隔，同一行内 Cookie 原样保留，不用 & 或 @ 分隔账号。规范变量有非空内容时优先按名单读取，格式错误会报错。规范变量未设置、为空或只有空白时，读取完整旧变量组 ddns_userid 和 ddns_cookie。去掉字段首尾空白后，路由器 ID 和完整 Cookie 均相同时，只运行第一条有效记录。",
           "alternativeGroups": [
             [
               "ddns_userid",
@@ -21936,7 +21936,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行一个账号，使用 路由器ID|完整Cookie，仅按首个 | 拆分；各账号独立执行，任一账号失败整体非零退出。兼容旧变量仅支持单账号。"
+        "rule": "每个非空行一个账号，使用 路由器ID|完整Cookie，仅按首个 | 拆分；各账号独立执行，任一账号失败整体非零退出。兼容旧变量仅支持单账号。去重时按整段 Cookie 比较，字段顺序不变。坏行仍计入原有失败统计。"
       },
       "dependencies": [],
       "features": [
@@ -21966,20 +21966,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/e7b851436459bf8f",
-        "candidateSha256": "e3c89345ff8c9820e7824e5b16dff96ac0228c99afed24bc06d91214a6fd719b"
+        "candidateSha256": "909af179d2b6e9e21779efb632e7bbaadc0c58e9ace3b4d920e69a7bb4ce00dd"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "e3c89345ff8c9820e7824e5b16dff96ac0228c99afed24bc06d91214a6fd719b",
-        "releaseSha256": "4d768b042c84cd4745c0bbfb8edab85918b0831214f190699c5aa6d467b46663",
+        "validatedSha256": "909af179d2b6e9e21779efb632e7bbaadc0c58e9ace3b4d920e69a7bb4ce00dd",
+        "releaseSha256": "9fddd9d38feb793ae0b1934e339e8ceb7ccfa38798e6097d263ff808d9c72c95",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:16.710206+00:00",
+          "approvedAt": "2026-12-09T19:55:57.979542+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "e3c89345ff8c9820e7824e5b16dff96ac0228c99afed24bc06d91214a6fd719b",
-          "toCandidateSha256": "4d768b042c84cd4745c0bbfb8edab85918b0831214f190699c5aa6d467b46663",
+          "fromCandidateSha256": "909af179d2b6e9e21779efb632e7bbaadc0c58e9ace3b4d920e69a7bb4ce00dd",
+          "toCandidateSha256": "9fddd9d38feb793ae0b1934e339e8ceb7ccfa38798e6097d263ff808d9c72c95",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

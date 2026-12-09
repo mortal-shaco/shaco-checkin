@@ -547,7 +547,23 @@ class Client:
 def accounts_from_env():
     value = os.environ.get('DDNSTO_ACCOUNTS', '')
     if value.strip():
-        return [line.strip() for line in value.splitlines() if line.strip()]
+        accounts = []
+        seen = set()
+        for row in value.splitlines():
+            line = row.strip()
+            if not line:
+                continue
+            try:
+                router, cookie, _ = parse_account(line)
+            except TaskError:
+                pass
+            else:
+                key = (router, cookie)
+                if key in seen:
+                    continue
+                seen.add(key)
+            accounts.append(line)
+        return accounts
     router = os.environ.get('ddns_userid', '').strip()
     cookie = os.environ.get('ddns_cookie', '').strip()
     if router or cookie:
