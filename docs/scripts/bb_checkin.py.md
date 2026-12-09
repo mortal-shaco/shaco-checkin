@@ -21,16 +21,16 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `BB_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可设置 `BB_CONFIG`）
 - 敏感：是
 - 获取或设置：浏览器登录 https://breezeblue.ai，打开开发者工具的网络面板，刷新后选择本站 /api/me 请求，复制请求标头 Cookie 的完整值。也可填写已注册邮箱账号的邮箱和密码，Google 登录账号请使用 Cookie。使用单行 cURL 时，请确认来源是本站请求。遇到人机验证，请先在浏览器完成后重新获取 Cookie。
-- 填写格式：每个非空行一个账号。支持原始 Cookie、Cookie: 请求头、单行 Copy as cURL、邮箱|密码（仅按首个 | 分割），或单行 JSON 对象。JSON 字段为 cookie、email、password、enabled（布尔值，默认启用）、reward_tier（留空由服务端定档，或 standard、discord）。同一对象可同时配置 Cookie 与邮箱密码供失效后重登。账号之间只能换行，不使用 & 或 @ 分隔。
+- 填写格式：每个非空行一个账号。支持原始 Cookie、Cookie: 请求头、单行 Copy as cURL、邮箱|密码（仅按首个 | 分割），或单行 JSON 对象。JSON 字段为 cookie、email、password、enabled（布尔值，默认启用）、reward_tier（留空由服务端定档，或 standard、discord）。同一对象可同时配置 Cookie 与邮箱密码供失效后重登。账号之间只能换行，不使用 & 或 @ 分隔。如需沿用旧配置文件，请取消设置 BB_ACCOUNTS。直接运行脚本时，只要此变量存在，即使内容为空或格式错误，也会优先处理此变量并且不读取旧文件。
 
 ### 可选参数
 
@@ -38,8 +38,8 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：可选旧版 config.json 的显式路径；仅兼容已有配置，推荐迁移至 BB_ACCOUNTS。不会写入或迁移文件。
-- 填写格式：仅在 BB_ACCOUNTS 未设置时读取。支持旧版单账号对象或含 accounts 数组的对象；支持 cookie、email、password、enabled、reward_tier，忽略历史结果。
+- 获取或设置：沿用已有 BreezeBlue 私有 config.json 时，填写执行用户可读取的文件路径，并取消设置 BB_ACCOUNTS。脚本只读取该文件。文件找不到、无法读取或格式错误时，按配置错误处理。
+- 填写格式：填写本地 JSON 路径。文件支持旧版单账号对象或含非空 accounts 数组的对象。账号字段和奖励档位沿用原配置。
 
 ### `BB_ACTION`
 
