@@ -3199,8 +3199,7 @@
           "SUYING_PASSWORD",
           "SUYING_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "QINGLONG_NOTIFY_DIR"
         ],
         "dryRunEnv": {
           "SUYING_DRY_RUN": "1"
@@ -3225,7 +3224,16 @@
           "正式模式通过登录建立网站会话。",
           "正式模式执行每日签到，可能增加网站赠送流量或签到记录。",
           "正式模式调用青龙通知渠道发送脱敏任务总结，可通过 QINGLONG_NOTIFY 关闭。"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "SUYING_ACCOUNTS": [
+            [
+              "SUYING_USERNAME",
+              "SUYING_PASSWORD"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -3250,8 +3258,14 @@
           "name": "SUYING_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "从本人速鹰666网站注册或账户资料取得登录邮箱，密码使用本人网站登录密码。在青龙环境变量中填写每行一个账号。旧版单账号可改用 SUYING_USERNAME 与 SUYING_PASSWORD，两项必须同时设置；新变量存在时优先使用新变量。",
-          "format": "每个非空行：登录邮箱|密码。只按第一个 | 分割，后续密码内容保留；不使用 & 或 @ 分隔账号。"
+          "howToGet": "使用本人速鹰666登录邮箱及密码，每行填写一个账号。沿用旧版单账号时同时设置 SUYING_USERNAME 与 SUYING_PASSWORD，并取消设置 SUYING_ACCOUNTS。规范变量只要存在便优先，即使值为空。",
+          "format": "每个非空行：登录邮箱|密码。只按第一个 | 分割，后续密码内容保留；不使用 & 或 @ 分隔账号。",
+          "alternativeGroups": [
+            [
+              "SUYING_USERNAME",
+              "SUYING_PASSWORD"
+            ]
+          ]
         },
         {
           "name": "SUYING_USERNAME",
@@ -38837,8 +38851,7 @@
           "MIFAN_LOCAL_TEXT",
           "MIFAN_STATE_DIR",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "QINGLONG_NOTIFY_DIR"
         ],
         "dryRunEnv": {
           "MIFAN_DRY_RUN": "1"
@@ -38873,7 +38886,16 @@
           "显式补签改变历史签到状态并可能消耗资源",
           "正式执行点赞或评论后保存本地账号进度",
           "通知启用且可用时向已配置青龙渠道发送脱敏摘要"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "MIFAN_ACCOUNTS": [
+            [
+              "MIFAN_USER",
+              "MIFAN_PASSWORD"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -38898,14 +38920,20 @@
           "name": "MIFAN_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "使用账号登录名和本人密码，可同时保留旧账号配置。相同登录名优先使用此项。",
-          "format": "每个非空行一个账号，用户名|密码；只在第一个竖线分割，密码后续竖线保留；用户名不能含竖线。"
+          "howToGet": "使用本人登录名和密码。只沿用旧配置时可同时填写 MIFAN_USER 与 MIFAN_PASSWORD，非空行数须相同。新旧名单可并用，同一登录名优先使用规范配置。",
+          "format": "每个非空行一个账号，用户名|密码；只在第一个竖线分割，密码后续竖线保留；用户名不能含竖线。",
+          "alternativeGroups": [
+            [
+              "MIFAN_USER",
+              "MIFAN_PASSWORD"
+            ]
+          ]
         },
         {
           "name": "MIFAN_USER",
           "required": false,
           "sensitive": true,
-          "howToGet": "旧登录名列表，与 MIFAN_PASSWORD 逐行配对。保留规范配置未覆盖的账号。",
+          "howToGet": "旧登录名列表。与 MIFAN_PASSWORD 的非空行逐一配对，数量必须相同；保留规范配置未覆盖的账号。",
           "format": "每个非空行一个用户名；不支持旧版分号多账号分隔。"
         },
         {
@@ -38913,7 +38941,7 @@
           "required": false,
           "sensitive": true,
           "howToGet": "与 MIFAN_USER 逐行配对，密码中的空格和后续竖线按原文保留。",
-          "format": "每个非空行一个密码，行数必须与用户名一致。"
+          "format": "每个非空行一个密码，非空行数须与旧登录名一致。保留原有空格与后续竖线。"
         },
         {
           "name": "MIFAN_TASKS",
