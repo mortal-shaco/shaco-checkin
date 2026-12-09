@@ -38209,7 +38209,16 @@
         "sideEffects": [
           "正式模式向服务端发起每日签到，领取该接口自动发放的签到奖励。",
           "正式模式且通知被启用时，通过已有青龙通知组件向已配置渠道发送脱敏任务摘要。"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "MEDIASTORM_ACCOUNTS": [
+            [
+              "ACCESS_TOKEN",
+              "SESSION_ID"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -38266,21 +38275,27 @@
           "name": "MEDIASTORM_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "登录微信影视飓风会员小程序，使用本人授权的 HTTPS 抓包工具查看签到请求 checkinV2.json：查询参数 access_token 为第一项，Extra-Data 请求头 JSON 的 sid 为第二项。同一行必须取自同一账号同一次会话；失效后重新登录抓取，勿分享抓包。此变量为规范凭据入口；未设置时才兼容旧参数。",
-          "format": "每个非空行一个账号：access_token|sid；只按第一个 | 分割，不使用 & 或 @ 分隔账号；两项不能为空或含首尾空白及控制字符。"
+          "howToGet": "登录微信影视飓风会员小程序，使用本人授权的 HTTPS 抓包工具查看签到请求 checkinV2.json：查询参数 access_token 为第一项，Extra-Data 请求头 JSON 的 sid 为第二项。同一行必须取自同一账号同一次会话；失效后重新登录抓取，勿分享抓包。此变量为规范凭据入口；未设置时才兼容旧参数。直接运行脚本时，此变量即使设为空也会阻止回退。脚本同目录的 .env 只补足进程中未设置的凭据变量。通过看板填写凭据时，就绪检查依据填入的环境变量。",
+          "format": "每个非空行一个账号：access_token|sid；只按第一个 | 分割，不使用 & 或 @ 分隔账号；两项不能为空或含首尾空白及控制字符。",
+          "alternativeGroups": [
+            [
+              "ACCESS_TOKEN",
+              "SESSION_ID"
+            ]
+          ]
         },
         {
           "name": "ACCESS_TOKEN",
           "required": false,
           "sensitive": true,
-          "howToGet": "旧版单账号兼容参数：取自上述签到请求 URL 的 access_token 查询参数；必须与 SESSION_ID 配套，且仅在未设置 MEDIASTORM_ACCOUNTS 时生效。",
+          "howToGet": "旧版单账号兼容参数：取自上述签到请求 URL 的 access_token 查询参数；必须与 SESSION_ID 配套，且仅在未设置 MEDIASTORM_ACCOUNTS 时生效。沿用旧版配置时，请确认进程和脚本同目录 .env 均未配置 MEDIASTORM_ACCOUNTS。",
           "format": "单个账号的访问令牌，不含参数名或 URL。"
         },
         {
           "name": "SESSION_ID",
           "required": false,
           "sensitive": true,
-          "howToGet": "旧版单账号兼容参数：取自同一签到请求 Extra-Data JSON 的 sid；必须与 ACCESS_TOKEN 配套，且仅在未设置 MEDIASTORM_ACCOUNTS 时生效。",
+          "howToGet": "旧版单账号兼容参数：取自同一签到请求 Extra-Data JSON 的 sid；必须与 ACCESS_TOKEN 配套，且仅在未设置 MEDIASTORM_ACCOUNTS 时生效。沿用旧版配置时，两项须来自同一账号的同一次会话。",
           "format": "单个账号的会话值，不含字段名或整个请求头。"
         },
         {
@@ -47760,7 +47775,13 @@
           "凭据失效时调用 QuWork 登录续期接口，并将新凭据缓存到本地",
           "在本地维护以奖励周期为单位的防重记录及文件锁",
           "启用青龙通知后发送脱敏任务摘要"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "QUWORK_ACCOUNTS": [
+            "QUWORK_ACCESS_TOKEN"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -47808,14 +47829,17 @@
           "required": true,
           "sensitive": true,
           "howToGet": "在自己的设备登录 QuWork 官方客户端。使用本地 SQLite 查看工具以只读模式打开 qurwork-desktop.sqlite，查看 auth_session 表中 id=1 且 schema_version=2 的 session_json，从中提取 accessToken、access_token 或 token。Windows 的数据库通常位于 %APPDATA%/qurwork-desktop/，macOS 位于 ~/Library/Application Support/qurwork-desktop/，Linux 位于 $XDG_CONFIG_HOME/qurwork-desktop/ 或 ~/.config/qurwork-desktop/。仅将访问凭据填入青龙环境变量，避免复制整个会话或其中的模型密钥。",
-          "format": "每个非空行填写一个账号的访问凭据，可带 Bearer 前缀。需要按账号指定代理时，每行可填一个含 accessToken 和 proxy 的 JSON 对象。兼容旧版会话对象、账号数组或含 accounts 的导出对象。优先使用此变量。"
+          "format": "每个非空行填写一个账号的访问凭据，可带 Bearer 前缀。需要按账号指定代理时，每行可填一个含 accessToken 和 proxy 的 JSON 对象。兼容旧版会话对象、账号数组或含 accounts 的导出对象。优先使用此变量。只有此变量未设置或只含空白时，才读取旧版 QUWORK_ACCESS_TOKEN。非空的空账号数组和格式错误的规范变量均会阻止回退。",
+          "alternatives": [
+            "QUWORK_ACCESS_TOKEN"
+          ]
         },
         {
           "name": "QUWORK_ACCESS_TOKEN",
           "required": false,
           "sensitive": true,
           "howToGet": "按 QUWORK_ACCOUNTS 的步骤获取 QuWork 访问凭据。此旧变量在 QUWORK_ACCOUNTS 为空时生效。",
-          "format": "单个访问凭据，兼容每行一个账号。"
+          "format": "每个非空行填写一个访问凭据，可带 Bearer 前缀。旧变量逐行按文本读取。JSON 账号对象、数组和账号专属代理请继续放在 QUWORK_ACCOUNTS。"
         },
         {
           "name": "QUWORK_QUERY_ONLY",

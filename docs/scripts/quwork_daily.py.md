@@ -18,16 +18,16 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `QUWORK_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可设置 `QUWORK_ACCESS_TOKEN`）
 - 敏感：是
 - 获取或设置：在自己的设备登录 QuWork 官方客户端。使用本地 SQLite 查看工具以只读模式打开 qurwork-desktop.sqlite，查看 auth_session 表中 id=1 且 schema_version=2 的 session_json，从中提取 accessToken、access_token 或 token。Windows 的数据库通常位于 %APPDATA%/qurwork-desktop/，macOS 位于 ~/Library/Application Support/qurwork-desktop/，Linux 位于 $XDG_CONFIG_HOME/qurwork-desktop/ 或 ~/.config/qurwork-desktop/。仅将访问凭据填入青龙环境变量，避免复制整个会话或其中的模型密钥。
-- 填写格式：每个非空行填写一个账号的访问凭据，可带 Bearer 前缀。需要按账号指定代理时，每行可填一个含 accessToken 和 proxy 的 JSON 对象。兼容旧版会话对象、账号数组或含 accounts 的导出对象。优先使用此变量。
+- 填写格式：每个非空行填写一个账号的访问凭据，可带 Bearer 前缀。需要按账号指定代理时，每行可填一个含 accessToken 和 proxy 的 JSON 对象。兼容旧版会话对象、账号数组或含 accounts 的导出对象。优先使用此变量。只有此变量未设置或只含空白时，才读取旧版 QUWORK_ACCESS_TOKEN。非空的空账号数组和格式错误的规范变量均会阻止回退。
 
 ### 可选参数
 
@@ -36,7 +36,7 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：按 QUWORK_ACCOUNTS 的步骤获取 QuWork 访问凭据。此旧变量在 QUWORK_ACCOUNTS 为空时生效。
-- 填写格式：单个访问凭据，兼容每行一个账号。
+- 填写格式：每个非空行填写一个访问凭据，可带 Bearer 前缀。旧变量逐行按文本读取。JSON 账号对象、数组和账号专属代理请继续放在 QUWORK_ACCOUNTS。
 
 ### `QUWORK_QUERY_ONLY`
 
