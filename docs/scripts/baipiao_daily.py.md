@@ -17,13 +17,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `BAIPIAO_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可设置 `BAIPIAO_SESSION`）
 - 敏感：是
 - 获取或设置：在浏览器登录自己的 Baipiao 账号。打开开发者工具，在应用或存储面板的 Cookie 中复制当前站点的 bitapi_session 值。也可在网络面板查看该站点已登录请求的 Cookie 或 Authorization 请求头。为每个账号填写一行，备注可留空。
 - 填写格式：每行填写 备注|bitapi_session。竖线右侧可填写原始会话值、带 Bearer 前缀的会话值或包含 bitapi_session 的 Cookie 请求头。
@@ -35,7 +35,7 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：旧版单账号输入。按 BAIPIAO_ACCOUNTS 的说明获取当前账号的 bitapi_session，留空 BAIPIAO_ACCOUNTS 后填写此变量。
-- 填写格式：填写单个会话值。兼容 Bearer 前缀或包含 bitapi_session 的 Cookie 请求头。
+- 填写格式：仅在 BAIPIAO_ACCOUNTS 为空时，BAIPIAO_SESSION 可单独提供一个账号的会话。兼容原始值、Bearer 前缀或包含 bitapi_session 的 Cookie 请求头；不接受多账号行，也不与规范账号列表拼接。
 
 ### `BAIPIAO_BASE_URL`
 

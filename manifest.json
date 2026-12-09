@@ -11131,7 +11131,13 @@
         "sideEffects": [
           "签到模式下，仅在总览明确显示今日未签到时提交签到。服务端可能登记当日签到并发放奖励。",
           "开启通知后，非预演运行可能通过青龙发送脱敏汇总。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "BAIPIAO_ACCOUNTS": [
+            "BAIPIAO_SESSION"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -11169,14 +11175,17 @@
           "required": true,
           "sensitive": true,
           "howToGet": "在浏览器登录自己的 Baipiao 账号。打开开发者工具，在应用或存储面板的 Cookie 中复制当前站点的 bitapi_session 值。也可在网络面板查看该站点已登录请求的 Cookie 或 Authorization 请求头。为每个账号填写一行，备注可留空。",
-          "format": "每行填写 备注|bitapi_session。竖线右侧可填写原始会话值、带 Bearer 前缀的会话值或包含 bitapi_session 的 Cookie 请求头。"
+          "format": "每行填写 备注|bitapi_session。竖线右侧可填写原始会话值、带 Bearer 前缀的会话值或包含 bitapi_session 的 Cookie 请求头。",
+          "alternatives": [
+            "BAIPIAO_SESSION"
+          ]
         },
         {
           "name": "BAIPIAO_SESSION",
           "required": false,
           "sensitive": true,
           "howToGet": "旧版单账号输入。按 BAIPIAO_ACCOUNTS 的说明获取当前账号的 bitapi_session，留空 BAIPIAO_ACCOUNTS 后填写此变量。",
-          "format": "填写单个会话值。兼容 Bearer 前缀或包含 bitapi_session 的 Cookie 请求头。"
+          "format": "仅在 BAIPIAO_ACCOUNTS 为空时，BAIPIAO_SESSION 可单独提供一个账号的会话。兼容原始值、Bearer 前缀或包含 bitapi_session 的 Cookie 请求头；不接受多账号行，也不与规范账号列表拼接。"
         },
         {
           "name": "BAIPIAO_BASE_URL",
@@ -66786,7 +66795,16 @@
         "sideEffects": [
           "正式运行时向东方 Portal 提交登录会话与每日签到，并退出会话，改变账号当日签到状态",
           "启用通知且匹配策略时，通过青龙 notify 发送脱敏账号统计"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "TOUHOU_ACCOUNTS": [
+            [
+              "TOUHOU_EMAIL",
+              "TOUHOU_PASSWD"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -66811,8 +66829,14 @@
           "name": "TOUHOU_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "在 https://portal.touhou.tel 注册东方 Portal 账号并确认可登录用户中心。将登录邮箱与密码写入青龙环境变量；不要把凭据发给他人或写入公开仓库、日志、通知。",
-          "format": "每个非空行一个账号，写成「邮箱|密码」，仅在首个竖线处拆分，密码中后续竖线原样保留。不使用换行以外的符号分隔账号。"
+          "howToGet": "使用本人东方 Portal 的登录邮箱和密码。规范账号名单为空或全为空白时，也可同时设置 TOUHOU_EMAIL 与 TOUHOU_PASSWD 运行单个账号。",
+          "format": "每个非空行一个账号，写成「邮箱|密码」，仅在首个竖线处拆分，密码中后续竖线原样保留。不使用换行以外的符号分隔账号。",
+          "alternativeGroups": [
+            [
+              "TOUHOU_EMAIL",
+              "TOUHOU_PASSWD"
+            ]
+          ]
         },
         {
           "name": "TOUHOU_EMAIL",
