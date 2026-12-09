@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/agentrouter.py`
 - 青龙命令：`python3 scripts/agentrouter.py`
 - 建议 Cron：`17 1 * * *`
-- 发布哈希：`949308c77e5575c1008535649c111f8484e8086e96ea30ee50f385b641cea782`
+- 发布哈希：`8e4c11b8fa1607bfdbc430cdb510c70facf1bd83eb13bb6ff2dacb4502362ef3`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -27,6 +27,8 @@
 - 通过 diagnose 模式单独读取站点公开状态和额度换算单位，无需登录账号。
 - 兼容上游密码账号数组、显式 JSON 配置文件及冒号分隔文本，支持可选请求超时和运行预算。
 - 终端显示通过校验的官方账号名称或公开编号，发送的通知和机器诊断使用账号序号。
+- 同一脚本的 balance 模式使用已有站点会话和公开用户编号查询余额，无需重新登录。核对官方账号、余额和已用额度，并在返回时显示签到状态。可用 --only 按配置序号选择账号。
+- 支持通过 --no-notify 关闭当次通知，沿用青龙全局开关和脚本名单。
 
 ## 环境变量与参数
 
@@ -36,23 +38,17 @@
 
 ### `AGENTROUTER_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可同时设置 `AGENTROUTER_USERNAME` 和 `AGENTROUTER_PASSWORD`）
 - 敏感：是
-- 获取或设置：GitHub 登录方式：先在浏览器登录 GitHub 并手动完成 AgentRouter 授权，从开发者工具 Application/Cookies/github.com 复制 user_session 值。密码登录方式：从本人 AgentRouter 登录页确认用户名或邮箱，使用本人设置的站点登录密码。可选 cookies 从本站开发者工具 Cookies 获取，user_id 从本人用户信息接口取得。 Cookie 只填写对应站点的值，避免混用 GitHub 和 AgentRouter 的登录态。
-- 填写格式：默认每个非空行填写一个 GitHub user_session 值或 JSON 账号对象。GitHub 对象必填 github_session；密码对象必填 username（兼容 email）和 password，密码原样保留。auth_method 可选 github 或 password，默认有 github_session 时使用 GitHub。兼容 account_name、base_url、user_id、proxy、verify；cookies 可选本站 Cookie 字符串或名称到值的对象，用于签到前额度查询。配套字段置于同一对象。旧配置可显式传入 --password-lines，每行填写 标签|用户名|密码，密码中的竖线及首尾空格原样保留。 兼容上游密码文本时加 --colon-lines，每行填写 用户名:密码，只在第一个冒号处分割。
+- 获取或设置：GitHub 登录：在浏览器登录 GitHub 并手动完成 AgentRouter 授权后，从开发者工具的 github.com Cookie 复制本人 user_session 的值。密码登录：从本人 AgentRouter 登录页确认用户名或邮箱，使用本人设置的登录密码。余额查询或签到前对照：登录同一 AgentRouter 站点，从开发者工具复制本站 Cookie，从用户信息接口确认本人公开用户编号。请将凭据仅保存在本人管理的青龙面板。
+- 填写格式：每个非空行填写一个 GitHub user_session 值或 JSON 账号对象。GitHub 对象填写 github_session，密码对象填写 username（兼容 email）和 password。auth_method 可选 github 或 password，默认有 github_session 时使用 GitHub。兼容 account_name、base_url、user_id、proxy、verify。可将本站 cookies 填写为 Cookie 字符串或名称到值的对象。显式运行 balance 时，同一对象必填含 session 的 cookies 和公开 user_id，可用 auth_method 为 session 的仅查询对象。旧浏览器账号名称须换成本人实际凭据。旧密码文本可用 --password-lines 读取 标签|用户名|密码，或用 --colon-lines 读取 用户名:密码，保留密码中的分隔符与首尾空格。
 - 迁移别名
   - `AGENTROUTER_USERNAME`：从本人 AgentRouter 登录页确认用户名或邮箱。仅在账号变量和配置文件均未指定时，与 AGENTROUTER_PASSWORD 配对使用。 格式：单个账号的用户名或邮箱。
+  - `AGENTROUTER_PASSWORD`：使用本人设置的 AgentRouter 登录密码。仅在账号变量和配置文件均未指定时，与 AGENTROUTER_USERNAME 配对使用。 格式：同一账号的站点密码，保留首尾空格和竖线。
   - `AGENTROUTER_CONFIG`：可选，从本人已有的账号配置文件取得路径。两个账号列表环境变量均未配置时使用，此输入优先于单账号兼容变量。 格式：本地 JSON 文件路径，可使用 --config 指定。兼容 agentrouter.accounts 数组和上游顶层 accounts 数组；顶层配置可另含 base_url、request_timeout、budget_seconds。文件中的账号字段与逐行 JSON 对象相同。
   - `AGENTROUTER_ACCOUNTS_JSON`：可选迁移输入，从本人上游签到脚本的账号 JSON 设置复制。与逐行设置同时提供时合并处理。 格式：JSON 对象数组；每项填写本人用户名或邮箱及密码，支持逐行 JSON 对象的附加字段。同站点相同凭据优先保留逐行配置。
 
 ### 可选参数
-
-### `AGENTROUTER_PASSWORD`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：使用本人设置的 AgentRouter 登录密码。仅在账号变量和配置文件均未指定时，与 AGENTROUTER_USERNAME 配对使用。
-- 填写格式：同一账号的站点密码，保留首尾空格和竖线。
 
 ### `AGENTROUTER_BASE_URL`
 
@@ -151,17 +147,17 @@
 
 ## 多账号
 
-每个非空行一个账号，默认填写 GitHub 登录态值或 JSON 对象；同账号的配套字段写在同一对象内。可用 --password-lines 或 --colon-lines 读取密码文本，可用 --only 按配置顺序选定单个账号。逐行设置与上游 JSON 账号数组合并，去除同站点相同凭据的重复提交。各账号独立核验，遇限流或风控停止继续请求，任一账号失败则整体非零退出。
+每个非空行一个账号，默认填写 GitHub 登录态值或 JSON 对象；同账号的配套字段写在同一对象内。可用 --password-lines 或 --colon-lines 读取密码文本，可用 --only 按配置顺序选定单个账号。逐行设置与上游 JSON 账号数组合并，去除同站点相同凭据的重复提交。各账号独立核验，遇限流或风控停止继续请求，任一账号失败则整体非零退出。余额查询也支持 --only，按同一站点、公开用户编号和相同站点会话去重。
 
 ## 验证与兼容性
 
-SHA-256 `949308c77e5575c1008535649c111f8484e8086e96ea30ee50f385b641cea782`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/81684dd327c48211`。
+SHA-256 `8e4c11b8fa1607bfdbc430cdb510c70facf1bd83eb13bb6ff2dacb4502362ef3`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/81684dd327c48211`。
 
 ## 副作用与风险
 
 - 重新登录 AgentRouter，创建登录会话并可能发放当日签到额度。
 - 仅显式启用 AGENTROUTER_ALLOW_AUTHORIZE 后可提交 GitHub 首次应用授权。
-- 站点可能在旧会话用户信息请求期间发放当日签到额度。
+- 站点可能在读取旧会话用户信息时发放当日签到额度。手动运行 balance 时也会请求此接口。
 - 正式运行按 QINGLONG_NOTIFY 与任务选择设置发送青龙脱敏通知。
 
 ## 许可证与来源

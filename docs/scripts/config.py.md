@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/config.py`
 - 青龙命令：`python3 scripts/config.py`
 - 建议 Cron：`26 9 * * *`
-- 发布哈希：`a014ddfebe3941a3753397ef2362343dbee30c19d8cf39fe1b049c549beea021`
+- 发布哈希：`7e9fb2bb76ebfbf60d7b3525f69142d987d473aed3f92145031c993b6bd1a66d`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -19,46 +19,25 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `MEIMODU_ACCOUNT`
 
-- 必填：是
+- 必填：是（也可同时设置 （`EMAIL` 或 `MEIMODU_EMAIL`） 和 （`PASSWORD` 或 `MEIMODU_PASSWORD`））
 - 敏感：是
 - 获取或设置：打开魅魔 AI（Meimodu / Meimoai，默认 https://www.sexyai.ai/ ）注册并登录。方式一：浏览器开发者工具复制发往该站点的完整 Cookie，按 cookie:完整Cookie 写入；方式二：使用网站注册邮箱与密码，按 邮箱#密码 写入。不要把凭据发给他人或写入公开仓库、日志、通知。
-- 填写格式：每个非空行一个账号。支持：邮箱#密码；cookie:完整Cookie；邮箱#密码#cookie:完整Cookie；或直接粘贴 Cookie 字符串。账号之间只用换行分隔，不使用 &、@ 或 &&。仅在第一个 # 处分割邮箱与后续字段。
+- 填写格式：每个非空行一个账号。支持：邮箱#密码；cookie:完整Cookie；邮箱#密码#cookie:完整Cookie；或直接粘贴 Cookie 字符串。账号之间只用换行分隔，不使用 &、@ 或 &&。仅在第一个 # 处分割邮箱与后续字段。 同一组重复凭据只处理一次。
+- 迁移别名
+  - `EMAIL`：上游兼容别名；未设置 MEIMODU_ACCOUNT 时，可与 PASSWORD 组成单账号登录。优先使用规范变量 MEIMODU_ACCOUNT。 格式：单个账号邮箱；需同时提供 PASSWORD。
+  - `MEIMODU_EMAIL`：兼容既有 MEIMODU_EMAIL 输入。规范账号名单优先。 格式：单个账号邮箱；需同时提供 PASSWORD。
+  - `PASSWORD`：上游兼容别名；未设置 MEIMODU_ACCOUNT 时，可与 EMAIL 组成单账号登录。优先使用规范变量 MEIMODU_ACCOUNT。 格式：单个账号密码；需同时提供 EMAIL。
+  - `MEIMODU_PASSWORD`：兼容既有 MEIMODU_PASSWORD 输入。规范账号名单优先。 格式：单个账号密码；需同时提供 EMAIL。
+  - `COOKIE`：上游兼容别名；未设置 MEIMODU_ACCOUNT 时可读此变量作为单账号 Cookie。优先使用规范变量 MEIMODU_ACCOUNT。 格式：单个账号的浏览器 Cookie 字符串。
+  - `MEIMODU_COOKIE`：可选兼容别名；未设置 MEIMODU_ACCOUNT 与 COOKIE 时可读此变量。优先使用规范变量 MEIMODU_ACCOUNT。 格式：单个账号的浏览器 Cookie 字符串。
 
 ### 可选参数
-
-### `EMAIL`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：上游兼容别名；未设置 MEIMODU_ACCOUNT 时，可与 PASSWORD 组成单账号登录。优先使用规范变量 MEIMODU_ACCOUNT。
-- 填写格式：单个账号邮箱；需同时提供 PASSWORD。
-
-### `PASSWORD`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：上游兼容别名；未设置 MEIMODU_ACCOUNT 时，可与 EMAIL 组成单账号登录。优先使用规范变量 MEIMODU_ACCOUNT。
-- 填写格式：单个账号密码；需同时提供 EMAIL。
-
-### `COOKIE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：上游兼容别名；未设置 MEIMODU_ACCOUNT 时可读此变量作为单账号 Cookie。优先使用规范变量 MEIMODU_ACCOUNT。
-- 填写格式：单个账号的浏览器 Cookie 字符串。
-
-### `MEIMODU_COOKIE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：可选兼容别名；未设置 MEIMODU_ACCOUNT 与 COOKIE 时可读此变量。优先使用规范变量 MEIMODU_ACCOUNT。
-- 填写格式：单个账号的浏览器 Cookie 字符串。
 
 ### `MEIMODU_BASE_URL`
 
@@ -66,13 +45,8 @@
 - 敏感：否
 - 获取或设置：站点域名变更时可覆盖默认长期地址；亦兼容上游 TARGET_URL。
 - 填写格式：以 http:// 或 https:// 开头的站点根地址；默认 https://www.sexyai.ai/。
-
-### `TARGET_URL`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：上游兼容别名；未设置 MEIMODU_BASE_URL 时可读此变量。
-- 填写格式：与 MEIMODU_BASE_URL 相同。
+- 迁移别名
+  - `TARGET_URL`：上游兼容别名；未设置 MEIMODU_BASE_URL 时可读此变量。 格式：与 MEIMODU_BASE_URL 相同。
 
 ### `MEIMODU_TIMEOUT`
 
@@ -115,11 +89,11 @@
 
 ## 多账号
 
-MEIMODU_ACCOUNT 每个非空行一个账号。支持邮箱#密码、cookie:Cookie 或原始 Cookie；同一账号配套凭据写在同一行。账号逐个独立连接、登录、查询与签到；任一账号失败则整体非零退出。不使用 &、@ 或 && 分隔账号。
+MEIMODU_ACCOUNT 每个非空行一个账号。支持邮箱#密码、cookie:Cookie 或原始 Cookie；同一账号配套凭据写在同一行。账号逐个独立连接、登录、查询与签到；任一账号失败则整体非零退出。不使用 &、@ 或 && 分隔账号。 完全相同的账号凭据组合只执行一遍。
 
 ## 验证与兼容性
 
-SHA-256 `a014ddfebe3941a3753397ef2362343dbee30c19d8cf39fe1b049c549beea021`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/03d0e66b5d71fba8`。
+SHA-256 `7e9fb2bb76ebfbf60d7b3525f69142d987d473aed3f92145031c993b6bd1a66d`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/03d0e66b5d71fba8`。
 
 ## 副作用与风险
 

@@ -476,8 +476,12 @@ def http_post(url, data, headers):
         return body.decode("utf-8-sig", errors="strict").strip()
 
 
+def valid_cookie(cookie):
+    return "=" in cookie and not any(ord(char) < 32 or ord(char) == 127 for char in cookie)
+
+
 def sign(cookie):
-    if any(ord(char) < 32 or ord(char) == 127 for char in cookie) or "=" not in cookie:
+    if not valid_cookie(cookie):
         return "failure", "Cookie 格式错误，请重新复制本站请求头"
     try:
         text = http_post(URL, b"userid=0", {
@@ -596,7 +600,17 @@ def main():
     dry_value = os.environ.get("IAMTXT_DRY_RUN", "0").lower().strip()
     dry = dry_value in TRUE
     value = os.environ.get("IAMTXT_COOKIE") or os.environ.get("COOKIE", "")
-    accounts = [line.strip() for line in value.splitlines() if line.strip()]
+    accounts = []
+    seen_cookies = set()
+    for row in value.splitlines():
+        cookie = row.strip()
+        if not cookie:
+            continue
+        if valid_cookie(cookie):
+            if cookie in seen_cookies:
+                continue
+            seen_cookies.add(cookie)
+        accounts.append(cookie)
     errors = []
     if dry_value not in TRUE | FALSE:
         errors.append("IAMTXT_DRY_RUN 必须是 1 或 0 等布尔值")
@@ -617,7 +631,7 @@ def main():
         for number, cookie in enumerate(accounts, 1):
             tick = time.monotonic()
             log(f"账号 {number} | 阶段 2/3 每日签到 开始")
-            if any(ord(char) < 32 or ord(char) == 127 for char in cookie) or "=" not in cookie:
+            if not valid_cookie(cookie):
                 state, message = "failure", "Cookie 格式错误"
             elif dry:
                 state, message = "skipped", "DRY_RUN_OK：已校验配置，未发送任何网络请求，未验证签到"

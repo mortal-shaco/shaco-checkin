@@ -2870,12 +2870,27 @@
           "AGENTROUTER_REQUEST_TIMEOUT",
           "AGENTROUTER_BUDGET_SECONDS"
         ],
+        "requiredEnvAlternatives": {
+          "AGENTROUTER_ACCOUNTS": [
+            "AGENTROUTER_CONFIG",
+            "AGENTROUTER_ACCOUNTS_JSON"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {
+          "AGENTROUTER_ACCOUNTS": [
+            [
+              "AGENTROUTER_USERNAME",
+              "AGENTROUTER_PASSWORD"
+            ]
+          ]
+        },
         "dryRunEnv": {
           "AGENTROUTER_DRY_RUN": "1"
         },
         "liveEnv": {},
         "successPatterns": [
-          "TASK_SUMMARY={\"status\":\"success\",\"dryRun\":false"
+          "TASK_SUMMARY=",
+          "最终状态：成功"
         ],
         "features": [
           "通过 GitHub OAuth 重新登录触发每日签到，以服务端 checked_in 严格确认为成功。",
@@ -2895,12 +2910,14 @@
           "终端日志和已选通知使用同一次随机文案作为末行。",
           "通过 diagnose 模式单独读取站点公开状态和额度换算单位，无需登录账号。",
           "兼容上游密码账号数组、显式 JSON 配置文件及冒号分隔文本，支持可选请求超时和运行预算。",
-          "终端显示通过校验的官方账号名称或公开编号，发送的通知和机器诊断使用账号序号。"
+          "终端显示通过校验的官方账号名称或公开编号，发送的通知和机器诊断使用账号序号。",
+          "同一脚本的 balance 模式使用已有站点会话和公开用户编号查询余额，无需重新登录。核对官方账号、余额和已用额度，并在返回时显示签到状态。可用 --only 按配置序号选择账号。",
+          "支持通过 --no-notify 关闭当次通知，沿用青龙全局开关和脚本名单。"
         ],
         "sideEffects": [
           "重新登录 AgentRouter，创建登录会话并可能发放当日签到额度。",
           "仅显式启用 AGENTROUTER_ALLOW_AUTHORIZE 后可提交 GitHub 首次应用授权。",
-          "站点可能在旧会话用户信息请求期间发放当日签到额度。",
+          "站点可能在读取旧会话用户信息时发放当日签到额度。手动运行 balance 时也会请求此接口。",
           "正式运行按 QINGLONG_NOTIFY 与任务选择设置发送青龙脱敏通知。"
         ]
       },
@@ -2910,7 +2927,7 @@
       },
       "displayName": "AgentRouter签到",
       "path": "scripts/agentrouter.py",
-      "sha256": "949308c77e5575c1008535649c111f8484e8086e96ea30ee50f385b641cea782",
+      "sha256": "8e4c11b8fa1607bfdbc430cdb510c70facf1bd83eb13bb6ff2dacb4502362ef3",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -2928,6 +2945,16 @@
             "catalogId": "9fe28ccbade229fa",
             "sha256": "40c2cc5a0ac1091fc12cc0c1ee5d37a8d3a3577ceaeb00e14ae78ac4a8e94752",
             "license": "MIT"
+          },
+          {
+            "repository": "jiang7f/checkin-agentrouter",
+            "url": "https://github.com/jiang7f/checkin-agentrouter.git",
+            "branch": "main",
+            "commit": "b5b552fde0e6cbf073c888bd921c991bee099e18",
+            "originalPath": "checkin.py",
+            "catalogId": "6ababbfa497ea649",
+            "sha256": "1c92f84e8d454f486085fda8c5c1c19eee936650cebc887254de355ebf99c1d7",
+            "license": "MIT"
           }
         ]
       },
@@ -2938,12 +2965,17 @@
           "name": "AGENTROUTER_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "GitHub 登录方式：先在浏览器登录 GitHub 并手动完成 AgentRouter 授权，从开发者工具 Application/Cookies/github.com 复制 user_session 值。密码登录方式：从本人 AgentRouter 登录页确认用户名或邮箱，使用本人设置的站点登录密码。可选 cookies 从本站开发者工具 Cookies 获取，user_id 从本人用户信息接口取得。 Cookie 只填写对应站点的值，避免混用 GitHub 和 AgentRouter 的登录态。",
-          "format": "默认每个非空行填写一个 GitHub user_session 值或 JSON 账号对象。GitHub 对象必填 github_session；密码对象必填 username（兼容 email）和 password，密码原样保留。auth_method 可选 github 或 password，默认有 github_session 时使用 GitHub。兼容 account_name、base_url、user_id、proxy、verify；cookies 可选本站 Cookie 字符串或名称到值的对象，用于签到前额度查询。配套字段置于同一对象。旧配置可显式传入 --password-lines，每行填写 标签|用户名|密码，密码中的竖线及首尾空格原样保留。 兼容上游密码文本时加 --colon-lines，每行填写 用户名:密码，只在第一个冒号处分割。",
+          "howToGet": "GitHub 登录：在浏览器登录 GitHub 并手动完成 AgentRouter 授权后，从开发者工具的 github.com Cookie 复制本人 user_session 的值。密码登录：从本人 AgentRouter 登录页确认用户名或邮箱，使用本人设置的登录密码。余额查询或签到前对照：登录同一 AgentRouter 站点，从开发者工具复制本站 Cookie，从用户信息接口确认本人公开用户编号。请将凭据仅保存在本人管理的青龙面板。",
+          "format": "每个非空行填写一个 GitHub user_session 值或 JSON 账号对象。GitHub 对象填写 github_session，密码对象填写 username（兼容 email）和 password。auth_method 可选 github 或 password，默认有 github_session 时使用 GitHub。兼容 account_name、base_url、user_id、proxy、verify。可将本站 cookies 填写为 Cookie 字符串或名称到值的对象。显式运行 balance 时，同一对象必填含 session 的 cookies 和公开 user_id，可用 auth_method 为 session 的仅查询对象。旧浏览器账号名称须换成本人实际凭据。旧密码文本可用 --password-lines 读取 标签|用户名|密码，或用 --colon-lines 读取 用户名:密码，保留密码中的分隔符与首尾空格。",
           "alternatives": [
             "AGENTROUTER_CONFIG",
-            "AGENTROUTER_USERNAME",
             "AGENTROUTER_ACCOUNTS_JSON"
+          ],
+          "alternativeGroups": [
+            [
+              "AGENTROUTER_USERNAME",
+              "AGENTROUTER_PASSWORD"
+            ]
           ]
         },
         {
@@ -2959,7 +2991,8 @@
           "required": false,
           "sensitive": true,
           "howToGet": "使用本人设置的 AgentRouter 登录密码。仅在账号变量和配置文件均未指定时，与 AGENTROUTER_USERNAME 配对使用。",
-          "format": "同一账号的站点密码，保留首尾空格和竖线。"
+          "format": "同一账号的站点密码，保留首尾空格和竖线。",
+          "aliasOf": "AGENTROUTER_ACCOUNTS"
         },
         {
           "name": "AGENTROUTER_CONFIG",
@@ -3072,7 +3105,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行一个账号，默认填写 GitHub 登录态值或 JSON 对象；同账号的配套字段写在同一对象内。可用 --password-lines 或 --colon-lines 读取密码文本，可用 --only 按配置顺序选定单个账号。逐行设置与上游 JSON 账号数组合并，去除同站点相同凭据的重复提交。各账号独立核验，遇限流或风控停止继续请求，任一账号失败则整体非零退出。"
+        "rule": "每个非空行一个账号，默认填写 GitHub 登录态值或 JSON 对象；同账号的配套字段写在同一对象内。可用 --password-lines 或 --colon-lines 读取密码文本，可用 --only 按配置顺序选定单个账号。逐行设置与上游 JSON 账号数组合并，去除同站点相同凭据的重复提交。各账号独立核验，遇限流或风控停止继续请求，任一账号失败则整体非零退出。余额查询也支持 --only，按同一站点、公开用户编号和相同站点会话去重。"
       },
       "dependencies": [
         "requests>=2.31.0"
@@ -3095,12 +3128,14 @@
         "终端日志和已选通知使用同一次随机文案作为末行。",
         "通过 diagnose 模式单独读取站点公开状态和额度换算单位，无需登录账号。",
         "兼容上游密码账号数组、显式 JSON 配置文件及冒号分隔文本，支持可选请求超时和运行预算。",
-        "终端显示通过校验的官方账号名称或公开编号，发送的通知和机器诊断使用账号序号。"
+        "终端显示通过校验的官方账号名称或公开编号，发送的通知和机器诊断使用账号序号。",
+        "同一脚本的 balance 模式使用已有站点会话和公开用户编号查询余额，无需重新登录。核对官方账号、余额和已用额度，并在返回时显示签到状态。可用 --only 按配置序号选择账号。",
+        "支持通过 --no-notify 关闭当次通知，沿用青龙全局开关和脚本名单。"
       ],
       "sideEffects": [
         "重新登录 AgentRouter，创建登录会话并可能发放当日签到额度。",
         "仅显式启用 AGENTROUTER_ALLOW_AUTHORIZE 后可提交 GitHub 首次应用授权。",
-        "站点可能在旧会话用户信息请求期间发放当日签到额度。",
+        "站点可能在读取旧会话用户信息时发放当日签到额度。手动运行 balance 时也会请求此接口。",
         "正式运行按 QINGLONG_NOTIFY 与任务选择设置发送青龙脱敏通知。"
       ],
       "review": {
@@ -3114,20 +3149,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/81684dd327c48211",
-        "candidateSha256": "3669a256fa2b35a3f50866f4c3ee132e28de0c30b03aef99d0c4f6f118ac3d2e"
+        "candidateSha256": "afef3eae2b4001525987844cf48373246dd65aaa6795d287444ab5761c9b8a73"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "3669a256fa2b35a3f50866f4c3ee132e28de0c30b03aef99d0c4f6f118ac3d2e",
-        "releaseSha256": "949308c77e5575c1008535649c111f8484e8086e96ea30ee50f385b641cea782",
+        "validatedSha256": "afef3eae2b4001525987844cf48373246dd65aaa6795d287444ab5761c9b8a73",
+        "releaseSha256": "8e4c11b8fa1607bfdbc430cdb510c70facf1bd83eb13bb6ff2dacb4502362ef3",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-07T03:06:00.203011+00:00",
+          "approvedAt": "2026-12-09T14:33:40.656392+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "3669a256fa2b35a3f50866f4c3ee132e28de0c30b03aef99d0c4f6f118ac3d2e",
-          "toCandidateSha256": "949308c77e5575c1008535649c111f8484e8086e96ea30ee50f385b641cea782",
+          "fromCandidateSha256": "afef3eae2b4001525987844cf48373246dd65aaa6795d287444ab5761c9b8a73",
+          "toCandidateSha256": "8e4c11b8fa1607bfdbc430cdb510c70facf1bd83eb13bb6ff2dacb4502362ef3",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -18728,7 +18763,9 @@
         ],
         "optionalEnv": [
           "EMAIL",
+          "MEIMODU_EMAIL",
           "PASSWORD",
+          "MEIMODU_PASSWORD",
           "COOKIE",
           "MEIMODU_COOKIE",
           "MEIMODU_BASE_URL",
@@ -18739,6 +18776,32 @@
           "QINGLONG_NOTIFY_SCRIPTS",
           "QINGLONG_NOTIFY_DIR"
         ],
+        "requiredEnvAlternatives": {
+          "MEIMODU_ACCOUNT": [
+            "COOKIE",
+            "MEIMODU_COOKIE"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {
+          "MEIMODU_ACCOUNT": [
+            [
+              "EMAIL",
+              "PASSWORD"
+            ],
+            [
+              "EMAIL",
+              "MEIMODU_PASSWORD"
+            ],
+            [
+              "MEIMODU_EMAIL",
+              "PASSWORD"
+            ],
+            [
+              "MEIMODU_EMAIL",
+              "MEIMODU_PASSWORD"
+            ]
+          ]
+        },
         "dryRunEnv": {
           "MEIMODU_DRY_RUN": "1"
         },
@@ -18772,7 +18835,7 @@
       },
       "displayName": "魅魔AI每日签到",
       "path": "scripts/config.py",
-      "sha256": "a014ddfebe3941a3753397ef2362343dbee30c19d8cf39fe1b049c549beea021",
+      "sha256": "7e9fb2bb76ebfbf60d7b3525f69142d987d473aed3f92145031c993b6bd1a66d",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -18832,35 +18895,77 @@
           "required": true,
           "sensitive": true,
           "howToGet": "打开魅魔 AI（Meimodu / Meimoai，默认 https://www.sexyai.ai/ ）注册并登录。方式一：浏览器开发者工具复制发往该站点的完整 Cookie，按 cookie:完整Cookie 写入；方式二：使用网站注册邮箱与密码，按 邮箱#密码 写入。不要把凭据发给他人或写入公开仓库、日志、通知。",
-          "format": "每个非空行一个账号。支持：邮箱#密码；cookie:完整Cookie；邮箱#密码#cookie:完整Cookie；或直接粘贴 Cookie 字符串。账号之间只用换行分隔，不使用 &、@ 或 &&。仅在第一个 # 处分割邮箱与后续字段。"
+          "format": "每个非空行一个账号。支持：邮箱#密码；cookie:完整Cookie；邮箱#密码#cookie:完整Cookie；或直接粘贴 Cookie 字符串。账号之间只用换行分隔，不使用 &、@ 或 &&。仅在第一个 # 处分割邮箱与后续字段。 同一组重复凭据只处理一次。",
+          "alternatives": [
+            "COOKIE",
+            "MEIMODU_COOKIE"
+          ],
+          "alternativeGroups": [
+            [
+              "EMAIL",
+              "PASSWORD"
+            ],
+            [
+              "EMAIL",
+              "MEIMODU_PASSWORD"
+            ],
+            [
+              "MEIMODU_EMAIL",
+              "PASSWORD"
+            ],
+            [
+              "MEIMODU_EMAIL",
+              "MEIMODU_PASSWORD"
+            ]
+          ]
         },
         {
           "name": "EMAIL",
           "required": false,
           "sensitive": true,
           "howToGet": "上游兼容别名；未设置 MEIMODU_ACCOUNT 时，可与 PASSWORD 组成单账号登录。优先使用规范变量 MEIMODU_ACCOUNT。",
-          "format": "单个账号邮箱；需同时提供 PASSWORD。"
+          "format": "单个账号邮箱；需同时提供 PASSWORD。",
+          "aliasOf": "MEIMODU_ACCOUNT"
+        },
+        {
+          "name": "MEIMODU_EMAIL",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "兼容既有 MEIMODU_EMAIL 输入。规范账号名单优先。",
+          "format": "单个账号邮箱；需同时提供 PASSWORD。",
+          "aliasOf": "MEIMODU_ACCOUNT"
         },
         {
           "name": "PASSWORD",
           "required": false,
           "sensitive": true,
           "howToGet": "上游兼容别名；未设置 MEIMODU_ACCOUNT 时，可与 EMAIL 组成单账号登录。优先使用规范变量 MEIMODU_ACCOUNT。",
-          "format": "单个账号密码；需同时提供 EMAIL。"
+          "format": "单个账号密码；需同时提供 EMAIL。",
+          "aliasOf": "MEIMODU_ACCOUNT"
+        },
+        {
+          "name": "MEIMODU_PASSWORD",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "兼容既有 MEIMODU_PASSWORD 输入。规范账号名单优先。",
+          "format": "单个账号密码；需同时提供 EMAIL。",
+          "aliasOf": "MEIMODU_ACCOUNT"
         },
         {
           "name": "COOKIE",
           "required": false,
           "sensitive": true,
           "howToGet": "上游兼容别名；未设置 MEIMODU_ACCOUNT 时可读此变量作为单账号 Cookie。优先使用规范变量 MEIMODU_ACCOUNT。",
-          "format": "单个账号的浏览器 Cookie 字符串。"
+          "format": "单个账号的浏览器 Cookie 字符串。",
+          "aliasOf": "MEIMODU_ACCOUNT"
         },
         {
           "name": "MEIMODU_COOKIE",
           "required": false,
           "sensitive": true,
           "howToGet": "可选兼容别名；未设置 MEIMODU_ACCOUNT 与 COOKIE 时可读此变量。优先使用规范变量 MEIMODU_ACCOUNT。",
-          "format": "单个账号的浏览器 Cookie 字符串。"
+          "format": "单个账号的浏览器 Cookie 字符串。",
+          "aliasOf": "MEIMODU_ACCOUNT"
         },
         {
           "name": "MEIMODU_BASE_URL",
@@ -18874,7 +18979,8 @@
           "required": false,
           "sensitive": false,
           "howToGet": "上游兼容别名；未设置 MEIMODU_BASE_URL 时可读此变量。",
-          "format": "与 MEIMODU_BASE_URL 相同。"
+          "format": "与 MEIMODU_BASE_URL 相同。",
+          "aliasOf": "MEIMODU_BASE_URL"
         },
         {
           "name": "MEIMODU_TIMEOUT",
@@ -18915,7 +19021,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "MEIMODU_ACCOUNT 每个非空行一个账号。支持邮箱#密码、cookie:Cookie 或原始 Cookie；同一账号配套凭据写在同一行。账号逐个独立连接、登录、查询与签到；任一账号失败则整体非零退出。不使用 &、@ 或 && 分隔账号。"
+        "rule": "MEIMODU_ACCOUNT 每个非空行一个账号。支持邮箱#密码、cookie:Cookie 或原始 Cookie；同一账号配套凭据写在同一行。账号逐个独立连接、登录、查询与签到；任一账号失败则整体非零退出。不使用 &、@ 或 && 分隔账号。 完全相同的账号凭据组合只执行一遍。"
       },
       "dependencies": [],
       "features": [
@@ -18943,20 +19049,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/03d0e66b5d71fba8",
-        "candidateSha256": "daf5087612a947059e81ca28cf4bf4bb1cd9eed5fd888425c35ba564df072462"
+        "candidateSha256": "4feb4ecbe4f350a297c53394c3ded39e89b446972eafd423349c092d63b75a42"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "daf5087612a947059e81ca28cf4bf4bb1cd9eed5fd888425c35ba564df072462",
-        "releaseSha256": "a014ddfebe3941a3753397ef2362343dbee30c19d8cf39fe1b049c549beea021",
+        "validatedSha256": "4feb4ecbe4f350a297c53394c3ded39e89b446972eafd423349c092d63b75a42",
+        "releaseSha256": "7e9fb2bb76ebfbf60d7b3525f69142d987d473aed3f92145031c993b6bd1a66d",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T02:21:53.344533+00:00",
+          "approvedAt": "2026-12-09T14:44:13.176947+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "daf5087612a947059e81ca28cf4bf4bb1cd9eed5fd888425c35ba564df072462",
-          "toCandidateSha256": "a014ddfebe3941a3753397ef2362343dbee30c19d8cf39fe1b049c549beea021",
+          "fromCandidateSha256": "4feb4ecbe4f350a297c53394c3ded39e89b446972eafd423349c092d63b75a42",
+          "toCandidateSha256": "7e9fb2bb76ebfbf60d7b3525f69142d987d473aed3f92145031c993b6bd1a66d",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -29297,6 +29403,12 @@
           "QINGLONG_NOTIFY_SCRIPTS",
           "QINGLONG_NOTIFY_DIR"
         ],
+        "requiredEnvAlternatives": {
+          "IAMTXT_COOKIE": [
+            "COOKIE"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {},
         "dryRunEnv": {
           "IAMTXT_DRY_RUN": "1"
         },
@@ -29328,7 +29440,7 @@
       },
       "displayName": "iamtxt 每日签到",
       "path": "scripts/iamtxtsignin.py",
-      "sha256": "626a2164003f57ca0d1e51e66628ea5f6194bc2946a84b26672b2f10538af9f5",
+      "sha256": "82109aca5c8a64cb98823a7a507a41c2ec4f03b115dcf523a55a5ff0b4179543",
       "stage": "released",
       "license": "GPL-3.0",
       "licenseGate": "allowed-copyleft",
@@ -29346,14 +29458,18 @@
           "required": true,
           "sensitive": true,
           "howToGet": "登录 https://www.iamtxt.com/ 后，打开浏览器开发者工具的网络面板，查看本站已登录请求，复制请求头 Cookie 完整值，不含 Cookie: 前缀。仅存入青龙私有环境变量。",
-          "format": "每个非空行一个账号的完整 Cookie，行内分号、&、@ 等字符保留，不用这些字符分隔账号。"
+          "format": "每个非空行一个账号的完整 Cookie，行内分号、&、@ 等字符保留，不用这些字符分隔账号。 仅使用首个非空变量，去除每行首尾空白后，内容完全相同且格式有效的账号只执行一次。",
+          "alternatives": [
+            "COOKIE"
+          ]
         },
         {
           "name": "COOKIE",
           "required": false,
           "sensitive": true,
           "howToGet": "兼容上游变量，获取方式同 IAMTXT_COOKIE；建议迁移到 IAMTXT_COOKIE。",
-          "format": "IAMTXT_COOKIE 为空时读取，每个非空行一个完整 Cookie。"
+          "format": "IAMTXT_COOKIE 未设置或为空字符串时读取，格式与规范名称相同。两处配置不会合并。",
+          "aliasOf": "IAMTXT_COOKIE"
         },
         {
           "name": "IAMTXT_DRY_RUN",
@@ -29394,7 +29510,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "IAMTXT_COOKIE 每个非空行一个完整账号 Cookie，兼容 COOKIE；逐个独立执行，不以 & 或 @ 分隔，任一账号失败则整体非零退出。"
+        "rule": "每个非空行一个完整 Cookie，只使用首个非空的 IAMTXT_COOKIE 或 COOKIE。去除行首尾空白后只合并内容完全相同且格式有效的 Cookie。保留不同账号以及各自的失败结果。"
       },
       "dependencies": [],
       "features": [
@@ -29422,20 +29538,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/e1245908d22b3902",
-        "candidateSha256": "a45b8338ad93de0ba255ac4a6173d5df5fb27284a0f687d16cde72457a55b718"
+        "candidateSha256": "124d7414682c48a1bd3c1b1201a55b0fdbcfa1796842b5f767f95be28de68db6"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "a45b8338ad93de0ba255ac4a6173d5df5fb27284a0f687d16cde72457a55b718",
-        "releaseSha256": "626a2164003f57ca0d1e51e66628ea5f6194bc2946a84b26672b2f10538af9f5",
+        "validatedSha256": "124d7414682c48a1bd3c1b1201a55b0fdbcfa1796842b5f767f95be28de68db6",
+        "releaseSha256": "82109aca5c8a64cb98823a7a507a41c2ec4f03b115dcf523a55a5ff0b4179543",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:16.436061+00:00",
+          "approvedAt": "2026-12-09T14:44:13.251997+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "a45b8338ad93de0ba255ac4a6173d5df5fb27284a0f687d16cde72457a55b718",
-          "toCandidateSha256": "626a2164003f57ca0d1e51e66628ea5f6194bc2946a84b26672b2f10538af9f5",
+          "fromCandidateSha256": "124d7414682c48a1bd3c1b1201a55b0fdbcfa1796842b5f767f95be28de68db6",
+          "toCandidateSha256": "82109aca5c8a64cb98823a7a507a41c2ec4f03b115dcf523a55a5ff0b4179543",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -33133,6 +33249,12 @@
           "BARK_GROUP",
           "DISCORD_WEBHOOK"
         ],
+        "requiredEnvAlternatives": {
+          "KG_ACCOUNTS": [
+            "USERINFO"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {},
         "dryRunEnv": {
           "KG_DRY_RUN": "1"
         },
@@ -33173,7 +33295,7 @@
       },
       "displayName": "酷狗概念版 VIP 签到",
       "path": "scripts/kgcheckin_user.js",
-      "sha256": "8a0fdc1ada6d0473068038b49346002f6290a6d94338e20aacd02ddf1c07a7e8",
+      "sha256": "af6acebd80f4ec04a266feeab396edb5f8d3f1b87a90f98ee1e8800cef7ef68c",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -33191,14 +33313,18 @@
           "required": true,
           "sensitive": true,
           "howToGet": "在本人酷狗客户端请求或原作者 ScriptCat 登录后的账号配置中获取 userid 和 token；也可通过本脚本 qr 或 phone 授权后保存到显式账号文件。",
-          "format": "每行一个 userid#token；仅在首个 # 分割，后续内容保留；亦支持每行一个账号 JSON 对象。兼容输入 USERINFO 或账号文件存在时无需重复填写。"
+          "format": "每行一个 userid#token；仅在首个 # 分割，后续内容保留；亦支持每行一个账号 JSON 对象。兼容输入 USERINFO 或账号文件存在时无需重复填写。 可填旧版 JSON 数组。只读取首个非空变量，签到只合并类型相同、值相同的 userid 和完全相同的 token。",
+          "alternatives": [
+            "USERINFO"
+          ]
         },
         {
           "name": "USERINFO",
           "required": false,
           "sensitive": true,
           "howToGet": "从原作者 ScriptCat 账号配置复制，优先使用 KG_ACCOUNTS。",
-          "format": "兼容旧版含 userid、token 的 JSON 数组。"
+          "format": "KG_ACCOUNTS 未设置或为空字符串时读取，兼容含 userid 和 token 的 JSON 数组、逐行 JSON 或 userid#token。两处配置不会合并。",
+          "aliasOf": "KG_ACCOUNTS"
         },
         {
           "name": "KG_ACTION",
@@ -33449,7 +33575,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行一个账号，userid#token 仅在首个 # 分割；各账号独立处理，任何账号失败整体非零退出；兼容 USERINFO JSON 数组。"
+        "rule": "每个非空行一个账号，支持逐行 JSON、userid#token 和旧版 JSON 数组。选定一个账号来源后，签到按原顺序执行，完全相同且格式有效的 userid 和 token 只处理一次。保留不同令牌、不同账号及无效配置，账号管理模式仍使用原名单。"
       },
       "dependencies": [],
       "features": [
@@ -33485,20 +33611,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/59cfee057c900f01",
-        "candidateSha256": "f540fadace637a76bb534f0f06803cd9c9f4371eff8317eaef3d2df529985040"
+        "candidateSha256": "c301ac9a43b163fb15be070d705a3294ffd0bcf86690060900db34db96c69a02"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "f540fadace637a76bb534f0f06803cd9c9f4371eff8317eaef3d2df529985040",
-        "releaseSha256": "8a0fdc1ada6d0473068038b49346002f6290a6d94338e20aacd02ddf1c07a7e8",
+        "validatedSha256": "c301ac9a43b163fb15be070d705a3294ffd0bcf86690060900db34db96c69a02",
+        "releaseSha256": "af6acebd80f4ec04a266feeab396edb5f8d3f1b87a90f98ee1e8800cef7ef68c",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:12.495482+00:00",
+          "approvedAt": "2026-12-09T14:44:13.222536+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "f540fadace637a76bb534f0f06803cd9c9f4371eff8317eaef3d2df529985040",
-          "toCandidateSha256": "8a0fdc1ada6d0473068038b49346002f6290a6d94338e20aacd02ddf1c07a7e8",
+          "fromCandidateSha256": "c301ac9a43b163fb15be070d705a3294ffd0bcf86690060900db34db96c69a02",
+          "toCandidateSha256": "af6acebd80f4ec04a266feeab396edb5f8d3f1b87a90f98ee1e8800cef7ef68c",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

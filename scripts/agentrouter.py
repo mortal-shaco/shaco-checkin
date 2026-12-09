@@ -4,7 +4,8 @@
 # SPDX-License-Identifier: MIT
 # 上游作者：88lin
 # 上游仓库：https://github.com/88lin/agentrouter-auto-signin
-# qinglong-notification-tasks: 检查账号配置,读取站点公开配置,读取现有额度及身份,正常登录并核对签到,回读验收和余额变化,站点诊断
+# 钱包查询参考：https://github.com/jiang7f/checkin-agentrouter
+# qinglong-notification-tasks: 检查账号配置,读取站点公开配置,读取现有额度及身份,正常登录并核对签到,回读验收和余额变化,站点诊断,查询站点余额
 
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
@@ -135,8 +136,8 @@ ENABLED = {'1', 'true', 'yes', 'on'}
 DISABLED = {'', '0', 'false', 'no', 'off'}
 PROXY_ENV = ('HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy')
 TASKS = ('检查账号配置', '读取站点公开配置', '读取现有额度及身份',
-         '正常登录并核对签到', '回读验收和余额变化', '站点诊断')
-CONFIG, OPTIONS, BEFORE, SIGNIN, BALANCE, DIAGNOSE = TASKS
+         '正常登录并核对签到', '回读验收和余额变化', '站点诊断', '查询站点余额')
+CONFIG, OPTIONS, BEFORE, SIGNIN, BALANCE, DIAGNOSE, WALLET = TASKS
 ICONS = {'success': '✅', 'alreadyComplete': '☑️', 'skipped': '⏭️', 'failed': '❌'}
 PHONE = re.compile(r'(?<!\d)(?:\+?86[ -]?)?1[3-9]\d[ -]?\d{4}[ -]?\d{4}(?!\d)|'
                    r'^\s*\+?[\d() .-]{7,}\s*$')
@@ -174,7 +175,12 @@ class Account:
     deadline: float=0
 
     def key(self):
-        credential = (self.login, self.secret) if self.method == 'password' else (self.github,)
+        if self.method == 'session':
+            credential = (self.uid, self.extra['session'])
+        elif self.method == 'password':
+            credential = (self.login, self.secret)
+        else:
+            credential = (self.github,)
         digest = hashlib.sha256(json.dumps(credential).encode()).digest()
         return self.base, self.method, digest
 
@@ -216,7 +222,7 @@ def cookie_fields(value):
     return value
 
 
-def configured_account(raw, line_format='', site_default=DEFAULT):
+def configured_account(raw, line_format='', site_default=DEFAULT, *, wallet=False):
     if isinstance(raw,str):
         if line_format == 'pipe':
             label, delimiter, rest = raw.partition('|')
@@ -234,6 +240,8 @@ def configured_account(raw, line_format='', site_default=DEFAULT):
                 raw=json.loads(raw)
             except (ValueError,RecursionError):
                 raise TaskError('每个非空账号行须为登录态值或 JSON 对象','CONFIG_ERROR') from None
+        elif raw.lstrip().startswith('['):
+            raise TaskError('旧浏览器账号名单只含名称，请逐行配置本人凭据','CONFIG_ERROR')
         else:
             raw={'github_session':raw.strip()}
     if not isinstance(raw,dict):
@@ -254,6 +262,10 @@ def configured_account(raw, line_format='', site_default=DEFAULT):
         raise TaskError('user_id 须为站点公开账号编号','CONFIG_ERROR')
     extra=cookie_fields(raw.get('cookies',{}))
     label=raw.get('account_name') if isinstance(raw.get('account_name'),str) else ''
+    if wallet:
+        if method not in ('session', 'github', 'password') or not uid or not extra.get('session'):
+            raise TaskError('余额查询需要同一站点账号的 cookies（含 session）和公开 user_id','CONFIG_ERROR')
+        return Account(site, 'session', label, extra=extra, uid=uid, proxy=proxy, ca=trust)
     if method=='github':
         session=raw.get('github_session')
         if not valid_text(session) or re.search(r'[\s;]',session):
@@ -264,7 +276,7 @@ def configured_account(raw, line_format='', site_default=DEFAULT):
         if not valid_text(login,512) or not valid_text(secret) or not login.strip():
             raise TaskError('普通登录需要本人账号与密码','CONFIG_ERROR')
         return Account(site,method,label,login=login.strip(),secret=secret,extra=extra,uid=uid,proxy=proxy,ca=trust)
-    raise TaskError('auth_method 须为 github 或 password','CONFIG_ERROR')
+    raise TaskError('签到的 auth_method 须为 github 或 password，session 仅用于余额查询','CONFIG_ERROR')
 
 
 def legacy_json(value):
@@ -360,17 +372,21 @@ class Client:
                 continue
             session.verify=account.ca or True
             session.headers.update({'User-Agent':'Mozilla/5.0 AgentRouter-checkin','Accept':'application/json, text/html'})
-        host=urlsplit(account.base).hostname
-        for key,value in account.extra.items():
-            self.site.cookies.set(key,value,domain=host,path='/',secure=True)
-        if account.uid:
-            self.site.headers['new-api-user']=account.uid
+        if account.method != 'session':
+            self.use_configured_session()
         if self.github:
             for name,value in [('user_session',account.github),('__Host-user_session_same_site',account.github),('logged_in','yes')]:
                 self.github.cookies.set(name,value,domain='github.com',path='/',secure=True)
         self.unit=500000
         self.session_received=False
         self.login_status=None
+
+    def use_configured_session(self):
+        host = urlsplit(self.account.base).hostname
+        for key, value in self.account.extra.items():
+            self.site.cookies.set(key, value, domain=host, path='/', secure=True)
+        if self.account.uid:
+            self.site.headers['new-api-user'] = self.account.uid
 
     def proxies(self, url):
         if self.account.proxy:
@@ -713,11 +729,78 @@ def checkin(account,number,client_factory,options,first_known):
         except (ImportError,OSError,ValueError):
             diagnostic.update(result='UNEXPECTED_ERROR',message='运行依赖、代理或受信任 CA 配置不可用')
             stage(OPTIONS, lambda: ('failed', diagnostic['message'], None))
+    return account_result(number, stages, begin, options.dry, balance, reward), diagnostic
+
+
+def account_result(number, stages, begin, dry, balance=None, reward=None):
     counts={state:sum(item['outcome']==state for item in stages) for state in ICONS}
-    outcome='failed' if counts['failed'] else 'skipped' if options.dry else 'alreadyComplete' if counts['alreadyComplete'] else 'success'
+    outcome='failed' if counts['failed'] else 'skipped' if dry else 'alreadyComplete' if counts['alreadyComplete'] else 'success'
     seconds=round(time.monotonic()-begin,3)
     return {'account':number,'outcome':outcome,'success':outcome in ('success','alreadyComplete'),'tasks':counts,'stages':stages,
-            'elapsedSeconds':seconds,'balanceUsd':balance,'rewardUsd':reward},diagnostic
+            'elapsedSeconds':seconds,'balanceUsd':balance,'rewardUsd':reward}
+
+
+def wallet_quota(value):
+    if isinstance(value, str):
+        try:
+            value = float(value)
+        except ValueError:
+            return None
+    return quota(value)
+
+
+def check_balance(account, number, client_factory, dry):
+    begin = time.monotonic()
+    stages = [task_result(CONFIG, 'success', '本地站点会话与公开编号格式通过', begin)]
+    diagnostic = {'account': f'account_{number}', 'provider': 'agentrouter', 'claimed': False}
+    balance = None
+    identity = ''
+    started = time.monotonic()
+    if dry:
+        stages.append(task_result(OPTIONS, 'skipped', '断网预演，未发出请求', started))
+        stages.append(task_result(WALLET, 'skipped', '断网预演，未查询余额', time.monotonic()))
+        diagnostic.update(result='DRY_RUN', ok=True, message='断网预演通过')
+    else:
+        stage = OPTIONS
+        try:
+            with ExitStack() as stack:
+                client = client_factory(account, stack)
+                client.configure()
+                stages.append(task_result(stage, 'success', '已取得站点配置或使用兼容额度单位', started))
+                stage, started = WALLET, time.monotonic()
+                client.use_configured_session()
+                # The site may grant check-in credit on this GET, so do not retry it.
+                profile = client.api('/api/user/self', headers={'Origin': account.base, 'Referer': account.base + '/'})
+                if owner(profile) != account.uid:
+                    raise TaskError('余额接口返回的账号与配置不一致', 'STATE_CONFLICT')
+                identity = public_identity(profile, account)
+                amount = wallet_quota(profile.get('quota'))
+                used = wallet_quota(profile.get('used_quota'))
+                if amount is None or used is None:
+                    raise TaskError('官方余额或已用额度字段无效', 'INVALID_RESPONSE')
+                balance = round(amount / client.unit, 2)
+                used_usd = round(used / client.unit, 2)
+                flag = profile.get('checked_in')
+                detail = f'余额 ${balance:.2f} · 已用 ${used_usd:.2f}'
+                if type(flag) is bool:
+                    detail += f' · 站点状态：{"已签到" if flag else "未签到"}'
+                stages.append(task_result(stage, 'success', detail, started))
+                diagnostic.update(result='BALANCE_VERIFIED', ok=True, message=detail,
+                                  checked_in=flag if type(flag) is bool else None, balance_usd=balance,
+                                  used_usd=used_usd)
+        except (TaskError, ImportError, OSError, ValueError) as error:
+            detail = str(error) if isinstance(error, TaskError) else '运行依赖、请求或本地配置异常'
+            stages.append(task_result(stage, 'failed', detail, started))
+            if stage == OPTIONS:
+                stages.append(task_result(WALLET, 'skipped', '前置阶段未完成', time.monotonic()))
+            diagnostic.update(result=error.result if isinstance(error, TaskError) else 'UNEXPECTED_ERROR',
+                              ok=False, message=detail,
+                              http_status=error.http_status if isinstance(error, TaskError) else None)
+    for index, item in enumerate(stages, 1):
+        log(f'{ICONS[item["outcome"]]} [{index}] {item["name"]} · {item["detail"]} · 耗时 {item["elapsedSeconds"]:.3f} 秒')
+    if identity:
+        log(f'👤 官方账号 · {identity}')
+    return account_result(number, stages, begin, dry, balance), diagnostic
 
 
 def send_notification(body, dry_run):
@@ -825,6 +908,7 @@ def run_accounts(pending, args, site, timeout, deadline):
     credentials, first_known = set(), set()
     rows, diagnostics = [], []
     total = len(pending)
+    wallet = args.command == 'balance'
     halted = False
     for position, (number, (raw, line_format)) in enumerate(pending, 1):
         started = time.monotonic()
@@ -833,14 +917,17 @@ def run_accounts(pending, args, site, timeout, deadline):
             log(f'📌 配置序号 {number}')
         single_stage = True
         try:
-            account = configured_account(raw, line_format, site)
+            account = configured_account(raw, line_format, site, wallet=wallet)
             account.timeout, account.deadline = timeout, deadline
             if account.key() in credentials:
                 row, diagnostic = single_account_result(
                     number, 'skipped', 'DUPLICATE', '同一站点和凭据已处理', started)
             else:
                 credentials.add(account.key())
-                row, diagnostic = checkin(account, number, Client, args, first_known)
+                if wallet:
+                    row, diagnostic = check_balance(account, number, Client, args.dry)
+                else:
+                    row, diagnostic = checkin(account, number, Client, args, first_known)
                 single_stage = False
         except (TaskError, ValueError, OSError) as error:
             result = error.result if isinstance(error, TaskError) else 'CONFIG_ERROR'
@@ -867,7 +954,7 @@ def run_accounts(pending, args, site, timeout, deadline):
         for number, _ in pending[len(rows):]:
             row, diagnostic = single_account_result(
                 number, 'skipped', 'NOT_RUN', '达到运行时间预算或站点要求停止，未发出请求',
-                time.monotonic(), name=SIGNIN)
+                time.monotonic(), name=WALLET if wallet else SIGNIN)
             rows.append(row)
             diagnostics.append(diagnostic)
     return rows, diagnostics, halted
@@ -894,7 +981,7 @@ def diagnose(site, timeout, deadline, dry_run):
         return task_result(DIAGNOSE, 'failed', detail, start)
 
 
-def summarize(rows, extras, diagnostics, status, dry, start, begin, *, help_requested=False):
+def summarize(rows, extras, diagnostics, status, dry, start, begin, *, help_requested=False, no_notify=False):
     account_stats = {state: sum(row['outcome'] == state for row in rows) for state in ICONS}
     detail_keys = ('success', 'already_complete', 'skipped', 'failed')
     machines = dict(zip(ICONS, detail_keys))
@@ -911,7 +998,13 @@ def summarize(rows, extras, diagnostics, status, dry, start, begin, *, help_requ
     lines.extend(f'{name} · {counts_text({outcome: counts[key] for outcome, key in machines.items()})}'
                  for name, counts in task_details.items() if any(counts.values()))
     footer, _ = random_text(dry_run=dry or help_requested, timeout=3)
-    notified = 'skipped' if help_requested else send_notification('\n'.join([*lines, *account_results, footer]), dry)
+    body = '\n'.join([*lines, *account_results, footer])
+    if help_requested:
+        notified = 'skipped'
+    elif no_notify and not dry:
+        notified = 'disabled'
+    else:
+        notified = send_notification(body, dry)
     total, failed = len(rows), account_stats['failed']
     successful = account_stats['success'] + account_stats['alreadyComplete']
     finish = stamp()
@@ -946,9 +1039,10 @@ def main(argv=None):
     begin, start = time.monotonic(), stamp()
     parser = SafeParser(description=TITLE, add_help=False)
     parser.add_argument('-h', '--help', action='store_true', help='显示使用说明')
-    parser.add_argument('command', nargs='?', default='auto', choices=('auto', 'diagnose'),
-                        help='默认正常运行；diagnose 只读取站点公开状态')
+    parser.add_argument('command', nargs='?', default='auto', choices=('auto', 'balance', 'diagnose'),
+                        help='默认签到；balance 使用已有站点会话查询余额；diagnose 读取公开状态')
     parser.add_argument('--dry-run', action='store_true', help='完全断网预演')
+    parser.add_argument('--no-notify', action='store_true', help='关闭本次青龙通知')
     parser.add_argument('--config', default=os.getenv('AGENTROUTER_CONFIG', ''), help='显式指定 JSON 配置文件')
     formats = parser.add_mutually_exclusive_group()
     formats.add_argument('--password-lines', action='store_true', help='每行填写 标签|用户名|密码')
@@ -1010,7 +1104,8 @@ def main(argv=None):
             status = 'partial-failure' if confirmed else 'failure'
         else:
             status = 'dry-run' if dry else 'success'
-    summarize(rows, extras, diagnostics, status, dry, start, begin, help_requested=help_requested)
+    summarize(rows, extras, diagnostics, status, dry, start, begin, help_requested=help_requested,
+              no_notify='--no-notify' in arguments)
     return int(status in {'configuration-error', 'partial-failure', 'failure'})
 
 

@@ -1779,6 +1779,18 @@ function loadAccounts() {
  return users;
 }
 function validUser(u) { return u && /^\d+$/.test(String(u.userid || '')) && typeof u.token==='string' && u.token.trim()!=='' && !/[\r\n]/.test(u.token); }
+
+function uniqueSignUsers(roster) {
+ const seen = new Set();
+ return roster.filter(user => {
+  if (!validUser(user)) return true;
+  // Login-token refresh sends userid with its original type.
+  const identity = JSON.stringify([user.userid, user.token]);
+  if (seen.has(identity)) return false;
+  seen.add(identity);
+  return true;
+ });
+}
   async function postJson(url, body, headers) {
     var res = await gmRequestWithFallback({
       url: url,
@@ -2053,7 +2065,7 @@ async function notifySummary(summary, _qlFooter = '') {
  return failed ? ok?'partial-failure':'unavailable' : ok?'success':'unconfigured';
 }
 async function main() {
- let status='configuration-error',configError=false;
+ let status='configuration-error',configError=false,signUsers;
  log('========== 酷狗概念版 VIP 签到 ==========');
  log('🚀 开始时间：'+new Date().toISOString());log('运行模式：'+(DRY?'断网预演':'正式运行'));
  try {
@@ -2062,9 +2074,11 @@ async function main() {
   loadAccounts();
   const action=process.env.KG_ACTION || 'sign';
   if(!['sign','now','qr','sms','phone','list','clear'].includes(action)) throw fault('KG_ACTION 无效');
-  log('账号数量：'+users.length);
-  if(action==='sign' || action==='now') {
-   if(!users.length) throw fault('未配置账号，请设置 KG_ACCOUNTS 或兼容 USERINFO');
+  const signing=action==='sign' || action==='now';
+  signUsers=signing ? uniqueSignUsers(users) : users;
+  log('账号数量：'+signUsers.length);
+  if(signing) {
+   if(!signUsers.length) throw fault('未配置账号，请设置 KG_ACCOUNTS 或兼容 USERINFO');
    const tasks=(process.env.KG_TASKS || 'vip').split(',').map(x=>x.trim());
    if(!tasks.length || tasks.some(t=>!['listen','ad','vip'].includes(t))) throw fault('KG_TASKS 仅支持 listen,ad,vip');
    const settings={tasks,times:numberEnv('KG_CLAIM_TIMES',8,1,20),interval:numberEnv('KG_CLAIM_INTERVAL',30,0,600),refresh:numberEnv('KG_REFRESH_WEEKDAY',-1,-1,6)};
@@ -2072,7 +2086,7 @@ async function main() {
    if(lo>hi) [lo,hi]=[hi,lo];
    if(action==='sign' && !DRY) {const minutes=crypto.randomInt(lo,hi+1);log('阶段 0：随机等待 '+minutes+' 分钟');await delay(minutes*60000);}
    else log('阶段 0：跳过随机等待');
-   for(let i=0;i<users.length;i++) await signAccount(users[i],i+1,settings);
+   for(let i=0;i<signUsers.length;i++) await signAccount(signUsers[i],i+1,settings);
   } else {
    const stats=statsNew(); await stage(stats,1,'账号管理：'+action,()=>loginAction(action));
    for(const key of Object.keys(totals)) totals[key]+=stats[key];
@@ -2082,8 +2096,9 @@ async function main() {
   status=failures ? failures===accountResults.length?'failure':'partial-failure' : DRY?'dry-run':'success';
  } catch(e) { configError=true;log('❌ 配置或执行错误：'+safeError(e)); }
  const failed=accountResults.filter(r=>r.failed).length;
- const summary={status,mode:DRY?'dry-run':'live',accounts:users.length,succeeded:DRY?0:accountResults.filter(r=>!r.failed).length,failed,configurationError:configError,tasks:totals,results:accountResults,durationMs:Date.now()-started};
- if(configError) log('账号数量：'+users.length);
+ const accountCount=(signUsers ?? users).length;
+ const summary={status,mode:DRY?'dry-run':'live',accounts:accountCount,succeeded:DRY?0:accountResults.filter(r=>!r.failed).length,failed,configurationError:configError,tasks:totals,results:accountResults,durationMs:Date.now()-started};
+ if(configError) log('账号数量：'+accountCount);
  const exitCode=configError || failed ? 1 : 0;
  const {text: _qlRunFooter} = await qinglongRandomText({dryRun: DRY, timeoutMs: 3000});
  summary.notification=await notifySummary(summary, _qlRunFooter).catch(()=>{log('通知失败，保留业务退出码');return 'failure';});

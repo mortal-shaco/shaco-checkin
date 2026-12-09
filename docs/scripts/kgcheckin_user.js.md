@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/kgcheckin_user.js`
 - 青龙命令：`node scripts/kgcheckin_user.js`
 - 建议 Cron：`1 1 * * *`
-- 发布哈希：`8a0fdc1ada6d0473068038b49346002f6290a6d94338e20aacd02ddf1c07a7e8`
+- 发布哈希：`af6acebd80f4ec04a266feeab396edb5f8d3f1b87a90f98ee1e8800cef7ef68c`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -23,7 +23,7 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
@@ -32,16 +32,11 @@
 - 必填：是
 - 敏感：是
 - 获取或设置：在本人酷狗客户端请求或原作者 ScriptCat 登录后的账号配置中获取 userid 和 token；也可通过本脚本 qr 或 phone 授权后保存到显式账号文件。
-- 填写格式：每行一个 userid#token；仅在首个 # 分割，后续内容保留；亦支持每行一个账号 JSON 对象。兼容输入 USERINFO 或账号文件存在时无需重复填写。
+- 填写格式：每行一个 userid#token；仅在首个 # 分割，后续内容保留；亦支持每行一个账号 JSON 对象。兼容输入 USERINFO 或账号文件存在时无需重复填写。 可填旧版 JSON 数组。只读取首个非空变量，签到只合并类型相同、值相同的 userid 和完全相同的 token。
+- 迁移别名
+  - `USERINFO`：从原作者 ScriptCat 账号配置复制，优先使用 KG_ACCOUNTS。 格式：KG_ACCOUNTS 未设置或为空字符串时读取，兼容含 userid 和 token 的 JSON 数组、逐行 JSON 或 userid#token。两处配置不会合并。
 
 ### 可选参数
-
-### `USERINFO`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：从原作者 ScriptCat 账号配置复制，优先使用 KG_ACCOUNTS。
-- 填写格式：兼容旧版含 userid、token 的 JSON 数组。
 
 ### `KG_ACTION`
 
@@ -294,11 +289,11 @@
 
 ## 多账号
 
-每个非空行一个账号，userid#token 仅在首个 # 分割；各账号独立处理，任何账号失败整体非零退出；兼容 USERINFO JSON 数组。
+每个非空行一个账号，支持逐行 JSON、userid#token 和旧版 JSON 数组。选定一个账号来源后，签到按原顺序执行，完全相同且格式有效的 userid 和 token 只处理一次。保留不同令牌、不同账号及无效配置，账号管理模式仍使用原名单。
 
 ## 验证与兼容性
 
-SHA-256 `8a0fdc1ada6d0473068038b49346002f6290a6d94338e20aacd02ddf1c07a7e8`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/59cfee057c900f01`。
+SHA-256 `af6acebd80f4ec04a266feeab396edb5f8d3f1b87a90f98ee1e8800cef7ef68c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/59cfee057c900f01`。
 
 ## 副作用与风险
 

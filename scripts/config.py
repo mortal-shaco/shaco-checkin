@@ -335,11 +335,17 @@ def parse_account_line(line: str, line_no: int) -> Account:
 
 def parse_accounts(raw: str) -> List[Account]:
     accounts: List[Account] = []
+    seen = set()
     for line_no, line in enumerate(raw.splitlines(), start=1):
         text = line.strip()
         if not text or text.startswith("#"):
             continue
-        accounts.append(parse_account_line(text, line_no))
+        account = parse_account_line(text, line_no)
+        identity = (account.email, account.password, account.cookie)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        accounts.append(account)
     return accounts
 
 
