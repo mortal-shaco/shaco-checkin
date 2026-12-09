@@ -37001,16 +37001,58 @@
         "requiredEnvAlternatives": {
           "LYNKCO_ACCOUNTS": [
             "LYNKCO_TOKEN",
-            "LYNKCO_REFRESH_TOKEN",
             "LYNK_ACCOUNTS",
             "LYNK_REFRESH_TOKEN",
             "LYNKCO_ENV_FILE"
           ],
           "LYNKCO_APP_SECRETS": [
-            "LYNKCO_NATIVE_APP_KEY",
-            "LYNKCO_CA_KEY",
-            "LYNK_NATIVE_APP_KEY",
             "LYNKCO_ENV_FILE"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {
+          "LYNKCO_ACCOUNTS": [
+            [
+              "LYNKCO_REFRESH_TOKEN",
+              "LYNKCO_DEVICE_ID"
+            ]
+          ],
+          "LYNKCO_APP_SECRETS": [
+            [
+              "LYNKCO_NATIVE_APP_KEY",
+              "LYNKCO_NATIVE_APP_SECRET"
+            ],
+            [
+              "LYNKCO_NATIVE_APP_KEY",
+              "LYNKCO_CA_SECRET"
+            ],
+            [
+              "LYNKCO_NATIVE_APP_KEY",
+              "LYNK_NATIVE_APP_SECRET"
+            ],
+            [
+              "LYNKCO_CA_KEY",
+              "LYNKCO_NATIVE_APP_SECRET"
+            ],
+            [
+              "LYNKCO_CA_KEY",
+              "LYNKCO_CA_SECRET"
+            ],
+            [
+              "LYNKCO_CA_KEY",
+              "LYNK_NATIVE_APP_SECRET"
+            ],
+            [
+              "LYNK_NATIVE_APP_KEY",
+              "LYNKCO_NATIVE_APP_SECRET"
+            ],
+            [
+              "LYNK_NATIVE_APP_KEY",
+              "LYNKCO_CA_SECRET"
+            ],
+            [
+              "LYNK_NATIVE_APP_KEY",
+              "LYNK_NATIVE_APP_SECRET"
+            ]
           ]
         }
       },
@@ -37073,23 +37115,63 @@
           "format": "每个非空行一个 JSON 对象，含 token 或 refreshToken、deviceId。使用旧 LYNK_ACCOUNTS 同样可兼容。",
           "alternatives": [
             "LYNKCO_TOKEN",
-            "LYNKCO_REFRESH_TOKEN",
             "LYNK_ACCOUNTS",
             "LYNK_REFRESH_TOKEN",
             "LYNKCO_ENV_FILE"
+          ],
+          "alternativeGroups": [
+            [
+              "LYNKCO_REFRESH_TOKEN",
+              "LYNKCO_DEVICE_ID"
+            ]
           ]
         },
         {
           "name": "LYNKCO_APP_SECRETS",
           "required": true,
           "sensitive": true,
-          "howToGet": "配置本人可使用的领克网关授权参数。",
+          "howToGet": "在规范配置中填写本人可使用的领克网关键和同一授权的密钥。迁移环境变量时从两组名称各选一项。配置文件须包含同一授权的完整网关参数。",
           "format": "JSON 对象，含 nativeAppKey、nativeAppSecret。按账号及模式选填 nativeAppCode、glDevId、h5AppKey、h5AppSecret。",
           "alternatives": [
-            "LYNKCO_NATIVE_APP_KEY",
-            "LYNKCO_CA_KEY",
-            "LYNK_NATIVE_APP_KEY",
             "LYNKCO_ENV_FILE"
+          ],
+          "alternativeGroups": [
+            [
+              "LYNKCO_NATIVE_APP_KEY",
+              "LYNKCO_NATIVE_APP_SECRET"
+            ],
+            [
+              "LYNKCO_NATIVE_APP_KEY",
+              "LYNKCO_CA_SECRET"
+            ],
+            [
+              "LYNKCO_NATIVE_APP_KEY",
+              "LYNK_NATIVE_APP_SECRET"
+            ],
+            [
+              "LYNKCO_CA_KEY",
+              "LYNKCO_NATIVE_APP_SECRET"
+            ],
+            [
+              "LYNKCO_CA_KEY",
+              "LYNKCO_CA_SECRET"
+            ],
+            [
+              "LYNKCO_CA_KEY",
+              "LYNK_NATIVE_APP_SECRET"
+            ],
+            [
+              "LYNK_NATIVE_APP_KEY",
+              "LYNKCO_NATIVE_APP_SECRET"
+            ],
+            [
+              "LYNK_NATIVE_APP_KEY",
+              "LYNKCO_CA_SECRET"
+            ],
+            [
+              "LYNK_NATIVE_APP_KEY",
+              "LYNK_NATIVE_APP_SECRET"
+            ]
           ]
         },
         {
@@ -37125,14 +37207,16 @@
           "required": false,
           "sensitive": true,
           "howToGet": "从本人合法获取的App签名配置读取。",
-          "format": "非空字符串，对应nativeAppKey。"
+          "format": "非空字符串，对应nativeAppKey。",
+          "aliasOf": "LYNKCO_APP_SECRETS"
         },
         {
           "name": "LYNKCO_NATIVE_APP_SECRET",
           "required": false,
           "sensitive": true,
           "howToGet": "从本人合法获取的App签名配置读取。",
-          "format": "非空字符串，对应nativeAppSecret。"
+          "format": "非空字符串，对应nativeAppSecret。",
+          "aliasOf": "LYNKCO_APP_SECRETS"
         },
         {
           "name": "LYNKCO_NATIVE_APP_CODE",
@@ -37160,14 +37244,16 @@
           "required": false,
           "sensitive": true,
           "howToGet": "从本人合法获取的App配置读取。",
-          "format": "非空字符串，原生签名键的兼容别名。"
+          "format": "非空字符串，原生签名键的兼容别名。",
+          "aliasOf": "LYNKCO_APP_SECRETS"
         },
         {
           "name": "LYNKCO_CA_SECRET",
           "required": false,
           "sensitive": true,
           "howToGet": "从本人合法获取的App配置读取。",
-          "format": "非空字符串，原生签名密钥的兼容别名。"
+          "format": "非空字符串，原生签名密钥的兼容别名。",
+          "aliasOf": "LYNKCO_APP_SECRETS"
         },
         {
           "name": "LYNKCO_APP_CODE",
@@ -37428,14 +37514,16 @@
           "required": false,
           "sensitive": false,
           "howToGet": "沿用本人显式获得并允许在同一领克业务使用的授权参数。",
-          "format": "完整字符串；默认沿用当前输入源码中的 App 常量。"
+          "format": "完整字符串；默认沿用当前输入源码中的 App 常量。",
+          "aliasOf": "LYNKCO_APP_SECRETS"
         },
         {
           "name": "LYNK_NATIVE_APP_SECRET",
           "required": false,
           "sensitive": true,
           "howToGet": "沿用本人显式获得并允许在同一领克业务使用的授权参数。",
-          "format": "完整字符串；默认沿用当前输入源码中的 App 常量。"
+          "format": "完整字符串；默认沿用当前输入源码中的 App 常量。",
+          "aliasOf": "LYNKCO_APP_SECRETS"
         },
         {
           "name": "PUSH_WECOM_WEBHOOK",

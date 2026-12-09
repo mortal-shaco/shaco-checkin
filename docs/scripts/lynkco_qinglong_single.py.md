@@ -24,7 +24,7 @@
 
 ### `LYNKCO_ACCOUNTS`
 
-- 必填：是（也可设置 `LYNKCO_TOKEN`、`LYNKCO_REFRESH_TOKEN`、`LYNKCO_ENV_FILE`）
+- 必填：是（也可设置 `LYNKCO_TOKEN`、`LYNKCO_ENV_FILE`，或同时设置 `LYNKCO_REFRESH_TOKEN` 和 `LYNKCO_DEVICE_ID`）
 - 敏感：是
 - 获取或设置：本人正常登录领克 App 后取得本人访问令牌或刷新令牌和同账号真实设备。
 - 填写格式：每个非空行一个 JSON 对象，含 token 或 refreshToken、deviceId。使用旧 LYNK_ACCOUNTS 同样可兼容。
@@ -34,10 +34,17 @@
 
 ### `LYNKCO_APP_SECRETS`
 
-- 必填：是（也可设置 `LYNKCO_NATIVE_APP_KEY`、`LYNKCO_CA_KEY`、`LYNK_NATIVE_APP_KEY`、`LYNKCO_ENV_FILE`）
+- 必填：是（也可设置 `LYNKCO_ENV_FILE`，或同时设置 （`LYNKCO_NATIVE_APP_KEY` 或 `LYNKCO_CA_KEY` 或 `LYNK_NATIVE_APP_KEY`） 和 （`LYNKCO_NATIVE_APP_SECRET` 或 `LYNKCO_CA_SECRET` 或 `LYNK_NATIVE_APP_SECRET`））
 - 敏感：是
-- 获取或设置：配置本人可使用的领克网关授权参数。
+- 获取或设置：在规范配置中填写本人可使用的领克网关键和同一授权的密钥。迁移环境变量时从两组名称各选一项。配置文件须包含同一授权的完整网关参数。
 - 填写格式：JSON 对象，含 nativeAppKey、nativeAppSecret。按账号及模式选填 nativeAppCode、glDevId、h5AppKey、h5AppSecret。
+- 迁移别名
+  - `LYNKCO_NATIVE_APP_KEY`：从本人合法获取的App签名配置读取。 格式：非空字符串，对应nativeAppKey。
+  - `LYNKCO_NATIVE_APP_SECRET`：从本人合法获取的App签名配置读取。 格式：非空字符串，对应nativeAppSecret。
+  - `LYNKCO_CA_KEY`：从本人合法获取的App配置读取。 格式：非空字符串，原生签名键的兼容别名。
+  - `LYNKCO_CA_SECRET`：从本人合法获取的App配置读取。 格式：非空字符串，原生签名密钥的兼容别名。
+  - `LYNK_NATIVE_APP_KEY`：沿用本人显式获得并允许在同一领克业务使用的授权参数。 格式：完整字符串；默认沿用当前输入源码中的 App 常量。
+  - `LYNK_NATIVE_APP_SECRET`：沿用本人显式获得并允许在同一领克业务使用的授权参数。 格式：完整字符串；默认沿用当前输入源码中的 App 常量。
 
 ### 可选参数
 
@@ -69,20 +76,6 @@
 - 获取或设置：可选兼容本人已有配置，脚本本身无需配置文件。
 - 填写格式：显式只读JSON文件路径，含secrets及可选单账号user。多账号不读取user，不回写。
 
-### `LYNKCO_NATIVE_APP_KEY`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：从本人合法获取的App签名配置读取。
-- 填写格式：非空字符串，对应nativeAppKey。
-
-### `LYNKCO_NATIVE_APP_SECRET`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：从本人合法获取的App签名配置读取。
-- 填写格式：非空字符串，对应nativeAppSecret。
-
 ### `LYNKCO_NATIVE_APP_CODE`
 
 - 必填：否
@@ -105,20 +98,6 @@
 - 敏感：是
 - 获取或设置：从本人App原生请求的gl_dev_id获取。
 - 填写格式：非空字符串，对应glDevId。
-
-### `LYNKCO_CA_KEY`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：从本人合法获取的App配置读取。
-- 填写格式：非空字符串，原生签名键的兼容别名。
-
-### `LYNKCO_CA_SECRET`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：从本人合法获取的App配置读取。
-- 填写格式：非空字符串，原生签名密钥的兼容别名。
 
 ### `LYNKCO_APP_CODE`
 
@@ -352,20 +331,6 @@
 - 填写格式：完整字符串；默认沿用当前输入源码中的 App 常量。
 
 ### `LYNK_H5_APP_SECRET`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：沿用本人显式获得并允许在同一领克业务使用的授权参数。
-- 填写格式：完整字符串；默认沿用当前输入源码中的 App 常量。
-
-### `LYNK_NATIVE_APP_KEY`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：沿用本人显式获得并允许在同一领克业务使用的授权参数。
-- 填写格式：完整字符串；默认沿用当前输入源码中的 App 常量。
-
-### `LYNK_NATIVE_APP_SECRET`
 
 - 必填：否
 - 敏感：是
