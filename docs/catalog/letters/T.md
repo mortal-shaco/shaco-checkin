@@ -315,7 +315,7 @@
 <td><code>scripts/tastin_checkin.py</code></td>
 <td><code>python3 scripts/tastin_checkin.py</code></td>
 <td nowrap>4 11 * * *</td>
-<td nowrap>待检查</td>
+<td nowrap>上架</td>
 <td><a href="../../scripts/tastin_checkin.py.md">tastin_checkin.py.md</a>（<code>docs/scripts/tastin_checkin.py.md</code>）</td>
 </tr>
 <tr>

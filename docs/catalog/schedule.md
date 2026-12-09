@@ -39,6 +39,14 @@
 <td><a href="../scripts/task_98d86c7c.js.md">task_98d86c7c.js.md</a>（<code>docs/scripts/task_98d86c7c.js.md</code>）</td>
 </tr>
 <tr>
+<td nowrap>塔斯汀每日签到</td>
+<td><code>scripts/tastin_checkin.py</code></td>
+<td><code>python3 scripts/tastin_checkin.py</code></td>
+<td nowrap>4 11 * * *</td>
+<td nowrap>上架</td>
+<td><a href="../scripts/tastin_checkin.py.md">tastin_checkin.py.md</a>（<code>docs/scripts/tastin_checkin.py.md</code>）</td>
+</tr>
+<tr>
 <td nowrap>中国电信签到与金币查询</td>
 <td><code>scripts/10000.js</code></td>
 <td><code>node scripts/10000.js</code></td>
@@ -2549,14 +2557,6 @@
 <td nowrap>29 11 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../scripts/task_ff3e1720.py.md">task_ff3e1720.py.md</a>（<code>docs/scripts/task_ff3e1720.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>塔斯汀每日签到</td>
-<td><code>scripts/tastin_checkin.py</code></td>
-<td><code>python3 scripts/tastin_checkin.py</code></td>
-<td nowrap>4 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../scripts/tastin_checkin.py.md">tastin_checkin.py.md</a>（<code>docs/scripts/tastin_checkin.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>星辰超级智能体 TeleAgent 每日任务</td>

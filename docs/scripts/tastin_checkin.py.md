@@ -1,10 +1,10 @@
 # 塔斯汀每日签到
 
-- 管理状态：`待检查`（与本地脚本管理一致：待检查 / 已检查 / 上架）
+- 管理状态：`上架`（与本地脚本管理一致：待检查 / 已检查 / 上架）
 - 脚本路径：`scripts/tastin_checkin.py`
 - 青龙命令：`python3 scripts/tastin_checkin.py`
 - 建议 Cron：`4 11 * * *`
-- 发布哈希：`2592526f2ee8875660cc424993fe03ff72bea79d1a9834417da3dc0140e24502`
+- 发布哈希：`37b69d0e9234240283451f1fe8b5adc8d65069d7c645c2ea45d8eb59f16113af`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -194,7 +194,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `2592526f2ee8875660cc424993fe03ff72bea79d1a9834417da3dc0140e24502`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e95a788a158b7b85`。
+SHA-256 `37b69d0e9234240283451f1fe8b5adc8d65069d7c645c2ea45d8eb59f16113af`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/e95a788a158b7b85`。
 
 ## 副作用与风险
 

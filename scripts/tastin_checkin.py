@@ -43,8 +43,23 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 # qinglong-notification-policy: begin
+import fnmatch as _ql_notify_fnmatch
 import os as _ql_notify_os
-_ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
+import re as _ql_notify_re
+_ql_notify_raw = _ql_notify_os.environ.get("QINGLONG_NOTIFY")
+if _ql_notify_raw is None or str(_ql_notify_raw).strip().lower() in {"", "auto"}:
+    _ql_notify_selection = _ql_notify_os.environ.get("QINGLONG_NOTIFY_SCRIPTS")
+    if _ql_notify_selection is None:
+        _ql_notify_enabled = True
+    else:
+        _ql_notify_selectors = [item.lower() for item in _ql_notify_re.split(r"[,;\s]+", _ql_notify_selection.strip()) if item]
+        _ql_notify_identities = ('e95a788a158b7b85', 'scripts/tastin_checkin.py', 'tastin_checkin.py', 'tastin_checkin', 'b2b2643c2ae50051', 'scripts/tastin_sign.py', 'tastin_sign.py', 'tastin_sign', '82616d06df4e5f53', 'scripts/tsthb_checkin.py', 'tsthb_checkin.py', 'tsthb_checkin')
+        _ql_notify_enabled = any(
+            _ql_notify_fnmatch.fnmatch(identity, selector)
+            for selector in _ql_notify_selectors
+            for identity in _ql_notify_identities
+        )
+    _ql_notify_os.environ["QINGLONG_NOTIFY"] = "1" if _ql_notify_enabled else "0"
 # qinglong-notification-policy: end
 
 import argparse
