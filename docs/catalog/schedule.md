@@ -2903,6 +2903,14 @@
 <td><a href="../scripts/yuxian158_check_duokan.py.md">yuxian158_check_duokan.py.md</a>（<code>docs/scripts/yuxian158_check_duokan.py.md</code>）</td>
 </tr>
 <tr>
+<td nowrap>网易大神阴阳师福利</td>
+<td><code>scripts/yys_daily.py</code></td>
+<td><code>python3 scripts/yys_daily.py</code></td>
+<td nowrap>23 9 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/yys_daily.py.md">yys_daily.py.md</a>（<code>docs/scripts/yys_daily.py.md</code>）</td>
+</tr>
+<tr>
 <td nowrap>ZCode 套餐领取（国内及国际版）</td>
 <td><code>scripts/zcode_cn_daily.py</code></td>
 <td><code>python3 scripts/zcode_cn_daily.py</code></td>

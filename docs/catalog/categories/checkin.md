@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **317** 个脚本。返回 [`目录首页`](../README.md)。
+共 **318** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -2493,6 +2493,14 @@
 <td nowrap>28 2 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/yuxian158_check_duokan.py.md">yuxian158_check_duokan.py.md</a>（<code>docs/scripts/yuxian158_check_duokan.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>网易大神阴阳师福利</td>
+<td><code>scripts/yys_daily.py</code></td>
+<td><code>python3 scripts/yys_daily.py</code></td>
+<td nowrap>23 9 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/yys_daily.py.md">yys_daily.py.md</a>（<code>docs/scripts/yys_daily.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>zhcommerce每日签到</td>
