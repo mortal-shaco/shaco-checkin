@@ -19,13 +19,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `MEIMODU_ACCOUNT`
 
-- 必填：是（也可同时设置 （`EMAIL` 或 `MEIMODU_EMAIL`） 和 （`PASSWORD` 或 `MEIMODU_PASSWORD`））
+- 必填：是（也可设置 `COOKIE` 或 `MEIMODU_COOKIE`，或同时设置 （`EMAIL` 或 `MEIMODU_EMAIL`） 和 （`PASSWORD` 或 `MEIMODU_PASSWORD`））
 - 敏感：是
 - 获取或设置：打开魅魔 AI（Meimodu / Meimoai，默认 https://www.sexyai.ai/ ）注册并登录。方式一：浏览器开发者工具复制发往该站点的完整 Cookie，按 cookie:完整Cookie 写入；方式二：使用网站注册邮箱与密码，按 邮箱#密码 写入。不要把凭据发给他人或写入公开仓库、日志、通知。
 - 填写格式：每个非空行一个账号。支持：邮箱#密码；cookie:完整Cookie；邮箱#密码#cookie:完整Cookie；或直接粘贴 Cookie 字符串。账号之间只用换行分隔，不使用 &、@ 或 &&。仅在第一个 # 处分割邮箱与后续字段。 同一组重复凭据只处理一次。

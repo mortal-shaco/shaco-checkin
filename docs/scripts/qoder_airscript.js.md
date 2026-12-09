@@ -46,13 +46,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `QODER_ACCOUNTS`
 
-- 必填：是（也可设置 `QODER_ACCOUNTS_FILE`、`QODER_TOKENS`、`QODER_GLOBAL_TOKENS`、`QODER_CLAIM_TOKEN`、`QODER_PAT`、`QODER_TOKEN`）
+- 必填：是（也可设置 `QODER_ACCOUNTS_FILE` 或 `QODER_TOKENS` 或 `QODER_GLOBAL_TOKENS` 或 `QODER_CLAIM_TOKEN` 或 `QODER_PAT` 或 `QODER_TOKEN` 或 `AI_IDE_ACCOUNTS` 或 `AI_CHECKIN_ACCOUNTS` 或 `AIDAKA_ACCOUNTS` 或 `WPS_AIRSCRIPT_ACCOUNTS` 或 `AIDAKA_CHECKIN_ACCOUNTS` 或 `AIDAKA_ACCOUNTS_FILE`）
 - 敏感：是
 - 获取或设置：在本人已登录的 Qoder 客户端授权请求中取得 Authorization 访问令牌及 Cosy-* 设备头，刷新令牌从本人登录凭据取得。仅处理本人账号，避免上传凭据。兼容原取号工具 JSON，但运行不依赖该工具。 PAT 也可在 https://qoder.cn/account/integrations 创建本人个人访问令牌，放在同一账号 JSON 的 personalToken 字段。
 - 填写格式：每非空行一个 JSON 对象。设备令牌模式：accessToken/access_token 与 refreshToken/refresh_token 至少一项，device 的 clientType、machineOS、machineHostname、machineId、machineToken、machineCode、machineType、version 八项非空单行字符串必填。PAT 模式：personalToken（兼容 pat/personal_token），仅中国区且不需要 device。enabled=true 或 qiandao=是 才执行兑换、领取或刷新。region 为 cn/global；可选 name、uid、serverchan、pushplus、qywx。只读及仅刷新使用原设备令牌模式。 兼容旧 JSON 数组、accounts 包装及 token、expires_at 别名；device 字段可由环境变量及显式配置补齐，仍须八项完整。可选 expiresAt 为秒、毫秒或 ISO 日期。 中国区纯访问令牌支持 authMode=credits 与 token，enabled=true 后仅领取 Credits，无需设备且不续期；也兼容每非空行一个裸 Token，须 QODER_ENABLED=1。 兼容旧 qoder.js 的 cn|本人 PAT 或 intl|本人 PAT；每行只处理首个符合原规则的每日活动。

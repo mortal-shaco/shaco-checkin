@@ -18,13 +18,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `WPS_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可设置 `wps_ck`）
 - 敏感：是
 - 获取或设置：浏览器登录 WPS 后打开福利中心，在开发者工具 Network 中复制 personal-act.wps.cn 的 page_info 或 component_action 请求 Cookie，包含登录会话及 act_csrf_token 或 csrf。启用任务中心时，从同账号官方响应或签到请求获取数字 user_id。不得复制他人账号数据。
 - 填写格式：正常登录取得的 Cookie，或本人 user_id|Cookie。旧 JSON 支持 cookies、user_id、user_agent、max_lottery_limit 及本人任务中心当前活动链接 task_center_url。

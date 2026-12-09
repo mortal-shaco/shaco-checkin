@@ -43030,7 +43030,20 @@
           "正式执行会在 NSSCTF 发起账号登录并建立会话。",
           "正式执行会向 NSSCTF 提交每日签到，可能改变当日签到状态、连续签到天数和站点奖励。",
           "通知启用且适配器可用时，向已配置的青龙渠道发送一次脱敏任务总结。"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "NSSCTF_ACCOUNTS": [
+            [
+              "NSSCTF_USER",
+              "NSSCTF_PASS"
+            ],
+            [
+              "NSSCTF_USERNAME",
+              "NSSCTF_PASSWORD"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -43068,34 +43081,44 @@
           "required": true,
           "sensitive": true,
           "howToGet": "在 NSSCTF 官网 https://www.nssctf.cn/ 注册，使用账号的登录邮箱或用户名和登录密码。忘记密码时可在官网重置。",
-          "format": "每个非空行填写一个账号，格式为「邮箱或用户名|密码」。只按第一个竖线分割，保留密码内的空格和竖线。空行和以 # 开头的注释行会被跳过。"
+          "format": "每个非空行填写一个账号，格式为「邮箱或用户名|密码」。只按第一个竖线分割，保留密码内的空格和竖线。空行和以 # 开头的注释行会被跳过。规范变量为空或只含空白时，才会尝试两组旧版单账号配置。若第一组 NSSCTF_USER 或 NSSCTF_PASS 其中任一值生效，就只尝试第一组，缺少另一项会报错。仅当第一组两项均为空时，才读取第二组 NSSCTF_USERNAME 与 NSSCTF_PASSWORD。两组之间的邮箱或用户名和密码须使用同组变量。",
+          "alternativeGroups": [
+            [
+              "NSSCTF_USER",
+              "NSSCTF_PASS"
+            ],
+            [
+              "NSSCTF_USERNAME",
+              "NSSCTF_PASSWORD"
+            ]
+          ]
         },
         {
           "name": "NSSCTF_USER",
           "required": false,
           "sensitive": true,
-          "howToGet": "使用 NSSCTF 登录邮箱或用户名。NSSCTF_ACCOUNTS 为空时，可与 NSSCTF_PASS 一起配置原维护版的单账号别名。",
+          "howToGet": "第一组兼容配置中的邮箱或用户名。仅在 NSSCTF_ACCOUNTS 为空或只含空白时读取，须同时设置 NSSCTF_PASS。",
           "format": "单个邮箱或用户名。"
         },
         {
           "name": "NSSCTF_PASS",
           "required": false,
           "sensitive": true,
-          "howToGet": "使用 NSSCTF_USER 对应的账号密码，与 NSSCTF_USER 一起设置。",
+          "howToGet": "第一组兼容配置中的密码，须与 NSSCTF_USER 同时设置。单独填写也会优先选中第一组并报配置错误。",
           "format": "单个密码。"
         },
         {
           "name": "NSSCTF_USERNAME",
           "required": false,
           "sensitive": true,
-          "howToGet": "使用 NSSCTF 登录邮箱或用户名。NSSCTF_ACCOUNTS 和原维护版单账号别名均为空时，可与 NSSCTF_PASSWORD 一起配置上游单账号别名。",
+          "howToGet": "第二组兼容配置中的邮箱或用户名。仅在规范变量和第一组都为空时，与 NSSCTF_PASSWORD 一起读取。",
           "format": "单个邮箱或用户名。"
         },
         {
           "name": "NSSCTF_PASSWORD",
           "required": false,
           "sensitive": true,
-          "howToGet": "使用 NSSCTF_USERNAME 对应的账号密码，与 NSSCTF_USERNAME 一起设置。",
+          "howToGet": "第二组兼容配置中的密码，须与 NSSCTF_USERNAME 同时设置。仅在规范变量和第一组都为空时读取。",
           "format": "单个密码。"
         },
         {
@@ -44550,7 +44573,13 @@
         "sideEffects": [
           "正式执行原百果园小程序签到请求，成功时变更当日签到状态。",
           "启用且选中通知时，通过青龙通知渠道发送脱敏任务汇总。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "PAGODA_ACCOUNTS": [
+            "chavy_sign_pagoda"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -44588,14 +44617,18 @@
           "required": true,
           "sensitive": true,
           "howToGet": "在自己设备的受信任抓包工具中打开百果园小程序并进入签到页，找到 wx-mini.pagoda.com.cn 的 /api/v1/wxmini/signIn/customer 请求，复制完整 URL（保留所有查询参数）及实际请求头。将二者组成单行 JSON；会话失效时重新采集。无需猜测鉴权字段，不上传抓包内容。",
-          "format": "每个非空行一个账号 JSON 对象，字段 url 为完整 HTTPS 签到地址，headers 为请求头名称到字符串值的对象；同一账号的 URL、Cookie、Token 等请求头放在同一个对象中。只支持 GET，不用 & 或 @ 分隔账号。"
+          "format": "每个非空行一个账号 JSON 对象，字段 url 为完整 HTTPS 签到地址，headers 为请求头名称到字符串值的对象；同一账号的 URL、Cookie、Token 等请求头放在同一个对象中。只支持 GET，不用 & 或 @ 分隔账号。沿用旧名时请取消设置 PAGODA_ACCOUNTS。直接运行脚本时，只要规范变量存在，即使值为空或格式错误也不会读取旧名。",
+          "alternatives": [
+            "chavy_sign_pagoda"
+          ]
         },
         {
           "name": "chavy_sign_pagoda",
           "required": false,
           "sensitive": true,
-          "howToGet": "可从旧版脚本持久化存储中手工取出同名会话 JSON，或按主变量的抓包步骤获取；仅主变量未设置时使用，不再读取 box.dat。",
-          "format": "与 PAGODA_ACCOUNTS 相同，每个非空行一个完整会话 JSON。"
+          "howToGet": "沿用旧版同名会话时使用，格式与 PAGODA_ACCOUNTS 相同。仅在未设置规范变量时读取。",
+          "format": "与 PAGODA_ACCOUNTS 相同，每个非空行一个完整会话 JSON。",
+          "aliasOf": "PAGODA_ACCOUNTS"
         },
         {
           "name": "PAGODA_DRY_RUN",

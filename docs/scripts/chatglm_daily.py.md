@@ -21,13 +21,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `CHATGLM_ACCOUNTS`
 
-- 必填：是（也可设置 `CHATGLM_TOKEN`、`CHATGLM_REFRESH_TOKEN`、`ZHIPU_ACCOUNTS`）
+- 必填：是（也可设置 `CHATGLM_TOKEN` 或 `CHATGLM_REFRESH_TOKEN` 或 `ZHIPU_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：本人登录智谱清言，在浏览器开发者工具的网络面板查看本站 /chatglm/user-api/user/info 请求。从 Authorization 取访问令牌，从 X-Device-Id 取设备标识。需要续期时，可从同一登录态的 chatglm_refresh_token Cookie 取刷新令牌。凭据仅填入青龙私密变量。
 - 填写格式：每个非空行一个账号。兼容原格式 备注|access_token|refresh_token|device_id，后两项可省略，保留空字段的位置；也可填一行 JSON 对象，使用 access、refresh、device_id 和可选 name 字段。令牌字段支持 Bearer 前缀。仅用换行分隔账号。
