@@ -235,6 +235,7 @@ def _read_credential_raw() -> Tuple[str, str]:
 def parse_accounts(raw: str) -> List[Dict[str, str]]:
     """每行一个账号；仅按第一个 & 分割用户名与密码。"""
     accounts: List[Dict[str, str]] = []
+    seen = set()
     for line_no, line in enumerate(raw.splitlines(), start=1):
         text = line.strip()
         if not text or text.startswith("#"):
@@ -250,6 +251,10 @@ def parse_accounts(raw: str) -> List[Dict[str, str]]:
             raise ValueError(
                 f"第 {line_no} 行账号格式无效：用户名或密码为空"
             )
+        identity = (username, password)
+        if identity in seen:
+            continue
+        seen.add(identity)
         accounts.append({"username": username, "password": password})
     return accounts
 

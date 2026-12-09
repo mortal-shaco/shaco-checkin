@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/worker.js`
 - 青龙命令：`node scripts/worker.js`
 - 建议 Cron：`9 8 * * *`
-- 发布哈希：`1cc4aeeba50d22898741761ef21d5e7fbfe7241df23589589ca9243180197e78`
+- 发布哈希：`fb61d0bdd57df5da7f7612680fd97f668ac9508c69af88a7dca0feac9b3df007`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -25,19 +25,14 @@
 
 ### `ABLESCI_COOKIE`
 
-- 必填：是（也可设置 `COOKIE`）
+- 必填：是
 - 敏感：是
 - 获取或设置：使用本人浏览器登录 https://www.ablesci.com 后，打开开发者工具网络面板，复制对本站请求的完整 Cookie 请求头（通常含 _identity-frontend 等会话字段）。勿填写他人 Cookie 或日志中的敏感信息。
-- 填写格式：每个非空行一个账号的完整 Cookie 字符串。不使用 & 或 @ 分隔账号。行内保留 Cookie 原文，不做字段拆分。
+- 填写格式：每个非空行一个账号的完整 Cookie 字符串。不使用 & 或 @ 分隔账号。行内保留 Cookie 原文，不做字段拆分。 同一组完全相同的有效凭据只执行一次，保留首次出现顺序。
+- 迁移别名
+  - `COOKIE`：上游 Cloudflare Worker 兼容变量；仅当未设置 ABLESCI_COOKIE 时作为备用输入，获取方式与 ABLESCI_COOKIE 相同。 格式：与 ABLESCI_COOKIE 相同：每行一个 Cookie。正式配置请优先使用 ABLESCI_COOKIE。
 
 ### 可选参数
-
-### `COOKIE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：上游 Cloudflare Worker 兼容变量；仅当未设置 ABLESCI_COOKIE 时作为备用输入，获取方式与 ABLESCI_COOKIE 相同。
-- 填写格式：与 ABLESCI_COOKIE 相同：每行一个 Cookie。正式配置请优先使用 ABLESCI_COOKIE。
 
 ### `ABLESCI_USER_AGENT`
 
@@ -87,11 +82,11 @@
 
 ## 多账号
 
-ABLESCI_COOKIE（或兼容 COOKIE）每个非空行一个账号的完整 Cookie。账号逐个独立签到与统计，任一账号失败则整体非零退出，其余账号继续执行。
+ABLESCI_COOKIE（或兼容 COOKIE）每个非空行一个账号的完整 Cookie。账号逐个独立签到与统计，任一账号失败则整体非零退出，其余账号继续执行。 同一组完全相同的有效凭据只执行一次。
 
 ## 验证与兼容性
 
-SHA-256 `1cc4aeeba50d22898741761ef21d5e7fbfe7241df23589589ca9243180197e78`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ac5bf2222e757d4e`。
+SHA-256 `fb61d0bdd57df5da7f7612680fd97f668ac9508c69af88a7dca0feac9b3df007`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/ac5bf2222e757d4e`。
 
 ## 副作用与风险
 

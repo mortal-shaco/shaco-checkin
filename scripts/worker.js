@@ -548,15 +548,16 @@ function parseAccounts(raw) {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
-  return lines.map((line, index) => {
+  const seen = new Set();
+  const accounts = [];
+  for (const line of lines) {
     remember(line);
     const valid = cookieLooksValid(line);
-    return {
-      index: index + 1,
-      cookie: line,
-      valid,
-    };
-  });
+    if (valid && seen.has(line)) continue;
+    if (valid) seen.add(line);
+    accounts.push({ index: accounts.length + 1, cookie: line, valid });
+  }
+  return accounts;
 }
 
 function httpRequest(urlString, { method = 'GET', headers = {} } = {}) {
