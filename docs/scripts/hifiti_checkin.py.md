@@ -27,9 +27,9 @@
 
 ### `HIFITI_COOKIE`
 
-- 必填：是（也可设置 `HiFiTi_COOKIE`）
+- 必填：是（也可设置 `HiFiTi_COOKIE` 或 `HIFIHI_COOKIE`）
 - 敏感：是
-- 获取或设置：仅 HiFiTi 模式。登录本人 https://www.hifiti.com/ 账号后复制该域授权请求 Cookie。旧 HiFiTi_COOKIE 仍可使用，两个变量中同一凭据只执行一次。
+- 获取或设置：用于 HiFiTi。登录本人 https://www.hifiti.com/ 账号后复制该站点的 Cookie。也可只填旧名 HiFiTi_COOKIE。两者同时填写时先读取规范名，再读取旧名，同站重复凭据保留首条。只运行 HiFiHi 时，可仅设置 HIFIHI_COOKIE。
 - 填写格式：每个非空行一个账号；填写完整 Cookie（字段之间使用分号），兼容旧版仅填写 cloudmusic.net 的值；字段值中的等号完整保留。
 - 迁移别名
   - `HiFiTi_COOKIE`：HiFiTi 入口旧参数，保留原行格式。 格式：每个非空行一个账号；填写完整 Cookie（字段之间使用分号），兼容旧版仅填写 cloudmusic.net 的值；字段值中的等号完整保留。
@@ -40,7 +40,7 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：在浏览器登录 https://hifihi.com/，从开发者工具网络面板复制该站点已登录请求的完整 Cookie 请求头。可单独使用，或与 HiFiTi_COOKIE 同时配置。
+- 获取或设置：用于 HiFiHi。在浏览器登录本人 https://hifihi.com/ 账号，从该站点已登录请求复制完整 Cookie。只运行 HiFiHi 时仅设置此项即可。两站同时运行时，各站使用自己的 Cookie。
 - 填写格式：每个非空行一个账号；完整 Cookie 或旧版 cloudmusic.net 的值，不使用 & 或 @ 分隔账号。
 
 ### `HIFITI_DRY_RUN`
