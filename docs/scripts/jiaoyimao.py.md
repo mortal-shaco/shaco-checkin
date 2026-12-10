@@ -22,15 +22,26 @@
 
 ### `JIAOYIMAO_ACCOUNTS`
 
-- 必填：是（也可设置 `JIAOYIMAO_COOKIE`）
+- 必填：是（也可同时设置 `JIAOYIMAO_COOKIE` 和 `JIAOYIMAO_CSRF_TOKEN`）
 - 敏感：是
-- 获取或设置：登录本人交易猫积分中心，查看 m.jiaoyimao.com 请求的 CSRF 与 Cookie。
+- 获取或设置：登录本人交易猫积分中心，查看 m.jiaoyimao.com 请求的 CSRF 与 Cookie。 如继续保留任一旧变量，必须同时填写另一项，且两项来自同一会话。使用规范账号列表时，可同时留空两项旧变量。
 - 填写格式：每个非空行一个账号：x-csrf-token 请求头值、一个制表符、完整 Cookie 请求头值。仅按首个制表符分割，Cookie 内的 & 和 @ 不用于分隔账号。
-- 迁移别名
-  - `JIAOYIMAO_COOKIE`：旧单账号 Cookie，须同时配置同一会话的 JIAOYIMAO_CSRF_TOKEN。 格式：单行完整 Cookie 请求头值。
-  - `JIAOYIMAO_CSRF_TOKEN`：与旧 Cookie 对应的同会话 CSRF 请求头，旧配置成对填写。 格式：单行请求头值。
 
 ### 可选参数
+
+### `JIAOYIMAO_COOKIE`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：旧单账号 Cookie，须同时配置同一会话的 JIAOYIMAO_CSRF_TOKEN。
+- 填写格式：单行完整 Cookie 请求头值。
+
+### `JIAOYIMAO_CSRF_TOKEN`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：与旧 Cookie 对应的同会话 CSRF 请求头，旧配置成对填写。
+- 填写格式：单行请求头值。
 
 ### `JIAOYIMAO_DRY_RUN`
 

@@ -32204,9 +32204,13 @@
           "正式运行时向交易猫提交每日签到，可能增加账号的签到记录和积分。",
           "已上架且青龙通知选中时发送脱敏汇总。"
         ],
-        "requiredEnvAlternatives": {
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
           "JIAOYIMAO_ACCOUNTS": [
-            "JIAOYIMAO_COOKIE"
+            [
+              "JIAOYIMAO_COOKIE",
+              "JIAOYIMAO_CSRF_TOKEN"
+            ]
           ]
         }
       },
@@ -32232,10 +32236,13 @@
           "name": "JIAOYIMAO_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "登录本人交易猫积分中心，查看 m.jiaoyimao.com 请求的 CSRF 与 Cookie。",
+          "howToGet": "登录本人交易猫积分中心，查看 m.jiaoyimao.com 请求的 CSRF 与 Cookie。 如继续保留任一旧变量，必须同时填写另一项，且两项来自同一会话。使用规范账号列表时，可同时留空两项旧变量。",
           "format": "每个非空行一个账号：x-csrf-token 请求头值、一个制表符、完整 Cookie 请求头值。仅按首个制表符分割，Cookie 内的 & 和 @ 不用于分隔账号。",
-          "alternatives": [
-            "JIAOYIMAO_COOKIE"
+          "alternativeGroups": [
+            [
+              "JIAOYIMAO_COOKIE",
+              "JIAOYIMAO_CSRF_TOKEN"
+            ]
           ]
         },
         {
@@ -32243,16 +32250,14 @@
           "required": false,
           "sensitive": true,
           "howToGet": "旧单账号 Cookie，须同时配置同一会话的 JIAOYIMAO_CSRF_TOKEN。",
-          "format": "单行完整 Cookie 请求头值。",
-          "aliasOf": "JIAOYIMAO_ACCOUNTS"
+          "format": "单行完整 Cookie 请求头值。"
         },
         {
           "name": "JIAOYIMAO_CSRF_TOKEN",
           "required": false,
           "sensitive": true,
           "howToGet": "与旧 Cookie 对应的同会话 CSRF 请求头，旧配置成对填写。",
-          "format": "单行请求头值。",
-          "aliasOf": "JIAOYIMAO_ACCOUNTS"
+          "format": "单行请求头值。"
         },
         {
           "name": "JIAOYIMAO_DRY_RUN",
@@ -71968,7 +71973,9 @@
           "场馆模式经本人场馆会话查询签到和积分，仅在明确未签到时提交一次。",
           "旧万象星模式经本人旧小程序会话查询积分及执行原活动签到；显式关联或只读模式不提交旧签到。",
           "已上架且模式匹配原通知选择器时发送脱敏摘要。断网预演不登录、上传或改变业务状态。"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -72020,9 +72027,8 @@
           "name": "WTWLH_ACCOUNTS",
           "required": false,
           "sensitive": true,
-          "howToGet": "旧万象星调用的兼容变量。仅在 --legacy-wtmp 或 --legacy-points 时读取。",
-          "format": "每个非空行一个账号：手机号|token，仅按第一个竖线分隔，后续 token 原样保留；不使用 & 或 @ 分账号。也支持每行一个 JSON 对象，必填 mobile、token，可选 account_name、user_agent。手机号为中国大陆十一位手机号。",
-          "aliasOf": "WENTIWEILAIHUI_ACCOUNTS"
+          "howToGet": "旧万象星独立账号配置。仅在 --legacy-wtmp 或 --legacy-points 时读取，请填写本人旧小程序 Token 和手机号。默认场馆任务仍需 WENTIWEILAIHUI_ACCOUNTS 中有效的场馆账号。",
+          "format": "每个非空行一个账号：手机号|token，仅按第一个竖线分隔，后续 token 原样保留；不使用 & 或 @ 分账号。也支持每行一个 JSON 对象，必填 mobile、token，可选 account_name、user_agent。手机号为中国大陆十一位手机号。"
         },
         {
           "name": "WTWLH_USER_AGENT",

@@ -29,8 +29,6 @@
 - 敏感：是
 - 获取或设置：场馆模式需本人微信小程序授权 JWT。旧模式需本人旧小程序 Token 和手机号。同一个人已迁到场馆并保留旧账号时，可在场馆 JSON 显式填相同的本人手机号，旧调度随即只读。
 - 填写格式：逐行写原场馆 JWT、Wechat JWT 或 JSON。JSON 的 mode 默认 venue，须有 token，可选 user_agent 及关联手机号 mobile。旧模式单行 JSON 必须为 mode=legacy，含 mobile、token。模式之间不混用凭据。
-- 迁移别名
-  - `WTWLH_ACCOUNTS`：旧万象星调用的兼容变量。仅在 --legacy-wtmp 或 --legacy-points 时读取。 格式：每个非空行一个账号：手机号|token，仅按第一个竖线分隔，后续 token 原样保留；不使用 & 或 @ 分账号。也支持每行一个 JSON 对象，必填 mobile、token，可选 account_name、user_agent。手机号为中国大陆十一位手机号。
 
 ### 可选参数
 
@@ -56,6 +54,13 @@
 - 敏感：否
 - 获取或设置：仅在通知模块位于自定义目录时填写，默认发现可导入 notify 或青龙标准目录。
 - 填写格式：包含 notify.py 或 sendNotify.js 的本地目录，不用于业务接口或凭据配置；JavaScript 通知仅在已有 Node.js 时可用。
+
+### `WTWLH_ACCOUNTS`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：旧万象星独立账号配置。仅在 --legacy-wtmp 或 --legacy-points 时读取，请填写本人旧小程序 Token 和手机号。默认场馆任务仍需 WENTIWEILAIHUI_ACCOUNTS 中有效的场馆账号。
+- 填写格式：每个非空行一个账号：手机号|token，仅按第一个竖线分隔，后续 token 原样保留；不使用 & 或 @ 分账号。也支持每行一个 JSON 对象，必填 mobile、token，可选 account_name、user_agent。手机号为中国大陆十一位手机号。
 
 ### `WTWLH_USER_AGENT`
 
