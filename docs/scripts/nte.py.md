@@ -25,15 +25,13 @@
 
 ### `TAJIDUO_ACCOUNTS`
 
-- 必填：是（也可设置 `NTE_TOKEN` 或 `TOKEN` 或 `TJD_ACCOUNTS` 或 `TJD_TOKEN`）
+- 必填：是（也可设置 `NTE_TOKEN` 或 `TOKEN`）
 - 敏感：是
 - 获取或设置：在塔吉多官方游戏活动页完成本人正常登录，从同一次已授权请求复制 Authorization。使用实际活动的 gameId，提交签到时填写本人唯一已绑定的 roleId。
-- 填写格式：每行一个 JSON 对象，mode 填 nte、tjd 或 both，另填 accessToken、gameId。签到按需填写 roleId，可填 uid 和 name。只读查询可留空 roleId。
+- 填写格式：每行一个 JSON 对象，mode 填 nte、tjd 或 both，另填 accessToken、gameId。签到按需填写 roleId，可填 uid 和 name。只读查询可留空 roleId。 默认模式与 --mode scheduled 只载入 mode 为 nte 或 both 的规范账号。--mode tjd 选择 tjd 或 both，--mode all 载入三个模式。旧 TJD 变量仅供显式 tjd 或 all。
 - 迁移别名
   - `NTE_TOKEN`：正式游戏操作需要本人从官方 H5 登录得到的 accessToken。旧 refreshToken 或云字段只作本地识别。 格式：每行旧 JSON 或普通旧刷新令牌。支持显式 accessToken、gameId 和唯一 roleId。
   - `TOKEN`：旧 NTE 别名，继续用于原 01:00 排期。纯旧 refreshToken 只提示迁移；正式操作提供本人 H5 accessToken。 格式：每行一个旧账号对象或旧刷新令牌。
-  - `TJD_ACCOUNTS`：旧配置使用本人 H5 游戏 Authorization 或单独提供 accessToken。 格式：旧 JSONL、对象或数组。兼容 token、uid、gameId、roleId/roleIds。
-  - `TJD_TOKEN`：旧 TJD 会话变量，仅在 --mode tjd 时读取。需要本人正式 H5 Authorization。 格式：每行一个本人会话，配套旧变量照常匹配。也可改用规范 JSONL 明确游戏和角色。
 
 ### 可选参数
 
@@ -98,6 +96,20 @@
 - 获取或设置：仅在需要指定青龙通知模块时填写 notify.py 所在的目录。脚本优先调用 QLAPI.systemNotify。
 - 填写格式：填写包含 notify.py 的目录。其他查找位置为可导入的 notify、/ql/data/scripts/notify.py 和 /ql/scripts/notify.py。
 
+### `TJD_ACCOUNTS`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：旧 TJD 账号仅在 --mode tjd 或 --mode all 加载，使用本人已授权的 H5 会话。
+- 填写格式：旧 JSONL、对象或数组。兼容 token、uid、gameId、roleId/roleIds。在 TJD 旧来源中优先于 TJD_TOKEN 和旧本地配置。
+
+### `TJD_TOKEN`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：旧 TJD 会话变量，仅在 --mode tjd 或 --mode all 且 TJD_ACCOUNTS 为空时用于建账号。使用本人已授权的 H5 会话。
+- 填写格式：每行一个本人会话。可按原顺序配合 TJD_UID 与 TJD_NAME；没有设备编号也可读取。
+
 ### `TJD_DEVICEID`
 
 - 必填：否
@@ -109,15 +121,15 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：同一请求的 uid 头，缺省为 0；旧变量兼容输入，优先使用 TJD_ACCOUNTS。
-- 填写格式：每行一个值，按 TJD_TOKEN 账号顺序对齐；不使用 & 分隔。缺少 deviceid 时该账号失败。
+- 获取或设置：如需设置，填写同一官方游戏会话的本人用户编号。使用 TJD_ACCOUNTS 时在对象中填写对应账号字段。
+- 填写格式：可选。每行一个值，仅配合 TJD_TOKEN 按相同账号顺序对齐。不使用 & 分隔。
 
 ### `TJD_NAME`
 
 - 必填：否
 - 敏感：否
-- 获取或设置：自行设置账号标签，仅用于 --account 过滤；旧变量兼容输入，优先使用 TJD_ACCOUNTS。
-- 填写格式：每行一个值，按 TJD_TOKEN 账号顺序对齐；不使用 & 分隔。缺少 deviceid 时该账号失败。
+- 获取或设置：自行设置账号标签，用于 --account 筛选。使用 TJD_ACCOUNTS 时在对象中填写对应账号字段。
+- 填写格式：可选。每行一个值，仅配合 TJD_TOKEN 按相同账号顺序对齐。不使用 & 分隔。
 
 ### `TJD_PHONE`
 

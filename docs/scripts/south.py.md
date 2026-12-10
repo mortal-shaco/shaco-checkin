@@ -22,10 +22,10 @@
 
 ### `SOUTHPLUS_COOKIE`
 
-- 必填：是（也可设置 `COOKIE` 或 `SOUTHPLUS_ACCOUNTS` 或 `SOUTHPLUS_USERNAME`）
+- 必填：是（也可设置 `COOKIE` 或 `SOUTHPLUS_ACCOUNTS`，或同时设置 `SOUTHPLUS_USERNAME` 和 `SOUTHPLUS_PASSWORD`）
 - 敏感：是
 - 获取或设置：在所选 SouthPlus 站点登录并完成浏览器验证，在开发者工具网络面板的站内请求中复制 Cookie 请求头。密码登录可用 SOUTHPLUS_ACCOUNTS 替代此规范入口。
-- 填写格式：每个非空行一个账号的完整 Cookie；也接受单行浏览器 Cookie 对象 JSON 数组，数组表示一个账号。不以 & 或 @ 分隔账号。
+- 填写格式：每个非空行一个账号的完整 Cookie；也接受单行浏览器 Cookie 对象 JSON 数组，数组表示一个账号。不以 & 或 @ 分隔账号。 按 SOUTHPLUS_COOKIE、COOKIE、SOUTHPLUS_ACCOUNTS、旧用户名与密码组的顺序合并各来源。同模式内重复配置保留首条，两个模式的账号分别处理。旧用户名和密码必须同时提供，多行配置按行配对。
 - 迁移别名
   - `COOKIE`：旧版 Cookie 变量。获取方式同 SOUTHPLUS_COOKIE。新旧配置可合并，不同账号保留，重复 Cookie 优先使用规范变量。 格式：与 SOUTHPLUS_COOKIE 相同。
 
@@ -42,15 +42,15 @@
 
 - 必填：否
 - 敏感：是
-- 获取或设置：旧版单账号入口，填写本人用户名，配合 SOUTHPLUS_PASSWORD；优先级低于 Cookie 和合并密码变量。
-- 填写格式：单个用户名。
+- 获取或设置：旧版网页登录入口，填写本人用户名，并同时填写 SOUTHPLUS_PASSWORD。与合并密码名单中同名时保留先读入的合并名单条目。
+- 填写格式：可填写一行或多行用户名，多行须与 SOUTHPLUS_PASSWORD 对应。
 
 ### `SOUTHPLUS_PASSWORD`
 
 - 必填：否
 - 敏感：是
-- 获取或设置：填写与 SOUTHPLUS_USERNAME 属于同一账号的密码；推荐改用合并变量 SOUTHPLUS_ACCOUNTS。
-- 填写格式：单账号密码。
+- 获取或设置：与 SOUTHPLUS_USERNAME 配套填写同账号密码。可继续沿用单独的 SOUTHPLUS_ACCOUNTS 合并密码名单。
+- 填写格式：可填写一行或多行密码，多行须与 SOUTHPLUS_USERNAME 对应。
 
 ### `SOUTHPLUS_SITE`
 
@@ -121,7 +121,7 @@
 
 ## 多账号
 
-每个非空行一个账号。规范入口为 SOUTHPLUS_COOKIE；密码模式使用 SOUTHPLUS_ACCOUNTS，每行用户名|密码，只在首个 | 分割。Cookie、旧版 COOKIE、合并密码、旧版单账号密码依次取首个可用入口。账号独立执行，任一失败整体非零退出。
+每个非空行一个账号。合并密码名单按首个竖线分开用户名与密码。按 SOUTHPLUS_COOKIE、COOKIE、SOUTHPLUS_ACCOUNTS、旧用户名与密码组的顺序合并各来源。同模式内重复配置保留首条，两个模式的账号分别处理。旧用户名和密码必须同时提供，多行配置按行配对。 账号独立执行，任一失败整体非零退出。
 
 ## 验证与兼容性
 
