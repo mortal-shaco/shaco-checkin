@@ -34,7 +34,7 @@
 - 获取或设置：在自己的手机登录 Fa米家 App，使用本人授权的抓包工具查看 fmapp.chinafamilymart.com.cn 的 App 请求头。将 token、cookie、blackBox、deviceId 分别填入 token、cookie、blackbox、device_id；可从同一请求头获取 fmVersion、os、User-Agent，分别填入可选字段 fmversion、os、useragent。不要公开或分享抓包内容，登录失效后重新获取。
 - 填写格式：每个非空行为一个 JSON 对象，必须包含非空字符串 token、cookie、blackbox、device_id。同一账号的全部凭据合并在该对象中；Cookie 中的分号、&、@ 等字符按 JSON 字符串原样保存，不用于账号分隔。可选字段 fmversion 默认 2.2.3、os 默认 ios、useragent 默认 Fa；字段值不可含换行。
 - 迁移别名
-  - `FMAPP_ACCOUNTS`：旧版迁移名，保持原账号格式。两套变量同时使用时保留不同账号，归一化后的重复凭据以规范名为先。 格式：每个非空行一个 JSON 账号对象；仅在 FMAPP 为空时读取；兼容 blackBox、deviceId、fmVersion、userAgent 字段别名。
+  - `FMAPP_ACCOUNTS`：可继续单独使用旧名单。两份名单按 FMAPP、FMAPP_ACCOUNTS 的顺序合并。token、cookie、blackbox、device_id 归一化后四项完全相同时保留首条，其余账号分别执行。 格式：每个非空行一个 JSON 账号对象，兼容 blackBox、deviceId、fmVersion、userAgent 字段别名。
 
 ### 可选参数
 
