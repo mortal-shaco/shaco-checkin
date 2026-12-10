@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **320** 个脚本。返回 [`目录首页`](../README.md)。
+共 **318** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -679,14 +679,6 @@
 <td><a href="../../scripts/daily_benefits.py.md">daily_benefits.py.md</a>（<code>docs/scripts/daily_benefits.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>每日积分签到</td>
-<td><code>scripts/daily_checkin.js</code></td>
-<td><code>node scripts/daily_checkin.js</code></td>
-<td nowrap>30 11 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/daily_checkin.js.md">daily_checkin.js.md</a>（<code>docs/scripts/daily_checkin.js.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>PSY 每日签到</td>
 <td><code>scripts/daily_checkin.py</code></td>
 <td><code>python3 scripts/daily_checkin.py</code></td>
@@ -1165,14 +1157,6 @@
 <td nowrap>0 8 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/kuku_daily.py.md">kuku_daily.py.md</a>（<code>docs/scripts/kuku_daily.py.md</code>）</td>
-</tr>
-<tr>
-<td nowrap>库街区签到</td>
-<td><code>scripts/kurobbs.py</code></td>
-<td><code>python3 scripts/kurobbs.py</code></td>
-<td nowrap>55 9 * * *</td>
-<td nowrap>待检查</td>
-<td><a href="../../scripts/kurobbs.py.md">kurobbs.py.md</a>（<code>docs/scripts/kurobbs.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>库街区社区与游戏签到</td>

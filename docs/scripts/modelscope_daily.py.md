@@ -22,13 +22,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `MODELSCOPE_ACCOUNTS`
 
-- 必填：是（也可设置 `MODELSCOPE_CN_TOKENS`、`MODELSCOPE_INTL_TOKENS`、`MODELSCOPE_CN_TOKEN`、`MODELSCOPE_INTL_TOKEN`、`MODELSCOPE_COOKIES`、`MODELSCOPE_COOKIE`）
+- 必填：是（也可设置 `MODELSCOPE_CN_TOKENS` 或 `MODELSCOPE_INTL_TOKENS` 或 `MODELSCOPE_CN_TOKEN` 或 `MODELSCOPE_INTL_TOKEN` 或 `MODELSCOPE_COOKIES` 或 `MODELSCOPE_COOKIE`）
 - 敏感：是
 - 获取或设置：分别登录国内站 https://modelscope.cn 或国际站 https://www.modelscope.ai，按 F12 在应用或存储的 Cookie 中复制对应站点的 m_session_id 值。国内、国际会话须分别获取。
 - 填写格式：每个非空行一个账号，使用 cn:备注|会话值 或 intl:备注|会话值。备注可留空，写作 cn:|会话值。只在首个 | 处分割，后续会话字符保留。此变量优先于四个旧站点变量，可与独立的 Cookie 组同时使用。
