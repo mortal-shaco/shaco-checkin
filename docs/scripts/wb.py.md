@@ -29,13 +29,13 @@
 
 ## 环境变量与参数
 
-每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `WEIBO_COOKIE`
 
-- 必填：是（也可设置 `WEIBO_COOKIES` 或 `WB_COOKIE` 或 `WEIBO_SUPERTOPIC_ACCOUNTS` 或 `ROW_URL` 或 `WEIBO_ACCOUNTS`）
+- 必填：是（也可设置 `WB_COOKIE`、`WEIBO_SUPERTOPIC_ACCOUNTS`、`ROW_URL`、`WEIBO_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：在电脑浏览器登录 weibo.com，打开开发者工具的网络面板，刷新微博个人页或超话页，选择本人已登录的同站请求，复制请求头中完整的 Cookie 值，通常含 SUB 和 XSRF-TOKEN。保存到青龙私密环境变量，失效后重新登录获取。仅使用国际版时，可配置 WEIBO_SUPERTOPIC_ACCOUNTS 或 ROW_URL。 如沿用独立账号密码配置，请选 LOGIN 并使用 WEIBO_ACCOUNTS。
 - 填写格式：每个非空行填写一个账号的 Cookie，可用「备注|Cookie」。备注请避开等号和竖线。仅拆首个字段分隔符，保留 Cookie 中的竖线和等号。直接填写 Cookie 值，去掉 Cookie: 前缀。

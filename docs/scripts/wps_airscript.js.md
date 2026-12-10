@@ -17,13 +17,13 @@
 
 ## 环境变量与参数
 
-每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `AIDAKA_ACCOUNTS`
 
-- 必填：是（也可设置 `WPS_AIRSCRIPT_ACCOUNTS` 或 `AIDAKA_CHECKIN_ACCOUNTS` 或 `AIDAKA_ACCOUNTS_FILE`）
+- 必填：是（也可设置 `AIDAKA_ACCOUNTS_FILE`）
 - 敏感：是
 - 获取或设置：本人已登录腾讯 ima 客户端，取得本人的 ima_uid、ima_guid、refresh_token，uid_type 可选。未从账号文件读取到非空内容时，按 AIDAKA_ACCOUNTS、WPS_AIRSCRIPT_ACCOUNTS、AIDAKA_CHECKIN_ACCOUNTS 的顺序使用首个非空环境变量。已指定但无法读取的文件会中止。
 - 填写格式：逐行填写 platform=ima JSON 或 ima|JSON；兼容三个旧平台行显示迁移提示。保留可选 Server酱、PushPlus、企业微信机器人。

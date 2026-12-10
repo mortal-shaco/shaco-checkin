@@ -22,13 +22,13 @@
 
 ## 环境变量与参数
 
-每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `CREALITY_ACCOUNTS`
 
-- 必填：是（也可设置 `CREALITY_LEGACY_ACCOUNTS` 或 `CREALITY_LEGACY_CONFIG_PATH`）
+- 必填：是（也可设置 `CREALITY_LEGACY_ACCOUNTS`、`CREALITY_LEGACY_CONFIG_PATH`）
 - 敏感：是
 - 获取或设置：密码登录使用创想云国内站注册或登录时的手机号或邮箱及密码，忘记密码可在官方站点重置。使用 Cookie 时先登录 https://www.crealitycloud.cn，再从浏览器开发者工具的 Application（应用）下 Storage（存储）的站点 Cookie 中复制 model_user_id 和 model_token 的值，失效后重新登录并更新该行。
 - 填写格式：每个非空非注释行填写一个账号，支持「手机号或邮箱 空格 密码」和「model_user_id|model_token」混合填写。密码行以首个空白分隔账号与密码，保留密码内部空格及后续竖线。手机号支持 11 位、86 加 11 位或 +86 加 11 位。Cookie 行以首个竖线分隔两个值，建议竖线两侧不留空格。空行和以 # 开头的行忽略；环境变量留空时沿用脚本内 CONFIG_ACCOUNTS。旧 Cookie 账号可独立迁移至兼容项，两种来源同时配置时均处理。

@@ -5,6 +5,7 @@
 # qinglong-notification-tasks: 拉取群回复,处理提醒和致谢
 # 上游：iggusti/hadirIn，attendance_bot.py（33d35f1bfeebe58d1a7365f82186a54842337f2c）。
 # 上游更新：iggusti/hadirIn，attendance_bot.py（6dbbe8c6f5b374f0c544fec38ba58d291fa22235）。
+# 上游更新：iggusti/hadirIn，attendance_bot.py（3667584c5a6c5b488bb632611244fae7f6b09dee）。
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
 # in the Software without restriction, including without limitation the rights
@@ -25,332 +26,6 @@
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
-_QL_LOG_TITLE = 'hadirIn 群考勤提醒'
-_QL_LOG_MODE_VARS = ('HADIRIN_DRY_RUN',)
-_QL_LOG_SCHEMA = (('tasks',), ('',), ('accounts',))
-
-# qinglong-human-log: begin
-import datetime as _ql_log_datetime
-import atexit as _ql_log_atexit
-import json as _ql_log_json
-import os as _ql_log_os
-import re as _ql_log_re
-import sys as _ql_log_sys
-import time as _ql_log_time
-
-
-class _QLHumanLog:
-    """Render an existing script's human messages and verified structured summary."""
-
-    _STAMP = _ql_log_re.compile(r"^\[(?:\d{4}-\d\d-\d\d[T ])?\d\d:\d\d:\d\d[^\]]*\]\s*")
-    _ACCOUNT_TOTAL = _ql_log_re.compile(
-        r"(?:计划账号|账号数量|账号总数|账号数|账号配置)\s*[:：=·]?\s*(?:配置\s*\d+[,，]\s*本次\s*)?(\d+)"
-        r"|(?:共|读取到|已解析)\s*(\d+)\s*(?:个账号|条账号)")
-    _ACCOUNT_EVENT = _ql_log_re.compile(
-        r"^(?:[=═—─\s]|[👤📍▶️])*账号\s*(\d+)(?:\s*/\s*(\d+))?[\s：:·|（(\[]*(开始(?:处理|执行)?|启动|完成|结束)(?!时间)")
-    _ACCOUNT_REF = _ql_log_re.compile(
-        r"^(?:[=═—─\-\s\[╭╰【]|[👤📍▶️✅☑⏭❌🔹📊⏳])*"
-        r"(?:开始处理|正在处理)?(?:账号|账户)\s*[\[【]?(\d+)(?:\s*/\s*(\d+))?(?!\d)")
-    _STAGE = _ql_log_re.compile(
-        r"^(?:(?P<icon>✅|☑️|⏭️|❌|📌|🔹|⏳)\s*)?"
-        r"(?:(?:\[)?账号\s*[\[【]?\d+(?:\s*/\s*\d+)?[\]】]?(?:（[^）]{1,100}）)?[·|｜/：:\s]*)?"
-        r"(?:阶段\s*(?P<n1>\d+)(?:\s*/\s*(?P<total>\d+))?|第\s*(?P<n2>\d+)\s*阶段)"
-        r"[\s：:·|｜]+(?P<body>.+)")
-    _PROGRESS = _ql_log_re.compile(
-        r"^(?:📊\s*)?(.{0,24}?进度)\s*[:：=]?\s*(\d+)\s*/\s*(\d+)(?:\s*[（(]\s*\d+(?:\.\d+)?%\s*[）)])?\s*$")
-    _SEPARATOR = _ql_log_re.compile(r"^[=═—─-]{4,}$")
-    _SUMMARY_HEAD = _ql_log_re.compile(r"^(?:[=═—─\-\s]|📊)*(?:全任务统计汇总|汇总统计|任务统计|账号统计|子任务统计)(?:[=═—─\-\s]|📊)*$")
-    _ACCOUNT_STATS = _ql_log_re.compile(
-        r"^(?:[📊📋\[\s])*账号\s*\[?(\d+)\]?(?:\s*/\s*\d+)?(?:[\]】（(][^）)]*[）)])?[\s·｜|：:]*(?:本轮)?(?:任务统计|统计|总任务|处理结束)\b")
-    _START_META = _ql_log_re.compile(
-        r"^(?:[🚀🕐🕒⏰\s])*开始时间(?:（北京时间）)?[\s：:·]*"
-        r"\d{4}-\d{2}-\d{2}[T ]\d\d:\d\d:\d\d(?:[.,]\d+)?(?:\s*(?:Z|[+-]\d\d:?\d\d|\w{3}))?(?:（北京时间）)?$")
-    _MODE_META = _ql_log_re.compile(
-        r"^(?:[🎯\s])*(?:(?:运行)?模式[\s：:·]*)?(?:断网预演|离线预演|正式执行|正式运行|正式|离线|dry-run)$", _ql_log_re.IGNORECASE)
-    _ROLLUP_ONLY = _ql_log_re.compile(
-        r"^(?:[📋📊👥✅☑️⏭❌🏁\s])*"
-        r"(?:(?P<scope>子任务统计|任务统计|子任务总计|总任务统计|账号统计|账号总数|账号数|任务总数)[\s：:·=]*)?"
-        r"(?P<body>(?:(?:总任务|总阶段|子任务|任务数|预演通过|配置检查通过|预演|总数|总计|成功数|成功|失败数|失败|已完成|跳过)"
-        r"[\s：:=]*(?:共\s*)?\d+\s*(?:项|个)?[\s·、，,；;│|]*)+)$")
-    _ROLLUP_HEAD = _ql_log_re.compile(
-        r"^(?:[📋📊👥🏁⏱️🕐📢✅☑️⏭❌\s])*"
-        r"(?:全任务统计|汇总统计|任务统计|总任务统计|子任务统计|子任务总计|账号统计|账号总数|"
-        r"最终统计|最终状态|开始结束时间|完成时间|结束时间|业务耗时|总耗时|通知状态|执行状态)\b")
-    _ROLLUP_COUNT = _ql_log_re.compile(
-        r"(总任务|总阶段|子任务|任务数|预演通过|配置检查通过|预演|总数|总计|成功数|成功|失败数|失败|已完成|跳过)[\s：:=]*(?:共\s*)?(\d+)")
-    _COUNT_FIELDS = (
-        ("✅ 成功", ("success", "succeeded", "passed", "successful", "successCount", "successfulAccounts", "succeededAccounts", "successAccounts", "accountsSuccess", "accountsSucceeded", "accounts_success", "successful_accounts")),
-        ("☑️ 已完成", ("alreadyComplete", "alreadyCompleted", "already_complete", "already", "done", "alreadyCompleteCount")),
-        ("⏭️ 跳过", ("skipped", "skippedAccounts", "skippedCount", "account_skipped")),
-        ("❌ 失败", ("failed", "failure", "fail", "failedCount", "failureCount", "failedAccounts", "accountsFailed", "accounts_failed", "failed_accounts")),
-        ("🧪 预演", ("dryRunPassed", "dryRunChecks", "dryRunPassedCount", "dryRunCount", "dryRunAccounts", "dry_run_accounts", "dry-run")),
-    )
-    _TOTAL_FIELDS = ("total", "accounts", "accountCount", "accountsTotal", "account_count", "accounts_total", "tasks", "taskCount", "totalTasks")
-    _STATUSES = {
-        "success": "成功", "ok": "成功", "passed": "成功", "failure": "失败", "failed": "失败",
-        "error": "失败", "partial-failure": "部分失败", "partial-success": "部分成功", "partial": "部分失败",
-        "configuration-error": "配置错误", "config-error": "配置错误", "invalid": "配置错误",
-        "skipped": "跳过", "already": "已完成", "already-complete": "已完成", "already-signed": "已签到",
-        "dry-run": "断网预演", "preview": "断网预演",
-    }
-
-    def __init__(self):
-        self.started = None
-        self.total = None
-        self.current = None
-        self.completed = set()
-        self.mode = None
-        self.pending = []
-        self.account_activity = False
-
-    @staticmethod
-    def _line(message, stamp=None):
-        if stamp is None:
-            stamp = _ql_log_datetime.datetime.now().strftime("%H:%M:%S")
-        print(f"[{stamp}] {message}", flush=True)
-
-    def _start(self):
-        if self.started is not None:
-            return
-        self.started = _ql_log_time.monotonic()
-        self._line(f"==== {_QL_LOG_TITLE} 开始 ====")
-        self._line(f"🕐 开始时间：{_ql_log_datetime.datetime.now():%Y-%m-%d %H:%M:%S}")
-
-    def _register(self, text):
-        if self.mode is None:
-            if "断网预演" in text or "离线预演" in text or "断网预检" in text or any(
-                _ql_log_os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
-                for name in _QL_LOG_MODE_VARS
-            ):
-                self.mode = "断网预演"
-            elif _ql_log_re.search(r"(?:运行模式|模式)\s*[:：]?\s*(?:实跑|真实|正式|在线|正常|只读|实际)", text):
-                self.mode = "正式执行"
-            if self.mode:
-                self._line(f"🎯 运行模式：{self.mode}")
-        if self.total is None and (match := self._ACCOUNT_TOTAL.search(text)):
-            self.total = int(match[1] or match[2])
-            self._line(f"📝 账号数量：{self.total}")
-
-    def _progress(self):
-        total = self.total
-        completed = len(self.completed)
-        if total is not None and 0 < completed <= total and (completed == total or completed % 10 == 0):
-            self._line(f"📊 账号进度：{completed}/{total} ({100 * completed / total:.1f}%)")
-
-    def _account_end(self):
-        if self.current is None:
-            return
-        index = self.current
-        self.current = None
-        self.completed.add(index)
-        self._line(f"==== 账号 {index}/{self.total} 完成 ====")
-        self._progress()
-
-    def account_plan(self, accounts):
-        if self.total is None and type(accounts) in {list, tuple}:
-            self._start()
-            self.total = len(accounts)
-            self._line(f"📝 账号数量：{self.total}")
-
-    def human(self, text):
-        self._start()
-        for original in text.splitlines():
-            timestamp = self._STAMP.match(original)
-            stamp = _ql_log_re.search(r"\b\d\d:\d\d:\d\d", timestamp[0]) if timestamp else None
-            text = (original[timestamp.end():] if timestamp else original).strip()
-            if not text:
-                continue
-            self._register(text)
-            if self._SEPARATOR.fullmatch(text) or self._SUMMARY_HEAD.fullmatch(text):
-                continue
-            if text.strip(" =═─—-") == _QL_LOG_TITLE:
-                continue
-            if self.total is not None and self._ACCOUNT_TOTAL.fullmatch(text):
-                continue
-            pieces = _ql_log_re.split(r"\s*[；;·]\s*", text)
-            filtered = [piece for piece in pieces if not (
-                self._START_META.fullmatch(piece) or self.mode and self._MODE_META.fullmatch(piece)
-                or self.total is not None and self._ACCOUNT_TOTAL.fullmatch(piece)
-                or piece.strip(" =═─—-") == _QL_LOG_TITLE
-            )]
-            if len(filtered) != len(pieces):
-                text = " · ".join(filtered)
-                if not text:
-                    continue
-            if match := self._ACCOUNT_EVENT.search(text):
-                index = int(match[1])
-                if self.total is None and match[2]:
-                    self.total = int(match[2])
-                    self._line(f"📝 账号数量：{self.total}")
-                if self.total:
-                    if match[3] in {"完成", "结束"} and self.current == index:
-                        self._account_end()
-                    elif match[3] not in {"完成", "结束"} and self.current != index:
-                        self.current = index
-                        self.account_activity = True
-                        self._line(f"==== 账号 {index}/{self.total} 开始 ====")
-                    # Never drop identity or any additional business text from the source event.
-                    tail = text[match.end():].strip(" =═—─·:：")
-                    if tail:
-                        self._line(tail, stamp[0] if stamp else None)
-                    continue
-            if account := self._ACCOUNT_REF.match(text):
-                index = int(account[1])
-                if self.total is None and account[2]:
-                    self.total = int(account[2])
-                    self._line(f"📝 账号数量：{self.total}")
-                if self.total and index not in self.completed and index != self.current:
-                    self.current = index
-                    self.account_activity = True
-                    self._line(f"==== 账号 {index}/{self.total} 开始 ====")
-                if self.total and not text[account.end():].strip(" =═─—-"):
-                    continue
-            if (match := self._ACCOUNT_STATS.search(text)) and self.current == int(match[1]) and "耗时" in text:
-                self._line(f"📊 === 账号 {self.current}/{self.total} 任务统计 ===", stamp[0] if stamp else None)
-                self._line(text, stamp[0] if stamp else None)
-                self._account_end()
-                continue
-            if match := self._PROGRESS.fullmatch(text):
-                completed, total = int(match[2]), int(match[3])
-                if 0 <= completed <= total and total > 0:
-                    self._line(f"📊 {match[1]}：{completed}/{total} ({100 * completed / total:.1f}%)", stamp[0] if stamp else None)
-                    continue
-            if match := self._STAGE.match(text):
-                index = match["n1"] or match["n2"]
-                order = f"{index}/{match['total']}" if match["total"] else index
-                text = f"{match['icon'] or '📌'} [{order}] {match['body']}"
-            if (self._ROLLUP_ONLY.fullmatch(text) or self._ROLLUP_HEAD.match(text)
-                    or self.account_activity and "账号总数" in text and "状态" in text):
-                self.pending.append((text, stamp[0] if stamp else None))
-                continue
-            self._line(text, stamp[0] if stamp else None)
-
-    @staticmethod
-    def _select(data, sources):
-        for key in sources:
-            value = data if key == "" else data.get(key)
-            if isinstance(value, dict):
-                return value
-        return {}
-
-    @staticmethod
-    def _first_int(data, keys):
-        return next((data[key] for key in keys if type(data.get(key)) is int and data[key] >= 0), None)
-
-    def _counts(self, data, title, total=None, *, sum_counts=False, dry=False):
-        if total is None:
-            total = self._first_int(data, self._TOTAL_FIELDS)
-        values = [(label, self._first_int(data, names)) for label, names in self._COUNT_FIELDS]
-        if total is None and sum_counts and all(value is not None for _, value in values[:4]):
-            total = sum(value for _, value in values[:4])
-        if total is None:
-            self._line(f"{title} · 总数：未返回")
-        else:
-            self._line(f"{title} · 总数：{total}")
-        for label, value in values:
-            if value is not None:
-                display = "🧪 预演通过" if dry and label == "✅ 成功" and values[-1][1] is None else label
-                self._line(f"{display}：{value}")
-
-    def flush_unconfirmed(self, tasks=None, accounts=None):
-        for text, stamp in self.pending:
-            match = self._ROLLUP_ONLY.fullmatch(text)
-            if tasks is not None and accounts is not None and match and match["scope"]:
-                data = tasks if "任务" in match["scope"] else accounts
-                count_names = dict(self._COUNT_FIELDS)
-                aliases = {
-                    "总数": self._TOTAL_FIELDS, "总计": self._TOTAL_FIELDS, "总任务": self._TOTAL_FIELDS,
-                    "总阶段": self._TOTAL_FIELDS, "子任务": self._TOTAL_FIELDS, "任务数": self._TOTAL_FIELDS,
-                    "成功": count_names["✅ 成功"], "成功数": count_names["✅ 成功"],
-                    "失败": count_names["❌ 失败"], "失败数": count_names["❌ 失败"],
-                    "已完成": count_names["☑️ 已完成"], "跳过": count_names["⏭️ 跳过"],
-                    "预演": count_names["🧪 预演"], "预演通过": count_names["🧪 预演"],
-                    "配置检查通过": count_names["🧪 预演"],
-                }
-                counts = [(aliases[label], int(value)) for label, value in self._ROLLUP_COUNT.findall(match["body"])]
-                if counts and all(self._first_int(data, names) == value for names, value in counts):
-                    continue
-            self._line(text, stamp)
-        self.pending.clear()
-
-    def summary(self, data):
-        self._start()
-        status = data.get("status", data.get("state", ""))
-        status = str(status).strip().lower().replace("_", "-")
-        mode = str(data.get("mode", "")).strip().lower().replace("_", "-")
-        dry = (
-            self.mode == "断网预演" or mode in {"dry-run", "preview", "offline"}
-            or data.get("dryRun") is True or data.get("dry_run") is True
-        )
-        if self.mode is None:
-            self._line(f"🎯 运行模式：{'断网预演' if dry else '正式执行'}")
-        task_sources, account_sources, account_totals = _QL_LOG_SCHEMA
-        task_stats = self._select(data, task_sources)
-        if not task_stats and isinstance(data.get("task_details"), dict):
-            details = list(data["task_details"].values())
-            if details and all(isinstance(value, dict) for value in details):
-                task_stats = {}
-                for _, aliases in self._COUNT_FIELDS:
-                    counts = [self._first_int(value, aliases) for value in details]
-                    if all(count is not None for count in counts):
-                        task_stats[aliases[0]] = sum(counts)
-        account_stats = self._select(data, account_sources)
-        total = self._first_int(account_stats, self._TOTAL_FIELDS)
-        if total is None:
-            total = self._first_int(data, account_totals)
-        if self.total is None and total is not None:
-            self.total = total
-            self._line(f"📝 账号数量：{total}")
-        if self.current is not None:
-            for field in ("results", "accountResults", "account_results", "account_details", "accounts"):
-                results = data.get(field)
-                if isinstance(results, list) and any(
-                    isinstance(result, dict) and self._first_int(result, ("account", "index")) == self.current
-                    for result in results
-                ):
-                    self._account_end()
-                    break
-        self._line("=" * 60)
-        self._line("📊 === 汇总统计 ===")
-        self._counts(task_stats, "📋 任务统计", sum_counts=True)
-        self._counts(account_stats, "👥 账号统计", total if total is not None else self.total, dry=dry)
-        self.flush_unconfirmed(task_stats, account_stats)
-        notify = next((data.get(key) for key in ("notification", "notificationStatus", "notifyStatus")
-                       if isinstance(data.get(key), str)), None)
-        if notify in {"disabled", "sent", "dry-run", "skipped", "failed", "unavailable", "off"}:
-            labels = {"disabled": "已关闭", "sent": "已发送", "dry-run": "断网预演", "skipped": "跳过",
-                      "failed": "失败", "unavailable": "不可用", "off": "已关闭"}
-            self._line(f"📢 通知状态：{labels[notify]}")
-        self._line(f"⏱️ 总耗时：{_ql_log_time.monotonic() - self.started:.1f} 秒")
-        self._line(f"🕐 完成时间：{_ql_log_datetime.datetime.now():%Y-%m-%d %H:%M:%S}")
-        final = "断网预演" if dry and status not in {"configuration-error", "config-error", "failure", "error", "failed"} else self._STATUSES.get(status, status or "原始任务未提供状态")
-        if not (_ql_log_re.fullmatch(r"[a-z0-9-]{1,40}", final) or final in set(self._STATUSES.values()) | {"原始任务未提供状态"}):
-            final = "参见任务输出"
-        self._line(f"🎉 最终状态：{final}")
-        self._line(f"==== {_QL_LOG_TITLE} 完成 ====")
-        self.__init__()
-
-
-_ql_human_log = _QLHumanLog()
-_ql_log_atexit.register(_ql_human_log.flush_unconfirmed)
-
-
-def _ql_log_print(*values, sep=" ", end="\n", file=None, flush=False):
-    if end != "\n" or (file is not None and file is not _ql_log_sys.stdout) or not all(isinstance(value, str) for value in values):
-        return print(*values, sep=sep, end=end, file=file, flush=flush)
-    text = (" " if sep is None else sep).join(values)
-    if text.startswith("TASK_SUMMARY="):
-        try:
-            data = _ql_log_json.loads(text.removeprefix("TASK_SUMMARY="))
-        except (ValueError, TypeError):
-            data = None
-        if isinstance(data, dict):
-            _ql_human_log.summary(data)
-        return print(*values, sep=sep, end=end, file=file, flush=flush)
-    _ql_human_log.human(text)
-# qinglong-human-log: end
-
-
 import asyncio
 import datetime as dt
 import fcntl
@@ -372,7 +47,7 @@ import urllib.parse
 import urllib.request
 from collections import Counter
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 TITLE = "hadirIn 群考勤提醒"
@@ -380,6 +55,10 @@ CATALOG_ID = "5913cf8b9b4b763e"
 WIB = dt.timezone(dt.timedelta(hours=7), "WIB")
 START, END = dt.time(16, 30), dt.time(21, 30)
 SLOT_SECONDS = 30 * 60
+EARLY_GRACE = dt.timedelta(minutes=2)
+EARLY_REPLY_START = dt.time(16)
+FINAL_SLOT = dt.time(21)
+RETRYABLE_HTTP_CODES = {408, 500, 502, 503, 504}
 PEOPLE = ("Ilham", "Nia")
 ENABLED = {"1", "true", "yes", "on"}
 DISABLED = {"0", "false", "no", "off"}
@@ -501,6 +180,45 @@ THANK_YOU_MESSAGES = [
 ]
 
 
+# Used only on Nia's school-holiday dates, when Ilham is the only person
+# expected. These messages name Ilham alone so Nia is not asked to reply.
+THANK_YOU_SOLO_MESSAGES = [
+    # English
+    "✅ You’re all set!\n\nThank you, Ilham — really appreciate the check-in. Have a lovely rest of your day!",
+    "✅ Check-in complete!\n\nThanks so much, Ilham! Glad to hear from you. Enjoy a cozy evening 💛",
+    "✅ All done!\n\nBig thanks to Ilham for checking in. Wishing you a wonderful rest of the day!",
+    "✅ You’re checked in!\n\nThank you, Ilham — you’re the best! Have a warm and relaxing evening 😊",
+    "✅ All set!\n\nThanks, Ilham! Appreciate you checking in. Enjoy the rest of your day 🌼",
+    "✅ We’re all good!\n\nThank you, Ilham. So happy to have you checked in — have a lovely evening!",
+    "✅ Done and dusted!\n\nThanks a lot, Ilham! Really appreciate the quick check-in. Have a great rest of your day 💫",
+    "✅ You’re all checked in!\n\nWarm thanks to Ilham. Hope the rest of your evening is peaceful and nice!",
+    "✅ Complete!\n\nThank you, Ilham, for checking in. Sending you good vibes for the rest of the day 😊",
+    "✅ All here!\n\nThanks, Ilham! Lovely to hear from you — have a beautiful evening 💛",
+    # Indonesian
+    "✅ Sudah lengkap!\n\nTerima kasih, Ilham — senang banget sudah check-in. Semoga malamnya menyenangkan ya!",
+    "✅ Kamu sudah hadir!\n\nMakasih banyak, Ilham! Kamu keren. Selamat lanjut istirahat dan semoga harinya indah 💛",
+    "✅ Check-in beres!\n\nTerima kasih ya, Ilham. Senang dengar kabarnya — semoga sisa harinya hangat dan nyaman 😊",
+    "✅ Lengkap sudah!\n\nMakasih Ilham sudah check-in. Semoga malamnya menyenangkan dan penuh ketenangan 🌼",
+    "✅ Sudah absen!\n\nTerima kasih banyak, Ilham! Semoga sisa hari ini berjalan baik dan menyenangkan ya 💫",
+    "✅ Sip, beres!\n\nMakasih ya Ilham sudah kabari. Semoga malamnya enak dan hati tetap hangat 😊",
+    "✅ Kamu sudah check-in!\n\nTerima kasih, Ilham. Senang semuanya sudah lengkap — selamat menikmati sisa hari ini!",
+    "✅ Beres semua!\n\nMakasih banyak buat Ilham. Semoga malam ini tenang, nyaman, dan menyenangkan 💛",
+    "✅ Lengkap!\n\nTerima kasih Ilham sudah check-in hari ini. Semoga sisa harinya manis dan menyenangkan ya 🌼",
+    "✅ Sudah komplit!\n\nMakasih ya, Ilham! Senang banget kamu sudah check-in. Semoga malamnya indah 💫",
+    # Arabic
+    "✅ تم تسجيل حضورك!\n\nشكرًا لك، إلهام — سعدنا جدًا بردّك. نتمنى لك بقية يوم لطيفة!",
+    "✅ اكتمل الحضور!\n\nشكرًا جزيلًا، إلهام! سعدنا بسماع أخبارك. نتمنى لك أمسية جميلة 💛",
+    "✅ تمّت المتابعة!\n\nشكرًا لك، إلهام، على تسجيل الحضور. نتمنى لك بقية يوم هادئة وممتعة 😊",
+    "✅ أنت حاضر!\n\nشكرًا إلهام! نقدّر تجاوبك. نتمنى لك أمسية دافئة وجميلة 🌼",
+    "✅ اكتمل كل شيء!\n\nشكرًا من القلب، إلهام. سعدنا بتسجيل حضورك — أتمنى لك وقتًا ممتعًا 💫",
+    "✅ تم الحضور!\n\nشكرًا لك، إلهام. وجودك يسعدنا دائمًا — نتمنى لك بقية يوم رائعة!",
+    "✅ اكتمل التسجيل!\n\nشكرًا جزيلاً إلهام! نتمنى لك مساءً هادئًا وسعيدًا 😊",
+    "✅ كل شيء تمام!\n\nشكرًا لك، إلهام، على الرد السريع. أتمنى لك بقية يوم مليئة بالراحة 💛",
+    "✅ تم!\n\nشكرًا إلهام، سعدنا بتسجيل حضورك اليوم. نتمنى لك أمسية لطيفة وجميلة 🌼",
+    "✅ الحضور مكتمل!\n\nشكرًا لك، إلهام. ممتنون لك — نتمنى لك بقية يوم سعيدة 💫",
+]
+
+
 # qinglong-random-text: begin
 import json as _ql_text_json
 import random as _ql_text_random
@@ -605,26 +323,98 @@ class Account:
     participants: dict
 
 
+@dataclass(frozen=True)
+class Options:
+    force: bool = False
+    style: str = "classic"
+    early_window: bool = False
+    group_commands: bool = False
+
+
+def load_options():
+    style = os.getenv("HADIRIN_MESSAGE_STYLE", "classic").strip().lower() or "classic"
+    if style not in ("classic", "multilingual", "multilingual-rotate"):
+        raise TaskError("HADIRIN_MESSAGE_STYLE 配置无效")
+    return Options(enabled("FORCE"), style, enabled("HADIRIN_EARLY_WINDOW"), enabled("HADIRIN_GROUP_COMMANDS"))
+
+
+def calendar_value(name, default):
+    raw = os.getenv(name, "").strip()
+    try:
+        return json.loads(raw) if raw else default
+    except (ValueError, RecursionError):
+        raise TaskError(f"{name} 必须使用有效的 JSON") from None
+
+
+def calendar_date(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError
+    return dt.date.fromisoformat(value)
+
+
+def load_calendars():
+    holidays = calendar_value("HADIRIN_HOLIDAYS", {})
+    try:
+        if not isinstance(holidays, dict) or any(not isinstance(item, (str, dict)) for item in holidays.values()):
+            raise ValueError
+        dates = {calendar_date(date) for date in holidays}
+    except ValueError:
+        raise TaskError("HADIRIN_HOLIDAYS 须为以有效日期作为键的对象") from None
+
+    school = calendar_value("HADIRIN_NIA_OFF", {"ranges": []})
+    try:
+        if not isinstance(school, dict) or not isinstance(school.get("ranges"), list):
+            raise ValueError
+        ranges = []
+        for item in school["ranges"]:
+            start, end = calendar_date(item["start"]), calendar_date(item["end"])
+            if start > end:
+                raise ValueError
+            ranges.append((start, end))
+    except (TypeError, KeyError, ValueError):
+        raise TaskError("HADIRIN_NIA_OFF 须包含有效且按先后排列的日期区间") from None
+    return dates, ranges
+
+
 def enabled(name):
     return os.getenv(name, "").strip().lower() in ENABLED
 
 
 def log(message):
-    _ql_log_print(f"[{dt.datetime.now(WIB):%H:%M:%S}] {message}", flush=True)
+    print(f"[{dt.datetime.now():%H:%M:%S}] {message}", flush=True)
 
 
 def account_rows():
-    raw = os.getenv("HADIRIN_ACCOUNTS", "")
-    if raw.strip():
-        rows = []
-        for line in raw.splitlines():
-            if line.strip():
-                fields, _, token = line.partition("|")
-                rows.append((token.strip(), [field.strip() for field in fields.split(",")]))
-        return rows
-    if any(os.getenv(key) for key in LEGACY):
-        return [(os.getenv(LEGACY[0], "").strip(), [os.getenv(key, "").strip() for key in LEGACY[1:]])]
-    return []
+    rows = []
+    for line in os.getenv("HADIRIN_ACCOUNTS", "").splitlines():
+        if line.strip():
+            fields, _, token = line.partition("|")
+            rows.append((token.strip(), [field.strip() for field in fields.split(",")]))
+    legacy = [os.getenv(key, "").strip() for key in LEGACY]
+    if any(legacy):
+        rows.append((legacy[0], legacy[1:]))
+
+    accounts = []
+    tokens = Counter()
+    seen = set()
+    for token, fields in rows:
+        try:
+            account = parse_account(token, fields)
+        except TaskError as error:
+            accounts.append((token, error))
+        else:
+            key = token, account.chat, tuple(sorted(account.participants.items()))
+            if key in seen:
+                continue
+            seen.add(key)
+            accounts.append((token, account))
+        if token:
+            tokens[token] += 1
+    return [
+        TaskError("同一机器人令牌对应互相冲突的配置")
+        if tokens[token] > 1 else account
+        for token, account in accounts
+    ]
 
 
 def parse_account(token, fields):
@@ -669,6 +459,7 @@ class Telegram:
         request = urllib.request.Request(
             self.base + method, data=urllib.parse.urlencode(fields).encode(), method="POST"
         )
+        read_only = method in ("getMe", "getUpdates")
         for attempt in range(4):
             try:
                 with self.http.open(request, timeout=30) as response:
@@ -677,6 +468,10 @@ class Telegram:
             except urllib.error.HTTPError as error:
                 status = error.code
                 with error:
+                    if read_only and status in RETRYABLE_HTTP_CODES and attempt < 3:
+                        log("⚠️ Telegram 查询暂时不可用，等待后重试")
+                        time.sleep(2 ** attempt)
+                        continue
                     if not 400 <= status < 500 or status == 408:
                         raise TaskError(f"Telegram HTTP {status}，请求结果无法确认") from None
                     try:
@@ -684,9 +479,17 @@ class Telegram:
                     except (TaskError, OSError, ValueError, http.client.HTTPException, RecursionError):
                         data = {}
             except (OSError, ValueError, http.client.HTTPException, RecursionError):
+                if read_only and attempt < 3:
+                    log("⚠️ Telegram 查询连接或响应异常，等待后重试")
+                    time.sleep(2 ** attempt)
+                    continue
                 raise TaskError("Telegram 连接失败、超时或返回无效数据") from None
 
             code = data.get("error_code")
+            if read_only and data.get("ok") is False and type(code) is int and code in RETRYABLE_HTTP_CODES and attempt < 3:
+                log("⚠️ Telegram 查询暂时失败，等待后重试")
+                time.sleep(2 ** attempt)
+                continue
             if status == 429 or (data.get("ok") is False and code == 429):
                 if attempt == 3:
                     raise Rejected("Telegram 限流，已用完重试次数")
@@ -717,7 +520,9 @@ class OfflineTelegram:
 
     def call(self, method, fields):
         if method == "getUpdates":
-            return self.updates
+            return [item for item in self.updates if item["update_id"] >= fields["offset"]][:100]
+        if method == "getMe":
+            return {"is_bot": True, "username": "QinglongAttendanceBot"}
         if method == "sendMessage" and fields["chat_id"] == self.account.chat:
             self.sent.append(fields["text"])
             return {"message_id": len(self.sent), "chat": {"id": self.account.chat}}
@@ -760,13 +565,23 @@ def validate_state(state):
     if not isinstance(state, dict):
         raise TaskError("本地状态无效，已停止该账号")
     pending = state.get("pending")
+    status_update = state.get("status_update")
+    followup = state.get("last_followup")
+    excused = state.get("excused", [])
     if (
         not isinstance(state.get("date"), str)
         or type(state.get("offset")) is not int or state["offset"] < 0
         or not isinstance(state.get("replied"), list)
         or any(name not in PEOPLE for name in state["replied"])
+        or not isinstance(excused, list) or any(name not in PEOPLE for name in excused)
         or type(state.get("last_slot")) is not int
         or type(state.get("thanked")) is not bool
+        or status_update is not None and (
+            type(status_update) is not int or not 0 <= status_update < state["offset"]
+        )
+        or followup is not None and (
+            type(followup) is not int or not 0 <= followup < len(FOLLOWUP_REMINDERS)
+        )
         or pending is not None and (
             not isinstance(pending, dict) or pending.get("action") not in ("reminder", "thanks")
             or type(pending.get("slot")) is not int
@@ -802,124 +617,256 @@ def public_identity(user, account):
     return ""
 
 
-def collect_replies(api, account, state, now, save, show_identities):
-    day_start = dt.datetime.combine(now.date(), START, tzinfo=WIB).timestamp()
+def group_command(message):
+    text = message.get("text")
+    parts = text.strip().split(maxsplit=1) if isinstance(text, str) else []
+    if not parts:
+        return None
+    name, at, recipient = parts[0].lower().partition("@")
+    if at and not recipient:
+        return None
+    if name not in ("/off", "/cuti", "/izin", "/status"):
+        return None
+    return name, recipient, parts[1].strip().lower() if len(parts) > 1 else ""
+
+
+def collect_replies(api, account, state, now, save, show_identities, options,
+                    excused, queue_status):
+    reply_start = EARLY_REPLY_START if options.early_window else START
+    day_start = dt.datetime.combine(now.date(), dt.time(), tzinfo=WIB)
+    reply_start_ts = dt.datetime.combine(now.date(), reply_start, tzinfo=WIB).timestamp()
+    midnight_ts = day_start.timestamp()
+    next_day_ts = (day_start + dt.timedelta(days=1)).timestamp()
+    bot_username = None
     update_count = 0
+
+    def inspect_update(item, offset):
+        nonlocal bot_username
+        if not isinstance(item, dict) or type(item.get("update_id")) is not int or item["update_id"] < offset:
+            raise TaskError("Telegram 更新编号无效")
+        message = item.get("message") or item.get("edited_message")
+        if message is None:
+            return "⏭️", "其他类型更新"
+        if not isinstance(message, dict) or not isinstance(message.get("chat"), dict):
+            raise TaskError("Telegram 群消息格式无效")
+        if message["chat"].get("id") != account.chat:
+            return "⏭️", "其他群更新"
+        sender = message.get("from")
+        if sender is None:
+            return "⏭️", "没有可识别的发送者"
+        if not isinstance(sender, dict) or type(sender.get("id")) is not int or type(message.get("date")) is not int:
+            raise TaskError("Telegram 回复信息格式无效")
+        name = account.participants.get(sender["id"])
+        if sender.get("is_bot") or not name:
+            return "⏭️", "不属于考勤成员"
+        identity = public_identity(sender, account) if show_identities else ""
+        actor = f"{name}（{identity}）" if identity else name
+        timestamp = message["date"]
+        command = group_command(message) if options.group_commands else None
+        if command:
+            verb, recipient, argument = command
+            if not midnight_ts <= timestamp < next_day_ts:
+                return "⏭️", "群命令不在本考勤日"
+            if recipient:
+                if bot_username is None:
+                    bot = api.call("getMe", {})
+                    username = bot.get("username") if isinstance(bot, dict) and bot.get("is_bot") is True else None
+                    if not isinstance(username, str) or not username:
+                        raise TaskError("Telegram 未确认机器人用户名")
+                    bot_username = username.lower()
+                if recipient != bot_username:
+                    return "⏭️", "群命令发给其他机器人"
+            if verb == "/status":
+                if "message" not in item or argument or not queue_status:
+                    return "⏭️", f"{actor} 的状态命令已跳过"
+                previous = state.get("status_update")
+                if previous is None or item["update_id"] > previous:
+                    state["status_update"] = item["update_id"]
+                return "✅", f"已登记 {actor} 的状态查询"
+            target = next((member for member in PEOPLE if member.lower() == argument), None) if argument else name
+            if not target:
+                return "⏭️", f"{actor} 的请假对象无效"
+            if target in state["replied"] or target in excused:
+                return "☑️", f"{target} 已登记"
+            excused.append(target)
+            state["excused"] = excused
+            return "✅", f"已确认 {actor} 发出的 {target} 请假"
+        if not reply_start_ts <= timestamp < next_day_ts:
+            return "⏭️", f"{actor} 的消息不在回复时段"
+        if name in state["replied"]:
+            return "☑️", f"{actor} 已确认回复"
+        state["replied"].append(name)
+        return "✅", f"已确认 {actor} 回复"
+
     for _ in range(10):
         offset = state["offset"]
         updates = api.call("getUpdates", {"offset": offset})
         if not isinstance(updates, list) or len(updates) > 100:
             raise TaskError("Telegram 更新列表格式无效")
-        for item in updates:
-            if not isinstance(item, dict) or type(item.get("update_id")) is not int or item["update_id"] < offset:
-                raise TaskError("Telegram 更新编号无效")
-            message = item.get("message") or item.get("edited_message")
-            if message is None:
-                continue
-            if not isinstance(message, dict) or not isinstance(message.get("chat"), dict):
-                raise TaskError("Telegram 群消息格式无效")
-            if message["chat"].get("id") != account.chat:
-                continue
-            sender = message.get("from")
-            if sender is None:
-                continue  # Telegram also supports messages from anonymous group admins.
-            if not isinstance(sender, dict) or type(sender.get("id")) is not int or type(message.get("date")) is not int:
-                raise TaskError("Telegram 回复信息格式无效")
-            name = account.participants.get(sender["id"])
-            if sender.get("is_bot") or not name or message["date"] < day_start or name in state["replied"]:
-                continue
-            state["replied"].append(name)
-            identity = public_identity(sender, account) if show_identities else ""
-            log(f"✅ 已确认 {name} 回复" + (f"（{identity}）" if identity else ""))
+        total = len(updates)
+        log(f"更新批次 · 计划 {total} 条")
+        processed = 0
+        reported = 0
+        try:
+            for processed, item in enumerate(updates, 1):
+                started = time.monotonic()
+                try:
+                    icon, detail = inspect_update(item, offset)
+                except TaskError as error:
+                    log(f"❌ 更新 {processed}/{total} · {error}（{time.monotonic() - started:.2f} 秒）")
+                    raise
+                log(f"{icon} 更新 {processed}/{total} · {detail}（{time.monotonic() - started:.2f} 秒）")
+                if processed % 10 == 0:
+                    log(f"📊 更新进度：{processed}/{total}（{processed / total:.1%}）")
+                    reported = processed
+        finally:
+            if not total or processed != reported:
+                percent = processed / total if total else 0
+                log(f"📊 更新进度：{processed}/{total}（{percent:.1%}）")
         if updates:
             state["offset"] = max(item["update_id"] for item in updates) + 1
-            save(state)  # Save replies before advancing Telegram's acknowledged offset.
-            update_count += len(updates)
-        if len(updates) < 100:
+            save(state)  # Save replies and commands before acknowledging the batch.
+            update_count += total
+        if total < 100:
             return update_count
     raise TaskError("Telegram 仍有待处理更新，本轮暂缓发送")
 
 
-def attendance_message(state, action, first_run, missing, multilingual):
+def attendance_slot(now, options):
+    if not options.early_window:
+        return int(now.timestamp() // SLOT_SECONDS)
+    slot = int((now + EARLY_GRACE).timestamp() // SLOT_SECONDS)
+    final_slot = int(dt.datetime.combine(now.date(), FINAL_SLOT, tzinfo=WIB).timestamp() // SLOT_SECONDS)
+    return slot if options.force else min(slot, final_slot)
+
+
+def attendance_message(state, action, first_run, missing, expected, excused, style):
+    multilingual = style != "classic"
     if action == "thanks":
+        if any(name in excused and name not in state["replied"] for name in expected):
+            return "✅ Today's attendance is complete.\nThanks for checking in or letting us know you’re away.", None
+        if len(expected) == 1:
+            if multilingual:
+                return daily_pick(THANK_YOU_SOLO_MESSAGES, state["date"], "thanks_solo"), None
+            return "✅ Check-in confirmed.\nThank you, Ilham — have a productive day.", None
         if multilingual:
-            return daily_pick(THANK_YOU_MESSAGES, state["date"], "thanks")
-        return "✅ Both check-ins confirmed.\nThank you, Ilham and Nia — have a productive day."
+            return daily_pick(THANK_YOU_MESSAGES, state["date"], "thanks"), None
+        return "✅ Both check-ins confirmed.\nThank you, Ilham and Nia — have a productive day.", None
     who = ", ".join(missing)
     if multilingual:
+        if not first_run and style == "multilingual-rotate":
+            previous = state.get("last_followup")
+            index = random.choice([i for i in range(len(FOLLOWUP_REMINDERS)) if i != previous])
+            return FOLLOWUP_REMINDERS[index].format(who=who), index
         options, purpose = (FIRST_REMINDERS, "first") if first_run else (FOLLOWUP_REMINDERS, "followup")
-        return daily_pick(options, state["date"], purpose).format(who=who)
+        return daily_pick(options, state["date"], purpose).format(who=who), None
     if first_run:
-        return f"⏰ Attendance reminder 16:30 WIB\n\nHave you checked in today, {who}?\nReply in the group ✅"
-    return f"⏰ Attendance reminder\n\nStill no reply from: {who}.\nHave you checked in? Reply in the group ✅"
+        return f"⏰ Attendance reminder 16:30 WIB\n\nHave you checked in today, {who}?\nReply in the group ✅", None
+    return f"⏰ Attendance reminder\n\nStill no reply from: {who}.\nHave you checked in? Reply in the group ✅", None
 
 
-def send_attendance(api, account, state, now, first_run, force, save, show_identities, multilingual):
-    missing = [name for name in PEOPLE if name not in state["replied"]]
-    slot = int(now.timestamp() // SLOT_SECONDS)
+def send_group_message(api, account, text, show_identities):
+    result = api.call("sendMessage", {"chat_id": account.chat, "text": text})
+    if (
+        not isinstance(result, dict) or type(result.get("message_id")) is not int
+        or not 0 < result["message_id"] or not isinstance(result.get("chat"), dict)
+        or result["chat"].get("id") != account.chat
+    ):
+        raise TaskError("Telegram 未确认群消息送达")
+    sender = result.get("from")
+    identity = public_identity(sender, account) if show_identities and isinstance(sender, dict) else ""
+    if identity:
+        log(f"✅ 发送身份 {identity}")
+
+
+def send_status(api, account, state, expected, excused, save, show_identities):
+    # Reserve the status response before sending. Only an explicit rejection
+    # permits retrying it, since Telegram has no idempotency key for sendMessage.
+    request = state.pop("status_update", None)
+    if request is None:
+        return False
+    pending = [name for name in expected if name not in state["replied"] and name not in excused]
+    lines = [
+        "📋 Today's check-in status",
+        f"• Expected: {', '.join(expected)}",
+        f"• Replied: {', '.join(state['replied']) or '-'}",
+        f"• Pending: {', '.join(pending) or '-'}",
+    ]
+    if excused:
+        lines.append(f"• Excused: {', '.join(excused)}")
+    if expected == ("Ilham",):
+        lines.append("• Note: Nia off")
+    save(state)
+    try:
+        send_group_message(api, account, "\n".join(lines), show_identities)
+    except Rejected:
+        state["status_update"] = request
+        save(state)
+        raise
+    return True
+
+
+def send_attendance(api, account, state, now, options, expected, excused, save,
+                    show_identities, *, first_run=False):
+    missing = [name for name in expected if name not in state["replied"] and name not in excused]
+    slot = attendance_slot(now, options)
     saved = state.get("pending")
     if saved and (saved["action"] == "thanks" or saved["slot"] >= slot):
         raise TaskError("上次群消息结果无法确认，本轮暂缓重发")
     if not missing:
         if state["thanked"]:
-            return "alreadyComplete", "两位成员已回复，已发送过致谢", False
+            return "alreadyComplete", "当日考勤已完成，已发送过致谢", False
         action = "thanks"
-    elif slot <= state["last_slot"] and not force:
+    elif slot <= state["last_slot"] and not options.force:
         return "alreadyComplete", "当前半小时时段已发送提醒", False
     else:
         action = "reminder"
 
-    message = attendance_message(state, action, first_run, missing, multilingual)
+    message, followup = attendance_message(state, action, first_run, missing, expected, excused, options.style)
     state["pending"] = {"action": action, "slot": slot}
     save(state)
     try:
-        result = api.call("sendMessage", {"chat_id": account.chat, "text": message})
+        send_group_message(api, account, message, show_identities)
     except Rejected:
         state["pending"] = None
         save(state)
         raise
-    if (
-        not isinstance(result, dict) or type(result.get("message_id")) is not int
-        or result["message_id"] <= 0 or not isinstance(result.get("chat"), dict)
-        or result["chat"].get("id") != account.chat
-    ):
-        raise TaskError("Telegram 未确认群消息送达")
     state["pending"] = None
     state["last_sent"] = now.timestamp()
     state["last_slot"] = slot
     if action == "thanks":
         state["thanked"] = True
+    if followup is not None:
+        state["last_followup"] = followup
     save(state)
-    sender = result.get("from")
-    identity = public_identity(sender, account) if show_identities and isinstance(sender, dict) else ""
     detail = "群内致谢已确认" if action == "thanks" else f"群内提醒已确认（待回复 {len(missing)} 人）"
-    if identity:
-        log(f"✅ 发送身份 {identity}")
     return "success", detail, True
 
 
 def stage(results, number, operation, simulated=False):
     started = time.monotonic()
     name = TASKS[number - 1]
-    log(f"阶段 {number}/{len(TASKS)} · {'模拟' if simulated else ''}{name}")
+    step = f"阶段 {number}/{len(TASKS)}"
+    log(f"📌 {step} · {'模拟' if simulated else ''}{name}")
     try:
         status, detail = operation()
     except (TaskError, OSError) as error:
         status = "failure"
         detail = str(error) if isinstance(error, TaskError) else "本地状态读取或写入失败"
     results[name] = (status, detail)
-    log(f"{ICONS[status]} {detail}（{time.monotonic() - started:.2f} 秒）")
+    log(f"{ICONS[status]} {step} · {detail}（{time.monotonic() - started:.2f} 秒）")
     return status != "failure"
 
 
-def compatibility_line(now, state, sent, dry_run):
-    missing = [name for name in PEOPLE if name not in state["replied"]]
+def compatibility_line(now, state, sent, dry_run, expected=PEOPLE, excused=()):
+    missing = [name for name in expected if name not in state["replied"] and name not in excused]
     print(f"{now:%Y-%m-%d %H:%M WIB} | replied: {state['replied'] or '-'} | "
           f"pending: {missing or '-'} | thanked: {state['thanked']} | "
           f"slot: {int(now.timestamp() // SLOT_SECONDS)} | sent: {sent} | dry_run: {dry_run}")
 
 
-def dry_account(account, results, now, multilingual):
+def dry_account(account, results, now, options):
+    options = replace(options, force=False)
     simulated = dt.datetime.combine(now.date(), START, tzinfo=WIB)
     state = new_day(simulated, 0)
     api = OfflineTelegram(account)
@@ -929,7 +876,7 @@ def dry_account(account, results, now, multilingual):
     }}]
 
     def poll():
-        collect_replies(api, account, state, simulated, lambda value: None, False)
+        collect_replies(api, account, state, simulated, lambda value: None, False, options, [], False)
         if state["replied"] != [PEOPLE[0]] or state["offset"] != 1:
             raise TaskError("离线回复识别验证失败")
         return "success", "离线回复识别与游标更新通过"
@@ -939,7 +886,9 @@ def dry_account(account, results, now, multilingual):
             pass
 
         def simulate(at, first_run=False):
-            status, _, _ = send_attendance(api, account, state, at, first_run, False, save, False, multilingual)
+            status, _, _ = send_attendance(
+                api, account, state, at, options, PEOPLE, [], save, False, first_run=first_run
+            )
             return status
 
         first = simulate(simulated, first_run=True)
@@ -950,7 +899,7 @@ def dry_account(account, results, now, multilingual):
             "chat": {"id": account.chat}, "date": int(simulated.timestamp()),
             "from": {"id": next(reversed(account.participants))},
         }}]
-        collect_replies(api, account, state, simulated, save, False)
+        collect_replies(api, account, state, simulated, save, False, options, [], False)
         thanks = simulate(next_slot)
         repeated_thanks = simulate(next_slot)
         if (
@@ -959,7 +908,7 @@ def dry_account(account, results, now, multilingual):
             or len(api.sent) != 3 or not state["thanked"]
         ):
             raise TaskError("离线提醒、致谢或去重验证失败")
-        if multilingual:
+        if options.style != "classic":
             for actual, variants in zip(api.sent, (FIRST_REMINDERS, FOLLOWUP_REMINDERS, THANK_YOU_MESSAGES)):
                 if actual not in [variant.format(who="Nia") for variant in variants]:
                     raise TaskError("离线多语种文案验证失败")
@@ -974,32 +923,54 @@ def dry_account(account, results, now, multilingual):
     compatibility_line(now, new_day(now, 0), False, True)
 
 
-def live_account(account, results, now, force, multilingual):
+def live_account(account, results, now, options, expected):
     with local_state(account) as (saved, save):
-        first_run = saved is None or saved["date"] != now.date().isoformat()
-        state = new_day(now, saved["offset"] if saved else 0) if first_run else saved
+        reset = saved is None or saved["date"] != now.date().isoformat()
+        state = new_day(now, saved["offset"] if saved else 0) if reset else saved
+        excused = state.get("excused", []) if options.group_commands else []
+        allow_notify = notification_enabled()
+        queue_status = options.group_commands and allow_notify
+        if not queue_status:
+            state.pop("status_update", None)
         api = Telegram(account.token)
         sent = False
 
         def poll():
-            count = collect_replies(api, account, state, now, save, True)
+            count = collect_replies(api, account, state, now, save, True, options, excused, queue_status)
             save(state)
-            return "success", f"已核验 Telegram 更新 {count} 条，已确认回复 {len(state['replied'])} 人"
+            replied = sum(name in state["replied"] for name in expected)
+            pending = sum(name not in state["replied"] and name not in excused for name in expected)
+            return "success", (f"已核验 Telegram 更新 {count} 条，应考勤 {len(expected)} 人，"
+                               f"已回复 {replied} 人，待回复 {pending} 人")
 
         def send():
             nonlocal sent
-            if not force and dt.datetime.now(WIB).time() >= END:
+            current = dt.datetime.now(WIB)
+            if not options.force and (current.date() != now.date() or current.time() >= END):
                 return "skipped", "已超过本日考勤时段"
-            if not notification_enabled():
-                return "skipped", "通知已关闭，未发送群提醒或致谢"
-            status, detail, sent = send_attendance(api, account, state, now, first_run, force, save, True, multilingual)
+            if not allow_notify:
+                return "skipped", "通知已关闭，已跳过群消息"
+            responded = queue_status and send_status(api, account, state, expected, excused, save, True)
+            sent = responded
+            try:
+                status, detail, attendance_sent = send_attendance(
+                    api, account, state, now, options, expected, excused, save, True, first_run=reset
+                )
+            except (TaskError, OSError) as error:
+                if not responded:
+                    raise
+                detail = str(error) if isinstance(error, TaskError) else "本地状态读取或写入失败"
+                return "failure", f"群状态回复已确认，{detail}"
+            sent = responded or attendance_sent
+            if responded:
+                return "success", f"群状态回复已确认，{detail}"
             return status, detail
 
         if stage(results, 1, poll):
             stage(results, 2, send)
         else:
             stage(results, 2, lambda: ("skipped", "回复阶段失败"))
-        compatibility_line(now, state, sent, False)
+        compatibility_line(now, state, sent, False, expected, excused)
 
 
 def notification_enabled():
@@ -1108,7 +1079,6 @@ def notify(body, dry_run):
     if not notification_enabled():
         return "已关闭"
     if dry_run:
-        log(f"⏭️ 通知预演 · {body}")
         return "已预演"
     panel_status = panel_api_notify(body)
     if panel_status is not None:
@@ -1147,65 +1117,90 @@ def counters_line(counts):
             f"跳过 {counts['skipped']}，失败 {counts['failure']}")
 
 
+def schedule_skip(now, options, holidays):
+    if now.date() in holidays:
+        return "雅加达日期为公共假日或共同休假日"
+    if options.force:
+        return ""
+    begin = dt.datetime.combine(now.date(), START, tzinfo=WIB)
+    if options.early_window:
+        begin -= EARLY_GRACE
+    if now.weekday() >= 5 or now < begin or now.time() >= END:
+        return "当前不在雅加达工作日考勤时段"
+    return ""
+
+
+def statistics(title, total, counts, dry_run):
+    print(f"{title} · 总数：{total}")
+    label = "🧪 预演通过" if dry_run else "✅ 成功"
+    print(f"{label}：{counts['success']}")
+    print(f"☑️ 已完成：{counts['alreadyComplete']}")
+    print(f"⏭️ 跳过：{counts['skipped']}")
+    print(f"❌ 失败：{counts['failure']}")
+
+
 def main():
-    start = dt.datetime.now(WIB)
+    local_start = dt.datetime.now().astimezone()
+    start = local_start.astimezone(WIB)
     clock = time.monotonic()
     dry_run = enabled("HADIRIN_DRY_RUN") or enabled("DRY_RUN")
     force = enabled("FORCE")
-    style = os.getenv("HADIRIN_MESSAGE_STYLE", "classic").strip().lower() or "classic"
-    scheduled_skip = not dry_run and not force and (start.weekday() >= 5 or not START <= start.time() < END)
-    totals = Counter({key: 0 for key in ICONS})
+    totals = Counter(dict.fromkeys(ICONS, 0))
     task_details = {name: dict.fromkeys(SUMMARY_KEYS.values(), 0) for name in TASKS}
     account_results = []
     passed = failed = skipped = configuration_errors = 0
-    print(f"========== {TITLE} ==========")
-    log(f"🕒 开始时间 {start:%Y-%m-%d %H:%M:%S} WIB")
-    configured_at = time.monotonic()
-    log("阶段 0 · 读取账号配置")
+    print(f"==== {TITLE} 开始 ====")
+    print(f"🕒 开始时间：{local_start:%Y-%m-%d %H:%M:%S}")
+    print(f"运行模式：{'断网预演' if dry_run else '强制实跑' if force else '定时实跑'}")
     rows = account_rows()
-    tokens = Counter(token for token, _ in rows if token)
-    log(f"运行模式：{'离线预演' if dry_run else '强制实跑' if force else '定时实跑'}｜账号数 {len(rows)}")
-    if not rows and not scheduled_skip:
-        configuration_errors += 1
-        log(f"❌ 配置错误：请设置 HADIRIN_ACCOUNTS（{time.monotonic() - configured_at:.2f} 秒）")
+    print(f"账号数量：{len(rows)}")
+    configured_at = time.monotonic()
+    log("📌 阶段 0 · 读取账号和考勤设置")
+    config_error = None
+    skip_reason = ""
+    expected = PEOPLE
+    try:
+        options = load_options()
+        holidays, school_breaks = load_calendars()
+        if not dry_run:
+            skip_reason = schedule_skip(start, options, holidays)
+        if any(begin <= start.date() <= end for begin, end in school_breaks):
+            expected = ("Ilham",)
+        if not rows:
+            raise TaskError("请设置 HADIRIN_ACCOUNTS 或完整的旧版账号配置")
+    except TaskError as error:
+        config_error = error
+        configuration_errors = int(not rows)
+        log(f"❌ 阶段 0 · 配置错误：{error}（{time.monotonic() - configured_at:.2f} 秒）")
     else:
-        log(f"✅ 账号配置读取完成（{time.monotonic() - configured_at:.2f} 秒）")
-    if scheduled_skip:
-        log("⏭️ 当前不在雅加达工作日考勤时段")
+        log(f"✅ 阶段 0 · 已读取配置（{time.monotonic() - configured_at:.2f} 秒）")
 
-    _ql_human_log.account_plan(rows)
-    for index, (token, fields) in enumerate(rows, start=1):
+    for index, account in enumerate(rows, 1):
         account_started = time.monotonic()
         results = {}
-        log(f"账号 {index}/{len(rows)}")
-        if scheduled_skip:
-            stage(results, 1, lambda: ("skipped", "当前不在考勤时段"))
+        print(f"==== 账号 {index}/{len(rows)} 开始 ====")
+        error = account if isinstance(account, TaskError) else config_error
+        if error:
+            configuration_errors += 1
+            stage(results, 1, lambda: ("failure", f"配置错误：{error}"))
+            stage(results, 2, lambda: ("skipped", "账号或考勤配置无效"))
+        elif skip_reason:
+            stage(results, 1, lambda: ("skipped", skip_reason))
             stage(results, 2, lambda: ("skipped", "本轮无需发送群消息"))
-            compatibility_line(start, new_day(start, 0), False, False)
+            compatibility_line(start, new_day(start, 0), False, False, expected)
         else:
             try:
-                account = parse_account(token, fields)
-                if tokens[token] > 1:
-                    raise TaskError("账号配置重复使用同一机器人令牌")
-                if style not in ("classic", "multilingual"):
-                    raise TaskError("HADIRIN_MESSAGE_STYLE 仅支持 classic 或 multilingual")
-            except TaskError as error:
-                configuration_errors += 1
-                stage(results, 1, lambda: ("failure", f"配置错误：{error}"))
-                stage(results, 2, lambda: ("skipped", "账号配置无效"))
-            else:
-                try:
-                    if dry_run:
-                        dry_account(account, results, start, style == "multilingual")
-                    else:
-                        live_account(account, results, start, force, style == "multilingual")
-                except Exception as error:
-                    detail = str(error) if isinstance(error, TaskError) else "考勤处理异常，无法确认结果"
-                    if TASKS[0] not in results:
-                        stage(results, 1, lambda: ("failure", detail))
-                        stage(results, 2, lambda: ("skipped", "无法准备或核验考勤状态"))
-                    else:
-                        stage(results, 2, lambda: ("failure", detail))
+                if dry_run:
+                    dry_account(account, results, start, options)
+                else:
+                    live_account(account, results, start, options, expected)
+            except Exception as error:
+                detail = str(error) if isinstance(error, TaskError) else "考勤处理异常，无法确认结果"
+                if TASKS[0] not in results:
+                    stage(results, 1, lambda: ("failure", detail))
+                    stage(results, 2, lambda: ("skipped", "无法准备或核验考勤状态"))
+                else:
+                    stage(results, 2, lambda: ("failure", detail))
         counts = Counter(status for status, _ in results.values())
         account_tasks = {}
         for name, (outcome, detail) in results.items():
@@ -1216,19 +1211,22 @@ def main():
         totals.update(counts)
         if counts["failure"]:
             failed += 1
-        elif counts["skipped"] == 2:
+        elif counts["skipped"] == len(TASKS):
             skipped += 1
         else:
             passed += 1
         log(f"账号 {index} 统计｜{counters_line(counts)}｜耗时 {time.monotonic() - account_started:.2f} 秒")
+        print(f"==== 账号 {index}/{len(rows)} 完成 ====")
+        if index % 10 == 0 or index == len(rows):
+            log(f"📊 账号进度：{index}/{len(rows)}（{index / len(rows):.1%}）")
 
-    exit_code = 1 if failed or configuration_errors else 0
-    if scheduled_skip:
-        status = "skipped"
-    elif configuration_errors and configuration_errors == max(len(rows), 1):
+    exit_code = int(bool(failed or configuration_errors))
+    if configuration_errors and configuration_errors == max(len(rows), 1):
         status = "configuration-error"
     elif failed:
         status = "partial-failure" if passed else "failure"
+    elif skip_reason:
+        status = "skipped"
     else:
         status = "dry-run" if dry_run else "success"
     summary = {
@@ -1238,24 +1236,28 @@ def main():
         "task_details": task_details, "account_results": account_results,
         "startedAt": start.isoformat(timespec="seconds"),
     }
-    body = notification_body(summary)
-    _ql_run_footer, _ = random_text(dry_run=dry_run, timeout=3.0)
+    footer, _ = random_text(dry_run=dry_run)
+    body = notification_body(summary) + "\n" + footer
     try:
-        summary["notification"] = "无需通知" if scheduled_skip else notify((body + "\n" + _ql_run_footer), dry_run)
+        summary["notification"] = "无需通知" if status == "skipped" else notify(body, dry_run)
     except Exception:
         summary["notification"] = "通知失败"
-    finish = dt.datetime.now(WIB)
-    summary["finishedAt"] = finish.isoformat(timespec="seconds")
+    finish = dt.datetime.now().astimezone()
+    summary["finishedAt"] = finish.astimezone(WIB).isoformat(timespec="seconds")
     summary["durationSeconds"] = round(time.monotonic() - clock, 3)
-    _ql_log_print("----------------------------------------")
-    log(f"任务统计｜账号 {len(rows)}，成功 {passed}，失败 {failed}，跳过 {skipped}｜{counters_line(totals)}")
-    log(f"结束时间 {finish:%Y-%m-%d %H:%M:%S} WIB｜总耗时 {summary['durationSeconds']:.2f} 秒｜通知 {summary['notification']}")
-    labels = {"dry-run": "离线预演通过", "success": "实跑成功：已核验 Telegram 业务结果",
+    print("📊 === 汇总统计 ===")
+    statistics("任务统计", sum(totals.values()), totals, dry_run)
+    statistics("账号统计", len(rows),
+               {"success": passed, "alreadyComplete": 0, "skipped": skipped, "failure": failed}, dry_run)
+    print(f"通知状态：{summary['notification']}")
+    print(f"总耗时：{summary['durationSeconds']:.2f} 秒")
+    print(f"完成时间：{finish:%Y-%m-%d %H:%M:%S}")
+    labels = {"dry-run": "断网预演", "success": "实跑成功：已核验 Telegram 业务结果",
               "partial-failure": "部分账号失败", "failure": "任务失败",
-              "configuration-error": "配置错误", "skipped": "时段外跳过"}
-    log(f"最终状态：{labels[status]}")
-    _ql_log_print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
-    print(_ql_run_footer, flush=True)
+              "configuration-error": "配置错误", "skipped": "本轮跳过"}
+    print(f"最终状态：{labels[status]}")
+    print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
+    print(footer, flush=True)
     return exit_code
 
 

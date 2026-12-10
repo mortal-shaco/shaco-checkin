@@ -19,13 +19,13 @@
 
 ## 环境变量与参数
 
-每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `TAJIDUO_ACCOUNTS`
 
-- 必填：是（也可设置 `NTE_TOKEN` 或 `TOKEN`）
+- 必填：是
 - 敏感：是
 - 获取或设置：在塔吉多官方游戏活动页完成本人正常登录，从同一次已授权请求复制 Authorization。使用实际活动的 gameId，提交签到时填写本人唯一已绑定的 roleId。
 - 填写格式：每行一个 JSON 对象，mode 填 nte、tjd 或 both，另填 accessToken、gameId。签到按需填写 roleId，可填 uid 和 name。只读查询可留空 roleId。 默认模式与 --mode scheduled 只载入 mode 为 nte 或 both 的规范账号。--mode tjd 选择 tjd 或 both，--mode all 载入三个模式。旧 TJD 变量仅供显式 tjd 或 all。

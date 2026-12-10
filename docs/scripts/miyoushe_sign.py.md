@@ -24,13 +24,13 @@
 
 ## 环境变量与参数
 
-每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `MIYOUSHE_COOKIE`
 
-- 必填：是（也可设置 `MIYOUSHE_ROLE_ACCOUNTS` 或 `MYS_ACCOUNTS` 或 `QL_CHECKIN_ACCOUNTS`）
+- 必填：是（也可设置 `MIYOUSHE_ROLE_ACCOUNTS`、`MYS_ACCOUNTS`、`QL_CHECKIN_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：在本人设备本地运行同仓 miyoushe_qr_login.py，使用米游社 App 扫码登录后，将生成的 Cookie 整串复制到青龙环境变量；也可从浏览器登录 user.mihoyo.com / act.mihoyo.com 后导出含 account_id 与 cookie_token（或 cookie_token_v2 系列）的 Cookie。不要把 Cookie 提交到公开仓库。stoken 形态可自动刷新 cookie_token。
 - 填写格式：每个非空行一个账号的完整 Cookie 字符串（字段用分号分隔）。支持 account_id+cookie_token、account_id+cookie_token_v2 或含 stoken 的扫码 Cookie；可把 device_id=... 写进同一行。仅按换行分隔账号，不使用 &、@ 或逗号分隔账号。# 开头行忽略。

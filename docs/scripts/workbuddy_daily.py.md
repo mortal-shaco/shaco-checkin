@@ -127,13 +127,13 @@
 
 ## 环境变量与参数
 
-每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `WORKBUDDY_REFRESH_TOKEN`
 
-- 必填：是（也可设置 `WB_ACCESS_TOKEN` 或 `WB_ACCESS_TOKENS`）
+- 必填：是
 - 敏感：是
 - 获取或设置：从本人已登录的官方网页开发者工具网络面板取得请求 Authorization 的 Bearer 值，或本人官方授权登录响应取得明文 accessToken、refreshToken；不复制加密信封，不依赖程序解密，不在日志中公开。
 - 填写格式：国内版规范变量。每个非空行一个账号：AT:RT、手机号:AT:RT、手机号:RT 或单个 JWT；仅在首字段与配套字段处各切分一次，后续令牌文本完整保留。--task-scopes 必须有 AT，可使用同一格式或旧访问令牌变量。国际版 --intl、Cookie 加油站与独立每日积分入口使用各自的凭据。
@@ -143,7 +143,7 @@
 
 ### `WORKBUDDY_INTL_TOKENS`
 
-- 必填：是（也可设置 `WORKBUDDY_TOKEN`）
+- 必填：是
 - 敏感：是
 - 获取或设置：从本人 www.workbuddy.ai 官方授权登录响应获取明文 AT、可选 RT 和公开 UID；与国内版不通用。
 - 填写格式：国际版 --intl 时必填；每个非空行 AT 或 备注|AT|uid|RT；国内版无需设置。 也可用 WORKBUDDY_TOKEN 配置单账号。
@@ -159,7 +159,7 @@
 
 ### `WB_DAILY_CHECKIN_TOKEN`
 
-- 必填：是（也可设置 `WB_REFRESH_TOKEN` 或 `WB_ACCESS_TOKEN` 或 `WORKBUDDY_ACCESS_TOKEN` 或 `WORKBUDDY_TOKEN`）
+- 必填：是（也可设置 `WB_ACCESS_TOKEN`、`WORKBUDDY_ACCESS_TOKEN`、`WORKBUDDY_TOKEN`）
 - 敏感：是
 - 获取或设置：在本人已登录的 WorkBuddy 客户端登录信息中读取 auth.accessToken 或 auth.access_token；也可从本人向 https://www.codebuddy.cn 发起的已认证请求中获取 Authorization 的 Bearer 令牌部分。不要分享或公开这些值。macOS 文件位于 ~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info；Windows 位于 LOCALAPPDATA 或 APPDATA 下相同相对路径；Linux 位于 XDG_DATA_HOME 或 ~/.local/share 下相同相对路径。可在无客户端的青龙环境直接填写令牌，无需复制客户端或安装额外程序。长效令牌从本人 WorkBuddy 官方授权登录响应获取明文 refreshToken；加密信封不能直接使用。 本人国内版桌面登录信息也可提取 auth.accessToken、auth.expiresAt 和 account.uid 后压成单行 JSON。只保留任务所需字段，勿把登录文件或令牌上传至公开位置。
 - 填写格式：独立 --daily-checkin 入口的规范变量。每个非空行填写原始访问令牌、uid+token（仅在第一个加号分割），或单行 JSON。JSON 可用 token 或 refreshToken，均填写明文，二者同时设置时优先兑换长效令牌。可在同一行填写 uid、org、domain（租户请求头字段）和 expiresAt（短效令牌的秒或毫秒时间戳）。支持 --token 优先传入，也可在环境变量均未配置时使用本人本机明文登录文件。 桌面格式为单行 auth/account JSON：auth 包含明文 accessToken 与整数毫秒时间戳 expiresAt，account 可提供 uid 和企业标识。桌面格式仅使用访问令牌。
@@ -168,7 +168,7 @@
 
 ### `WORKBUDDY_ACCOUNTS`
 
-- 必填：是（也可设置 `WORKBUDDY_ACCESS_TOKEN`）
+- 必填：是
 - 敏感：是
 - 获取或设置：在本人已登录的 WorkBuddy 会话开发者工具 Network 中查看 checkin-activity-status 请求，复制 X-User-Id 及 Authorization 的 Bearer 后的访问令牌。无法打开开发者工具时向官方客户端支持查询本人访问令牌的获取方式；不扫描进程，不上传请求。 若迁移上游 JSON 配置，从本人官方请求及授权响应取得同一账号字段，详见 WORKBUDDY_SIGNIN_ACCOUNTS。
 - 填写格式：每个非空行一个 uid|accessToken，仅按首个 | 分隔；令牌过期后重新获取。 JSON 是 --wb-signin 的旧版兼容格式；与 --local-daily 的竖线格式分别识别。 使用 --local-daily --expiry-report 时，同一行格式适用于只读积分到期播报。 积分到期播报可同时处理名单和旧单账号变量中的不同账号。
@@ -177,7 +177,7 @@
 
 ### `WORKBUDDY_SIGNIN_ACCOUNTS`
 
-- 必填：是（也可设置 `WORKBUDDY_AUTH` 或 `WORKBUDDY_STATE` 或 `WORKBUDDY_STATE_OUT` 或 `WORKBUDDY_AUTH_FILE` 或 `WORKBUDDY_SIGNIN_AUTH_FILES` 或 `WB_AUTH_DIR` 或 `WORKBUDDY_ACCOUNTS` 或 `DAILY_CHECKIN_ACCOUNTS` 或 `AICREDIT_ACCOUNTS` 或 `CHECKIN_ACCOUNTS` 或 `AI_IDE_ACCOUNTS` 或 `AI_CHECKIN_ACCOUNTS` 或 `BUDDY_CREDITS_ACCOUNTS` 或 `BUDDY_CREDITS_AUTH_FILE`）
+- 必填：是（也可设置 `WORKBUDDY_STATE`、`WORKBUDDY_STATE_OUT`、`WORKBUDDY_AUTH_FILE`、`WORKBUDDY_SIGNIN_AUTH_FILES`、`WB_AUTH_DIR`、`WORKBUDDY_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：从本人已登录的 WorkBuddy 官方网络请求读取 X-User-Id 和 Authorization 中 Bearer 后的明文访问令牌。从本人官方授权响应取得可选明文刷新令牌、访问和刷新有效期及组织字段。凭据只填到青龙环境变量或本人私有缓存。 迁移本人 Maquer 或 CPA 的已有明文导出时，可使用导出的 auth 和 account 字段。若导出缺少 UID 且无法从令牌读取，请从同一账号的官方请求取得。 迁移原 macOS 签到脚本时，从本人已登录的官方签到请求重新取得明文访问令牌和同一会话的用户标识。加密信封不能直接使用。
 - 填写格式：仅 --wb-signin 入口需要此项或兼容凭据。每个非空行一个 JSON 对象，填写同一账号的 uid、accessToken。可选 refreshToken、accessExpiresAt、refreshExpiresAt、domain、enterpriseId、endpoint。时间为秒或毫秒时间戳。接口默认为 https://copilot.tencent.com，也支持 https://www.codebuddy.cn 或 https://www.workbuddy.cn。保留单对象以及旧版带 name、state 的数组兼容。 新版可直接填官方明文导出的嵌套对象，auth 内含 accessToken、可选 refreshToken、expiresAt、domain，account 内含 uid、可选 enterpriseId；也可使用同字段的扁平对象，用 expiresAt 标识导出，未知填 0。disabled 可选，须为布尔值。嵌套与扁平均逐行填写，可同批保留原 JSON 账号。导出凭据以官方域名判定区域，国际版填写 workbuddy.ai 或其官方子域。--wb-signin credit、trial、refresh 各自独立运行，支持 --only N 选择原序号。 使用 WorkBuddy 官方网页签到接口时，可将 endpoint 设为 https://www.workbuddy.cn。使用 --wb-signin --check 仅查询签到状态。 旧变量 WORKBUDDY_ACCOUNTS 使用 JSON 形态时也可兼容此入口。 旧 JSON `WORKBUDDY_ACCOUNTS` 与 `WORKBUDDY_AUTH` 可与规范变量一并配置，规范账号优先。 兼容 access_token、refresh_token、enterprise_id 和 user_agent。缺少用户标识时优先从本人令牌读取， 无用户字段的旧访问令牌使用其自身的身份范围。老 JSON 默认访问 https://www.codebuddy.cn。 Buddy 加油站模式沿用 `BUDDY_CREDITS_ACCOUNTS` 或显式私有登录文件；同一国内用户和企业范围保留一种会话，并沿用旧旅行回执所需的请求体。
@@ -193,7 +193,7 @@
 
 ### `AIDAKA_ACCOUNTS`
 
-- 必填：是（也可设置 `WPS_AIRSCRIPT_ACCOUNTS` 或 `AIDAKA_CHECKIN_ACCOUNTS` 或 `AIDAKA_ACCOUNTS_FILE`）
+- 必填：是（也可设置 `AIDAKA_ACCOUNTS_FILE`）
 - 敏感：是
 - 获取或设置：保留本人旧混合名单中的 WorkBuddy 中国区本人 Bearer token 和可选 uid。
 - 填写格式：每行一个 JSON 对象或 platform|JSON，旧名单内其他 App 行仍可保留。 此项及其替代项仅用于 --aidaka-workbuddy。
