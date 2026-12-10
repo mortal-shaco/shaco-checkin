@@ -24571,7 +24571,13 @@
         "sideEffects": [
           "正式运行时向 www.everyonepiano.cn 提交每日签到，可能更新账号连续签到状态",
           "启用通知且非预演时，通过青龙 notify 发送脱敏账号统计"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "EOP_COOKIE": [
+            "EOP_cookie"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -24596,7 +24602,7 @@
           "required": true,
           "sensitive": true,
           "howToGet": "浏览器登录 https://www.everyonepiano.cn 后，打开开发者工具 → 网络面板，选中同站已登录请求，复制完整 Cookie 请求头值（不含 Cookie: 前缀）。不要把 Cookie 写入公开仓库、日志或通知。",
-          "format": "每个非空行一个账号的完整 Cookie；Cookie 字段以分号分隔，保留字段值中的 &、@ 和等号。不使用 & 或 @ 分隔账号。",
+          "format": "每个非空行一个账号的完整 Cookie；Cookie 字段以分号分隔，保留字段值中的 &、@ 和等号。不使用 & 或 @ 分隔账号。 也可仅设置大小写敏感的旧名 EOP_cookie。两边的非空行按规范名在前、旧名在后的顺序一起读取，规范名为空也会读取旧名。重复的归一化 Cookie 保留首条请求值。",
           "alternatives": [
             "EOP_cookie"
           ]
@@ -24605,8 +24611,8 @@
           "name": "EOP_cookie",
           "required": false,
           "sensitive": true,
-          "howToGet": "旧版兼容名。迁移到 EOP_COOKIE 后可删除。两者同时设置时保留不同的账号，重复 Cookie 使用规范名的值。",
-          "format": "与 EOP_COOKIE 相同；每个非空行一个完整 Cookie。",
+          "howToGet": "旧版兼容名，获取方式同 EOP_COOKIE。可单独设置，也可和规范名合用。迁移时先把旧名中的不同账号移到规范名，再删除旧名。",
+          "format": "与 EOP_COOKIE 相同。每个非空行一个完整 Cookie，排在规范名的行之后。归一化重复时保留首条。",
           "aliasOf": "EOP_COOKIE"
         },
         {
@@ -25688,6 +25694,12 @@
           "FN_NAS_DRY_RUN",
           "QINGLONG_NOTIFY_SCRIPTS"
         ],
+        "requiredEnvAlternatives": {
+          "FNNASCLUB_COOKIE": [
+            "FN_NAS_COOKIE"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {},
         "dryRunEnv": {
           "FNNASCLUB_DRY_RUN": "1"
         },
@@ -25708,7 +25720,10 @@
           "原 FN_NAS_COOKIE 可沿用，附加读取已确认本人 UID 的飞牛论坛资料页，输出积分、牛值、飞牛币与登录天数。缺失或有冲突的数值明确标示未返回。",
           "执行前认证并核对签到页面，执行后只读回查。验证、限流或重定向时停止该账号，提交不明时只查状态。",
           "可使用 --auth-check 只读核验本人账号，跳过签到、抽奖和其他业务写入。",
-          "在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。"
+          "在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。",
+          "显式传入 --status-only 时，只读取本人官方签到页一次。唯一官方登录身份、当日状态及我的打卡动态需由同一响应确认。",
+          "只读查询不提交签到，不记入签到结果，不刷新会话。状态不明确或官网拒绝时停止后续查询。",
+          "状态查询禁用第三方随机文案请求及通知，保留单行 TASK_SUMMARY，已核对的结果标记 signed 或 unsigned。"
         ],
         "sideEffects": [
           "执行论坛签到，更新签到记录及论坛对应奖励",
@@ -25721,7 +25736,7 @@
       },
       "displayName": "飞牛Nas论坛签到",
       "path": "scripts/fnnasclub.py",
-      "sha256": "c9d3be0f6eceafd37f2828625f7fb67a7bb40f60d37e563072ab7b3740ee4860",
+      "sha256": "9c07cc193bd3ba94bd0aee519634ad7f1f67002d2232c205540c0e116152e61e",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -25739,9 +25754,8 @@
           "required": true,
           "sensitive": true,
           "howToGet": "登录 https://club.fnnas.com 后打开浏览器开发者工具的网络面板，复制该站已登录请求中的 Cookie 请求头值。",
-          "format": "每个非空行为一个账号的完整 Cookie 值，保留分号及等号，不使用 & 或 @ 分隔账号。 可沿用每日任务聚合中的 FNNASCLUB 账号行。 也兼容独立旧 FN_NAS_COOKIE。已确认同会话不会重复签到。",
+          "format": "每个非空行一份本人完整 Cookie，保留分号及等号。也支持符合旧账号认证字段要求的 FN_NAS_COOKIE。",
           "alternatives": [
-            "DAILY_ACCOUNTS",
             "FN_NAS_COOKIE"
           ]
         },
@@ -25750,7 +25764,7 @@
           "required": false,
           "sensitive": true,
           "howToGet": "沿用聚合脚本中本人的飞牛论坛账号行，Cookie 须为本人登录后从 club.fnnas.com 取得。",
-          "format": "支持 FNNASCLUB|完整 Cookie 或 FNNASCLUB|{\"cookie\":\"完整 Cookie\"}；按第一个 | 分隔，每行一个账号。相同 Cookie 会话优先使用专用参数。"
+          "format": "支持 FNNASCLUB|完整 Cookie 或 FNNASCLUB|{\"cookie\":\"完整 Cookie\"}；按第一个 | 分隔，每行一个账号。相同 Cookie 会话优先使用专用参数。 只有 FNNASCLUB 行会被读取，非空的通用名单本身不构成就绪。"
         },
         {
           "name": "DAILY_OPTIONS",
@@ -25792,7 +25806,8 @@
           "required": false,
           "sensitive": true,
           "howToGet": "沿用原 01:54 入口中本人飞牛官方页面的 Cookie。该来源额外读取本人资料页中的积分、牛值、飞牛币与登录天数。",
-          "format": "每个非空行一份完整 Cookie，包含同账号认证字段 pvRK_2132_auth 与 pvRK_2132_saltkey。"
+          "format": "每个非空行一份完整 Cookie，包含同账号认证字段 pvRK_2132_auth 与 pvRK_2132_saltkey。 旧账号按 FN_NAS_DRY_RUN 及原账号范围处理。",
+          "aliasOf": "FNNASCLUB_COOKIE"
         },
         {
           "name": "FN_NAS_DRY_RUN",
@@ -25828,7 +25843,10 @@
         "原 FN_NAS_COOKIE 可沿用，附加读取已确认本人 UID 的飞牛论坛资料页，输出积分、牛值、飞牛币与登录天数。缺失或有冲突的数值明确标示未返回。",
         "执行前认证并核对签到页面，执行后只读回查。验证、限流或重定向时停止该账号，提交不明时只查状态。",
         "可使用 --auth-check 只读核验本人账号，跳过签到、抽奖和其他业务写入。",
-        "在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。"
+        "在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。",
+        "显式传入 --status-only 时，只读取本人官方签到页一次。唯一官方登录身份、当日状态及我的打卡动态需由同一响应确认。",
+        "只读查询不提交签到，不记入签到结果，不刷新会话。状态不明确或官网拒绝时停止后续查询。",
+        "状态查询禁用第三方随机文案请求及通知，保留单行 TASK_SUMMARY，已核对的结果标记 signed 或 unsigned。"
       ],
       "sideEffects": [
         "执行论坛签到，更新签到记录及论坛对应奖励",
@@ -25851,20 +25869,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/b5b4289ee7ca4222",
-        "candidateSha256": "540fdc8825340e507b9fb78081d096f3bd0b9bd87d0123c80c263c6f41159d38"
+        "candidateSha256": "6c817a0502d8aa9f2fc93463e4563dfd7dc84f602e7e9d4549da5d854db85279"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "540fdc8825340e507b9fb78081d096f3bd0b9bd87d0123c80c263c6f41159d38",
-        "releaseSha256": "c9d3be0f6eceafd37f2828625f7fb67a7bb40f60d37e563072ab7b3740ee4860",
+        "validatedSha256": "6c817a0502d8aa9f2fc93463e4563dfd7dc84f602e7e9d4549da5d854db85279",
+        "releaseSha256": "9c07cc193bd3ba94bd0aee519634ad7f1f67002d2232c205540c0e116152e61e",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:15.263563+00:00",
+          "approvedAt": "2026-12-10T01:41:58.532221+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "540fdc8825340e507b9fb78081d096f3bd0b9bd87d0123c80c263c6f41159d38",
-          "toCandidateSha256": "c9d3be0f6eceafd37f2828625f7fb67a7bb40f60d37e563072ab7b3740ee4860",
+          "fromCandidateSha256": "6c817a0502d8aa9f2fc93463e4563dfd7dc84f602e7e9d4549da5d854db85279",
+          "toCandidateSha256": "9c07cc193bd3ba94bd0aee519634ad7f1f67002d2232c205540c0e116152e61e",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -29010,7 +29028,16 @@
         "sideEffects": [
           "正式运行且选中的游戏当日还未签到时，向 HoYoLAB 提交签到请求，改变当日签到状态并可能领取奖励。",
           "正式运行启用通知后，向已配置的青龙渠道或显式选择的 Discord 渠道发送一次脱敏任务汇总。"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "HOYOLAB_ACCOUNTS": [
+            [
+              "LTOKEN_V2",
+              "LTUID_V2"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -29058,20 +29085,26 @@
           "required": true,
           "sensitive": true,
           "howToGet": "登录 https://www.hoyolab.com，在浏览器开发者工具的 Cookie 面板复制本人账号的 ltoken_v2 和 ltuid_v2，也可在网络面板中打开本人的签到请求并复制完整 Cookie 请求头值。请将凭据存入青龙私密环境变量。",
-          "format": "每个非空行一个账号。填写 ltoken_v2=…; ltuid_v2=…、完整 Cookie 或「ltuid|ltoken」。凭据对只在第一个竖线处拆分，保留后续内容。使用兼容环境变量或只读配置文件时可留空。"
+          "format": "每个非空行一个账号。填写 ltoken_v2=…; ltuid_v2=…、完整 Cookie 或「ltuid|ltoken」。凭据对只在第一个竖线处拆分，保留后续内容。只要存在非空行就优先使用，格式错误也会进入校验。没有非空行时可同时设置 LTOKEN_V2 和 LTUID_V2。两项均无值时才从当前目录的只读 config.json 读取账号。",
+          "alternativeGroups": [
+            [
+              "LTOKEN_V2",
+              "LTUID_V2"
+            ]
+          ]
         },
         {
           "name": "LTOKEN_V2",
           "required": false,
           "sensitive": true,
-          "howToGet": "获取方式同 HOYOLAB_ACCOUNTS。该变量与 LTUID_V2 是兼容单账号输入，在 HOYOLAB_ACCOUNTS 为空时生效。",
+          "howToGet": "获取方式同 HOYOLAB_ACCOUNTS。旧版单账号方式仅在规范名单没有非空行时使用，请同时填写 LTUID_V2。只填一项会报错并停止读取文件账号。",
           "format": "填写 ltoken_v2 对应的 Cookie 值。"
         },
         {
           "name": "LTUID_V2",
           "required": false,
           "sensitive": true,
-          "howToGet": "获取方式同 HOYOLAB_ACCOUNTS。该变量与 LTOKEN_V2 是兼容单账号输入，在 HOYOLAB_ACCOUNTS 为空时生效。",
+          "howToGet": "获取方式同 HOYOLAB_ACCOUNTS。旧版单账号方式仅在规范名单没有非空行时使用，请同时填写 LTOKEN_V2。只填一项会报错并停止读取文件账号。",
           "format": "填写 ltuid_v2 对应的数字账号标识。"
         },
         {

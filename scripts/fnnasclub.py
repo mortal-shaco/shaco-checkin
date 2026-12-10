@@ -950,24 +950,123 @@ def run_account(index, count, account, owners, auth_only=False, blocked=False):
             "status": "failed" if stats["failed"] else "success" if stats["success"] else "skipped", **stats}
 
 
+class StatusRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise AccessRestricted("官网要求跳转，已停止只读查询")
+
+
+class StatusClient(Client):
+    def __init__(self, cookie):
+        self.cookie = cookie
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), StatusRedirect())
+
+    def read(self):
+        return self.get(PAGE)
+
+
+def read_status_view(page, cookie):
+    sections = re.findall(r'<div\b[^>]*\s+id=["\']um["\'][^>]*>(.*?)</div>', page, re.S)
+    if len(sections) != 1:
+        raise TaskError("未确认签到页的本人登录身份")
+
+    owner_links = PageParser()
+    owner_links.feed(sections[0])
+    owners = set()
+    for href, _ in owner_links.anchors:
+        link = urllib.parse.urlsplit(urllib.parse.urljoin(BASE, href))
+        query = urllib.parse.parse_qs(link.query)
+        uid = query.get("uid", [])
+        if (link.scheme == "https" and link.netloc == "club.fnnas.com" and link.path == "/home.php"
+                and query.get("mod") == ["space"] and len(uid) == 1 and re.fullmatch(UID_PATTERN, uid[0])):
+            owners.add(uid[0])
+    if len(owners) != 1:
+        raise TaskError("签到页缺少唯一的本人登录身份")
+
+    if len(re.findall(r"<strong>\s*我的打卡动态\s*</strong>", page)) != 1:
+        raise TaskError("签到页没有唯一的本人打卡动态区块")
+    links = PageParser()
+    links.feed(page)
+    states = set()
+    for href, label in links.anchors:
+        route = authorized_path(urllib.parse.urljoin(BASE, href))
+        text = plain(label)
+        if route in {"sign-page", "sign-once"} and text in ALREADY_TEXT:
+            states.add("signed")
+        elif route == "sign-once" and text == "点击打卡":
+            states.add("unsigned")
+    if len(states) != 1:
+        raise TaskError("签到页没有唯一的今日打卡状态")
+    return next(iter(owners)), next(iter(states)), info(page, cookie)
+
+
+def run_status_account(index, account, owners, blocked):
+    counts = {"success": 0, "alreadyComplete": 0, "skipped": 0, "failed": 0}
+    status_detail = None
+    stopped = False
+    if blocked:
+        outcome = "skipped"
+        log(f"⏭️ 账号 {index} 官网已停止后续请求")
+    elif account.error:
+        outcome = "failed"
+        log(f"❌ 账号 {index} Cookie 配置无效")
+    elif account.dry:
+        outcome = "skipped"
+        log(f"⏭️ 账号 {index} 断网预演通过，未查询")
+    else:
+        try:
+            page = StatusClient(account.cookie).read()
+            uid, state, rows = read_status_view(page, account.cookie)
+        except (TaskError, ValueError):
+            outcome = "failed"
+            stopped = True
+            log(f"❌ 账号 {index} 本人签到状态未核实，已停止后续查询")
+        else:
+            if uid in owners:
+                outcome = "skipped"
+                log(f"⏭️ 账号 {index} 本轮已查询同一官方 UID")
+            else:
+                owners.add(uid)
+                outcome = "success"
+                status_detail = state
+                today = "今日已打卡" if state == "signed" else "今日尚未打卡"
+                log(f"✅ 账号 {index}：{today}")
+                for row in rows:
+                    log(f"{row['name']}: {row['value']}")
+    counts[outcome] += 1
+    result = {"account": index, "ok": outcome != "failed" and not blocked, "stopped": stopped,
+              "status": outcome, **counts}
+    if status_detail is not None:
+        result["checkinStatus"] = status_detail
+    return result
+
+
 def main(argv=None):
     started = time.monotonic()
-    auth_only = "--auth-check" in (sys.argv[1:] if argv is None else argv)
+    args = sys.argv[1:] if argv is None else argv
+    auth_only = "--auth-check" in args
+    status_only = "--status-only" in args
+    incompatible = auth_only and status_only
     global_dry = os.getenv("FNNASCLUB_DRY_RUN", "0").strip().lower() in ENABLED
     daily_dry = os.getenv("DAILY_DRY_RUN") == "1"
     old_dry = os.getenv("FN_NAS_DRY_RUN") == "1"
-    accounts = load_accounts(global_dry, daily_dry, old_dry)
+    accounts = [] if incompatible else load_accounts(global_dry, daily_dry, old_dry)
     dry = global_dry or (bool(accounts) and all(account.dry for account in accounts))
     log(f"========== {TITLE} ==========")
-    log(f"🚀 开始时间：{datetime.datetime.now().isoformat(timespec='seconds')}；模式：{'断网预演' if dry else '只读账号检查' if auth_only else '正式运行'}；账号数：{len(accounts)}")
-    if not accounts:
+    mode = "断网预演" if dry else "只读签到状态" if status_only else "只读账号检查" if auth_only else "正式运行"
+    log(f"🚀 开始时间：{datetime.datetime.now().isoformat(timespec='seconds')}；模式：{mode}；账号数：{len(accounts)}")
+    if incompatible:
+        log("❌ 配置错误：--status-only 与 --auth-check 不能同时使用")
+    elif not accounts:
         log("❌ 配置错误：请设置 FNNASCLUB_COOKIE、FN_NAS_COOKIE，或沿用 DAILY_ACCOUNTS 的飞牛行")
     owners = set()
     results = []
     stopped = False
     _ql_human_log.account_plan(accounts)
     for index, account in enumerate(accounts, 1):
-        result = run_account(index, len(accounts), account, owners, auth_only, stopped)
+        if status_only:
+            result = run_status_account(index, account, owners, stopped)
+        else:
+            result = run_account(index, len(accounts), account, owners, auth_only, stopped)
         stopped = stopped or result["stopped"]
         results.append(result)
     succeeded = sum(result["ok"] for result in results)
@@ -976,18 +1075,18 @@ def main(argv=None):
               else "partial-failure" if failed else "dry-run" if dry else "success")
     code = 1 if failed or not accounts else 0
     totals = {key: sum(result[key] for result in results) for key in ("success", "alreadyComplete", "skipped", "failed")}
-    mode = "断网预演" if dry else "正式运行"
+    mode = "断网预演" if dry else "只读签到状态" if status_only else "正式运行"
     complete = "预演通过" if dry else "正常完成"
     body = (f"{mode} · 账号 {len(results)}/{len(accounts)}，{complete} {succeeded}，失败 {failed}\n"
             f"子任务 {sum(totals.values())} · 成功 {totals['success']}，已完成 {totals['alreadyComplete']}，"
             f"跳过 {totals['skipped']}，失败 {totals['failed']}\n"
             f"业务耗时 {time.monotonic()-started:.2f} 秒 · 最终状态 {status}")
-    footer, _ = random_text(dry_run=dry or stopped or not accounts, timeout=3.0)
-    delivery = notify(f"{body}\n{footer}", dry)
+    footer, _ = random_text(dry_run=dry or stopped or not accounts or status_only, timeout=3.0)
+    delivery = "已关闭" if status_only else notify(f"{body}\n{footer}", dry)
     log("----------------------------------------")
     log(body)
     log(f"完成时间：{datetime.datetime.now().isoformat(timespec='seconds')}；总耗时 {time.monotonic()-started:.2f} 秒；通知状态：{delivery}；最终状态：{status}")
-    _ql_log_print("TASK_SUMMARY=" + json.dumps({"task": TITLE, "catalogId": "b5b4289ee7ca4222", "mode": "dry-run" if dry else "live",
+    _ql_log_print("TASK_SUMMARY=" + json.dumps({"task": TITLE, "catalogId": "b5b4289ee7ca4222", "mode": "dry-run" if dry else "status-only" if status_only else "live",
           "status": status, "accounts": len(accounts), "success": succeeded, "failed": failed, "statistics": totals,
           "results": results, "notification": delivery, "exitCode": code}, ensure_ascii=False, separators=(",", ":")))
     print(footer, flush=True)

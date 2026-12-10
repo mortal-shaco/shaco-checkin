@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/fnnasclub.py`
 - 青龙命令：`python3 scripts/fnnasclub.py`
 - 建议 Cron：`49 1 * * *`
-- 发布哈希：`c9d3be0f6eceafd37f2828625f7fb67a7bb40f60d37e563072ab7b3740ee4860`
+- 发布哈希：`9c07cc193bd3ba94bd0aee519634ad7f1f67002d2232c205540c0e116152e61e`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -22,6 +22,9 @@
 - 执行前认证并核对签到页面，执行后只读回查。验证、限流或重定向时停止该账号，提交不明时只查状态。
 - 可使用 --auth-check 只读核验本人账号，跳过签到、抽奖和其他业务写入。
 - 在现有开始时间行加任务启动图标，保留运行模式与兼容的日志字段。
+- 显式传入 --status-only 时，只读取本人官方签到页一次。唯一官方登录身份、当日状态及我的打卡动态需由同一响应确认。
+- 只读查询不提交签到，不记入签到结果，不刷新会话。状态不明确或官网拒绝时停止后续查询。
+- 状态查询禁用第三方随机文案请求及通知，保留单行 TASK_SUMMARY，已核对的结果标记 signed 或 unsigned。
 
 ## 环境变量与参数
 
@@ -31,10 +34,12 @@
 
 ### `FNNASCLUB_COOKIE`
 
-- 必填：是（也可设置 `DAILY_ACCOUNTS` 或 `FN_NAS_COOKIE`）
+- 必填：是（也可设置 `FN_NAS_COOKIE`）
 - 敏感：是
 - 获取或设置：登录 https://club.fnnas.com 后打开浏览器开发者工具的网络面板，复制该站已登录请求中的 Cookie 请求头值。
-- 填写格式：每个非空行为一个账号的完整 Cookie 值，保留分号及等号，不使用 & 或 @ 分隔账号。 可沿用每日任务聚合中的 FNNASCLUB 账号行。 也兼容独立旧 FN_NAS_COOKIE。已确认同会话不会重复签到。
+- 填写格式：每个非空行一份本人完整 Cookie，保留分号及等号。也支持符合旧账号认证字段要求的 FN_NAS_COOKIE。
+- 迁移别名
+  - `FN_NAS_COOKIE`：沿用原 01:54 入口中本人飞牛官方页面的 Cookie。该来源额外读取本人资料页中的积分、牛值、飞牛币与登录天数。 格式：每个非空行一份完整 Cookie，包含同账号认证字段 pvRK_2132_auth 与 pvRK_2132_saltkey。 旧账号按 FN_NAS_DRY_RUN 及原账号范围处理。
 
 ### 可选参数
 
@@ -43,7 +48,7 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：沿用聚合脚本中本人的飞牛论坛账号行，Cookie 须为本人登录后从 club.fnnas.com 取得。
-- 填写格式：支持 FNNASCLUB|完整 Cookie 或 FNNASCLUB|{"cookie":"完整 Cookie"}；按第一个 | 分隔，每行一个账号。相同 Cookie 会话优先使用专用参数。
+- 填写格式：支持 FNNASCLUB|完整 Cookie 或 FNNASCLUB|{"cookie":"完整 Cookie"}；按第一个 | 分隔，每行一个账号。相同 Cookie 会话优先使用专用参数。 只有 FNNASCLUB 行会被读取，非空的通用名单本身不构成就绪。
 
 ### `DAILY_OPTIONS`
 
@@ -80,13 +85,6 @@
 - 获取或设置：可选，填写已有青龙 notify.py 或 sendNotify.js 所在目录；未设置时自动寻找青龙标准目录及可导入的 notify 模块。
 - 填写格式：现有通知模块所在目录路径；业务运行不依赖通知模块。
 
-### `FN_NAS_COOKIE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：沿用原 01:54 入口中本人飞牛官方页面的 Cookie。该来源额外读取本人资料页中的积分、牛值、飞牛币与登录天数。
-- 填写格式：每个非空行一份完整 Cookie，包含同账号认证字段 pvRK_2132_auth 与 pvRK_2132_saltkey。
-
 ### `FN_NAS_DRY_RUN`
 
 - 必填：否
@@ -111,7 +109,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `c9d3be0f6eceafd37f2828625f7fb67a7bb40f60d37e563072ab7b3740ee4860`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b5b4289ee7ca4222`。
+SHA-256 `9c07cc193bd3ba94bd0aee519634ad7f1f67002d2232c205540c0e116152e61e`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/b5b4289ee7ca4222`。
 
 ## 副作用与风险
 
