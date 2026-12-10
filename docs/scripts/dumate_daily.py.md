@@ -26,13 +26,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `DUMATE_COOKIES`
 
-- 必填：是（也可设置 `DUMATE_COOKIE`、`DUMATE_COOKIE_FILE`、`COOKIE_DUMATE`、`BAIDU_DUMATE_COOKIE`、`DAILY_CHECKIN_ACCOUNTS`）
+- 必填：是（也可设置 `DUMATE_COOKIE` 或 `DUMATE_COOKIE_FILE` 或 `COOKIE_DUMATE` 或 `BAIDU_DUMATE_COOKIE` 或 `DAILY_CHECKIN_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：登录自己的百度 DuMate 账号，从开发者工具复制发往 console.bce.baidu.com 的完整 Cookie。此列表用于每日奖励，以及显式开启的活动。
 - 填写格式：每个账号一个非空行，可选用备注|Cookie 格式。Cookie 须包含 bce-sessionid；领取奖励或查询充能任务还须包含同一会话的 bce-user-info。保留分号、引号和等号。

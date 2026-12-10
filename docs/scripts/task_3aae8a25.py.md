@@ -28,13 +28,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `RAINYUN_ACCOUNT`
 
-- 必填：是（也可设置 `rainyun_ck`、`RAINYUN_USER 与 RAINYUN_PASS`）
+- 必填：是（也可设置 `rainyun_ck` 或 `RAINYUN_USER 与 RAINYUN_PASS`）
 - 敏感：是
 - 获取或设置：用户名和密码来自雨云官网注册账号，续费 API Key 在雨云控制台的 API 设置中创建。推荐每行一个 JSON 对象绑定同一账号凭据。规范变量优先，其次兼容 rainyun_ck，最后兼容 RAINYUN_USER 与 RAINYUN_PASS。从上游账号文件迁移时，将同一账号的 field（或 username）和 password 填入同一行。从雨云网页签到管理器迁移时，可将停用账号保留为带 enabled 字段的独立账号行。
 - 填写格式：每个非空行一个账号，推荐 {"username":"用户名","password":"密码","autoRenew":false,"apiKey":"可选 API Key"}。仅签到时可用 用户名#密码，只在第一个 # 处分隔。兼容旧版 JSON 二维数组。JSON 对象中也接受上游的 field 作为用户名字段。enabled 为 JSON 布尔值，默认启用。可用 {"enabled":false} 停用该行，停用行无需填写凭据。

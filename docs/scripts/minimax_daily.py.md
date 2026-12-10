@@ -21,13 +21,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `MINIMAX_ACCESS_TOKEN`
 
-- 必填：是（也可设置 `MINIMAX_CODE_TOKEN`、`MINIMAX_MCODE_TOKEN`、`MINIMAX_ACCOUNTS`、`MINIMAX_TOKEN_FILE`）
+- 必填：是（也可设置 `MINIMAX_CODE_TOKEN` 或 `MINIMAX_MCODE_TOKEN` 或 `MINIMAX_ACCOUNTS` 或 `MINIMAX_TOKEN_FILE`）
 - 敏感：是
 - 获取或设置：登录对应站点的 MiniMax Code 桌面端，在用户目录下的 .minimax/auth/<构建环境>/<地区>/mcode-public/auth.json 中找到 records 内自己的 OAuth 记录。构建环境通常为 prod，国内版地区为 cn，国际版地区为 en。手动复制 accessToken 到青龙敏感环境变量。旧版客户端可填写自己的有效 JWT。令牌过期后重新登录并更新。 若只运行旧国内网页账号，可改用 MINIMAX_ACCOUNTS 或显式配置 MINIMAX_TOKEN_FILE。
 - 填写格式：每个非空行一个账号。默认裸令牌或「用户ID|访问令牌」使用签名接口，「cn|访问令牌」「en|访问令牌」或一行 JSON 使用 Bearer 接口。签名模式支持 mmoat_ 开头的 OAuth 令牌和旧版三段 JWT。只按第一个竖线分隔，令牌本身含竖线时使用明确的前缀。签名用户 ID 恰为 cn 或 en 时，将 MINIMAX_SIGNIN_TRANSPORT 设为 signed。

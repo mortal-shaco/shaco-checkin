@@ -22458,9 +22458,7 @@
         "requiredEnvAlternatives": {
           "DOUBAOWORK_COOKIES": [
             "DOUBAOWORK_COOKIE",
-            "DOUBAOWORK_ACCOUNTS_FILE",
-            "DOUBAO_COOKIE",
-            "COOKIE"
+            "DOUBAOWORK_ACCOUNTS_FILE"
           ]
         },
         "requiredEnvAlternativeGroups": {},
@@ -22541,9 +22539,7 @@
           "format": "每个非空行一个账号，填写完整 Cookie 或备注|完整 Cookie。备注中请勿使用等号或竖线。Cookie 至少含 sessionid 或 sessionid_ss，字段用分号分隔。兼容单行 JSON Cookie 对象或数组。",
           "alternatives": [
             "DOUBAOWORK_COOKIE",
-            "DOUBAOWORK_ACCOUNTS_FILE",
-            "DOUBAO_COOKIE",
-            "COOKIE"
+            "DOUBAOWORK_ACCOUNTS_FILE"
           ]
         },
         {
@@ -22678,17 +22674,15 @@
           "name": "DOUBAO_COOKIE",
           "required": false,
           "sensitive": true,
-          "howToGet": "沿用旧豆包天天领额度的浏览器 Cookie，仅供 --legacy-daily 使用。没有旧账号配置时按所选旧模式读取规范配置。",
-          "format": "每行一个完整 Cookie，格式为若干以分号分隔的名称=值",
-          "aliasOf": "DOUBAOWORK_COOKIES"
+          "howToGet": "仅供旧天天领额度入口 --legacy-daily 使用。自定义与内置活动模式均优先读取此变量；默认工作查询和工作签到不读取它。",
+          "format": "每行一个完整 Cookie，格式为若干以分号分隔的名称=值"
         },
         {
           "name": "COOKIE",
           "required": false,
           "sensitive": true,
-          "howToGet": "沿用更早的旧豆包天天领额度 Cookie。仅在 --legacy-daily 且 DOUBAO_COOKIE 为空时读取。",
-          "format": "每行一个完整 Cookie",
-          "aliasOf": "DOUBAOWORK_COOKIES"
+          "howToGet": "仅供旧天天领额度入口 --legacy-daily 兼容更早的配置；仅在 DOUBAO_COOKIE 为空时读取。默认工作查询和工作签到不读取它。",
+          "format": "每行一个完整 Cookie"
         },
         {
           "name": "DOUBAO_CHECKIN_MODE",
@@ -53811,8 +53805,7 @@
           "BWCJ_DRY_RUN",
           "BW_TEA_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "QINGLONG_NOTIFY_DIR"
         ],
         "dryRunEnv": {
           "BWCJ_DRY_RUN": "1"
@@ -53862,17 +53855,16 @@
           "required": true,
           "sensitive": true,
           "alternatives": [
-            "BW_TEA_TOKEN",
-            "bwcjCookie"
+            "BW_TEA_TOKEN"
           ],
           "howToGet": "使用本人正常登录的霸王茶姬小程序，在本站已授权请求中查看 Qm-User-Token。已有本人 customerId 可作为同账号的配套字段。",
-          "format": "每个非空行一个账号 Token 或 Token|customerId，保留旧 Token#id 写法。仅在第一个分隔符切分账号字段。"
+          "format": "每个非空行一个账号 Token 或 Token|customerId，保留旧 Token#id 写法。仅在第一个分隔符切分账号字段。 默认 expiry 及 --auth-check 读取旧 BW_TEA_TOKEN。显式 sign 读取独立旧名 bwcjCookie。"
         },
         {
           "name": "BW_TEA_TOKEN",
           "required": false,
           "sensitive": true,
-          "howToGet": "原积分到期任务迁移别名，仅在 expiry 模式读取；迁移到规范名后可删除。",
+          "howToGet": "原积分到期任务迁移别名。使用默认 expiry 模式，或使用固定按 expiry 读取凭据的 --auth-check 时，可仅填写本项。",
           "format": "每个非空行填写 token#id，仅首个 # 分隔配套凭据，后续内容原样保留；不使用 & 或 @ 分隔账号。",
           "aliasOf": "BWCJ_TOKEN"
         },
@@ -53880,9 +53872,8 @@
           "name": "bwcjCookie",
           "required": false,
           "sensitive": true,
-          "howToGet": "原 Python 入口迁移别名，仅在 sign 模式读取；迁移到规范名后可删除。",
-          "format": "每个非空行一个 Token，或 Token|customerId；仅在首个 | 分割。同账号配套字段，账号仅用换行分隔，不支持原 @ 分隔。",
-          "aliasOf": "BWCJ_TOKEN"
+          "howToGet": "原签到入口的独立兼容变量，仅当显式设置 BWCJ_MODE=sign 时读取。只运行该模式可仅填写本项。默认 expiry 和 --auth-check 均使用各自已声明的凭据来源。",
+          "format": "每个非空行一个 Token，或 Token|customerId；仅在首个 | 分割。同账号配套字段，账号仅用换行分隔，不支持原 @ 分隔。"
         },
         {
           "name": "BWCJ_MODE",
@@ -53952,7 +53943,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "BWCJ_TOKEN 每行一个账号，支持 Token|customerId，保留旧变量及 Token#id。不同账号逐个核验，重复账号以规范值为先。"
+        "rule": "BWCJ_TOKEN 每行一个账号，支持 Token|customerId 和旧 Token#id。各模式先读取规范名单，再合并本模式的旧名单。同一 Token 保留首个已填客户编号；后续同 Token 可补齐空编号。不同 Token 分别处理。"
       },
       "dependencies": [],
       "features": [
