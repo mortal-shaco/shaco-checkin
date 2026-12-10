@@ -32,13 +32,13 @@
 
 ## 环境变量与参数
 
-每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `AGENTROUTER_ACCOUNTS`
 
-- 必填：是（也可设置 `AGENTROUTER_CONFIG` 或 `AGENTROUTER_ACCOUNTS_JSON`，或同时设置 `AGENTROUTER_USERNAME` 和 `AGENTROUTER_PASSWORD`）
+- 必填：是（也可同时设置 `AGENTROUTER_USERNAME` 和 `AGENTROUTER_PASSWORD`）
 - 敏感：是
 - 获取或设置：GitHub 登录：在浏览器登录 GitHub 并手动完成 AgentRouter 授权后，从开发者工具的 github.com Cookie 复制本人 user_session 的值。密码登录：从本人 AgentRouter 登录页确认用户名或邮箱，使用本人设置的登录密码。余额查询或签到前对照：登录同一 AgentRouter 站点，从开发者工具复制本站 Cookie，从用户信息接口确认本人公开用户编号。请将凭据仅保存在本人管理的青龙面板。
 - 填写格式：每个非空行填写一个 GitHub user_session 值或 JSON 账号对象。GitHub 对象填写 github_session，密码对象填写 username（兼容 email）和 password。auth_method 可选 github 或 password，默认有 github_session 时使用 GitHub。兼容 account_name、base_url、user_id、proxy、verify。可将本站 cookies 填写为 Cookie 字符串或名称到值的对象。显式运行 balance 时，同一对象必填含 session 的 cookies 和公开 user_id，可用 auth_method 为 session 的仅查询对象。旧浏览器账号名称须换成本人实际凭据。旧密码文本可用 --password-lines 读取 标签|用户名|密码，或用 --colon-lines 读取 用户名:密码，保留密码中的分隔符与首尾空格。

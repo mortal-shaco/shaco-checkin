@@ -23,13 +23,13 @@
 
 ## 环境变量与参数
 
-每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `BAIDU`
 
-- 必填：是（也可设置 `BAIDU_ACCOUNTS` 或 `BAIDU_SUBMIT_ACCOUNTS` 或 `DAILY_ACCOUNTS`）
+- 必填：是（也可设置 `BAIDU_SUBMIT_ACCOUNTS`、`DAILY_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：登录百度搜索资源平台，验证自己拥有的站点，在普通收录的 API 提交页面复制含 site 和 token 的提交地址；使用 HTTPS 的 data.zz.baidu.com/urls 地址。自行托管公开的 UTF-8 URL 文本清单，仅包含该站点 URL。不得公开或记录提交令牌。
 - 填写格式：每个非空行是一个 JSON 对象，必填 data_url（HTTPS 文本清单地址）、submit_url（含唯一 site 和 token 的百度 HTTPS 接口地址），可选 times（1 至 100 的整数，默认 1）。不使用 & 或 @ 分隔账号；接口地址内部的 & 保持原样。 旧 BAIDU JSON 数组在 BAIDU_ACCOUNTS 为空时兼容。 也可沿用 DAILY_ACCOUNTS 中的 BAIDU 行。

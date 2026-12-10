@@ -1,6 +1,6 @@
 # 字母索引 · K
 
-共 **11** 个脚本。返回 [`目录首页`](../README.md)。
+共 **12** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -85,6 +85,14 @@
 <td nowrap>0 8 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/kuku_daily.py.md">kuku_daily.py.md</a>（<code>docs/scripts/kuku_daily.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>库街区签到</td>
+<td><code>scripts/kurobbs.py</code></td>
+<td><code>python3 scripts/kurobbs.py</code></td>
+<td nowrap>55 9 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/kurobbs.py.md">kurobbs.py.md</a>（<code>docs/scripts/kurobbs.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>库街区社区与游戏签到</td>

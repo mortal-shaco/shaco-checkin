@@ -55,13 +55,13 @@
 
 ## 环境变量与参数
 
-每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `TRAE_ACCOUNTS`
 
-- 必填：是（也可设置 `TRAE_WORK_ACCOUNTS` 或 `DAILY_CHECKIN_ACCOUNTS` 或 `CHECKIN_ACCOUNTS` 或 `AICREDIT_ACCOUNTS` 或 `AI_IDE_ACCOUNTS` 或 `AI_CHECKIN_ACCOUNTS`）
+- 必填：是
 - 敏感：是
 - 获取或设置：在本人官方客户端登录请求中获取 accessToken、同账号真实 x-device-id；可在本人已登录 www.trae.cn 的浏览器开发工具应用面板复制 X-Cloudide-Session 或 sessionid 的 Cookie Value。刷新证明取自同设备 storage.json；不分享、不提交这些值。
 - 填写格式：每个非空行一个 JSON 对象：accessToken 或 refreshToken 或 session/sessionid，配套 deviceId 为 12 至 20 位数字；可含 deviceKeyPem、devicePubPem、machineId、fingerprint、uid、name、expiresAt、authPath、storagePath、icubeAuth。兼容旧 JSON 数组；正式运行可显式使用本人凭据文件，预演必须提供占位明文凭据。桌面凭据兼容 devicePrivateKeyPEM、devicePublicKeyPEM、deviceMachineId。私钥、公钥、机器标识和真实设备号须取自同一设备。
