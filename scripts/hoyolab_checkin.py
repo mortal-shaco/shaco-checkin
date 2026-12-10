@@ -22,7 +22,7 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-# qinglong-notification-tasks: 校验账号配置,查询公开角色身份,原神,崩坏：星穹铁道,崩坏3,绝区零,未定事件簿
+# qinglong-notification-tasks: 校验账号配置,查询公开角色身份,原神,崩坏：星穹铁道,崩坏3,绝区零,未定事件簿,星布谷地
 """HoYoLAB 国际服多游戏每日签到，使用 Python 标准库。
 
 来源：oratis/gameclaw，gameclaw_skill/scripts/hoyolab_checkin.py。
@@ -35,6 +35,7 @@ Jesewe/HoYoLAB-Auto-Check-In。
 兼容 LTOKEN_V2 和 LTUID_V2，也可回退读取当前目录的 config.json。
 HOYOLAB_GAMES 接受 all 或以空格、逗号或分号分隔的游戏：
 genshin、starrail、honkai3rd、zzz、tears，兼容 gi、hsr、hi3、tot。
+显式选择 planet 可运行星布谷地，也可与原有游戏混选。all 仍选择原有五款。
 原有账号默认全部游戏。通过 config.json 或仅使用完整 Cookie（无凭据对）
 配置时，请明确选择游戏。--games 优先，--accounts 使用从零开始的索引。
 HOYOLAB_INFO_ONLY=1 或 --info-only 只查询。HOYOLAB_DRY_RUN=1 完全断网。
@@ -459,6 +460,13 @@ GAMES = {
         "info_url": "https://sg-public-api.hoyolab.com/event/luna/os/info",
     },
 }
+DEFAULT_GAMES = tuple(GAMES)
+GAMES['planet'] = {
+    'name': '星布谷地',
+    'act_id': 'e202611201450041',
+    'sign_url': 'https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/sign',
+    'info_url': 'https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/info',
+}
 
 BASE_HEADERS = {
     "User-Agent": (
@@ -475,8 +483,8 @@ BASE_HEADERS = {
 }
 
 
-GAME_ALIASES = dict(zip(GAMES, ("gi", "hsr", "hi3", "zzz", "tot")))
-GAME_SLUGS = {alias: slug for slug, alias in GAME_ALIASES.items()}
+GAME_ALIASES = {**dict(zip(DEFAULT_GAMES, ("gi", "hsr", "hi3", "zzz", "tot"))), "planet": "hyg"}
+GAME_SLUGS = {GAME_ALIASES[slug]: slug for slug in DEFAULT_GAMES}
 CONFIG_TASK = "校验账号配置"
 ROLES_TASK = "查询公开角色身份"
 TASK_NAMES = (CONFIG_TASK, ROLES_TASK, *(game["name"] for game in GAMES.values()))
@@ -685,13 +693,13 @@ def parse_games(value):
     if not isinstance(value, list) or not value:
         raise SafeError("缺少游戏选择，请填写 HOYOLAB_GAMES、--games 或配置中的 games")
     if len(value) == 1 and isinstance(value[0], str) and value[0].lower() == "all":
-        return list(GAMES)
+        return list(DEFAULT_GAMES)
     selected = []
     for item in value:
         slug = item.lower() if isinstance(item, str) else ""
         slug = GAME_SLUGS.get(slug, slug)
         if slug not in GAMES:
-            raise SafeError("游戏代号无效，可使用 genshin、starrail、honkai3rd、zzz、tears 或 all")
+            raise SafeError("游戏代号无效，可使用 genshin、starrail、honkai3rd、zzz、tears、planet 或 all")
         if slug not in selected:
             selected.append(slug)
     return selected
@@ -845,6 +853,16 @@ def count_label(value):
     return "未返回"
 
 
+def check_planet_response(payload, data):
+    for fields in (payload, data):
+        if not isinstance(fields, dict):
+            continue
+        if any(fields.get(key) for key in ("is_risk", "gt", "challenge")):
+            raise SafeError("星布谷地服务要求验证，请在官方页面处理")
+        if "first_bind" in fields and fields["first_bind"] is not False:
+            raise SafeError("星布谷地首次绑定未确认，请在官方页面核对")
+
+
 def get_info(http, slug, headers, params, secrets, number, stage, phase):
     game = GAMES[slug]
     _, payload = http.request(
@@ -852,15 +870,18 @@ def get_info(http, slug, headers, params, secrets, number, stage, phase):
         headers=headers,
     )
     data = business_data(payload)
+    if slug == "planet":
+        check_planet_response(payload, data)
     signed = data.get("is_sign")
     if type(signed) is not bool:
         raise SafeError("签到状态字段缺失或异常")
     identities = []
-    for key, name in (("nickname", "昵称"), ("username", "用户名"),
-                      ("display_name", "显示名称"), ("uid", "UID"), ("game_uid", "游戏 UID")):
-        identity = clean_identity(data.get(key), secrets, public_uid=key in ("uid", "game_uid"))
-        if identity:
-            identities.append(f"{name}={identity}")
+    if slug != "planet":
+        for key, name in (("nickname", "昵称"), ("username", "用户名"),
+                          ("display_name", "显示名称"), ("uid", "UID"), ("game_uid", "游戏 UID")):
+            identity = clean_identity(data.get(key), secrets, public_uid=key in ("uid", "game_uid"))
+            if identity:
+                identities.append(f"{name}={identity}")
     prefix = f"账号 {number} · 阶段 {stage} {game['name']} · {phase}"
     if identities:
         log(f"{prefix} · 官方账号 {' / '.join(identities)}")
@@ -890,9 +911,12 @@ def get_info(http, slug, headers, params, secrets, number, stage, phase):
 
 def checkin_game(http, slug, cookie, full_profile, secrets, number, stage, info_only):
     game = GAMES[slug]
-    headers = build_headers(cookie, slug if full_profile else None)
+    planet = slug == "planet"
+    headers = build_headers(cookie, slug if full_profile or planet else None)
     params = {"act_id": game["act_id"]}
-    if full_profile:
+    if planet:
+        params["lang"] = "zh-cn"
+    elif full_profile:
         params["lang"] = "en-us"
         headers["x-rpc-language"] = "en-us"
     signed, detail = get_info(http, slug, headers, params, secrets, number, stage, "查询状态")
@@ -900,18 +924,24 @@ def checkin_game(http, slug, cookie, full_profile, secrets, number, stage, info_
         return "already_complete", detail
     if info_only:
         return "success", detail
+    # 星布谷地的正式活动使用语言查询参数和独立 JSON 活动编号。
+    query, body = ({"lang": params["lang"]}, {"act_id": params["act_id"]}) if planet else (params, params)
     _, payload = http.request(
-        "POST", game["sign_url"] + "?" + urllib.parse.urlencode(params),
-        headers=headers, body=params,
+        "POST", game["sign_url"] + "?" + urllib.parse.urlencode(query),
+        headers=headers, body=body,
     )
     code = business_code(payload)
     if code not in (0, -5003):
         raise business_error(code)
     data = payload.get("data")
+    if planet:
+        check_planet_response(payload, data)
     if data is not None:
         if not isinstance(data, dict):
             raise SafeError("签到业务数据异常")
         success = data.get("success")
+        if planet and "success" in data and not (success is True or type(success) is int and success == 0):
+            raise SafeError("星布谷地签到回执未确认")
         if data.get("is_risk") or data.get("gt") or data.get("challenge") or success is False or success not in (None, 0, True):
             raise SafeError("签到触发验证或风险检查，请在官方页面处理")
     result = "接口确认今日已签到" if code == -5003 else "接口已受理，开始复核"
@@ -929,6 +959,8 @@ class AccountRunner:
         self.number = number
         self.identity = ""
         self.status = "failure"
+        self.planet_selected = False
+        self.stop_business = False
         self.results = []
         self.started = time.monotonic()
 
@@ -971,14 +1003,17 @@ def run_account(runner, account, config_accounts, http, game_override, info_only
         elif config_accounts:
             selected_games = parse_games(account.get("games"))
         elif pair:
-            selected_games = list(GAMES)
+            selected_games = list(DEFAULT_GAMES)
         else:
             raise SafeError("完整 Cookie 未包含凭据对，请明确选择要执行的游戏")
+        runner.planet_selected = "planet" in selected_games
         return "success", "凭据格式与游戏选择已校验"
 
     def roles():
         if http.dry_run:
             return "skipped", "断网预演，跳过角色请求"
+        if selected_games == ["planet"]:
+            return "skipped", "星布谷地只查询游戏签到状态"
         if not pair:
             return "skipped", "未提供角色查询所需的 ltoken_v2 与 ltuid_v2"
         runner.identity = fetch_roles(http, pair, secrets)
@@ -992,6 +1027,9 @@ def run_account(runner, account, config_accounts, http, game_override, info_only
         return
 
     roles_state = runner.stage(2, ROLES_TASK, ROLES_TASK, roles)
+    if runner.planet_selected and roles_state == "failed":
+        runner.stop_business = True
+        return
     full_profile = config_accounts or cookie != pair
     outcomes = []
     for number, slug in enumerate(selected_games, 3):
@@ -1006,7 +1044,13 @@ def run_account(runner, account, config_accounts, http, game_override, info_only
             return checkin_game(http, slug, cookie, full_profile, secrets, runner.number,
                                 number, info_only)
 
-        outcomes.append(runner.stage(number, name, f"{name} · {action}", game_task))
+        outcome = runner.stage(number, name, f"{name} · {action}", game_task)
+        outcomes.append(outcome)
+        if runner.planet_selected and outcome == "failed":
+            runner.stop_business = True
+            if number != len(selected_games) + 2:
+                log(f"账号 {runner.number} 当前签到未核实，停止后续游戏查询")
+            break
         if not http.dry_run and roles_state != "failed" and number != len(selected_games) + 2:
             time.sleep(1.5)
 
@@ -1295,6 +1339,7 @@ def main():
     config_error = None
     runners = []
     games = []
+    unqueried_accounts = 0
     help_requested = False
     log(f"========== {TITLE} ==========")
     log(f"开始时间：{started_at}")
@@ -1365,6 +1410,11 @@ def main():
             log(f"账号 {position}{index_label}：开始")
             run_account(runner, account, config_accounts, http, game_override, info_only, secrets)
             runner.finish()
+            if runner.stop_business:
+                unqueried_accounts = account_total - position
+                if unqueried_accounts:
+                    log(f"星布谷地当前账号未核实，停止后续 {unqueried_accounts} 个账号")
+                break
             if not dry_run and position != account_total:
                 time.sleep(1)
         completed_names = {name for runner in runners for name, _, _ in runner.results}
@@ -1390,9 +1440,10 @@ def main():
                     f"失败 {failed}，预演 {counts['dry-run']}；最终状态 {status}")
     body = notification_body(account_line, config_error, task_details, runners)
     notification = "disabled"
-    _ql_run_footer, _ = random_text(dry_run=dry_run, timeout=3.0)
+    use_local_footer = dry_run or any(runner.planet_selected for runner in runners)
+    _ql_run_footer, _ = random_text(dry_run=use_local_footer, timeout=3.0)
     if not help_requested:
-        notify_stage = len(GAMES) + 3
+        notify_stage = len(DEFAULT_GAMES) + 3
         log(f"阶段 {notify_stage} 通知：开始")
         notification_started = time.monotonic()
         try:
@@ -1428,6 +1479,8 @@ def main():
         "notification": notification, "startTime": started_at, "finishTime": finished_at,
         "durationSeconds": elapsed, "elapsedSeconds": elapsed, "exitCode": exit_code,
     }
+    if unqueried_accounts:
+        summary["unqueriedAccounts"] = unqueried_accounts
     _ql_log_print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
     print(_ql_run_footer, flush=True)
     return exit_code
