@@ -400,6 +400,7 @@ function runSummaryFooter(dryRun) {
 }
 
 const https = require('node:https');
+const { validateHeaderValue } = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
@@ -416,7 +417,7 @@ function safe(value) {
   for (const secret of secrets) if (secret.length > 2) text = text.split(secret).join('[凭据已隐藏]');
   return text.replace(/\b1[3-9]\d{9}\b/g, '[手机号已隐藏]');
 }
-function parseAccount(line) {
+function parseAccount(line, valuesToRedact = secrets) {
   let data;
   try { data = JSON.parse(line); } catch { throw new Error('账号必须是单行 JSON 请求头对象'); }
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('账号结构错误');
@@ -427,13 +428,31 @@ function parseAccount(line) {
   const removed = /^(content-length|host|connection|transfer-encoding|accept-encoding|proxy-.*|:.*|x-surge-.*)$/i;
   for (const [key, value] of Object.entries(raw)) {
     if (typeof value !== 'string') throw new Error('请求头的值必须为字符串');
-    if (value) secrets.push(value);
+    if (value && valuesToRedact) valuesToRedact.push(value);
     if (removed.test(key)) continue;
     if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(key) || /[\r\n\x00]/.test(value)) throw new Error('请求头格式不合法');
     headers[key.toLowerCase()] = value;
   }
   if (!Object.values(headers).some(Boolean)) throw new Error('账号请求头不能为空');
   return headers;
+}
+function distinctAccountLines(lines) {
+  const seen = new Set();
+  return lines.filter(line => {
+    let headers;
+    try {
+      headers = parseAccount(line, null);
+      for (const [name, value] of Object.entries(headers)) {
+        validateHeaderValue(name, value);
+      }
+    } catch {
+      return true;
+    }
+    const key = JSON.stringify(Object.keys(headers).sort().map(name => [name, headers[name]]));
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 function request(endpoint, method, headers) {
   if (DRY) throw new Error('预演禁止网络请求');
@@ -507,11 +526,13 @@ async function notify(body) {
 async function run() {
   log(`========== ${TITLE} ==========`);
   log(`开始时间：${new Date(START).toISOString()}；模式：${DRY ? '断网预演' : '正式执行'}`);
-  const lines = (process.env.CITYBOX_ACCOUNTS ?? process.env.boxapp_citybox_har ?? '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const rawLines = (process.env.CITYBOX_ACCOUNTS ?? process.env.boxapp_citybox_har ?? '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const drawOption = process.env.CITYBOX_DRAW || '0';
+  const validDrawOption = ['0','1'].includes(drawOption);
+  const lines = validDrawOption ? distinctAccountLines(rawLines) : rawLines;
   log(`账号总数：${lines.length}`);
   const accounts = []; let configError = false;
-  const drawOption = process.env.CITYBOX_DRAW || '0';
-  if (!['0','1'].includes(drawOption)) { configError = true; log('❌ 配置错误：CITYBOX_DRAW 只能为 0 或 1'); }
+  if (!validDrawOption) { configError = true; log('❌ 配置错误：CITYBOX_DRAW 只能为 0 或 1'); }
   if (!lines.length) { configError = true; log('❌ 配置错误：请设置 CITYBOX_ACCOUNTS，每行一个账号 JSON'); }
   const globalConfigError = configError;
   for (let i = 0; i < lines.length; i++) {

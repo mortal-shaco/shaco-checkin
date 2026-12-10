@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/citybox.js`
 - 青龙命令：`node scripts/citybox.js`
 - 建议 Cron：`15 0 * * *`
-- 发布哈希：`8c1a55c12ffa5a1025508351e178dca59e3efb2374e8ab2f2f8f35a9af98d373`
+- 发布哈希：`7707bacbd73c3c610a5cc267cbb04d09a3ba8e26dc8c394f1478a5d29a64530c`
 - 许可证：`GPL-3.0-only`
 
 ## 脚本功能
@@ -29,7 +29,7 @@
 - 必填：是（也可设置 `boxapp_citybox_har`）
 - 敏感：是
 - 获取或设置：使用自己授权的抓包工具打开 CityBox 小程序签到页面，复制 https://api.icitybox.cn/api/user/get_user_info 请求头，保留全部认证与签名字段。也可复制旧 BoxJS 的 boxapp_citybox_har 值；不要公开抓包内容。正式执行会向本人账号提交签到并更新签到状态。
-- 填写格式：每个非空行一个 JSON 对象，结构为 {"headers":{请求头字段:字符串值}}，同一账号配套凭据全部放在 headers 内，不用 & 或 @ 分隔账号。沿用旧名时请取消设置 CITYBOX_ACCOUNTS。直接运行脚本时，规范变量一旦存在，即使值为空或格式错误，也不会回退到旧名。
+- 填写格式：每个非空行一个 JSON 对象，结构为 {"headers":{请求头字段:字符串值}}，同一账号配套凭据全部放在 headers 内，不用 & 或 @ 分隔账号。沿用旧名时请取消设置 CITYBOX_ACCOUNTS。直接运行脚本时，规范变量一旦存在，即使值为空或格式错误，也不会回退到旧名。解析后实际发送的请求头名称和值全部相同时，只运行第一条有效记录。
 - 迁移别名
   - `boxapp_citybox_har`：沿用旧 BoxJS 同名配置时使用，只在未设置 CITYBOX_ACCOUNTS 时读取。 格式：与 CITYBOX_ACCOUNTS 使用相同的逐行 JSON 格式。
 
@@ -76,11 +76,11 @@
 
 ## 多账号
 
-每个非空行一个账号 JSON 对象，同一账号的所有请求头合并在 headers 中；逐个独立处理，任一账号失败整体非零退出。
+每个非空行一个账号 JSON 对象，同一账号的所有请求头合并在 headers 中；逐个独立处理，任一账号失败整体非零退出。保留首条出现顺序。签名或会话值不同的记录继续独立处理，坏行仍按原规则计入失败。
 
 ## 验证与兼容性
 
-SHA-256 `8c1a55c12ffa5a1025508351e178dca59e3efb2374e8ab2f2f8f35a9af98d373`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/08faf258eda0d905`。
+SHA-256 `7707bacbd73c3c610a5cc267cbb04d09a3ba8e26dc8c394f1478a5d29a64530c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/08faf258eda0d905`。
 
 ## 副作用与风险
 
