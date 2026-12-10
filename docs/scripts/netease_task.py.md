@@ -29,13 +29,13 @@
 
 ## 环境变量与参数
 
-每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `NETEASE_COOKIE`
 
-- 必填：是（也可设置 `NETEASE_COOKIES` 或 `NETEASE_MUSIC_U` 或 `NETEASE_PHONE_ACCOUNTS` 或 `WYY_ACCOUNTS`）
+- 必填：是（也可设置 `NETEASE_MUSIC_U`、`NETEASE_PHONE_ACCOUNTS`、`WYY_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：登录网易云音乐网页版，在浏览器开发者工具的站点 Cookie 中复制同一账号的完整 Cookie，至少保留 MUSIC_U 与 __csrf；在青龙环境变量中每行填写一个账号。 仅使用手机号签到时可填 NETEASE_PHONE_ACCOUNTS。
 - 填写格式：每行一份完整 Cookie；字段以分号分隔，字段值中的等号原样保留；可有空行、井号开头注释或整行引号。
@@ -44,7 +44,7 @@
 
 ### `NETEASE_API_BASE`
 
-- 必填：是（也可设置 `NETEASE_PHONE_ACCOUNTS` 或 `WYY_ACCOUNTS`）
+- 必填：是（也可设置 `NETEASE_PHONE_ACCOUNTS`、`WYY_ACCOUNTS`）
 - 敏感：否
 - 获取或设置：正式运行前填写自己信任且兼容网易云音乐接口的 HTTPS 服务地址；该服务会接收 Cookie，断网预演不需要。 仅 Cookie 全能任务的正式模式需要此地址，手机号签到直连网易云音乐官方域名。
 - 填写格式：不含账号密码、查询参数和片段的 HTTPS 基础地址。

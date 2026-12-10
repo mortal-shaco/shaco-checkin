@@ -17,13 +17,13 @@
 
 ## 环境变量与参数
 
-每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `LEAFLOW_COOKIE`
 
-- 必填：是（也可设置 `LEAFLOW_ACCOUNTS` 或 `LEAFLOW_COOKIES`）
+- 必填：是
 - 敏感：是
 - 获取或设置：从本人 Leaflow 签到站正常登录后取得同源 Cookie 或 Authorization。主站余额使用单独的主站 Cookie。
 - 填写格式：每个非空行一份会话。完整 Cookie 或兼容 JSON 的 cookie、authorization、token_data、dashboard_cookie。

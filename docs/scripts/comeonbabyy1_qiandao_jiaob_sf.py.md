@@ -19,13 +19,13 @@
 
 ## 环境变量与参数
 
-每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `SF_ACCOUNTS`
 
-- 必填：是（也可设置 `SF_CONFIG` 或 `sfsyUrl`）
+- 必填：是
 - 敏感：是
 - 获取或设置：使用本人顺丰 App 或微信小程序登录后取得的凭据。Cookie 方式从本人积分页面请求获取 Cookie 与用户编号。分享 sign 方式使用实际请求的 sign、channel 与 deviceid。小程序方式使用顺丰官方积分页面发出的完整 shareGiftReceiveRedirect 或 share/app/shareRedirect 链接。
 - 填写格式：每个非空行填写一个 JSON 对象。Cookie 方式填写 cookies、user_id。分享 sign 方式填写 sign、channel、device_id。小程序方式填写 login_url，可填实际请求中的 device_id。三种方式可选填 user_agent。保留链接原文，勿公开凭据。

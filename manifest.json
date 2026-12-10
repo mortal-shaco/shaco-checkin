@@ -60653,25 +60653,28 @@
           "QINGLONG_NOTIFY_SCRIPTS",
           "QINGLONG_NOTIFY_DIR"
         ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {},
         "dryRunEnv": {
-          "CYBER_EGG_CHECKIN_DRY_RUN": "1",
-          "QINGLONG_NOTIFY": "0"
+          "CYBER_EGG_CHECKIN_DRY_RUN": "1"
         },
-        "liveEnv": {},
+        "liveEnv": {
+          "CYBER_EGG_CHECKIN_MODE": "claim",
+          "QINGLONG_NOTIFY": "auto"
+        },
         "successPatterns": [
-          "签到成功|今日已签到",
-          "TASK_SUMMARY=.*\"status\":\"success\""
+          "最终状态：成功"
         ],
         "features": [
-          "每天 09:00 为已配置且启用的 New API 中转站账号签到，区分本次签到和当日已签。",
-          "可按站点文档配置同源自定义签到请求，并用明确的业务标志确认结果。",
-          "可手动运行单个账号，或切换为仅验证账号，在服务返回身份或额度时供用户核对。",
-          "支持多账号独立执行、断网预演、阶段统计和青龙通知。",
-          "启动时间加图标，方便查看青龙的每次运行。"
+          "按已发布的每日 11:20 计划为启用的 New API 中转站账号签到，区分本次签到和当日已签。",
+          "按站点文档配置同源自定义签到请求，并用明确的业务标志确认结果。",
+          "可手动运行单个账号，也可切换为仅验证账号，核对站点返回的公开身份和可用额度。",
+          "支持多账号独立执行、暂停单个账号、断网预演、带图标的本地开始时间、阶段统计和结构化汇总。",
+          "正式运行结束后按青龙开关和通知名单发送一次脱敏汇总，日志与通知共享同一句收尾文案。"
         ],
         "sideEffects": [
-          "提交成功后更新中转站的当日签到状态，站点可能发放签到额度。",
-          "启用青龙通知时，正式运行可发送脱敏任务汇总。"
+          "向已启用的中转站提交签到，成功后更新当日签到状态，站点可能发放签到额度。",
+          "启用青龙通知时，正式运行结束后可发送一条脱敏汇总。"
         ]
       },
       "postReview": {
@@ -60680,14 +60683,14 @@
       },
       "displayName": "赛博鸡蛋中转站签到",
       "path": "scripts/task_432db849.js",
-      "sha256": "5c438fb24c0d8e2f2a30387fceaa5fa2d938d07aaaeb1c268e9043987b5f8623",
+      "sha256": "004f0fb3b4689759b0ac0fb86138cbabf3af2d8eb94f91251fb0bf7a42e79173",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "WOchovy233/dsh-cyber-egg",
         "branch": "main",
-        "commit": "a375896f1a11f4d15583eaf963cf845afb776d22",
+        "commit": "f9385d14b351befa3956217121c7fb73de6c7cd4",
         "originalPath": "index.js"
       },
       "cron": "20 11 * * *",
@@ -60697,8 +60700,8 @@
           "name": "CYBER_EGG_CHECKIN_ACCOUNTS",
           "required": true,
           "sensitive": true,
-          "howToGet": "登录中转站，在账号设置中创建或复制用于用户接口的访问口令。已在赛博鸡蛋面板添加中转站时，可复用该站点地址和当时填写的口令。站点要求发送用户编号请求头时，填写同一账号的用户编号。自定义签到只使用站点文档确认的接口与成功标志。",
-          "format": "每个非空行填写 HTTPS 站点地址、一个竖线和一个 JSON 对象。对象必填 token，可填 userId 和 enabled。protocol 默认 newapi。使用 custom 时须填 requestPath，可填 method、headers、body 和 successKeyword。headers 可填由请求头名称及文本值组成的 JSON 对象，或用转义换行分隔的冒号键值文本。body 填原始请求体文本。successKeyword 填站点文档确认的成功关键词。自定义地址须与站点同源。"
+          "howToGet": "登录中转站，在个人设置中创建或复制用于用户接口的访问口令。也可复用赛博鸡蛋面板添加该中转站时填写的站点地址和口令。若站点要求用户编号请求头，请在同一账号的个人资料中查看编号。自定义签到须按该站点文档填写请求地址、方法及成功标志。",
+          "format": "每个非空行填写 HTTPS 站点地址、一个竖线和一个 JSON 对象。对象必填 token，可填 userId 和 enabled。token 可带 Bearer 前缀。enabled 默认启用，填 false 暂停此账号。protocol 默认 newapi。填 custom 时必填同源 requestPath，可填 method、headers、body 和 successKeyword。method 默认 POST。headers 可填由请求头名称及文本值组成的 JSON 对象，或以转义换行分隔的冒号键值文本。body 使用原始请求体文本。successKeyword 使用站点确认的成功关键词。省略关键词时要求响应明确返回成功标志。"
         },
         {
           "name": "CYBER_EGG_CHECKIN_MODE",
@@ -60718,7 +60721,7 @@
           "name": "CYBER_EGG_CHECKIN_DRY_RUN",
           "required": false,
           "sensitive": false,
-          "howToGet": "在青龙为本脚本设置为 1，以离线检查账号配置和计划执行的阶段。",
+          "howToGet": "在青龙为本脚本设置为 1，以断网检查账号配置和执行模式。",
           "format": "1、true、yes 或 on 启用断网预演。"
         },
         {
@@ -60739,26 +60742,26 @@
           "name": "QINGLONG_NOTIFY_DIR",
           "required": false,
           "sensitive": false,
-          "howToGet": "仅在青龙通知模块存放于自定义目录时，填写模块所在目录。",
+          "howToGet": "青龙通知接口不可用且通知模块在自定义目录时，填写该目录。",
           "format": "包含 sendNotify.js 的目录路径。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每个非空行对应一个账号，只在首个竖线处拆分地址和配置，后面的凭据文本原样交给 JSON 解析。各账号独立运行，任一账号失败则整体退出码非零。"
+        "rule": "每个非空行填写一个账号，仅在第一个竖线处拆分站点地址和账号配置。各账号独立运行，任一账号失败时整体退出码非零。"
       },
       "dependencies": [],
       "features": [
-        "每天 09:00 为已配置且启用的 New API 中转站账号签到，区分本次签到和当日已签。",
-        "可按站点文档配置同源自定义签到请求，并用明确的业务标志确认结果。",
-        "可手动运行单个账号，或切换为仅验证账号，在服务返回身份或额度时供用户核对。",
-        "支持多账号独立执行、断网预演、阶段统计和青龙通知。",
-        "启动时间加图标，方便查看青龙的每次运行。"
+        "按已发布的每日 11:20 计划为启用的 New API 中转站账号签到，区分本次签到和当日已签。",
+        "按站点文档配置同源自定义签到请求，并用明确的业务标志确认结果。",
+        "可手动运行单个账号，也可切换为仅验证账号，核对站点返回的公开身份和可用额度。",
+        "支持多账号独立执行、暂停单个账号、断网预演、带图标的本地开始时间、阶段统计和结构化汇总。",
+        "正式运行结束后按青龙开关和通知名单发送一次脱敏汇总，日志与通知共享同一句收尾文案。"
       ],
       "sideEffects": [
-        "提交成功后更新中转站的当日签到状态，站点可能发放签到额度。",
-        "启用青龙通知时，正式运行可发送脱敏任务汇总。"
+        "向已启用的中转站提交签到，成功后更新当日签到状态，站点可能发放签到额度。",
+        "启用青龙通知时，正式运行结束后可发送一条脱敏汇总。"
       ],
       "review": {
         "staticPassed": true,
@@ -60771,20 +60774,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/432db84938ad0b58",
-        "candidateSha256": "f92c488b1d9ae54323d5570f6992c685af0c63990392b546c9f674b6c3021822"
+        "candidateSha256": "91991946154d2bd50878f89b13767aefd89cd6bc654d89312a7efe1090595436"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "f92c488b1d9ae54323d5570f6992c685af0c63990392b546c9f674b6c3021822",
-        "releaseSha256": "5c438fb24c0d8e2f2a30387fceaa5fa2d938d07aaaeb1c268e9043987b5f8623",
+        "validatedSha256": "91991946154d2bd50878f89b13767aefd89cd6bc654d89312a7efe1090595436",
+        "releaseSha256": "004f0fb3b4689759b0ac0fb86138cbabf3af2d8eb94f91251fb0bf7a42e79173",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:12.000337+00:00",
+          "approvedAt": "2026-12-10T05:05:04.204841+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "f92c488b1d9ae54323d5570f6992c685af0c63990392b546c9f674b6c3021822",
-          "toCandidateSha256": "5c438fb24c0d8e2f2a30387fceaa5fa2d938d07aaaeb1c268e9043987b5f8623",
+          "fromCandidateSha256": "91991946154d2bd50878f89b13767aefd89cd6bc654d89312a7efe1090595436",
+          "toCandidateSha256": "004f0fb3b4689759b0ac0fb86138cbabf3af2d8eb94f91251fb0bf7a42e79173",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
