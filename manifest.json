@@ -24804,8 +24804,7 @@
           "EPIC_FONT_PATH",
           "EPIC_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "QINGLONG_NOTIFY_DIR"
         ],
         "dryRunEnv": {
           "EPIC_DRY_RUN": "1"
@@ -24834,7 +24833,16 @@
         "sideEffects": [
           "向配置的 Telegram 会话发送免费游戏图片或文字提醒。",
           "真实运行时按 QINGLONG_NOTIFY 设置通过青龙 notify.py 发送脱敏任务汇总。"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "EPIC_TG_ACCOUNTS": [
+            [
+              "TG_BOT_TOKEN",
+              "TG_USER_ID"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -24860,7 +24868,13 @@
           "required": true,
           "sensitive": true,
           "howToGet": "通过 Telegram 的 BotFather 创建机器人取得令牌；向机器人发送消息后，从官方 Bot API getUpdates 的 message.chat.id 获取会话编号。令牌和会话编号必须对应可接收消息的同一机器人。",
-          "format": "每个非空行一个机器人令牌|会话编号；只按首个 | 分割，支持数字会话编号或公开频道用户名。"
+          "format": "每个非空行一个机器人令牌|会话编号；只按首个 | 分割，支持数字会话编号或公开频道用户名。 规范名单为空或只有空白时，可同时填写低优先级的旧变量 TG_BOT_TOKEN 与 TG_USER_ID。单独填写一项无法完成配置。规范名单有非空行时使用规范名单。",
+          "alternativeGroups": [
+            [
+              "TG_BOT_TOKEN",
+              "TG_USER_ID"
+            ]
+          ]
         },
         {
           "name": "TG_BOT_TOKEN",
@@ -53124,8 +53138,7 @@
           "QINGLONG_NOTIFY_DIR",
           "AMX_LEGACY_TOKEN",
           "LONGHU_RYH_TOKEN",
-          "LONGHU_RYH_CLIENT_KEY",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "LONGHU_RYH_CLIENT_KEY"
         ],
         "dryRunEnv": {
           "AUTH_CHECK_DRY_RUN": "1"
@@ -53151,7 +53164,14 @@
           "只读访问配置账号的本人身份、资料或已授权余额，不执行签到、会话刷新、同步或活动参与。",
           "已有的账号验证或风控应在官方入口处理。旧 AUTH_CHECK_ALLOW_MUTATIONS 不再触发有副作用的操作。",
           "按原通知开关发送一次脱敏汇总。断网预演禁用网络访问和通知发送。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "AUTH_CHECK_ACCOUNTS": [
+            "GYJ_TOKEN",
+            "PPX_COOKIE"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -53176,7 +53196,11 @@
           "required": true,
           "sensitive": true,
           "howToGet": "在相应应用登录后，从下列兼容变量说明指定的原接口请求中获取本人凭据；只在青龙环境变量中保存，不发给他人。也可使用兼容变量代替本变量。",
-          "format": "每行一个 JSON 对象，service 为下列兼容变量名，credential 为该账号完整凭据；同一账号配套字段保存在同一个 credential 中。设置本变量时优先使用它，不再读取兼容账号变量。"
+          "format": "每行一个 JSON 对象，service 为下列兼容变量名，credential 为该账号完整凭据。同一账号配套字段填写在同一个 credential 中。变量为非空字符串时只读此名单，即便仅有空白也不回退。未设置或为空字符串时，可仅填写 GYJ_TOKEN 或 PPX_COOKIE，对应服务以外的未配置服务不进入检查。正式只读检查仍需开启 ENABLE_CHECK_TOKEN。",
+          "alternatives": [
+            "GYJ_TOKEN",
+            "PPX_COOKIE"
+          ]
         },
         {
           "name": "ALL_GIRLS_TOKEN",
