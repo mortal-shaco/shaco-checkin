@@ -28,10 +28,10 @@
 
 ### `RELAY_ACCOUNTS`
 
-- 必填：是（也可设置 `EXAMPLE_ACCESS_TOKEN`）
+- 必填：是（也可同时设置 `EXAMPLE_ACCESS_TOKEN` 和 `EXAMPLE_USER_ID`）
 - 敏感：是
 - 获取或设置：在每个站点的个人安全设置生成系统访问令牌，在同站个人资料查看用户 ID。密码模式填写同站登录用户名和密码。Cookie 模式由本人在浏览器完成站点校验后，从请求头复制完整 Cookie。配置站点的旧行式从本人签到请求获取同账号的 Authorization 和 New-Api-User。请使用系统访问令牌，模型调用密钥无法用于签到。
-- 填写格式：每个非空行一个账号。首选 JSON 对象，填写 url，mode 可为 token、password 或 cookie，分别提供 token、username 和 password、cookie。uid 填站点数字用户 ID，留空时尝试自动补全。可选 name、enabled、sched，后两项为布尔值。兼容名称|HTTPS地址|token=令牌|uid=编号及 base/key/id/user/pass 等旧字段。配置站点也支持 站点标识:数字用户编号|Authorization，只分割首个竖线，保留 Bearer 前缀及后续分隔符。此变量为空时，每个选中的配置站点须提供一对旧凭据变量。 青龙面板也可填写示例站点的旧令牌变量，仍须提供配套的 EXAMPLE_USER_ID 和站点地址。
+- 填写格式：每个非空行一个账号。首选 JSON 对象，填写 url，mode 可为 token、password 或 cookie，分别提供 token、username 和 password、cookie。uid 填站点数字用户 ID，留空时尝试自动补全。可选 name、enabled、sched，后两项为布尔值。兼容名称|HTTPS地址|token=令牌|uid=编号及 base/key/id/user/pass 等旧字段。配置站点也支持 站点标识:数字用户编号|Authorization，只分割首个竖线，保留 Bearer 前缀及后续分隔符。此变量为空时，每个选中的配置站点须提供一对旧凭据变量。 不配置账号列表时，凭据项可使用完整的示例站点旧认证对。还须通过 --config、RELAY_SITES_JSON、脚本旁 sites.json，或在前述来源均未提供时用 RELAY_BASE_URL 配好实际选中的 HTTPS 站点。站点配置必须绑定到同一站点、同一账号的两项凭据。
 
 ### 可选参数
 
@@ -54,14 +54,14 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：从本人 example 站点的签到请求头获取完整 Authorization。自定义站点使用 access_token_env 指定的变量名。
-- 填写格式：与 EXAMPLE_USER_ID 配套使用，保留原 Authorization 的 Bearer 前缀。仅在 RELAY_ACCOUNTS 为空时读取这对旧凭据。
+- 填写格式：与同站、同账号的 EXAMPLE_USER_ID 成对填写，保留原 Authorization 的 Bearer 前缀。仅用于 RELAY_ACCOUNTS 为空且实际选中站点映射本变量的旧账号，不补齐内联账号。
 
 ### `EXAMPLE_USER_ID`
 
 - 必填：否
 - 敏感：是
 - 获取或设置：从同一账号签到请求的 New-Api-User 请求头获取。自定义站点使用 user_id_env 指定的变量名。
-- 填写格式：填写数字用户编号，与 EXAMPLE_ACCESS_TOKEN 配套使用。仅在 RELAY_ACCOUNTS 为空时读取旧变量。
+- 填写格式：填写同站、同账号的数字用户编号，与 EXAMPLE_ACCESS_TOKEN 成对使用。仅用于 RELAY_ACCOUNTS 为空且实际选中站点映射本变量的旧账号。
 
 ### `RELAY_ACTION`
 

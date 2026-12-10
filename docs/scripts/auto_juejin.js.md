@@ -39,7 +39,7 @@
 
 ### `JUEJIN_COOKIE`
 
-- 必填：是（也可设置 `JUEJIN_ACCOUNTS` 或 `juejin_sessionid` 或 `JJ_COOKIE` 或 `JUEJIN_COOKIE_2` 或 `JUEJIN_COOKIE_3` 或 `JUEJIN_COOKIE_4` 或 `JUEJIN_COOKIE_5`）
+- 必填：是（也可设置 `JUEJIN_ACCOUNTS` 或 `JJ_COOKIE` 或 `JUEJIN_COOKIE_2` 或 `JUEJIN_COOKIE_3` 或 `JUEJIN_COOKIE_4` 或 `JUEJIN_COOKIE_5`，或同时设置 `juejin_aid` 和 `juejin_sessionid`）
 - 敏感：是
 - 获取或设置：登录掘金网页版，打开浏览器开发者工具的网络面板，从本人 api.juejin.cn 已登录请求的请求头复制完整 Cookie。过期后重新登录获取，不要向他人发送请求或凭据。 这是维护版规范变量；也兼容 JUEJIN_ACCOUNTS 或旧变量对。
 - 填写格式：每个非空行一份完整 Cookie。可同时设置 JUEJIN_ACCOUNTS。显式设置为空时，其他维护版行不回退，已单独设置的旧版查询串账号仍可运行。两套变量均未设置时，可同时提供 juejin_aid 和 juejin_sessionid。 原 10:40 入口可保留 JJ_COOKIE。相同完整会话只执行一次。 继续兼容旧 Cookie#已授权浏览器请求查询串；推荐使用本人已登录 Cookie。
@@ -106,14 +106,14 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：从本人掘金请求查询参数取得，与 juejin_sessionid 同时提供。仅在 JUEJIN_COOKIE 和 JUEJIN_ACCOUNTS 均未设置时启用。
+- 获取或设置：从本人掘金请求查询参数取得，与 juejin_sessionid 同时提供。两种规范变量均未设置时才读取此旧组。显式设为空值不会启用旧组。
 - 填写格式：数字应用标识
 
 ### `juejin_sessionid`
 
 - 必填：否
 - 敏感：是
-- 获取或设置：从本人登录后的掘金请求 Cookie 取得，与 juejin_aid 同时提供。仅在 JUEJIN_COOKIE 和 JUEJIN_ACCOUNTS 均未设置时启用。
+- 获取或设置：从本人登录后的掘金请求 Cookie 取得，与 juejin_aid 同时提供。两种规范变量均未设置时才读取此旧组。显式设为空值不会启用旧组。
 - 填写格式：单账号会话值，不含字段名
 
 ### `JUEJIN_TASKS`

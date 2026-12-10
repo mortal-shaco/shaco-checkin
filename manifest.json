@@ -6020,7 +6020,16 @@
           "正式签到向站点提交签到请求，可能增加账号额度并写入签到记录。",
           "密码模式向站点提交登录请求，建立本次运行所需的服务端会话。",
           "通知启用且脚本已选中时，通过青龙通知能力发送一次脱敏任务汇总。"
-        ]
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "RELAY_ACCOUNTS": [
+            [
+              "EXAMPLE_ACCESS_TOKEN",
+              "EXAMPLE_USER_ID"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -6108,9 +6117,12 @@
           "required": true,
           "sensitive": true,
           "howToGet": "在每个站点的个人安全设置生成系统访问令牌，在同站个人资料查看用户 ID。密码模式填写同站登录用户名和密码。Cookie 模式由本人在浏览器完成站点校验后，从请求头复制完整 Cookie。配置站点的旧行式从本人签到请求获取同账号的 Authorization 和 New-Api-User。请使用系统访问令牌，模型调用密钥无法用于签到。",
-          "format": "每个非空行一个账号。首选 JSON 对象，填写 url，mode 可为 token、password 或 cookie，分别提供 token、username 和 password、cookie。uid 填站点数字用户 ID，留空时尝试自动补全。可选 name、enabled、sched，后两项为布尔值。兼容名称|HTTPS地址|token=令牌|uid=编号及 base/key/id/user/pass 等旧字段。配置站点也支持 站点标识:数字用户编号|Authorization，只分割首个竖线，保留 Bearer 前缀及后续分隔符。此变量为空时，每个选中的配置站点须提供一对旧凭据变量。 青龙面板也可填写示例站点的旧令牌变量，仍须提供配套的 EXAMPLE_USER_ID 和站点地址。",
-          "alternatives": [
-            "EXAMPLE_ACCESS_TOKEN"
+          "format": "每个非空行一个账号。首选 JSON 对象，填写 url，mode 可为 token、password 或 cookie，分别提供 token、username 和 password、cookie。uid 填站点数字用户 ID，留空时尝试自动补全。可选 name、enabled、sched，后两项为布尔值。兼容名称|HTTPS地址|token=令牌|uid=编号及 base/key/id/user/pass 等旧字段。配置站点也支持 站点标识:数字用户编号|Authorization，只分割首个竖线，保留 Bearer 前缀及后续分隔符。此变量为空时，每个选中的配置站点须提供一对旧凭据变量。 不配置账号列表时，凭据项可使用完整的示例站点旧认证对。还须通过 --config、RELAY_SITES_JSON、脚本旁 sites.json，或在前述来源均未提供时用 RELAY_BASE_URL 配好实际选中的 HTTPS 站点。站点配置必须绑定到同一站点、同一账号的两项凭据。",
+          "alternativeGroups": [
+            [
+              "EXAMPLE_ACCESS_TOKEN",
+              "EXAMPLE_USER_ID"
+            ]
           ]
         },
         {
@@ -6132,14 +6144,14 @@
           "required": false,
           "sensitive": true,
           "howToGet": "从本人 example 站点的签到请求头获取完整 Authorization。自定义站点使用 access_token_env 指定的变量名。",
-          "format": "与 EXAMPLE_USER_ID 配套使用，保留原 Authorization 的 Bearer 前缀。仅在 RELAY_ACCOUNTS 为空时读取这对旧凭据。"
+          "format": "与同站、同账号的 EXAMPLE_USER_ID 成对填写，保留原 Authorization 的 Bearer 前缀。仅用于 RELAY_ACCOUNTS 为空且实际选中站点映射本变量的旧账号，不补齐内联账号。"
         },
         {
           "name": "EXAMPLE_USER_ID",
           "required": false,
           "sensitive": true,
           "howToGet": "从同一账号签到请求的 New-Api-User 请求头获取。自定义站点使用 user_id_env 指定的变量名。",
-          "format": "填写数字用户编号，与 EXAMPLE_ACCESS_TOKEN 配套使用。仅在 RELAY_ACCOUNTS 为空时读取旧变量。"
+          "format": "填写同站、同账号的数字用户编号，与 EXAMPLE_ACCESS_TOKEN 成对使用。仅用于 RELAY_ACCOUNTS 为空且实际选中站点映射本变量的旧账号。"
         },
         {
           "name": "RELAY_ACTION",
@@ -8158,12 +8170,19 @@
         "requiredEnvAlternatives": {
           "JUEJIN_COOKIE": [
             "JUEJIN_ACCOUNTS",
-            "juejin_sessionid",
             "JJ_COOKIE",
             "JUEJIN_COOKIE_2",
             "JUEJIN_COOKIE_3",
             "JUEJIN_COOKIE_4",
             "JUEJIN_COOKIE_5"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {
+          "JUEJIN_COOKIE": [
+            [
+              "juejin_aid",
+              "juejin_sessionid"
+            ]
           ]
         }
       },
@@ -8256,12 +8275,17 @@
           "format": "每个非空行一份完整 Cookie。可同时设置 JUEJIN_ACCOUNTS。显式设置为空时，其他维护版行不回退，已单独设置的旧版查询串账号仍可运行。两套变量均未设置时，可同时提供 juejin_aid 和 juejin_sessionid。 原 10:40 入口可保留 JJ_COOKIE。相同完整会话只执行一次。 继续兼容旧 Cookie#已授权浏览器请求查询串；推荐使用本人已登录 Cookie。",
           "alternatives": [
             "JUEJIN_ACCOUNTS",
-            "juejin_sessionid",
             "JJ_COOKIE",
             "JUEJIN_COOKIE_2",
             "JUEJIN_COOKIE_3",
             "JUEJIN_COOKIE_4",
             "JUEJIN_COOKIE_5"
+          ],
+          "alternativeGroups": [
+            [
+              "juejin_aid",
+              "juejin_sessionid"
+            ]
           ]
         },
         {
@@ -8324,14 +8348,14 @@
           "name": "juejin_aid",
           "required": false,
           "sensitive": false,
-          "howToGet": "从本人掘金请求查询参数取得，与 juejin_sessionid 同时提供。仅在 JUEJIN_COOKIE 和 JUEJIN_ACCOUNTS 均未设置时启用。",
+          "howToGet": "从本人掘金请求查询参数取得，与 juejin_sessionid 同时提供。两种规范变量均未设置时才读取此旧组。显式设为空值不会启用旧组。",
           "format": "数字应用标识"
         },
         {
           "name": "juejin_sessionid",
           "required": false,
           "sensitive": true,
-          "howToGet": "从本人登录后的掘金请求 Cookie 取得，与 juejin_aid 同时提供。仅在 JUEJIN_COOKIE 和 JUEJIN_ACCOUNTS 均未设置时启用。",
+          "howToGet": "从本人登录后的掘金请求 Cookie 取得，与 juejin_aid 同时提供。两种规范变量均未设置时才读取此旧组。显式设为空值不会启用旧组。",
           "format": "单账号会话值，不含字段名"
         },
         {
