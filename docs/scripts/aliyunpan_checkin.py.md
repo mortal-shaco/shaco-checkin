@@ -30,13 +30,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `ALIYUN_REFRESH_TOKEN`
 
-- 必填：是（也可设置 `refreshToken`、`ALI_REFRESH_TOKEN`、`DAILY_ACCOUNTS`）
+- 必填：是（也可设置 `refreshToken` 或 `ALI_REFRESH_TOKEN` 或 `DAILY_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：登录阿里云盘网页版，打开浏览器开发者工具，在 Application 的 Local Storage 中查看当前站点 token 项，只复制 refresh_token 字段；不要复制整段 JSON，也不要公开该值。
 - 填写格式：每个非空行填写一个账号的 refresh_token；只用换行分隔账号，不使用 &、@ 或其他分隔符。 规范名优先，合并不同账号，按相同令牌和站点确认的同一账号去重。

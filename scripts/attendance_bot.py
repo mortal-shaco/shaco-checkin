@@ -665,6 +665,8 @@ def collect_replies(api, account, state, now, save, show_identities, options,
         command = group_command(message) if options.group_commands else None
         if command:
             verb, recipient, argument = command
+            if item.get("message") is not message:
+                return "⏭️", "编辑后的消息不执行群命令"
             if not midnight_ts <= timestamp < next_day_ts:
                 return "⏭️", "群命令不在本考勤日"
             if recipient:
@@ -677,20 +679,19 @@ def collect_replies(api, account, state, now, save, show_identities, options,
                 if recipient != bot_username:
                     return "⏭️", "群命令发给其他机器人"
             if verb == "/status":
-                if "message" not in item or argument or not queue_status:
+                if argument or not queue_status:
                     return "⏭️", f"{actor} 的状态命令已跳过"
                 previous = state.get("status_update")
                 if previous is None or item["update_id"] > previous:
                     state["status_update"] = item["update_id"]
                 return "✅", f"已登记 {actor} 的状态查询"
-            target = next((member for member in PEOPLE if member.lower() == argument), None) if argument else name
-            if not target:
-                return "⏭️", f"{actor} 的请假对象无效"
-            if target in state["replied"] or target in excused:
-                return "☑️", f"{target} 已登记"
-            excused.append(target)
+            if argument and argument != name.lower():
+                return "⏭️", f"{actor} 仅可登记本人请假"
+            if name in state["replied"] or name in excused:
+                return "☑️", f"{name} 已登记"
+            excused.append(name)
             state["excused"] = excused
-            return "✅", f"已确认 {actor} 发出的 {target} 请假"
+            return "✅", f"已确认 {actor} 本人请假"
         if not reply_start_ts <= timestamp < next_day_ts:
             return "⏭️", f"{actor} 的消息不在回复时段"
         if name in state["replied"]:

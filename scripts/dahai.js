@@ -389,7 +389,12 @@ const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
 const TITLE = '大海资源站每日签到';
-const cookies = (process.env.DAHAI_COOKIE_LIST || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+const cookies = [...new Set(
+  (process.env.DAHAI_COOKIE_LIST || '')
+    .split(/\r?\n/)
+    .map(cookie => cookie.trim())
+    .filter(Boolean)
+)];
 const dryRun = /^(1|true|yes|on)$/i.test(process.env.DAHAI_DRY_RUN || '');
 const start = Date.now();
 function safe(value) {

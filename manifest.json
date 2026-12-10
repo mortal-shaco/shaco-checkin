@@ -7004,14 +7004,14 @@
           "启动时间加图标，方便查看青龙的每次运行。",
           "可根据管理员填写的印度尼西亚公共假日及共同休假日期跳过考勤，并在学校休假期间仅要求 Ilham 考勤。",
           "可选认可 16:00 后的群回复，并为定时调度和半小时时段保留两分钟容差。",
-          "可选处理考勤群成员的请假和状态查询命令，请假与实际回复分别记录。",
+          "可选处理登记成员在配置群中发出的本人请假及状态查询。请假与实际回复分别记录，编辑后的消息不执行群命令。",
           "可选轮换后续提醒的多语种模板，避免连续使用相同文案。",
           "汇总末尾附带随机文案和可用的署名出处，文案接口不可用或断网预演时使用本地文案。"
         ],
         "sideEffects": [
           "通知开关允许时，在配置的 Telegram 群内发送考勤提醒、致谢，以及启用群命令时的查询回复。",
           "轮询时使用已保存的偏移量向 Telegram 确认已处理的更新。",
-          "在本地持久化目录写入考勤进度、更新游标及发送去重状态，启用群命令时还记录请假。",
+          "在本地持久化目录写入考勤进度、更新游标及发送去重状态，启用群命令时还记录发言者本人的请假。",
           "通知启用且符合脚本名单时，通过青龙通知渠道发送一次脱敏实跑汇总。"
         ]
       },
@@ -7021,7 +7021,7 @@
       },
       "displayName": "hadirIn 群考勤提醒",
       "path": "scripts/attendance_bot.py",
-      "sha256": "ce34c1b19a61b82e4181766537b262dd102cf7308e5a2cf22f7359f3f165c04e",
+      "sha256": "412c4065e4722f79ac18039b7273ff1fc093be7abc5821308586e4219ab5a6f6",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -7166,7 +7166,7 @@
           "name": "HADIRIN_GROUP_COMMANDS",
           "required": false,
           "sensitive": false,
-          "howToGet": "群管理员认可请假和查询规则后填写 1。仅配置的成员可在指定考勤群使用命令。可用 /off、/cuti 或 /izin 为本人登记当天请假，也可附带 Ilham 或 Nia 替该成员登记。另一项命令 /status 在通知开关允许时向同一群回复汇总状态，同轮多次查询只回复一次。可使用实际机器人用户名作为命令的 @ 后缀。",
+          "howToGet": "经群管理员同意后显式开启。登记成员可在配置的考勤群中用新消息发送 /off、/cuti 或 /izin 为本人登记当天请假，可附上本人的姓名。/status 在通知开关允许时向同一群发送一次公开状态汇总，同轮多次查询只发送一次。命令可附加实际机器人用户名的 @ 后缀。编辑后的消息不执行群命令。",
           "format": "填写 1、true、yes 或 on 启用，默认关闭。"
         }
       ],
@@ -7185,14 +7185,14 @@
         "启动时间加图标，方便查看青龙的每次运行。",
         "可根据管理员填写的印度尼西亚公共假日及共同休假日期跳过考勤，并在学校休假期间仅要求 Ilham 考勤。",
         "可选认可 16:00 后的群回复，并为定时调度和半小时时段保留两分钟容差。",
-        "可选处理考勤群成员的请假和状态查询命令，请假与实际回复分别记录。",
+        "可选处理登记成员在配置群中发出的本人请假及状态查询。请假与实际回复分别记录，编辑后的消息不执行群命令。",
         "可选轮换后续提醒的多语种模板，避免连续使用相同文案。",
         "汇总末尾附带随机文案和可用的署名出处，文案接口不可用或断网预演时使用本地文案。"
       ],
       "sideEffects": [
         "通知开关允许时，在配置的 Telegram 群内发送考勤提醒、致谢，以及启用群命令时的查询回复。",
         "轮询时使用已保存的偏移量向 Telegram 确认已处理的更新。",
-        "在本地持久化目录写入考勤进度、更新游标及发送去重状态，启用群命令时还记录请假。",
+        "在本地持久化目录写入考勤进度、更新游标及发送去重状态，启用群命令时还记录发言者本人的请假。",
         "通知启用且符合脚本名单时，通过青龙通知渠道发送一次脱敏实跑汇总。"
       ],
       "review": {
@@ -7206,20 +7206,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/5913cf8b9b4b763e",
-        "candidateSha256": "75f2d5706613b22bb2dd495543be8baa6132d82501ef3eeac48c29d11778f65a"
+        "candidateSha256": "194d0ab1954ae9324dbde625d89832a588a1b60333cef2598bf40ef8deeb1935"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "75f2d5706613b22bb2dd495543be8baa6132d82501ef3eeac48c29d11778f65a",
-        "releaseSha256": "ce34c1b19a61b82e4181766537b262dd102cf7308e5a2cf22f7359f3f165c04e",
+        "validatedSha256": "194d0ab1954ae9324dbde625d89832a588a1b60333cef2598bf40ef8deeb1935",
+        "releaseSha256": "412c4065e4722f79ac18039b7273ff1fc093be7abc5821308586e4219ab5a6f6",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-10T04:45:38.255823+00:00",
+          "approvedAt": "2026-12-10T04:57:18.823415+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "75f2d5706613b22bb2dd495543be8baa6132d82501ef3eeac48c29d11778f65a",
-          "toCandidateSha256": "ce34c1b19a61b82e4181766537b262dd102cf7308e5a2cf22f7359f3f165c04e",
+          "fromCandidateSha256": "194d0ab1954ae9324dbde625d89832a588a1b60333cef2598bf40ef8deeb1935",
+          "toCandidateSha256": "412c4065e4722f79ac18039b7273ff1fc093be7abc5821308586e4219ab5a6f6",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -20142,9 +20142,10 @@
         "optionalEnv": [
           "DAHAI_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "QINGLONG_NOTIFY_DIR"
         ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {},
         "dryRunEnv": {
           "DAHAI_DRY_RUN": "1"
         },
@@ -20176,7 +20177,7 @@
       },
       "displayName": "大海资源站每日签到",
       "path": "scripts/dahai.js",
-      "sha256": "9b49233dde919b9931c8f1d5904dd556af2c9f6ab9afee4a3f7df4da15778f6d",
+      "sha256": "99062b87263bb7eb2318fb3923b686e9600b63b7fecb5b4dfb2aeeb024015b44",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -20194,7 +20195,7 @@
           "required": true,
           "sensitive": true,
           "howToGet": "登录 https://vip.lzzcc.cn 后，在浏览器开发者工具网络面板打开本站请求，复制请求头 Cookie 完整值；失效后重新登录获取。",
-          "format": "每个非空行一个账号的完整 Cookie，保留分号和等号，不使用 & 或 @ 分隔账号。"
+          "format": "每个非空行一个账号的完整 Cookie，保留分号和等号，不使用 & 或 @ 分隔账号。 去掉每行首尾空白后，内容完全相同的完整 Cookie 只处理首条，字段顺序仍按原样保留。"
         },
         {
           "name": "DAHAI_DRY_RUN",
@@ -20228,7 +20229,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每行一个账号，完整 Cookie 原样保留；独立执行，任一账号失败时整体非零退出。"
+        "rule": "每行一个账号，完整 Cookie 原样保留；独立执行，任一账号失败时整体非零退出。 去掉首尾空白后完全相同的完整 Cookie 保留首条，其他配置按原顺序处理。"
       },
       "dependencies": [],
       "features": [
@@ -20256,20 +20257,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/a5b99fb59f74d208",
-        "candidateSha256": "f956a776d46b53772fd0e02a2de3f26d5dad649ab611adc93559f071484b3972"
+        "candidateSha256": "6e9d9397f93b2600dba9f135b46e380eb3e4badee9ce71edd3eeb3b680508d1d"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "f956a776d46b53772fd0e02a2de3f26d5dad649ab611adc93559f071484b3972",
-        "releaseSha256": "9b49233dde919b9931c8f1d5904dd556af2c9f6ab9afee4a3f7df4da15778f6d",
+        "validatedSha256": "6e9d9397f93b2600dba9f135b46e380eb3e4badee9ce71edd3eeb3b680508d1d",
+        "releaseSha256": "99062b87263bb7eb2318fb3923b686e9600b63b7fecb5b4dfb2aeeb024015b44",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:14.741983+00:00",
+          "approvedAt": "2026-12-10T04:57:18.867529+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "f956a776d46b53772fd0e02a2de3f26d5dad649ab611adc93559f071484b3972",
-          "toCandidateSha256": "9b49233dde919b9931c8f1d5904dd556af2c9f6ab9afee4a3f7df4da15778f6d",
+          "fromCandidateSha256": "6e9d9397f93b2600dba9f135b46e380eb3e4badee9ce71edd3eeb3b680508d1d",
+          "toCandidateSha256": "99062b87263bb7eb2318fb3923b686e9600b63b7fecb5b4dfb2aeeb024015b44",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -60207,7 +60208,20 @@
           "正式运行时退出登录并结束已建立的账号会话。",
           "正式运行且通知启用时，向配置的青龙渠道发送脱敏任务汇总。",
           "正式运行且设置 RAINYUN_LOG_PATH 时，在本地创建或追加脱敏签到历史 CSV。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "RAINYUN_ACCOUNT": [
+            "rainyun_ck"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {
+          "RAINYUN_ACCOUNT": [
+            [
+              "RAINYUN_USER",
+              "RAINYUN_PASS"
+            ]
+          ]
+        }
       },
       "postReview": {
         "decision": "pending",
@@ -60327,8 +60341,13 @@
           "howToGet": "用户名和密码来自雨云官网注册账号，续费 API Key 在雨云控制台的 API 设置中创建。推荐每行一个 JSON 对象绑定同一账号凭据。规范变量优先，其次兼容 rainyun_ck，最后兼容 RAINYUN_USER 与 RAINYUN_PASS。从上游账号文件迁移时，将同一账号的 field（或 username）和 password 填入同一行。从雨云网页签到管理器迁移时，可将停用账号保留为带 enabled 字段的独立账号行。",
           "format": "每个非空行一个账号，推荐 {\"username\":\"用户名\",\"password\":\"密码\",\"autoRenew\":false,\"apiKey\":\"可选 API Key\"}。仅签到时可用 用户名#密码，只在第一个 # 处分隔。兼容旧版 JSON 二维数组。JSON 对象中也接受上游的 field 作为用户名字段。enabled 为 JSON 布尔值，默认启用。可用 {\"enabled\":false} 停用该行，停用行无需填写凭据。",
           "alternatives": [
-            "rainyun_ck",
-            "RAINYUN_USER 与 RAINYUN_PASS"
+            "rainyun_ck"
+          ],
+          "alternativeGroups": [
+            [
+              "RAINYUN_USER",
+              "RAINYUN_PASS"
+            ]
           ]
         },
         {

@@ -15,13 +15,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `OLE_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可设置 `OLE_CONFIG_JSON`）
 - 敏感：是
 - 获取或设置：登录自己的 Ole 微信小程序，通过本机授权抓包查看签到请求 /vgdt_app_api/v1/vgdt-fea-app-member/front_api/member_sign。将请求头 sessionId、Device-Name、unique、oleWxOpenId 分别填入 session_id、device_name、unique、ole_wx_open_id。shopCode、cityId、User-Agent 可填入对应可选字段。会话失效后重新登录获取，不要分享抓包记录。
 - 填写格式：每个非空行一个 JSON 对象，必填 session_id、device_name、unique、ole_wx_open_id；可填 shop_code、city_id、user_agent。相同账号、门店和城市只签到一次。

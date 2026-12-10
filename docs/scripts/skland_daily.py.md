@@ -20,13 +20,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `SKLAND_TOKEN`
 
-- 必填：是（也可设置 `SKYLAND_TOKEN`、`SKLAND_ACCOUNTS`、`SKYLAND_TOKENS`、`TOKEN`、`SKYLAND_TOKEN_FILE`、`SKPORT_TOKEN`）
+- 必填：是（也可设置 `SKYLAND_TOKEN` 或 `SKLAND_ACCOUNTS` 或 `SKYLAND_TOKENS` 或 `TOKEN` 或 `SKYLAND_TOKEN_FILE` 或 `ENDFIELD_ACCOUNTS` 或 `SKPORT_TOKEN`）
 - 敏感：是
 - 获取或设置：登录本人官方鹰角通行证，在浏览器开发者工具中查看登录响应的 token，或使用官方通行证 web-api 响应的 data.content；也可从本人森空岛客户端授权响应获得成对的 cred、token。账密登录请填写本人手机号与密码的单行 JSON。不要共享凭据。 本变量是可替代账号入口；与其他入口按兼容规则合并去重。
 - 填写格式：每个非空行一个账号：通行证 Token、cred:token、含 cred/token 的单行 JSON、含 data.content 的官方响应 JSON，或含 phone/password 的单行 JSON；冒号仅在第一处分割，不使用 &、@、分号或逗号分隔账号。 同时兼容单行 JSON token、phone/code、did；send-code 只需 phone。 国服账号同时参与原终末地 08:35 调度时，在单行 JSON 上填写 scheduledEndfield: true。
