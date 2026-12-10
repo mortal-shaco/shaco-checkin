@@ -20292,8 +20292,7 @@
           "WPS_DRY_RUN",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_DIR",
-          "wps_ck",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "wps_ck"
         ],
         "dryRunEnv": {
           "WPS_DRY_RUN": "1"
@@ -20319,11 +20318,8 @@
           "--clock-info 仅查询。",
           "按原通知开关发送脱敏汇总。"
         ],
-        "requiredEnvAlternatives": {
-          "WPS_ACCOUNTS": [
-            "wps_ck"
-          ]
-        }
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -20348,10 +20344,7 @@
           "required": true,
           "sensitive": true,
           "howToGet": "浏览器登录 WPS 后打开福利中心，在开发者工具 Network 中复制 personal-act.wps.cn 的 page_info 或 component_action 请求 Cookie，包含登录会话及 act_csrf_token 或 csrf。启用任务中心时，从同账号官方响应或签到请求获取数字 user_id。不得复制他人账号数据。",
-          "format": "正常登录取得的 Cookie，或本人 user_id|Cookie。旧 JSON 支持 cookies、user_id、user_agent、max_lottery_limit 及本人任务中心当前活动链接 task_center_url。",
-          "alternatives": [
-            "wps_ck"
-          ]
+          "format": "正常登录取得的 Cookie，或本人 user_id|Cookie。旧 JSON 支持 cookies、user_id、user_agent、max_lottery_limit 及本人任务中心当前活动链接 task_center_url。"
         },
         {
           "name": "WPS_TASKS",
@@ -20399,8 +20392,7 @@
           "name": "wps_ck",
           "required": false,
           "sensitive": true,
-          "aliasOf": "WPS_ACCOUNTS",
-          "howToGet": "兼容旧只读打卡活动的本人 WPS SID，仅在 --clock-info 模式读取。",
+          "howToGet": "旧打卡活动的独立兼容配置，沿用本人 WPS SID。只在使用 --clock-info 查询打卡活动时读取，可仅填写本项。默认福利任务读取 WPS_ACCOUNTS。",
           "format": "每个非空行一个本人 wps_sid。"
         },
         {
@@ -60670,7 +60662,8 @@
           "按站点文档配置同源自定义签到请求，并用明确的业务标志确认结果。",
           "可手动运行单个账号，也可切换为仅验证账号，核对站点返回的公开身份和可用额度。",
           "支持多账号独立执行、暂停单个账号、断网预演、带图标的本地开始时间、阶段统计和结构化汇总。",
-          "正式运行结束后按青龙开关和通知名单发送一次脱敏汇总，日志与通知共享同一句收尾文案。"
+          "正式运行结束后按青龙开关和通知名单发送一次脱敏汇总，日志与通知共享同一句收尾文案。",
+          "配置无效或没有可运行的账号时使用内置收尾文案。"
         ],
         "sideEffects": [
           "向已启用的中转站提交签到，成功后更新当日签到状态，站点可能发放签到额度。",
@@ -60683,7 +60676,7 @@
       },
       "displayName": "赛博鸡蛋中转站签到",
       "path": "scripts/task_432db849.js",
-      "sha256": "004f0fb3b4689759b0ac0fb86138cbabf3af2d8eb94f91251fb0bf7a42e79173",
+      "sha256": "bc10714cf401b32ad73e175037fc422e916a8b5ad88210743863b31da4c3fa97",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -60757,7 +60750,8 @@
         "按站点文档配置同源自定义签到请求，并用明确的业务标志确认结果。",
         "可手动运行单个账号，也可切换为仅验证账号，核对站点返回的公开身份和可用额度。",
         "支持多账号独立执行、暂停单个账号、断网预演、带图标的本地开始时间、阶段统计和结构化汇总。",
-        "正式运行结束后按青龙开关和通知名单发送一次脱敏汇总，日志与通知共享同一句收尾文案。"
+        "正式运行结束后按青龙开关和通知名单发送一次脱敏汇总，日志与通知共享同一句收尾文案。",
+        "配置无效或没有可运行的账号时使用内置收尾文案。"
       ],
       "sideEffects": [
         "向已启用的中转站提交签到，成功后更新当日签到状态，站点可能发放签到额度。",
@@ -60774,20 +60768,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/432db84938ad0b58",
-        "candidateSha256": "91991946154d2bd50878f89b13767aefd89cd6bc654d89312a7efe1090595436"
+        "candidateSha256": "8b4e2f3b00118414e342ac9e2d0567299862de1e6359e6c987f506c86ed1fefe"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "91991946154d2bd50878f89b13767aefd89cd6bc654d89312a7efe1090595436",
-        "releaseSha256": "004f0fb3b4689759b0ac0fb86138cbabf3af2d8eb94f91251fb0bf7a42e79173",
+        "validatedSha256": "8b4e2f3b00118414e342ac9e2d0567299862de1e6359e6c987f506c86ed1fefe",
+        "releaseSha256": "bc10714cf401b32ad73e175037fc422e916a8b5ad88210743863b31da4c3fa97",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-10T05:05:04.204841+00:00",
+          "approvedAt": "2026-12-10T05:14:38.201345+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "91991946154d2bd50878f89b13767aefd89cd6bc654d89312a7efe1090595436",
-          "toCandidateSha256": "004f0fb3b4689759b0ac0fb86138cbabf3af2d8eb94f91251fb0bf7a42e79173",
+          "fromCandidateSha256": "8b4e2f3b00118414e342ac9e2d0567299862de1e6359e6c987f506c86ed1fefe",
+          "toCandidateSha256": "bc10714cf401b32ad73e175037fc422e916a8b5ad88210743863b31da4c3fa97",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

@@ -18,7 +18,7 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
@@ -28,8 +28,6 @@
 - 敏感：是
 - 获取或设置：浏览器登录 WPS 后打开福利中心，在开发者工具 Network 中复制 personal-act.wps.cn 的 page_info 或 component_action 请求 Cookie，包含登录会话及 act_csrf_token 或 csrf。启用任务中心时，从同账号官方响应或签到请求获取数字 user_id。不得复制他人账号数据。
 - 填写格式：正常登录取得的 Cookie，或本人 user_id|Cookie。旧 JSON 支持 cookies、user_id、user_agent、max_lottery_limit 及本人任务中心当前活动链接 task_center_url。
-- 迁移别名
-  - `wps_ck`：兼容旧只读打卡活动的本人 WPS SID，仅在 --clock-info 模式读取。 格式：每个非空行一个本人 wps_sid。
 
 ### 可选参数
 
@@ -74,6 +72,13 @@
 - 敏感：否
 - 获取或设置：可填写青龙平台 notify.py 或 sendNotify.js 所在目录，默认自动寻找标准通知位置；业务运行不依赖通知模块。
 - 填写格式：本机通知模块目录，不填则尝试导入 notify 和 /ql/data/scripts、/ql/scripts。
+
+### `wps_ck`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：旧打卡活动的独立兼容配置，沿用本人 WPS SID。只在使用 --clock-info 查询打卡活动时读取，可仅填写本项。默认福利任务读取 WPS_ACCOUNTS。
+- 填写格式：每个非空行一个本人 wps_sid。
 
 ### `QINGLONG_NOTIFY_SCRIPTS`
 

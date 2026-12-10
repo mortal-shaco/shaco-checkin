@@ -551,7 +551,7 @@ async function main() {
     task_details: taskDetails,
   };
 
-  const { text: footer } = await qinglongRandomText({ dryRun });
+  const { text: footer } = await qinglongRandomText({ dryRun: dryRun || status === 'configuration-error' });
   const body = notificationBody(summary, accountStats, reports, configurationIssue, footer);
   summary.notification = await notify(body, dryRun);
   const finished = new Date();

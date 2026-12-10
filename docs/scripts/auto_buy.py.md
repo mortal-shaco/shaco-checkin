@@ -23,7 +23,7 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
@@ -50,7 +50,7 @@
 
 ### `SHYP_POINTS_ACCOUNTS`
 
-- 必填：是
+- 必填：是（也可设置 `SHYP_ACCOUNTS` 或 `SHYP_TOKEN`）
 - 敏感：是
 - 获取或设置：登录本人的上海杨浦 App，使用对应正常授权请求的字段。device 与 legacy 来自 app.ypmedia.cn，media 取自 ypapi.shmedia.tech。各任务只使用符合自身模式的账号。
 - 填写格式：一行一账号。device 使用原 JSON token、device_id，可选 site_id、user_agent。legacy 用相同 JSON 并加 profile=legacy。media 可填裸 token，或 token 和 profile=media 的 JSON。

@@ -33,13 +33,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `JUEJIN_COOKIE`
 
-- 必填：是（也可设置 `JUEJIN_ACCOUNTS`、`JJ_COOKIE`、`JUEJIN_COOKIE_2`、`JUEJIN_COOKIE_3`、`JUEJIN_COOKIE_4`、`JUEJIN_COOKIE_5`，或同时设置 `juejin_aid` 和 `juejin_sessionid`）
+- 必填：是（也可设置 `JUEJIN_ACCOUNTS` 或 `JJ_COOKIE` 或 `JUEJIN_COOKIE_2` 或 `JUEJIN_COOKIE_3` 或 `JUEJIN_COOKIE_4` 或 `JUEJIN_COOKIE_5`，或同时设置 `juejin_aid` 和 `juejin_sessionid`）
 - 敏感：是
 - 获取或设置：登录掘金网页版，打开浏览器开发者工具的网络面板，从本人 api.juejin.cn 已登录请求的请求头复制完整 Cookie。过期后重新登录获取，不要向他人发送请求或凭据。 这是维护版规范变量；也兼容 JUEJIN_ACCOUNTS 或旧变量对。
 - 填写格式：每个非空行一份完整 Cookie。可同时设置 JUEJIN_ACCOUNTS。显式设置为空时，其他维护版行不回退，已单独设置的旧版查询串账号仍可运行。两套变量均未设置时，可同时提供 juejin_aid 和 juejin_sessionid。 原 10:40 入口可保留 JJ_COOKIE。相同完整会话只执行一次。 继续兼容旧 Cookie#已授权浏览器请求查询串；推荐使用本人已登录 Cookie。

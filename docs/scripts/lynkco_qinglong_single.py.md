@@ -18,13 +18,13 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `LYNKCO_ACCOUNTS`
 
-- 必填：是（也可设置 `LYNKCO_TOKEN`、`LYNKCO_ENV_FILE`，或同时设置 `LYNKCO_REFRESH_TOKEN` 和 `LYNKCO_DEVICE_ID`）
+- 必填：是（也可设置 `LYNKCO_TOKEN` 或 `LYNK_ACCOUNTS` 或 `LYNK_REFRESH_TOKEN` 或 `LYNKCO_ENV_FILE`，或同时设置 `LYNKCO_REFRESH_TOKEN` 和 `LYNKCO_DEVICE_ID`）
 - 敏感：是
 - 获取或设置：本人正常登录领克 App 后取得本人访问令牌或刷新令牌和同账号真实设备。
 - 填写格式：每个非空行一个 JSON 对象，含 token 或 refreshToken、deviceId。使用旧 LYNK_ACCOUNTS 同样可兼容。
