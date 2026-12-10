@@ -255,11 +255,15 @@ def validate_cookie(cookie: str) -> str:
 
 def parse_accounts(raw: str) -> List[str]:
     accounts: List[str] = []
+    seen = set()
     for line in raw.replace("\r\n", "\n").split("\n"):
         text = line.strip()
         if not text or text.startswith("#"):
             continue
-        accounts.append(validate_cookie(text))
+        cookie = validate_cookie(text)
+        if cookie not in seen:
+            accounts.append(cookie)
+            seen.add(cookie)
     return accounts
 
 
@@ -411,10 +415,50 @@ class AccountRunner:
         log(f"🎉 账号状态：{_ql_log_status(self.status)}")
 
 
+def account_url_allowed(url: str) -> bool:
+    if any(ord(char) <= 32 or ord(char) == 127 for char in url):
+        return False
+    try:
+        target = urllib.parse.urlsplit(url)
+    except ValueError:
+        return False
+    return target.scheme == "https" and target.netloc.lower() in {
+        "www.lovezhuoyou.com", "www.lovezhuoyou.com:443",
+    }
+
+
+class AccountRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def http_error_302(self, req, fp, code, msg, headers):
+        # Reject malformed Location values before urllib parses them.
+        location = headers.get("location", headers.get("uri"))
+        if location is not None:
+            try:
+                target = (
+                    urllib.parse.urljoin(req.full_url, location)
+                    if location and not any(ord(char) <= 32 or ord(char) == 127 for char in location)
+                    else ""
+                )
+            except ValueError:
+                target = ""
+            if not account_url_allowed(target):
+                fp.close()
+                raise SafeError("拒绝跳转到非爱桌游官方 HTTPS 地址")
+        return super().http_error_302(req, fp, code, msg, headers)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not account_url_allowed(newurl):
+            fp.close()
+            raise SafeError("拒绝跳转到非爱桌游官方 HTTPS 地址")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 class LovezhuoyouClient:
     def __init__(self, cookie: str, timeout: float) -> None:
         self.cookie = cookie
         self.timeout = timeout
+        self.opener = urllib.request.build_opener(AccountRedirectHandler())
 
     def request(
         self,
@@ -423,6 +467,8 @@ class LovezhuoyouClient:
         data: Optional[bytes] = None,
         headers: Optional[Dict[str, str]] = None,
     ) -> Tuple[int, str]:
+        if not account_url_allowed(url):
+            raise SafeError("爱桌游账号请求只允许访问官方 HTTPS 地址")
         base_headers = {
             "Host": "www.lovezhuoyou.com",
             "User-Agent": UA,
@@ -443,7 +489,7 @@ class LovezhuoyouClient:
             method=method,
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with self.opener.open(request, timeout=self.timeout) as response:
                 status = getattr(response, "status", 200)
                 raw = response.read(MAX_BYTES + 1)
         except urllib.error.HTTPError as error:
@@ -454,6 +500,8 @@ class LovezhuoyouClient:
                 raw = b""
             finally:
                 error.close()
+        except SafeError:
+            raise
         except Exception as exc:
             raise SafeError("网络、超时或连接失败") from exc
         if len(raw) > MAX_BYTES:

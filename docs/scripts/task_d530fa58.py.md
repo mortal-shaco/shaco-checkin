@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_d530fa58.py`
 - 青龙命令：`python3 scripts/task_d530fa58.py`
 - 建议 Cron：`0 5 * * *`
-- 发布哈希：`e2e89d0a8e2f3553ace469392c07270a0727d72e35d30be493c02edb9f0facaf`
+- 发布哈希：`0b2c58a41670b96086a71db6116f59f388c630fe0d5b220078c9ad85563a8d41`
 - 许可证：`GPL-3.0`
 
 ## 脚本功能
@@ -17,25 +17,20 @@
 
 ## 环境变量与参数
 
-先配置必选参数再运行；缺少任一必选参数时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
+每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `LOVEZHUOYOU_COOKIE`
 
-- 必填：是
+- 必填：是（也可设置 `LOVEZHUOYOU_COOKIE_STR`）
 - 敏感：是
 - 获取或设置：浏览器登录 https://www.lovezhuoyou.com/ 后，打开开发者工具 Network，复制任意同站请求的 Cookie 请求头完整值。勿把真实 Cookie 写入仓库或示例。
-- 填写格式：每个非空行一个账号的完整 Cookie；以 # 开头的行视为注释。
+- 填写格式：每个非空行一个账号的完整 Cookie；以 # 开头的行视为注释。 去掉每行首尾空白后，完全相同的完整 Cookie 只保留首条，Cookie 字段顺序原样保留。规范值为空或全为空白时可只填写 LOVEZHUOYOU_COOKIE_STR。
+- 迁移别名
+  - `LOVEZHUOYOU_COOKIE_STR`：兼容上游单账号写法。仅当 LOVEZHUOYOU_COOKIE 未设置、为空或全为空白时读取，规范账号列表与旧值均有内容时采用规范账号列表。 格式：填写单个完整 Cookie，不含 Cookie: 前缀。
 
 ### 可选参数
-
-### `LOVEZHUOYOU_COOKIE_STR`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：兼容上游单账号写法：仅当 LOVEZHUOYOU_COOKIE 为空时生效，填写单个 Cookie 字符串。
-- 填写格式：单个 Cookie 字符串，不含 Cookie: 前缀。
 
 ### `LOVEZHUOYOU_TIMEOUT`
 
@@ -78,11 +73,11 @@
 
 ## 多账号
 
-每个非空行一个账号 Cookie；各账号独立执行，任一账号失败时整体非零退出。
+每个非空行一个账号 Cookie；各账号独立执行，任一账号失败时整体非零退出。 去掉每行首尾空白后，完全相同的完整 Cookie 保留首条，其余账号按原顺序处理；规范值为空时可用旧单账号变量。
 
 ## 验证与兼容性
 
-SHA-256 `e2e89d0a8e2f3553ace469392c07270a0727d72e35d30be493c02edb9f0facaf`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d530fa5843da0143`。
+SHA-256 `0b2c58a41670b96086a71db6116f59f388c630fe0d5b220078c9ad85563a8d41`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/d530fa5843da0143`。
 
 ## 副作用与风险
 
