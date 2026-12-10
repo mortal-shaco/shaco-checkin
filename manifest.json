@@ -15947,12 +15947,11 @@
           "CSDN_COOKIE"
         ],
         "optionalEnv": [
+          "csdn_cookie",
           "CSDN_DRAW",
           "CSDN_DRY_RUN",
           "QINGLONG_NOTIFY",
-          "QINGLONG_NOTIFY_DIR",
-          "csdn_cookie",
-          "QINGLONG_NOTIFY_SCRIPTS"
+          "QINGLONG_NOTIFY_DIR"
         ],
         "dryRunEnv": {
           "CSDN_DRY_RUN": "1"
@@ -15981,7 +15980,13 @@
           "显式开启抽奖后消耗抽奖机会并可能领取奖品",
           "正式运行向配置的青龙通知渠道发送脱敏任务摘要",
           "通知启用且仅有青龙 sendNotify.js 时，可经该组件发送脱敏摘要。"
-        ]
+        ],
+        "requiredEnvAlternatives": {
+          "CSDN_COOKIE": [
+            "csdn_cookie"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {}
       },
       "postReview": {
         "decision": "pending",
@@ -16006,7 +16011,7 @@
           "required": true,
           "sensitive": true,
           "howToGet": "在浏览器登录 CSDN，打开开发者工具网络面板，从发往 me.csdn.net 的已登录请求中复制 Cookie 请求头值；勿公开或提交凭据。",
-          "format": "每个非空行一个账号的完整 Cookie，字段用分号分隔，字段仅按第一个等号切分，保留值中的后续等号；不含 Cookie: 前缀，不使用 & 或 @ 分隔账号。",
+          "format": "每个非空行一个账号的完整 Cookie，字段用分号分隔，字段仅按第一个等号切分，保留值中的后续等号；不含 Cookie: 前缀，不使用 & 或 @ 分隔账号。 也可仅设置旧名 csdn_cookie。两者同时设置时先读取规范名，再读取旧名，归一化相同的 Cookie 保留首条。",
           "alternatives": [
             "csdn_cookie"
           ]
@@ -16015,8 +16020,8 @@
           "name": "csdn_cookie",
           "required": false,
           "sensitive": true,
-          "howToGet": "旧版迁移名，保持原账号格式。两套变量同时使用时保留不同账号，归一化后的重复凭据以规范名为先。",
-          "format": "每个非空行一个账号；不得与 CSDN_COOKIE 混合配置。",
+          "howToGet": "旧版迁移名，取值方式与 CSDN_COOKIE 相同。可单独使用，也可保留旧名单中的其他账号。",
+          "format": "每个非空行一个完整 Cookie。两者同时设置时，旧行排在规范行之后。归一化相同的 Cookie 保留首条。",
           "aliasOf": "CSDN_COOKIE"
         },
         {
