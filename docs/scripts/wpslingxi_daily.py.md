@@ -19,13 +19,13 @@
 
 ## 环境变量与参数
 
-每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `WPSLINGXI_COOKIES`
 
-- 必填：是（也可设置 `WPSLINGXI_COOKIE`，或同时设置 `WPSLINGXI_COOKIECLOUD_URL` 和 `WPSLINGXI_COOKIECLOUD_UUID` 和 `WPSLINGXI_COOKIECLOUD_PASSWORD`）
+- 必填：是（也可同时设置 `WPSLINGXI_COOKIECLOUD_URL` 和 `WPSLINGXI_COOKIECLOUD_UUID` 和 `WPSLINGXI_COOKIECLOUD_PASSWORD`）
 - 敏感：是
 - 获取或设置：在浏览器登录 WPS 灵犀，打开开发者工具的网络面板，刷新任务中心，查看灵犀任务接口请求的 Cookie 请求头。复制含有效 wps_sid 的 Cookie，并保留同一请求中已有的 uid。使用 CookieCloud 独立提供凭据时可留空。
 - 填写格式：每行一个账号，支持完整 Cookie、备注|完整 Cookie 或单独的 wps_sid 值。兼容备注|会话值|数字 UID。会话值含竖线或类似等号时请显式写成 wps_sid=会话值。

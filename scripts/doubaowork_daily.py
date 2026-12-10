@@ -3,8 +3,10 @@
 # name: 豆包工作每日奖励
 # cron: 7 11 * * *
 # SPDX-License-Identifier: MIT
+# qinglong-notification-tasks: 工作签到查询,工作每日签到,天天领额度签到
 # 上游：L0NE-6/DoubaoWork-Daily，doubaowork_daily.py
 # 上游版本：4617498e4d06f0eda7f0c687db1530ff27ee3d8f
+# 本次核对的上游版本：14e058f930c04824d9e3d525077924350fbfa32a
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -42,337 +44,12 @@ DOUBAO_COOKIE、COOKIE、DOUBAO_DRY_RUN 和其独立模式选项。迁移旧任�
 
 签到先记录待确认状态，再提交一次，最后读取官方详情确认当天签到。
 提交结果不明确时保留记录，再次运行只回查同一任务。
+DOUBAOWORK_SEND_AGW_PARAM=1 可为工作模式的新签到附加活动通用参数。
 """
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
 # qinglong-notification-policy: end
-
-_QL_LOG_TITLE = '豆包工作每日奖励'
-_QL_LOG_MODE_VARS = ('DOUBAOWORK_DRY_RUN',)
-_QL_LOG_SCHEMA = (('tasks',), ('accounts', ''), ())
-
-# qinglong-human-log: begin
-import datetime as _ql_log_datetime
-import atexit as _ql_log_atexit
-import json as _ql_log_json
-import os as _ql_log_os
-import re as _ql_log_re
-import sys as _ql_log_sys
-import time as _ql_log_time
-
-
-class _QLHumanLog:
-    """Render an existing script's human messages and verified structured summary."""
-
-    _STAMP = _ql_log_re.compile(r"^\[(?:\d{4}-\d\d-\d\d[T ])?\d\d:\d\d:\d\d[^\]]*\]\s*")
-    _ACCOUNT_TOTAL = _ql_log_re.compile(
-        r"(?:计划账号|账号数量|账号总数|账号数|账号配置)\s*[:：=·]?\s*(?:配置\s*\d+[,，]\s*本次\s*)?(\d+)"
-        r"|(?:共|读取到|已解析)\s*(\d+)\s*(?:个账号|条账号)")
-    _ACCOUNT_EVENT = _ql_log_re.compile(
-        r"^(?:[=═—─\s]|[👤📍▶️])*账号\s*(\d+)(?:\s*/\s*(\d+))?[\s：:·|（(\[]*(开始(?:处理|执行)?|启动|完成|结束)(?!时间)")
-    _ACCOUNT_REF = _ql_log_re.compile(
-        r"^(?:[=═—─\-\s\[╭╰【]|[👤📍▶️✅☑⏭❌🔹📊⏳])*"
-        r"(?:开始处理|正在处理)?(?:账号|账户)\s*[\[【]?(\d+)(?:\s*/\s*(\d+))?(?!\d)")
-    _STAGE = _ql_log_re.compile(
-        r"^(?:(?P<icon>✅|☑️|⏭️|❌|📌|🔹|⏳)\s*)?"
-        r"(?:(?:\[)?账号\s*[\[【]?\d+(?:\s*/\s*\d+)?[\]】]?(?:（[^）]{1,100}）)?[·|｜/：:\s]*)?"
-        r"(?:阶段\s*(?P<n1>\d+)(?:\s*/\s*(?P<total>\d+))?|第\s*(?P<n2>\d+)\s*阶段)"
-        r"[\s：:·|｜]+(?P<body>.+)")
-    _PROGRESS = _ql_log_re.compile(
-        r"^(?:📊\s*)?(.{0,24}?进度)\s*[:：=]?\s*(\d+)\s*/\s*(\d+)(?:\s*[（(]\s*\d+(?:\.\d+)?%\s*[）)])?\s*$")
-    _SEPARATOR = _ql_log_re.compile(r"^[=═—─-]{4,}$")
-    _SUMMARY_HEAD = _ql_log_re.compile(r"^(?:[=═—─\-\s]|📊)*(?:全任务统计汇总|汇总统计|任务统计|账号统计|子任务统计)(?:[=═—─\-\s]|📊)*$")
-    _ACCOUNT_STATS = _ql_log_re.compile(
-        r"^(?:[📊📋\[\s])*账号\s*\[?(\d+)\]?(?:\s*/\s*\d+)?(?:[\]】（(][^）)]*[）)])?[\s·｜|：:]*(?:本轮)?(?:任务统计|统计|总任务|处理结束)\b")
-    _START_META = _ql_log_re.compile(
-        r"^(?:[🚀🕐🕒⏰\s])*开始时间(?:（北京时间）)?[\s：:·]*"
-        r"\d{4}-\d{2}-\d{2}[T ]\d\d:\d\d:\d\d(?:[.,]\d+)?(?:\s*(?:Z|[+-]\d\d:?\d\d|\w{3}))?(?:（北京时间）)?$")
-    _MODE_META = _ql_log_re.compile(
-        r"^(?:[🎯\s])*(?:(?:运行)?模式[\s：:·]*)?(?:断网预演|离线预演|正式执行|正式运行|正式|离线|dry-run)$", _ql_log_re.IGNORECASE)
-    _ROLLUP_ONLY = _ql_log_re.compile(
-        r"^(?:[📋📊👥✅☑️⏭❌🏁\s])*"
-        r"(?:(?P<scope>子任务统计|任务统计|子任务总计|总任务统计|账号统计|账号总数|账号数|任务总数)[\s：:·=]*)?"
-        r"(?P<body>(?:(?:总任务|总阶段|子任务|任务数|预演通过|配置检查通过|预演|总数|总计|成功数|成功|失败数|失败|已完成|跳过)"
-        r"[\s：:=]*(?:共\s*)?\d+\s*(?:项|个)?[\s·、，,；;│|]*)+)$")
-    _ROLLUP_HEAD = _ql_log_re.compile(
-        r"^(?:[📋📊👥🏁⏱️🕐📢✅☑️⏭❌\s])*"
-        r"(?:全任务统计|汇总统计|任务统计|总任务统计|子任务统计|子任务总计|账号统计|账号总数|"
-        r"最终统计|最终状态|开始结束时间|完成时间|结束时间|业务耗时|总耗时|通知状态|执行状态)\b")
-    _ROLLUP_COUNT = _ql_log_re.compile(
-        r"(总任务|总阶段|子任务|任务数|预演通过|配置检查通过|预演|总数|总计|成功数|成功|失败数|失败|已完成|跳过)[\s：:=]*(?:共\s*)?(\d+)")
-    _COUNT_FIELDS = (
-        ("✅ 成功", ("success", "succeeded", "passed", "successful", "successCount", "successfulAccounts", "succeededAccounts", "successAccounts", "accountsSuccess", "accountsSucceeded", "accounts_success", "successful_accounts")),
-        ("☑️ 已完成", ("alreadyComplete", "alreadyCompleted", "already_complete", "already", "done", "alreadyCompleteCount")),
-        ("⏭️ 跳过", ("skipped", "skippedAccounts", "skippedCount", "account_skipped")),
-        ("❌ 失败", ("failed", "failure", "fail", "failedCount", "failureCount", "failedAccounts", "accountsFailed", "accounts_failed", "failed_accounts")),
-        ("🧪 预演", ("dryRunPassed", "dryRunChecks", "dryRunPassedCount", "dryRunCount", "dryRunAccounts", "dry_run_accounts", "dry-run")),
-    )
-    _TOTAL_FIELDS = ("total", "accounts", "accountCount", "accountsTotal", "account_count", "accounts_total", "tasks", "taskCount", "totalTasks")
-    _STATUSES = {
-        "success": "成功", "ok": "成功", "passed": "成功", "failure": "失败", "failed": "失败",
-        "error": "失败", "partial-failure": "部分失败", "partial-success": "部分成功", "partial": "部分失败",
-        "configuration-error": "配置错误", "config-error": "配置错误", "invalid": "配置错误",
-        "skipped": "跳过", "already": "已完成", "already-complete": "已完成", "already-signed": "已签到",
-        "dry-run": "断网预演", "preview": "断网预演",
-    }
-
-    def __init__(self):
-        self.started = None
-        self.total = None
-        self.current = None
-        self.completed = set()
-        self.mode = None
-        self.pending = []
-        self.account_activity = False
-
-    @staticmethod
-    def _line(message, stamp=None):
-        if stamp is None:
-            stamp = _ql_log_datetime.datetime.now().strftime("%H:%M:%S")
-        print(f"[{stamp}] {message}", flush=True)
-
-    def _start(self):
-        if self.started is not None:
-            return
-        self.started = _ql_log_time.monotonic()
-        self._line(f"==== {_QL_LOG_TITLE} 开始 ====")
-        self._line(f"🕐 开始时间：{_ql_log_datetime.datetime.now():%Y-%m-%d %H:%M:%S}")
-
-    def _register(self, text):
-        if self.mode is None:
-            if "断网预演" in text or "离线预演" in text or "断网预检" in text or any(
-                _ql_log_os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
-                for name in _QL_LOG_MODE_VARS
-            ):
-                self.mode = "断网预演"
-            elif _ql_log_re.search(r"(?:运行模式|模式)\s*[:：]?\s*(?:实跑|真实|正式|在线|正常|只读|实际)", text):
-                self.mode = "正式执行"
-            if self.mode:
-                self._line(f"🎯 运行模式：{self.mode}")
-        if self.total is None and (match := self._ACCOUNT_TOTAL.search(text)):
-            self.total = int(match[1] or match[2])
-            self._line(f"📝 账号数量：{self.total}")
-
-    def _progress(self):
-        total = self.total
-        completed = len(self.completed)
-        if total is not None and 0 < completed <= total and (completed == total or completed % 10 == 0):
-            self._line(f"📊 账号进度：{completed}/{total} ({100 * completed / total:.1f}%)")
-
-    def _account_end(self):
-        if self.current is None:
-            return
-        index = self.current
-        self.current = None
-        self.completed.add(index)
-        self._line(f"==== 账号 {index}/{self.total} 完成 ====")
-        self._progress()
-
-    def account_plan(self, accounts):
-        if self.total is None and type(accounts) in {list, tuple}:
-            self._start()
-            self.total = len(accounts)
-            self._line(f"📝 账号数量：{self.total}")
-
-    def human(self, text):
-        self._start()
-        for original in text.splitlines():
-            timestamp = self._STAMP.match(original)
-            stamp = _ql_log_re.search(r"\b\d\d:\d\d:\d\d", timestamp[0]) if timestamp else None
-            text = (original[timestamp.end():] if timestamp else original).strip()
-            if not text:
-                continue
-            self._register(text)
-            if self._SEPARATOR.fullmatch(text) or self._SUMMARY_HEAD.fullmatch(text):
-                continue
-            if text.strip(" =═─—-") == _QL_LOG_TITLE:
-                continue
-            if self.total is not None and self._ACCOUNT_TOTAL.fullmatch(text):
-                continue
-            pieces = _ql_log_re.split(r"\s*[；;·]\s*", text)
-            filtered = [piece for piece in pieces if not (
-                self._START_META.fullmatch(piece) or self.mode and self._MODE_META.fullmatch(piece)
-                or self.total is not None and self._ACCOUNT_TOTAL.fullmatch(piece)
-                or piece.strip(" =═─—-") == _QL_LOG_TITLE
-            )]
-            if len(filtered) != len(pieces):
-                text = " · ".join(filtered)
-                if not text:
-                    continue
-            if match := self._ACCOUNT_EVENT.search(text):
-                index = int(match[1])
-                if self.total is None and match[2]:
-                    self.total = int(match[2])
-                    self._line(f"📝 账号数量：{self.total}")
-                if self.total:
-                    if match[3] in {"完成", "结束"} and self.current == index:
-                        self._account_end()
-                    elif match[3] not in {"完成", "结束"} and self.current != index:
-                        self.current = index
-                        self.account_activity = True
-                        self._line(f"==== 账号 {index}/{self.total} 开始 ====")
-                    # Never drop identity or any additional business text from the source event.
-                    tail = text[match.end():].strip(" =═—─·:：")
-                    if tail:
-                        self._line(tail, stamp[0] if stamp else None)
-                    continue
-            if account := self._ACCOUNT_REF.match(text):
-                index = int(account[1])
-                if self.total is None and account[2]:
-                    self.total = int(account[2])
-                    self._line(f"📝 账号数量：{self.total}")
-                if self.total and index not in self.completed and index != self.current:
-                    self.current = index
-                    self.account_activity = True
-                    self._line(f"==== 账号 {index}/{self.total} 开始 ====")
-                if self.total and not text[account.end():].strip(" =═─—-"):
-                    continue
-            if (match := self._ACCOUNT_STATS.search(text)) and self.current == int(match[1]) and "耗时" in text:
-                self._line(f"📊 === 账号 {self.current}/{self.total} 任务统计 ===", stamp[0] if stamp else None)
-                self._line(text, stamp[0] if stamp else None)
-                self._account_end()
-                continue
-            if match := self._PROGRESS.fullmatch(text):
-                completed, total = int(match[2]), int(match[3])
-                if 0 <= completed <= total and total > 0:
-                    self._line(f"📊 {match[1]}：{completed}/{total} ({100 * completed / total:.1f}%)", stamp[0] if stamp else None)
-                    continue
-            if match := self._STAGE.match(text):
-                index = match["n1"] or match["n2"]
-                order = f"{index}/{match['total']}" if match["total"] else index
-                text = f"{match['icon'] or '📌'} [{order}] {match['body']}"
-            if (self._ROLLUP_ONLY.fullmatch(text) or self._ROLLUP_HEAD.match(text)
-                    or self.account_activity and "账号总数" in text and "状态" in text):
-                self.pending.append((text, stamp[0] if stamp else None))
-                continue
-            self._line(text, stamp[0] if stamp else None)
-
-    @staticmethod
-    def _select(data, sources):
-        for key in sources:
-            value = data if key == "" else data.get(key)
-            if isinstance(value, dict):
-                return value
-        return {}
-
-    @staticmethod
-    def _first_int(data, keys):
-        return next((data[key] for key in keys if type(data.get(key)) is int and data[key] >= 0), None)
-
-    def _counts(self, data, title, total=None, *, sum_counts=False, dry=False):
-        if total is None:
-            total = self._first_int(data, self._TOTAL_FIELDS)
-        values = [(label, self._first_int(data, names)) for label, names in self._COUNT_FIELDS]
-        if total is None and sum_counts and all(value is not None for _, value in values[:4]):
-            total = sum(value for _, value in values[:4])
-        if total is None:
-            self._line(f"{title} · 总数：未返回")
-        else:
-            self._line(f"{title} · 总数：{total}")
-        for label, value in values:
-            if value is not None:
-                display = "🧪 预演通过" if dry and label == "✅ 成功" and values[-1][1] is None else label
-                self._line(f"{display}：{value}")
-
-    def flush_unconfirmed(self, tasks=None, accounts=None):
-        for text, stamp in self.pending:
-            match = self._ROLLUP_ONLY.fullmatch(text)
-            if tasks is not None and accounts is not None and match and match["scope"]:
-                data = tasks if "任务" in match["scope"] else accounts
-                count_names = dict(self._COUNT_FIELDS)
-                aliases = {
-                    "总数": self._TOTAL_FIELDS, "总计": self._TOTAL_FIELDS, "总任务": self._TOTAL_FIELDS,
-                    "总阶段": self._TOTAL_FIELDS, "子任务": self._TOTAL_FIELDS, "任务数": self._TOTAL_FIELDS,
-                    "成功": count_names["✅ 成功"], "成功数": count_names["✅ 成功"],
-                    "失败": count_names["❌ 失败"], "失败数": count_names["❌ 失败"],
-                    "已完成": count_names["☑️ 已完成"], "跳过": count_names["⏭️ 跳过"],
-                    "预演": count_names["🧪 预演"], "预演通过": count_names["🧪 预演"],
-                    "配置检查通过": count_names["🧪 预演"],
-                }
-                counts = [(aliases[label], int(value)) for label, value in self._ROLLUP_COUNT.findall(match["body"])]
-                if counts and all(self._first_int(data, names) == value for names, value in counts):
-                    continue
-            self._line(text, stamp)
-        self.pending.clear()
-
-    def summary(self, data):
-        self._start()
-        status = data.get("status", data.get("state", ""))
-        status = str(status).strip().lower().replace("_", "-")
-        mode = str(data.get("mode", "")).strip().lower().replace("_", "-")
-        dry = (
-            self.mode == "断网预演" or mode in {"dry-run", "preview", "offline"}
-            or data.get("dryRun") is True or data.get("dry_run") is True
-        )
-        if self.mode is None:
-            self._line(f"🎯 运行模式：{'断网预演' if dry else '正式执行'}")
-        task_sources, account_sources, account_totals = _QL_LOG_SCHEMA
-        task_stats = self._select(data, task_sources)
-        if not task_stats and isinstance(data.get("task_details"), dict):
-            details = list(data["task_details"].values())
-            if details and all(isinstance(value, dict) for value in details):
-                task_stats = {}
-                for _, aliases in self._COUNT_FIELDS:
-                    counts = [self._first_int(value, aliases) for value in details]
-                    if all(count is not None for count in counts):
-                        task_stats[aliases[0]] = sum(counts)
-        account_stats = self._select(data, account_sources)
-        total = self._first_int(account_stats, self._TOTAL_FIELDS)
-        if total is None:
-            total = self._first_int(data, account_totals)
-        if self.total is None and total is not None:
-            self.total = total
-            self._line(f"📝 账号数量：{total}")
-        if self.current is not None:
-            for field in ("results", "accountResults", "account_results", "account_details", "accounts"):
-                results = data.get(field)
-                if isinstance(results, list) and any(
-                    isinstance(result, dict) and self._first_int(result, ("account", "index")) == self.current
-                    for result in results
-                ):
-                    self._account_end()
-                    break
-        self._line("=" * 60)
-        self._line("📊 === 汇总统计 ===")
-        self._counts(task_stats, "📋 任务统计", sum_counts=True)
-        self._counts(account_stats, "👥 账号统计", total if total is not None else self.total, dry=dry)
-        self.flush_unconfirmed(task_stats, account_stats)
-        notify = next((data.get(key) for key in ("notification", "notificationStatus", "notifyStatus")
-                       if isinstance(data.get(key), str)), None)
-        if notify in {"disabled", "sent", "dry-run", "skipped", "failed", "unavailable", "off"}:
-            labels = {"disabled": "已关闭", "sent": "已发送", "dry-run": "断网预演", "skipped": "跳过",
-                      "failed": "失败", "unavailable": "不可用", "off": "已关闭"}
-            self._line(f"📢 通知状态：{labels[notify]}")
-        self._line(f"⏱️ 总耗时：{_ql_log_time.monotonic() - self.started:.1f} 秒")
-        self._line(f"🕐 完成时间：{_ql_log_datetime.datetime.now():%Y-%m-%d %H:%M:%S}")
-        final = "断网预演" if dry and status not in {"configuration-error", "config-error", "failure", "error", "failed"} else self._STATUSES.get(status, status or "原始任务未提供状态")
-        if not (_ql_log_re.fullmatch(r"[a-z0-9-]{1,40}", final) or final in set(self._STATUSES.values()) | {"原始任务未提供状态"}):
-            final = "参见任务输出"
-        self._line(f"🎉 最终状态：{final}")
-        self._line(f"==== {_QL_LOG_TITLE} 完成 ====")
-        self.__init__()
-
-
-_ql_human_log = _QLHumanLog()
-_ql_log_atexit.register(_ql_human_log.flush_unconfirmed)
-
-
-def _ql_log_print(*values, sep=" ", end="\n", file=None, flush=False):
-    if end != "\n" or (file is not None and file is not _ql_log_sys.stdout) or not all(isinstance(value, str) for value in values):
-        return print(*values, sep=sep, end=end, file=file, flush=flush)
-    text = (" " if sep is None else sep).join(values)
-    if text.startswith("TASK_SUMMARY="):
-        try:
-            data = _ql_log_json.loads(text.removeprefix("TASK_SUMMARY="))
-        except (ValueError, TypeError):
-            data = None
-        if isinstance(data, dict):
-            _ql_human_log.summary(data)
-        return print(*values, sep=sep, end=end, file=file, flush=flush)
-    _ql_human_log.human(text)
-# qinglong-human-log: end
-
 
 import argparse
 import errno
@@ -381,6 +58,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -486,9 +164,12 @@ except Exception:
 BASE_URL = os.getenv("DOUBAOWORK_BASE_URL", "").strip().rstrip("/") or "https://www.doubao.com"
 TASK_NAME = "豆包工作每日奖励"
 CATALOG_ID = "1c1e358994056868"
+NOTIFICATION_TASKS = ("工作签到查询", "工作每日签到", "天天领额度签到")
 TRUTHY = frozenset(("1", "true", "yes", "on"))
 FALSY = frozenset(("0", "false", "no", "off"))
 ICONS = {"success": "✅", "already": "☑️", "skipped": "⏭️", "failed": "❌"}
+OUTCOME_LABELS = {"success": "成功", "already": "已完成", "skipped": "跳过", "failed": "失败"}
+OFFICIAL_HOSTS = frozenset(("doubao.com", "www.doubao.com"))
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -505,7 +186,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.getenv("DOUBAOWORK_STATE_FILE", "").strip() or os.path.join(
     SCRIPT_DIR, "doubaowork_state.json"
 )
-__version__ = "1.3.5"
+__version__ = "1.4.0"
 STATE_VERSION = 1
 CONFIRM_BUDGET_SECONDS = 18.0
 CONFIRM_POLL_DELAYS = (0.0, 2.0, 4.0)
@@ -549,7 +230,7 @@ class DoubaoRiskError(DoubaoError):
 
 
 def log(message: str) -> None:
-    _ql_log_print("[%s] %s" % (datetime.now(BEIJING_TZ).strftime("%H:%M:%S"), message), flush=True)
+    print(f"[{datetime.now():%H:%M:%S}] {message}", flush=True)
 
 
 _SENSITIVE_ASSIGNMENT = re.compile(
@@ -1233,6 +914,48 @@ def daily_setting(name: str, fallback: str = "") -> str:
     return os.getenv(name, "").strip() or fallback
 
 
+def agw_param_enabled() -> bool:
+    return daily_setting("DOUBAOWORK_SEND_AGW_PARAM").lower() in TRUTHY
+
+
+def agw_aid() -> int:
+    value = exact_integer(daily_setting("DOUBAOWORK_AID", "497858"))
+    if value is None or value <= 0:
+        raise DoubaoError("DOUBAOWORK_AID 须为正整数")
+    return value
+
+
+def build_agw_common_param(account: Account) -> Dict[str, Any]:
+    """Build the optional plain JSON activity parameters using this account's context."""
+    aid = agw_aid()
+    device_id = account.device_id or daily_setting("DOUBAOWORK_DEVICE_ID")
+    web_id = account.web_id or daily_setting("DOUBAOWORK_WEB_ID")
+    pc_version = account.client_version or daily_setting("DOUBAOWORK_CLIENT_VERSION")
+    region = daily_setting("DOUBAOWORK_REGION", "cn")
+    platform = daily_setting("DOUBAOWORK_DEVICE_PLATFORM", "web")
+    params = {
+        "aid": aid,
+        "real_aid": aid,
+        "version_code": daily_setting("DOUBAOWORK_VERSION_CODE", "0"),
+        "language": daily_setting("DOUBAOWORK_LANGUAGE", "zh"),
+        "device_platform": platform,
+        "doubao_device_platform": platform,
+        "os": daily_setting("DOUBAOWORK_OS", "windows"),
+        "pkg_type": daily_setting("DOUBAOWORK_PKG_TYPE", "web"),
+        "device_id": device_id,
+        "pc_version": pc_version,
+        "doubao_pc_version": pc_version,
+        "web_id": web_id,
+        "tea_uuid": web_id or device_id,
+        "region": region,
+        "sys_region": region,
+        "samantha_web": 1,
+        "web_platform": platform,
+        "use-olympus-account": 1,
+    }
+    return {key: value for key, value in params.items() if value}
+
+
 def daily_headers(*, campaign: bool = False) -> Dict[str, str]:
     try:
         extra = json.loads(daily_setting("DOUBAO_EXTRA_HEADERS", "{}"))
@@ -1297,12 +1020,13 @@ class DailyCustomRequest:
         url = daily_setting("DOUBAO_CHECKIN_URL", daily_setting("CHECKIN_URL"))
         try:
             request_url = urlsplit(url)
-            if request_url.scheme not in {"https", "http"} or not request_url.hostname or request_url.username is not None:
+            if (request_url.scheme != "https" or request_url.hostname not in OFFICIAL_HOSTS
+                    or request_url.port not in (None, 443) or request_url.username is not None):
                 raise ValueError
-            if request_url.port == 0 or re.search(r"[\x00-\x20\x7f]", url):
+            if re.search(r"[\x00-\x20\x7f]", url):
                 raise ValueError
         except ValueError:
-            raise DoubaoError("缺少有效的 DOUBAO_CHECKIN_URL（兼容 CHECKIN_URL）") from None
+            raise DoubaoError("DOUBAO_CHECKIN_URL（兼容 CHECKIN_URL）须为豆包官方 HTTPS 地址") from None
         method = daily_setting("DOUBAO_CHECKIN_METHOD", "POST").upper()
         if method not in {"GET", "POST", "PUT"}:
             raise DoubaoError("DOUBAO_CHECKIN_METHOD 仅接受 GET、POST 或 PUT")
@@ -1321,14 +1045,17 @@ class DailyCustomRequest:
         except ValueError:
             raise DoubaoError("重试次数须为整数，重试间隔须为 0 至 60 秒") from None
         headers = daily_headers()
+        allowed_hosts = {request_url.hostname, f"{request_url.hostname}:443"}
+        if any(name.lower() == "host" and value.lower() not in allowed_hosts for name, value in headers.items()):
+            raise DoubaoError("自定义请求的 Host 须与豆包官方请求地址一致")
         terms = {
-            "SUCCESS": "签到成功,领取成功,签到完成,success",
-            "ALREADY": "已签到,已经签到,今日已领,重复签到,already",
-            "AUTH": "未登录,登录已过期,not login,unauthorized,401,403",
-            "RISK": "风控,验证,captcha,risk,verify,verification,challenge,频繁",
+            "SUCCESS": daily_setting("DOUBAO_SUCCESS_KEYWORDS", "签到成功,领取成功,签到完成,success"),
+            "ALREADY": daily_setting("DOUBAO_ALREADY_KEYWORDS", "已签到,已经签到,今日已领,重复签到,already"),
+            "AUTH": daily_setting("DOUBAO_AUTH_KEYWORDS", "未登录,登录已过期,not login,unauthorized,401,403"),
+            "RISK": daily_setting("DOUBAO_RISK_KEYWORDS", "风控,验证,captcha,risk,verify,verification,challenge,频繁"),
         }
         keywords = {
-            key: tuple(term.strip().casefold() for term in daily_setting(f"DOUBAO_{key}_KEYWORDS", value).replace("，", ",").split(",") if term.strip())
+            key: tuple(term.strip().casefold() for term in value.replace("，", ",").split(",") if term.strip())
             for key, value in terms.items()
         }
         criteria = tuple(rule.strip() for rule in daily_setting("DOUBAO_SUCCESS_JSON_PATH").replace("，", ",").split(",") if rule.strip())
@@ -1395,33 +1122,41 @@ def daily_custom_sign(account: Account, config: DailyCustomRequest, timeline: "T
     request = Request(config.url, data=config.body, method=config.method,
                       headers={**config.headers, "Cookie": account.cookie})
     opener = build_opener(DailySameOriginRedirect())
+    amount = None
     for attempt in range(1, config.attempts + 1):
-        with timeline.stage(f"自定义签到请求 {attempt}/{config.attempts}"):
+        started = time.monotonic()
+        try:
             try:
-                try:
-                    response = opener.open(request, timeout=config.timeout)
-                except HTTPError as error:
-                    response = error
-                with response:
-                    status = response.getcode()
-                    raw = response.read(2 * 1024 * 1024 + 1)
-                if len(raw) > 2 * 1024 * 1024:
-                    raise DoubaoError("签到响应过大，停止处理")
-                reply = raw.decode("utf-8", errors="replace")
-                result, message = daily_custom_status(status, reply, config)
-                log(f"   HTTP {status} · {message}")
-                if result in ("success", "already"):
-                    log_daily_custom_result(reply, account)
-            except (OSError, ValueError):
-                result, message = "retry", "签到请求网络异常或超时"
-        if result not in {"retry"}:
+                response = opener.open(request, timeout=config.timeout)
+            except HTTPError as error:
+                response = error
+            with response:
+                status = response.getcode()
+                raw = response.read(2 * 1024 * 1024 + 1)
+            if len(raw) > 2 * 1024 * 1024:
+                raise DoubaoError("签到响应过大，停止处理")
+            reply = raw.decode("utf-8", errors="replace")
+            result, message = daily_custom_status(status, reply, config)
+            detail = f"HTTP {status} · {message}"
+        except (OSError, ValueError):
+            result, message = "retry", "签到请求网络异常或超时"
+            detail = message
+        except DoubaoError as error:
+            timeline.report(f"自定义签到请求 {attempt}/{config.attempts}", ICONS["failed"], started, str(error))
+            raise
+        timeline.report(f"自定义签到请求 {attempt}/{config.attempts}", ICONS.get(result, ICONS["failed"]), started, detail)
+        if result in ("success", "already"):
+            amount = log_daily_custom_result(reply, account)
+        if result != "retry":
             break
         if attempt < config.attempts:
             time.sleep(config.delay * attempt)
-    return {"status": result, "message": message, "checked_in_today": result in ("success", "already")}
+    return {
+        "status": result, "message": message, "checked_in_today": result in ("success", "already"), "points": amount,
+    }
 
 
-def log_daily_custom_result(reply: str, account: Account) -> None:
+def log_daily_custom_result(reply: str, account: Account) -> Optional[int]:
     try:
         payload = json.loads(reply)
     except (ValueError, RecursionError):
@@ -1433,8 +1168,9 @@ def log_daily_custom_result(reply: str, account: Account) -> None:
     amount = re.search(r'(?:[+＋]|获得|领取|赠送)\s*(\d{1,12})\s*(?:活动)?额度|"(?:amount|credit|quota|reward)"\s*:\s*(\d{1,12})', reply)
     if amount:
         value = amount.group(1) or amount.group(2)
-        if value not in account_secret_values(account):
-            log(f"   🎁 奖励额度 {value}")
+        if value not in account_secret_values(account) and not _PHONE_NUMBER.fullmatch(value):
+            return int(value)
+    return None
 
 
 def doubao_origin(base_url: str) -> str:
@@ -1550,11 +1286,11 @@ class DoubaoClient:
             "/alice/ug/campaign/list/": "读取活动列表",
             CLAIM_PATH: "提交每日签到",
         }[path]
-        with self.timeline.stage(stage_name):
+        with self.timeline.stage(stage_name) as details:
             try:
                 payload = self._post(path, body, timeout)
             finally:
-                log("   请求结果 %s，HTTP %s，业务码 %s" % (
+                details.append("%s，HTTP %s，业务码 %s" % (
                     path, self.last_diagnostic["http_status"], self.last_diagnostic["business_code"],
                 ))
             identity = official_identity(payload)
@@ -2101,6 +1837,11 @@ def _claim_daily_locked(
             "retry_at": None,
             "checked_in_today": True,
         }
+    claim_body = {"scene": task["group"]}
+    if campaign_group is None and agw_param_enabled():
+        claim_body["AgwCommonParam"] = json.dumps(
+            build_agw_common_param(client.account), ensure_ascii=False, separators=(",", ":")
+        )
     entry.pending = PendingAttempt(
         group=task["group"],
         item=task["key"],
@@ -2113,7 +1854,7 @@ def _claim_daily_locked(
     _ensure_ledger_day(entry, now_ms_fn)
 
     try:
-        response = client.post(CLAIM_PATH, {"scene": task["group"]})
+        response = client.post(CLAIM_PATH, claim_body)
     except DoubaoError as error:
         if exact_integer(error.code) == OFFICIAL_SYSTEM_ERROR_CODE:
             if entry.pending is not None:
@@ -2279,91 +2020,117 @@ class Timeline:
     def __init__(self) -> None:
         self.number = 0
 
+    def report(self, title: str, icon: str, started: float, detail: str = "") -> None:
+        self.number += 1
+        suffix = f" · {detail}" if detail else ""
+        log(f"{icon} [{self.number:02d}] {title}{suffix} · 耗时 {time.monotonic() - started:.2f} 秒")
+
     @contextmanager
     def stage(self, title: str):
-        self.number += 1
-        heading = "%02d %s" % (self.number, title)
         started = time.monotonic()
-        log("   [%s] 开始" % heading)
+        details: List[str] = []
         try:
-            yield
+            yield details
         except Exception:
-            log("   [%s] %s 失败，用时 %.2f 秒" % (heading, ICONS["failed"], time.monotonic() - started))
+            self.report(title, ICONS["failed"], started, " · ".join(details))
             raise
         else:
-            log("   [%s] %s 完成，用时 %.2f 秒" % (heading, ICONS["success"], time.monotonic() - started))
+            self.report(title, ICONS["success"], started, " · ".join(details))
 
 
 def notify_selected(disabled: bool, legacy_daily: bool = False) -> bool:
     switch = os.getenv("QINGLONG_NOTIFY", "auto").strip().lower()
     if disabled or switch in FALSY:
         return False
-    if switch in TRUTHY:
-        return True
-    # This catalog entry is not in a built-in notification list.
-    selection = re.split(r"[,;\s]+", os.getenv("QINGLONG_NOTIFY_SCRIPTS", "").strip())
+    selection = os.getenv("QINGLONG_NOTIFY_SCRIPTS")
+    if selection is None:
+        return switch in TRUTHY
     script = Path(__file__).resolve()
-    exact = {CATALOG_ID, script.name}
+    exact = {CATALOG_ID, script.name, "doubaowork_daily.py", "scripts/doubaowork_daily.py"}
     if legacy_daily:
         exact.update({"4ac225148a2befcd", "doubao_daily.py", "scripts/doubao_daily.py"})
     for root in (Path("/ql/data/scripts"), Path("/ql/scripts")):
         if script.is_relative_to(root):
-            exact.add(script.relative_to(root).as_posix())
-    return any(item in exact or fnmatchcase(script.name, item) for item in selection if item)
+            relative = script.relative_to(root).as_posix()
+            exact.update({relative, f"scripts/{relative}"})
+    filenames = {Path(item).name for item in exact}
+    return any(
+        item in exact or any(fnmatchcase(filename, item) for filename in filenames)
+        for item in re.split(r"[,;\s]+", selection.strip()) if item
+    )
 
 
 _PYTHON_NOTIFY = """
+import asyncio
+import builtins
+import importlib
 import importlib.util
+import inspect
 import os
 import sys
 
-script_dir, dry_run, title, body, *files = sys.argv[1:]
+mode, script_dir, title, body, *files = sys.argv[1:]
 sys.path.insert(0, script_dir)
-blocked = False
-
-def offline_only(event, args):
-    global blocked
-    if event.startswith(("socket.", "subprocess.", "ctypes.")) or event in {
-        "os.exec", "os.fork", "os.forkpty", "os.posix_spawn", "os.spawn", "os.system",
-    }:
-        blocked = True
-        raise PermissionError("offline dry-run")
-
-if dry_run == "1":
-    sys.addaudithook(offline_only)
-    import site
-    site.main()
-
-spec = importlib.util.find_spec("notify")
-if spec is None:
-    for path in files:
-        spec = importlib.util.spec_from_file_location("notify", path)
-        if spec is not None:
-            break
-if spec is None or spec.loader is None:
-    sys.exit(3)
-module = importlib.util.module_from_spec(spec)
-sys.path.insert(0, os.path.dirname(spec.origin))
-sys.modules["notify"] = module
-try:
+if mode == "system":
+    api = getattr(builtins, "QLAPI", None)
+    if api is None and importlib.util.find_spec("QLAPI") is not None:
+        api = importlib.import_module("QLAPI")
+    send = getattr(api, "systemNotify", None)
+else:
+    spec = importlib.util.find_spec("notify")
+    if spec is None:
+        for path in files:
+            spec = importlib.util.spec_from_file_location("notify", path)
+            if spec is not None:
+                break
+    if spec is None or spec.loader is None:
+        sys.exit(3)
+    module = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, os.path.dirname(spec.origin))
+    sys.modules["notify"] = module
     spec.loader.exec_module(module)
     send = getattr(module, "send", None)
-    if not callable(send):
-        sys.exit(3)
-    if send(title, body) is False:
-        sys.exit(1)
-except Exception:
-    sys.exit(4 if blocked else 1)
-sys.exit(4 if blocked else 0)
+if not callable(send):
+    sys.exit(3)
+if mode == "system":
+    try:
+        signature = inspect.signature(send)
+    except (TypeError, ValueError):
+        signature = None
+    if signature is not None:
+        try:
+            signature.bind(title, body)
+        except TypeError:
+            result = send({"title": title, "content": body})
+        else:
+            result = send(title, body)
+    else:
+        result = send({"title": title, "content": body})
+else:
+    result = send(title, body)
+if inspect.isawaitable(result):
+    async def complete():
+        return await result
+    result = asyncio.run(complete())
+sys.exit(1 if result is False else 0)
 """
 
 _JAVASCRIPT_NOTIFY = """
 (async () => {
-    const [path, title, body] = process.argv.slice(1);
-    const helper = require(path);
-    const send = typeof helper === 'function' ? helper : helper.sendNotify;
+    const [mode, title, body, path] = process.argv.slice(1);
+    const api = globalThis.QLAPI;
+    let send;
+    if (mode === 'system') {
+        send = typeof api?.systemNotify === 'function' ? api.systemNotify.bind(api) : null;
+    } else {
+        const helper = require(path);
+        send = typeof helper === 'function' ? helper : helper?.sendNotify;
+    }
     if (typeof send !== 'function') process.exit(3);
-    if (await send(title, body) === false) process.exit(1);
+    const result = mode === 'system' && send.length < 2
+        ? await send({title, content: body})
+        : await send(title, body);
+    if (result === false) process.exit(1);
 })().catch(() => process.exit(1));
 """
 
@@ -2371,6 +2138,8 @@ _JAVASCRIPT_NOTIFY = """
 def notify_summary(body: str, dry_run: bool, disabled: bool, legacy_daily: bool = False) -> str:
     if not notify_selected(disabled, legacy_daily):
         return "未启用"
+    if dry_run:
+        return "断网预演，跳过发送"
     roots = [Path("/ql/data/scripts"), Path("/ql/scripts")]
     extra = os.getenv("QINGLONG_NOTIFY_DIR", "").strip()
     if extra:
@@ -2379,35 +2148,29 @@ def notify_summary(body: str, dry_run: bool, disabled: bool, legacy_daily: bool 
            if not name.startswith(("DOUBAOWORK_", "DOUBAO_")) and name not in {"COOKIE", "CHECKIN_URL"}}
     title = "豆包天天领额度签到" if legacy_daily else TASK_NAME
 
-    def invoke(command: List[str]) -> int:
-        return subprocess.run(
-            command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            env=env, timeout=20, check=False,
-        ).returncode
+    def commands():
+        python = [sys.executable, "-B", "-c", _PYTHON_NOTIFY]
+        yield [*python, "system", SCRIPT_DIR, title, body]
+        node = shutil.which("node")
+        if node:
+            javascript = [node, "-e", _JAVASCRIPT_NOTIFY]
+            yield [*javascript, "system", title, body]
+        helpers = [str(root / "notify.py") for root in roots if (root / "notify.py").is_file()]
+        yield [*python, "helper", SCRIPT_DIR, title, body, *helpers]
+        if node:
+            for root in roots:
+                helper = root / "sendNotify.js"
+                if helper.is_file():
+                    yield [*javascript, "helper", title, body, str(helper)]
 
     try:
-        python_helpers = [str(root / "notify.py") for root in roots if (root / "notify.py").is_file()]
-        python_command = [sys.executable, "-B"]
-        if dry_run:
-            python_command.append("-S")
-        code = invoke([
-            *python_command, "-c", _PYTHON_NOTIFY, SCRIPT_DIR,
-            "1" if dry_run else "0", title, body, *python_helpers,
-        ])
-        if code == 0:
-            return "预演通知已调用" if dry_run else "已调用青龙通知"
-        if code == 4:
-            return "预演已阻止通知联网"
-        if code != 3:
-            return "青龙通知失败"
-        if dry_run:
-            return "预演无可用离线通知"
-        for root in roots:
-            helper = root / "sendNotify.js"
-            if helper.is_file():
-                code = invoke(["node", "-e", _JAVASCRIPT_NOTIFY, str(helper), title, body])
-                if code != 3:
-                    return "已调用青龙通知" if code == 0 else "青龙通知失败"
+        for command in commands():
+            code = subprocess.run(
+                command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                env=env, timeout=20, check=False,
+            ).returncode
+            if code != 3:
+                return "已调用青龙通知" if code == 0 else "青龙通知失败"
     except (OSError, ValueError, subprocess.SubprocessError):
         return "青龙通知失败"
     return "未找到青龙通知组件"
@@ -2429,16 +2192,16 @@ def validate_account(account: Account) -> None:
 
 
 def run_account(
-    index: int, entry: Union[Account, DoubaoError], action: str, dry_run: bool,
+    entry: Union[Account, DoubaoError], action: str, dry_run: bool,
     custom: Optional[DailyCustomRequest] = None,
 ) -> Tuple[str, bool, str]:
-    started = time.monotonic()
     timeline = Timeline()
     client: Optional[DoubaoClient] = None
     result: Optional[Dict[str, Any]] = None
     error: Optional[DoubaoError] = None
     account = entry if isinstance(entry, Account) else None
-    log("╭─ 👤 账号 %d" % index)
+    secrets = account_secret_values(account)
+    details = []
 
     outcome = "failed"
     configured = False
@@ -2447,19 +2210,21 @@ def run_account(
             if isinstance(entry, DoubaoError):
                 raise entry
             validate_account(entry)
+            campaign_endpoint = custom is not None and custom.uses_campaign_endpoint()
+            if campaign_endpoint:
+                parse_cookie(entry.cookie)
         configured = True
         if dry_run:
-            timeline.number += 1
-            log("   [%02d 执行计划] ⏭️ 配置校验通过，跳过%s请求和签到台账写入，用时 0.00 秒" % (
-                timeline.number, "签到与回查" if action == "claim" else "活动查询",
-            ))
+            planned = {
+                "query": "活动查询", "claim": "签到与回查", "campaign": "天天领额度签到", "custom": "自定义签到",
+            }[action]
+            timeline.report("执行计划", ICONS["skipped"], time.monotonic(), f"配置校验通过，预演{planned}")
             outcome = "skipped"
+            details.append(f"配置校验通过，预演{planned}")
         else:
-            if custom is not None and not custom.uses_campaign_endpoint():
+            if custom is not None and not campaign_endpoint:
                 result = daily_custom_sign(entry, custom, timeline)
             elif action in ("campaign", "custom"):
-                if custom is not None:
-                    parse_cookie(entry.cookie)
                 client = DailyCampaignClient(entry, timeline=timeline, custom=custom)
                 result = claim_daily(client, campaign_group=V3_GROUP)
             else:
@@ -2474,30 +2239,28 @@ def run_account(
                     outcome = "success"
                 elif status in ("done", "already"):
                     outcome = "already"
-            with timeline.stage("核对签到状态与奖励"):
-                log("   %s %s，%s" % (ICONS[outcome], status, result["message"]))
-                if result.get("points") is not None:
-                    log("   🎁 奖励额度 %s" % result["points"])
-                if result.get("streak") is not None:
-                    log("   🔥 连续签到 %s 天" % result["streak"])
-                if result.get("retry_at") is not None:
-                    retry = datetime.fromtimestamp(result["retry_at"] / 1000, BEIJING_TZ)
-                    log("   建议从北京时间 %s 起回查" % retry.strftime("%H:%M:%S"))
-                if isinstance(client, DailyCampaignClient):
-                    for name, value in client.reported.items():
-                        log(f"   📋 {name} {value}")
-                if outcome == "failed":
-                    raise DoubaoError(result["message"])
+            verified_at = time.monotonic()
+            details.append(redact_sensitive_text(result["message"], secrets))
+            if checked is True or (action == "query" and checked is False):
+                details.append(f"今日签到 {'已完成' if checked else '未完成'}")
+            for key, label, unit in (("points", "奖励额度", ""), ("streak", "连续签到", " 天")):
+                value = result.get(key)
+                if value is not None and str(value) not in secrets:
+                    details.append(f"{label} {value}{unit}")
+            if result.get("retry_at") is not None:
+                retry = datetime.fromtimestamp(result["retry_at"] / 1000, BEIJING_TZ)
+                details.append(f"建议从北京时间 {retry:%H:%M:%S} 起回查")
+            if isinstance(client, DailyCampaignClient):
+                for name, value in client.reported.items():
+                    if str(value) not in secrets:
+                        details.append(f"{name} {value}")
+            timeline.report("核对签到状态与奖励", ICONS[outcome], verified_at, status)
     except DoubaoError as failure:
-        if result is None:
-            error = failure
-            log("   ❌ %s" % redact_sensitive_text(failure, account_secret_values(account)))
+        error = failure
     except (OSError, ValueError, TypeError):
         error = DoubaoError("本地配置、签到台账或服务数据异常")
-        log("   ❌ %s" % error)
     except Exception:
         error = DoubaoError("运行发生意外错误")
-        log("   ❌ %s" % error)
     finally:
         if client is not None:
             try:
@@ -2507,15 +2270,11 @@ def run_account(
 
     if error is not None:
         outcome = "failed"
+        details.insert(0, redact_sensitive_text(error, secrets))
     if not dry_run and configured and account is not None and client is not None:
         pending = ledger_pending_state(account_ledger_key(account), STATE_FILE)
         log_diagnostic(account, action, client, pending, result, error)
-    log("╰─ 账号 %d 统计  总任务 1，成功 %d，已完成 %d，跳过 %d，失败 %d，用时 %.2f 秒" % (
-        index, outcome == "success", outcome == "already", outcome == "skipped",
-        outcome == "failed", time.monotonic() - started,
-    ))
-    reason = str(error) if error else (result or {}).get("message", "")
-    return outcome, configured, redact_sensitive_text(reason, account_secret_values(account))
+    return outcome, configured, " · ".join(details)
 
 
 class TaskParser(argparse.ArgumentParser):
@@ -2525,7 +2284,7 @@ class TaskParser(argparse.ArgumentParser):
 
 def main() -> int:
     started = time.monotonic()
-    start_time = datetime.now(BEIJING_TZ)
+    start_time = datetime.now().astimezone()
     dry_run = os.getenv("DOUBAOWORK_DRY_RUN", "").strip().lower() in TRUTHY
     if "--legacy-daily" in sys.argv[1:]:
         dry_run = dry_run or daily_setting("DOUBAO_DRY_RUN").lower() in TRUTHY
@@ -2567,6 +2326,8 @@ def main() -> int:
             raise DoubaoError("DOUBAOWORK_MODE 仅接受 query 或 claim")
         if not legacy_daily:
             doubao_origin(BASE_URL)
+            if action == "claim" and agw_param_enabled():
+                agw_aid()
         selected = list(enumerate(load_accounts(legacy_daily, custom is not None), 1))
         if not selected:
             raise DoubaoError("请设置 DOUBAOWORK_COOKIES，格式为每行一个 Cookie，可加备注和竖线")
@@ -2579,79 +2340,105 @@ def main() -> int:
     except DoubaoError as error:
         config_error = str(error)
 
-    log("=" * 48)
-    log("🫘 " + ("豆包天天领额度签到" if legacy_daily else TASK_NAME))
-    log("开始时间 %s（北京时间）" % start_time.strftime("%Y-%m-%d %H:%M:%S"))
-    log("运行模式 %s，计划%s" % ("断网预演" if dry_run else "正式执行", {
-        "claim": "签到与回查", "custom": "自定义签到", "campaign": "天天领额度签到",
-    }.get(action, "查询")))
-    log("账号总数 %d" % len(selected))
+    title = "豆包天天领额度签到" if legacy_daily else TASK_NAME
+    account_total = len(selected)
+    print(f"==== {title} 开始 ====")
+    print(f"开始时间：{start_time:%Y-%m-%d %H:%M:%S}")
+    print(f"运行模式：{'断网预演' if dry_run else '正式执行'}")
+    print(f"账号数量：{account_total}")
     timeline = Timeline()
     try:
-        with timeline.stage("核对运行配置"):
+        with timeline.stage("核对运行配置") as details:
             if config_error is not None:
+                details.append(config_error)
                 raise DoubaoError(config_error)
-    except DoubaoError as error:
-        log("   ❌ %s" % error)
+    except DoubaoError:
+        pass
 
-    counts = dict.fromkeys(("success", "already", "skipped", "failed"), 0)
+    counts = dict.fromkeys(OUTCOME_LABELS, 0)
     configuration_failures = 0
-    labels = {"success": "成功", "already": "已完成", "skipped": "跳过", "failed": "失败"}
-    account_details = [f"⏭️ 账号 {index} 重复配置，保留首次定义" for index in duplicates]
-    for detail in account_details:
-        log(detail)
-    _ql_human_log.account_plan(selected)
+    account_details = []
+    if duplicates:
+        log(f"⏭️ 合并重复账号配置 {len(duplicates)} 条")
     for ordinal, (index, entry) in enumerate(selected, 1):
-        log(f"▶️ 正在处理账号 {ordinal}/{len(selected)}")
-        outcome, configured, reason = run_account(index, entry, action, dry_run, custom)
+        print(f"==== 账号 {ordinal}/{account_total} 开始 ====")
+        account_start = time.monotonic()
+        outcome, configured, reason = run_account(entry, action, dry_run, custom)
         counts[outcome] += 1
-        account_details.append(f"{ICONS[outcome]} 账号 {index} · {labels[outcome]}" + (f" · {reason}" if reason else ""))
-        log(f"📊 账号进度 {ordinal}/{len(selected)} ({ordinal * 100 // len(selected)}%)")
+        detail = f"{ICONS[outcome]} 账号 {ordinal} · {OUTCOME_LABELS[outcome]}"
+        if reason:
+            detail += f" · {reason}"
+        account_details.append(detail)
+        config_index = f" · 配置序号 {index}" if index != ordinal else ""
+        log(f"{detail}{config_index} · 耗时 {time.monotonic() - account_start:.2f} 秒")
+        log("账号任务统计 · 总数：1" + "".join(
+            f" · {label} {int(key == outcome)}" for key, label in OUTCOME_LABELS.items()
+        ))
+        print(f"==== 账号 {ordinal}/{account_total} 完成 ====")
+        if ordinal % 10 == 0 or ordinal == account_total:
+            log(f"📊 账号进度：{ordinal}/{account_total} ({ordinal * 100 / account_total:.1f}%)")
         if not configured:
             configuration_failures += 1
 
-    account_total = len(selected)
-    account_ok = counts["success"] + counts["already"] + counts["skipped"]
+    verified = counts["success"] + counts["already"]
     if config_error is not None or (account_total and configuration_failures == account_total):
         status, status_text = "configuration-error", "配置错误"
     elif counts["failed"]:
-        status, status_text = ("partial-failure", "部分账号失败") if account_ok else ("failure", "失败")
+        status, status_text = ("partial-failure", "部分账号失败") if verified or counts["skipped"] else ("failure", "失败")
     elif dry_run:
-        status, status_text = "dry-run", "断网预演通过"
+        status, status_text = "dry-run", "断网预演"
     else:
         status, status_text = "success", "成功"
     exit_code = 0 if status in ("dry-run", "success") else 1
-    statistics = "账号总数 %d，成功 %d，失败 %d" % (account_total, account_ok, counts["failed"])
-    task_lines = [f"{ICONS[outcome]} {label} {counts[outcome]}" for outcome, label in labels.items()]
-    footer, _ = random_text(dry_run=dry_run or bool(config_error), timeout=3.0)
-    notice = [status_text, statistics, *task_lines, *account_details, footer]
-    with timeline.stage("处理青龙通知"):
-        try:
-            notification = notify_summary("\n".join(notice), dry_run, disabled, legacy_daily)
-        except Exception:
-            notification = "青龙通知失败"
-        log("   通知状态 %s" % notification)
 
-    finish = datetime.now(BEIJING_TZ)
+    active_task = NOTIFICATION_TASKS[2 if legacy_daily else int(action == "claim")]
+    task_details = {
+        name: {
+            "success": counts["success"] if name == active_task else 0,
+            "already_complete": counts["already"] if name == active_task else 0,
+            "skipped": counts["skipped"] if name == active_task else 0,
+            "failed": counts["failed"] if name == active_task else 0,
+        }
+        for name in NOTIFICATION_TASKS
+    }
+    footer, _ = random_text(dry_run=dry_run)
+    account_counts = [f"{ICONS[key]} {label}：{counts[key]}" for key, label in OUTCOME_LABELS.items()]
+    notice = [f"账号统计 · 总数：{account_total}", *account_counts, f"最终状态：{status_text}"]
+    if config_error:
+        notice.append(config_error)
+    for name, detail in task_details.items():
+        notice.append(
+            f"{name} · 成功 {detail['success']}，已完成 {detail['already_complete']}，"
+            f"跳过 {detail['skipped']}，失败 {detail['failed']}"
+        )
+    notice.extend(account_details)
+    notice.append(footer)
+    try:
+        notification = notify_summary("\n".join(notice), dry_run, disabled, legacy_daily)
+    except Exception:
+        notification = "青龙通知失败"
+
+    finish = datetime.now().astimezone()
     elapsed = round(time.monotonic() - started, 3)
-    log("-" * 48)
-    log(statistics)
-    log("子任务总数 %d，成功 %d，已完成 %d，跳过 %d，失败 %d" % (
-        account_total, counts["success"], counts["already"], counts["skipped"], counts["failed"],
-    ))
-    for line in task_lines:
-        log(line)
-    log("总耗时 %.2f 秒，通知状态 %s" % (elapsed, notification))
-    log("结束时间 %s（北京时间）" % finish.strftime("%Y-%m-%d %H:%M:%S"))
-    log("最终状态 %s" % status_text)
+    print("📊 === 汇总统计 ===")
+    print(f"任务统计 · 总数：{account_total}")
+    for line in account_counts:
+        print(line)
+    print(f"账号统计 · 总数：{account_total}")
+    for line in account_counts:
+        print(line)
+    print(f"通知状态：{notification}")
+    print(f"总耗时：{elapsed:.2f} 秒")
+    print(f"完成时间：{finish:%Y-%m-%d %H:%M:%S}")
+    print(f"最终状态：{status_text}")
     summary = {
         "status": status, "action": action, "dry_run": dry_run, "exit_code": exit_code,
-        "accounts": {"total": account_total, "succeeded": account_ok, "failed": counts["failed"]},
-        "tasks": {"total": account_total, **counts}, "notification": notification,
-        "started_at": start_time.isoformat(timespec="seconds"),
+        "accounts": {"total": account_total, "succeeded": verified, **counts},
+        "tasks": {"total": account_total, **counts}, "task_details": task_details,
+        "notification": notification, "started_at": start_time.isoformat(timespec="seconds"),
         "finished_at": finish.isoformat(timespec="seconds"), "duration_seconds": elapsed,
     }
-    _ql_log_print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
+    print("TASK_SUMMARY=" + json.dumps(summary, ensure_ascii=False, separators=(",", ":")), flush=True)
     print(footer, flush=True)
     return exit_code
 

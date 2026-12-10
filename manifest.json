@@ -22445,35 +22445,15 @@
           "DOUBAO_AUTH_KEYWORDS",
           "DOUBAO_RISK_KEYWORDS",
           "DOUBAO_SUCCESS_JSON_PATH",
-          "DOUBAO_DRY_RUN"
-        ],
-        "dryRunEnv": {
-          "DOUBAOWORK_DRY_RUN": "1"
-        },
-        "liveEnv": {
-          "DOUBAOWORK_MODE": "query"
-        },
-        "successPatterns": [
-          "最终状态 成功",
-          "^TASK_SUMMARY=.*\"status\":\"success\""
-        ],
-        "features": [
-          "查询豆包工作每日签到状态、奖励额度和连签天数。",
-          "支持指定账号执行和仅查询时探测指定活动组。",
-          "显式启用后提交每日签到，核验签到回执和官方当日状态。",
-          "保留待确认台账及旧版记录兼容，结果不明确时回查原任务，避免重复提交。",
-          "展示官方返回的公开账号身份，提供脱敏诊断、逐账号统计和机器可读汇总。",
-          "支持断网预演及可选的青龙通知。",
-          "原豆包天天领额度改为 python3 scripts/doubaowork_daily.py --legacy-daily，保留 23 9 * * *。规范脚本原定时 7 11 * * * 仍默认查询，只有显式 --claim 或 DOUBAOWORK_MODE=claim 才提交工作签到。",
-          "原自定义请求模式保留地址、方法、JSON 请求体、请求头、超时及成功判定，遇验证、限流或认证失败停止。",
-          "旧天天领额度也可配置 campaign 模式。已识别的豆包官方同活动写入共享待确认台账与回查逻辑。",
-          "各模式保留准确原始调度，兼容旧账号组及开关，输出每个账号、阶段结果和单行 TASK_SUMMARY。"
-        ],
-        "sideEffects": [
-          "显式启用签到后，可变更豆包工作当日签到状态并领取对应奖励。",
-          "签到模式可创建锁文件并写入或清理本地待确认台账。",
-          "启用且选中本任务时，经配置好的青龙通知组件发送脱敏汇总。",
-          "运行旧天天领额度任务时按兼容配置发送签到请求，可能变更原账号组的签到状态或活动额度。"
+          "DOUBAO_DRY_RUN",
+          "DOUBAOWORK_SEND_AGW_PARAM",
+          "DOUBAOWORK_AID",
+          "DOUBAOWORK_OS",
+          "DOUBAOWORK_REGION",
+          "DOUBAOWORK_DEVICE_PLATFORM",
+          "DOUBAOWORK_VERSION_CODE",
+          "DOUBAOWORK_LANGUAGE",
+          "DOUBAOWORK_PKG_TYPE"
         ],
         "requiredEnvAlternatives": {
           "DOUBAOWORK_COOKIES": [
@@ -22482,7 +22462,35 @@
             "DOUBAO_COOKIE",
             "COOKIE"
           ]
-        }
+        },
+        "requiredEnvAlternativeGroups": {},
+        "dryRunEnv": {
+          "DOUBAOWORK_DRY_RUN": "1"
+        },
+        "liveEnv": {
+          "DOUBAOWORK_MODE": "query"
+        },
+        "successPatterns": [
+          "最终状态：成功"
+        ],
+        "features": [
+          "默认查询豆包工作当天签到状态、奖励额度和连签天数，可用 --only 选择从一开始计数的账号序号。",
+          "常规查询未返回活动组时，可按配置探测官方活动详情。",
+          "显式启用工作签到后提交一次，并用签到回执与官方当日状态核验结果。",
+          "兼容旧版待确认台账；异常结果保留记录，再次运行回查原任务。",
+          "工作模式可选附加上游活动通用参数，沿用同一账号的会话上下文。",
+          "旧天天领额度模式保留自定义官方请求及其方法、请求体、请求头、超时、重试和业务判定设置。",
+          "旧天天领额度可切换至内置活动模式，查询当前额度与任务状态。已识别的同一官方签到请求共享台账及回查。",
+          "显示官方公开账号身份、脱敏诊断、逐账号与逐任务统计，输出单行机器摘要。",
+          "支持断网预演和可选青龙汇总通知，日志与通知正文共用同一句文案。",
+          "工作任务维持 7 11 * * *，旧天天领额度使用 python3 scripts/doubaowork_daily.py --legacy-daily，维持 23 9 * * *。"
+        ],
+        "sideEffects": [
+          "显式开启工作签到后，可变更豆包工作当日签到状态并领取相应奖励。",
+          "运行旧天天领额度任务时，按原账号范围发送已配置的官方签到请求，可能变更当日签到状态及活动额度。",
+          "使用官方签到流程时，可创建锁文件并写入或清理本地待确认台账。",
+          "正式执行且启用本任务的通知时，向已配置的青龙通知渠道发送一次脱敏汇总。"
+        ]
       },
       "postReview": {
         "decision": "pending",
@@ -22490,23 +22498,23 @@
       },
       "displayName": "豆包工作每日奖励",
       "path": "scripts/doubaowork_daily.py",
-      "sha256": "f0b84ec35ea2790e2ff7456a832d2e77a3a132c68bf97686953c209ae706f6ec",
+      "sha256": "76f70b058b061d9271ad86b184182977edec70374c040d2338c02ac99bf507f6",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "L0NE-6/DoubaoWork-Daily",
         "branch": "main",
-        "commit": "4617498e4d06f0eda7f0c687db1530ff27ee3d8f",
+        "commit": "14e058f930c04824d9e3d525077924350fbfa32a",
         "originalPath": "doubaowork_daily.py",
         "related": [
           {
             "catalogId": "0a93daa97a4210b7",
-            "sha256": "4609f578f2f65631a0094a81fb6c719cc1f285d257fe212d682eab7de47f600a",
+            "sha256": "176e0aa842947137138faf15a1b7c61344b7a42e5c606ab90ccb31dbb5dae04b",
             "repository": "L0NE-6/DoubaoWork-Daily",
             "url": "https://github.com/L0NE-6/DoubaoWork-Daily",
             "branch": "main",
-            "commit": "4617498e4d06f0eda7f0c687db1530ff27ee3d8f",
+            "commit": "14e058f930c04824d9e3d525077924350fbfa32a",
             "originalPath": "tests/test_doubaowork_core.py",
             "license": "MIT"
           },
@@ -22542,7 +22550,7 @@
           "name": "DOUBAOWORK_COOKIE",
           "required": false,
           "sensitive": true,
-          "howToGet": "沿用旧的单账号配置。从浏览器开发者工具的网络面板复制官方请求的完整 Cookie 请求头值。",
+          "howToGet": "沿用旧的单账号配置。从浏览器开发者工具的网络面板复制官方请求的完整 Cookie 请求头值。旧天天领额度活动模式仅在旧账号变量为空时读取。",
           "format": "填写一个完整 Cookie 值或单行 JSON Cookie，无需备注。至少含 sessionid 或 sessionid_ss。",
           "aliasOf": "DOUBAOWORK_COOKIES"
         },
@@ -22550,7 +22558,7 @@
           "name": "DOUBAOWORK_ACCOUNTS_FILE",
           "required": false,
           "sensitive": true,
-          "howToGet": "已有本地 JSON 账号文件时可填写其路径。Cookie 从官方请求获取，账号级会话参数取自同一登录环境。请保护文件权限。",
+          "howToGet": "已有本地 JSON 账号文件时可填写其路径。Cookie 从官方请求获取，账号级会话参数取自同一登录环境。请保护文件权限。旧天天领额度活动模式仅在旧账号变量为空时读取。",
           "format": "本地 JSON 文件路径。顶层为账号对象数组或含 accounts 数组的对象。每个对象提供 cookie、cookieHeader 或 cookie_header，可选备注、浏览器标识、客户端版本、设备标识、网页标识、指纹及代理。",
           "aliasOf": "DOUBAOWORK_COOKIES"
         },
@@ -22593,7 +22601,7 @@
           "name": "DOUBAOWORK_USER_AGENT",
           "required": false,
           "sensitive": false,
-          "howToGet": "按需从同一登录环境的官方请求头复制 User-Agent。",
+          "howToGet": "按需从豆包官方请求头复制同一登录环境的 User-Agent，包含该环境原有的客户端标识。",
           "format": "一个完整的浏览器标识请求头值。"
         },
         {
@@ -22670,7 +22678,7 @@
           "name": "DOUBAO_COOKIE",
           "required": false,
           "sensitive": true,
-          "howToGet": "沿用旧豆包天天领额度的浏览器 Cookie，仅供 --legacy-daily 使用，防止扩大旧定时任务的账号范围。",
+          "howToGet": "沿用旧豆包天天领额度的浏览器 Cookie，仅供 --legacy-daily 使用。没有旧账号配置时按所选旧模式读取规范配置。",
           "format": "每行一个完整 Cookie，格式为若干以分号分隔的名称=值",
           "aliasOf": "DOUBAOWORK_COOKIES"
         },
@@ -22678,7 +22686,7 @@
           "name": "COOKIE",
           "required": false,
           "sensitive": true,
-          "howToGet": "沿用旧豆包天天领额度的浏览器 Cookie，仅供 --legacy-daily 使用，防止扩大旧定时任务的账号范围。",
+          "howToGet": "沿用更早的旧豆包天天领额度 Cookie。仅在 --legacy-daily 且 DOUBAO_COOKIE 为空时读取。",
           "format": "每行一个完整 Cookie",
           "aliasOf": "DOUBAOWORK_COOKIES"
         },
@@ -22700,15 +22708,15 @@
           "name": "DOUBAO_CHECKIN_URL",
           "required": false,
           "sensitive": true,
-          "howToGet": "仅 --legacy-daily 自定义模式必填。使用自己的豆包官方活动请求地址；保留已有用户显式配置。",
-          "format": "建议使用完整的 HTTPS 地址，兼容 HTTP"
+          "howToGet": "仅 --legacy-daily 的自定义模式需要。登录豆包后，在开发者工具的网络面板复制该活动的官方签到请求地址。",
+          "format": "完整的豆包官方 HTTPS 地址，主机为 www.doubao.com 或 doubao.com。"
         },
         {
           "name": "CHECKIN_URL",
           "required": false,
           "sensitive": true,
           "howToGet": "与 DOUBAO_CHECKIN_URL 的获取方法相同。仅在默认自定义模式且 DOUBAO_CHECKIN_URL 为空时读取。",
-          "format": "完整的 HTTP 或 HTTPS 地址",
+          "format": "完整的豆包官方 HTTPS 地址，主机为 www.doubao.com 或 doubao.com。",
           "aliasOf": "DOUBAO_CHECKIN_URL"
         },
         {
@@ -22716,7 +22724,7 @@
           "required": false,
           "sensitive": false,
           "howToGet": "默认自定义模式从网络面板查看签到请求的方法，默认 POST。",
-          "format": "填写 GET、POST 或 PUT"
+          "format": "填写 GET、POST 或 PUT，默认 POST。"
         },
         {
           "name": "DOUBAO_CHECKIN_BODY",
@@ -22730,21 +22738,21 @@
           "required": false,
           "sensitive": true,
           "howToGet": "从网络面板复制确有需要的附加请求头。各账号共用，Cookie 以账号行为准；内置活动模式使用固定官方主机。",
-          "format": "用 JSON 对象填写请求头名称与值"
+          "format": "用 JSON 对象填写请求头名称与值。自定义 Host 如有设置须匹配官方请求地址，活动模式由脚本选择 Host。"
         },
         {
           "name": "DOUBAO_USER_AGENT",
           "required": false,
           "sensitive": false,
           "howToGet": "可选。自定义 User-Agent；缺省使用内置桌面 Chrome UA。",
-          "format": "浏览器请求头中 User-Agent 的字符串"
+          "format": "完整的浏览器 User-Agent 请求头值。"
         },
         {
           "name": "DOUBAO_TIMEOUT",
           "required": false,
           "sensitive": false,
           "howToGet": "单次 HTTP 超时秒数，默认 20。",
-          "format": "数字 3~120"
+          "format": "介于 3 和 120 之间的秒数。"
         },
         {
           "name": "DOUBAO_RETRY",
@@ -22799,36 +22807,92 @@
           "name": "DOUBAO_DRY_RUN",
           "required": false,
           "sensitive": false,
-          "howToGet": "设为 1、true、yes 或 on 开启完全断网预演。已启用的青龙通知也只在本地预演。",
-          "format": "1/true/yes/on",
+          "howToGet": "仅旧天天领额度任务沿用此开关。设为 1 开启完全断网预演。",
+          "format": "支持 1、true、yes 或 on。",
           "aliasOf": "DOUBAOWORK_DRY_RUN"
+        },
+        {
+          "name": "DOUBAOWORK_SEND_AGW_PARAM",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "需要验证活动通用参数时设为 1，仅适用于工作模式的新签到提交，随官方请求发送；默认关闭。",
+          "format": "填写 1 开启，0 关闭。"
+        },
+        {
+          "name": "DOUBAOWORK_AID",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选，仅开启活动通用参数时读取。从同一登录环境的豆包官方活动请求核对应用编号，缺省为 497858。",
+          "format": "填写正整数。"
+        },
+        {
+          "name": "DOUBAOWORK_OS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选，仅开启活动通用参数时读取。从同一登录环境的豆包官方活动请求核对操作系统标识，缺省为 windows。",
+          "format": "填写一个操作系统标识。"
+        },
+        {
+          "name": "DOUBAOWORK_REGION",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选，仅开启活动通用参数时读取。从同一登录环境的豆包官方活动请求核对地区标识，缺省为 cn。",
+          "format": "填写一个地区标识。"
+        },
+        {
+          "name": "DOUBAOWORK_DEVICE_PLATFORM",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选，仅开启活动通用参数时读取。从同一登录环境的豆包官方活动请求核对设备平台标识，缺省为 web。",
+          "format": "填写一个设备平台标识。"
+        },
+        {
+          "name": "DOUBAOWORK_VERSION_CODE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选，仅开启活动通用参数时读取。从同一登录环境的豆包官方活动请求核对版本代码，缺省为 0。",
+          "format": "填写一个版本代码。"
+        },
+        {
+          "name": "DOUBAOWORK_LANGUAGE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选，仅开启活动通用参数时读取。从同一登录环境的豆包官方活动请求核对语言标识，缺省为 zh。",
+          "format": "填写一个语言标识。"
+        },
+        {
+          "name": "DOUBAOWORK_PKG_TYPE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选，仅开启活动通用参数时读取。从同一登录环境的豆包官方活动请求核对包类型，缺省为 web。",
+          "format": "填写一个包类型标识。"
         }
       ],
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "每行一个账号，账号文件、多行主变量、旧单账号变量依次读取。同一会话首项优先。旧定时保留自己的 DOUBAO_COOKIE 账号范围，只有旧变量为空才使用规范账号配置。"
+        "rule": "每个非空行一个账号。工作模式依次读取账号文件、多行规范变量和旧单账号变量，同一会话仅运行一次。旧天天领额度任务优先读取 DOUBAO_COOKIE，缺省才读取 COOKIE；都为空时自定义模式仅回退到 DOUBAOWORK_COOKIES，活动模式按工作模式读取规范配置。"
       },
       "dependencies": [
         "requests"
       ],
       "features": [
-        "查询豆包工作每日签到状态、奖励额度和连签天数。",
-        "支持指定账号执行和仅查询时探测指定活动组。",
-        "显式启用后提交每日签到，核验签到回执和官方当日状态。",
-        "保留待确认台账及旧版记录兼容，结果不明确时回查原任务，避免重复提交。",
-        "展示官方返回的公开账号身份，提供脱敏诊断、逐账号统计和机器可读汇总。",
-        "支持断网预演及可选的青龙通知。",
-        "原豆包天天领额度改为 python3 scripts/doubaowork_daily.py --legacy-daily，保留 23 9 * * *。规范脚本原定时 7 11 * * * 仍默认查询，只有显式 --claim 或 DOUBAOWORK_MODE=claim 才提交工作签到。",
-        "原自定义请求模式保留地址、方法、JSON 请求体、请求头、超时及成功判定，遇验证、限流或认证失败停止。",
-        "旧天天领额度也可配置 campaign 模式。已识别的豆包官方同活动写入共享待确认台账与回查逻辑。",
-        "各模式保留准确原始调度，兼容旧账号组及开关，输出每个账号、阶段结果和单行 TASK_SUMMARY。"
+        "默认查询豆包工作当天签到状态、奖励额度和连签天数，可用 --only 选择从一开始计数的账号序号。",
+        "常规查询未返回活动组时，可按配置探测官方活动详情。",
+        "显式启用工作签到后提交一次，并用签到回执与官方当日状态核验结果。",
+        "兼容旧版待确认台账；异常结果保留记录，再次运行回查原任务。",
+        "工作模式可选附加上游活动通用参数，沿用同一账号的会话上下文。",
+        "旧天天领额度模式保留自定义官方请求及其方法、请求体、请求头、超时、重试和业务判定设置。",
+        "旧天天领额度可切换至内置活动模式，查询当前额度与任务状态。已识别的同一官方签到请求共享台账及回查。",
+        "显示官方公开账号身份、脱敏诊断、逐账号与逐任务统计，输出单行机器摘要。",
+        "支持断网预演和可选青龙汇总通知，日志与通知正文共用同一句文案。",
+        "工作任务维持 7 11 * * *，旧天天领额度使用 python3 scripts/doubaowork_daily.py --legacy-daily，维持 23 9 * * *。"
       ],
       "sideEffects": [
-        "显式启用签到后，可变更豆包工作当日签到状态并领取对应奖励。",
-        "签到模式可创建锁文件并写入或清理本地待确认台账。",
-        "启用且选中本任务时，经配置好的青龙通知组件发送脱敏汇总。",
-        "运行旧天天领额度任务时按兼容配置发送签到请求，可能变更原账号组的签到状态或活动额度。"
+        "显式开启工作签到后，可变更豆包工作当日签到状态并领取相应奖励。",
+        "运行旧天天领额度任务时，按原账号范围发送已配置的官方签到请求，可能变更当日签到状态及活动额度。",
+        "使用官方签到流程时，可创建锁文件并写入或清理本地待确认台账。",
+        "正式执行且启用本任务的通知时，向已配置的青龙通知渠道发送一次脱敏汇总。"
       ],
       "review": {
         "staticPassed": true,
@@ -22841,20 +22905,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/1c1e358994056868",
-        "candidateSha256": "1564d502fe85f487c9c52bb0cdbe5c09b336244dda1b8beb3c6930af9d3b0061"
+        "candidateSha256": "ebd39032c1fe915c8a86fe8fc10966fc2a4d28a0a99d832183794dcf2d82b1dd"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "1564d502fe85f487c9c52bb0cdbe5c09b336244dda1b8beb3c6930af9d3b0061",
-        "releaseSha256": "f0b84ec35ea2790e2ff7456a832d2e77a3a132c68bf97686953c209ae706f6ec",
+        "validatedSha256": "ebd39032c1fe915c8a86fe8fc10966fc2a4d28a0a99d832183794dcf2d82b1dd",
+        "releaseSha256": "76f70b058b061d9271ad86b184182977edec70374c040d2338c02ac99bf507f6",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:10.640914+00:00",
+          "approvedAt": "2026-12-10T04:15:50.976629+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "1564d502fe85f487c9c52bb0cdbe5c09b336244dda1b8beb3c6930af9d3b0061",
-          "toCandidateSha256": "f0b84ec35ea2790e2ff7456a832d2e77a3a132c68bf97686953c209ae706f6ec",
+          "fromCandidateSha256": "ebd39032c1fe915c8a86fe8fc10966fc2a4d28a0a99d832183794dcf2d82b1dd",
+          "toCandidateSha256": "76f70b058b061d9271ad86b184182977edec70374c040d2338c02ac99bf507f6",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

@@ -23,13 +23,13 @@
 
 ## 环境变量与参数
 
-每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `KUROBBS_ACCOUNTS`
 
-- 必填：是（也可设置 `kurobbs` 或 `KURO_ACCOUNTS` 或 `KURO_TOKEN` 或 `TOKEN` 或 `QL_CHECKIN_ACCOUNTS`）
+- 必填：是（也可设置 `QL_CHECKIN_ACCOUNTS`）
 - 敏感：是
 - 获取或设置：使用本人从库街区官方 App 或官网正常登录取得的 Token。自带设备字段时填写本人会话的原值。
 - 填写格式：每行一个 Token、社区 UID|Token，或 JSON 对象。JSON 可填写 token、uid、devcode、distinct_id、source、version、games。

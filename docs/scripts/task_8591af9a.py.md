@@ -20,13 +20,13 @@
 
 ## 环境变量与参数
 
-每项必选配置可使用条目列出的任一种填写方式，成组变量须一并填写。敏感值不得写入脚本、订阅地址或公开日志。
+先配置必选参数再运行；条目注明的兼容变量可以替代规范变量。缺少任一必选参数及其全部兼容变量时任务会失败。敏感值不得写入脚本、订阅地址或公开日志。
 
 ### 必选参数
 
 ### `BD2_ACCESS_TOKEN`
 
-- 必填：是（也可设置 `BD2_TOKEN`）
+- 必填：是
 - 敏感：是
 - 获取或设置：登录 https://webshop.browndust2.global/CT/（可用 Google 账号），按 F12 打开开发者工具 → Console，执行 JSON.parse(localStorage.getItem("session-storage")).state.session.accessToken，将返回的 accessToken 写入青龙环境变量。不要把 Token 发给他人或写入公开仓库、日志、通知。
 - 填写格式：每个非空行一个账号的 Bearer accessToken；不要用 &、@ 或其他符号分隔账号。行首可带 Bearer 前缀（会自动去掉）。以 # 开头的行忽略。去除 Bearer 前缀和行首尾空白后，完全相同的有效 accessToken 只处理一次。
