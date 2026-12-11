@@ -1487,6 +1487,14 @@
 <td><a href="../scripts/longhu.py.md">longhu.py.md</a>（<code>docs/scripts/longhu.py.md</code>）</td>
 </tr>
 <tr>
+<td nowrap>Loomy 每日积分签到</td>
+<td><code>scripts/loomy_checkin.py</code></td>
+<td><code>python3 scripts/loomy_checkin.py</code></td>
+<td nowrap>41 8 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/loomy_checkin.py.md">loomy_checkin.py.md</a>（<code>docs/scripts/loomy_checkin.py.md</code>）</td>
+</tr>
+<tr>
 <td nowrap>Loomy 每日积分与新手任务</td>
 <td><code>scripts/loomy_daily.py</code></td>
 <td><code>python3 scripts/loomy_daily.py</code></td>
