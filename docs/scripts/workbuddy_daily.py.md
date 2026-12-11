@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/workbuddy_daily.py`
 - 青龙命令：`python3 scripts/workbuddy_daily.py`
 - 建议 Cron：`59 7,12 * * *`
-- 发布哈希：`3d5fb05f7a471ac42e731e74725ebb5826934f2bd98d556e9076c3efc5015ca6`
+- 发布哈希：`30791c96e6d981e3af057c6ad59eaa1accb074e750800a9e9fb8bb77bfcf5890`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -461,6 +461,13 @@
 - 获取或设置：从本人已登录的 WorkBuddy 国内版官方请求中取得 Authorization 的 Bearer 访问令牌。令牌失效后重新登录获取。
 - 填写格式：仅用于 --probe、--doctor 和 --streak-status。每个非空行一个国内版明文访问令牌，可带 Bearer 前缀；不得填写刷新令牌或加密信封。与维护版国内凭据可同批查询。
 
+### `WORKBUDDY_API_BASE`
+
+- 必填：否
+- 敏感：否
+- 获取或设置：一般无需设置；若本人官方桌面会话的签到请求不使用默认 copilot.tencent.com，可填写与其一致的 HTTPS 根地址。
+- 填写格式：须为 www.codebuddy.cn、www.workbuddy.cn 或 copilot.tencent.com；与 WB_DOMAIN 系列并存时本变量优先。
+
 ## 参数获取方法
 
 完整获取说明已写在上方各变量条目中。禁止使用来源不明的第三方提取页，或把凭据粘贴到聊天、Issue 与公开日志。
@@ -471,7 +478,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `3d5fb05f7a471ac42e731e74725ebb5826934f2bd98d556e9076c3efc5015ca6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
+SHA-256 `30791c96e6d981e3af057c6ad59eaa1accb074e750800a9e9fb8bb77bfcf5890`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
 
 ## 副作用与风险
 

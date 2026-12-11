@@ -59,6 +59,8 @@
 # 同应用接口与回执参考：libaiabcd/workbuddy-credit-keeper，buddy-checkin.js（MIT）。
 # --wb-signin --check 只读查询；活动截止时间及领取回执字段沿用该入口的脱敏输出。
 # --daily-checkin 支持长效令牌、--check-only 只读状态和 --diagnose 凭据及状态自检。
+# 合并参考：95junminhuang/workbuddy-daily-credits，scripts/claim_daily_credit.py（MIT）。
+# 兼容 WORKBUDDY_API_BASE；登录回退优先 WORKBUDDY_AUTH_FILE 与最近更新的 CodeBuddyExtension *.info。
 # 本人从官方授权登录响应取得明文 refreshToken；加密信封不可直接作为凭据。
 # WB_DAILY_CHECKIN_TOKEN 每行 JSON 可传 refreshToken、token、expiresAt 及配套身份字段；
 # 兼容 WB_REFRESH_TOKEN，每个非空行一个长效令牌。只配置该旧变量时可直接运行。
@@ -5786,6 +5788,33 @@ def daily__login_path(home=None, platform=daily_sys.platform):
     paths.append(home / '.workbuddy' / 'auth' / 'workbuddy-desktop.info')
     return paths
 
+def daily__candidate_auth_files():
+    seen = set()
+    override = daily_os.environ.get('WORKBUDDY_AUTH_FILE', '').strip()
+    if override:
+        path = daily_Path(override).expanduser()
+        seen.add(path)
+        yield path
+    for path in daily__login_path():
+        if path in seen:
+            continue
+        seen.add(path)
+        yield path
+    if daily_sys.platform == 'darwin':
+        glob_root = daily_Path.home() / 'Library/Application Support/CodeBuddyExtension/Data/Public/auth'
+        if glob_root.is_dir():
+            candidates = []
+            for path in glob_root.glob('*.info'):
+                if path in seen:
+                    continue
+                try:
+                    candidates.append((path.stat().st_mtime, path))
+                except OSError:
+                    continue
+            for _, path in sorted(candidates, key=lambda item: item[0], reverse=True):
+                seen.add(path)
+                yield path
+
 def daily__read_token(path):
     if path.is_symlink():
         raise ValueError('登录文件不能是符号链接')
@@ -5811,7 +5840,7 @@ def daily__read_token(path):
 
 def daily_local_login():
     data = None
-    for path in daily__login_path():
+    for path in daily__candidate_auth_files():
         if path.is_symlink():
             continue
         if daily_Path(f'{path}.logged-out').exists():
@@ -5824,8 +5853,12 @@ def daily_local_login():
             continue
         break
     if data is None:
-        tried = ' | '.join((str(p) for p in daily__login_path()))
-        raise ValueError(f'未找到登录文件，已尝试：{tried}')
+        tried = []
+        for path in daily__candidate_auth_files():
+            label = str(path)
+            if label not in tried:
+                tried.append(label)
+        raise ValueError(f'未找到登录文件，已尝试：{" | ".join(tried)}')
     return data
 
 
@@ -5918,6 +5951,16 @@ def daily_credentials(line, *, from_local_file=False):
         raise ValueError('令牌为空')
     daily_SECRETS.extend(cred[k] for k in ('token', 'refresh', 'org', 'domain') if cred.get(k))
     return cred
+
+def daily_host_from_desktop(data):
+    auth = data.get('auth') if isinstance(data.get('auth'), dict) else {}
+    endpoint = str(auth.get('endpoint') or '').strip().rstrip('/')
+    if endpoint:
+        return daily_compat_base(default=endpoint)
+    api_base = daily_os.environ.get('WORKBUDDY_API_BASE', '').strip().rstrip('/')
+    if api_base:
+        return daily_compat_base(default=api_base)
+    return daily_compat_base(default='https://copilot.tencent.com')
 
 def daily_post(url, headers, readonly=False, allow_already=False):
     if any((daily_os.getenv(key, '').strip().lower() in daily_TRUE for key in ('WB_DAILY_CHECKIN_DRY_RUN', 'WORKBUDDY_DRY_RUN'))):
@@ -6038,7 +6081,7 @@ def daily_number(*values):
 
 def daily_compat_base(default=daily_HOST):
     configured = next((os.getenv(key, '').strip() for key in
-                       ('WB_DOMAIN', 'WORKBUDDY_DOMAIN', 'WORKBUDDY_AUTH_DOMAIN')
+                       ('WORKBUDDY_API_BASE', 'WB_DOMAIN', 'WORKBUDDY_DOMAIN', 'WORKBUDDY_AUTH_DOMAIN')
                        if os.getenv(key, '').strip()), '')
     if not configured:
         return default
@@ -6328,8 +6371,10 @@ def daily_run():
                 break
         if not rows and (not dry):
             try:
-                rows = [daily_local_login()]
+                session_data = daily_local_login()
+                rows = [session_data]
                 from_local_file = True
+                host = daily_host_from_desktop(session_data)
             except (ValueError, OSError):
                 raise ValueError('请设置 WB_DAILY_CHECKIN_TOKEN；本机兼容登录文件不可用') from None
         if not rows:

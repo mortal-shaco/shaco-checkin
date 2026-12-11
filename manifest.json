@@ -73693,7 +73693,8 @@
           "WORKBUDDY_EXPERT_MODEL",
           "WORKBUDDY_SIGNIN_AUTH_FILES",
           "WB_AUTH_DIR",
-          "GAOREN_ACCESS_TOKEN"
+          "GAOREN_ACCESS_TOKEN",
+          "WORKBUDDY_API_BASE"
         ],
         "requiredEnvAlternatives": {
           "WORKBUDDY_REFRESH_TOKEN": [
@@ -73724,11 +73725,17 @@
         },
         "requiredEnvAlternativeGroups": {},
         "dryRunEnv": {
-          "WORKBUDDY_DRY_RUN": "1"
+          "WORKBUDDY_DRY_RUN": "1",
+          "WB_DAILY_CHECKIN_DRY_RUN": "1",
+          "WORKBUDDY_SIGNIN_DRY_RUN": "1"
         },
-        "liveEnv": {},
+        "liveEnv": {
+          "QINGLONG_NOTIFY": "auto"
+        },
         "successPatterns": [
-          "TASK_SUMMARY=.*\"status\":\"success\""
+          "领取成功",
+          "今日积分已领取",
+          "TASK_SUMMARY="
         ],
         "features": [
           "合并 workbuddy-checkin-skill 主线签到口径：POST checkin-activity-status 与 daily-checkin、活动未开放跳过、10001 幂等与领取后回读连签；青龙以明文凭据与 --wb-signin 映射 doctor/status/auto/claim，不采纳 Electron 解密与本机 signin.log 静默模式；扩展 WorkBuddyExtension/WorkBuddy 登录文件探测路径。",
@@ -73848,7 +73855,7 @@
       },
       "displayName": "WorkBuddy 国内版日常维护",
       "path": "scripts/workbuddy_daily.py",
-      "sha256": "3d5fb05f7a471ac42e731e74725ebb5826934f2bd98d556e9076c3efc5015ca6",
+      "sha256": "30791c96e6d981e3af057c6ad59eaa1accb074e750800a9e9fb8bb77bfcf5890",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -74198,6 +74205,16 @@
             "originalPath": "workbuddy/client.py",
             "catalogId": "4b7b17b40aec07cf",
             "sha256": "c66ff3ecb28b7f7b13bb9804e0f3172e03eb4bbc74ac595f2cd840aae1963143",
+            "license": "MIT"
+          },
+          {
+            "repository": "95junminhuang/workbuddy-daily-credits",
+            "url": "https://github.com/95junminhuang/workbuddy-daily-credits",
+            "branch": "main",
+            "commit": "7e9439dd83a521d2bd69bd2b07f7e0c5dbaf876a",
+            "originalPath": "scripts/claim_daily_credit.py",
+            "catalogId": "c89296c8095cbe35",
+            "sha256": "09f75bacc458728f3b703a5a669f5a2d9545c259f223eb32774e3fde81ad36c8",
             "license": "MIT"
           }
         ]
@@ -74586,6 +74603,13 @@
           "sensitive": true,
           "howToGet": "从本人已登录的 WorkBuddy 国内版官方请求中取得 Authorization 的 Bearer 访问令牌。令牌失效后重新登录获取。",
           "format": "仅用于 --probe、--doctor 和 --streak-status。每个非空行一个国内版明文访问令牌，可带 Bearer 前缀；不得填写刷新令牌或加密信封。与维护版国内凭据可同批查询。"
+        },
+        {
+          "name": "WORKBUDDY_API_BASE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "一般无需设置；若本人官方桌面会话的签到请求不使用默认 copilot.tencent.com，可填写与其一致的 HTTPS 根地址。",
+          "format": "须为 www.codebuddy.cn、www.workbuddy.cn 或 copilot.tencent.com；与 WB_DOMAIN 系列并存时本变量优先。"
         }
       ],
       "multiAccount": {
@@ -74737,20 +74761,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/132c582ed57df40f",
-        "candidateSha256": "f82c9e8df01617ec700c766026d7b07e708897b3ed51e5ca88cef83980de3b20"
+        "candidateSha256": "6ea93d3834fecab4de289612e3498b64410408ee107bb7a550b1bf2a30bd250e"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "f82c9e8df01617ec700c766026d7b07e708897b3ed51e5ca88cef83980de3b20",
-        "releaseSha256": "3d5fb05f7a471ac42e731e74725ebb5826934f2bd98d556e9076c3efc5015ca6",
+        "validatedSha256": "6ea93d3834fecab4de289612e3498b64410408ee107bb7a550b1bf2a30bd250e",
+        "releaseSha256": "30791c96e6d981e3af057c6ad59eaa1accb074e750800a9e9fb8bb77bfcf5890",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-11T09:36:53.211543+00:00",
+          "approvedAt": "2026-12-11T09:42:42.692493+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "f82c9e8df01617ec700c766026d7b07e708897b3ed51e5ca88cef83980de3b20",
-          "toCandidateSha256": "3d5fb05f7a471ac42e731e74725ebb5826934f2bd98d556e9076c3efc5015ca6",
+          "fromCandidateSha256": "6ea93d3834fecab4de289612e3498b64410408ee107bb7a550b1bf2a30bd250e",
+          "toCandidateSha256": "30791c96e6d981e3af057c6ad59eaa1accb074e750800a9e9fb8bb77bfcf5890",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
