@@ -72,6 +72,8 @@
 # 本机登录文件候选路径沿用上游 CodeBuddyExtension、WorkBuddyExtension、WorkBuddy 与 ~/.workbuddy/auth；加密信封须改用途文明文凭据。
 # 合并来源：88lin/workbuddy-auto-signin，firlsy/ql_scripts-AI_auto_sign/get_token/signin.py（MIT）。
 # 合并来源：MUOUKK/workbuddy-auto-signin，signin.py（88lin，MIT），catalogId 12e6413ead100ae5。
+# 合并来源：aixiu/workbuddy-auto-signin，signin.py（88lin，MIT），catalogId 82ff82b646e7996e。
+# 并入领取接口 HTTP 429 且业务码 10001「处理中」时的短暂等待与状态回读，不重复提交领取。
 # 沿用上游 Linux CodeBuddy CLI 凭据路径、补登竞争态识别与明文凭据读取重试，不依赖 Electron 解密或 WORKBUDDY_EXE。
 # --tasks accept 显式批量接取服务端未锁定的待接任务，逐批回读确认，仅接单，不上报事件或同意协议。
 # first_buddy 的前置协议仍需本人处理；不因接单自动领取首只 Buddy。
@@ -3068,6 +3070,40 @@ class AccountRestricted(SafeError):
     """Stop work after an official verification or frequency restriction."""
 
 
+class ClaimDeferred(SafeError):
+    """Claim accepted by server but not yet visible in status; wait for next run."""
+
+
+SIGNIN_CLAIM_IN_FLIGHT_WAIT = 3.0
+
+
+def checkin_claim_in_flight(http_status, payload):
+    if http_status != 429 or not isinstance(payload, dict):
+        return False
+    if str(payload.get('code')) not in ('10001', 10001):
+        return False
+    msg = payload.get('msg')
+    return isinstance(msg, str) and msg.strip() in ('请求处理中', '请求处理中，请勿重复操作')
+
+
+def checkin_receipt_already(http_status, body):
+    if checkin_claim_in_flight(http_status, body):
+        return False
+    if body is None:
+        return 200 <= http_status < 300
+    if not isinstance(body, dict):
+        return False
+    if str(body.get('code')) in ('10001', '409', 10001, 409):
+        return True
+    msg = body.get('msg')
+    if isinstance(msg, str) and re.match(
+            r'^(?:您|你)?(?:今日|今天)?(?:已经|已)(?:签到(?:过)?|签过|打卡(?:过)?)(?:了)?(?:$|[。！!，,；;\s])',
+            msg.strip(),
+    ) is not None:
+        return True
+    return False
+
+
 def workbuddy_restricted(http_status, payload=None):
     if http_status in (403, 429):
         return True
@@ -3113,6 +3149,15 @@ class SafeSession(RealSession):
         REQUEST_COUNT += 1
         try:
             r = super().request(method, url, **kwargs)
+            if (checkin_receipt and method == 'POST' and r.status_code == 429
+                    and url == BASE + '/v2/billing/meter/daily-checkin'):
+                try:
+                    inflight_body = r.json()
+                except (ValueError, UnicodeError, RecursionError):
+                    inflight_body = None
+                if checkin_claim_in_flight(r.status_code, inflight_body):
+                    timeline('签到接口返回处理中，继续回读今日状态')
+                    return r
             if workbuddy_restricted(r.status_code):
                 raise AccountRestricted('官方服务要求验证或请求已限流')
             if (checkin_receipt and method == 'POST' and r.status_code == 400
@@ -3771,7 +3816,20 @@ def checkin(s):
         raise SafeError('签到状态字段缺失')
     receipt = s.post(BASE + '/v2/billing/meter/daily-checkin', json={}, checkin_receipt=True)
     claim_body = receipt.json()
-    already = claim_body is None or daily_already(claim_body)
+    if receipt.status_code == 429 and checkin_claim_in_flight(receipt.status_code, claim_body):
+        timeline('领取接口返回处理中，等待后回读今日状态')
+        time.sleep(SIGNIN_CLAIM_IN_FLIGHT_WAIT)
+        after = read_checkin_status(s)
+        if after.get('today_checked_in') is True:
+            show_checkin_panel(after)
+            business_values(今日已签=True, 领取积分=None, 今日积分=after.get('today_credit'),
+                            累计积分=after.get('total_credits'), 连签天数=after.get('streak_days'))
+            return 'alreadyComplete'
+        if after.get('today_checked_in') is False:
+            business_result('服务端正在处理同一笔领取，回查时仍未签到，留到下一轮确认')
+            return 'skipped'
+        raise SafeError('回查签到状态缺失或无法识别，等待下一轮确认')
+    already = claim_body is None or daily_already(claim_body) or checkin_receipt_already(receipt.status_code, claim_body)
     after = read_checkin_status(s)
     if after.get('today_checked_in') is not True:
         raise SafeError('签到未通过回读核验')
@@ -7474,7 +7532,7 @@ def local_daily_main():
 
 SIGNIN_TITLE = 'WorkBuddy 每日签到与凭据自检'
 SIGNIN_SELECTORS = ('bdde845f8a0569dc', 'wb_signin.py', '67cfcdcca45c59e8', 'workbuddy_checkin.py',
-                    'e11cb51f5b22f132',
+                    'e11cb51f5b22f132', '12e6413ead100ae5', '82ff82b646e7996e',
                     '22a7d03aa5378b13', 'signin.py', 'ff4873678b05ed91', 'buddy-checkin.js')
 SIGNIN_SELECTORS += ('6668281a78cdb694', 'daily_checkin.js', 'scripts/daily_checkin.js',
                      'ed929736b882170c', 'task_ed929736.py', 'scripts/task_ed929736.py',
@@ -7863,6 +7921,15 @@ def signin_request(state, path, *, readonly=False, payload=None):
                 http = response.code
                 timeline(f'官方接口返回 HTTP {http}')
                 if http == 429:
+                    raw = response.read(1048577)
+                    if len(raw) > 1048576:
+                        raise SafeError('服务端响应超过大小限制')
+                    try:
+                        inflight = json.loads(raw) if raw else {}
+                    except (ValueError, UnicodeError, RecursionError):
+                        inflight = {}
+                    if path == SIGNIN_CLAIM and checkin_claim_in_flight(http, inflight):
+                        return http, inflight
                     raise SafeError('官方服务限流，停止本账号的请求')
                 if ((http in (401, 403, 404) and not (exported and http == 401))
                         or (delay is None and http >= 500)):
@@ -8214,9 +8281,21 @@ def signin_duo_points(state):
 
 def signin_claim(state):
     http, body = signin_request(state, SIGNIN_CLAIM)
+    if checkin_claim_in_flight(http, body):
+        timeline('领取接口返回处理中，等待后回读今日状态')
+        time.sleep(SIGNIN_CLAIM_IN_FLIGHT_WAIT)
+        _, after = signin_status(state)
+        if after is not None and after.get('today_checked_in') is True:
+            info = signin_public_status(after)
+            daily_identity(after)
+            points = daily_number(info.get('today_credit'), '-')
+            return True, info, points
+        if after is not None and after.get('today_checked_in') is False:
+            raise ClaimDeferred('服务端正在处理同一笔领取，回查时仍未签到，留到下一轮确认')
+        raise SafeError('回查签到状态缺失或无法识别，等待下一轮确认')
     fields = signin_fields(body)
     code = fields.get('code')
-    already = (http in (200, 400, 409) and code in ('10001', '409')) or (http == 200 and body is None)
+    already = checkin_receipt_already(http, body) or (http in (200, 400, 409) and code in ('10001', '409')) or (http == 200 and body is None)
     success = fields.get('success')
     accepted = ((200 <= http < 300 and _api_code_ok(code) and (success is None or success is True))
                 or (http == 200 and plain_checkin_credit(body) is not None))
@@ -8452,6 +8531,11 @@ def signin_account(index, row, action, dry, cache, target, expected, seen, *, de
                 points = signin_duo_points(state)
                 result['balance'] = points
                 business_result(f'当前积分：{points}')
+        except ClaimDeferred as exc:
+            outcome = 'skipped'
+            message = str(exc)
+            result.update(result='DEFERRED', report=message)
+            business_result(message)
         except Exception as exc:
             outcome = 'failed'
             message = str(exc) if isinstance(exc, SafeError) else '请求或私有缓存操作失败'

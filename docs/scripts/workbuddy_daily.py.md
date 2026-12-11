@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/workbuddy_daily.py`
 - 青龙命令：`python3 scripts/workbuddy_daily.py`
 - 建议 Cron：`59 7,12 * * *`
-- 发布哈希：`c69788ec96c92e3f7c7c9c047c1c0ae9e37dea976cd5c3e2a3cac265f45a0984`
+- 发布哈希：`ad4b6f687c8218400273107af977c23d0937ff484991703fcfbf4e0fc51edff5`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -93,6 +93,7 @@
 - 使用 --streak-status 只读查看连登天数、下一兑换档位、距下一档天数、可兑换档位和补签卡余量。使用 --doctor 同时探测两种余额和连登进度。三种入口均不续期或领积分，可加 --json 输出脱敏逐账号结果。
 - 只读探测可逐行追加 GAOREN_ACCESS_TOKEN 账号。仅当访问令牌和有效用户请求头相同时合并重复凭据，其他账号独立查询。
 - 使用 --tasks checkin,travel --no-depart 正常签到及领取已到达的旅行奖励，空闲时跳过派遣。要单次抽奖，显式选择 lottery 并设置 WORKBUDDY_LOTTERY_MAX_PER_RUN 为 1。
+- 国内日常签到与 --wb-signin JSON 签到在领取接口返回 HTTP 429 且业务码 10001「请求处理中」时，按上游 signin.py 短暂等待后回读今日状态：已签记为已完成，仍未签记为跳过且不把并发保护误判为失败，不重复提交领取。
 
 ## 环境变量与参数
 
@@ -469,7 +470,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `c69788ec96c92e3f7c7c9c047c1c0ae9e37dea976cd5c3e2a3cac265f45a0984`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
+SHA-256 `ad4b6f687c8218400273107af977c23d0937ff484991703fcfbf4e0fc51edff5`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
 
 ## 副作用与风险
 

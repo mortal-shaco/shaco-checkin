@@ -73814,7 +73814,8 @@
           "使用 --probe 只读查询今日签到状态、活动结束时间、连续签到天数、加油站余额和资源套餐周期剩余额度，两种余额分别显示并保留零值。",
           "使用 --streak-status 只读查看连登天数、下一兑换档位、距下一档天数、可兑换档位和补签卡余量。使用 --doctor 同时探测两种余额和连登进度。三种入口均不续期或领积分，可加 --json 输出脱敏逐账号结果。",
           "只读探测可逐行追加 GAOREN_ACCESS_TOKEN 账号。仅当访问令牌和有效用户请求头相同时合并重复凭据，其他账号独立查询。",
-          "使用 --tasks checkin,travel --no-depart 正常签到及领取已到达的旅行奖励，空闲时跳过派遣。要单次抽奖，显式选择 lottery 并设置 WORKBUDDY_LOTTERY_MAX_PER_RUN 为 1。"
+          "使用 --tasks checkin,travel --no-depart 正常签到及领取已到达的旅行奖励，空闲时跳过派遣。要单次抽奖，显式选择 lottery 并设置 WORKBUDDY_LOTTERY_MAX_PER_RUN 为 1。",
+          "国内日常签到与 --wb-signin JSON 签到在领取接口返回 HTTP 429 且业务码 10001「请求处理中」时，按上游 signin.py 短暂等待后回读今日状态：已签记为已完成，仍未签记为跳过且不把并发保护误判为失败，不重复提交领取。"
         ],
         "sideEffects": [
           "国内默认任务可能每日签到、领取已完成成长任务奖励、领取已到达旅行奖励或派遣空闲 Buddy 旅行。",
@@ -73846,7 +73847,7 @@
       },
       "displayName": "WorkBuddy 国内版日常维护",
       "path": "scripts/workbuddy_daily.py",
-      "sha256": "c69788ec96c92e3f7c7c9c047c1c0ae9e37dea976cd5c3e2a3cac265f45a0984",
+      "sha256": "ad4b6f687c8218400273107af977c23d0937ff484991703fcfbf4e0fc51edff5",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -74266,6 +74267,16 @@
             "originalPath": "signin.py",
             "catalogId": "12e6413ead100ae5",
             "sha256": "13b71515a960a7e85fc2a83befd42c7aa815a195d077d78f399ba0dc3c8ab159",
+            "license": "MIT"
+          },
+          {
+            "repository": "aixiu/workbuddy-auto-signin",
+            "url": "https://github.com/aixiu/workbuddy-auto-signin",
+            "branch": "main",
+            "commit": "6ff80b7c33e7030c5b710e41f78b4fbaa00506f7",
+            "originalPath": "signin.py",
+            "catalogId": "82ff82b646e7996e",
+            "sha256": "1cf784b72eb8a7746a610e93aa5dc2f30881b8fcf704bfbebf9a66adcc1c4125",
             "license": "MIT"
           }
         ]
@@ -74746,7 +74757,8 @@
         "使用 --probe 只读查询今日签到状态、活动结束时间、连续签到天数、加油站余额和资源套餐周期剩余额度，两种余额分别显示并保留零值。",
         "使用 --streak-status 只读查看连登天数、下一兑换档位、距下一档天数、可兑换档位和补签卡余量。使用 --doctor 同时探测两种余额和连登进度。三种入口均不续期或领积分，可加 --json 输出脱敏逐账号结果。",
         "只读探测可逐行追加 GAOREN_ACCESS_TOKEN 账号。仅当访问令牌和有效用户请求头相同时合并重复凭据，其他账号独立查询。",
-        "使用 --tasks checkin,travel --no-depart 正常签到及领取已到达的旅行奖励，空闲时跳过派遣。要单次抽奖，显式选择 lottery 并设置 WORKBUDDY_LOTTERY_MAX_PER_RUN 为 1。"
+        "使用 --tasks checkin,travel --no-depart 正常签到及领取已到达的旅行奖励，空闲时跳过派遣。要单次抽奖，显式选择 lottery 并设置 WORKBUDDY_LOTTERY_MAX_PER_RUN 为 1。",
+        "国内日常签到与 --wb-signin JSON 签到在领取接口返回 HTTP 429 且业务码 10001「请求处理中」时，按上游 signin.py 短暂等待后回读今日状态：已签记为已完成，仍未签记为跳过且不把并发保护误判为失败，不重复提交领取。"
       ],
       "sideEffects": [
         "国内默认任务可能每日签到、领取已完成成长任务奖励、领取已到达旅行奖励或派遣空闲 Buddy 旅行。",
@@ -74803,20 +74815,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/132c582ed57df40f",
-        "candidateSha256": "c6d95e05b6e01814942518db32e4874cfff0acb19b96f19aef6d1e77301891c4"
+        "candidateSha256": "789f6df1cf814729f786cd8b9b10b3ac7b6319fe4463b569e8d663ee7b7f5a52"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "c6d95e05b6e01814942518db32e4874cfff0acb19b96f19aef6d1e77301891c4",
-        "releaseSha256": "c69788ec96c92e3f7c7c9c047c1c0ae9e37dea976cd5c3e2a3cac265f45a0984",
+        "validatedSha256": "789f6df1cf814729f786cd8b9b10b3ac7b6319fe4463b569e8d663ee7b7f5a52",
+        "releaseSha256": "ad4b6f687c8218400273107af977c23d0937ff484991703fcfbf4e0fc51edff5",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-11T09:55:02.290742+00:00",
+          "approvedAt": "2026-12-11T09:59:42.433901+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "c6d95e05b6e01814942518db32e4874cfff0acb19b96f19aef6d1e77301891c4",
-          "toCandidateSha256": "c69788ec96c92e3f7c7c9c047c1c0ae9e37dea976cd5c3e2a3cac265f45a0984",
+          "fromCandidateSha256": "789f6df1cf814729f786cd8b9b10b3ac7b6319fe4463b569e8d663ee7b7f5a52",
+          "toCandidateSha256": "ad4b6f687c8218400273107af977c23d0937ff484991703fcfbf4e0fc51edff5",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
