@@ -1,6 +1,6 @@
 # 字母索引 · E
 
-共 **8** 个脚本。返回 [`目录首页`](../README.md)。
+共 **9** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -37,6 +37,14 @@
 <td nowrap>28 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/elantran_checkin.py.md">elantran_checkin.py.md</a>（<code>docs/scripts/elantran_checkin.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>电子发烧友论坛签到</td>
+<td><code>scripts/elecfans_sign.py</code></td>
+<td><code>python3 scripts/elecfans_sign.py</code></td>
+<td nowrap>35 8 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/elecfans_sign.py.md">elecfans_sign.py.md</a>（<code>docs/scripts/elecfans_sign.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>EMOS 每日签到</td>

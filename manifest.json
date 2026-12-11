@@ -24249,6 +24249,162 @@
       }
     },
     {
+      "catalogId": "251e424022af0e07",
+      "applicationKey": "martianfan/auto-sign-elecfans-web::elecfans",
+      "checkProfile": {
+        "requiredEnv": [
+          "ELECFANS_COOKIE"
+        ],
+        "optionalEnv": [
+          "ELECFANS_QDXQ",
+          "ELECFANS_TODAYSAY",
+          "ELECFANS_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {},
+        "dryRunEnv": {
+          "ELECFANS_DRY_RUN": "1"
+        },
+        "liveEnv": {
+          "ELECFANS_QDXQ": "kx"
+        },
+        "successPatterns": [
+          "签到成功",
+          "今日已签到",
+          "已登录"
+        ],
+        "features": [
+          "使用已登录 Cookie 访问电子发烧友论坛 dsu_paulsign 签到页并核验登录状态。",
+          "自动提取表单校验字段并提交每日签到，识别成功与今日已签到。",
+          "签到后尽力查询账户总积分；官方返回昵称或 UID 时明文展示以便核对。",
+          "支持换行多账号、断网预演、规范日志与青龙脱敏通知。"
+        ],
+        "sideEffects": [
+          "正式运行且当日尚未签到时，向 bbs.elecfans.com 提交 dsu_paulsign 签到。",
+          "真实运行且通知策略允许时，向青龙已配置渠道发送一份脱敏汇总。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "电子发烧友论坛签到",
+      "path": "scripts/elecfans_sign.py",
+      "sha256": "fa1a9635fcbb31450585eea75433133a0d846820e1cf42d2fe281d7b07e306f3",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "Martianfan/auto-sign-elecfans-web",
+        "branch": "main",
+        "commit": "8be4da9aa118556799cfa7853597c9d34b80874f",
+        "originalPath": "elecfans_sign.py"
+      },
+      "cron": "35 8 * * *",
+      "command": "python3 scripts/elecfans_sign.py",
+      "environment": [
+        {
+          "name": "ELECFANS_COOKIE",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "浏览器登录 https://bbs.elecfans.com 后，打开开发者工具网络面板并刷新签到页 plugin.php?id=dsu_paulsign:sign；从该站已登录请求复制完整 Cookie 请求头的值，不包含 Cookie: 前缀。须保留同一账号登录相关字段；失效后重新登录获取。不要分享或上传 Cookie。",
+          "format": "每个非空行一个账号的完整 Cookie。行内的分号、&、@ 属于 Cookie 本身，不会用于分割账号。"
+        },
+        {
+          "name": "ELECFANS_QDXQ",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选。覆盖签到心情参数；未设置时优先使用签到页表单已选项，否则默认为 kx（开心）。",
+          "format": "Discuz dsu_paulsign 心情代码，如 kx。"
+        },
+        {
+          "name": "ELECFANS_TODAYSAY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选。填写签到附言；未设置时使用空字符串。",
+          "format": "短文本，勿写入凭据。"
+        },
+        {
+          "name": "ELECFANS_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "离线校验账号配置与日志格式时开启。",
+          "format": "填写 1、true、yes 或 on 开启断网预演；0、false、no、off 或留空关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "面板通知接口不可用且 notify.py 不在默认路径时，填写其所在目录。",
+          "format": "包含 notify.py 的目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "ELECFANS_COOKIE 每个非空行一个账号 Cookie。各账号独立执行，任一失败则进程非零退出。"
+      },
+      "dependencies": [],
+      "features": [
+        "使用已登录 Cookie 访问电子发烧友论坛 dsu_paulsign 签到页并核验登录状态。",
+        "自动提取表单校验字段并提交每日签到，识别成功与今日已签到。",
+        "签到后尽力查询账户总积分；官方返回昵称或 UID 时明文展示以便核对。",
+        "支持换行多账号、断网预演、规范日志与青龙脱敏通知。"
+      ],
+      "sideEffects": [
+        "正式运行且当日尚未签到时，向 bbs.elecfans.com 提交 dsu_paulsign 签到。",
+        "真实运行且通知策略允许时，向青龙已配置渠道发送一份脱敏汇总。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/251e424022af0e07",
+        "candidateSha256": "da1b371890d46b7180df805369027acb2c6db0d7143959924077faa615ce4df7"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "da1b371890d46b7180df805369027acb2c6db0d7143959924077faa615ce4df7",
+        "releaseSha256": "fa1a9635fcbb31450585eea75433133a0d846820e1cf42d2fe281d7b07e306f3",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-12-11T09:13:28.883264+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "da1b371890d46b7180df805369027acb2c6db0d7143959924077faa615ce4df7",
+          "toCandidateSha256": "fa1a9635fcbb31450585eea75433133a0d846820e1cf42d2fe281d7b07e306f3",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "8aba65e222e7eb74",
       "applicationKey": "xlzs001/emos-loon-sign::python",
       "checkProfile": {
@@ -58736,6 +58892,187 @@
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
           "fromCandidateSha256": "a9266431cedef6a5def29965c7a869e476d1f50e9dee1cb9fb897d794aa5b611",
           "toCandidateSha256": "96f2c674ba19c1f639a58f2a8093fa9c9ef9d5cb878eb68031f638166d9c83e2",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
+      "catalogId": "b52945e977794f59",
+      "applicationKey": "refloor/sust_autocheck_public::sust",
+      "checkProfile": {
+        "requiredEnv": [
+          "SUST_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "SUST_URL",
+          "SUST_NAME",
+          "SUST_LOCATION",
+          "SUST_TASK",
+          "SUST_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "requiredEnvAlternatives": {
+          "SUST_ACCOUNTS": [
+            "SUST_URL"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {},
+        "dryRunEnv": {
+          "SUST_DRY_RUN": "1"
+        },
+        "liveEnv": {
+          "SUST_TASK": "morning"
+        },
+        "successPatterns": [
+          "晨检成功",
+          "午检成功",
+          "日检成功",
+          "已获取上报会话"
+        ],
+        "features": [
+          "使用陕科大易班信息上报复制链接获取会话并核验账号显示名。",
+          "可按开关分别提交晨检、午检或日检表单，并校验业务码。",
+          "支持自定义真实定位与换行多账号。",
+          "支持断网预演、规范进度日志与青龙脱敏通知。"
+        ],
+        "sideEffects": [
+          "正式运行时向 yiban.sust.edu.cn 提交所选健康打卡表单。",
+          "真实运行且通知策略允许时，向青龙已配置渠道发送一份脱敏汇总。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "陕科大易班健康打卡",
+      "path": "scripts/sust.py",
+      "sha256": "9aaf58f1335cae250f11bddec5e1a8fefe05163f0cb571fc7cb47aa6f6f74fd2",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "refloor/SUST_autocheck_public",
+        "branch": "master",
+        "commit": "55523258e7f1881b7465c86ff46c61bf6f96c7f1",
+        "originalPath": "SUST.py"
+      },
+      "cron": "21 7 * * *",
+      "command": "python3 scripts/sust.py",
+      "environment": [
+        {
+          "name": "SUST_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "打开陕科大易班「信息上报」页面，使用本人账号进入后点击复制链接，将完整链接作为凭据。定位请按本人真实所在地填写，勿使用他人链接。",
+          "format": "每个非空行一个账号。可为完整上报链接；或「显示名|链接」「显示名|定位|链接」；也可每行一个 JSON，字段含 url，以及可选 name、location。定位未写在行内时使用 SUST_LOCATION。",
+          "alternatives": [
+            "SUST_URL"
+          ]
+        },
+        {
+          "name": "SUST_URL",
+          "required": false,
+          "sensitive": true,
+          "aliasOf": "SUST_ACCOUNTS",
+          "howToGet": "旧版单账号兼容项：未设置 SUST_ACCOUNTS 时填写本人信息上报复制链接，并配合 SUST_LOCATION。",
+          "format": "单行 http://yiban.sust.edu.cn/v4/public/index.php 开头的完整链接。"
+        },
+        {
+          "name": "SUST_NAME",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "单账号模式下可选填写显示名；官方页面返回姓名时优先生效。",
+          "format": "非敏感显示名称字符串。"
+        },
+        {
+          "name": "SUST_LOCATION",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "按本人真实位置填写；账号行或 JSON 未带 location 时作为默认定位。正式提交前请与校方表单要求核对。",
+          "format": "推荐「省+市+区+详细地址+&」，也可用普通中文地址（脚本会尽量补全分隔符）。"
+        },
+        {
+          "name": "SUST_TASK",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "按计划选择本次要提交的表单。晨检、午检、日检时段不同，建议分别配置定时任务。",
+          "format": "morning/noon/day 或 晨检/午检/日检 或 24/25/13；可用逗号组合。默认 morning（晨检）。午检示例 cron：20 12 * * *。"
+        },
+        {
+          "name": "SUST_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "离线校验账号配置与日志格式时开启，不发起网络请求。",
+          "format": "填写 1、true、yes 或 on 开启断网预演；0、false、no、off 或留空关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "面板通知接口不可用且 notify.py 不在默认路径时，填写其所在目录。",
+          "format": "包含 notify.py 的目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "SUST_ACCOUNTS 每个非空行一个账号；同一账号的显示名、定位与上报链接写在同一行。各账号独立执行，任一失败则进程非零退出。"
+      },
+      "dependencies": [],
+      "features": [
+        "使用陕科大易班信息上报复制链接获取会话并核验账号显示名。",
+        "可按开关分别提交晨检、午检或日检表单，并校验业务码。",
+        "支持自定义真实定位与换行多账号。",
+        "支持断网预演、规范进度日志与青龙脱敏通知。"
+      ],
+      "sideEffects": [
+        "正式运行时向 yiban.sust.edu.cn 提交所选健康打卡表单。",
+        "真实运行且通知策略允许时，向青龙已配置渠道发送一份脱敏汇总。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/b52945e977794f59",
+        "candidateSha256": "d48e14c0b2485289796b27566899d3c2153df09dd437ba0fb740a35871beaf9a"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "d48e14c0b2485289796b27566899d3c2153df09dd437ba0fb740a35871beaf9a",
+        "releaseSha256": "9aaf58f1335cae250f11bddec5e1a8fefe05163f0cb571fc7cb47aa6f6f74fd2",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-12-11T09:13:19.097007+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "d48e14c0b2485289796b27566899d3c2153df09dd437ba0fb740a35871beaf9a",
+          "toCandidateSha256": "9aaf58f1335cae250f11bddec5e1a8fefe05163f0cb571fc7cb47aa6f6f74fd2",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

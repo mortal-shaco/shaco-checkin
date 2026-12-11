@@ -975,6 +975,14 @@
 <td><a href="../scripts/elantran_checkin.py.md">elantran_checkin.py.md</a>（<code>docs/scripts/elantran_checkin.py.md</code>）</td>
 </tr>
 <tr>
+<td nowrap>电子发烧友论坛签到</td>
+<td><code>scripts/elecfans_sign.py</code></td>
+<td><code>python3 scripts/elecfans_sign.py</code></td>
+<td nowrap>35 8 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/elecfans_sign.py.md">elecfans_sign.py.md</a>（<code>docs/scripts/elecfans_sign.py.md</code>）</td>
+</tr>
+<tr>
 <td nowrap>EMOS 每日签到</td>
 <td><code>scripts/emos_sign.py</code></td>
 <td><code>python3 scripts/emos_sign.py</code></td>
@@ -2285,6 +2293,14 @@
 <td nowrap>34 2 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../scripts/sudojia_zxice.js.md">sudojia_zxice.js.md</a>（<code>docs/scripts/sudojia_zxice.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>陕科大易班健康打卡</td>
+<td><code>scripts/sust.py</code></td>
+<td><code>python3 scripts/sust.py</code></td>
+<td nowrap>21 7 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/sust.py.md">sust.py.md</a>（<code>docs/scripts/sust.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>尚香书苑签到</td>

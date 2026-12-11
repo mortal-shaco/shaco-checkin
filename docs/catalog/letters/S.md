@@ -1,6 +1,6 @@
 # 字母索引 · S
 
-共 **48** 个脚本。返回 [`目录首页`](../README.md)。
+共 **49** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -389,6 +389,14 @@
 <td nowrap>34 2 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/sudojia_zxice.js.md">sudojia_zxice.js.md</a>（<code>docs/scripts/sudojia_zxice.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>陕科大易班健康打卡</td>
+<td><code>scripts/sust.py</code></td>
+<td><code>python3 scripts/sust.py</code></td>
+<td nowrap>21 7 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/sust.py.md">sust.py.md</a>（<code>docs/scripts/sust.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>尚香书苑签到</td>
