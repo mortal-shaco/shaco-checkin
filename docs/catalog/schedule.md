@@ -31,14 +31,6 @@
 <td><a href="../scripts/cfmoto_checkin.py.md">cfmoto_checkin.py.md</a>（<code>docs/scripts/cfmoto_checkin.py.md</code>）</td>
 </tr>
 <tr>
-<td nowrap>百度贴吧每日签到</td>
-<td><code>scripts/task_98d86c7c.js</code></td>
-<td><code>node scripts/task_98d86c7c.js</code></td>
-<td nowrap>48 10 * * *</td>
-<td nowrap>上架</td>
-<td><a href="../scripts/task_98d86c7c.js.md">task_98d86c7c.js.md</a>（<code>docs/scripts/task_98d86c7c.js.md</code>）</td>
-</tr>
-<tr>
 <td nowrap>塔斯汀每日签到</td>
 <td><code>scripts/tastin_checkin.py</code></td>
 <td><code>python3 scripts/tastin_checkin.py</code></td>
@@ -2493,6 +2485,14 @@
 <td nowrap>35 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../scripts/task_874a3b5f.py.md">task_874a3b5f.py.md</a>（<code>docs/scripts/task_874a3b5f.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>百度贴吧每日签到</td>
+<td><code>scripts/task_98d86c7c.js</code></td>
+<td><code>node scripts/task_98d86c7c.js</code></td>
+<td nowrap>48 10 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/task_98d86c7c.js.md">task_98d86c7c.js.md</a>（<code>docs/scripts/task_98d86c7c.js.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>MT论坛签到</td>

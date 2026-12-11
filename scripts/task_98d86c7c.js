@@ -84,8 +84,8 @@ async function qinglongRandomText({fallbacks = [], dryRun = false, timeoutMs = 8
 // https://github.com/BANKA2017/tbsign_go/tree/b0f28e21dceff814f2b181af4ee4eee3839010fd
 // plugins/s_forum_like.go、plugins/s_user_growth_tasks.go、functions/fetch.go、functions/globals.go。
 // 保留 BANKA2017/tbsign_go contributors 的归属。
-// 合并来源：Jmjbi/tieba-sign main.py（GPL-3.0），提交 da930efd14e64a0062145932031b17f9830ef9bd。
-// 将上游的指定清单、排除清单和签到明细合入现有签到流程。
+// 合并来源：Jmjbi/tieba-sign main.py（GPL-3.0），提交 92868a0a47ec7c0a27c9c636be91c91305a0130e。
+// 将上游的指定清单、排除清单、移动接口优先与 PC 回退签到解析合入现有签到流程。
 // Jmjbi/tieba-sign 288e84994b49a0c37d8992be11fc298f56d47f43：参考桌面关注列表的分页及等级资料。
 // 来源 https://github.com/xdmjun/tbautosign ，原文件 index.js
 // 上游提交 fec5a92235b2e12799ea539808851c83cfce634f ，有效许可证 MIT。
@@ -140,21 +140,7 @@ SOFTWARE.
 'use strict';
 
 // qinglong-notification-policy: begin
-(() => {
-  const raw = process.env.QINGLONG_NOTIFY;
-  if (raw !== undefined && String(raw).trim() !== '' && String(raw).trim().toLowerCase() !== 'auto') return;
-  const selection = process.env.QINGLONG_NOTIFY_SCRIPTS;
-  let enabled = true;
-  if (selection !== undefined) {
-    const selectors = selection.trim().toLowerCase().split(/[,;\s]+/).filter(Boolean);
-    const identities = ["98d86c7c8da22e52", "scripts/task_98d86c7c.js", "task_98d86c7c.js", "task_98d86c7c", "e608052390d250da", "scripts/tieba_checkin.py", "tieba_checkin.py", "tieba_checkin", "百度贴吧关注吧签到", "百度贴吧每日签到"];
-    enabled = selectors.some((selector) => {
-      const pattern = '^' + selector.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$';
-      return identities.some((identity) => new RegExp(pattern).test(identity));
-    });
-  }
-  process.env.QINGLONG_NOTIFY = enabled ? '1' : '0';
-})();
+process.env.QINGLONG_NOTIFY = '0';
 // qinglong-notification-policy: end
 // Node.js >= 18。BDUSS 每个非空行一个账号，填写 Cookie 中 BDUSS 字段的值。
 // 获取方式：在浏览器登录 tieba.baidu.com，通过开发者工具的 Cookie 存储查看。
@@ -186,6 +172,7 @@ SOFTWARE.
 // 客户端平铺列表参考 src/tasks/tieba_checkin.py（MIT，目录编号 1d5800bbe2020e36）。
 // 屏蔽业务码参考 scripts/forum/tieba_checkin.py（MIT，目录编号 d81e8c484e9d6115）。
 // TIEBA_WEB_FORUM_LIST=desktop 使用同账号网页会话补全分页关注列表，仅适用于网页模式。
+// TIEBA_WEB_SIGN_API=mobile 时网页模式先走移动签到接口，失败再回退网页接口；默认 pc 保持维护版行为。
 
 const https = require('node:https');
 const path = require('node:path');
@@ -295,9 +282,11 @@ function stopAccount(message) {
 function hasRisk(data) {
   const codes = [data.error_code, data.error_no, data.no];
   const texts = [data.error, data.error_msg, data.error?.error_msg, data._info, data.msg, data.message];
-  return codes.some(code => ['2150040', '1990029', '3250001', '429'].includes(String(code))) ||
-    texts.some(value => typeof value === 'string' && /验证码|captcha|\bneed\s+vcode\b|限流|频繁|稍后再试|操作过快|签得太快/i.test(value));
+  return codes.some(code => ['2150040', '1990029', '3250001', '340011', '1102', '429'].includes(String(code))) ||
+    texts.some(value => typeof value === 'string' && /验证码|captcha|\bneed\s+vcode\b|限流|频繁|稍后再试|操作过快|签得太快|太快/i.test(value));
 }
+
+const SIGNED_MSG_RE = /已经签过|已签到|签过了|今日已签|already signed/i;
 
 function safeError(error) {
   return error?.safeMessage || '操作异常，已隐藏底层错误信息';
@@ -656,12 +645,18 @@ async function clientForums(credential, migration) {
 
 function signResult(data, client) {
   if (hasRisk(data)) throw riskFailure('签到及附加任务');
-  if (!client && [data.no, data.error_code].some(code => code === 1102 || code === '1102')) {
+  const nested = typeof data.error === 'object' && data.error && !Array.isArray(data.error) ? data.error : {};
+  if (!client && [data.no, data.error_code, nested.error_code].some(code => code === 1102 || code === '1102')) {
     throw riskFailure('签到及附加任务');
   }
-  const code = client ? String(data.error_code) : webCode(data);
-  if (code === '0') {
-    const info = data.data?.uinfo || data.user_info || {};
+  if (client && String(data.error_code) === '340011') throw riskFailure('签到及附加任务');
+  const errorMsg = String(data.error_msg ?? (typeof data.error === 'string' ? data.error : nested.error_msg) ?? '');
+  const inner = typeof data.data === 'object' && data.data && !Array.isArray(data.data) ? data.data : {};
+  const code = client ? String(data.error_code ?? '') : webCode(data);
+  const signedByMsg = SIGNED_MSG_RE.test(errorMsg);
+  const hasUserInfo = data.user_info || inner.user_info || data.data?.uinfo;
+  if (hasUserInfo || code === '0' || String(data.no) === '0') {
+    const info = data.data?.uinfo || data.user_info || inner.user_info || {};
     const rank = info.user_sign_rank;
     const days = info.total_sign_num;
     const streak = info.cont_sign_num;
@@ -676,7 +671,7 @@ function signResult(data, client) {
       bonusPoints: numeric(bonus) ? Number(bonus) : undefined,
     };
   }
-  if (code === (client ? '160002' : '1101')) {
+  if (code === (client ? '160002' : '1101') || signedByMsg) {
     publicIdentity(data);
     return { outcome: 'alreadyComplete', message: '已经签到过了' };
   }
@@ -690,13 +685,30 @@ function signResult(data, client) {
   throw error;
 }
 
+async function signMobileWeb(kw, tbs, credential) {
+  const sign = createHash('md5').update(`kw=${kw}tbs=${tbs}tiebaclient!!!`).digest('hex');
+  return requestResponse('/c/c/forum/sign', credential, { kw, tbs, sign }, { hostname: 'c.tieba.baidu.com' });
+}
+
 async function submitSign(forum, credentials, tbs) {
   const { credential, stoken } = credentials;
   const referer = `${TIEBA_REFERER}f?kw=${encodeURIComponent(forum.forum_name)}&fr=home`;
   const web = () => requestResponse(WEB_SIGN_PATH, credential, { ie: 'utf-8', kw: forum.forum_name, tbs }, {
     webCookie: webCookieHeader(credentials), referer, userAgent: WEB_USER_AGENT,
   });
-  if (signMode === 'web' && !credentials.migration) return signResult(await web(), false);
+  if (signMode === 'web' && !credentials.migration) {
+    const webApi = (process.env.TIEBA_WEB_SIGN_API || 'pc').trim().toLowerCase();
+    if (webApi === 'mobile') {
+      try {
+        return signResult(await signMobileWeb(forum.forum_name, tbs, credential), true);
+      } catch (error) {
+        if (error.risk || error.retryable === false) throw error;
+        log(`【${forum.forum_name}】吧 · 移动签到接口未确认成功，回退网页接口`);
+        await sleep(timing.webDelayMs);
+      }
+    }
+    return signResult(await web(), false);
+  }
   try {
     return signResult(await requestResponse('/c/c/forum/sign', credential, signed({
       BDUSS: credential, _client_type: '2', _client_version: '9.7.8.0',
@@ -1493,7 +1505,9 @@ async function main() {
   }
   signMode = (process.env.TIEBA_SIGN_MODE || 'web').trim().toLowerCase();
   const rounds = process.env.TIEBA_MAX_ROUNDS || '1';
-  if (!authOnly && (!['web', 'client'].includes(signMode) || !/^[1-5]$/.test(rounds))) configError = '签到模式必须为 web/client，重试轮数必须为1至5';
+  const webSignApi = (process.env.TIEBA_WEB_SIGN_API || 'pc').trim().toLowerCase();
+  if (!authOnly && (!['web', 'client'].includes(signMode) || !/^[1-5]$/.test(rounds) ||
+      !['pc', 'mobile'].includes(webSignApi))) configError = '签到模式必须为 web/client，重试轮数必须为1至5，网页签到接口必须为 pc 或 mobile';
   maxRounds = Number(rounds);
   signScope = process.env.TIEBA_SIGN_SCOPE || 'all';
   if (!authOnly) try {
