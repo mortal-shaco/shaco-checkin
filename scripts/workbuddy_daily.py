@@ -61,6 +61,9 @@
 # 兼容 WB_REFRESH_TOKEN，每个非空行一个长效令牌。只配置该旧变量时可直接运行。
 # 换取的令牌仅用于本轮，不写入客户端文件；需要自动持久轮换时使用维护版私有缓存入口。
 # 独立签到仍可沿用 38 9 * * *，使用青龙通知。
+# 合并参考：zhuoyanzhe/workbuddy-checkin-skill，scripts/workbuddy_checkin.py（MIT）。
+# 青龙版不依赖 Electron 解密、WORKBUDDY_EXE 或桌面端子进程；daily/status/claim 对应 --wb-signin auto/status 与 claim 别名。
+# 本机登录文件候选路径沿用上游 CodeBuddyExtension、WorkBuddyExtension、WorkBuddy 与 ~/.workbuddy/auth；加密信封须改用途文明文凭据。
 # 合并来源：88lin/workbuddy-auto-signin，firlsy/ql_scripts-AI_auto_sign/get_token/signin.py（MIT）。
 # --tasks accept 显式批量接取服务端未锁定的待接任务，逐批回读确认，仅接单，不上报事件或同意协议。
 # first_buddy 的前置协议仍需本人处理；不因接单自动领取首只 Buddy。
@@ -5686,7 +5689,7 @@ def buddy_cookie_main():
 # --daily-checkin 为独立积分入口，兼容 --token 与 WB_DAILY_CHECKIN_TOKEN。
 # 每行原始令牌、uid+token（仅首个+分割）或含 token/uid/org/domain 的单行 JSON。
 # 令牌从本人官方请求 Authorization Bearer 或客户端 auth.accessToken/access_token 获取。
-# 可选本机登录文件位于各系统应用数据目录 CodeBuddyExtension/Data/Public/auth/。
+# 可选本机登录文件位于 CodeBuddyExtension、WorkBuddyExtension 或 WorkBuddy 下的 Data/Public/auth/，以及 ~/.workbuddy/auth/。
 # macOS 为 ~/Library/Application Support；Windows 为 LOCALAPPDATA/APPDATA；
 # Linux 为 XDG_DATA_HOME 或 ~/.local/share；文件名 workbuddy-desktop.info。
 # 也可逐行传入国内版明文 auth/account JSON。该格式只使用访问凭据，临期一天停止该账号。
@@ -5762,7 +5765,14 @@ def daily__login_path(home=None, platform=daily_sys.platform):
     else:
         xdg = daily_os.environ.get('XDG_DATA_HOME')
         bases = [daily_Path(xdg)] if xdg else [home / '.local' / 'share']
-    return [b / 'CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info' for b in bases]
+    rel = 'Data/Public/auth/workbuddy-desktop.info'
+    prefixes = ('CodeBuddyExtension', 'WorkBuddyExtension', 'WorkBuddy')
+    paths = []
+    for base in bases:
+        for prefix in prefixes:
+            paths.append(base / prefix / rel)
+    paths.append(home / '.workbuddy' / 'auth' / 'workbuddy-desktop.info')
+    return paths
 
 def daily__read_token(path):
     if path.is_symlink():

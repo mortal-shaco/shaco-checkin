@@ -73730,6 +73730,7 @@
           "TASK_SUMMARY=.*\"status\":\"success\""
         ],
         "features": [
+          "合并 workbuddy-checkin-skill 主线签到口径：POST checkin-activity-status 与 daily-checkin、活动未开放跳过、10001 幂等与领取后回读连签；青龙以明文凭据与 --wb-signin 映射 doctor/status/auto/claim，不采纳 Electron 解密与本机 signin.log 静默模式；扩展 WorkBuddyExtension/WorkBuddy 登录文件探测路径。",
           "上游 badbyeseason/workbuddy-auto-checkin 的跨平台客户端签到已并入维护版：使用相同官方活动状态与每日领取接口、业务码 10001 回读确认与禁重定向 HTTPS；青龙环境通过 WORKBUDDY_REFRESH_TOKEN、--wb-signin 或 --daily-checkin 配置明文凭据，不依赖 WorkBuddy 进程运行或内存/DPAPI 取令牌；--wb-signin doctor 提供完全离线自检。",
           "国内默认任务保持每日签到、已达标成长奖励领取、猫猫旅行、Buddy信息和徽章查询；积分、用量、成长等级、能量、任务状态及两类连签保持可查询。",
           "签到先探测开放与当日状态，领取后回读今日已签；旅行到达时提交服务端record_id并验证奖励积分，空闲派遣后回读；未知结构不能冒充成功。",
@@ -73845,7 +73846,7 @@
       },
       "displayName": "WorkBuddy 国内版日常维护",
       "path": "scripts/workbuddy_daily.py",
-      "sha256": "8a7925fdda3315a62c666172c80c34cac534ed91eb78fb28a9c5d772a4b61d74",
+      "sha256": "6afc7cd8e6736833333dee9b404f189918d8664adc37d83d56eef50ebacb3578",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -74175,6 +74176,16 @@
             "originalPath": "scripts/checkin.py",
             "catalogId": "d1faab7aca86fd3d",
             "sha256": "1add04561e807bc3aab5367b995f777db2cf115a8d5a848a579287d9142241b0",
+            "license": "MIT"
+          },
+          {
+            "repository": "zhuoyanzhe/workbuddy-checkin-skill",
+            "url": "https://github.com/zhuoyanzhe/workbuddy-checkin-skill",
+            "branch": "main",
+            "commit": "9c91b3732563ac0496a72d99733a80a349a68b05",
+            "originalPath": "scripts/workbuddy_checkin.py",
+            "catalogId": "2f7b5419f58261ba",
+            "sha256": "a2a8049a852f23bbcb058bf1148bcc367dc0110d572988bc1136cba21beb2a75",
             "license": "MIT"
           }
         ]
@@ -74572,6 +74583,7 @@
       },
       "dependencies": [],
       "features": [
+        "合并 workbuddy-checkin-skill 主线签到口径：POST checkin-activity-status 与 daily-checkin、活动未开放跳过、10001 幂等与领取后回读连签；青龙以明文凭据与 --wb-signin 映射 doctor/status/auto/claim，不采纳 Electron 解密与本机 signin.log 静默模式；扩展 WorkBuddyExtension/WorkBuddy 登录文件探测路径。",
         "上游 badbyeseason/workbuddy-auto-checkin 的跨平台客户端签到已并入维护版：使用相同官方活动状态与每日领取接口、业务码 10001 回读确认与禁重定向 HTTPS；青龙环境通过 WORKBUDDY_REFRESH_TOKEN、--wb-signin 或 --daily-checkin 配置明文凭据，不依赖 WorkBuddy 进程运行或内存/DPAPI 取令牌；--wb-signin doctor 提供完全离线自检。",
         "国内默认任务保持每日签到、已达标成长奖励领取、猫猫旅行、Buddy信息和徽章查询；积分、用量、成长等级、能量、任务状态及两类连签保持可查询。",
         "签到先探测开放与当日状态，领取后回读今日已签；旅行到达时提交服务端record_id并验证奖励积分，空闲派遣后回读；未知结构不能冒充成功。",
@@ -74712,20 +74724,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/132c582ed57df40f",
-        "candidateSha256": "9f0afc37731b77cbac4ec2a46362285b958b90a7ca8e9e58a74cf63253b1fa38"
+        "candidateSha256": "86fab0457cd40754e3baf3fab0a017ad005b96469104bc32df2f6f1e3b933f98"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "9f0afc37731b77cbac4ec2a46362285b958b90a7ca8e9e58a74cf63253b1fa38",
-        "releaseSha256": "8a7925fdda3315a62c666172c80c34cac534ed91eb78fb28a9c5d772a4b61d74",
+        "validatedSha256": "86fab0457cd40754e3baf3fab0a017ad005b96469104bc32df2f6f1e3b933f98",
+        "releaseSha256": "6afc7cd8e6736833333dee9b404f189918d8664adc37d83d56eef50ebacb3578",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-11T09:30:38.377794+00:00",
+          "approvedAt": "2026-12-11T09:33:29.982857+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "9f0afc37731b77cbac4ec2a46362285b958b90a7ca8e9e58a74cf63253b1fa38",
-          "toCandidateSha256": "8a7925fdda3315a62c666172c80c34cac534ed91eb78fb28a9c5d772a4b61d74",
+          "fromCandidateSha256": "86fab0457cd40754e3baf3fab0a017ad005b96469104bc32df2f6f1e3b933f98",
+          "toCandidateSha256": "6afc7cd8e6736833333dee9b404f189918d8664adc37d83d56eef50ebacb3578",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
