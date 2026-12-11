@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/attendance_bot.py`
 - 青龙命令：`python3 scripts/attendance_bot.py`
 - 建议 Cron：`0,30 * * * *`
-- 发布哈希：`412c4065e4722f79ac18039b7273ff1fc093be7abc5821308586e4219ab5a6f6`
+- 发布哈希：`1d77cb0eba604a5dff13a32059df9ac540e5e4eb1361c856bbcde8808195018c`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -160,7 +160,7 @@ HADIRIN_ACCOUNTS 每个非空行对应一个专用机器人及其考勤群，空
 
 ## 验证与兼容性
 
-SHA-256 `412c4065e4722f79ac18039b7273ff1fc093be7abc5821308586e4219ab5a6f6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5913cf8b9b4b763e`。
+SHA-256 `1d77cb0eba604a5dff13a32059df9ac540e5e4eb1361c856bbcde8808195018c`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/5913cf8b9b4b763e`。
 
 ## 副作用与风险
 
@@ -171,4 +171,4 @@ SHA-256 `412c4065e4722f79ac18039b7273ff1fc093be7abc5821308586e4219ab5a6f6`；基
 
 ## 许可证与来源
 
-上游 `iggusti/hadirIn` / `attendance_bot.py` / `3667584c5a6c5b488bb632611244fae7f6b09dee`。
+上游 `iggusti/hadirIn` / `attendance_bot.py` / `997f249e342663fe5b6687b2c1f01498022f04c6`。

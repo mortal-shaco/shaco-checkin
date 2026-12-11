@@ -6991,9 +6991,12 @@
         "dryRunEnv": {
           "HADIRIN_DRY_RUN": "1"
         },
-        "liveEnv": {},
+        "liveEnv": {
+          "QINGLONG_NOTIFY": "0"
+        },
         "successPatterns": [
-          "最终状态：实跑成功：已核验 Telegram 业务结果"
+          "最终状态：实跑成功：已核验 Telegram 业务结果",
+          "TASK_SUMMARY=.*\"status\":\"success\""
         ],
         "features": [
           "在雅加达工作日的考勤时段处理 Telegram 群考勤，识别当天 16:30 之后的群消息及编辑消息。Nia 主账号或备用账号的回复均有效。",
@@ -7021,14 +7024,14 @@
       },
       "displayName": "hadirIn 群考勤提醒",
       "path": "scripts/attendance_bot.py",
-      "sha256": "412c4065e4722f79ac18039b7273ff1fc093be7abc5821308586e4219ab5a6f6",
+      "sha256": "1d77cb0eba604a5dff13a32059df9ac540e5e4eb1361c856bbcde8808195018c",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "iggusti/hadirIn",
         "branch": "main",
-        "commit": "3667584c5a6c5b488bb632611244fae7f6b09dee",
+        "commit": "997f249e342663fe5b6687b2c1f01498022f04c6",
         "originalPath": "attendance_bot.py"
       },
       "cron": "0,30 * * * *",
@@ -7206,20 +7209,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/5913cf8b9b4b763e",
-        "candidateSha256": "194d0ab1954ae9324dbde625d89832a588a1b60333cef2598bf40ef8deeb1935"
+        "candidateSha256": "a0fb32c7d3f6d025e96e95a598bf7660ebf7e44e62d3a95dd82429b826c6f98c"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "194d0ab1954ae9324dbde625d89832a588a1b60333cef2598bf40ef8deeb1935",
-        "releaseSha256": "412c4065e4722f79ac18039b7273ff1fc093be7abc5821308586e4219ab5a6f6",
+        "validatedSha256": "a0fb32c7d3f6d025e96e95a598bf7660ebf7e44e62d3a95dd82429b826c6f98c",
+        "releaseSha256": "1d77cb0eba604a5dff13a32059df9ac540e5e4eb1361c856bbcde8808195018c",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-10T04:57:18.823415+00:00",
+          "approvedAt": "2026-12-11T09:25:29.908186+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "194d0ab1954ae9324dbde625d89832a588a1b60333cef2598bf40ef8deeb1935",
-          "toCandidateSha256": "412c4065e4722f79ac18039b7273ff1fc093be7abc5821308586e4219ab5a6f6",
+          "fromCandidateSha256": "a0fb32c7d3f6d025e96e95a598bf7660ebf7e44e62d3a95dd82429b826c6f98c",
+          "toCandidateSha256": "1d77cb0eba604a5dff13a32059df9ac540e5e4eb1361c856bbcde8808195018c",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
