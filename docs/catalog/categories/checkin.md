@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **325** 个脚本。返回 [`目录首页`](../README.md)。
+共 **326** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -1661,6 +1661,14 @@
 <td nowrap>33 1 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/skland_daily.py.md">skland_daily.py.md</a>（<code>docs/scripts/skland_daily.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>星驰自动签到抽奖</td>
+<td><code>scripts/smoke_magpie.py</code></td>
+<td><code>python3 scripts/smoke_magpie.py</code></td>
+<td nowrap>7,37 * * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/smoke_magpie.py.md">smoke_magpie.py.md</a>（<code>docs/scripts/smoke_magpie.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>什么值得买签到</td>
