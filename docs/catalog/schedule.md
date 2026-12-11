@@ -1511,6 +1511,14 @@
 <td><a href="../scripts/luogu_auto_punch.py.md">luogu_auto_punch.py.md</a>（<code>docs/scripts/luogu_auto_punch.py.md</code>）</td>
 </tr>
 <tr>
+<td nowrap>兰大辅导猫查寝签到</td>
+<td><code>scripts/lycaikano_fudaomao_auto_check_in_run.py</code></td>
+<td><code>python3 scripts/lycaikano_fudaomao_auto_check_in_run.py</code></td>
+<td nowrap>10 22 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/lycaikano_fudaomao_auto_check_in_run.py.md">lycaikano_fudaomao_auto_check_in_run.py.md</a>（<code>docs/scripts/lycaikano_fudaomao_auto_check_in_run.py.md</code>）</td>
+</tr>
+<tr>
 <td nowrap>领克App每日签到分享</td>
 <td><code>scripts/lynkco_qinglong_single.py</code></td>
 <td><code>python3 scripts/lynkco_qinglong_single.py</code></td>
