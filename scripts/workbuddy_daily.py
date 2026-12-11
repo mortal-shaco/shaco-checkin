@@ -60,6 +60,7 @@
 # --wb-signin --check 只读查询；活动截止时间及领取回执字段沿用该入口的脱敏输出。
 # --daily-checkin 支持长效令牌、--check-only 只读状态和 --diagnose 凭据及状态自检。
 # 合并参考：95junminhuang/workbuddy-daily-credits，scripts/claim_daily_credit.py（MIT）。
+# 合并参考：bearcms-dotcom/workbuddy-daily-credits，claim_daily_credit.py（MIT）；Windows 路径与跨平台 O_EXCL 单实例锁并入独立 --daily-checkin 领取路径。
 # 兼容 WORKBUDDY_API_BASE；登录回退优先 WORKBUDDY_AUTH_FILE 与最近更新的 CodeBuddyExtension *.info。
 # 本人从官方授权登录响应取得明文 refreshToken；加密信封不可直接作为凭据。
 # WB_DAILY_CHECKIN_TOKEN 每行 JSON 可传 refreshToken、token、expiresAt 及配套身份字段；
@@ -6320,6 +6321,42 @@ def daily_account_run(cred, index, dry, host=None, check_only=False, diagnose=Fa
     daily_log(f"账号 {index} 统计：总任务 {len(steps)}，成功 {counts['success']}，已完成 {counts['already']}，跳过 {counts['skipped']}，失败 {counts['failed']}，耗时 {daily_time.monotonic() - started:.2f} 秒")
     return account_status, counts
 
+_DAILY_CREDITS_LOCK = daily_Path.home() / '.workbuddy' / 'daily-credits.lock'
+_DAILY_CREDITS_LOCK_STALE_SECONDS = 15 * 60
+
+
+def daily_acquire_credits_lock():
+    _DAILY_CREDITS_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    if _DAILY_CREDITS_LOCK.exists():
+        try:
+            age = daily_time.time() - _DAILY_CREDITS_LOCK.stat().st_mtime
+        except OSError:
+            age = 0
+        if age > _DAILY_CREDITS_LOCK_STALE_SECONDS:
+            try:
+                _DAILY_CREDITS_LOCK.unlink()
+            except OSError:
+                pass
+    try:
+        fd = daily_os.open(str(_DAILY_CREDITS_LOCK), daily_os.O_CREAT | daily_os.O_EXCL | daily_os.O_WRONLY)
+    except FileExistsError:
+        return None, True
+    return fd, False
+
+
+def daily_release_credits_lock(fd):
+    if fd is None:
+        return
+    try:
+        daily_os.close(fd)
+    except OSError:
+        pass
+    try:
+        _DAILY_CREDITS_LOCK.unlink()
+    except OSError:
+        pass
+
+
 def daily_run():
     started = daily_time.monotonic()
     dry = any((daily_os.getenv(key, '').strip().lower() in daily_TRUE for key in ('WB_DAILY_CHECKIN_DRY_RUN', 'WORKBUDDY_DRY_RUN')))
@@ -6412,24 +6449,51 @@ def daily_run():
     outcomes = dict.fromkeys(('success', 'already', 'skipped', 'failed', 'dryRunPassed'), 0)
     totals = dict(total=0, success=0, already=0, skipped=0, failed=0)
     daily_SECRETS[:] = list(dict.fromkeys(daily_SECRETS))
-    for index, (cred, account_host) in enumerate(accounts, 1):
-        account_start = daily_time.monotonic()
-        daily_log(f'账号 {index}/{len(accounts)} 开始')
-        try:
-            if cred is None:
-                raise ValueError('凭据格式无效')
-            status, counts = daily_account_run(cred, index, dry, account_host, check_only, args.diagnose, source_output)
-            outcomes['dryRunPassed' if status == 'dry-run' else status] += 1
-            for key in totals:
-                totals[key] += counts[key]
-        except Exception:
-            TASK_RESULTS.begin(index, '检查凭据及按需兑换访问令牌')
-            TASK_RESULTS.record('failed')
-            outcomes['failed'] += 1
-            totals['total'] += 1
-            totals['failed'] += 1
-            daily_log(f'❌ 账号 {index} 阶段 1（凭据检查）或执行失败，详细输入已隐藏')
-            daily_log(f'账号 {index} 统计：总任务 1，成功 0，已完成 0，跳过 0，失败 1，耗时 {daily_time.monotonic() - account_start:.2f} 秒')
+    lock_fd = None
+    try:
+        if not config_error and not dry and not (args.check_only or args.diagnose):
+            lock_fd, lock_busy = daily_acquire_credits_lock()
+            if lock_busy:
+                daily_log('⏭️ 另一个每日积分领取进程正在运行，本轮跳过领取副作用')
+                for index in range(1, len(accounts) + 1):
+                    outcomes['skipped'] += 1
+                    totals['total'] += 1
+                    totals['skipped'] += 1
+                state = 'skipped'
+                code = 0
+                summary = dict(status=state, accounts=len(accounts), success=0, failed=0, subtasks=totals,
+                               mode='live', exitCode=code, dailyAccountOutcomes=outcomes, concurrentSkip=True)
+                summary['notification'] = TASK_RESULTS.attach(summary, False, daily_TITLE, disabled=no_notify,
+                                                              default_listed=False, selectors=NOTIFY_DAILY)
+                delivery = summary['notification']
+                summary['notification'] = {
+                    '已发送': 'sent', '断网预演已模拟': 'dry-run', '已关闭': 'disabled',
+                    '未被通知清单选中': 'disabled', '通知开关无效，已跳过': 'disabled',
+                }.get(delivery, 'unavailable')
+                summary['elapsedSeconds'] = round(daily_time.monotonic() - started, 2)
+                _ql_log_print('TASK_SUMMARY=' + daily_json.dumps(summary, ensure_ascii=False, separators=(',', ':')))
+                print(TASK_RESULTS.footer, flush=True)
+                return code
+        for index, (cred, account_host) in enumerate(accounts, 1):
+            account_start = daily_time.monotonic()
+            daily_log(f'账号 {index}/{len(accounts)} 开始')
+            try:
+                if cred is None:
+                    raise ValueError('凭据格式无效')
+                status, counts = daily_account_run(cred, index, dry, account_host, check_only, args.diagnose, source_output)
+                outcomes['dryRunPassed' if status == 'dry-run' else status] += 1
+                for key in totals:
+                    totals[key] += counts[key]
+            except Exception:
+                TASK_RESULTS.begin(index, '检查凭据及按需兑换访问令牌')
+                TASK_RESULTS.record('failed')
+                outcomes['failed'] += 1
+                totals['total'] += 1
+                totals['failed'] += 1
+                daily_log(f'❌ 账号 {index} 阶段 1（凭据检查）或执行失败，详细输入已隐藏')
+                daily_log(f'账号 {index} 统计：总任务 1，成功 0，已完成 0，跳过 0，失败 1，耗时 {daily_time.monotonic() - account_start:.2f} 秒')
+    finally:
+        daily_release_credits_lock(lock_fd)
     bad = outcomes['failed']
     good = outcomes['success'] + outcomes['already']
     code = 1 if config_error or bad else 0
