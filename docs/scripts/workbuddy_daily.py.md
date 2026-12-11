@@ -4,11 +4,12 @@
 - 脚本路径：`scripts/workbuddy_daily.py`
 - 青龙命令：`python3 scripts/workbuddy_daily.py`
 - 建议 Cron：`59 7,12 * * *`
-- 发布哈希：`b02aa19a575979e3a9c2d544eb40fe4b0b24a15118f7292e0fb2b85e4f50e7f2`
+- 发布哈希：`8a7925fdda3315a62c666172c80c34cac534ed91eb78fb28a9c5d772a4b61d74`
 - 许可证：`MIT`
 
 ## 脚本功能
 
+- 上游 badbyeseason/workbuddy-auto-checkin 的跨平台客户端签到已并入维护版：使用相同官方活动状态与每日领取接口、业务码 10001 回读确认与禁重定向 HTTPS；青龙环境通过 WORKBUDDY_REFRESH_TOKEN、--wb-signin 或 --daily-checkin 配置明文凭据，不依赖 WorkBuddy 进程运行或内存/DPAPI 取令牌；--wb-signin doctor 提供完全离线自检。
 - 国内默认任务保持每日签到、已达标成长奖励领取、猫猫旅行、Buddy信息和徽章查询；积分、用量、成长等级、能量、任务状态及两类连签保持可查询。
 - 签到先探测开放与当日状态，领取后回读今日已签；旅行到达时提交服务端record_id并验证奖励积分，空闲派遣后回读；未知结构不能冒充成功。
 - 国内兼容 --query、--refresh、--no-desktop、--only、--gap、--mp-gap、--tasks、--skip-tasks 和原任务代码；黑白名单控制主动任务，保留既有默认及副作用边界。
@@ -92,38 +93,6 @@
 - 使用 --streak-status 只读查看连登天数、下一兑换档位、距下一档天数、可兑换档位和补签卡余量。使用 --doctor 同时探测两种余额和连登进度。三种入口均不续期或领积分，可加 --json 输出脱敏逐账号结果。
 - 只读探测可逐行追加 GAOREN_ACCESS_TOKEN 账号。仅当访问令牌和有效用户请求头相同时合并重复凭据，其他账号独立查询。
 - 使用 --tasks checkin,travel --no-depart 正常签到及领取已到达的旅行奖励，空闲时跳过派遣。要单次抽奖，显式选择 lottery 并设置 WORKBUDDY_LOTTERY_MAX_PER_RUN 为 1。
-- 国内成长任务达标领奖后回读服务端状态。领取回执提供实发积分或能量时，在脱敏日志和汇总中显示实际数值，保留零值。
-- 使用 --wb-signin 签到或只读查询时，展示官方提供的下一连签奖励节点，并纳入逐账号 JSON 和任务汇总。
-- 本人指定的明文登录文件暂不可读时最多尝试三次，仍按原有私有文件权限和明文凭据要求读取。
-- 在现有积分到期查询入口使用 --local-daily --expiry-report 生成跨账号榜单。按北京时间最早到期日排序，同日优先显示该批剩余较多的账号。展示有效剩余、最早到期批次、建议提前一天使用的日期及七天内优先使用的账号。
-- 积分到期播报保留有效的零余额，提示无到期日或查询失败的账号，并将榜单与临期建议纳入结构化汇总和一次青龙通知。--json 仍可逐账号输出脱敏积分到期明细。
-- 可在青龙为 --local-daily --expiry-report 设置独立调度，使用既有逐行账号配置与官方积分接口。--expiring-days 仅筛选逐笔明细，播报使用完整查询结果。
-- 旧 `workbuddy.py` 与 `--wb-signin auto` 使用同一国内活动状态和领取接口。将 01:45（45 1 * * *）的命令改为 `python3 scripts/workbuddy_daily.py --wb-signin auto` 并停用旧入口；同一账号只保留一处签到。原日常 07:59、12:59 定时沿用。
-- 兼容旧签到的令牌、组织和请求头字段；同一用户和租户作用域按领取动作去重。仅旧 JSON 明确提供刷新凭据时，收到确切访问过期状态可在本轮内存更新一次；验证或限流立即停止该账号。
-- 各模式最终打印共享随机文案，通知启用时复用同一句作为末行。
-- 原每日积分签到按 11:30（30 11 * * *）运行时，可保留原定时，将命令改为 `python3 scripts/workbuddy_daily.py --wb-signin auto`。混合旧账号名单用 DAILY_CHECKIN_PRODUCT=workbuddy 运行，停用旧 daily_checkin.js 命令。
-- 显式配置 CHECKIN_BASE_DIR 时保留每日积分签到的脱敏 lastRun 状态。断网预演不读写旧状态。
-- 按原青龙时区保留旧 AI 积分六个时段 `25 8,11,14,17,20,23 * * *`。签到用 `python3 scripts/workbuddy_daily.py --wb-signin auto --legacy-ai-credit`；原只读任务用 `python3 scripts/workbuddy_daily.py --wb-signin status --legacy-ai-credit`。该模式仅处理 AICREDIT_ACCOUNTS 的 WorkBuddy 账号，旧预演开关仍有效。同一账号同一动作只保留一处。
-- 旧 AI 积分 WorkBuddy 账号显示官方资源套餐、奖励与购买积分构成；不同官方区域入口分别去重。
-- 手工积分到期台账沿用旧文件格式。`--credits list` 查询，`--credits add --type ... --amount ... --expire YYYY-MM-DD` 明确添加，`--credits remove --id ...` 明确删除。支持 `--json`，断网预演只核对参数。
-- 使用 `--wb-signin status --remind` 或 `--wb-signin auto --remind` 检查官方活动三天内到期及手工台账七天内到期。旧 WorkBuddy 组合兼容 `--json` 下的脱敏 `WBIPC_RESULT`。
-- 旧 WorkBuddy 与 Trae 任务原 11:22（22 11 * * *）可继续运行 `python3 scripts/workbuddy_daily.py --wb-signin auto`；只读选 `--wb-signin status`。同一账号仅保留一个对应写入调度。
-- 继续读取已授权的旧 CHECKIN_REFRESH_DIR 私有会话，按同账号续期并在本地回写轮换结果。
-- 旧组合签到查询保留 HTTP 404 的官方兼容路径、认证租户、积分查询以及账号凭据到期提示。
-- 保留旧 AI IDE WorkBuddy 凭据、国内及国际旧官方域名。WorkBuddy 不通过旧 AI 组合续期。
-- 原 AI IDE 11:00 调度迁移使用 `python3 scripts/workbuddy_daily.py --wb-signin auto`，原账号行可沿用。相同账号仅保留一处领取。
-- 旧 Buddy 加油站迁移到 `python3 scripts/workbuddy_daily.py --buddy-credits run`，可保留原 08:21、12:21、16:21、20:21 调度（21 8,12,16,20 * * *）。同一账号只留一处签到及成长领奖；独立旅行可使用 `--only travel`。
-- Buddy 加油站保留签到、旅行、搭档资料和达标领奖。派遣、等待、接受成长任务都由原独立开关显式开启，保留可核对地点、旧领取回执以及只读 doctor。
-- 支持原 JSON、Markdown 及本人指定目录内的最近结果与积分账本。`--buddy-credits notify` 使用旧脱敏摘要并按现有通知设置发送一次。
-- 国内、国际和旧兼容路径遇官方验证或限流时停止当前账号。禁止限流后继续执行候补模型或重试写请求。
-- 原 AI 打卡机 WorkBuddy 可保留每日 10:31，迁移命令 `python3 scripts/workbuddy_daily.py --aidaka-workbuddy`。原混合名单、超时、账号间隔及已启用的通知渠道可沿用；同一账号只保留同一签到安排。
-- 旧名单模式仅执行原签到能力，验证、拒绝、服务繁忙或限流时安全停止。
-- 保留独立 AI 积分旧排期时，规范青龙任务可用 `AICREDIT_ACCOUNTS= python3 scripts/workbuddy_daily.py`，仅本任务屏蔽旧账号名单。旧任务使用 --legacy-ai-credit，保留其原排期。
-- 到期播报按北京时间汇总每个账号自最早到期日起连续三个自然日将到期的有效积分，并提示两天内有积分到期的账号。
-- 七天内有积分到期时列出最早到期日相同的全部账号，按三天内到期积分从多到少提示优先使用，并保留原榜单排序及首选账号字段。
-- 到期播报可同批查询规范逐行名单和配齐用户标识的旧单账号配置，仅合并身份与访问令牌均相同的记录。
-- 独立每日积分入口兼容逐行国内版桌面登录格式与原有令牌格式。桌面登录凭据已过期或剩余不超过一天时，在发请求前停止该账号并提示重新登录。已有本机文件提供有效期时同样检查，无需安装客户端即可通过环境变量执行。
-- 独立每日积分入口在官方状态确认活动开放且今日未签到时才提交一次领取，并回读核验。官方明确关闭时即使未返回今日签到字段也跳过领取，未知状态或官方拒绝、限流时停止当前账号。
 
 ## 环境变量与参数
 
@@ -137,9 +106,6 @@
 - 敏感：是
 - 获取或设置：从本人已登录的官方网页开发者工具网络面板取得请求 Authorization 的 Bearer 值，或本人官方授权登录响应取得明文 accessToken、refreshToken；不复制加密信封，不依赖程序解密，不在日志中公开。
 - 填写格式：国内版规范变量。每个非空行一个账号：AT:RT、手机号:AT:RT、手机号:RT 或单个 JWT；仅在首字段与配套字段处各切分一次，后续令牌文本完整保留。--task-scopes 必须有 AT，可使用同一格式或旧访问令牌变量。国际版 --intl、Cookie 加油站与独立每日积分入口使用各自的凭据。
-- 迁移别名
-  - `WB_ACCESS_TOKEN`：从本人已登录的官方网页开发者工具网络面板取得请求 Authorization 的 Bearer 值，或本人官方授权登录响应取得明文 accessToken、refreshToken；不复制加密信封，不依赖程序解密，不在日志中公开。 旧变量仅在规范变量为空时兼容。 格式：可选旧别名，每行 AT 或 uid:AT，兼容 Bearer 前缀。也可用于显式 --daily-checkin；该入口的配套过期时间可写入 WB_DAILY_CHECKIN_TOKEN 的单行 JSON。
-  - `WB_ACCESS_TOKENS`：从本人已登录的官方网页开发者工具网络面板取得请求 Authorization 的 Bearer 值，或本人官方授权登录响应取得明文 accessToken、refreshToken；不复制加密信封，不依赖程序解密，不在日志中公开。 旧变量仅在规范变量为空时兼容。 格式：可选旧别名；每行 AT 或 uid:AT。
 
 ### `WORKBUDDY_INTL_TOKENS`
 
@@ -147,8 +113,6 @@
 - 敏感：是
 - 获取或设置：从本人 www.workbuddy.ai 官方授权登录响应获取明文 AT、可选 RT 和公开 UID；与国内版不通用。
 - 填写格式：国际版 --intl 时必填；每个非空行 AT 或 备注|AT|uid|RT；国内版无需设置。 也可用 WORKBUDDY_TOKEN 配置单账号。
-- 迁移别名
-  - `WORKBUDDY_TOKEN`：从本人国际版官方授权登录响应取得明文 AT。 格式：国际版规范变量未设置时兼容的单账号 AT。也可用于显式 --daily-checkin；仅填写适用于所选入口的本人令牌。
 
 ### `BUDDY_COOKIE`
 
@@ -161,47 +125,38 @@
 
 - 必填：是（也可设置 `WB_REFRESH_TOKEN` 或 `WB_ACCESS_TOKEN` 或 `WORKBUDDY_ACCESS_TOKEN` 或 `WORKBUDDY_TOKEN`）
 - 敏感：是
-- 获取或设置：在本人已登录的 WorkBuddy 客户端登录信息中读取 auth.accessToken 或 auth.access_token；也可从本人向 https://www.codebuddy.cn 发起的已认证请求中获取 Authorization 的 Bearer 令牌部分。不要分享或公开这些值。macOS 文件位于 ~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info；Windows 位于 LOCALAPPDATA 或 APPDATA 下相同相对路径；Linux 位于 XDG_DATA_HOME 或 ~/.local/share 下相同相对路径。可在无客户端的青龙环境直接填写令牌，无需复制客户端或安装额外程序。长效令牌从本人 WorkBuddy 官方授权登录响应获取明文 refreshToken；加密信封不能直接使用。 本人国内版桌面登录信息也可提取 auth.accessToken、auth.expiresAt 和 account.uid 后压成单行 JSON。只保留任务所需字段，勿把登录文件或令牌上传至公开位置。
-- 填写格式：独立 --daily-checkin 入口的规范变量。每个非空行填写原始访问令牌、uid+token（仅在第一个加号分割），或单行 JSON。JSON 可用 token 或 refreshToken，均填写明文，二者同时设置时优先兑换长效令牌。可在同一行填写 uid、org、domain（租户请求头字段）和 expiresAt（短效令牌的秒或毫秒时间戳）。支持 --token 优先传入，也可在环境变量均未配置时使用本人本机明文登录文件。 桌面格式为单行 auth/account JSON：auth 包含明文 accessToken 与整数毫秒时间戳 expiresAt，account 可提供 uid 和企业标识。桌面格式仅使用访问令牌。
-- 迁移别名
-  - `WB_REFRESH_TOKEN`：从本人 WorkBuddy 官方授权登录响应取得明文 refreshToken；勿复制加密信封或公开令牌。 格式：旧版独立签到兼容变量，每个非空行一个长效令牌；优先使用 WB_DAILY_CHECKIN_TOKEN。仅配置此凭据时可直接执行独立每日积分入口。
+- 获取或设置：在本人已登录的 WorkBuddy 客户端登录信息中读取 auth.accessToken 或 auth.access_token；也可从本人向 https://www.codebuddy.cn 发起的已认证请求中获取 Authorization 的 Bearer 令牌部分。不要分享或公开这些值。macOS 文件位于 ~/Library/Application Support/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info；Windows 位于 LOCALAPPDATA 或 APPDATA 下相同相对路径；Linux 位于 XDG_DATA_HOME 或 ~/.local/share 下相同相对路径。可在无客户端的青龙环境直接填写令牌，无需复制客户端或安装额外程序。长效令牌从本人 WorkBuddy 官方授权登录响应获取明文 refreshToken；加密信封不能直接使用。
+- 填写格式：独立 --daily-checkin 入口的规范变量。每个非空行填写原始访问令牌、uid+token（仅在第一个加号分割），或单行 JSON。JSON 可用 token 或 refreshToken，均填写明文，二者同时设置时优先兑换长效令牌。可在同一行填写 uid、org、domain（租户请求头字段）和 expiresAt（短效令牌的秒或毫秒时间戳）。支持 --token 优先传入，也可在环境变量均未配置时使用本人本机明文登录文件。
 
 ### `WORKBUDDY_ACCOUNTS`
 
 - 必填：是（也可设置 `WORKBUDDY_ACCESS_TOKEN`）
 - 敏感：是
 - 获取或设置：在本人已登录的 WorkBuddy 会话开发者工具 Network 中查看 checkin-activity-status 请求，复制 X-User-Id 及 Authorization 的 Bearer 后的访问令牌。无法打开开发者工具时向官方客户端支持查询本人访问令牌的获取方式；不扫描进程，不上传请求。 若迁移上游 JSON 配置，从本人官方请求及授权响应取得同一账号字段，详见 WORKBUDDY_SIGNIN_ACCOUNTS。
-- 填写格式：每个非空行一个 uid|accessToken，仅按首个 | 分隔；令牌过期后重新获取。 JSON 是 --wb-signin 的旧版兼容格式；与 --local-daily 的竖线格式分别识别。 使用 --local-daily --expiry-report 时，同一行格式适用于只读积分到期播报。 积分到期播报可同时处理名单和旧单账号变量中的不同账号。
-- 迁移别名
-  - `WORKBUDDY_ACCESS_TOKEN`：从本人官方请求的 Authorization 中获取 Bearer 后的值。使用 --local-daily 时与同一账号的 WORKBUDDY_UID 配套。 格式：单个访问令牌，不含 Bearer 前缀。在 --local-daily 中须配套 WORKBUDDY_UID；也可用于显式 --daily-checkin。仅配置该变量时保持原自动入口。 积分到期播报同时纳入配齐这两个旧变量的账号，仅合并用户标识及访问令牌均相同的配置。
+- 填写格式：每个非空行一个 uid|accessToken，仅按首个 | 分隔；令牌过期后重新获取。 JSON 是 --wb-signin 的旧版兼容格式；与 --local-daily 的竖线格式分别识别。
 
 ### `WORKBUDDY_SIGNIN_ACCOUNTS`
 
-- 必填：是（也可设置 `WORKBUDDY_AUTH` 或 `WORKBUDDY_STATE` 或 `WORKBUDDY_STATE_OUT` 或 `WORKBUDDY_AUTH_FILE` 或 `WORKBUDDY_SIGNIN_AUTH_FILES` 或 `WB_AUTH_DIR` 或 `WORKBUDDY_ACCOUNTS` 或 `DAILY_CHECKIN_ACCOUNTS` 或 `AICREDIT_ACCOUNTS` 或 `CHECKIN_ACCOUNTS` 或 `AI_IDE_ACCOUNTS` 或 `AI_CHECKIN_ACCOUNTS` 或 `BUDDY_CREDITS_ACCOUNTS` 或 `BUDDY_CREDITS_AUTH_FILE`）
+- 必填：是（也可设置 `WORKBUDDY_AUTH` 或 `WORKBUDDY_STATE` 或 `WORKBUDDY_STATE_OUT` 或 `WORKBUDDY_ACCOUNTS` 或 `WORKBUDDY_AUTH_FILE` 或 `WORKBUDDY_SIGNIN_AUTH_FILES` 或 `WB_AUTH_DIR`）
 - 敏感：是
 - 获取或设置：从本人已登录的 WorkBuddy 官方网络请求读取 X-User-Id 和 Authorization 中 Bearer 后的明文访问令牌。从本人官方授权响应取得可选明文刷新令牌、访问和刷新有效期及组织字段。凭据只填到青龙环境变量或本人私有缓存。 迁移本人 Maquer 或 CPA 的已有明文导出时，可使用导出的 auth 和 account 字段。若导出缺少 UID 且无法从令牌读取，请从同一账号的官方请求取得。 迁移原 macOS 签到脚本时，从本人已登录的官方签到请求重新取得明文访问令牌和同一会话的用户标识。加密信封不能直接使用。
-- 填写格式：仅 --wb-signin 入口需要此项或兼容凭据。每个非空行一个 JSON 对象，填写同一账号的 uid、accessToken。可选 refreshToken、accessExpiresAt、refreshExpiresAt、domain、enterpriseId、endpoint。时间为秒或毫秒时间戳。接口默认为 https://copilot.tencent.com，也支持 https://www.codebuddy.cn 或 https://www.workbuddy.cn。保留单对象以及旧版带 name、state 的数组兼容。 新版可直接填官方明文导出的嵌套对象，auth 内含 accessToken、可选 refreshToken、expiresAt、domain，account 内含 uid、可选 enterpriseId；也可使用同字段的扁平对象，用 expiresAt 标识导出，未知填 0。disabled 可选，须为布尔值。嵌套与扁平均逐行填写，可同批保留原 JSON 账号。导出凭据以官方域名判定区域，国际版填写 workbuddy.ai 或其官方子域。--wb-signin credit、trial、refresh 各自独立运行，支持 --only N 选择原序号。 使用 WorkBuddy 官方网页签到接口时，可将 endpoint 设为 https://www.workbuddy.cn。使用 --wb-signin --check 仅查询签到状态。 旧变量 WORKBUDDY_ACCOUNTS 使用 JSON 形态时也可兼容此入口。 旧 JSON `WORKBUDDY_ACCOUNTS` 与 `WORKBUDDY_AUTH` 可与规范变量一并配置，规范账号优先。 兼容 access_token、refresh_token、enterprise_id 和 user_agent。缺少用户标识时优先从本人令牌读取， 无用户字段的旧访问令牌使用其自身的身份范围。老 JSON 默认访问 https://www.codebuddy.cn。 Buddy 加油站模式沿用 `BUDDY_CREDITS_ACCOUNTS` 或显式私有登录文件；同一国内用户和企业范围保留一种会话，并沿用旧旅行回执所需的请求体。
-- 迁移别名
-  - `WORKBUDDY_AUTH`：从本人已登录的 WorkBuddy 官方网络请求读取 X-User-Id 和 Authorization 中 Bearer 后的明文访问令牌。从本人官方授权响应取得可选明文刷新令牌、访问和刷新有效期及组织字段。凭据只填到青龙环境变量或本人私有缓存。 格式：接受单个 JSON 对象、旧账号数组或每行一个账号对象；规范变量中的同账号优先。
-  - `DAILY_CHECKIN_ACCOUNTS`：保留旧每日积分签到文件所用的账号出入参和本人的登录凭据。 格式：每行使用 `workbuddy|` 或 `trae|` 加单行 JSON；混合名单通过 DAILY_CHECKIN_PRODUCT 显式选择。
-  - `AICREDIT_ACCOUNTS`：旧 AI 积分账号可保留本人原授权配置。--legacy-ai-credit 仅读取本变量中的 WorkBuddy 行，省略 platform 时沿用 WorkBuddy 默认值。 格式：每个非空行一个 JSON 对象。platform 选择 workbuddy 或 trae；enabled=false 时停领。
-  - `CHECKIN_ACCOUNTS`：保留旧组合入口的 WorkBuddy 登录凭据。 格式：每行 `workbuddy|` 加原 JSON 凭据。
-  - `AI_IDE_ACCOUNTS`：保留旧组合入口的 WorkBuddy 登录凭据。 格式：每行 JSON，service 为 workbuddy，尊重原服务筛选。
-  - `AI_CHECKIN_ACCOUNTS`：保留旧组合入口的 WorkBuddy 登录凭据。 格式：每行 JSON，service 为 workbuddy，保留原官方 .cn / .com 区域。
-  - `BUDDY_CREDITS_ACCOUNTS`：在自己的 WorkBuddy 桌面客户端登录后，从对应会话文件中读取账号的 account.uid 和 auth.accessToken。Windows 上游已验证的路径为 %LOCALAPPDATA%/CodeBuddyExtension/Data/Public/auth/workbuddy-desktop.info。其他系统在登录客户端的应用数据目录查找同名会话文件。含企业账号标识或过期时间时一并填入对应字段。令牌失效后重新登录并更新此项。 格式：每个非空行填写一个账号，使用 uid|accessToken，或填写单行 JSON 对象，内含 account.uid、auth.accessToken 以及可选的 account.enterpriseId、auth.expiresAt。expiresAt 是毫秒级 Unix 时间戳。竖线形式只在第一处切分，后续竖线保留在令牌中。
-  - `BUDDY_CREDITS_AUTH_FILE`：单账号兼容入口。从自己的 WorkBuddy 客户端另行保存会话文件，将文件放在脚本可读的私密目录，并填入该文件的完整路径。 格式：一个 JSON 格式的 .info 文件路径，文件包含 account.uid 和 auth.accessToken。可带 account.enterpriseId 和 auth.expiresAt。通过 BUDDY_CREDITS_ACCOUNTS 配置多账号。
-
-### `AIDAKA_ACCOUNTS`
-
-- 必填：是（也可设置 `WPS_AIRSCRIPT_ACCOUNTS` 或 `AIDAKA_CHECKIN_ACCOUNTS` 或 `AIDAKA_ACCOUNTS_FILE`）
-- 敏感：是
-- 获取或设置：保留本人旧混合名单中的 WorkBuddy 中国区本人 Bearer token 和可选 uid。
-- 填写格式：每行一个 JSON 对象或 platform|JSON，旧名单内其他 App 行仍可保留。 此项及其替代项仅用于 --aidaka-workbuddy。
-- 迁移别名
-  - `WPS_AIRSCRIPT_ACCOUNTS`：旧 AI 打卡机备用账号变量。 格式：与 AIDAKA_ACCOUNTS 格式相同。
-  - `AIDAKA_CHECKIN_ACCOUNTS`：旧 AI 打卡机备用账号变量。 格式：与 AIDAKA_ACCOUNTS 格式相同。
+- 填写格式：仅 --wb-signin 入口需要此项或兼容凭据。每个非空行一个 JSON 对象，填写同一账号的 uid、accessToken。可选 refreshToken、accessExpiresAt、refreshExpiresAt、domain、enterpriseId、endpoint。时间为秒或毫秒时间戳。接口默认为 https://copilot.tencent.com，也支持 https://www.codebuddy.cn 或 https://www.workbuddy.cn。保留单对象以及旧版带 name、state 的数组兼容。 新版可直接填官方明文导出的嵌套对象，auth 内含 accessToken、可选 refreshToken、expiresAt、domain，account 内含 uid、可选 enterpriseId；也可使用同字段的扁平对象，用 expiresAt 标识导出，未知填 0。disabled 可选，须为布尔值。嵌套与扁平均逐行填写，可同批保留原 JSON 账号。导出凭据以官方域名判定区域，国际版填写 workbuddy.ai 或其官方子域。--wb-signin credit、trial、refresh 各自独立运行，支持 --only N 选择原序号。 使用 WorkBuddy 官方网页签到接口时，可将 endpoint 设为 https://www.workbuddy.cn。使用 --wb-signin --check 仅查询签到状态。
 
 ### 可选参数
+
+### `WB_ACCESS_TOKEN`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：从本人已登录的官方网页开发者工具网络面板取得请求 Authorization 的 Bearer 值，或本人官方授权登录响应取得明文 accessToken、refreshToken；不复制加密信封，不依赖程序解密，不在日志中公开。 旧变量仅在规范变量为空时兼容。
+- 填写格式：可选旧别名，每行 AT 或 uid:AT，兼容 Bearer 前缀。也可用于显式 --daily-checkin；该入口的配套过期时间可写入 WB_DAILY_CHECKIN_TOKEN 的单行 JSON。
+
+### `WB_ACCESS_TOKENS`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：从本人已登录的官方网页开发者工具网络面板取得请求 Authorization 的 Bearer 值，或本人官方授权登录响应取得明文 accessToken、refreshToken；不复制加密信封，不依赖程序解密，不在日志中公开。 旧变量仅在规范变量为空时兼容。
+- 填写格式：可选旧别名；每行 AT 或 uid:AT。
 
 ### `WB_USER_ID`
 
@@ -209,6 +164,13 @@
 - 敏感：否
 - 获取或设置：从本人官方账号响应取得公开 UID；配合旧别名使用。
 - 填写格式：仅限单账号；多账号必须逐行 uid:AT。
+
+### `WORKBUDDY_TOKEN`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：从本人国际版官方授权登录响应取得明文 AT。
+- 填写格式：国际版规范变量未设置时兼容的单账号 AT。也可用于显式 --daily-checkin；仅填写适用于所选入口的本人令牌。
 
 ### `WORKBUDDY_TOKEN_STORE`
 
@@ -230,10 +192,6 @@
 - 敏感：否
 - 获取或设置：在青龙环境变量中自行设置。
 - 填写格式：1、true、yes 或 on 开启完全断网预演，包括 --task-scopes 的诊断计划；默认关闭。 同时适用于 JSON 签到入口。
-- 迁移别名
-  - `DAILY_CHECKIN_DRY_RUN`：未配置规范断网开关时保留旧每日积分签到开关。 格式：1 开启。
-  - `AICREDIT_DRY_RUN`：--legacy-ai-credit 遵守旧 AI 积分预演开关，即便规范预演关闭。普通模式在规范预演开关未设置时沿用本开关。 格式：1 启用。
-  - `BUDDY_CREDITS_DRY_RUN`：在青龙环境变量中设置。开始使用时，可先配合占位账号校验账号格式和模块计划。 格式：1 开启完全断网预演，0 执行真实任务，默认 0。命令行也可使用 --dry-run。
 
 ### `WORKBUDDY_INTL_DRY_RUN`
 
@@ -368,6 +326,13 @@
 - 获取或设置：设置为 1 开启完全断网预演；正式运行取消设置。
 - 填写格式：1、true、yes、on 表示启用，默认关闭；预演仍需占位账号参数。
 
+### `WORKBUDDY_ACCESS_TOKEN`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：兼容上游单账号变量，与 WORKBUDDY_UID 配套；从本人官方请求的 Authorization 中获取 Bearer 后的值。合并变量非空时优先使用合并变量。
+- 填写格式：单个访问令牌，不含 Bearer 前缀。在 --local-daily 中须配套 WORKBUDDY_UID；也可用于显式 --daily-checkin。仅配置该变量时保持原自动入口。
+
 ### `WORKBUDDY_UID`
 
 - 必填：否
@@ -380,7 +345,7 @@
 - 必填：否
 - 敏感：否
 - 获取或设置：按需设置请求超时秒数。
-- 填写格式：1 至 120 的数值，默认 15。 JSON 签到模式默认 30 秒，范围 1 至 120 秒。
+- 填写格式：1 至 120 的数值，默认 15。
 
 ### `WORKBUDDY_MAX_ATTEMPTS`
 
@@ -388,6 +353,13 @@
 - 敏感：否
 - 获取或设置：按需设置状态查询最大尝试次数；领取请求不自动重试。
 - 填写格式：1 至 4 的整数，默认 4；等待间隔为 5、15、45 秒。
+
+### `WB_REFRESH_TOKEN`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：从本人 WorkBuddy 官方授权登录响应取得明文 refreshToken；勿复制加密信封或公开令牌。
+- 填写格式：旧版独立签到兼容变量，每个非空行一个长效令牌；优先使用 WB_DAILY_CHECKIN_TOKEN。仅配置此凭据时可直接执行独立每日积分入口。
 
 ### `WB_EXPIRES_AT`
 
@@ -423,6 +395,13 @@
 - 敏感：否
 - 获取或设置：显式选择国内成长任务 lottery 后，在青龙环境变量中按需设置。
 - 填写格式：单轮、单账号的抽奖次数上限，整数1至100；设置为1可沿用来源单轮抽一次的方式。留空保持维护版原有抽奖行为。
+
+### `WORKBUDDY_AUTH`
+
+- 必填：否
+- 敏感：是
+- 获取或设置：从本人已登录的 WorkBuddy 官方网络请求读取 X-User-Id 和 Authorization 中 Bearer 后的明文访问令牌。从本人官方授权响应取得可选明文刷新令牌、访问和刷新有效期及组织字段。凭据只填到青龙环境变量或本人私有缓存。
+- 填写格式：上游签到凭据兼容变量，接受单个 JSON 对象、旧账号数组或每行一个账号对象。规范变量优先，其次是旧版 JSON 格式 WORKBUDDY_ACCOUNTS。
 
 ### `WORKBUDDY_STATE`
 
@@ -480,136 +459,17 @@
 - 获取或设置：从本人已登录的 WorkBuddy 国内版官方请求中取得 Authorization 的 Bearer 访问令牌。令牌失效后重新登录获取。
 - 填写格式：仅用于 --probe、--doctor 和 --streak-status。每个非空行一个国内版明文访问令牌，可带 Bearer 前缀；不得填写刷新令牌或加密信封。与维护版国内凭据可同批查询。
 
-### `WORKBUDDY_JITTER_MAX`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：保留旧 workbuddy.py 启动错峰设置。
-- 填写格式：0 至 3600 秒；仅使用旧 WORKBUDDY_ACCOUNTS 的 JSON 签到默认 600 秒，断网预演不等待。
-
-### `DAILY_CHECKIN_PRODUCT`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：沿用旧每日积分签到的产品筛选。
-- 填写格式：workbuddy 或 trae；只影响 Daily 旧账号行。
-
-### `CHECKIN_BASE_DIR`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：如原来配置了每日积分签到本地状态目录，可继续使用。
-- 填写格式：本人指定目录，正式签到更新脱敏 state.json 的 lastRun，保留其他数据。
-
-### `WORKBUDDY_RETRIES`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：保留旧 AI 积分的查询重试配置。
-- 填写格式：0 至 5 次，默认 2；仅用于只读请求，限流和验证停止。
-
-### `WORKBUDDY_STATE_DIR`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：仅使用手工台账或到期提醒时配置。沿用旧 WorkBuddy 与 Trae 任务指定的本人目录。
-- 填写格式：本人拥有且权限为 0700 的目录，台账文件仍为 credits_expiry.json。
-
-### `CHECKIN_REFRESH_DIR`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：保留旧 WorkBuddy 与 Trae 任务显式指定的本人后台会话缓存目录。
-- 填写格式：本人拥有且权限为 0700 的原目录；沿用原按账号分文件、0600 和并发锁。只读模式不刷新。
-
-### `BUDDY_CREDITS_ONLY`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：需要只运行某个模块时设置，等效于命令行参数 --only。
-- 填写格式：checkin 为签到，travel 为旅行，buddy 为 Buddy 信息，tasks 为成长任务。留空运行全部模块。
-
-### `BUDDY_CREDITS_DEPART`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：需要在 Buddy 空闲且还有旅行次数时自动派出旅行，可设置此项或传入 --depart。
-- 填写格式：1 开启自动出发，0 关闭，默认 0。
-
-### `BUDDY_CREDITS_ACCEPT_TASKS`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：需要自动接受成长计划中的可接任务时设置，也可传入 --accept-tasks 或 --no-accept-tasks。
-- 填写格式：1 开启自动接受任务，0 关闭，默认 0。
-
-### `BUDDY_CREDITS_WAIT`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：本轮需要等待正在旅行的 Buddy 到达时设置，也可传入 --wait。青龙定时运行建议使用默认值。
-- 填写格式：1 开启有时间限制的等待，0 关闭，默认 0。单次等待最多 4 小时，每个账号的旅行模块等待窗口最多 6 小时。
-
-### `BUDDY_CREDITS_LOCATION`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：需要指定出发地点时设置，也可传入 --location。固定策略使用旅行地点列表中服务端给出的地点编号。
-- 填写格式：max_reward 为最高奖励上限策略，random 为随机地点，fixed:数字编号 为固定地点。默认 max_reward。
-
-### `BUDDY_CREDITS_STATE_DIR`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：需要保留和重发最近脱敏报告时，填写由本人控制的可写目录，例如青龙持久卷中的私密目录。
-- 填写格式：目录路径。真实运行时保存最近脱敏摘要和积分账本，供 notify 命令读取摘要。留空时关闭落盘。
-
-### `HTTPS_PROXY`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：只有青龙环境需要经可信代理访问服务时，才配置自己的代理地址。
-- 填写格式：标准代理地址；未配置时直接访问，兼容小写的 https_proxy。
-
-### `AIDAKA_ACCOUNTS_FILE`
-
-- 必填：否
-- 敏感：是
-- 获取或设置：显式提供本人原混合名单文件，优先于三个账号变量。
-- 填写格式：当前用户拥有的 0600 私有 JSONL 文件。
-
-### `AIDAKA_DRY_RUN`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：沿用原 AI 打卡机断网预演开关。
-- 填写格式：1 表示启用。
-
-### `AIDAKA_TIMEOUT_MS`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：沿用原单请求超时。
-- 填写格式：1000 至 120000 毫秒，默认 30000。
-
-### `AIDAKA_ACCOUNT_GAP_MS`
-
-- 必填：否
-- 敏感：否
-- 获取或设置：沿用原账号间隔。
-- 填写格式：0 至 60000 毫秒，默认 1500。
-
 ## 参数获取方法
 
 完整获取说明已写在上方各变量条目中。禁止使用来源不明的第三方提取页，或把凭据粘贴到聊天、Issue 与公开日志。
 
 ## 多账号
 
-每个非空行一个账号；国内配套 AT/RT 放入 WORKBUDDY_REFRESH_TOKEN 同一行，按首字段分隔保留后续令牌；国际凭据独立逐行配置。账号依次独立处理，任一账号或阶段失败整体非零退出；禁止用 &、@ 或逗号分隔账号。Cookie 入口 BUDDY_COOKIE 每个非空行一个账号，整行请求头值保留，分号及等号属于同一账号的 Cookie 字段。每日积分入口每行原始令牌、uid+token 或同一账号的单行 JSON，仅首个+分割，保留后续令牌文本。--local-daily 入口使用 WORKBUDDY_ACCOUNTS，每个非空行 uid|accessToken，仅分割首个 |，账号独立执行，任一失败进程非零退出。独立每日积分入口可将明文长效令牌、访问令牌和配套字段写入同一行 JSON；旧变量 WB_REFRESH_TOKEN 每行填写一个长效令牌。 JSON 签到入口的 WORKBUDDY_SIGNIN_ACCOUNTS 每个非空行一个账号对象，旧版 JSON 对象和带 state 的账号数组继续可读。不同凭据入口可同时配置，部署时用 --wb-signin 选择 JSON 签到账号，使用各自的任务设置。 上游明文导出同样每个非空行一个对象，可和原 JSON 对象同时放在规范变量中；仅依据账号标识、官方接口、域和企业字段确认同一账号。导出账号沿用该入口的运行开关，国内日常、国际日常及其他入口仍按各自凭据和调度运行。显式配置 WORKBUDDY_AUTH_FILE 时，--wb-signin 的签到、状态查询和自检会在已有配置之后处理该文件中的账号。仅当账号标识、官方接口、域和企业字段均相符时合并，文件账号按自身凭据工作。 WORKBUDDY_SIGNIN_AUTH_FILES 接受逐行文件路径，与逐行 JSON 和旧版单文件账号依次合批，仅在账号标识或同一访问凭据及官方认证范围可确认相同时合并。 显式启用目录登录文件时，每份 .info 文件对应一个账号，按文件名排序后追加；按匿名序号或登录文件名可选择特定账号。同一官方认证范围内有可靠凭据匹配时合并重复账号。 只读探测可追加 GAOREN_ACCESS_TOKEN，每个非空行一个访问令牌。只读模式不使用日常任务选择或开启兑换和抽奖；仅按相同访问令牌和相同用户请求头合并重复凭据。 到期播报将配齐用户标识和令牌的旧单账号与逐行名单一并处理，仅合并用户标识和访问令牌均相同的账号。 每日积分入口可同批读取桌面 auth/account 对象和原有格式；只有官方请求主机、身份请求头和明文凭据相同才合并，其他账号独立处理。
+每个非空行一个账号；国内配套 AT/RT 放入 WORKBUDDY_REFRESH_TOKEN 同一行，按首字段分隔保留后续令牌；国际凭据独立逐行配置。账号依次独立处理，任一账号或阶段失败整体非零退出；禁止用 &、@ 或逗号分隔账号。Cookie 入口 BUDDY_COOKIE 每个非空行一个账号，整行请求头值保留，分号及等号属于同一账号的 Cookie 字段。每日积分入口每行原始令牌、uid+token 或同一账号的单行 JSON，仅首个+分割，保留后续令牌文本。--local-daily 入口使用 WORKBUDDY_ACCOUNTS，每个非空行 uid|accessToken，仅分割首个 |，账号独立执行，任一失败进程非零退出。独立每日积分入口可将明文长效令牌、访问令牌和配套字段写入同一行 JSON；旧变量 WB_REFRESH_TOKEN 每行填写一个长效令牌。 JSON 签到入口的 WORKBUDDY_SIGNIN_ACCOUNTS 每个非空行一个账号对象，旧版 JSON 对象和带 state 的账号数组继续可读。不同凭据入口可同时配置，部署时用 --wb-signin 选择 JSON 签到账号，使用各自的任务设置。 上游明文导出同样每个非空行一个对象，可和原 JSON 对象同时放在规范变量中；仅依据账号标识、官方接口、域和企业字段确认同一账号。导出账号沿用该入口的运行开关，国内日常、国际日常及其他入口仍按各自凭据和调度运行。显式配置 WORKBUDDY_AUTH_FILE 时，--wb-signin 的签到、状态查询和自检会在已有配置之后处理该文件中的账号。仅当账号标识、官方接口、域和企业字段均相符时合并，文件账号按自身凭据工作。 WORKBUDDY_SIGNIN_AUTH_FILES 接受逐行文件路径，与逐行 JSON 和旧版单文件账号依次合批，仅在账号标识或同一访问凭据及官方认证范围可确认相同时合并。 显式启用目录登录文件时，每份 .info 文件对应一个账号，按文件名排序后追加；按匿名序号或登录文件名可选择特定账号。同一官方认证范围内有可靠凭据匹配时合并重复账号。 只读探测可追加 GAOREN_ACCESS_TOKEN，每个非空行一个访问令牌。只读模式不使用日常任务选择或开启兑换和抽奖；仅按相同访问令牌和相同用户请求头合并重复凭据。
 
 ## 验证与兼容性
 
-SHA-256 `b02aa19a575979e3a9c2d544eb40fe4b0b24a15118f7292e0fb2b85e4f50e7f2`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
+SHA-256 `8a7925fdda3315a62c666172c80c34cac534ed91eb78fb28a9c5d772a4b61d74`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
 
 ## 副作用与风险
 
@@ -625,7 +485,7 @@ SHA-256 `b02aa19a575979e3a9c2d544eb40fe4b0b24a15118f7292e0fb2b85e4f50e7f2`；基
 - 显式选择开学季 claim 领取已完成活动奖励，选择 lottery 消耗指定上限以内的抽奖机会。
 - 显式选择开学季 growth 并授权时接取已知成长任务、发送小程序事件并领取达标奖励。
 - 加油站入口为未签到的账号领取每日奖励；服务端轮换 Cookie 时更新本轮内存会话。
-- 每日积分入口仅对官方确认活动开放且今日未签到的账号提交一次领取。
+- 每日积分入口为官方确认未签到且未明确关闭活动的账号领取每日积分。
 - 显式 --travel-auto 在已到达旅行领奖后满足派遣条件时可派遣下一次旅行。
 - 仅 --local-daily run 且服务端确认尚未签到时领取每日积分。
 - 仅显式选择 accept 时批量接取待接成长任务，改变任务接受状态。
@@ -634,9 +494,6 @@ SHA-256 `b02aa19a575979e3a9c2d544eb40fe4b0b24a15118f7292e0fb2b85e4f50e7f2`；基
 - 显式执行 --wb-signin refresh 时可能轮换所选账号的官方认证凭据，并将核验结果原子保存到本人指定的私有缓存。
 - 显式执行 --wb-signin trial 时可能领取符合条件的国际版账号的一次性试用包。
 - 显式使用 --wb-signin auto 或 claim 时，可为目录中官方确认活动开放且今日未签到的账号提交一次每日积分领取，领取后回读核验。
-- 显式执行手工台账 add 或 remove 时修改本人指定目录中的旧台账文件。
-- Buddy 加油站可按原开关派遣旅行、领取已到达奖励，或接受可接取的成长任务。
-- 仅在设置了 BUDDY_CREDITS_STATE_DIR 时更新原脱敏最近日报及积分账本。
 
 ## 许可证与来源
 

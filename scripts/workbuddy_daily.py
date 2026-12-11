@@ -21,6 +21,9 @@
 # 显式使用 --wb-signin 并选择动作时，WB_AUTH_DIR 可指向本人私有目录中的明文 .info 文件。
 # 从本人官方授权会话取得明文访问令牌；登录文件只读打开，权限须为 0600。
 # 定时补跑与只读参数参考：ZlaxeyX/workbuddy-auto-checkin，checkin.py（MIT）。
+# 合并参考：badbyeseason/workbuddy-auto-checkin，scripts/checkin.py（MIT）；保留同源 POST
+# checkin-activity-status / daily-checkin、官方域名白名单与禁重定向请求；青龙独立版使用环境明文凭据，
+# 不扫描客户端进程内存、不依赖桌面程序运行或 DPAPI/vscdb 自动取令牌；--wb-signin doctor/status/auto 对应 --doctor/--status-only。
 # --wb-signin auto --scheduled 在北京时间主签到时间之前跳过本轮，可用 --start-time HH:MM。
 # --wb-signin --show-status 只读查询并关闭本轮通知；发布主调度保持原值。
 # 合并参考：xz0609/workbuddy-checkin-ql，ql 分支 workbuddy_checkin.py（MIT）。
