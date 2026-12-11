@@ -71,6 +71,8 @@
 # 青龙版不依赖 Electron 解密、WORKBUDDY_EXE 或桌面端子进程；daily/status/claim 对应 --wb-signin auto/status 与 claim 别名。
 # 本机登录文件候选路径沿用上游 CodeBuddyExtension、WorkBuddyExtension、WorkBuddy 与 ~/.workbuddy/auth；加密信封须改用途文明文凭据。
 # 合并来源：88lin/workbuddy-auto-signin，firlsy/ql_scripts-AI_auto_sign/get_token/signin.py（MIT）。
+# 合并来源：MUOUKK/workbuddy-auto-signin，signin.py（88lin，MIT），catalogId 12e6413ead100ae5。
+# 沿用上游 Linux CodeBuddy CLI 凭据路径、补登竞争态识别与明文凭据读取重试，不依赖 Electron 解密或 WORKBUDDY_EXE。
 # --tasks accept 显式批量接取服务端未锁定的待接任务，逐批回读确认，仅接单，不上报事件或同意协议。
 # first_buddy 的前置协议仍需本人处理；不因接单自动领取首只 Buddy。
 # 可用 --tasks checkin,accept,claim,travel,buddy_info,badges 组合运行，默认任务保持原有集合。
@@ -4326,7 +4328,20 @@ def t_makeup(s, uid, nick, log):
     use_count = min(bal, max_per_run, len(candidates))
     repaired = 0
     for target_date in candidates[:use_count]:
-        read_data(s, '/v2/activity/growth/makeup-cards/use', 'POST', {'target_date': target_date})
+        r = api_retry(s, 'POST', BASE + '/v2/activity/growth/makeup-cards/use',
+                      {'target_date': target_date})
+        payload = r.json() if r is not None else {}
+        if not isinstance(payload, dict):
+            raise SafeError('补登接口响应格式无效')
+        code = payload.get('code')
+        ok = 200 <= r.status_code < 300 and code in (0, 200, '0', '200', None)
+        if not ok:
+            msg = str(payload.get('msg') or payload.get('message') or '')
+            if (r.status_code == 400
+                    and msg.strip().lower() == 'date is not broken, no makeup needed'):
+                timeline('%s 已活跃或已补登，无需再次补登' % target_date)
+                break
+            raise SafeError('补登 %s 失败：%s' % (target_date, msg or ('HTTP %d' % r.status_code)))
         timeline('补签%s成功（消耗一张补签卡）' % target_date)
         repaired += 1
         time.sleep(WRITE_GAP)
@@ -5780,12 +5795,16 @@ def daily__login_path(home=None, platform=daily_sys.platform):
     else:
         xdg = daily_os.environ.get('XDG_DATA_HOME')
         bases = [daily_Path(xdg)] if xdg else [home / '.local' / 'share']
+        bases.append(home / '.config')
     rel = 'Data/Public/auth/workbuddy-desktop.info'
+    cli_rel = 'CodeBuddyExtension/Data/Public/auth/Tencent-Cloud.coding-copilot.info'
     prefixes = ('CodeBuddyExtension', 'WorkBuddyExtension', 'WorkBuddy')
     paths = []
     for base in bases:
         for prefix in prefixes:
             paths.append(base / prefix / rel)
+        if daily_sys.platform != 'win32' and daily_sys.platform != 'darwin':
+            paths.append(base / cli_rel)
     paths.append(home / '.workbuddy' / 'auth' / 'workbuddy-desktop.info')
     return paths
 
