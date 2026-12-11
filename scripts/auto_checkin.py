@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 # name: 厦门大学畅课自动签到
 # cron: */2 8-18 * * 1-5
+# qinglong-notification-tasks: 会话与课程,点名状态
 # SPDX-License-Identifier: MIT
-"""厦门大学畅课本人点名状态查询。"""
+# Copyright (c) spicysuimai / XMU-AC contributors
+"""厦门大学畅课本人点名状态查询（只读）。
+
+源自 spicysuimai/XMU-AC 的 auto_checkin.py；青龙维护版改为有界只读查询，
+数字/二维码/位置签到请本人在厦门大学企业微信数字化教学平台按课堂要求完成。
+"""
 # qinglong-notification-policy: begin
 import os as _ql_notify_os
 _ql_notify_os.environ["QINGLONG_NOTIFY"] = "0"
@@ -334,8 +340,10 @@ def _ql_log_print(*values, sep=" ", end="\n", file=None, flush=False):
 # qinglong-human-log: end
 
 
-from datetime import datetime, time as daytime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
+import builtins
 import fnmatch
+import importlib
 from importlib.util import find_spec
 import json
 import os
@@ -515,13 +523,17 @@ def read_json(request,timeout,*,allow_rows=False):
 
 from uuid import NAMESPACE_URL, uuid5
 
-TITLE = '厦门大学畅课点名查询'
+TITLE = '厦门大学畅课自动签到'
 CATALOG = 'f0ed23d57cf865a3'
 OLD_FILENAME = 'auto_checkin.py'
 CRON_QUERY = 'XMU_AC_DRY_RUN'
+GATE_ENV = 'XMU_AC_CHECKIN_GATE'
 ORIGIN = 'https://lnt.xmu.edu.cn'
+# 课程列表里的 absent / on_call_fine 是本人状态；详情接口的 in_progress / finished 是点名本身状态。
 ACTIVE = {'active','on_going','on_coming','started','in_progress','waiting','pending','not_started','absent'}
 ENDED = {'finished','expired','closed','on_personal_leave'}
+SIGNED_STUDENT_STATUS = 'on_call_fine'
+NOTIFY_TASKS = ('会话与课程', '点名状态')
 
 
 def count_config(name,default,low,high):
@@ -622,7 +634,9 @@ def config():
         raise Failure('请提供本人畅课会话 XMU_AC_SESSION_COOKIES 或旧名册对应的已登录会话')
     poll=count_config('XMU_AC_POLL_SECONDS',0,0,86400)
     interval=count_config('XMU_AC_INTERVAL',15,1,600)
-    return rosters,timeout_config('XMU_AC_TIMEOUT',3),(poll,interval)
+    # 兼容旧门控开关：仅作记录与提示，本维护版不代为提交数字/GPS 签到。
+    gate=flag(GATE_ENV,True)
+    return rosters,timeout_config('XMU_AC_TIMEOUT',3),(poll,interval),gate
 
 
 class Portal:
@@ -645,9 +659,12 @@ class Portal:
         ident=str(value.get('id') or '')
         if not re.fullmatch(r'[0-9]{1,21}',ident):
             raise Failure('本人会话未返回可确认的校内身份编号')
-        raw=value.get('name') or value.get('user_name') or value.get('nickname')
-        masked=raw.strip()[0]+'***' if isinstance(raw,str) and raw.strip() and raw.strip()[0].isalpha() else '校方会话已确认'
-        return ident,masked
+        raw=value.get('name') or value.get('user_name') or value.get('nickname') or value.get('user_no')
+        if isinstance(raw,str) and raw.strip():
+            identity=raw.strip()
+        else:
+            identity=f'UID {ident}'
+        return ident,identity
 
     def courses(self):
         semester=self.read('/api/current-semester-info')
@@ -694,7 +711,7 @@ def closed_at(raw):
     return finished<=datetime.now(timezone.utc)
 
 
-def entries(cookie,timeout,mode):
+def entries(cookie,timeout,mode,gate):
     portal=Portal(cookie,timeout)
     student,identity=portal.profile()
     log(f'✅ 本人会话已确认，身份 {identity}')
@@ -710,14 +727,18 @@ def entries(cookie,timeout,mode):
                 if not re.fullmatch(r'[0-9]{1,21}',ident):
                     continue
                 key=(number,ident)
+                # 优先本人 rollcall_status；缺省时再看点名级 status。
                 state=rollcall.get('rollcall_status') or rollcall.get('status')
-                label=f'课程 {number} 点名'
-                if state=='on_call_fine':
+                kind=rollcall_label(rollcall)
+                label=f'课程 {number} {kind}点名'
+                if state==SIGNED_STUDENT_STATUS:
                     seen[key]=(label,'alreadyComplete','校方已确认本人签到')
                 elif state in ENDED or closed_at(rollcall.get('end_time')):
                     seen[key]=(label,'skipped','校方点名已结束或已有请假记录')
                 elif state in ACTIVE:
-                    seen[key]=(label,'manual','请本人在厦门大学企业微信的数字化教学平台按课堂指示完成')
+                    tip=('请本人在厦门大学企业微信数字化教学平台按课堂指示完成'
+                         + ('；旧门控开关已记录，本脚本不代提交' if gate else '；旧门控已关闭，本脚本仍不代提交'))
+                    seen[key]=(label,'manual',tip)
         remaining=deadline-time.monotonic()
         if remaining<=0 or not courses:
             break
@@ -727,15 +748,68 @@ def entries(cookie,timeout,mode):
             *(seen.values() or [('点名查询','skipped','当前未读到本人可操作点名')])]
 
 
+def rollcall_label(rollcall):
+    if rollcall.get('is_radar'):
+        return 'GPS'
+    if rollcall.get('is_number'):
+        return '数字'
+    if rollcall.get('is_qr'):
+        return '二维码'
+    return ''
+
+
+def empty_task_details():
+    return {name: {'success': 0, 'already_complete': 0, 'skipped': 0, 'failed': 0} for name in NOTIFY_TASKS}
+
+
+def bump_task(details, name, kind):
+    bucket = details.setdefault(name, {'success': 0, 'already_complete': 0, 'skipped': 0, 'failed': 0})
+    mapped = {'alreadyComplete': 'already_complete'}.get(kind, kind)
+    if mapped not in bucket:
+        mapped = 'failed'
+    bucket[mapped] += 1
+
+
+def panel_notify():
+    panel = globals().get('QLAPI') or getattr(builtins, 'QLAPI', None)
+    if panel is None:
+        for module_name in ('QLAPI', 'qlapi'):
+            try:
+                module = importlib.import_module(module_name)
+            except (Exception, SystemExit):
+                continue
+            panel = getattr(module, 'QLAPI', module)
+            if callable(getattr(panel, 'systemNotify', None)):
+                break
+    return getattr(panel, 'systemNotify', None) if panel is not None else None
+
+
 def send_notice(body, dry):
     switch=os.getenv('QINGLONG_NOTIFY','').strip().lower()
     configured=os.getenv('QINGLONG_NOTIFY_SCRIPTS')
-    names=(CATALOG,OLD_FILENAME,Path(__file__).name,'scripts/'+Path(__file__).name,'candidate.py')
-    selected=any(fnmatch.fnmatchcase(name,pattern) for name in names for pattern in re.split(r'[;,\s]+',configured or ''))
-    if switch in FALSE or switch in ('','auto') and configured is not None and not selected:
-        return '未选择通知'
+    names=(CATALOG,OLD_FILENAME,Path(__file__).name,'scripts/'+Path(__file__).name,'scripts/auto_checkin.py','candidate.py')
+    selected=any(fnmatch.fnmatchcase(name,pattern) for name in names for pattern in re.split(r'[;,\s]+',configured or '') if pattern)
+    if switch in FALSE:
+        return 'disabled'
+    if switch in ('','auto') and configured is not None and not selected:
+        return 'disabled'
+    if switch in ('','auto') and configured is None:
+        # listed-only 默认：未配置名单时不强制推送
+        return 'disabled'
     if dry:
-        return '预演已模拟通知'
+        return 'dry-run'
+    sender = panel_notify()
+    if callable(sender):
+        try:
+            result = sender(TITLE, body)
+            if result is False or (
+                isinstance(result, dict)
+                and (result.get('success') is False or result.get('code') not in {None, 0, 200, '0', '200'})
+            ):
+                return 'failed'
+            return 'sent'
+        except (OSError, RuntimeError, TypeError, ValueError):
+            pass
     paths=[Path(p) for p in (os.getenv('QINGLONG_NOTIFY_DIR'),'/ql/data/scripts','/ql/scripts') if p]
     py=[folder/'notify.py' for folder in paths]
     spec=find_spec('notify')
@@ -749,104 +823,170 @@ def send_notice(body, dry):
     else:
         script=next((folder/'sendNotify.js' for folder in paths if (folder/'sendNotify.js').is_file()),None)
         if not script:
-            return '通知模块不可用'
+            return 'unavailable'
         code=('Promise.resolve().then(() => require(process.argv[1]).sendNotify(process.argv[2], process.argv[3]))'
               '.catch(() => {process.exitCode=1})')
         command=['node','-e',code,str(script.resolve()),TITLE,body]
     try:
         result=subprocess.run(command,timeout=20,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     except (OSError,subprocess.TimeoutExpired):
-        return '通知发送失败'
-    return '已发送' if result.returncode==0 else '通知发送失败'
+        return 'failed'
+    return 'sent' if result.returncode==0 else 'failed'
 
 
 
 
-def run_account(index,token,timeout,mode,dry):
+def run_account(index, total, token, timeout, mode, dry, gate):
     started=time.monotonic()
     results=dict.fromkeys(COUNTS,0)
+    details=empty_task_details()
     stopped=False
     began=time.monotonic()
-    log(f'👤 账号 {index} 开始')
+    log(f'==== 账号 {index}/{total} 开始 ====')
     log(f'🔹 账号 {index} · 阶段 1 校方会话与计划 开始')
     try:
         if dry:
-            stages=[('校方会话与计划','skipped','断网预演，已检查本人会话配置')]
+            stages=[
+                ('会话与课程','skipped',f'断网预演，已检查本人会话与门控配置（XMU_AC_CHECKIN_GATE={"开" if gate else "关"}）'),
+                ('点名状态','skipped','断网预演，不扫描、不提交签到'),
+            ]
         elif not token:
-            stages=[('校方会话与计划','manual','请在官方平台正常登录，提供本人畅课会话 Cookie')]
+            stages=[('会话与课程','manual','请在官方平台正常登录，提供本人畅课会话 Cookie')]
         else:
-            stages=entries(token,timeout,mode)
+            stages=entries(token,timeout,mode,gate)
     except ServiceStop as error:
         stopped=True
-        stages=[('校方会话与计划','failed',str(error))]
+        stages=[('会话与课程','failed',str(error))]
     except Failure as error:
-        stages=[('校方会话与计划','failed',str(error))]
+        stages=[('会话与课程','failed',str(error))]
     manual=0
     for position,(label,kind,message) in enumerate(stages,1):
         if position>1:
             began=time.monotonic()
             log(f'🔹 账号 {index} · 阶段 {position} {label} 开始')
+        raw_kind=kind
         if kind=='manual':
             manual+=1
             kind='skipped'
         results['total']+=1
         results[kind]+=1
+        task_name = NOTIFY_TASKS[0] if position == 1 or label in {'学期及课程', '会话与课程', '校方会话与计划'} else NOTIFY_TASKS[1]
+        if label in NOTIFY_TASKS:
+            task_name = label
+        bump_task(details, task_name, kind if raw_kind != 'manual' else 'skipped')
         icon={'success':'✅','alreadyComplete':'☑️','skipped':'⏭️','failed':'❌'}[kind]
         log(f'{icon} 账号 {index} · 阶段 {position} {label} {message}，耗时 {time.monotonic()-began:.2f} 秒')
     log(f'账号 {index} 统计：总任务 {results["total"]}，成功 {results["success"]}，已完成 {results["alreadyComplete"]}，'
         f'跳过 {results["skipped"]}，失败 {results["failed"]}，需本人操作 {manual}，耗时 {time.monotonic()-started:.2f} 秒')
-    return results,stopped,manual
+    log(f'==== 账号 {index}/{total} 完成 ====')
+    return results, details, stopped, manual
+
+
+def merge_task_details(rows):
+    merged = empty_task_details()
+    for details in rows:
+        for name in NOTIFY_TASKS:
+            for key in ('success', 'already_complete', 'skipped', 'failed'):
+                merged[name][key] += details.get(name, {}).get(key, 0)
+    return merged
 
 
 def main():
     begun=time.monotonic()
+    started_local=datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     started=datetime.now(BEIJING).isoformat(timespec='seconds')
     dry=os.getenv(CRON_QUERY,'0').strip().lower() in TRUE
     config_error=None
     stopped=False
-    accounts,results=[],[]
+    gate=True
+    accounts,results,detail_rows=[],[],[]
     manual_count=unrun=manual_accounts=0
-    log(f'🎓 {TITLE} 开始时间 {started}，运行模式 {"断网预演" if dry else "只读查询"}')
+    timeout=15.0
+    mode=(0,15)
+    log(f'==== {TITLE} 开始 ====')
+    log(f'开始时间：{started_local}')
     try:
         dry=flag(CRON_QUERY)
-        accounts,timeout,mode=config()
+        accounts,timeout,mode,gate=config()
     except Failure as error:
         config_error=str(error)
+        log(f'运行模式：{"断网预演" if dry else "正式执行"}')
+        log('账号数量：0')
         log(f'❌ 配置错误：{error}')
     else:
+        log(f'运行模式：{"断网预演" if dry else "正式执行"}')
+        log(f'账号数量：{len(accounts)}')
+        log(f'参数：timeout={timeout}s interval={mode[1]}s poll_seconds={mode[0]} XMU_AC_CHECKIN_GATE={"开" if gate else "关"}（只读，不代提交）')
         _ql_human_log.account_plan(accounts)
+        total=len(accounts)
         for index,token in enumerate(accounts,1):
             if stopped:
                 unrun+=1
+                log(f'==== 账号 {index}/{total} 开始 ====')
                 log(f'⏭️ 账号 {index} 校方要求验证或限流，停止后续请求')
+                log(f'==== 账号 {index}/{total} 完成 ====')
                 continue
-            stats,stopped,manual=run_account(index,token,timeout,mode,dry)
+            stats,details,stopped,manual=run_account(index,total,token,timeout,mode,dry,gate)
             results.append(stats)
+            detail_rows.append(details)
             manual_count+=manual
             manual_accounts+=bool(manual and not stats['failed'])
+            if index % 10 == 0 or index == total:
+                log(f'📊 账号进度：{index}/{total}（{100 * index / total:.1f}%）')
     failed=sum(bool(item['failed']) for item in results)
     good=len(results)-failed
     success=0 if dry else good-manual_accounts
     stats={key:sum(result[key] for result in results) for key in COUNTS}
+    task_details=merge_task_details(detail_rows) if detail_rows else empty_task_details()
+    if config_error:
+        for name in NOTIFY_TASKS:
+            task_details[name]['failed'] = 1
     status=('configuration-error' if config_error else 'partial-failure' if failed and success else
             'failure' if failed else 'dry-run' if dry else 'manual-action-required' if manual_count else 'success')
     code=2 if config_error else int(bool(failed or manual_count))
     footer,_=random_text(dry_run=dry or stopped)
-    body=(f'状态 {status}\n账号 {len(accounts)}，成功 {success}，失败 {failed}，预演 {good if dry else 0}，跳过 {unrun}，待本人操作 {manual_accounts}\n'
-          f'任务 {stats["total"]}，成功 {stats["success"]}，已完成 {stats["alreadyComplete"]}，跳过 {stats["skipped"]}，失败 {stats["failed"]}，人工待办 {manual_count}')
+    body_lines=[
+        f'账号统计 · 总数：{len(accounts)} · 成功 {success} · 失败 {failed} · 预演 {good if dry else 0} · 跳过 {unrun} · 待本人操作 {manual_accounts}',
+        f'任务统计 · 总数：{stats["total"]} · 成功 {stats["success"]} · 已完成 {stats["alreadyComplete"]} · 跳过 {stats["skipped"]} · 失败 {stats["failed"]} · 人工待办 {manual_count}',
+        f'旧门控 XMU_AC_CHECKIN_GATE：{"开" if gate else "关"}（维护版只读查询，不代提交签到）',
+    ]
+    for name in NOTIFY_TASKS:
+        counts=task_details[name]
+        body_lines.append(
+            f'{name} · 成功 {counts["success"]} · 已完成 {counts["already_complete"]} · 跳过 {counts["skipped"]} · 失败 {counts["failed"]}'
+        )
+    if config_error:
+        body_lines.append(f'配置错误：{config_error}')
+    body_lines.append(f'最终状态：{status}')
+    body='\n'.join(body_lines)
     try:
-        notice='通知已关闭' if '--no-notify' in sys.argv[1:] else send_notice(f'{body}\n{footer}',dry)
+        notice='disabled' if '--no-notify' in sys.argv[1:] else send_notice(f'{body}\n{footer}',dry)
     except (OSError,ValueError,RuntimeError):
-        notice='通知发送失败'
+        notice='failed'
+    finished_local=datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     finished=datetime.now(BEIJING).isoformat(timespec='seconds')
     elapsed=round(time.monotonic()-begun,3)
-    for line in body.splitlines():
-        log(line)
-    log(f'⏱️ 完成时间 {finished}，总耗时 {elapsed:.2f} 秒，最终状态：{status}，通知 {notice}')
+    log('📊 === 汇总统计 ===')
+    log(f'任务统计 · 总数：{stats["total"]}')
+    for name in NOTIFY_TASKS:
+        counts=task_details[name]
+        log(f'  {name} · 成功 {counts["success"]} · 已完成 {counts["already_complete"]} · 跳过 {counts["skipped"]} · 失败 {counts["failed"]}')
+    log(f'账号统计 · 总数：{len(accounts)}')
+    log(f'✅ 成功：{success}')
+    log(f'❌ 失败：{failed}')
+    if dry:
+        log(f'🧪 预演：{good}')
+    log(f'⏱️ 总耗时：{elapsed:.2f} 秒')
+    log(f'完成时间：{finished_local}')
+    final_label={'configuration-error':'配置错误','dry-run':'断网预演','manual-action-required':'待本人操作',
+                 'partial-failure':'部分失败','failure':'失败','success':'成功'}.get(status,status)
+    log(f'最终状态：{final_label}')
+    log(f'通知状态：{notice}')
     summary=dict(status=status,mode='dry-run' if dry else 'live',accounts=len(accounts),success=success,failed=failed,
                  skippedAccounts=unrun,manualActions=manual_count,manualAccounts=manual_accounts,dryRunPassed=good if dry else 0,
-                 tasks=stats,startedAt=started,finishedAt=finished,notification=notice,elapsedSeconds=elapsed,exitCode=code)
-    legacy_status={'configuration-error':'CONFIG_ERROR','dry-run':'DRY_RUN_SUCCESS'}
+                 tasks=stats,task_details=task_details,startedAt=started,finishedAt=finished,notification=notice,
+                 elapsedSeconds=elapsed,exitCode=code,checkinGate=gate)
+    legacy_status={'configuration-error':'CONFIG_ERROR','dry-run':'DRY_RUN_SUCCESS','manual-action-required':'MANUAL_ACTION_REQUIRED'}
     summary.update(catalogId='f0ed23d57cf865a3',task='厦门大学畅课自动签到',accountTotal=len(accounts),
                    accountSuccess=success,accountFailed=failed,taskSuccess=stats['success'],
                    taskAlreadyComplete=stats['alreadyComplete'],taskSkipped=stats['skipped'],taskFailed=stats['failed'],

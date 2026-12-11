@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/auto_checkin.py`
 - 青龙命令：`python3 scripts/auto_checkin.py`
 - 建议 Cron：`*/2 8-18 * * 1-5`
-- 发布哈希：`1eaa12bf3c940ce8c1cf4a2c0f81ef6f8ca66b68f7b220da221c665fdca07e40`
+- 发布哈希：`59a8099c6f8f0adb253f88df3172c7c84af9bd19d908568af8d445d977721f81`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -61,7 +61,7 @@
 
 - 必填：否
 - 敏感：否
-- 获取或设置：旧开关可留在青龙；实际签到须本人按校方课堂要求完成。
+- 获取或设置：旧开关可留在青龙；实际签到须本人按校方课堂要求完成。本维护版只读查询，不会代为提交数字或 GPS 签到。
 - 填写格式：1/true/yes/on 开启；0/false/no/off 关闭
 
 ### `XMU_AC_INTERVAL`
@@ -126,11 +126,11 @@
 
 ## 多账号
 
-会话按行提供；同本人学号或重复 Cookie 只查询一次，兼容旧名册指向已存的 Cookie。
+会话按行提供；同本人学号或重复 Cookie 只查询一次，兼容旧名册指向已存的 Cookie。任一账号失败时进程非零退出。
 
 ## 验证与兼容性
 
-SHA-256 `1eaa12bf3c940ce8c1cf4a2c0f81ef6f8ca66b68f7b220da221c665fdca07e40`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f0ed23d57cf865a3`。
+SHA-256 `59a8099c6f8f0adb253f88df3172c7c84af9bd19d908568af8d445d977721f81`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/f0ed23d57cf865a3`。
 
 ## 副作用与风险
 
@@ -138,4 +138,4 @@ SHA-256 `1eaa12bf3c940ce8c1cf4a2c0f81ef6f8ca66b68f7b220da221c665fdca07e40`；基
 
 ## 许可证与来源
 
-上游 `spicysuimai/XMU-AC` / `auto_checkin.py` / `04e28becf77aa2ed811f7b2e3d699bf98206454e`。
+上游 `spicysuimai/XMU-AC` / `auto_checkin.py` / `a4962473bcc011995f3f61dfa64668e031989f38`。

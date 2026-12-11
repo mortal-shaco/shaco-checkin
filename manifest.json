@@ -7903,6 +7903,7 @@
           "XMU_AC_SESSION_COOKIES"
         ],
         "optionalEnv": [
+          "XMU_AC_ACCOUNTS",
           "STUDENT_ID",
           "PASSWORD",
           "XMU_AC_DRY_RUN",
@@ -7914,9 +7915,15 @@
           "XMU_AC_SESSION_DIR",
           "QINGLONG_NOTIFY",
           "QINGLONG_NOTIFY_SCRIPTS",
-          "QINGLONG_NOTIFY_DIR",
-          "XMU_AC_ACCOUNTS"
+          "QINGLONG_NOTIFY_DIR"
         ],
+        "requiredEnvAlternatives": {
+          "XMU_AC_SESSION_COOKIES": [
+            "XMU_AC_ACCOUNTS",
+            "STUDENT_ID"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {},
         "dryRunEnv": {
           "XMU_AC_DRY_RUN": "1"
         },
@@ -7928,7 +7935,8 @@
         },
         "successPatterns": [
           "\"status\":\"success\"",
-          "TASK_SUMMARY="
+          "TASK_SUMMARY=",
+          "本人会话已确认"
         ],
         "features": [
           "保留工作日 08:00 至 18:59 每两分钟的计划，查询本人畅课课程及点名状态。",
@@ -7938,13 +7946,7 @@
         ],
         "sideEffects": [
           "使用本人已登录会话只读查询，若已上架且通知开启则发送脱敏状态。"
-        ],
-        "requiredEnvAlternatives": {
-          "XMU_AC_SESSION_COOKIES": [
-            "XMU_AC_ACCOUNTS",
-            "STUDENT_ID"
-          ]
-        }
+        ]
       },
       "postReview": {
         "decision": "pending",
@@ -7952,14 +7954,14 @@
       },
       "displayName": "厦门大学畅课自动签到",
       "path": "scripts/auto_checkin.py",
-      "sha256": "1eaa12bf3c940ce8c1cf4a2c0f81ef6f8ca66b68f7b220da221c665fdca07e40",
+      "sha256": "59a8099c6f8f0adb253f88df3172c7c84af9bd19d908568af8d445d977721f81",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "spicysuimai/XMU-AC",
         "branch": "master",
-        "commit": "04e28becf77aa2ed811f7b2e3d699bf98206454e",
+        "commit": "a4962473bcc011995f3f61dfa64668e031989f38",
         "originalPath": "auto_checkin.py"
       },
       "cron": "*/2 8-18 * * 1-5",
@@ -8008,7 +8010,7 @@
           "name": "XMU_AC_CHECKIN_GATE",
           "required": false,
           "sensitive": false,
-          "howToGet": "旧开关可留在青龙；实际签到须本人按校方课堂要求完成。",
+          "howToGet": "旧开关可留在青龙；实际签到须本人按校方课堂要求完成。本维护版只读查询，不会代为提交数字或 GPS 签到。",
           "format": "1/true/yes/on 开启；0/false/no/off 关闭"
         },
         {
@@ -8071,7 +8073,7 @@
       "multiAccount": {
         "supported": true,
         "separator": "newline",
-        "rule": "会话按行提供；同本人学号或重复 Cookie 只查询一次，兼容旧名册指向已存的 Cookie。"
+        "rule": "会话按行提供；同本人学号或重复 Cookie 只查询一次，兼容旧名册指向已存的 Cookie。任一账号失败时进程非零退出。"
       },
       "dependencies": [],
       "features": [
@@ -8094,20 +8096,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/f0ed23d57cf865a3",
-        "candidateSha256": "17be63048bfc8d92b43d2860ddabd5dba5dd49e3b7853fd35b3751126f539928"
+        "candidateSha256": "87186b3ea60f68bdc86a0cfca5a327afa36daf9d978a54830bc06e7a1889d335"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "17be63048bfc8d92b43d2860ddabd5dba5dd49e3b7853fd35b3751126f539928",
-        "releaseSha256": "1eaa12bf3c940ce8c1cf4a2c0f81ef6f8ca66b68f7b220da221c665fdca07e40",
+        "validatedSha256": "87186b3ea60f68bdc86a0cfca5a327afa36daf9d978a54830bc06e7a1889d335",
+        "releaseSha256": "59a8099c6f8f0adb253f88df3172c7c84af9bd19d908568af8d445d977721f81",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:17.049237+00:00",
+          "approvedAt": "2026-12-11T09:21:52.219123+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "17be63048bfc8d92b43d2860ddabd5dba5dd49e3b7853fd35b3751126f539928",
-          "toCandidateSha256": "1eaa12bf3c940ce8c1cf4a2c0f81ef6f8ca66b68f7b220da221c665fdca07e40",
+          "fromCandidateSha256": "87186b3ea60f68bdc86a0cfca5a327afa36daf9d978a54830bc06e7a1889d335",
+          "toCandidateSha256": "59a8099c6f8f0adb253f88df3172c7c84af9bd19d908568af8d445d977721f81",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
