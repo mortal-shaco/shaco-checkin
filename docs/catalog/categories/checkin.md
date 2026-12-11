@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **318** 个脚本。返回 [`目录首页`](../README.md)。
+共 **319** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -1941,6 +1941,14 @@
 <td nowrap>18 9 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/tabbit_cn_daily.py.md">tabbit_cn_daily.py.md</a>（<code>docs/scripts/tabbit_cn_daily.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>江西校园防疫健康签到</td>
+<td><code>scripts/task_0455b708.py</code></td>
+<td><code>python3 scripts/task_0455b708.py</code></td>
+<td nowrap>40 0,9,18 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/task_0455b708.py.md">task_0455b708.py.md</a>（<code>docs/scripts/task_0455b708.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>OpenLayer每日签到</td>

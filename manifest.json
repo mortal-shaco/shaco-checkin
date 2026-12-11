@@ -59133,6 +59133,272 @@
       }
     },
     {
+      "catalogId": "0455b7082ca95f73",
+      "applicationKey": "xyzliang/autozfbxiaoyuanfangyisign::sign",
+      "checkProfile": {
+        "requiredEnv": [
+          "JXFY_ACCOUNTS"
+        ],
+        "optionalEnv": [
+          "JXFY_STUDENT_ID",
+          "JXFY_YOUR_ID",
+          "JXFY_SCHOOL_ID",
+          "JXFY_IDENTITY",
+          "JXFY_SFBY",
+          "JXFY_SIGN_TYPE",
+          "JXFY_LNG",
+          "JXFY_LAT",
+          "JXFY_ADDRESS",
+          "JXFY_PROVINCE",
+          "JXFY_CITY",
+          "JXFY_DISTRICT",
+          "JXFY_BAIDU_AK",
+          "JXFY_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {
+          "JXFY_ACCOUNTS": [
+            [
+              "JXFY_STUDENT_ID",
+              "JXFY_SCHOOL_ID"
+            ]
+          ]
+        },
+        "dryRunEnv": {
+          "JXFY_DRY_RUN": "1"
+        },
+        "liveEnv": {
+          "JXFY_SIGN_TYPE": "0",
+          "JXFY_IDENTITY": "0",
+          "JXFY_SFBY": "1"
+        },
+        "successPatterns": [
+          "签到成功",
+          "今日已签到",
+          "今日已经签到",
+          "登录核验成功"
+        ],
+        "features": [
+          "使用学号与高校代码登录江西高校防疫平台并核验学生签到页。",
+          "查询当日签到状态；已签到时跳过重复提交。",
+          "支持历史定位签到与手动经纬度签到，提交时对坐标做轻微随机偏移。",
+          "官方返回姓名时明文展示以便核对账号。",
+          "支持换行多账号、断网预演、规范日志与青龙脱敏通知。"
+        ],
+        "sideEffects": [
+          "正式运行且确认当日未签到时，向防疫平台提交健康签到记录。",
+          "可选调用本人配置的百度地图逆地理接口解析省市区。",
+          "真实运行且通知策略允许时，向青龙已配置渠道发送一份脱敏汇总。"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "江西校园防疫健康签到",
+      "path": "scripts/task_0455b708.py",
+      "sha256": "30b5dc8d2de9719ffe7d31bb2a6b660622ab00d47874f95e6d1ec44eb3306f7c",
+      "stage": "released",
+      "license": "GPL-3.0",
+      "licenseGate": "allowed-copyleft",
+      "source": {
+        "repository": "XYZliang/AutoZFBXiaoYuanFangYiSign",
+        "branch": "main",
+        "commit": "5275901cacc360bb00811900e24e220581b1ea6c",
+        "originalPath": "sign.py"
+      },
+      "cron": "40 0,9,18 * * *",
+      "command": "python3 scripts/task_0455b708.py",
+      "environment": [
+        {
+          "name": "JXFY_ACCOUNTS",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "使用本人在支付宝「江西省终身学习卡 → 校园防疫 → 健康签到」或学校门户对应的学号（或一卡通号）及高校代码。高校代码可在 https://fxgl.jx.edu.cn/高校代码/ 自行核对。请确保提交信息真实有效。",
+          "format": "每个非空行一个账号。推荐学号#高校代码；可选学号#高校代码#身份#是否毕业班#签到模式#经度#纬度#地址#省#市#区。身份与是否毕业班、签到模式为 0 或 1。也可每行一个 JSON，字段含 studentId、schoolId，以及可选 identity、sfby、signType、lng、lat、address、province、city、district、baiduAk。",
+          "alternativeGroups": [
+            [
+              "JXFY_STUDENT_ID",
+              "JXFY_SCHOOL_ID"
+            ]
+          ]
+        },
+        {
+          "name": "JXFY_STUDENT_ID",
+          "required": false,
+          "sensitive": true,
+          "aliasOf": "JXFY_ACCOUNTS",
+          "howToGet": "旧版单账号兼容项，填写本人学号；未设置 JXFY_ACCOUNTS 时须与 JXFY_SCHOOL_ID 同时提供。",
+          "format": "单行学号或一卡通号。"
+        },
+        {
+          "name": "JXFY_YOUR_ID",
+          "required": false,
+          "sensitive": true,
+          "aliasOf": "JXFY_ACCOUNTS",
+          "howToGet": "旧版单账号学号别名，等同 JXFY_STUDENT_ID。",
+          "format": "单行学号或一卡通号。"
+        },
+        {
+          "name": "JXFY_SCHOOL_ID",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "旧版单账号兼容项，填写本人高校代码；与 JXFY_STUDENT_ID 配套。",
+          "format": "学校数字代码，例如南昌大学示例代码见上游说明。"
+        },
+        {
+          "name": "JXFY_IDENTITY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "按账号实际身份设置；账号行未写明时使用此默认值。",
+          "format": "0 表示学生，1 表示教职工，默认 0。教职工适配未充分验证。"
+        },
+        {
+          "name": "JXFY_SFBY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "按是否毕业班如实填写；账号行未写明时使用此默认值。",
+          "format": "0 表示毕业班，1 表示非毕业班，默认 1。"
+        },
+        {
+          "name": "JXFY_SIGN_TYPE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "选择定位来源；账号行未写明时使用此默认值。",
+          "format": "0 使用历史签到定位（默认，需已有历史记录）；1 使用手动经纬度与地址。"
+        },
+        {
+          "name": "JXFY_LNG",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "手动定位模式下，从本人实际签到地点经授权地图服务取得经度；可写入账号行或 JSON。",
+          "format": "十进制度经度，建议精确到小数点后至少 6 位。"
+        },
+        {
+          "name": "JXFY_LAT",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "手动定位模式下，从本人实际签到地点经授权地图服务取得纬度；可写入账号行或 JSON。",
+          "format": "十进制度纬度，建议精确到小数点后至少 6 位。"
+        },
+        {
+          "name": "JXFY_ADDRESS",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "手动定位模式下填写本人真实详细地址，尽量包含省市区。",
+          "format": "完整中文地址字符串。"
+        },
+        {
+          "name": "JXFY_PROVINCE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "手动定位且地址无法解析出省级行政区时填写。",
+          "format": "省级行政区名称，如江西省。"
+        },
+        {
+          "name": "JXFY_CITY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "手动定位且地址无法解析出地级市时填写。",
+          "format": "城市名称，如南昌市。"
+        },
+        {
+          "name": "JXFY_DISTRICT",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "手动定位且地址无法解析出区县时填写。",
+          "format": "区县名称。"
+        },
+        {
+          "name": "JXFY_BAIDU_AK",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "仅当无法从地址或账号配置得到省市区时，可选用本人在百度地图开放平台申请的浏览器端 AK 做逆地理编码。不要使用他人密钥。",
+          "format": "百度地图 Web 服务 AK 字符串。"
+        },
+        {
+          "name": "JXFY_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "离线校验账号配置与日志格式时开启。",
+          "format": "填写 1、true、yes 或 on 开启断网预演；0、false、no、off 或留空关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "面板通知接口不可用且 notify.py 不在默认路径时，填写其所在目录。",
+          "format": "包含 notify.py 的目录路径。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "JXFY_ACCOUNTS 每个非空行一个账号；学号与高校代码写在同一行。各账号独立执行，任一失败则进程非零退出。"
+      },
+      "dependencies": [],
+      "features": [
+        "使用学号与高校代码登录江西高校防疫平台并核验学生签到页。",
+        "查询当日签到状态；已签到时跳过重复提交。",
+        "支持历史定位签到与手动经纬度签到，提交时对坐标做轻微随机偏移。",
+        "官方返回姓名时明文展示以便核对账号。",
+        "支持换行多账号、断网预演、规范日志与青龙脱敏通知。"
+      ],
+      "sideEffects": [
+        "正式运行且确认当日未签到时，向防疫平台提交健康签到记录。",
+        "可选调用本人配置的百度地图逆地理接口解析省市区。",
+        "真实运行且通知策略允许时，向青龙已配置渠道发送一份脱敏汇总。"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/0455b7082ca95f73",
+        "candidateSha256": "be88f517e10a94e9a0e99c11c8437e3603343c372a57992d1ed7d59ad7b98ba2"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "be88f517e10a94e9a0e99c11c8437e3603343c372a57992d1ed7d59ad7b98ba2",
+        "releaseSha256": "30b5dc8d2de9719ffe7d31bb2a6b660622ab00d47874f95e6d1ec44eb3306f7c",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-12-11T09:07:24.960074+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "be88f517e10a94e9a0e99c11c8437e3603343c372a57992d1ed7d59ad7b98ba2",
+          "toCandidateSha256": "30b5dc8d2de9719ffe7d31bb2a6b660622ab00d47874f95e6d1ec44eb3306f7c",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "1d90366e2210d9c6",
       "applicationKey": "dante4rt/openlayer-airdrop-bot::checkin",
       "checkProfile": {
