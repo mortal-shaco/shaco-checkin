@@ -21,6 +21,9 @@
 # 显式使用 --wb-signin 并选择动作时，WB_AUTH_DIR 可指向本人私有目录中的明文 .info 文件。
 # 从本人官方授权会话取得明文访问令牌；登录文件只读打开，权限须为 0600。
 # 定时补跑与只读参数参考：ZlaxeyX/workbuddy-auto-checkin，checkin.py（MIT）。
+# 合并参考：lerxagentic/workbuddy-automation，workbuddy/client.py（MIT）；沿用标准库 HTTPS 客户端确认的
+# checkin-activity-status、daily-checkin、旅行与资源查询路径；WB_ACCESS 逐行凭据兼容 备注:uid:AT，
+# 多账号仅换行分隔，不写请求自动重试，401 不盲目回退。
 # 合并参考：badbyeseason/workbuddy-auto-checkin，scripts/checkin.py（MIT）；保留同源 POST
 # checkin-activity-status / daily-checkin、官方域名白名单与禁重定向请求；青龙独立版使用环境明文凭据，
 # 不扫描客户端进程内存、不依赖桌面程序运行或 DPAPI/vscdb 自动取令牌；--wb-signin doctor/status/auto 对应 --doctor/--status-only。
@@ -155,7 +158,7 @@ WORKBUDDY_MAKEUP_MAX_PER_RUN：可选，每轮最多补签几张（默认1，最
 新增状态面板参考：xmgzxmgz/workbuddy-checkin-qinglong and its contributors（MIT）。
 --status / -s：独立只读签到面板，--status --json 同时保留上游逐账号JSON结果。
 面板显示奖励节点、周进度、最近14次打卡、积分、活动周期和网页操作提示。
-兼容 WB_ACCESS_TOKENS / WB_ACCESS_TOKEN，每行 AT 或 uid:AT，拒绝逗号分隔账号。
+兼容 WB_ACCESS_TOKENS / WB_ACCESS_TOKEN，每行 AT、uid:AT 或 备注:uid:AT，拒绝逗号分隔账号。
 WB_USER_ID 仅用于单账号旧凭据；多个账号请逐行 uid:AT，避免混用身份。
 AT 从本人官方网页开发者工具中签到请求的 Authorization Bearer 头取得，只复制值。
 WB_PROXY 为可选本人代理地址；WB_RETRY 仅用于独立只读状态查询，默认2，范围0至5。
@@ -3340,7 +3343,7 @@ def read_data(s, path, method='GET', body=None, headers=None):
 
 
 def legacy_accounts():
-    """旧变量只按行读取，首个冒号之后完整保留令牌。"""
+    """旧变量只按行读取；uid:AT 与 备注:uid:AT 仅在前段切分，令牌文本完整保留。"""
     rows = []
     for raw in (os.getenv('WB_ACCESS_TOKENS', ''), os.getenv('WB_ACCESS_TOKEN', '')):
         rows.extend(line.strip() for line in raw.splitlines() if line.strip())
@@ -3353,10 +3356,19 @@ def legacy_accounts():
         uid = shared_uid
         if line.lower().startswith('bearer '):
             line = line[7:].strip()
-        elif ':' in line:
-            uid, _, line = line.partition(':')
+        else:
+            parts = line.split(':')
+            if len(parts) >= 3 and not line.startswith('eyJ'):
+                uid = parts[1].strip()
+                line = ':'.join(parts[2:]).strip()
+            elif len(parts) == 2 and not line.startswith('eyJ'):
+                uid, line = parts[0].strip(), parts[1].strip()
+            elif ':' in line:
+                uid, _, line = line.partition(':')
+                uid = uid.strip()
+                line = line.strip()
         # 旧输入错误在对应账号阶段拦截，不妨碍其余账号。
-        accounts.append((uid.strip(), line.strip(), ''))
+        accounts.append((uid.strip() if uid else '', line.strip(), ''))
     return accounts
 
 

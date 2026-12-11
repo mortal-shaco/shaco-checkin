@@ -4,7 +4,7 @@
 - 脚本路径：`scripts/task_eb138ac2.py`
 - 青龙命令：`python3 scripts/task_eb138ac2.py`
 - 建议 Cron：`54 * * * *`
-- 发布哈希：`b3f43443e295e932f7dde1f4669db79919e01fa104fe8fc50d211f5b5a69369b`
+- 发布哈希：`a2bde4e08287cab22b4ba53c38f86f10f72f3e8665877ca93a7b3b7d12ad5168`
 - 许可证：`MIT`
 
 ## 脚本功能
@@ -75,7 +75,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `b3f43443e295e932f7dde1f4669db79919e01fa104fe8fc50d211f5b5a69369b`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/eb138ac2cad818a9`。
+SHA-256 `a2bde4e08287cab22b4ba53c38f86f10f72f3e8665877ca93a7b3b7d12ad5168`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/eb138ac2cad818a9`。
 
 ## 副作用与风险
 
@@ -84,4 +84,4 @@ SHA-256 `b3f43443e295e932f7dde1f4669db79919e01fa104fe8fc50d211f5b5a69369b`；基
 
 ## 许可证与来源
 
-上游 `a2474377708/RatioWatch` / `app.py` / `483b5fcb949791e7df65ef4ad76c326824dc1efe`。
+上游 `a2474377708/RatioWatch` / `app.py` / `f286ff38eb5726ec55cbea0f34a1271b61105c77`。

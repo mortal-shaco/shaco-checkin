@@ -66279,13 +66279,14 @@
           "QINGLONG_NOTIFY_SCRIPTS",
           "QINGLONG_NOTIFY_DIR"
         ],
+        "requiredEnvAlternatives": {},
+        "requiredEnvAlternativeGroups": {},
         "dryRunEnv": {
           "RATIOWATCH_DRY_RUN": "1"
         },
-        "liveEnv": {
-          "RATIOWATCH_DRY_RUN": "0"
-        },
+        "liveEnv": {},
         "successPatterns": [
+          "\"status\":\"success\"",
           "正式监控已核验"
         ],
         "features": [
@@ -66306,14 +66307,14 @@
       },
       "displayName": "RatioWatch 模型定价与分组监控",
       "path": "scripts/task_eb138ac2.py",
-      "sha256": "b3f43443e295e932f7dde1f4669db79919e01fa104fe8fc50d211f5b5a69369b",
+      "sha256": "a2bde4e08287cab22b4ba53c38f86f10f72f3e8665877ca93a7b3b7d12ad5168",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
       "source": {
         "repository": "a2474377708/RatioWatch",
         "branch": "master",
-        "commit": "483b5fcb949791e7df65ef4ad76c326824dc1efe",
+        "commit": "f286ff38eb5726ec55cbea0f34a1271b61105c77",
         "originalPath": "app.py"
       },
       "cron": "54 * * * *",
@@ -66390,20 +66391,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/eb138ac2cad818a9",
-        "candidateSha256": "f603215563cfc832349f84150aa0b8683c0c95186fb714a0403b7918c14d379b"
+        "candidateSha256": "3d629b12cd5c9530980e803f24e09c753af82684b40ac97d66229adfb431de5c"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "f603215563cfc832349f84150aa0b8683c0c95186fb714a0403b7918c14d379b",
-        "releaseSha256": "b3f43443e295e932f7dde1f4669db79919e01fa104fe8fc50d211f5b5a69369b",
+        "validatedSha256": "3d629b12cd5c9530980e803f24e09c753af82684b40ac97d66229adfb431de5c",
+        "releaseSha256": "a2bde4e08287cab22b4ba53c38f86f10f72f3e8665877ca93a7b3b7d12ad5168",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-03T03:02:16.886495+00:00",
+          "approvedAt": "2026-12-11T09:37:30.093054+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "f603215563cfc832349f84150aa0b8683c0c95186fb714a0403b7918c14d379b",
-          "toCandidateSha256": "b3f43443e295e932f7dde1f4669db79919e01fa104fe8fc50d211f5b5a69369b",
+          "fromCandidateSha256": "3d629b12cd5c9530980e803f24e09c753af82684b40ac97d66229adfb431de5c",
+          "toCandidateSha256": "a2bde4e08287cab22b4ba53c38f86f10f72f3e8665877ca93a7b3b7d12ad5168",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,
@@ -73731,6 +73732,7 @@
         ],
         "features": [
           "合并 workbuddy-checkin-skill 主线签到口径：POST checkin-activity-status 与 daily-checkin、活动未开放跳过、10001 幂等与领取后回读连签；青龙以明文凭据与 --wb-signin 映射 doctor/status/auto/claim，不采纳 Electron 解密与本机 signin.log 静默模式；扩展 WorkBuddyExtension/WorkBuddy 登录文件探测路径。",
+          "合并 lerxagentic/workbuddy-automation 的纯标准库 API 客户端确认：POST checkin-activity-status 与 daily-checkin、旅行 config/status/depart/claim 及 get-user-resource；WB_ACCESS 逐行兼容 备注:uid:AT，拒绝逗号分列账号；401 停止重试、领取写请求不自动重复。",
           "上游 badbyeseason/workbuddy-auto-checkin 的跨平台客户端签到已并入维护版：使用相同官方活动状态与每日领取接口、业务码 10001 回读确认与禁重定向 HTTPS；青龙环境通过 WORKBUDDY_REFRESH_TOKEN、--wb-signin 或 --daily-checkin 配置明文凭据，不依赖 WorkBuddy 进程运行或内存/DPAPI 取令牌；--wb-signin doctor 提供完全离线自检。",
           "国内默认任务保持每日签到、已达标成长奖励领取、猫猫旅行、Buddy信息和徽章查询；积分、用量、成长等级、能量、任务状态及两类连签保持可查询。",
           "签到先探测开放与当日状态，领取后回读今日已签；旅行到达时提交服务端record_id并验证奖励积分，空闲派遣后回读；未知结构不能冒充成功。",
@@ -73846,7 +73848,7 @@
       },
       "displayName": "WorkBuddy 国内版日常维护",
       "path": "scripts/workbuddy_daily.py",
-      "sha256": "6afc7cd8e6736833333dee9b404f189918d8664adc37d83d56eef50ebacb3578",
+      "sha256": "3d5fb05f7a471ac42e731e74725ebb5826934f2bd98d556e9076c3efc5015ca6",
       "stage": "released",
       "license": "MIT",
       "licenseGate": "allowed-permissive",
@@ -74187,6 +74189,16 @@
             "catalogId": "2f7b5419f58261ba",
             "sha256": "a2a8049a852f23bbcb058bf1148bcc367dc0110d572988bc1136cba21beb2a75",
             "license": "MIT"
+          },
+          {
+            "repository": "lerxagentic/workbuddy-automation",
+            "url": "https://github.com/lerxagentic/workbuddy-automation.git",
+            "branch": "main",
+            "commit": "33d59411193595f7857840d16343e85f1e197ba3",
+            "originalPath": "workbuddy/client.py",
+            "catalogId": "4b7b17b40aec07cf",
+            "sha256": "c66ff3ecb28b7f7b13bb9804e0f3172e03eb4bbc74ac595f2cd840aae1963143",
+            "license": "MIT"
           }
         ]
       },
@@ -74219,14 +74231,14 @@
           "required": false,
           "sensitive": true,
           "howToGet": "从本人已登录的官方网页开发者工具网络面板取得请求 Authorization 的 Bearer 值，或本人官方授权登录响应取得明文 accessToken、refreshToken；不复制加密信封，不依赖程序解密，不在日志中公开。 旧变量仅在规范变量为空时兼容。",
-          "format": "可选旧别名，每行 AT 或 uid:AT，兼容 Bearer 前缀。也可用于显式 --daily-checkin；该入口的配套过期时间可写入 WB_DAILY_CHECKIN_TOKEN 的单行 JSON。"
+          "format": "可选旧别名，每行 AT、uid:AT 或 备注:uid:AT，兼容 Bearer 前缀。也可用于显式 --daily-checkin；该入口的配套过期时间可写入 WB_DAILY_CHECKIN_TOKEN 的单行 JSON。"
         },
         {
           "name": "WB_ACCESS_TOKENS",
           "required": false,
           "sensitive": true,
           "howToGet": "从本人已登录的官方网页开发者工具网络面板取得请求 Authorization 的 Bearer 值，或本人官方授权登录响应取得明文 accessToken、refreshToken；不复制加密信封，不依赖程序解密，不在日志中公开。 旧变量仅在规范变量为空时兼容。",
-          "format": "可选旧别名；每行 AT 或 uid:AT。"
+          "format": "可选旧别名；每行 AT、uid:AT 或 备注:uid:AT，仅换行分隔多账号。"
         },
         {
           "name": "WB_USER_ID",
@@ -74584,6 +74596,7 @@
       "dependencies": [],
       "features": [
         "合并 workbuddy-checkin-skill 主线签到口径：POST checkin-activity-status 与 daily-checkin、活动未开放跳过、10001 幂等与领取后回读连签；青龙以明文凭据与 --wb-signin 映射 doctor/status/auto/claim，不采纳 Electron 解密与本机 signin.log 静默模式；扩展 WorkBuddyExtension/WorkBuddy 登录文件探测路径。",
+        "合并 lerxagentic/workbuddy-automation 的纯标准库 API 客户端确认：POST checkin-activity-status 与 daily-checkin、旅行 config/status/depart/claim 及 get-user-resource；WB_ACCESS 逐行兼容 备注:uid:AT，拒绝逗号分列账号；401 停止重试、领取写请求不自动重复。",
         "上游 badbyeseason/workbuddy-auto-checkin 的跨平台客户端签到已并入维护版：使用相同官方活动状态与每日领取接口、业务码 10001 回读确认与禁重定向 HTTPS；青龙环境通过 WORKBUDDY_REFRESH_TOKEN、--wb-signin 或 --daily-checkin 配置明文凭据，不依赖 WorkBuddy 进程运行或内存/DPAPI 取令牌；--wb-signin doctor 提供完全离线自检。",
         "国内默认任务保持每日签到、已达标成长奖励领取、猫猫旅行、Buddy信息和徽章查询；积分、用量、成长等级、能量、任务状态及两类连签保持可查询。",
         "签到先探测开放与当日状态，领取后回读今日已签；旅行到达时提交服务端record_id并验证奖励积分，空闲派遣后回读；未知结构不能冒充成功。",
@@ -74724,20 +74737,20 @@
         "businessResult": "not-verified",
         "mode": "basic",
         "evidence": "projects/checkin/validation/132c582ed57df40f",
-        "candidateSha256": "86fab0457cd40754e3baf3fab0a017ad005b96469104bc32df2f6f1e3b933f98"
+        "candidateSha256": "f82c9e8df01617ec700c766026d7b07e708897b3ed51e5ca88cef83980de3b20"
       },
       "packaging": {
         "type": "qinglong-release-normalization",
-        "validatedSha256": "86fab0457cd40754e3baf3fab0a017ad005b96469104bc32df2f6f1e3b933f98",
-        "releaseSha256": "6afc7cd8e6736833333dee9b404f189918d8664adc37d83d56eef50ebacb3578",
+        "validatedSha256": "f82c9e8df01617ec700c766026d7b07e708897b3ed51e5ca88cef83980de3b20",
+        "releaseSha256": "3d5fb05f7a471ac42e731e74725ebb5826934f2bd98d556e9076c3efc5015ca6",
         "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
         "reuseAttestation": {
           "component": "qinglong-notification",
           "approvedBy": "mortal-shaco",
-          "approvedAt": "2026-12-11T09:33:29.982857+00:00",
+          "approvedAt": "2026-12-11T09:36:53.211543+00:00",
           "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
-          "fromCandidateSha256": "86fab0457cd40754e3baf3fab0a017ad005b96469104bc32df2f6f1e3b933f98",
-          "toCandidateSha256": "6afc7cd8e6736833333dee9b404f189918d8664adc37d83d56eef50ebacb3578",
+          "fromCandidateSha256": "f82c9e8df01617ec700c766026d7b07e708897b3ed51e5ca88cef83980de3b20",
+          "toCandidateSha256": "3d5fb05f7a471ac42e731e74725ebb5826934f2bd98d556e9076c3efc5015ca6",
           "businessInterfaceUnchanged": true,
           "parameterParsingUnchanged": true,
           "successCriteriaUnchanged": true,

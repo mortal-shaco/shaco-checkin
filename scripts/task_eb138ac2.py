@@ -3,7 +3,7 @@
 # name: RatioWatch 模型定价与分组监控
 # cron: 54 * * * *
 # qinglong-notification-tasks: 参数校验,查询账号,查询定价,比较基线
-# 上游：a2474377708/RatioWatch app.py（483b5fcb949791e7df65ef4ad76c326824dc1efe）
+# 上游：a2474377708/RatioWatch app.py（f286ff38eb5726ec55cbea0f34a1271b61105c77）
 # https://github.com/a2474377708/RatioWatch
 #
 # MIT License
@@ -43,11 +43,13 @@ import builtins
 import contextlib
 import fcntl
 import fnmatch
+import gzip
 import hashlib
 import importlib
 import inspect
 import io
 import json
+import zlib
 import math
 import os
 import re
@@ -423,7 +425,37 @@ OUTCOMES = {"success": ("✅", "成功"), "already_complete": ("☑️", "已完
             "skipped": ("⏭️", "跳过"), "failed": ("❌", "失败")}
 ENABLED = {"1", "true", "yes", "on"}
 DISABLED = {"0", "false", "no", "off"}
-TIMEOUT = 20
+TIMEOUT = 45
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+_WAF_POS = [0xf, 0x23, 0x1d, 0x18, 0x21, 0x10, 0x1, 0x26, 0xa, 0x9, 0x13, 0x1f, 0x28,
+            0x1b, 0x16, 0x17, 0x19, 0xd, 0x6, 0xb, 0x27, 0x12, 0x14, 0x8, 0xe, 0x15,
+            0x20, 0x1a, 0x2, 0x1e, 0x7, 0x4, 0x11, 0x5, 0x3, 0x1c, 0x22, 0x25, 0xc, 0x24]
+_WAF_KEY = "3000176000856006061501533003690027800375"
+
+
+def _solve_acw(arg1: str) -> str:
+    box = [""] * len(_WAF_POS)
+    for idx, ch in enumerate(arg1):
+        for slot, want in enumerate(_WAF_POS):
+            if want == idx + 1:
+                box[slot] = ch
+    shuffled = "".join(box)
+    return "".join(
+        "%02x" % (int(shuffled[i:i + 2], 16) ^ int(_WAF_KEY[i:i + 2], 16))
+        for i in range(0, min(len(shuffled), len(_WAF_KEY)), 2)
+    )
+
+
+def _api_body_ok(body: dict) -> bool:
+    if not isinstance(body, dict):
+        return False
+    if body.get("success") is True:
+        return True
+    if body.get("code") in (0, "SUCCESS", "OK"):
+        return True
+    data = body.get("data")
+    return isinstance(data, dict) and bool(data.get("id"))
 MAX_RESPONSE = 8 * 1024 * 1024
 MAX_STATE = 64 * 1024 * 1024
 MAX_EVENTS = 300
@@ -601,25 +633,71 @@ class Client:
     def __init__(self, account):
         self.account = account
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        self.cookies = {}
+        cookie_header = account.headers.get("Cookie") or ""
+        for part in cookie_header.split(";"):
+            name, eq, value = part.strip().partition("=")
+            if eq:
+                self.cookies[name.strip()] = value.strip()
+
+    def _request(self, origin, path):
+        headers = {
+            "User-Agent": UA,
+            "Accept": "application/json, text/plain, */*",
+            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+            "Accept-Encoding": "gzip, deflate",
+            "Referer": origin + "/",
+            "Origin": origin,
+            "Connection": "keep-alive",
+        }
+        for key, value in self.account.headers.items():
+            if key.lower() != "cookie":
+                headers[key] = value
+        if self.cookies:
+            headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in self.cookies.items())
+        request = urllib.request.Request(origin + path, headers=headers, method="GET")
+        try:
+            response = self.opener.open(request, timeout=TIMEOUT)
+        except urllib.error.HTTPError as error:
+            raw = error.read(MAX_RESPONSE + 1)
+            code, resp = error.code, error
+            error.close()
+        else:
+            raw = response.read(MAX_RESPONSE + 1)
+            code, resp = response.status, response
+        enc = resp.headers.get("Content-Encoding", "")
+        if enc == "gzip":
+            raw = gzip.decompress(raw)
+        elif enc == "deflate":
+            try:
+                raw = zlib.decompress(raw, -zlib.MAX_WBITS)
+            except zlib.error:
+                raw = zlib.decompress(raw)
+        for sc in (resp.headers.get_all("Set-Cookie") or []):
+            token = sc.split(";")[0]
+            name, _, value = token.partition("=")
+            self.cookies[name.strip()] = value
+        text = raw.decode("utf-8", "replace")
+        return code, text
 
     def get(self, path):
         origin = SITES[self.account.site]
-        headers = {"Accept": "application/json", "Referer": origin + "/", **self.account.headers}
-        request = urllib.request.Request(origin + path, headers=headers, method="GET")
-        try:
-            with self.opener.open(request, timeout=TIMEOUT) as response:
-                if response.status != 200:
-                    raise TaskError(f"站点返回 HTTP {response.status}")
-                raw = response.read(MAX_RESPONSE + 1)
-        except urllib.error.HTTPError as error:
-            error.close()
-            raise TaskError(f"站点返回 HTTP {error.code}，请检查对应站点的登录态") from None
-        except (OSError, TimeoutError):
-            raise TaskError("站点请求超时或连接中断") from None
-        if len(raw) > MAX_RESPONSE:
+        code, text = self._request(origin, path)
+        for _ in range(3):
+            if "arg1=" not in text:
+                break
+            match = re.search(r"arg1='([0-9A-Fa-f]+)'", text)
+            if not match:
+                break
+            self.cookies["acw_sc__v2"] = _solve_acw(match.group(1))
+            time.sleep(0.5)
+            code, text = self._request(origin, path)
+        if code != 200:
+            raise TaskError(f"站点返回 HTTP {code}，请检查对应站点的登录态")
+        if len(text.encode()) > MAX_RESPONSE:
             raise TaskError("站点响应超过读取上限")
         try:
-            body = json.loads(raw)
+            body = json.loads(text)
         except (ValueError, RecursionError):
             raise TaskError("站点未返回有效 JSON，请在浏览器确认会话与站点可用性") from None
         if not isinstance(body, dict):
@@ -629,7 +707,7 @@ class Client:
     def profile(self):
         body = self.get("/api/user/self")
         data = body.get("data")
-        if body.get("success") is not True or not isinstance(data, dict) or not data:
+        if not _api_body_ok(body) or not isinstance(data, dict) or not data:
             raise TaskError("账号查询未获业务确认，请检查登录态与用户编号")
         if "id" in data and str(data["id"]) != self.account.user_id:
             raise TaskError("官方返回的账号与配置编号不符")
@@ -648,9 +726,11 @@ class Client:
 
 
 def pricing_snapshot(body, profile, secrets):
-    if ("success" in body and body["success"] is not True
-            or not isinstance(body.get("data"), list)
-            or not isinstance(body.get("group_ratio"), dict)
+    if not isinstance(body.get("data"), list):
+        if body.get("code") == "AUTH_UNAUTHORIZED":
+            raise TaskError("登录态无效（需要更新 cookie）")
+        raise TaskError(body.get("message") or "未取得有效的模型与分组定价")
+    if (not isinstance(body.get("group_ratio"), dict)
             or not isinstance(body.get("usable_group"), dict)):
         raise TaskError("未取得有效的模型与分组定价")
     groups = body["group_ratio"]
@@ -680,7 +760,8 @@ def pricing_snapshot(body, profile, secrets):
         models[name] = model
         known_groups.update(permissions)
     user_group = safe_label(profile.get("group"), secrets) or ""
-    return {"fetched_at": timestamp(), "groups": groups, "known_groups": sorted(known_groups),
+    return {"fetched_at": timestamp(), "groups": groups, "group_labels": labels,
+            "known_groups": sorted(known_groups),
             "user_group": user_group, "user_group_ratio": groups.get(user_group), "models": models}
 
 
@@ -1102,6 +1183,7 @@ def main(argv=None):
     reports = []
     task_details = {task: empty_counts() for task in TASKS}
     allow_notification = not dry
+    args = argparse.Namespace(help=False, status=False, baseline=False, site=None, action=None)
     try:
         args = parser.parse_args(argv)
         allow_notification = allow_notification and not args.help and not args.status
@@ -1162,9 +1244,13 @@ def main(argv=None):
         print("DRY_RUN_OK", flush=True)
     elif status == "success" and not args.status:
         log("正式监控已核验")
-    _ql_log_print("TASK_SUMMARY=" + json.dumps({"status": status, "dry_run": dry, "account_count": len(rows),
-          "accounts": totals, "task_details": task_details}, ensure_ascii=False, separators=(",", ":")),
-          flush=True)
+    notify_status = {"未启用": "disabled", "已发送": "sent", "发送失败": "failed",
+                     "通知入口不可用": "unavailable"}.get(delivery, "off")
+    _ql_log_print("TASK_SUMMARY=" + json.dumps({
+        "status": status, "dry_run": dry, "mode": "dry-run" if dry else "live",
+        "account_count": len(rows), "accounts": totals, "task_details": task_details,
+        "notification": notify_status,
+    }, ensure_ascii=False, separators=(",", ":")), flush=True)
     print(_ql_run_footer, flush=True)
     return 0 if status in {"success", "dry-run", "help"} else 1
 

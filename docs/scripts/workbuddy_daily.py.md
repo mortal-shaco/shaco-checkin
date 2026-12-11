@@ -4,12 +4,13 @@
 - 脚本路径：`scripts/workbuddy_daily.py`
 - 青龙命令：`python3 scripts/workbuddy_daily.py`
 - 建议 Cron：`59 7,12 * * *`
-- 发布哈希：`6afc7cd8e6736833333dee9b404f189918d8664adc37d83d56eef50ebacb3578`
+- 发布哈希：`3d5fb05f7a471ac42e731e74725ebb5826934f2bd98d556e9076c3efc5015ca6`
 - 许可证：`MIT`
 
 ## 脚本功能
 
 - 合并 workbuddy-checkin-skill 主线签到口径：POST checkin-activity-status 与 daily-checkin、活动未开放跳过、10001 幂等与领取后回读连签；青龙以明文凭据与 --wb-signin 映射 doctor/status/auto/claim，不采纳 Electron 解密与本机 signin.log 静默模式；扩展 WorkBuddyExtension/WorkBuddy 登录文件探测路径。
+- 合并 lerxagentic/workbuddy-automation 的纯标准库 API 客户端确认：POST checkin-activity-status 与 daily-checkin、旅行 config/status/depart/claim 及 get-user-resource；WB_ACCESS 逐行兼容 备注:uid:AT，拒绝逗号分列账号；401 停止重试、领取写请求不自动重复。
 - 上游 badbyeseason/workbuddy-auto-checkin 的跨平台客户端签到已并入维护版：使用相同官方活动状态与每日领取接口、业务码 10001 回读确认与禁重定向 HTTPS；青龙环境通过 WORKBUDDY_REFRESH_TOKEN、--wb-signin 或 --daily-checkin 配置明文凭据，不依赖 WorkBuddy 进程运行或内存/DPAPI 取令牌；--wb-signin doctor 提供完全离线自检。
 - 国内默认任务保持每日签到、已达标成长奖励领取、猫猫旅行、Buddy信息和徽章查询；积分、用量、成长等级、能量、任务状态及两类连签保持可查询。
 - 签到先探测开放与当日状态，领取后回读今日已签；旅行到达时提交服务端record_id并验证奖励积分，空闲派遣后回读；未知结构不能冒充成功。
@@ -150,14 +151,14 @@
 - 必填：否
 - 敏感：是
 - 获取或设置：从本人已登录的官方网页开发者工具网络面板取得请求 Authorization 的 Bearer 值，或本人官方授权登录响应取得明文 accessToken、refreshToken；不复制加密信封，不依赖程序解密，不在日志中公开。 旧变量仅在规范变量为空时兼容。
-- 填写格式：可选旧别名，每行 AT 或 uid:AT，兼容 Bearer 前缀。也可用于显式 --daily-checkin；该入口的配套过期时间可写入 WB_DAILY_CHECKIN_TOKEN 的单行 JSON。
+- 填写格式：可选旧别名，每行 AT、uid:AT 或 备注:uid:AT，兼容 Bearer 前缀。也可用于显式 --daily-checkin；该入口的配套过期时间可写入 WB_DAILY_CHECKIN_TOKEN 的单行 JSON。
 
 ### `WB_ACCESS_TOKENS`
 
 - 必填：否
 - 敏感：是
 - 获取或设置：从本人已登录的官方网页开发者工具网络面板取得请求 Authorization 的 Bearer 值，或本人官方授权登录响应取得明文 accessToken、refreshToken；不复制加密信封，不依赖程序解密，不在日志中公开。 旧变量仅在规范变量为空时兼容。
-- 填写格式：可选旧别名；每行 AT 或 uid:AT。
+- 填写格式：可选旧别名；每行 AT、uid:AT 或 备注:uid:AT，仅换行分隔多账号。
 
 ### `WB_USER_ID`
 
@@ -470,7 +471,7 @@
 
 ## 验证与兼容性
 
-SHA-256 `6afc7cd8e6736833333dee9b404f189918d8664adc37d83d56eef50ebacb3578`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
+SHA-256 `3d5fb05f7a471ac42e731e74725ebb5826934f2bd98d556e9076c3efc5015ca6`；基础核验通过，尚未验证真实账号业务；基础证据位于 `projects/checkin/validation/132c582ed57df40f`。
 
 ## 副作用与风险
 
