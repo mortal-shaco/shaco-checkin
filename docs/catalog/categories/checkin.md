@@ -1,6 +1,6 @@
 # 分类索引 · 签到
 
-共 **319** 个脚本。返回 [`目录首页`](../README.md)。
+共 **320** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -901,6 +901,14 @@
 <td nowrap>35 21 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/fzu.py.md">fzu.py.md</a>（<code>docs/scripts/fzu.py.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>米哈游国服游戏签到</td>
+<td><code>scripts/gamecheckin.py</code></td>
+<td><code>python3 scripts/gamecheckin.py</code></td>
+<td nowrap>6 8 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/gamecheckin.py.md">gamecheckin.py.md</a>（<code>docs/scripts/gamecheckin.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>吉利汽车签到</td>

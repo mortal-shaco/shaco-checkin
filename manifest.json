@@ -27117,6 +27117,269 @@
       }
     },
     {
+      "catalogId": "dbde2f1e4b7395ba",
+      "applicationKey": "nekwken/mihoyobbsautosigner::mihoyobbstools",
+      "checkProfile": {
+        "requiredEnv": [
+          "MIHOYOBBS_COOKIE"
+        ],
+        "optionalEnv": [
+          "MIHOYO_COOKIE",
+          "MIHOYOBBS_GAMES",
+          "MIHOYOBBS_BLACKLIST",
+          "MIHOYOBBS_DEVICE_ID",
+          "MIHOYOBBS_TIMEOUT",
+          "MIHOYOBBS_RETRIES",
+          "MIHOYOBBS_CAPTCHA_TYPE",
+          "MIHOYOBBS_CAPTCHA_KEY",
+          "MIHOYOBBS_CAPTCHA_API",
+          "MIHOYOBBS_DRY_RUN",
+          "QINGLONG_NOTIFY",
+          "QINGLONG_NOTIFY_SCRIPTS",
+          "QINGLONG_NOTIFY_DIR"
+        ],
+        "requiredEnvAlternatives": {
+          "MIHOYOBBS_COOKIE": [
+            "MIHOYO_COOKIE"
+          ]
+        },
+        "requiredEnvAlternativeGroups": {},
+        "dryRunEnv": {
+          "MIHOYOBBS_DRY_RUN": "1"
+        },
+        "liveEnv": {
+          "MIHOYOBBS_GAMES": "genshin",
+          "MIHOYOBBS_TIMEOUT": "15",
+          "MIHOYOBBS_RETRIES": "3"
+        },
+        "successPatterns": [
+          "签到成功",
+          "今天已签到",
+          "TASK_SUMMARY=",
+          "最终状态：成功"
+        ],
+        "features": [
+          "使用 Cookie 或 stoken 准备国服网页签到凭证（可会话内刷新 cookie_token）",
+          "查询米游社绑定的国服游戏角色并展示昵称等公开身份",
+          "为已绑定角色执行崩坏学园2 / 崩坏3 / 未定事件簿 / 原神 / 崩坏：星穹铁道 / 绝区零月卡签到",
+          "默认仅开启原神，可通过 MIHOYOBBS_GAMES 选择游戏或 all",
+          "支持按游戏 UID 黑名单跳过角色",
+          "可选打码平台协助处理签到验证码",
+          "不做云游戏签到与社区米游币任务（凭据与调度不同，保持独立）"
+        ],
+        "sideEffects": [
+          "提交国服游戏每日签到领奖（按启用的游戏与绑定角色）",
+          "在使用 stoken 时向通行证接口换取新的 cookie_token（仅会话内使用，不写本地文件）",
+          "可选调用第三方打码平台解题（仅当配置了打码密钥）"
+        ]
+      },
+      "postReview": {
+        "decision": "pending",
+        "businessResult": "not-verified"
+      },
+      "displayName": "米哈游国服游戏签到",
+      "path": "scripts/gamecheckin.py",
+      "sha256": "a7003d649a906121d9e7f77749e7405631f61c2585407f3abb2b7e39d5eb64b8",
+      "stage": "released",
+      "license": "MIT",
+      "licenseGate": "allowed-permissive",
+      "source": {
+        "repository": "nekwken/MihoyoBBSAutoSigner",
+        "branch": "main",
+        "commit": "7c6c9c84e086646b644eb86dd48f123b9cffcc60",
+        "originalPath": "engine/MihoyoBBSTools/gamecheckin.py",
+        "related": [
+          {
+            "catalogId": "1edc6aac76efd5f2",
+            "sha256": "7bfb495d38e4c3f5f693fd1919c6f50cfc9bdd8af7b665e6d400874fa0e8dab1",
+            "repository": "nekwken/MihoyoBBSAutoSigner",
+            "url": "https://github.com/nekwken/MihoyoBBSAutoSigner",
+            "branch": "main",
+            "commit": "7c6c9c84e086646b644eb86dd48f123b9cffcc60",
+            "originalPath": "engine/MihoyoBBSTools/account.py",
+            "license": "MIT"
+          },
+          {
+            "catalogId": "d11c5be270153c88",
+            "sha256": "9fd30331101b7ffffa61dba1384d5ada9ca91620550c8fb9a4737150d6d12fd2",
+            "repository": "nekwken/MihoyoBBSAutoSigner",
+            "url": "https://github.com/nekwken/MihoyoBBSAutoSigner",
+            "branch": "main",
+            "commit": "7c6c9c84e086646b644eb86dd48f123b9cffcc60",
+            "originalPath": "engine/MihoyoBBSTools/captcha.py",
+            "license": "MIT"
+          },
+          {
+            "catalogId": "cc4fb45eb256db27",
+            "sha256": "0badc5194cd45bf0b55cf8ebcb4368c3b29e0c3033d7dcec359c640239efb8ea",
+            "repository": "nekwken/MihoyoBBSAutoSigner",
+            "url": "https://github.com/nekwken/MihoyoBBSAutoSigner",
+            "branch": "main",
+            "commit": "7c6c9c84e086646b644eb86dd48f123b9cffcc60",
+            "originalPath": "engine/MihoyoBBSTools/config.py",
+            "license": "MIT"
+          }
+        ]
+      },
+      "cron": "6 8 * * *",
+      "command": "python3 scripts/gamecheckin.py",
+      "environment": [
+        {
+          "name": "MIHOYOBBS_COOKIE",
+          "required": true,
+          "sensitive": true,
+          "howToGet": "在本人设备浏览器登录 act.mihoyo.com 或 user.mihoyo.com，从开发者工具复制含 account_id 与 cookie_token（或 cookie_token_v2）的 Cookie；也可使用米游社 App 扫码得到的含 stoken、stuid/ltuid、mid 的 Cookie。不要把 Cookie 发到公开仓库。",
+          "format": "每个非空行一个账号的完整 Cookie（字段用分号连接）。同一账号的 cookie_token/stoken/device_id 写在同一行；仅按换行分隔账号，不使用 &、@、逗号分隔账号。# 开头行忽略。",
+          "alternatives": [
+            "MIHOYO_COOKIE"
+          ]
+        },
+        {
+          "name": "MIHOYO_COOKIE",
+          "required": false,
+          "sensitive": true,
+          "aliasOf": "MIHOYOBBS_COOKIE",
+          "howToGet": "兼容旧名，获取方式同 MIHOYOBBS_COOKIE；建议迁移到规范名。",
+          "format": "与 MIHOYOBBS_COOKIE 相同，每行一个账号。"
+        },
+        {
+          "name": "MIHOYOBBS_GAMES",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "按需要选择要签到的国服游戏。未设置时仅开启原神，与上游默认配置一致。",
+          "format": "逗号、分号或空白分隔：genshin、honkai2、honkai3rd、tears_of_themis、honkai_sr、zzz；也可填 all。兼容代号 ys/bh2/bh3/tot/sr/nap 等。"
+        },
+        {
+          "name": "MIHOYOBBS_BLACKLIST",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "跳过不想签到的游戏角色 UID。",
+          "format": "逗号、分号或空白分隔的游戏 UID 列表。"
+        },
+        {
+          "name": "MIHOYOBBS_DEVICE_ID",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "可选。Cookie 行内已含 device_id 时优先用 Cookie 内值；未设置时由脚本按 Cookie 派生临时设备 ID。",
+          "format": "字母数字字符串，不输出到日志。"
+        },
+        {
+          "name": "MIHOYOBBS_TIMEOUT",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "按网络情况调整单次 HTTP 超时。",
+          "format": "3–120 之间的整数秒，默认 15。"
+        },
+        {
+          "name": "MIHOYOBBS_RETRIES",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "触发验证码时的最大重试次数；需配合打码平台密钥才可能自动通过。",
+          "format": "1–8 之间的整数，默认 3。"
+        },
+        {
+          "name": "MIHOYOBBS_CAPTCHA_TYPE",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选。配置本人打码平台类型以自动处理游戏签到验证码。",
+          "format": "rrocr 或 yescaptcha，默认 rrocr。"
+        },
+        {
+          "name": "MIHOYOBBS_CAPTCHA_KEY",
+          "required": false,
+          "sensitive": true,
+          "howToGet": "在本人打码平台控制台获取密钥；不配置则遇验证码记为失败，不会写入本地配置或清空 Cookie。",
+          "format": "平台密钥字符串。"
+        },
+        {
+          "name": "MIHOYOBBS_CAPTCHA_API",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选。覆盖打码平台接口地址；留空使用类型默认地址。",
+          "format": "HTTPS URL。"
+        },
+        {
+          "name": "MIHOYOBBS_DRY_RUN",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "离线校验配置时设置为 1。",
+          "format": "1、true、yes、on 启用完全断网预演；0、false、no、off 或空值关闭。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "青龙通知总开关，仅对上架脚本有效。显式设置后覆盖脚本选择列表。",
+          "format": "留空或 auto 按默认和选择列表；1、true、yes、on 开启全部上架脚本；0、false、no、off 关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_SCRIPTS",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选脚本选择列表；设置后仅允许匹配的上架脚本推送。",
+          "format": "用逗号、空格、分号或换行分隔 catalog ID、scripts/相对路径、文件名或文件名通配符；* 匹配全部上架脚本，空值关闭全部。"
+        },
+        {
+          "name": "QINGLONG_NOTIFY_DIR",
+          "required": false,
+          "sensitive": false,
+          "howToGet": "可选，指定本人青龙 notify.py 所在目录；也自动查找青龙标准目录。",
+          "format": "目录路径；优先 QLAPI.systemNotify，其次 notify.py。通知缺失或失败保留业务退出码。"
+        }
+      ],
+      "multiAccount": {
+        "supported": true,
+        "separator": "newline",
+        "rule": "每个非空行一个账号 Cookie。同一账号的 cookie_token、stoken、stuid、mid、device_id 写在同一行并用分号连接；仅按换行分隔账号。账号独立处理，任一失败则进程非零退出。"
+      },
+      "dependencies": [],
+      "features": [
+        "使用 Cookie 或 stoken 准备国服网页签到凭证（可会话内刷新 cookie_token）",
+        "查询米游社绑定的国服游戏角色并展示昵称等公开身份",
+        "为已绑定角色执行崩坏学园2 / 崩坏3 / 未定事件簿 / 原神 / 崩坏：星穹铁道 / 绝区零月卡签到",
+        "默认仅开启原神，可通过 MIHOYOBBS_GAMES 选择游戏或 all",
+        "支持按游戏 UID 黑名单跳过角色",
+        "可选打码平台协助处理签到验证码",
+        "不做云游戏签到与社区米游币任务（凭据与调度不同，保持独立）"
+      ],
+      "sideEffects": [
+        "提交国服游戏每日签到领奖（按启用的游戏与绑定角色）",
+        "在使用 stoken 时向通行证接口换取新的 cookie_token（仅会话内使用，不写本地文件）",
+        "可选调用第三方打码平台解题（仅当配置了打码密钥）"
+      ],
+      "review": {
+        "staticPassed": true,
+        "sandboxPassed": false,
+        "humanAccepted": false,
+        "sideEffectsReviewed": true
+      },
+      "validation": {
+        "status": "basic-passed",
+        "businessResult": "not-verified",
+        "mode": "basic",
+        "evidence": "projects/checkin/validation/dbde2f1e4b7395ba",
+        "candidateSha256": "d24209d9719bb4f527beea4b0d0ee55a3cfbcab6f248738ca9435fc8eab9d4f6"
+      },
+      "packaging": {
+        "type": "qinglong-release-normalization",
+        "validatedSha256": "d24209d9719bb4f527beea4b0d0ee55a3cfbcab6f248738ca9435fc8eab9d4f6",
+        "releaseSha256": "a7003d649a906121d9e7f77749e7405631f61c2585407f3abb2b7e39d5eb64b8",
+        "statement": "Only Qinglong task metadata and the shared notification-selection gate were normalized during release staging.",
+        "reuseAttestation": {
+          "component": "qinglong-notification",
+          "approvedBy": "mortal-shaco",
+          "approvedAt": "2026-12-11T09:10:53.736562+00:00",
+          "reason": "The release gate changes notification selection only; business requests, parameters, success criteria, side effects, and exit codes are unchanged.",
+          "fromCandidateSha256": "d24209d9719bb4f527beea4b0d0ee55a3cfbcab6f248738ca9435fc8eab9d4f6",
+          "toCandidateSha256": "a7003d649a906121d9e7f77749e7405631f61c2585407f3abb2b7e39d5eb64b8",
+          "businessInterfaceUnchanged": true,
+          "parameterParsingUnchanged": true,
+          "successCriteriaUnchanged": true,
+          "sideEffectsUnchanged": true
+        }
+      }
+    },
+    {
       "catalogId": "02e05daa6ec7b4fc",
       "applicationKey": "xqy0213/script::geely",
       "checkProfile": {

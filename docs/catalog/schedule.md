@@ -1095,6 +1095,14 @@
 <td><a href="../scripts/fzu.py.md">fzu.py.md</a>（<code>docs/scripts/fzu.py.md</code>）</td>
 </tr>
 <tr>
+<td nowrap>米哈游国服游戏签到</td>
+<td><code>scripts/gamecheckin.py</code></td>
+<td><code>python3 scripts/gamecheckin.py</code></td>
+<td nowrap>6 8 * * *</td>
+<td nowrap>待检查</td>
+<td><a href="../scripts/gamecheckin.py.md">gamecheckin.py.md</a>（<code>docs/scripts/gamecheckin.py.md</code>）</td>
+</tr>
+<tr>
 <td nowrap>吉利汽车签到</td>
 <td><code>scripts/geely.js</code></td>
 <td><code>node scripts/geely.js</code></td>
