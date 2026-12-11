@@ -1,6 +1,6 @@
 # 字母索引 · S
 
-共 **47** 个脚本。返回 [`目录首页`](../README.md)。
+共 **48** 个脚本。返回 [`目录首页`](../README.md)。
 
 <table>
 <thead>
@@ -53,6 +53,14 @@
 <td nowrap>24 8 * * *</td>
 <td nowrap>待检查</td>
 <td><a href="../../scripts/sign_in.js.md">sign_in.js.md</a>（<code>docs/scripts/sign_in.js.md</code>）</td>
+</tr>
+<tr>
+<td nowrap>对分易课堂签到监听</td>
+<td><code>scripts/sign_service.py</code></td>
+<td><code>python3 scripts/sign_service.py</code></td>
+<td nowrap>*/5 7-22 * * 1-5</td>
+<td nowrap>待检查</td>
+<td><a href="../../scripts/sign_service.py.md">sign_service.py.md</a>（<code>docs/scripts/sign_service.py.md</code>）</td>
 </tr>
 <tr>
 <td nowrap>森空岛每日任务</td>
